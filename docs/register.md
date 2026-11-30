@@ -104,3 +104,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-73 | Decide the haystack pal mascot model: a pal identity fronting the mcp lane, or something else | direction | open | P2 | pals | I-5 |  | human |
 | NS-74 | pals as a person uses them: list, chat (direct and shared), view with a shared room, say, bind with tokens, a stdio steering lane, claude and model voices with memory, three test tiers | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-75 | Pal modules: which tools a pal may be granted, per pal and per binding, to become an agentic harness | direction | open | P3 | pals | I-5 |  | human |
+| NS-76 | Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable | requirement | open | P1 | pals | I-5 |  | agent |
+| NS-77 | bin/bootstrap: wake the whole stack (needle serve with its actor, pals view, publish) and have every pal and agent step forward and say who it is | requirement | open | P2 | pals | I-5 | NS-76 | agent |
