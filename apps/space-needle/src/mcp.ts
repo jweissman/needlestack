@@ -9,7 +9,7 @@
 //   register  register_add, register_set (Haystack's register:write capabilities)
 //   dispatch  dispatch_agent, cancel_job
 
-import { agentResult, cancelJob, dispatchAgent, runCapability, runTask, type Coordinator } from "./coordinator.ts";
+import { agentResult, cancelJob, currentPlan, dispatchAgent, dispatchItem, runCapability, runTask, type Coordinator } from "./coordinator.ts";
 import { orient } from "./orient.ts";
 
 export const GRANTS = ["read", "message", "register", "dispatch"] as const;
@@ -40,6 +40,17 @@ function tools(c: Coordinator, author: string): Tool[] {
       description: "What is happening in this project: jobs in flight and working agents, what needs attention, recent receipts, register summary, schedules, runners. Every fact has a source and time.",
       inputSchema: obj({}),
       call: async () => orient(c),
+    },
+    {
+      name: "plan",
+      grant: "read",
+      description: "Long-horizon context: initiatives with progress, items in progress, ready (with reasons and score) and blocked (on what), and the next best items.",
+      inputSchema: obj({}),
+      call: async () => {
+        const { plan: p, faults, observed_at } = await currentPlan(c);
+        const slim = (x: { item: { id: string; what: string } }) => ({ ...x, item: { id: x.item.id, what: x.item.what } });
+        return { observed_at, faults, initiatives: p.initiatives, next: p.next.slice(0, 8).map(slim), inProgress: p.inProgress.map(slim) };
+      },
     },
     {
       name: "register_list",
@@ -108,7 +119,7 @@ function tools(c: Coordinator, author: string): Tool[] {
       grant: "register",
       description: "Add an item to the register (edits the Markdown source). Use kind=friction for things that got in your way.",
       inputSchema: obj(
-        { id: str("new unique id, e.g. NS-12"), what: str("one line"), kind: str("defect | requirement | direction | support | friction"), pri: str("P0-P3"), capability: str("area"), section: str("section heading, e.g. Defects") },
+        { id: str("new unique id, e.g. NS-12"), what: str("one line"), kind: str("defect | requirement | direction | support | friction"), pri: str("P0-P3"), capability: str("area"), section: str("section heading, e.g. Defects"), initiative: str("initiative id"), needs: str("space-separated ids that must close first"), owner: str("agent | human") },
         ["id", "what"],
       ),
       call: async (a) => capability("register-add", clean(a), ["register:write"]),
@@ -126,6 +137,13 @@ function tools(c: Coordinator, author: string): Tool[] {
       description: "Queue a coding agent job. A listening Haystack actor runs it in an isolated copy and returns a patch with gate results; a person applies it.",
       inputSchema: obj({ goal: str("what the agent should accomplish"), agent: str("agent profile, e.g. claude or codex") }, ["goal"]),
       call: async (a) => dispatchAgent(c, a.goal, { agent: a.agent ?? "claude", origin: `mcp:${author}` }),
+    },
+    {
+      name: "dispatch_item",
+      grant: "dispatch",
+      description: "Queue a coding agent for a register item; the agent gets a brief built from the item, its initiative and its dependencies.",
+      inputSchema: obj({ id: str("register item id"), agent: str("agent profile, e.g. claude or codex") }, ["id"]),
+      call: async (a) => dispatchItem(c, a.id, { agent: a.agent ?? "claude", origin: `mcp:${author}` }),
     },
     {
       name: "cancel_job",

@@ -5,6 +5,7 @@
 import { readHaystackConfig, type NeedleConfig, type Receipt, type RunEvent } from "../../../packages/protocol/src/index.ts";
 import { makePilot, type Pilot, type Turn } from "./pilots.ts";
 import { connectStdio, type Runner } from "./runner-client.ts";
+import { brief, plan, type PlanItem } from "./plan.ts";
 import type { Job, JobKind, Store } from "./store.ts";
 
 export const READ_ONLY = ["repository:read"];
@@ -184,12 +185,12 @@ export async function agentProfiles(root: string): Promise<string[]> {
   }
 }
 
-export async function dispatchAgent(c: Coordinator, goal: string, opts: { agent: string; origin: string }): Promise<Job> {
+export async function dispatchAgent(c: Coordinator, goal: string, opts: { agent: string; origin: string; subject?: string }): Promise<Job> {
   if (!goal.trim()) throw new Error("an agent job needs a goal");
   const profiles = await agentProfiles(c.root);
   if (!profiles.includes(opts.agent))
     throw new Error(`no agent profile "${opts.agent}" in .haystack (have: ${profiles.join(", ") || "none"})`);
-  const job = c.store.createJob({ goal, kind: "agent", pilot: opts.agent, origin: opts.origin, status: "queued" });
+  const job = c.store.createJob({ goal, kind: "agent", pilot: opts.agent, origin: opts.origin, status: "queued", subject: opts.subject });
   c.store.trace(job.id, opts.origin, "dispatch", `queued for agent ${opts.agent}; waiting for a listening runner`);
   return job;
 }
@@ -212,18 +213,124 @@ export function agentResult(c: Coordinator, id: number) {
 }
 
 /** Applying an agent's patch is a person's act: it touches the real repository. */
-export async function applyAgentPatch(c: Coordinator, id: number, opts: { by: string; force?: boolean }): Promise<string> {
+export async function applyAgentPatch(
+  c: Coordinator,
+  id: number,
+  opts: { by: string; force?: boolean; close?: boolean; commit?: boolean },
+): Promise<string> {
   const result = agentResult(c, id);
   if (!result?.patch) throw new Error(`job ${id} has no patch to apply`);
   const failing = result.gates.filter((g) => g.status !== "passed");
   if (failing.length && !opts.force) throw new Error(`gates did not pass (${failing.map((g) => g.name).join(", ")}); use --force to apply anyway`);
+  const job = c.store.job(id)!;
+  if (opts.commit) {
+    const dirty = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: c.root }).stdout.toString().trim();
+    if (dirty) throw new Error("--commit needs a clean working tree (commit or stash first)");
+  }
   const path = `${c.root}/.needle/job-${id}.patch`;
   await Bun.write(path, result.patch);
   const check = Bun.spawnSync(["git", "apply", "--check", path], { cwd: c.root, stderr: "pipe" });
-  if (check.exitCode !== 0) throw new Error(`patch does not apply cleanly: ${check.stderr.toString().trim()}`);
+  if (check.exitCode !== 0) throw new Error(`patch does not apply cleanly to the live tree (stale?): ${check.stderr.toString().trim()}`);
   const apply = Bun.spawnSync(["git", "apply", path], { cwd: c.root, stderr: "pipe" });
   if (apply.exitCode !== 0) throw new Error(`git apply failed: ${apply.stderr.toString().trim()}`);
   c.store.trace(id, opts.by, "apply", `applied ${result.files} files${opts.force ? " (forced past gates)" : ""}`, { stat: result.stat });
-  c.store.updateJob(id, { summary: `applied by ${opts.by}: ${result.stat.split("\n").at(-1)?.trim()} — ${(result.summary ?? "agent change").split("\n")[0]}` });
-  return result.stat;
+  const notes: string[] = [];
+  if (opts.close && job.subject) {
+    const closed = await runCapability(c, "register-set", { id: job.subject, state: "closed" }, { allow: ["register:write"], origin: `apply:job-${id}` });
+    notes.push(closed.status === "done" ? `${job.subject} closed` : `could not close ${job.subject}: ${closed.summary}`);
+  }
+  if (opts.commit) {
+    const files = [...result.patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap((m) => [m[1]!, m[2]!]);
+    if (opts.close && job.subject) files.push(...(await registerSources(c.root)));
+    Bun.spawnSync(["git", "add", "--", ...new Set(files)], { cwd: c.root });
+    const title = job.subject ? `${job.subject}: ${(result.summary ?? job.goal).split("\n")[0]!.slice(0, 60)}` : `needle job ${id}`;
+    const message = `${title}\n\n${result.summary ?? ""}\n\nneedle job ${id} · agent ${job.pilot} · gates ${result.gates.map((g) => `${g.name} ${g.status}`).join(", ")}\n`;
+    const commit = Bun.spawnSync(["git", "commit", "-q", "-F", "-"], { cwd: c.root, stdin: new TextEncoder().encode(message), stderr: "pipe" });
+    if (commit.exitCode !== 0) throw new Error(`applied, but commit failed: ${commit.stderr.toString().trim()}`);
+    notes.push(`committed ${Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: c.root }).stdout.toString().trim()}`);
+  }
+  c.store.updateJob(id, { summary: `applied by ${opts.by}${notes.length ? ` (${notes.join(", ")})` : ""}: ${result.stat.split("\n").at(-1)?.trim()}` });
+  return [result.stat, ...notes].join("\n");
+}
+
+export function rejectAgentPatch(c: Coordinator, id: number, opts: { by: string; reason: string }) {
+  const result = agentResult(c, id);
+  if (!result) throw new Error(`job ${id} has no result to reject`);
+  c.store.trace(id, opts.by, "reject", opts.reason);
+  c.store.updateJob(id, { summary: `rejected by ${opts.by}: ${opts.reason}` });
+  if (c.store.job(id)!.subject) c.store.postMessage(`job ${id} rejected: ${opts.reason}`, opts.by, `job:${id}`);
+}
+
+async function registerSources(root: string): Promise<string[]> {
+  try {
+    return (await readHaystackConfig(root)).register?.sources ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Long-horizon context: observe the register without job noise, plan, steer.
+
+/** Runs a read-only capability as an observation: a receipt, but no job. */
+export async function observe(c: Coordinator, capability: string, inputs: Record<string, string> = {}): Promise<Receipt> {
+  const runner = await connect(c, "local");
+  try {
+    c.store.sawRunner(runner.hello);
+    const ad = runner.hello.capabilities.find((x) => x.name === capability);
+    if (!ad) throw new Error(`${runner.hello.runner} does not advertise ${capability}`);
+    if (permitted(ad.permissions, READ_ONLY).length) throw new Error(`${capability} is not read-only; observe only runs read-only capabilities`);
+    const run = runId();
+    const receipt = await runner.run({ id: `req-${run}`, run, capability, inputs });
+    c.store.recordReceipt({ ...receipt, origin: "observation" }, null);
+    return receipt;
+  } finally {
+    await runner.close();
+  }
+}
+
+export async function currentPlan(c: Coordinator) {
+  const receipt = await observe(c, "register");
+  const outputs = receipt.outputs as { items?: PlanItem[]; faults?: string[] };
+  const items = outputs.items ?? [];
+  return { items, faults: outputs.faults ?? [], plan: plan(items, c.store.workBySubject()), observed_at: receipt.finished_at };
+}
+
+export async function dispatchItem(c: Coordinator, id: string, opts: { agent: string; origin: string }): Promise<Job> {
+  const { items, plan: p } = await currentPlan(c);
+  const item = items.find((i) => i.id === id);
+  if (!item) throw new Error(`no register item ${id}`);
+  const busy = p.inProgress.find((x) => x.item.id === id);
+  if (busy) throw new Error(`${id} already has job ${busy.work.job} (${busy.work.awaitingReview ? "awaiting review" : busy.work.status})`);
+  return dispatchAgent(c, brief(items, id), { ...opts, subject: id });
+}
+
+export interface SteerPolicy {
+  agent: string;
+  maxInFlight?: number;
+  maxReview?: number;
+  dryRun?: boolean;
+}
+
+/**
+ * One steering step: if there is room, dispatch the next best agent-owned item.
+ * Backpressure: never more than maxInFlight agents working, and never more
+ * than maxReview patches waiting for a person. Human-owned items are only ever
+ * surfaced, never dispatched.
+ */
+export async function steer(c: Coordinator, policy: SteerPolicy): Promise<{ dispatched?: Job; held?: string; candidate?: string }> {
+  const maxInFlight = policy.maxInFlight ?? 1;
+  const maxReview = policy.maxReview ?? 2;
+  const working = c.store.jobs(200).filter((j) => j.kind === "agent" && (j.status === "queued" || j.status === "running"));
+  const review = c.store.awaitingReview();
+  if (working.length >= maxInFlight) return { held: `${working.length} agent job(s) already working (limit ${maxInFlight})` };
+  if (review.length >= maxReview) return { held: `${review.length} patch(es) awaiting review (limit ${maxReview}): ${review.map((j) => `job ${j.id}`).join(", ")}` };
+  const { plan: p, faults } = await currentPlan(c);
+  if (faults.length) return { held: `the register has ${faults.length} fault(s); fix them before steering (hs verify)` };
+  const pick = p.next.find((x) => x.for === "agent");
+  if (!pick) return { held: "no agent-owned item is ready; the next steps need a person", candidate: p.next[0]?.item.id };
+  if (policy.dryRun) return { candidate: pick.item.id };
+  const job = await dispatchItem(c, pick.item.id, { agent: policy.agent, origin: "steer" });
+  c.store.trace(job.id, "steer", "steer", `next best: ${pick.item.id} (score ${pick.score}; ${pick.reasons.join("; ")})`);
+  return { dispatched: job, candidate: pick.item.id };
 }

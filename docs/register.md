@@ -1,31 +1,66 @@
 # Needlestack register
 
-Needlestack's own backlog, managed with `hs register` and observed by `needle`.
+Needlestack's own backlog, managed with `hs register` and planned by `needle plan`.
 Edit by hand or with `hs register add|set ... --apply`.
+
+- **initiative**: the long-horizon goal an item serves (see docs/roadmap.md).
+- **needs**: ids that must be closed first. `needle next` only offers items whose needs are met.
+- **owner**: `agent` means a coding agent may take it unattended; `human` means it needs a decision first.
+
+## Initiatives
+
+| id | what | kind | state | pri | capability | initiative | needs | owner |
+|---|---|---|---|---|---|---|---|---|
+| I-0 | Ground: git, safe agents, scoped agent access | initiative | active | P0 | | | | human |
+| I-1 | Haystack adoptable on its own: init, feature pins, CI gate, pins page | initiative | active | P1 | | | | human |
+| I-2 | Landing as a Haystack script: batch, bisect, same gate locally and in CI | initiative | open | P1 | | | | human |
+| I-3 | Traffic view: needle as air-traffic control over changes and agents | initiative | open | P1 | | | | human |
+| I-4 | Repair loop: failed landings go back to their agents | initiative | open | P2 | | | I-2 | human |
+| I-5 | Long-horizon context: initiatives, next best, steering | initiative | active | P1 | | | | human |
+| I-6 | Hosted Space Needle and remote runners | initiative | open | P3 | | | I-3 | human |
 
 ## Defects
 
-| id | what | kind | state | pri | capability |
-|---|---|---|---|---|---|
-| NS-5 | needle and hs die with raw ENOENT outside a configured repo; no init (F-1) | friction | closed | P1 | cli |
-| NS-6 | needlestack is not under git: revisions read 'worktree' and agent workspaces cannot be worktrees (F-2) | friction | open | P1 | repo |
-| NS-7 | register add failed on an empty table (F-3) | defect | closed | P2 | register |
-| NS-8 | run_capability returns only an output tail: repo:test reports 5 skipped tests but no tool can show which tests were skipped or why | friction | open | P2 | haystack |
-| NS-9 | No way to see what changed between receipts: repo:check went from 30 to 33 files (job 3 to job 6), both at 'worktree', with no diff or file list available (related: NS-6) | friction | open | P2 | observe |
-| NS-10 | agent:claude allowlist is not a boundary: non-allowlisted Bash (git ls-files, cat, sed, heredoc append) ran under acceptEdits; needs OS sandboxing before untrusted goals | friction | open | P1 | security |
-| NS-11 | needle dispatch/job --follow closed the store before following (missing await) | defect | closed | P2 | cli |
-| NS-12 | MCP read tools (register_list, run_capability) create jobs that crowd orientation RECENT | friction | closed | P2 | orient |
-| NS-15 | claude -p waits 3s for stdin when not given </dev/null (harness callers) | friction | open | P3 | agents |
-| NS-16 | codex exec blocks MCP tool calls by its approval policy in non-interactive mode, so agent:codex never posted to the room; configure per-server approval, and route agent MCP over HTTP to needle serve with a job-scoped token | friction | open | P2 | agents |
-| NS-17 | hs register set changes only state; correcting an item's text means hand-editing the Markdown | friction | open | P3 | register |
+| id | what | kind | state | pri | capability | initiative | needs | owner |
+|---|---|---|---|---|---|---|---|---|
+| NS-5 | needle and hs die with raw ENOENT outside a configured repo; no init (F-1) | friction | closed | P1 | cli | I-1 | | agent |
+| NS-6 | needlestack is not under git: revisions read 'worktree' and agent workspaces cannot be worktrees (F-2) | friction | closed | P1 | repo | I-0 | | human |
+| NS-7 | register add failed on an empty table (F-3) | defect | closed | P2 | register | I-1 | | agent |
+| NS-8 | run_capability returns only an output tail: repo:test reports skipped tests but no tool can show which or why | friction | open | P2 | haystack | I-1 | | agent |
+| NS-9 | No way to see what changed between receipts (files, diff) even at the same revision | friction | open | P2 | observe | I-3 | | agent |
+| NS-10 | agent:claude allowlist is not a boundary: non-allowlisted Bash ran under acceptEdits; needs OS sandboxing before untrusted goals | friction | open | P1 | security | I-0 | | human |
+| NS-11 | needle dispatch/job --follow closed the store before following (missing await) | defect | closed | P2 | cli | I-5 | | agent |
+| NS-12 | MCP read tools (register_list, run_capability) create jobs that crowd orientation RECENT | friction | closed | P2 | orient | I-3 | | agent |
+| NS-15 | claude -p waits 3s for stdin when not given </dev/null (harness callers) | friction | open | P3 | agents | I-0 | | agent |
+| NS-16 | codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token | friction | open | P2 | agents | I-0 | | agent |
+| NS-17 | hs register set changes only state; correcting an item's text means hand-editing the Markdown | friction | open | P3 | register | I-1 | | agent |
 
 ## Wanted
 
-| id | what | kind | state | pri | capability |
-|---|---|---|---|---|---|
-| NS-1 | Socket runner transport with reconnect, resume and heartbeat | requirement | open | P2 | runner |
-| NS-2 | Globally unique job ids so local and hosted coordinators reconcile | requirement | open | P2 | store |
-| NS-3 | Capability resolution beyond repository-local (profile, organization, default) | requirement | open | P3 | haystack |
-| NS-4 | GitHub observer with freshness | requirement | open | P2 | observe |
-| NS-13 | agent patches are cut against a snapshot; needle apply has no rebase or staleness check against the live tree | requirement | open | P2 | agents |
-| NS-14 | project page: agent events, patch review and apply/cancel buttons | requirement | closed | P2 | page |
+| id | what | kind | state | pri | capability | initiative | needs | owner |
+|---|---|---|---|---|---|---|---|---|
+| NS-1 | Socket runner transport with reconnect, resume and heartbeat | requirement | open | P2 | runner | I-6 | | agent |
+| NS-2 | Globally unique job ids so local and hosted coordinators reconcile | requirement | open | P2 | store | I-6 | | agent |
+| NS-3 | Capability resolution beyond repository-local (profile, organization, default) | requirement | open | P3 | haystack | I-1 | | human |
+| NS-4 | GitHub observer with freshness: PRs, checks, reviews as sourced observations | requirement | open | P1 | observe | I-3 | | agent |
+| NS-13 | needle apply checks staleness against the live tree and can apply onto a branch with a commit | requirement | open | P2 | agents | I-0 | | agent |
+| NS-14 | project page: agent events, patch review and apply/cancel buttons | requirement | closed | P2 | page | I-3 | | agent |
+| NS-18 | hs init discovers package scripts, tests and CI and proposes a .haystack | requirement | open | P1 | haystack | I-1 | | agent |
+| NS-19 | Decide the feature-pin format: how a claim names its proving test(s) | direction | open | P1 | haystack | I-1 | | human |
+| NS-20 | Feature pins: claims bound to test ids, verified quasi-statically by hs verify | requirement | open | P1 | haystack | I-1 | NS-19 | agent |
+| NS-21 | hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items | requirement | open | P1 | ci | I-1 | NS-20 | agent |
+| NS-22 | hs serve: a tiny page of feature pins with run-proof buttons (executable docs) | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
+| NS-23 | Content-addressed run cache and hs test --affected | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
+| NS-24 | Decide the landing pipeline format in .haystack (strategy, gates, provider merge) | direction | open | P1 | landing | I-2 | | human |
+| NS-25 | hs land A B C: speculative batch integration with gates and receipts | requirement | open | P1 | landing | I-2 | NS-24 | agent |
+| NS-26 | Bisect a failing batch to the culprit change | requirement | open | P1 | landing | I-2 | NS-25 | agent |
+| NS-27 | The same landing command as a CI merge gate | requirement | open | P2 | landing | I-2 | NS-25 NS-21 | agent |
+| NS-28 | Landing queue and agents-at-work as the page's main view | requirement | open | P1 | page | I-3 | NS-4 NS-25 | agent |
+| NS-29 | Every held change says why, with its evidence | requirement | open | P2 | page | I-3 | NS-28 | agent |
+| NS-30 | A failed landing dispatches the owning agent with the failing receipt | requirement | open | P2 | agents | I-4 | NS-26 NS-10 | agent |
+| NS-31 | Attempt and budget limits with a human decision point for repair | requirement | open | P2 | agents | I-4 | NS-30 | agent |
+| NS-32 | Initiatives and next best: needle plan and needle next over the register | requirement | closed | P1 | plan | I-5 |  | agent |
+| NS-33 | Steering schedule: dispatch the next agent-owned item with review backpressure | requirement | closed | P1 | plan | I-5 | NS-32 | agent |
+| NS-34 | A pilot proposes re-ordering and new items from receipts; a person accepts | direction | open | P2 | plan | I-5 | NS-33 | human |
+| NS-35 | Per-runner credentials instead of one shared runner token | requirement | open | P2 | security | I-6 | | agent |
+| NS-36 | Project page plan panel: initiatives with progress, next best with reasons, review queue with patch/apply/reject | requirement | open | P1 | page | I-5 | NS-32 | agent |

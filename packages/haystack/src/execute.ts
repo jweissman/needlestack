@@ -292,7 +292,7 @@ export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?
         try {
           patch =
             capability.name === "register-add"
-              ? await planAdd(ctx.root, ctx.config.register, { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section })
+              ? await planAdd(ctx.root, ctx.config.register, { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section, initiative: i.initiative, needs: i.needs, owner: i.owner })
               : await planSetState(ctx.root, ctx.config.register, i.id ?? "", i.state ?? "");
         } catch (e) {
           return receipt("refused", { reason: (e as Error).message });

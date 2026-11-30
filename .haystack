@@ -6,7 +6,7 @@ profile = "bun-monorepo"
 [register]
 sources = ["docs/register.md"]
 states = ["open", "active", "held", "closed"]
-kinds = ["defect", "requirement", "direction", "support", "friction"]
+kinds = ["initiative", "defect", "requirement", "direction", "support", "friction"]
 
 [support.test]
 description = "Unit and end-to-end tests (no network)"

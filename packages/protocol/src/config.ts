@@ -82,6 +82,10 @@ export interface ScheduleConfig {
   /** A goal for a pilot, e.g. "summarize open defects". */
   task?: string;
   pilot?: string;
+  /** Steer toward the plan: dispatch the next best agent-owned item to this agent profile, if there is room. */
+  steer?: string;
+  max_in_flight?: number;
+  max_review?: number;
 }
 
 export interface NeedleConfig {

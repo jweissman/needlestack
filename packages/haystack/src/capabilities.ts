@@ -45,6 +45,9 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
       pri: { description: "Priority, e.g. P1" },
       capability: { description: "Product capability or area" },
       section: { description: "Register section heading to add under" },
+      initiative: { description: "Initiative id this item serves" },
+      needs: { description: "Space-separated ids that must close first" },
+      owner: { description: "agent (may be taken unattended) or human (needs a decision)", values: ["agent", "human"] },
     };
   if (name === "register-set")
     return {

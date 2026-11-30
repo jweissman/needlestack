@@ -18,6 +18,8 @@ export interface Job {
   pilot: string | null;
   runner: string | null;
   origin: string;
+  /** The register item this job serves, when there is one. */
+  subject: string | null;
   summary: string | null;
   created_at: string;
   updated_at: string;
@@ -28,7 +30,7 @@ export interface TraceEntry {
   job_id: number;
   at: string;
   actor: string;
-  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply";
+  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply" | "reject" | "steer";
   body: string;
   data: unknown;
 }
@@ -96,6 +98,9 @@ export class Store {
     this.db = new Database(path, { create: true });
     this.db.exec("pragma journal_mode = wal; pragma busy_timeout = 5000;");
     this.db.exec(SCHEMA);
+    // Additive migrations for stores created by earlier versions.
+    const columns = (this.db.query("pragma table_info(jobs)").all() as { name: string }[]).map((c) => c.name);
+    if (!columns.includes("subject")) this.db.exec("alter table jobs add column subject text");
   }
 
   static at(root: string): Store {
@@ -108,14 +113,36 @@ export class Store {
 
   // ---- jobs ----
 
-  createJob(j: { goal: string; kind: JobKind; pilot?: string; runner?: string; origin: string; status?: JobStatus }): Job {
+  createJob(j: { goal: string; kind: JobKind; pilot?: string; runner?: string; origin: string; status?: JobStatus; subject?: string }): Job {
     const at = now();
     return this.db
       .query(
-        `insert into jobs (goal, kind, status, pilot, runner, origin, created_at, updated_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?) returning *`,
+        `insert into jobs (goal, kind, status, pilot, runner, origin, subject, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning *`,
       )
-      .get(j.goal, j.kind, j.status ?? "running", j.pilot ?? null, j.runner ?? null, j.origin, at, at) as Job;
+      .get(j.goal, j.kind, j.status ?? "running", j.pilot ?? null, j.runner ?? null, j.origin, j.subject ?? null, at, at) as Job;
+  }
+
+  /** Agent jobs that finished with a patch nobody has applied or rejected yet. */
+  awaitingReview(): Job[] {
+    const done = this.db
+      .query(
+        `select * from jobs j where kind = 'agent' and status = 'done'
+         and not exists (select 1 from trace t where t.job_id = j.id and t.kind in ('apply', 'reject'))
+         order by id`,
+      )
+      .all() as Job[];
+    return done.filter((j) => {
+      const run = this.runs({ jobId: j.id, limit: 1 })[0];
+      return ((run?.receipt.outputs as { files?: number })?.files ?? 0) > 0;
+    });
+  }
+
+  /** The newest job per register item. */
+  workBySubject(): Map<string, { job: number; status: string; awaitingReview: boolean }> {
+    const review = new Set(this.awaitingReview().map((j) => j.id));
+    const rows = this.db.query("select id, subject, status from jobs where subject is not null order by id").all() as { id: number; subject: string; status: string }[];
+    return new Map(rows.map((r) => [r.subject, { job: r.id, status: r.status, awaitingReview: review.has(r.id) }]));
   }
 
   updateJob(id: number, patch: Partial<Pick<Job, "status" | "summary" | "runner">>) {

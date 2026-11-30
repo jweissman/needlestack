@@ -136,7 +136,7 @@ describe("needle mcp", () => {
       { name: "message_post", arguments: { body: "hello from mcp", to: "job:1" } },
       { name: "register_add", arguments: { id: "WG-99", what: "x" } },
     ]);
-    expect(tools).toEqual(["orient", "register_list", "run_capability", "ask", "jobs", "job", "messages", "message_post"]);
+    expect(tools).toEqual(["orient", "plan", "register_list", "run_capability", "ask", "jobs", "job", "messages", "message_post"]);
     expect(JSON.parse(results[0]!.content[0]!.text).outputs.items.map((i: { id: string }) => i.id)).toEqual(["WG-1"]);
     expect(JSON.parse(results[1]!.content[0]!.text)).toMatchObject({ author: "agent:e2e", subject: "job:1" });
     expect(results[2]!.isError).toBe(true);
@@ -157,5 +157,59 @@ describe("needle mcp", () => {
     expect(JSON.parse(results[0]!.content[0]!.text).status).toBe("done");
     expect(await f.read("docs/register.md")).toContain("| WG-20 | found while testing | defect | open | P2 |  |");
     expect(JSON.parse(results[1]!.content[0]!.text).outputs.reason).toBe("WG-20 already exists");
+  });
+});
+
+describe("steering toward the plan", () => {
+  let f: Fixture;
+  let serve: Awaited<ReturnType<typeof startServe>>;
+  const listenOnce = async () => {
+    const p = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" } });
+    expect(await p.exited).toBe(0);
+  };
+
+  beforeAll(async () => {
+    f = fixture();
+    const haystack = await f.read(".haystack");
+    await f.write(".haystack", `${haystack}\n[agent.fake]\ncommand = ["${process.execPath}", "-e", ${JSON.stringify(FAKE_AGENT)}]\nformat = "text"\ngates = ["verify"]\n`);
+    const register = await f.read("docs/register.md");
+    await f.write(
+      "docs/register.md",
+      `${register}\n## Agent work\n\n| id | what | kind | state | pri | owner | needs |\n|---|---|---|---|---|---|---|\n| WG-30 | write the notes | requirement | open | P1 | agent | |\n| WG-31 | follow up on the notes | requirement | open | P2 | agent | WG-30 |\n`,
+    );
+    f.git("add", "-A");
+    f.git("commit", "-qm", "agent work");
+    serve = await startServe(f);
+  });
+  afterAll(() => {
+    serve.proc.kill();
+    f.cleanup();
+  });
+
+  test("the plan ranks ready work and only offers agent-owned items to agents", async () => {
+    const next = (await f.needle("next", "--json")).json() as { item: { id: string }; for: string }[];
+    expect(next.map((n) => `${n.item.id}:${n.for}`)).toEqual(["WG-30:agent", "WG-1:human", "WG-10:human", "WG-11:human"]);
+    expect((await f.needle("steer", "--agent", "fake", "--dry-run")).stdout).toContain("would dispatch WG-30");
+  });
+
+  test("steer dispatches one item, then holds while it works and while its patch awaits review", async () => {
+    const first = (await f.needle("steer", "--agent", "fake", "--json")).json();
+    expect(first).toMatchObject({ candidate: "WG-30", dispatched: { id: 1, subject: "WG-30", status: "queued" } });
+    expect((await f.needle("steer", "--agent", "fake")).stdout).toContain("held: 1 agent job(s) already working");
+
+    await listenOnce();
+    const held = await f.needle("steer", "--agent", "fake", "--max-review", "1");
+    expect(held.stdout).toContain("held: 1 patch(es) awaiting review (limit 1): job 1");
+    expect((await f.needle("--json")).json().review).toEqual([{ job: 1, subject: "WG-30", stat: "1 file changed, 1 insertion(+)" }]);
+  });
+
+  test("applying closes the item, commits, and unblocks what needed it", async () => {
+    const r = await f.needle("apply", "1", "--close", "--commit");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("WG-30 closed");
+    expect(f.git("log", "-1", "--format=%s")).toStartWith("WG-30: ");
+    expect(f.git("status", "--porcelain")).toBe("");
+    expect(await f.read("docs/register.md")).toContain("| WG-30 | write the notes | requirement | closed |");
+    expect((await f.needle("steer", "--agent", "fake", "--dry-run")).stdout).toContain("would dispatch WG-31");
   });
 });

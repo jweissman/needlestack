@@ -22,3 +22,12 @@ max_steps = 6
 [schedule.daily-support]
 cron = "0 9 * * *"
 run = "verify"
+
+# Long-horizon steering: every 15 minutes, if no agent is working and fewer
+# than two patches await review, dispatch the next best agent-owned register
+# item. Human-owned items are surfaced by `needle next`, never dispatched.
+[schedule.steer]
+cron = "*/15 * * * *"
+steer = "claude"
+max_in_flight = 1
+max_review = 2

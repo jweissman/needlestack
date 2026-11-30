@@ -1,0 +1,55 @@
+import { describe, expect, test } from "bun:test";
+import { brief, plan, type PlanItem } from "./plan.ts";
+
+const item = (id: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, what: `${id} work`, kind: "requirement", state: "open", pri: "P2", needs: [], ...over });
+
+const ITEMS: PlanItem[] = [
+  item("I-1", { kind: "initiative", state: "active", pri: "P1", what: "Big goal" }),
+  item("I-2", { kind: "initiative", pri: "P2", needs: ["I-1"], what: "Later goal" }),
+  item("D", { initiative: "I-1", owner: "human", kind: "direction", pri: "P1", what: "decide the format" }),
+  item("A", { initiative: "I-1", owner: "agent", needs: ["D"] }),
+  item("B", { initiative: "I-1", owner: "agent", needs: ["A"] }),
+  item("C", { initiative: "I-1", owner: "agent", pri: "P1" }),
+  item("E", { initiative: "I-2", owner: "agent", pri: "P0" }),
+  item("F", { initiative: "I-1", owner: "agent", state: "closed" }),
+  item("G", { pri: "P3" }),
+];
+
+describe("plan", () => {
+  test("ready items are ranked with reasons; blocked items say on what", () => {
+    const p = plan(ITEMS);
+    expect(p.next.map((n) => n.item.id)).toEqual(["D", "C", "G"]);
+    expect(p.next[0]!.reasons).toContain("unblocks 2: A B");
+    expect(p.next[0]!.reasons).toContain("decision unblocks agent work");
+    expect(p.next[0]!.for).toBe("human");
+    expect(p.blocked.map((b) => [b.item.id, b.on])).toEqual([
+      ["A", ["D"]],
+      ["B", ["A"]],
+      ["E", ["I-1"]], // inherited from its initiative, even at P0
+    ]);
+  });
+
+  test("items without an owner are never offered to agents", () => {
+    expect(plan(ITEMS).next.find((n) => n.item.id === "G")!.for).toBe("human");
+  });
+
+  test("work in flight or awaiting review is not offered again", () => {
+    const p = plan(ITEMS, new Map([["C", { job: 7, status: "done", awaitingReview: true }]]));
+    expect(p.next.map((n) => n.item.id)).toEqual(["D", "G"]);
+    expect(p.inProgress.map((x) => [x.item.id, x.work.job])).toEqual([["C", 7]]);
+  });
+
+  test("initiatives report progress and what they wait on", () => {
+    const [one, two] = plan(ITEMS).initiatives;
+    expect(one).toMatchObject({ id: "I-1", closed: 1, total: 5, ready: ["D", "C"], waitingOn: [] });
+    expect(two).toMatchObject({ id: "I-2", waitingOn: ["I-1"] });
+  });
+
+  test("an agent's brief places the item in its initiative and dependencies", () => {
+    const text = brief(ITEMS, "B");
+    expect(text).toContain("Register item B (requirement, P2): B work");
+    expect(text).toContain("It serves initiative I-1: Big goal.");
+    expect(text).toContain("It builds on: A (A work).");
+    expect(text).toContain("Do not edit docs/register.md");
+  });
+});

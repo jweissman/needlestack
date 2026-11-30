@@ -24,7 +24,8 @@ const HELP = `hs — repository appliance
   land CHANGE                           the configured landing procedure
   register [--state S] [--kind K] [--pri P] [--capability C] [--json]
   register show ID [--json]
-  register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S] [--apply]
+  register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
+               [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
   register set ID --state S [--apply]
   serve --stdio                         runner mode (NDJSON runner protocol)
   listen [--needle URL] [--once]        persistent actor: claims agent jobs from needle serve
@@ -159,6 +160,9 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
             capability: one(o, "capability"),
             section: one(o, "section"),
             source: one(o, "source"),
+            initiative: one(o, "initiative"),
+            needs: one(o, "needs"),
+            owner: one(o, "owner"),
           })
         : await planSetState(ctx.root, ctx.config.register, id ?? "", need(o, "state"));
     return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));

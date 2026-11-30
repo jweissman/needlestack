@@ -2,7 +2,7 @@
 // only remembers when each last ran. `needle tick` and `needle serve` run what is due.
 
 import type { ScheduleConfig } from "../../../packages/protocol/src/index.ts";
-import { runCapability, runTask, type Coordinator, type JobOptions } from "./coordinator.ts";
+import { runCapability, runTask, steer, type Coordinator, type JobOptions } from "./coordinator.ts";
 import { isDue, nextAfter, parseCron } from "./cron.ts";
 import type { Job } from "./store.ts";
 
@@ -18,7 +18,7 @@ export interface ScheduleView {
 }
 
 function action(s: ScheduleConfig): string {
-  return s.run ? `run ${s.run}` : s.task ? `task "${s.task}"` : "nothing";
+  return s.run ? `run ${s.run}` : s.task ? `task "${s.task}"` : s.steer ? `steer ${s.steer}` : "nothing";
 }
 
 export function schedules(c: Coordinator, now = new Date()): ScheduleView[] {
@@ -35,10 +35,19 @@ export function schedules(c: Coordinator, now = new Date()): ScheduleView[] {
   });
 }
 
-export async function runSchedule(c: Coordinator, name: string, at: Date, opts: JobOptions = {}): Promise<Job> {
+export async function runSchedule(c: Coordinator, name: string, at: Date, opts: JobOptions = {}): Promise<Job | null> {
   const s = c.config.schedule?.[name];
   if (!s) throw new Error(`no schedule "${name}" in Needlefile`);
   const origin = `schedule:${name}`;
+  if (s.steer) {
+    const r = await steer(c, { agent: s.steer, maxInFlight: s.max_in_flight, maxReview: s.max_review });
+    c.store.markScheduleRun(name, at.toISOString(), r.dispatched?.id ?? 0);
+    // Say why it held, once per distinct reason, so a frequent schedule does not flood the room.
+    const said = `steer held: ${r.held}`;
+    const last = c.store.messages(50).filter((m) => m.author === origin).at(-1);
+    if (!r.dispatched && last?.body !== said) c.store.postMessage(said, origin);
+    return r.dispatched ?? null;
+  }
   // Scheduled work never carries more than read authority: nobody is there to approve it.
   const job = s.run
     ? await runCapability(c, s.run, {}, { ...opts, origin, allow: [] })
@@ -51,8 +60,8 @@ export async function runSchedule(c: Coordinator, name: string, at: Date, opts: 
   return job;
 }
 
-export async function tick(c: Coordinator, now = new Date(), opts: JobOptions = {}): Promise<{ name: string; job: Job }[]> {
-  const ran: { name: string; job: Job }[] = [];
+export async function tick(c: Coordinator, now = new Date(), opts: JobOptions = {}): Promise<{ name: string; job: Job | null }[]> {
+  const ran: { name: string; job: Job | null }[] = [];
   for (const s of schedules(c, now)) {
     if (s.due) ran.push({ name: s.name, job: await runSchedule(c, s.name, now, opts) });
   }

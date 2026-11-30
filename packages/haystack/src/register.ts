@@ -9,7 +9,7 @@
 import type { RegisterConfig } from "../../protocol/src/index.ts";
 
 export const DEFAULT_STATES = ["open", "active", "held", "closed"];
-export const DEFAULT_KINDS = ["defect", "requirement", "direction", "support"];
+export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support"];
 
 /** Bronze: one authored row, exactly as written, with its source location. */
 export interface RegisterRow {
@@ -27,6 +27,12 @@ export interface Item {
   state: string;
   pri: string;
   capability?: string;
+  /** The initiative (a register item of kind "initiative") this belongs to. */
+  initiative?: string;
+  /** Ids that must be closed first. */
+  needs: string[];
+  /** "agent" when a coding agent may take it unattended; "human" when it needs a decision. */
+  owner?: string;
   section: string;
   source: string;
   line: number;
@@ -50,6 +56,10 @@ const ALIASES: Record<string, keyof Item> = {
   priority: "pri",
   capability: "capability",
   area: "capability",
+  initiative: "initiative",
+  needs: "needs",
+  after: "needs",
+  owner: "owner",
 };
 
 function splitRow(line: string): string[] {
@@ -110,13 +120,15 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
       kind: "",
       state: "",
       pri: "",
+      needs: [],
       section: row.section,
       source: row.source,
       line: row.line,
     };
     for (const [name, value] of Object.entries(row.cells)) {
       const field = ALIASES[name];
-      if (field && value) (item as unknown as Record<string, unknown>)[field] = value;
+      if (field === "needs") item.needs = value.split(/[\s,]+/).filter(Boolean);
+      else if (field && value) (item as unknown as Record<string, unknown>)[field] = value;
     }
     // A state may carry a date, as in "open (2026-11-30)".
     item.state = item.state.replace(/\s*\(.*\)\s*$/, "").toLowerCase();
@@ -133,6 +145,27 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     seen.set(item.id, item);
     items.push(item);
   }
+  // Long-horizon structure: references must resolve and dependencies must not loop.
+  for (const item of items) {
+    const where = `${item.source}:${item.line}`;
+    for (const need of item.needs) if (!seen.has(need)) faults.push(`${where}: ${item.id} needs unknown ${need}`);
+    if (item.initiative && seen.get(item.initiative)?.kind !== "initiative")
+      faults.push(`${where}: ${item.id} belongs to ${item.initiative}, which is not an initiative`);
+  }
+  const visiting = new Set<string>();
+  const done = new Set<string>();
+  const visit = (id: string, path: string[]): void => {
+    if (done.has(id)) return;
+    if (visiting.has(id)) {
+      faults.push(`dependency cycle: ${[...path.slice(path.indexOf(id)), id].join(" → ")}`);
+      return;
+    }
+    visiting.add(id);
+    for (const need of seen.get(id)?.needs ?? []) visit(need, [...path, id]);
+    visiting.delete(id);
+    done.add(id);
+  };
+  for (const item of items) visit(item.id, []);
   return { items, faults };
 }
 
@@ -251,7 +284,7 @@ export interface FilePatch {
 export async function planAdd(
   root: string,
   config: RegisterConfig = {},
-  values: { id: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string },
+  values: { id: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string },
 ): Promise<FilePatch> {
   const facts = await readRegister(root, config);
   if (!values.id || !values.what) throw new Error("id and what are required");
@@ -262,7 +295,12 @@ export async function planAdd(
   const source = values.source ?? config.sources?.[0];
   if (!source) throw new Error("no register source configured in .haystack [register]");
   const text = await Bun.file(`${root}/${source}`).text();
-  const row = { id: values.id, what: values.what, kind, state: "open", pri: values.pri ?? "P2", capability: values.capability ?? "" };
+  for (const ref of [values.initiative, ...(values.needs ?? "").split(/[\s,]+/)].filter(Boolean))
+    if (!facts.items.some((i) => i.id === ref)) throw new Error(`${values.id} refers to unknown ${ref}`);
+  const row = {
+    id: values.id, what: values.what, kind, state: "open", pri: values.pri ?? "P2", capability: values.capability ?? "",
+    initiative: values.initiative ?? "", needs: (values.needs ?? "").split(/[\s,]+/).filter(Boolean).join(" "), owner: values.owner ?? "",
+  };
   return { path: source, next: insertRow(text, source, row, values.section), description: `add ${values.id} to ${source}` };
 }
 

@@ -69,7 +69,7 @@ export interface Receipt {
   exit_code?: number;
   outputs: Record<string, unknown>;
   /** Present when the receipt was produced outside any coordinator request. */
-  origin?: "direct" | "requested";
+  origin?: "direct" | "requested" | "observation";
 }
 
 export type RunnerMessage = Hello | RunEvent | Receipt;

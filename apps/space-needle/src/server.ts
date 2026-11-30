@@ -54,7 +54,7 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     if (ticking) return;
     ticking = true;
     try {
-      for (const r of await tick(c)) console.log(`schedule ${r.name} → job ${r.job.id} ${r.job.status}`);
+      for (const r of await tick(c)) console.log(r.job ? `schedule ${r.name} → job ${r.job.id} ${r.job.status}` : `schedule ${r.name} held`);
     } catch (e) {
       console.error(`tick failed: ${(e as Error).message}`);
     } finally {

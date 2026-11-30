@@ -5,6 +5,7 @@ import type { NeedleConfig } from "../../../packages/protocol/src/index.ts";
 import { schedules, type ScheduleView } from "./schedules.ts";
 import type { Coordinator } from "./coordinator.ts";
 import type { Job, RunnerSeen } from "./store.ts";
+import { plan as makePlan, type Plan, type PlanItem } from "./plan.ts";
 
 export interface Fact {
   text: string;
@@ -30,6 +31,9 @@ export interface Orientation {
   register: { observed_at: string; source: string; stats: Record<string, number>; attention: AttentionItem[] } | null;
   runners: RunnerSeen[];
   schedules: ScheduleView[];
+  /** From the latest register observation; null until one exists. */
+  plan: (Plan & { observed_at: string }) | null;
+  review: { job: number; subject: string | null; stat: string }[];
 }
 
 export function gitRevision(root: string): string | null {
@@ -51,6 +55,14 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
     attention.push({ text: `job ${j.id} has been running without progress since ${j.updated_at}`, source: `job:${j.id}`, at: j.updated_at });
 
   // The latest receipt per capability is the current word on it.
+  const review = c.store.awaitingReview().map((j) => ({
+    job: j.id,
+    subject: j.subject,
+    stat: ((c.store.runs({ jobId: j.id, limit: 1 })[0]?.receipt.outputs as { stat?: string })?.stat ?? "").split("\n").at(-1)?.trim() ?? "",
+  }));
+  for (const r of review)
+    attention.push({ text: `job ${r.job}${r.subject ? ` (${r.subject})` : ""} has a patch awaiting review: ${r.stat} — needle patch ${r.job}`, source: `job:${r.job}`, at: now.toISOString(), ref: `job:${r.job}` });
+
   const latest = new Map<string, (typeof runs)[number]>();
   for (const r of runs) if (!latest.has(r.capability)) latest.set(r.capability, r);
   for (const r of latest.values()) {
@@ -76,6 +88,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
   for (const item of register?.attention ?? [])
     attention.push({ text: `${item.id} ${item.pri} ${item.kind}: ${item.what}`, source: item.source, at: register!.observed_at });
 
+  const latestRegister = c.store.runs({ capability: "register", limit: 1 })[0];
   const sched = schedules(c, now);
   for (const s of sched.filter((s) => s.due))
     attention.push({ text: `schedule ${s.name} is due (${s.action}); nothing is ticking — run \`needle tick\` or \`needle serve\``, source: "Needlefile", at: s.next_at ?? now.toISOString() });
@@ -83,7 +96,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
 
   const hiddenRecentJobIds = new Set(jobs.filter((j) => j.kind === "run" && j.origin.startsWith("mcp:")).map((j) => j.id));
   const recent: Fact[] = [
-    ...runs.filter((r) => !r.job_id || !hiddenRecentJobIds.has(r.job_id)).slice(0, 8).map((r) => ({
+    ...runs.filter((r) => r.origin !== "observation" && (!r.job_id || !hiddenRecentJobIds.has(r.job_id))).slice(0, 8).map((r) => ({
       text: `${r.status === "passed" ? "✓" : "✗"} ${r.capability} ${r.status} at ${r.revision}`,
       source: `${r.runner} · ${r.job_id ? `job ${r.job_id}` : r.origin}`,
       at: r.finished_at,
@@ -116,6 +129,10 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
     register,
     runners: c.store.runners(),
     schedules: sched,
+    plan: latestRegister
+      ? { ...makePlan((latestRegister.receipt.outputs as { items?: PlanItem[] }).items ?? [], c.store.workBySubject()), observed_at: latestRegister.finished_at }
+      : null,
+    review,
   };
 }
 
@@ -154,6 +171,16 @@ export function render(o: Orientation, now = new Date()): string {
     const s = o.register.stats;
     lines.push(`REGISTER  ${s.items ?? 0} items · ${s.open ?? 0} open · ${s.openDefects ?? 0} open defects   (verify, ${ago(o.register.observed_at, now)})`);
   } else lines.push("REGISTER  not yet observed — `needle run verify`");
+  if (o.plan) {
+    lines.push("", `PLAN  (register observed ${ago(o.plan.observed_at, now)})`);
+    for (const i of o.plan.initiatives.filter((i) => i.state !== "closed")) {
+      const bar = i.total ? "█".repeat(Math.round((i.closed / i.total) * 10)).padEnd(10, "·") : "··········";
+      lines.push(`  ${i.id.padEnd(4)} ${bar} ${`${i.closed}/${i.total}`.padEnd(6)} ${i.what.slice(0, 60).padEnd(60)} ${i.waitingOn.length ? `waits on ${i.waitingOn.join(" ")}` : `${i.ready.length} ready${i.inProgress.length ? ` · ${i.inProgress.length} in progress` : ""}`}`);
+    }
+    lines.push("NEXT");
+    for (const n of o.plan.next.slice(0, 3)) lines.push(`  ${n.item.id.padEnd(6)} ${n.for.padEnd(6)} ${n.item.what.slice(0, 70).padEnd(70)} ${n.reasons.join("; ")}`);
+    lines.push("");
+  }
   for (const s of o.schedules)
     lines.push(`SCHEDULE  ${s.name.padEnd(16)} ${s.cron.padEnd(12)} ${s.action.padEnd(14)} last ${ago(s.last_run_at, now)} · next ${s.next_at ?? "—"}`);
   for (const r of o.runners) lines.push(`RUNNER    ${r.id.padEnd(16)} ${r.revision.padEnd(12)} ${r.capabilities.length} capabilities · seen ${ago(r.seen_at, now)}`);

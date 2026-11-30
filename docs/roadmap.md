@@ -5,6 +5,26 @@ _Status: implementation sequence, not a commitment to every later phase._
 The project should grow by completing vertical loops rather than building each
 subsystem horizontally.
 
+## Initiatives (2026-11-30)
+
+The order of work now lives in the register as initiatives (`kind = initiative`),
+with each item's `initiative`, `needs` and `owner`. `needle plan` shows progress
+and what is ready or blocked; `needle next` ranks ready items and explains why;
+a `steer` schedule dispatches the next agent-owned item while respecting review
+backpressure. The register is the authority. This section only explains the order.
+
+| Initiative | Why it comes here |
+| --- | --- |
+| I-0 Ground | Git, sandboxed agents, scoped agent access: prerequisites for unattended work |
+| I-1 Haystack alone | Adoption without needle: `hs init`, feature pins, `hs ci`, pins page |
+| I-2 Landing | The hero use case: land many agent PRs as a proven batch, bisect failures |
+| I-3 Traffic view | Needle as air-traffic control: landing queue and agents at work, "why held" |
+| I-4 Repair loop | Failed landings return to their agents; a person sees only real decisions |
+| I-5 Long-horizon context | Initiatives, next best, steering: needle keeps the plan, not just the jobs |
+| I-6 Hosted | Cloud Space Needle and remote runners, once the local loop is right |
+
+The phases below remain as history and rationale.
+
 ## Phase 0: vocabulary and executable examples
 
 Current work:

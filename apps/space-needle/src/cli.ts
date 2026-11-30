@@ -4,7 +4,10 @@
 import { userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { readHaystackConfig, readNeedleConfig } from "../../../packages/protocol/src/index.ts";
-import { agentResult, applyAgentPatch, cancelJob, dispatchAgent, runCapability, runTask, type Coordinator, type Progress } from "./coordinator.ts";
+import {
+  agentResult, applyAgentPatch, cancelJob, currentPlan, dispatchAgent, dispatchItem, rejectAgentPatch, runCapability, runTask, steer,
+  type Coordinator, type Progress,
+} from "./coordinator.ts";
 import { GRANTS, serveMcp, type Grant } from "./mcp.ts";
 import { ingestSpool } from "./ingest.ts";
 import { ago, orient, render } from "./orient.ts";
@@ -19,8 +22,15 @@ const HELP = `needle — project front door
   needle ask QUESTION [--pilot P]            a read-only task that answers
   needle run CAPABILITY [--input k=v]... [--allow PERMS]
   needle jobs | job ID [--follow]            durable jobs and their traces
-  needle dispatch GOAL [--agent claude]      queue a coding agent (needs a listening actor)
-  needle patch ID | apply ID [--force]       review / apply an agent job's patch
+  needle plan [--json]                       initiatives, progress, what is ready / blocked
+  needle next [--json]                       the next best items, with reasons
+  needle steer [--agent claude] [--dry-run]  dispatch the next best agent-owned item, if there is room
+  needle dispatch GOAL | --item ID [--agent claude]
+                                             queue a coding agent (needs a listening actor)
+  needle patch ID                            review an agent job's patch
+  needle apply ID [--close] [--commit] [--force]
+                                             apply it; close its register item; commit it
+  needle reject ID --reason TEXT
   needle cancel ID
   needle mcp [--grant read,message,...]      Space Needle as an MCP server (stdio)
   needle message TEXT [--to job:N] [--as NAME] | messages
@@ -42,7 +52,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force"]);
+const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -240,10 +250,59 @@ async function main(argv: string[]): Promise<number> {
         }
         return printJob(c, id, json);
       }
+      case "plan":
+      case "next": {
+        const { plan: p, faults, observed_at } = await currentPlan(c);
+        if (json) {
+          console.log(JSON.stringify(command === "next" ? p.next : { ...p, faults, observed_at }, null, 2));
+          return 0;
+        }
+        for (const f of faults) console.log(`fault: ${f}`);
+        if (command === "plan") {
+          for (const i of p.initiatives) {
+            const bar = i.total ? "█".repeat(Math.round((i.closed / i.total) * 10)).padEnd(10, "·") : "··········";
+            console.log(`\n${i.id} ${i.pri} ${i.state.padEnd(7)} ${bar} ${i.closed}/${i.total}  ${i.what}${i.waitingOn.length ? `  (waits on ${i.waitingOn.join(" ")})` : ""}`);
+            for (const id of i.inProgress) {
+              const w = p.inProgress.find((x) => x.item.id === id)!;
+              console.log(`   ▶ ${id.padEnd(6)} job ${w.work.job} ${w.work.awaitingReview ? "awaiting review" : w.work.status}  ${w.item.what}`);
+            }
+            for (const id of i.ready) {
+              const n = p.next.find((x) => x.item.id === id)!;
+              console.log(`   ○ ${id.padEnd(6)} ready for ${n.for.padEnd(5)} ${n.item.what}`);
+            }
+            for (const b of i.blocked) console.log(`   · ${b.id.padEnd(6)} blocked on ${b.on.join(" ")}`);
+          }
+          if (p.unassigned.length) console.log(`\nno initiative: ${p.unassigned.join(" ")}`);
+          console.log("");
+        }
+        console.log("NEXT BEST");
+        for (const [n, x] of p.next.slice(0, command === "next" ? 10 : 5).entries())
+          console.log(`  ${n + 1}. ${x.item.id.padEnd(6)} ${x.for.padEnd(5)} ${String(x.score).padStart(4)}  ${x.item.what}\n           ${x.reasons.join(" · ")}`);
+        return 0;
+      }
+      case "steer": {
+        const r = await steer(c, { agent: one(o, "agent") ?? "claude", maxInFlight: Number(one(o, "max-in-flight") ?? 1), maxReview: Number(one(o, "max-review") ?? 2), dryRun: o.flags.has("dry-run") });
+        if (json) console.log(JSON.stringify(r, null, 2));
+        else if (r.dispatched) console.log(`dispatched ${r.candidate} as job ${r.dispatched.id} → ${r.dispatched.pilot}`);
+        else if (r.held) console.log(`held: ${r.held}${r.candidate ? ` (next: ${r.candidate})` : ""}`);
+        else console.log(`would dispatch ${r.candidate}`);
+        if (r.dispatched && o.flags.has("follow")) return await follow(c, r.dispatched.id);
+        return 0;
+      }
+      case "reject": {
+        const reason = one(o, "reason");
+        if (!reason) throw new Error("--reason is required");
+        rejectAgentPatch(c, Number(rest[0]), { by: userInfo().username, reason });
+        console.log(`job ${rest[0]} rejected`);
+        return 0;
+      }
       case "dispatch": {
+        const item = one(o, "item");
         const goal = rest.join(" ").trim();
-        if (!goal) break;
-        const job = await dispatchAgent(c, goal, { agent: one(o, "agent") ?? "claude", origin: "cli" });
+        if (!goal && !item) break;
+        const job = item
+          ? await dispatchItem(c, item, { agent: one(o, "agent") ?? "claude", origin: "cli" })
+          : await dispatchAgent(c, goal, { agent: one(o, "agent") ?? "claude", origin: "cli" });
         if (json) console.log(JSON.stringify(job, null, 2));
         else console.log(`job ${job.id} queued for agent ${job.pilot}; a listening actor will claim it (needle serve --actor). Follow: needle job ${job.id} --follow`);
         if (o.flags.has("follow")) return await follow(c, job.id);
@@ -268,7 +327,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case "apply": {
-        const stat = await applyAgentPatch(c, Number(rest[0]), { by: userInfo().username, force: o.flags.has("force") });
+        const stat = await applyAgentPatch(c, Number(rest[0]), { by: userInfo().username, force: o.flags.has("force"), close: o.flags.has("close"), commit: o.flags.has("commit") });
         console.log(`applied job ${rest[0]}:\n${stat}`);
         return 0;
       }
@@ -300,7 +359,11 @@ async function main(argv: string[]): Promise<number> {
           else for (const s of all) console.log(`${s.name.padEnd(16)} ${s.cron.padEnd(14)} ${s.action.padEnd(24)} last ${ago(s.last_run_at)} · next ${s.next_at ?? "—"}${s.due ? " · DUE" : ""}${s.error ? ` · ${s.error}` : ""}`);
           return 0;
         }
-        if (action === "run" && name) return exitFor(await runSchedule(c, name, new Date(), common));
+        if (action === "run" && name) {
+          const job = await runSchedule(c, name, new Date(), common);
+          if (!job) console.log(`${name} held: ${store.messages(1).at(-1)?.body ?? ""}`);
+          return job ? exitFor(job) : 0;
+        }
         break;
       }
       case "tick": {
@@ -308,7 +371,8 @@ async function main(argv: string[]): Promise<number> {
         const ran = await tick(c, now, common);
         if (json) console.log(JSON.stringify(ran, null, 2));
         else if (!ran.length) console.log("nothing due");
-        return ran.every((r) => r.job.status === "done") ? 0 : 1;
+        else for (const r of ran) console.log(r.job ? `${r.name} → job ${r.job.id} ${r.job.status}` : `${r.name} → held (see needle messages)`);
+        return ran.every((r) => !r.job || r.job.status === "done" || r.job.status === "queued") ? 0 : 1;
       }
       case "ingest": {
         console.log(JSON.stringify(ingested));

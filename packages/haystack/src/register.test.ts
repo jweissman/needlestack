@@ -47,6 +47,17 @@ describe("register", () => {
     ]);
   });
 
+  test("initiatives and needs must resolve and must not loop", () => {
+    const text = `| id | what | kind | state | initiative | needs | owner |\n|---|---|---|---|---|---|---|\n| I-1 | big thing | initiative | active | | | human |\n| A | a | requirement | open | I-1 | B | agent |\n| B | b | requirement | open | I-1 | A | agent |\n| C | c | defect | open | A | Z | |\n`;
+    const { items, faults } = normalize(parseRegister(text, "p.md"));
+    expect(items.find((i) => i.id === "A")).toMatchObject({ initiative: "I-1", needs: ["B"], owner: "agent" });
+    expect(faults).toEqual([
+      "p.md:6: C needs unknown Z",
+      "p.md:6: C belongs to A, which is not an initiative",
+      "dependency cycle: A → B → A",
+    ]);
+  });
+
   test("select filters by state, kind and priority", () => {
     const { items } = normalize(parseRegister(TEXT, "r.md"));
     expect(select(items, { state: "open", pri: "p1" }).map((i) => i.id)).toEqual(["AA-1"]);
@@ -83,7 +94,7 @@ describe("capabilities", () => {
   test("undeclared inputs and values outside a declared set are refused", () => {
     const register = resolve(config, "register")!;
     expect(invalidInputs(register, { state: "open", pri: "P1" })).toEqual([]);
-    expect(invalidInputs(register, { kind: "P1" })).toEqual(['register input kind="P1" is not one of defect, requirement, direction, support']);
+    expect(invalidInputs(register, { kind: "P1" })).toEqual(['register input kind="P1" is not one of initiative, defect, requirement, direction, support']);
     expect(invalidInputs(register, { colour: "red" })[0]).toContain('has no input "colour"');
   });
 
