@@ -38,6 +38,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-37 | actor leaked NEEDLE_TOKEN into agents and gates (found by the NS-4 agent: its e2e runs authenticated with the wrong token) | defect | closed | P1 | security | I-0 |  | agent |
 | NS-78 | e2e tests inherited agent session variables: inside an agent's copy, receipts were tagged as job evidence and a telemetry test failed every time (looked flaky; three agents reported it) | defect | closed | P1 | e2e | I-0 |  | agent |
 | NS-80 | needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed) | friction | closed | P3 | agents | I-0 |  | agent |
+| NS-85 | agent:claude cannot run bun bin/haystack\|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents | friction | open | P1 | security | I-0 |  | human |
 
 ## Wanted
 
@@ -111,3 +112,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-79 | The actor runs the gates on the untouched baseline too, so an agent's report can say a failure is pre-existing | requirement | open | P2 | agents | I-0 |  | agent |
 | NS-81 | Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-82 | Cold-agent onboarding: CLAUDE.md 'Working in needlestack' and AGENTS.md; docs/ontology.md governs checks and roles | requirement | closed | P1 | repo | I-0 |  | agent |
+| NS-83 | Pin needlestack's own features: for each atlas capability, 2-4 claims bound to the existing tests that prove them (executable docs), so coverage is visible and verify guards them | requirement | open | P1 | haystack | I-1 |  | agent |
+| NS-84 | Command pins in .haystack take an optional capability so they count toward atlas coverage | requirement | open | P3 | haystack | I-1 |  | agent |
