@@ -9,7 +9,7 @@
 
 import { chmodSync, existsSync } from "node:fs";
 import page from "./page/index.html";
-import { agentProfiles, applyAgentPatch, cancelJob, dispatchAgent, runTask, type Coordinator } from "./coordinator.ts";
+import { agentProfiles, agentResult, applyAgentPatch, cancelJob, dispatchAgent, rejectAgentPatch, runTask, type Coordinator } from "./coordinator.ts";
 import { accept } from "./ingest.ts";
 import { orient } from "./orient.ts";
 import { tick } from "./schedules.ts";
@@ -111,6 +111,23 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
       POST: async (req: Request & { params: { id: string } }) => {
         try {
           return json({ stat: await applyAgentPatch(c, Number(req.params.id), { by: "web" }) });
+        } catch (e) {
+          return json({ error: (e as Error).message }, 409);
+        }
+      },
+    },
+    "/api/jobs/:id/patch": (req: Request & { params: { id: string } }) => {
+      const r = agentResult(c, Number(req.params.id));
+      if (!r) return json({ error: "no agent result yet" }, 404);
+      return json({ patch: r.patch, stat: r.stat, files: r.files, gates: r.gates, summary: r.summary });
+    },
+    "/api/jobs/:id/reject": {
+      POST: async (req: Request & { params: { id: string } }) => {
+        const { reason } = (await req.json()) as { reason?: string };
+        if (!reason?.trim()) return json({ error: "reason is required" }, 400);
+        try {
+          rejectAgentPatch(c, Number(req.params.id), { by: "web", reason: reason.trim() });
+          return json({ ok: true });
         } catch (e) {
           return json({ error: (e as Error).message }, 409);
         }

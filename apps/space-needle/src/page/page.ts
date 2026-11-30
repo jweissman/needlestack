@@ -13,6 +13,12 @@ type Orientation = {
   register: { observed_at: string; stats: Record<string, number>; attention: { id: string; what: string; pri: string }[] } | null;
   runners: { id: string; revision: string; capabilities: string[]; seen_at: string }[];
   schedules: { name: string; cron: string; action: string; last_run_at: string | null; next_at: string | null; due: boolean }[];
+  plan: {
+    observed_at: string;
+    initiatives: { id: string; what: string; state: string; pri: string; closed: number; total: number; inProgress: string[]; ready: string[]; waitingOn: string[] }[];
+    next: { item: { id: string; what: string }; score: number; reasons: string[]; for: "agent" | "human" }[];
+  } | null;
+  review: { job: number; subject: string | null; stat: string }[];
 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,10 +53,51 @@ async function refresh() {
        <ul>${r.attention.map((i) => row(`${i.id} ${i.pri} · ${i.what}`, "open, high priority")).join("")}</ul>
        <p class="dim">from verify · ${ago(r.observed_at)}</p>`
     : `<p class="dim">Not observed yet. Run <code>needle run verify</code>.</p>`;
+  renderPlan(o);
   list("schedules", o.schedules.map((s) => row(`${s.name} · ${s.action}${s.due ? " · due" : ""}`, `${s.cron} · last ${ago(s.last_run_at)} · next ${s.next_at ? new Date(s.next_at).toLocaleString() : "—"}`)), "No schedules in the Needlefile.");
   list("runners", o.runners.map((x) => row(`${x.id} at ${x.revision}`, `${x.capabilities.length} capabilities · seen ${ago(x.seen_at)}`)), "No runner has said hello yet.");
   const ms = (await (await fetch("/api/messages")).json()) as { author: string; body: string; at: string; subject: string | null }[];
   list("messages", ms.slice(-12).map((m) => row(m.body, `${m.author}${m.subject ? ` → ${m.subject}` : ""} · ${ago(m.at)}`, m.subject ?? undefined)), "The room is quiet.");
+}
+
+// The plan comes from the latest register observation; the review queue is live job state.
+function renderPlan(o: Orientation) {
+  const p = o.plan;
+  $("plan-meta").textContent = p ? `from the register · observed ${ago(p.observed_at)}` : "";
+  list(
+    "initiatives",
+    (p?.initiatives ?? []).filter((i) => i.state !== "closed").map((i) =>
+      `<li><span>${esc(`${i.id} ${i.pri} · ${i.what}`)}</span><span class="bar"><i style="width:${i.total ? Math.round((i.closed / i.total) * 100) : 0}%"></i></span>
+       <small>${esc(`${i.closed}/${i.total} closed · ${i.waitingOn.length ? `waits on ${i.waitingOn.join(" ")}` : `${i.ready.length} ready${i.inProgress.length ? ` · ${i.inProgress.length} in progress` : ""}`}`)}</small></li>`),
+    p ? "No open initiatives." : "Not observed yet. Run needle plan.",
+  );
+  list("next", (p?.next ?? []).slice(0, 5).map((n) => row(`${n.item.id} · ${n.item.what}`, `for ${n.for} · ${n.reasons.join("; ")}`)), p ? "Nothing is ready." : "Not observed yet.");
+  list(
+    "review",
+    o.review.map((r) =>
+      `<li><span>${esc(`job ${r.job}${r.subject ? ` · ${r.subject}` : ""}`)}</span><small>${esc(r.stat)}</small>
+       <span class="acts"><button data-act="patch" data-job="${r.job}">Patch</button><button data-act="apply" data-job="${r.job}">Apply</button><button data-act="reject" data-job="${r.job}">Reject</button></span></li>`),
+    "No patches awaiting review.",
+  );
+}
+
+async function review(act: string, id: string) {
+  if (act === "patch") {
+    const d = await (await fetch(`/api/jobs/${id}/patch`)).json();
+    const panel = $("detail");
+    panel.hidden = false;
+    panel.innerHTML = `<button id="close">Close</button><h1>job ${esc(id)} · patch</h1>
+      ${d.summary ? `<p>${esc(d.summary)}</p>` : ""}
+      <ul>${(d.gates ?? []).map((g: { name: string; status: string }) => row(`${g.name} ${g.status}`, "gate")).join("") || `<li class="dim">No gates.</li>`}</ul>
+      <pre>${esc(d.stat || "")}</pre><pre>${esc(d.patch ?? d.error ?? "no patch")}</pre>`;
+    $("close").onclick = () => (panel.hidden = true);
+    return;
+  }
+  const reason = act === "reject" ? prompt(`Why reject job ${id}?`)?.trim() : "";
+  if (act === "reject" && !reason) return;
+  const res = await fetch(`/api/jobs/${id}/${act}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(act === "reject" ? { reason } : {}) });
+  if (!res.ok) alert(String((await res.json().catch(() => ({}))).error ?? res.statusText));
+  await refresh();
 }
 
 async function showJob(id: string) {
@@ -91,6 +138,8 @@ function agentDetail(d: { job: { status: string }; runs: { receipt: { outputs: O
 }
 
 document.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest("[data-act]");
+  if (btn) return void review(btn.getAttribute("data-act")!, btn.getAttribute("data-job")!);
   const ref = (e.target as HTMLElement).closest("[data-ref]")?.getAttribute("data-ref");
   if (ref?.startsWith("job:")) showJob(ref.slice(4));
 });
