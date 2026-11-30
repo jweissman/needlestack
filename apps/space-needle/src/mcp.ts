@@ -9,7 +9,7 @@
 //   register  register_add, register_set (Haystack's register:write capabilities)
 //   dispatch  dispatch_agent, cancel_job
 
-import { agentResult, cancelJob, currentPlan, dispatchAgent, dispatchItem, runCapability, runTask, type Coordinator } from "./coordinator.ts";
+import { agentResult, cancelJob, currentPlan, dispatchAgent, dispatchItem, observe, runCapability, runTask, type Coordinator } from "./coordinator.ts";
 import { orient } from "./orient.ts";
 
 export const GRANTS = ["read", "message", "register", "dispatch"] as const;
@@ -51,6 +51,13 @@ function tools(c: Coordinator, author: string): Tool[] {
         const slim = (x: { item: { id: string; what: string } }) => ({ ...x, item: { id: x.item.id, what: x.item.what } });
         return { observed_at, faults, initiatives: p.initiatives, next: p.next.slice(0, 8).map(slim), inProgress: p.inProgress.map(slim) };
       },
+    },
+    {
+      name: "stats",
+      grant: "read",
+      description: "Haystack's project report: register counts and flow from git history, initiatives, blockers, next best, last known gates and ratchets, recent commits and room.",
+      inputSchema: obj({ days: { type: "number", description: "window in days (default 7)" } }),
+      call: async (a) => (await observe(c, "stats", a.days ? { days: String(a.days) } : {})).outputs,
     },
     {
       name: "register_list",

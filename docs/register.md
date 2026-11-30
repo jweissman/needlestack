@@ -65,3 +65,4 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-34 | A pilot proposes re-ordering and new items from receipts; a person accepts | direction | open | P2 | plan | I-5 | NS-33 | human |
 | NS-35 | Per-runner credentials instead of one shared runner token | requirement | open | P2 | security | I-6 | | agent |
 | NS-36 | Project page plan panel: initiatives with progress, next best with reasons, review queue with patch/apply/reject | requirement | open | P1 | page | I-5 | NS-32 | agent |
+| NS-38 | hs stats: register counts and flow from git, initiatives, blockers, next best, last known gates and ratchets, recent activity | requirement | closed | P1 | haystack | I-1 |  | agent |

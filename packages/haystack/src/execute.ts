@@ -3,6 +3,7 @@
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../protocol/src/index.ts";
 import { resolve, type Capability } from "./capabilities.ts";
+import { record } from "./ledger.ts";
 import { planAdd, planSetState, readRegister, select } from "./register.ts";
 
 export interface RunContext {
@@ -167,6 +168,9 @@ export interface Verification {
   dimensions: { register: number; pins: number; ratchets: number };
   failures: string[];
   stats: Record<string, number>;
+  /** The readings behind the verdict, so a receipt can answer "what was it?" later. */
+  ratchets: RatchetResult[];
+  pins: { name: string; holds: boolean }[];
   /** Open P0/P1 items: what a project watch should not let go quiet. */
   attention: { id: string; what: string; kind: string; pri: string; source: string }[];
 }
@@ -198,6 +202,8 @@ export async function verify(ctx: RunContext): Promise<Verification> {
       pins: pins.length,
       ratchets: ratchets.length,
     },
+    ratchets,
+    pins: pins.map((p) => ({ name: p.name, holds: p.holds })),
     attention: open
       .filter((i) => /^P[01]$/i.test(i.pri))
       .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
@@ -227,7 +233,14 @@ export function invalidInputs(c: Capability, inputs: Record<string, string>): st
   return out;
 }
 
+/** Runs a capability and leaves its receipt in the local ledger (see ledger.ts). */
 export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?: AbortSignal): Promise<Receipt> {
+  const receipt = await executeOnce(ctx, req, emit, signal);
+  record(ctx.root, receipt);
+  return receipt;
+}
+
+async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: AbortSignal): Promise<Receipt> {
   let seq = 0;
   const event = (kind: RunEvent["kind"], message?: string, data?: unknown) =>
     emit({ type: "event", run: req.run, seq: ++seq, kind, at: new Date().toISOString(), message, data });
@@ -284,6 +297,11 @@ export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?
         const facts = await readRegister(ctx.root, ctx.config.register);
         const items = select(facts.items, { ...req.inputs });
         return receipt("passed", { items, faults: facts.faults, count: items.length });
+      }
+      case "stats": {
+        const { stats } = await import("./stats.ts");
+        const s = await stats(ctx, { windowDays: req.inputs?.days ? Number(req.inputs.days) : undefined });
+        return receipt("passed", { ...s });
       }
       case "register-add":
       case "register-set": {

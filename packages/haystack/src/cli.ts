@@ -16,6 +16,7 @@ const HELP = `hs — repository appliance
 
   hs [--root PATH] <command>
 
+  stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
   capabilities [--json]                 what this repository can do
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
@@ -229,6 +230,12 @@ async function main(argv: string[]): Promise<number> {
       return runCapability(ctx, "land", o);
     case "register":
       return register(ctx, o);
+    case "stats": {
+      const { stats, render } = await import("./stats.ts");
+      const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
+      console.log(json ? JSON.stringify(s, null, 2) : render(s));
+      return 0;
+    }
     case "agents":
       for (const [n, p] of Object.entries(ctx.config.agent ?? {}))
         console.log(`${n.padEnd(10)} ${p.command[0]!.padEnd(8)} gates: ${(p.gates ?? []).join(", ") || "none"} · ${p.description ?? ""}`);

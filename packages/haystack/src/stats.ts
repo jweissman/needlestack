@@ -1,0 +1,285 @@
+// hs stats: what is happening with this project, from what Haystack can read
+// cheaply and without running anything: the register and its git history, the
+// plan over it, the local receipt ledger, git activity, and — when a Space
+// Needle lives here — its room and working agents.
+
+import { Database } from "bun:sqlite";
+import { existsSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { latest, read as readLedger } from "./ledger.ts";
+import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
+import { plan, type Candidate, type InitiativeView } from "./plan.ts";
+import { readRegister, type Item } from "./register.ts";
+import type { RunContext } from "./execute.ts";
+
+export interface Stats {
+  generated_at: string;
+  window_days: number;
+  project: { name: string; branch: string | null; head: string | null; dirty: number; commits_in_window: number };
+  register: {
+    sources: string[];
+    total: number;
+    by_state: Record<string, number>;
+    by_kind: Record<string, number>;
+    open_by_priority: Record<string, number>;
+    faults: string[];
+  };
+  flow: {
+    opened: RegisterEvent[];
+    closed: RegisterEvent[];
+    reopened: RegisterEvent[];
+    median_open_age_days: number | null;
+    oldest_open: { id: string; what: string; age_days: number }[];
+    stale_open: { id: string; what: string; days_since_change: number }[];
+  };
+  initiatives: InitiativeView[];
+  blockers: { id: string; what: string; owner: string; pri: string; blocks: number; state: string }[];
+  decisions: { waiting: number; unblock: number; ids: string[] };
+  next: { id: string; what: string; for: string; reasons: string[] }[];
+  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[] }[];
+  ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string }[];
+  recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
+  needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
+}
+
+const DAY = 86_400_000;
+const days = (from: string, to: Date) => Math.max(0, Math.floor((to.getTime() - Date.parse(from)) / DAY));
+
+function count<T>(xs: T[], key: (x: T) => string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const x of xs) out[key(x)] = (out[key(x)] ?? 0) + 1;
+  return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
+}
+
+function git(root: string, ...args: string[]): string | null {
+  const r = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore" });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : null;
+}
+
+function readNeedle(root: string): Stats["needle"] {
+  const path = `${root}/.needle/needle.db`;
+  if (!existsSync(path)) return null;
+  try {
+    const db = new Database(path, { readonly: true });
+    try {
+      type Message = { at: string; author: string; subject: string | null; body: string };
+      const messages = (db.query("select at, author, subject, body from messages order by id desc limit 5").all() as Message[]).reverse();
+      const working = db.query("select id, goal, pilot as agent, status from jobs where status in ('queued','running') order by id").all() as { id: number; goal: string; agent: string | null; status: string }[];
+      const review = db
+        .query(
+          `select count(*) as n from jobs j where kind = 'agent' and status = 'done'
+           and not exists (select 1 from trace t where t.job_id = j.id and t.kind in ('apply','reject'))
+           and exists (select 1 from runs r where r.job_id = j.id and json_extract(r.receipt, '$.outputs.files') > 0)`,
+        )
+        .get() as { n: number };
+      return { messages, working, awaiting_review: review.n };
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: Date } = {}): Promise<Stats> {
+  const now = opts.now ?? new Date();
+  const windowDays = opts.windowDays ?? 7;
+  const since = new Date(now.getTime() - windowDays * DAY).toISOString();
+  const { items, faults } = await readRegister(ctx.root, ctx.config.register);
+  const work = items.filter((i) => i.kind !== "initiative");
+  const open = work.filter((i) => i.state !== "closed");
+
+  // Flow, from the register's git history.
+  const { events, items: history } = transitions(await registerVersions(ctx.root, ctx.config.register));
+  // Flow is about work; initiatives are the frame it moves in.
+  const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
+  const ages = open.map((i) => days(history.get(i.id)?.firstSeen ?? now.toISOString(), now)).sort((a, b) => a - b);
+  const median = ages.length ? ages[Math.floor(ages.length / 2)]! : null;
+
+  // The plan, without any job state (that is needle's).
+  const p = plan(items);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const candidates = new Map<string, Candidate>(p.next.map((c) => [c.item.id, c]));
+  const blockerCounts = new Map<string, number>();
+  for (const b of p.blocked) for (const on of b.on) blockerCounts.set(on, (blockerCounts.get(on) ?? 0) + 1);
+  // Count everything transitively held behind an item, not only its direct dependents.
+  const blocks = (id: string) => candidates.get(id)?.unblocks.length ?? blockerCounts.get(id) ?? 0;
+  const blockers = [...new Set([...p.next.map((c) => c.item.id), ...blockerCounts.keys()])]
+    .map((id) => byId.get(id))
+    .filter((i): i is Item => !!i && i.state !== "closed")
+    .map((i) => ({ id: i.id, what: i.what, owner: i.owner ?? "—", pri: i.pri, blocks: blocks(i.id), state: i.state }))
+    .filter((b) => b.blocks > 0)
+    .sort((a, b) => b.blocks - a.blocks)
+    .slice(0, 6);
+  const decisions = p.next.filter((c) => c.for === "human" && c.reasons.includes("decision unblocks agent work"));
+
+  // Gates, from the ledger.
+  const head = git(ctx.root, "rev-parse", "--short", "HEAD");
+  const entries = readLedger(ctx.root);
+  const last = latest(entries);
+  const gates = [...last.values()]
+    .filter((e) => !e.capability.startsWith("register") && e.origin !== "observation")
+    .sort((a, b) => b.finished_at.localeCompare(a.finished_at))
+    .map((e) => ({
+      capability: e.capability,
+      status: e.status,
+      at: e.finished_at,
+      revision: e.revision,
+      behind_head: !!head && !e.revision.startsWith(head),
+      detail: [...((e.digest.failures as string[]) ?? []), ...((e.digest.result as string[]) ?? []), ...(e.digest.reason ? [String(e.digest.reason)] : [])].slice(0, 3),
+    }));
+  const ratchetReceipt = [...entries].reverse().find((e) => Array.isArray(e.digest.ratchets));
+  const ratchets = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
+    const seen = (ratchetReceipt?.digest.ratchets as { name: string; reading?: number; baseline?: number; status?: string }[] | undefined)?.find((x) => x.name === name);
+    let baseline = seen?.baseline;
+    if (baseline === undefined && r.baseline && existsSync(`${ctx.root}/${r.baseline}`)) {
+      try {
+        baseline = (JSON.parse(readFileSync(`${ctx.root}/${r.baseline}`, "utf8")) as { value?: number }).value;
+      } catch {}
+    }
+    return { name, reading: seen?.reading, baseline, compare: r.compare ?? "nonincreasing", status: seen?.status, at: ratchetReceipt?.finished_at };
+  });
+
+  const log = git(ctx.root, "log", "-n8", "--format=%h%x09%cI%x09%s") ?? "";
+  const commits = log.split("\n").filter(Boolean).map((l) => {
+    const [sha, at, subject] = l.split("\t") as [string, string, string];
+    return { sha, at, subject };
+  });
+
+  return {
+    generated_at: now.toISOString(),
+    window_days: windowDays,
+    project: {
+      name: basename(ctx.root),
+      branch: git(ctx.root, "branch", "--show-current"),
+      head,
+      dirty: (git(ctx.root, "status", "--porcelain") ?? "").split("\n").filter(Boolean).length,
+      commits_in_window: Number(git(ctx.root, "rev-list", "--count", `--since=${since}`, "HEAD") ?? 0),
+    },
+    register: {
+      sources: ctx.config.register?.sources ?? [],
+      total: work.length,
+      by_state: count(work, (i) => i.state || "unset"),
+      by_kind: count(work, (i) => i.kind),
+      open_by_priority: count(open, (i) => i.pri || "none"),
+      faults,
+    },
+    flow: {
+      opened: inWindow.filter((e) => e.from === null),
+      closed: inWindow.filter((e) => e.to === "closed"),
+      reopened: inWindow.filter((e) => e.from === "closed" && e.to !== "closed"),
+      median_open_age_days: median,
+      oldest_open: open
+        .map((i) => ({ id: i.id, what: i.what, age_days: days(history.get(i.id)?.firstSeen ?? now.toISOString(), now) }))
+        .sort((a, b) => b.age_days - a.age_days)
+        .slice(0, 3),
+      stale_open: open
+        .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)?.lastChanged ?? now.toISOString(), now) }))
+        .filter((i) => i.days_since_change >= 14)
+        .sort((a, b) => b.days_since_change - a.days_since_change)
+        .slice(0, 5),
+    },
+    initiatives: p.initiatives,
+    blockers,
+    decisions: {
+      waiting: decisions.length,
+      unblock: new Set(decisions.flatMap((d) => d.unblocks)).size,
+      ids: decisions.map((d) => d.item.id),
+    },
+    next: p.next.slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons })),
+    gates,
+    ratchets,
+    recent: { commits, register: events.filter((e) => e.kind !== "initiative").slice(-8).reverse() },
+    needle: readNeedle(ctx.root),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Human rendering
+
+function ago(iso: string | undefined, now: Date): string {
+  if (!iso) return "never";
+  const s = Math.round((now.getTime() - Date.parse(iso)) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const tally = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `${k} ${v}`).join(" · ") || "none";
+const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "·") : "··········");
+
+export function render(s: Stats, now = new Date(s.generated_at)): string {
+  const out: string[] = [];
+  const add = (...lines: string[]) => out.push(...lines);
+  const p = s.project;
+  add(
+    `${p.name} · ${p.branch ?? "no branch"} @ ${p.head ?? "no commits"}${p.dirty ? ` (+${p.dirty} uncommitted)` : ""} · ${p.commits_in_window} commits in ${s.window_days}d`,
+    "",
+  );
+
+  const r = s.register;
+  const open = r.total - (r.by_state.closed ?? 0);
+  add(`REGISTER     ${r.total} items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})`);
+  add(`  kinds      ${tally(r.by_kind)}`);
+  add(`  open by    ${tally(r.open_by_priority)}`);
+  const f = s.flow;
+  add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d`);
+  if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.age_days}d)`).join(" · ")}`);
+  if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);
+  for (const fault of r.faults.slice(0, 3)) add(`  ✗ fault    ${fault}`);
+  add("");
+
+  if (s.initiatives.length) {
+    add("INITIATIVES");
+    for (const i of s.initiatives.filter((i) => i.state !== "closed"))
+      add(
+        `  ${i.id.padEnd(5)} ${bar(i.closed, i.total)} ${`${i.closed}/${i.total}`.padEnd(6)} ${cut(i.what, 58).padEnd(58)} ${
+          i.waitingOn.length ? `waits on ${i.waitingOn.join(" ")}` : `${i.ready.length} ready · ${i.blocked.length} blocked`
+        }`,
+      );
+    add("");
+  }
+
+  if (s.blockers.length) {
+    add("BLOCKERS     what holds the most work behind it");
+    for (const b of s.blockers) add(`  ${b.id.padEnd(6)} ${b.owner.padEnd(6)} ${b.pri.padEnd(3)} holds ${String(b.blocks).padStart(2)}  ${cut(b.what, 76)}`);
+    if (s.decisions.waiting)
+      add(`  → ${s.decisions.waiting} decision${s.decisions.waiting === 1 ? "" : "s"} waiting on a person (${s.decisions.ids.join(" ")}) hold ${s.decisions.unblock} items of work`);
+    add("");
+  }
+
+  if (s.next.length) {
+    add("NEXT BEST");
+    s.next.forEach((n, k) => add(`  ${k + 1}. ${n.id.padEnd(6)} for ${n.for.padEnd(6)} ${cut(n.what, 80)}`));
+    add("");
+  }
+
+  add("GATES        last known, from this clone's receipts");
+  if (!s.gates.length) add("  nothing recorded yet — run hs verify");
+  for (const g of s.gates.slice(0, 8)) {
+    const mark = g.status === "passed" ? "✓" : "✗";
+    add(`  ${mark} ${g.capability.padEnd(14)} ${g.status.padEnd(9)} ${ago(g.at, now).padEnd(8)} at ${g.revision}${g.behind_head ? "  (not at HEAD)" : ""}`);
+    if (g.status !== "passed") for (const d of g.detail) add(`      ${cut(d, 100)}`);
+  }
+  if (s.ratchets.length)
+    add(
+      `  ratchets   ${s.ratchets
+        .map((x) => `${x.name} ${x.reading ?? "?"}${x.compare?.includes("nondecreasing") ? " ≥ " : " ≤ "}${x.baseline ?? "—"}${x.status && x.status !== "held" ? ` (${x.status})` : ""}`)
+        .join(" · ")}`,
+    );
+  add("");
+
+  add("RECENT");
+  for (const c of s.recent.commits.slice(0, 4)) add(`  ${c.sha}  ${ago(c.at, now).padEnd(8)} ${cut(c.subject, 86)}`);
+  for (const e of s.recent.register.slice(0, 5))
+    add(`  ${e.id.padEnd(7)} ${ago(e.at, now).padEnd(8)} ${e.from ?? "new"} → ${e.to}  ${cut(e.what, 70)}`);
+
+  if (s.needle) {
+    add("", `SPACE NEEDLE ${s.needle.working.length} agent job(s) working · ${s.needle.awaiting_review} patch(es) awaiting review`);
+    for (const w of s.needle.working) add(`  job ${w.id} ${w.status} ${w.agent ?? ""}  ${cut(w.goal.split("\n")[0]!, 80)}`);
+    for (const m of s.needle.messages.slice(-4)) add(`  ${ago(m.at, now).padEnd(8)} ${cut(m.author, 22).padEnd(22)} ${cut(m.body.split("\n")[0]!, 78)}`);
+  }
+  return out.join("\n");
+}

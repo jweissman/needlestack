@@ -315,3 +315,27 @@ describe("a repository without configuration", () => {
     expect(await f.read(".haystack")).toBe("# mine\n");
   });
 });
+
+describe("hs stats", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("reports the register, its flow from git, and last known gates, without needle", async () => {
+    await f.hs("verify");
+    await f.hs("register", "set", "WG-10", "--state", "closed", "--apply");
+    f.git("commit", "-qam", "close WG-10");
+    const s = (await f.hs("stats", "--json")).json();
+    expect(s.register).toMatchObject({ total: 4, by_state: { open: 1, closed: 2, active: 1 }, faults: [] });
+    expect(s.flow.closed.map((e: { id: string }) => e.id)).toEqual(["WG-2", "WG-10"]);
+    expect(s.gates[0]).toMatchObject({ capability: "verify", status: "passed", behind_head: true });
+    expect(s.ratchets).toEqual([expect.objectContaining({ name: "todos", reading: 2, baseline: 2 })]);
+    expect(s.recent.commits[0].subject).toBe("close WG-10");
+    expect(s.needle).toBeNull();
+
+    const text = (await f.hs("stats")).stdout;
+    expect(text).toContain("REGISTER     4 items · 2 open · 1 active · 2 closed");
+    expect(text).toContain("✓ verify");
+    expect(text).toContain("WG-10   ");
+  });
+});

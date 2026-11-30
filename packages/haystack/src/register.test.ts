@@ -85,7 +85,7 @@ describe("capabilities", () => {
 
   test("extensions are namespaced; land is advertised only when configured", () => {
     const names = catalog(config).map((c) => c.name);
-    expect(names).toEqual(["verify", "pins", "ratchets", "register", "register-add", "register-set", "land", "repo:test", "repo:ship"]);
+    expect(names).toEqual(["verify", "pins", "ratchets", "register", "stats", "register-add", "register-set", "land", "repo:test", "repo:ship"]);
     expect(catalog({}).map((c) => c.name)).not.toContain("land");
     expect(resolve(config, "land")?.permissions).toEqual(["repository:write"]);
     expect(resolve(config, "test")?.name).toBe("repo:test");
@@ -104,5 +104,21 @@ describe("capabilities", () => {
     expect(judge("nonincreasing", 3, 2)).toBe("regressed");
     expect(judge("nondecreasing", 3, 2)).toBe("improved");
     expect(judge("nonincreasing", 3, undefined)).toBe("unbaselined");
+  });
+});
+
+describe("register history", () => {
+  test("transitions turn versions into opened, changed and closed events", async () => {
+    const { transitions } = await import("./history.ts");
+    const v = (sha: string, at: string, items: [string, string][]) => ({ sha, at, subject: sha, items: items.map(([id, state]) => ({ id, state, what: id, kind: "defect" })) });
+    const { events, items } = transitions([
+      v("a", "2026-11-01", [["X", "open"]]),
+      v("b", "2026-11-05", [["X", "open"], ["Y", "open"]]),
+      v("c", "2026-11-09", [["X", "closed"], ["Y", "active"]]),
+      v("d", "2026-11-10", [["X", "open"], ["Y", "active"]]),
+    ]);
+    expect(events.map((e) => `${e.sha}:${e.id}:${e.from ?? "new"}→${e.to}`)).toEqual(["a:X:new→open", "b:Y:new→open", "c:X:open→closed", "c:Y:open→active", "d:X:closed→open"]);
+    expect(items.get("X")).toEqual({ firstSeen: "2026-11-01", lastChanged: "2026-11-10" });
+    expect(items.get("Y")).toEqual({ firstSeen: "2026-11-05", lastChanged: "2026-11-09" });
   });
 });
