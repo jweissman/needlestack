@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { displayWidth, emojiFor, padTo, writtenEmoji } from "../../../packages/haystack/src/emoji.ts";
-import { matches, mintName, who } from "./agents.ts";
+import { matches, mintName, roleOf, who } from "./agents.ts";
 import { Store } from "./store.ts";
 
 describe("named agents", () => {
@@ -23,7 +23,18 @@ describe("named agents", () => {
     expect(three.agent_id).toBe(one.agent_id); // the name builds a record
     const other = s.createJob({ goal: "d", kind: "run", origin: "t", agentProfile: "runner:local" });
     expect(s.agent(other.agent_id)!.profile).toBe("runner:local");
+    expect(s.agent(other.agent_id)!.role).toBe("worker");
+    expect(s.agent(one.agent_id)!.role).toBe("agent");
     expect(s.jobsOf(one.agent_id!).map((j) => j.goal)).toEqual(["c", "a"]);
+  });
+
+  test("only model sessions are agents; runner and pilot identities are workers", () => {
+    expect(roleOf("agent:claude")).toBe("agent");
+    expect(["runner:local", "pilot:test", "pilot:local(qwen)"].map(roleOf)).toEqual(["worker", "worker", "worker"]);
+    const s = new Store(":memory:");
+    s.createJob({ goal: "a", kind: "agent", origin: "t", status: "queued", agentProfile: "agent:claude" });
+    s.createJob({ goal: "b", kind: "ask", origin: "t", agentProfile: "pilot:test" });
+    expect(s.agents().map((a) => [a.profile, a.role]).sort()).toEqual([["agent:claude", "agent"], ["pilot:test", "worker"]]);
   });
 
   test("an agent answers to its full name, either half, or its face", () => {

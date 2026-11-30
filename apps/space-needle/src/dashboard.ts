@@ -6,6 +6,7 @@ import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { AtlasView } from "../../../packages/haystack/src/atlas.ts";
 import type { Punch } from "../../../packages/haystack/src/punchlist.ts";
 import type { Stats } from "../../../packages/haystack/src/stats.ts";
+import type { Role } from "./agents.ts";
 import { agentResult, observeMany, type Coordinator } from "./coordinator.ts";
 import { orient } from "./orient.ts";
 
@@ -28,7 +29,7 @@ export interface Dashboard {
     sections: { label: string; path: string; title: string; emoji?: string; closed: number; items: number; open: number; defects: number; wanted: number; urgent: number;
       entries: { id: string; what: string; state: string; pri: string; kind: string; capability?: string }[] }[];
   }[];
-  agents: { name: string; emoji: string; profile: string; working: boolean; job?: { id: number; subject: string | null; doing: string | null } }[];
+  agents: { name: string; emoji: string; profile: string; role: Role; working: boolean; job?: { id: number; subject: string | null; doing: string | null } }[];
   review: { job: number; subject: string | null; agent: { name: string; emoji: string } | null; summary: string | null; stat: string; gates: { name: string; status: string }[] }[];
   actions: { capability: string; label: string; running: number | null; last: { status: string; at: string } | null }[];
   defects: { id: string; what: string; pri: string; where: string | null; score: number }[];
@@ -61,7 +62,7 @@ export async function dashboard(c: Coordinator, maxAgeMs = 10_000): Promise<Dash
   const tests = stats.ratchets.find((r) => r.name === "tests");
   const typeErrors = stats.ratchets.find((r) => r.name === "type_errors");
   const verify = stats.gates.find((g) => g.capability === "verify");
-  const working = c.store.agents().filter((a) => a.status === "working");
+  const working = c.store.agents().filter((a) => a.role === "agent" && a.status === "working");
   const review = c.store.awaitingReview();
 
   const tiles: Tile[] = [
@@ -102,7 +103,7 @@ export async function dashboard(c: Coordinator, maxAgeMs = 10_000): Promise<Dash
     atlas: atlasRows,
     agents: c.store.agents().map((a) => {
       const job = a.job_id ? c.store.job(a.job_id) : null;
-      return { name: a.name, emoji: a.emoji, profile: a.profile, working: a.status === "working", job: job ? { id: job.id, subject: job.subject, doing: c.store.latestEvent(job.id)?.message?.split("\n")[0] ?? null } : undefined };
+      return { name: a.name, emoji: a.emoji, profile: a.profile, role: a.role, working: a.status === "working", job: job ? { id: job.id, subject: job.subject, doing: c.store.latestEvent(job.id)?.message?.split("\n")[0] ?? null } : undefined };
     }),
     review: review.map((j) => {
       const r = agentResult(c, j.id);

@@ -5,7 +5,10 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
-import { mintName, type Agent } from "./agents.ts";
+import { mintName, roleOf, type Agent } from "./agents.ts";
+
+type AgentRow = Omit<Agent, "role">;
+const withRole = (a: AgentRow): Agent => ({ ...a, role: roleOf(a.profile) });
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "needs-decision" | "cancelled";
 export type JobKind = "task" | "ask" | "run" | "agent";
@@ -162,24 +165,28 @@ export class Store {
 
   private assignAgent(profile: string, jobId: number): Agent {
     const at = now();
-    const idle = this.db.query("select * from agents where profile = ? and status = 'idle' order by last_seen limit 1").get(profile) as Agent | null;
+    const idle = this.db.query("select * from agents where profile = ? and status = 'idle' order by last_seen limit 1").get(profile) as AgentRow | null;
     if (idle) {
       this.db.query("update agents set status = 'working', job_id = ?, last_seen = ? where id = ?").run(jobId, at, idle.id);
-      return { ...idle, status: "working", job_id: jobId };
+      return withRole({ ...idle, status: "working", job_id: jobId });
     }
     const taken = new Set((this.db.query("select name from agents").all() as { name: string }[]).map((r) => r.name));
     const { name, emoji } = mintName(profile, taken);
-    return this.db
-      .query("insert into agents (name, emoji, profile, status, job_id, created_at, last_seen) values (?, ?, ?, 'working', ?, ?, ?) returning *")
-      .get(name, emoji, profile, jobId, at, at) as Agent;
+    return withRole(
+      this.db
+        .query("insert into agents (name, emoji, profile, status, job_id, created_at, last_seen) values (?, ?, ?, 'working', ?, ?, ?) returning *")
+        .get(name, emoji, profile, jobId, at, at) as AgentRow,
+    );
   }
 
   agent(id: number | null): Agent | null {
-    return id === null ? null : (this.db.query("select * from agents where id = ?").get(id) as Agent | null);
+    const row = id === null ? null : (this.db.query("select * from agents where id = ?").get(id) as AgentRow | null);
+    return row && withRole(row);
   }
 
+  /** Every named identity: agents (model sessions) and workers (runners, pilots). */
   agents(): Agent[] {
-    return this.db.query("select * from agents order by status desc, last_seen desc").all() as Agent[];
+    return (this.db.query("select * from agents order by status desc, last_seen desc").all() as AgentRow[]).map(withRole);
   }
 
   jobsOf(agentId: number, limit = 50): Job[] {

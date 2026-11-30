@@ -27,7 +27,7 @@ const HELP = `needle — project front door
   needle report [--days N] [--pilot P] [--post] [--publish] [--json]
                                              a short brief: shipped, agents, movement, plan, watch
   needle sessions [--json]                   who is using needle's MCP or hs right now; agents at work
-  needle agents [--json]                     the named agents: profile, record, what each is doing
+  needle agents [--json]                     the named agents (model sessions) and workers (runners, pilots): record, what each is doing
   needle agent NAME [--follow [--until-idle]]
                                              one agent's card; follow it across jobs (NAME: fox, brisk-fox, 🦊)
   needle support [NAME [--input k=v]... [--allow PERMS]]
@@ -424,14 +424,19 @@ async function main(argv: string[]): Promise<number> {
           console.log(JSON.stringify(roster, null, 2));
           return 0;
         }
-        if (!roster.length) console.log("no agents yet: every job gets one");
-        for (const a of roster) {
-          const pad = gap(a, 22);
-          const record = `${a.jobs} job${a.jobs === 1 ? "" : "s"} · ${a.done} done${a.applied ? ` · ${a.applied} applied` : ""}${a.failed ? ` · ${a.failed} failed` : ""}`;
-          const status = a.current
-            ? `working on job ${a.current.id}${a.current.subject ? ` (${a.current.subject})` : ""}: ${store.latestEvent(a.current.id)?.message?.split("\n")[0]?.slice(0, 60) ?? a.current.goal.split("\n")[0]!.slice(0, 60)}`
-            : `idle since ${ago(a.last_seen)}`;
-          console.log(`${paint(a)}${pad}${a.profile.padEnd(18)} ${record.padEnd(36)} ${status}`);
+        if (!roster.length) console.log("no agents or workers yet: every job gets one");
+        for (const role of ["agent", "worker"] as const) {
+          const group = roster.filter((a) => a.role === role);
+          if (!group.length) continue;
+          console.log(role === "agent" ? "AGENTS      model sessions" : `${roster.some((a) => a.role === "agent") ? "\n" : ""}WORKERS     runners and pilots`);
+          for (const a of group) {
+            const pad = gap(a, 22);
+            const record = `${a.jobs} job${a.jobs === 1 ? "" : "s"} · ${a.done} done${a.applied ? ` · ${a.applied} applied` : ""}${a.failed ? ` · ${a.failed} failed` : ""}`;
+            const status = a.current
+              ? `working on job ${a.current.id}${a.current.subject ? ` (${a.current.subject})` : ""}: ${store.latestEvent(a.current.id)?.message?.split("\n")[0]?.slice(0, 60) ?? a.current.goal.split("\n")[0]!.slice(0, 60)}`
+              : `idle since ${ago(a.last_seen)}`;
+            console.log(`  ${paint(a)}${pad}${a.profile.padEnd(18)} ${record.padEnd(36)} ${status}`);
+          }
         }
         return 0;
       }
@@ -449,7 +454,7 @@ async function main(argv: string[]): Promise<number> {
           console.log(JSON.stringify({ agent, jobs }, null, 2));
           return 0;
         }
-        console.log(`${paint(agent)} · ${agent.profile} · since ${agent.created_at.slice(0, 10)} · ${agent.status === "working" ? `working on job ${agent.job_id}` : "idle"}`);
+        console.log(`${paint(agent)} · ${agent.role} · ${agent.profile} · since ${agent.created_at.slice(0, 10)} · ${agent.status === "working" ? `working on job ${agent.job_id}` : "idle"}`);
         for (const j of jobs.slice(0, 8))
           console.log(`  job ${String(j.id).padEnd(4)} ${j.status.padEnd(15)} ${(j.subject ?? "").padEnd(7)} ${(j.summary ?? j.goal).split("\n")[0]!.slice(0, 90)}`);
         if (o.flags.has("follow")) return await followAgent(c, agent.id, o.flags.has("until-idle"));

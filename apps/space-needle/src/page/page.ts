@@ -10,7 +10,7 @@ type Dashboard = {
   headline: string[];
   tiles: Tile[];
   atlas: Aspect[];
-  agents: { name: string; emoji: string; profile: string; working: boolean; job?: { id: number; subject: string | null; doing: string | null } }[];
+  agents: { name: string; emoji: string; profile: string; role: "agent" | "worker"; working: boolean; job?: { id: number; subject: string | null; doing: string | null } }[];
   review: { job: number; subject: string | null; agent: { name: string; emoji: string } | null; summary: string | null; stat: string; gates: { name: string; status: string }[] }[];
   actions: { capability: string; label: string; running: number | null; last: { status: string; at: string } | null }[];
   defects: { id: string; what: string; pri: string; where: string | null }[];
@@ -107,7 +107,7 @@ function render(d: Dashboard) {
     )
     .join("");
   $("agents").innerHTML = d.agents
-    .map((a) => `<div class="agent ${a.working ? "working" : ""}" title="${esc(`${a.profile}${a.job?.doing ? ` — ${a.job.doing}` : ""}`)}"><div class="face">${esc(a.emoji)}</div><div class="nm">${esc(a.name)}</div><div class="doing">${esc(a.job ? (a.job.subject ?? `job ${a.job.id}`) : "idle")}</div></div>`)
+    .map((a) => `<div class="agent ${a.role} ${a.working ? "working" : ""}" title="${esc(`${a.role} · ${a.profile}${a.job?.doing ? ` — ${a.job.doing}` : ""}`)}"><div class="face">${esc(a.emoji)}</div><div class="nm">${esc(a.name)}</div><div class="doing">${esc(a.job ? (a.job.subject ?? `job ${a.job.id}`) : "idle")}</div></div>`)
     .join("");
   $("next").innerHTML = d.next.map((n) => `<li><span class="mono">${esc(n.id)}</span><span class="what" title="${esc(n.what)}">${esc(n.what)}</span><span class="tag ${n.for}">${n.for === "human" ? "you" : "agent"}</span></li>`).join("");
   $("defects").innerHTML =

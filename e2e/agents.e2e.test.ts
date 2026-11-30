@@ -229,7 +229,7 @@ describe("agents have names", () => {
     const run = await f.needle("run", "verify");
     expect(run.stdout).toMatch(/^job 1 · run · \S+ [a-z]+-[a-z]+ · "run verify"/);
     const job = (await f.needle("job", "1", "--json")).json();
-    expect(job.agent).toMatchObject({ profile: "runner:local", status: "idle" });
+    expect(job.agent).toMatchObject({ profile: "runner:local", role: "worker", status: "idle" });
     // The same runner agent does the next run: names build a record.
     await f.needle("run", "pins");
     expect((await f.needle("job", "2", "--json")).json().agent.name).toBe(job.agent.name);
@@ -252,7 +252,9 @@ describe("agents have names", () => {
     expect(followed).toContain("gate verify passed");
 
     const roster = (await f.needle("agents", "--json")).json() as { name: string; jobs: number; done: number }[];
-    expect(roster.find((a) => a.name === agent.name)).toMatchObject({ jobs: 1, done: 1 });
+    expect(roster.find((a) => a.name === agent.name)).toMatchObject({ role: "agent", jobs: 1, done: 1 });
+    const text = (await f.needle("agents")).stdout;
+    expect(text.indexOf(agent.name)).toBeLessThan(text.indexOf("WORKERS")); // the runner identity is listed as a worker
     expect((await f.needle()).stdout).toContain(`🧐 ${agent.emoji} ${agent.name} finished job ${dispatched.id} and is waiting for your review`);
   });
 });

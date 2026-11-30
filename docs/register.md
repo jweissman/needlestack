@@ -99,7 +99,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-66 | haystack mcp: a stdio interface for agents to read, order and run the project through Haystack | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-67 | haystack health: a trendcast of discovery, triage, investigation and resolution rates and velocities | requirement | open | P2 | haystack | I-1 |  | agent |
 | NS-68 | haystack triage and lint --fix: notes become items; static repairs first, model-assisted second | requirement | open | P2 | register | I-1 | NS-62 | agent |
-| NS-69 | Workers versus agents: runner and pilot identities become workers; agent means a model session | requirement | open | P1 | agents | I-5 |  | agent |
+| NS-69 | Workers versus agents: runner and pilot identities become workers; agent means a model session | requirement | closed | P1 | agents | I-5 |  | agent |
 | NS-70 | Coordination media: single-bit flags with owner and expiry, pinned notes in the room, wake notices as a schedule kind | requirement | open | P2 | store | I-3 |  | agent |
 | NS-71 | haystack solve ID and haystack spike EPIC | requirement | open | P3 | haystack | I-1 | NS-67 NS-68 | agent |
 | NS-72 | Decide the probe authorization model (docs/design/2026-11-30-shape-of-the-tools.md) | direction | open | P1 | security | I-7 |  | human |
