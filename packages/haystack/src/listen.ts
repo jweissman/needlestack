@@ -50,10 +50,13 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   while (!stop) {
     let job: { id: number; goal: string; pilot: string } | null = null;
     let named: { name: string; emoji: string } | undefined;
+    let mcp: { url: string; token: string } | undefined;
     try {
-      const claimed = await post("/api/runner/claim", { runner: ctx.runner, agents: agents.map((a) => a.name) });
+      const grants = Object.fromEntries(Object.entries(ctx.config.agent ?? {}).map(([name, p]) => [name, p.grant ?? ["read", "message"]]));
+      const claimed = await post("/api/runner/claim", { runner: ctx.runner, agents: agents.map((a) => a.name), grants });
       job = claimed?.job ?? null;
       named = claimed?.agent ?? undefined;
+      mcp = claimed?.mcp ?? undefined;
     } catch (e) {
       log(`claim failed: ${(e as Error).message}`);
     }
@@ -74,7 +77,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
       };
       let receipt: Receipt;
       try {
-        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot, name: named?.name, emoji: named?.emoji }, ctx.root, { emit, cancelled: () => cancelled }, base);
+        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot, name: named?.name, emoji: named?.emoji, mcp }, ctx.root, { emit, cancelled: () => cancelled }, base);
       } catch (e) {
         const at = new Date().toISOString();
         receipt = {

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { NeedleConfig, Receipt } from "../../../packages/protocol/src/index.ts";
 import type { Coordinator } from "./coordinator.ts";
-import { serve } from "./server.ts";
+import { runnerToken, serve } from "./server.ts";
 import { Store } from "./store.ts";
 
 const root = mkdtempSync(`${tmpdir()}/needle-serve-`);
@@ -48,4 +48,32 @@ test("review queue: patch shows the diff, reject needs a reason and takes the jo
 test("reject refuses a job with no agent result", async () => {
   const job = store.createJob({ goal: "nothing yet", kind: "agent", origin: "test", status: "queued", agentProfile: "agent:claude" });
   expect((await call(`/api/jobs/${job.id}/reject`, { reason: "no" })).status).toBe(409);
+});
+
+test("agent MCP over HTTP: a claim mints a job-scoped token with the profile's grant, dead once the receipt lands (NS-16)", async () => {
+  const runner = { authorization: `Bearer ${await runnerToken(root)}`, "content-type": "application/json" };
+  const job = store.createJob({ goal: "post a note", kind: "agent", pilot: "codex", origin: "test", status: "queued", agentProfile: "agent:codex" });
+  const claim = await fetch(new URL("/api/runner/claim", server.url), { method: "POST", headers: runner, body: JSON.stringify({ runner: "r1", agents: ["codex"], grants: { codex: ["read", "message"] } }) });
+  const { mcp, agent } = await claim.json();
+  expect(mcp.url).toBe(`${server.url.href}mcp`);
+
+  let n = 0;
+  const rpc = (method: string, params: unknown = {}, token = mcp.token) =>
+    fetch(mcp.url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) });
+
+  expect((await rpc("tools/list", {}, "wrong")).status).toBe(401);
+  expect((await (await rpc("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "codex" } })).json()).result.serverInfo.name).toBe("needle");
+  const notified = await fetch(mcp.url, { method: "POST", headers: { authorization: `Bearer ${mcp.token}`, "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
+  expect(notified.status).toBe(202);
+  const names = (await (await rpc("tools/list")).json()).result.tools.map((t: { name: string }) => t.name);
+  expect(names).toContain("message_post");
+  expect(names).not.toContain("dispatch_agent");
+  const posted = await (await rpc("tools/call", { name: "message_post", arguments: { body: "hello over http", to: `job:${job.id}` } })).json();
+  expect(posted.result.isError).toBeUndefined();
+  expect(store.messages(30, `job:${job.id}`).map((m) => [m.body, m.author])).toEqual([["hello over http", `${agent.emoji} ${agent.name}`]]);
+
+  const now = new Date().toISOString();
+  const receipt: Receipt = { type: "receipt", run: "r", status: "passed", capability: { name: "agent:codex", version: "v", source: "t" }, revision: "abc", runner: "r1", started_at: now, finished_at: now, origin: "requested", outputs: {} };
+  await fetch(new URL("/api/runner/receipt", server.url), { method: "POST", headers: runner, body: JSON.stringify({ job: job.id, receipt }) });
+  expect((await rpc("tools/list")).status).toBe(401);
 });

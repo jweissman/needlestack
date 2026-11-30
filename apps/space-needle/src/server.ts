@@ -11,6 +11,7 @@ import { chmodSync, existsSync } from "node:fs";
 import page from "./page/index.html";
 import { agentProfiles, agentResult, applyAgentPatch, cancelJob, dispatchAgent, rejectAgentPatch, runTask, type Coordinator } from "./coordinator.ts";
 import { accept } from "./ingest.ts";
+import { GRANTS, mcpSession, type Grant } from "./mcp.ts";
 import { orient } from "./orient.ts";
 import { tick } from "./schedules.ts";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
@@ -49,6 +50,12 @@ function guard(req: Request, port: number): Response | null {
 export async function serve(c: Coordinator, opts: ServeOptions) {
   const token = await runnerToken(c.root);
   const authorized = (req: Request) => req.headers.get("authorization") === `Bearer ${token}`;
+  // Job-scoped MCP tokens, minted when a runner claims an agent job: the agent reaches needle over HTTP
+  // with the grant its profile declares, and the token dies with the job (receipt, cancel, restart).
+  const jobTokens = new Map<string, { job: number; mcp: ReturnType<typeof mcpSession> }>();
+  const revoke = (job: number) => {
+    for (const [t, s] of jobTokens) if (s.job === job) (s.mcp.end(), jobTokens.delete(t));
+  };
   let ticking = false;
   const doTick = async () => {
     if (ticking) return;
@@ -152,6 +159,25 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     },
     "/api/tick": { POST: async () => json(await tick(c)) },
 
+    // ---- agent MCP over HTTP (job token required; JSON responses, no SSE stream) ----
+    "/mcp": {
+      GET: () => new Response(null, { status: 405, headers: { allow: "POST" } }),
+      POST: async (req: Request) => {
+        const s = jobTokens.get(/^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "");
+        const status = s && c.store.job(s.job)?.status;
+        if (!s || (status !== "queued" && status !== "running")) return json({ error: "job token required" }, 401);
+        let msg: any;
+        try {
+          msg = await req.json();
+        } catch {
+          return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
+        }
+        if (Array.isArray(msg)) return json((await Promise.all(msg.map(s.mcp.handle))).filter(Boolean));
+        const response = await s.mcp.handle(msg);
+        return response ? json(response) : new Response(null, { status: 202 });
+      },
+    },
+
     // ---- runner phone-home (token required) ----
     "/api/runner/hello": {
       POST: async (req: Request) => {
@@ -163,13 +189,17 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     "/api/runner/claim": {
       POST: async (req: Request) => {
         if (!authorized(req)) return json({ error: "runner token required" }, 401);
-        const { runner, agents } = (await req.json()) as { runner: string; agents: string[] };
+        const { runner, agents, grants } = (await req.json()) as { runner: string; agents: string[]; grants?: Record<string, string[]> };
         c.store.touchRunner(runner);
         const job = c.store.claimAgentJob(runner, agents ?? []);
         if (!job) return new Response(null, { status: 204 });
         const agent = c.store.agent(job.agent_id);
         c.store.trace(job.id, runner, "claim", `claimed by ${runner} for ${agent ? `${agent.emoji} ${agent.name}` : "an unnamed agent"}`);
-        return json({ job, agent });
+        const grant = (grants?.[job.pilot ?? ""] ?? ["read", "message"]).filter((g): g is Grant => (GRANTS as readonly string[]).includes(g));
+        const mcpToken = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
+        const author = agent ? `${agent.emoji} ${agent.name}` : `agent:${job.pilot}`;
+        jobTokens.set(mcpToken, { job: job.id, mcp: mcpSession(c, { grants: grant, author, version: "0.1.0", job: job.id }) });
+        return json({ job, agent, mcp: { url: `${server.url.href}mcp`, token: mcpToken } });
       },
     },
     "/api/runner/events": {
@@ -187,6 +217,7 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         if (!authorized(req)) return json({ error: "runner token required" }, 401);
         const { job, receipt } = (await req.json()) as { job: number; receipt: Receipt };
         c.store.recordReceipt(receipt, job);
+        revoke(job);
         const o = receipt.outputs as { summary?: string | null; files?: number; reason?: string };
         const current = c.store.job(job);
         if (current && current.status !== "cancelled") {

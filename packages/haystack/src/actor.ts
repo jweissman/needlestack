@@ -45,6 +45,8 @@ export interface AgentJob {
   /** The agent's name and face, given by Space Needle. */
   name?: string;
   emoji?: string;
+  /** needle's MCP endpoint and a token scoped to this job, given at claim; without it the agent gets a stdio server. */
+  mcp?: { url: string; token: string };
 }
 
 export interface ActorIO {
@@ -163,14 +165,19 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   const mcpConfig = join(ws, "..", `${basename(ws)}.mcp.json`);
   const grant = (profile.grant ?? ["read", "message"]).join(",");
   const mcpArgs = [NEEDLE_CLI, "--root", needleRoot, "mcp", "--grant", grant, "--as", job.name ? `${job.emoji} ${job.name}` : `agent:${job.agent}`, "--job", String(job.id)];
-  writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { needle: { command: process.execPath, args: mcpArgs } } }));
+  // Over HTTP the agent's harness talks to needle serve itself, so no MCP process runs inside the agent's sandbox (NS-16).
+  const needle = job.mcp
+    ? { type: "http", url: job.mcp.url, headers: { Authorization: `Bearer ${job.mcp.token}` } }
+    : { command: process.execPath, args: mcpArgs };
+  writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { needle } }), { mode: 0o600 });
   const argv = profile.command.map((a) =>
     fill(a, {
       workspace: ws,
       job: String(job.id),
       mcp_config: mcpConfig, // Claude Code: --mcp-config {mcp_config}
-      mcp_command: JSON.stringify(process.execPath), // Codex: -c mcp_servers.needle.command={mcp_command}
-      mcp_args: JSON.stringify(mcpArgs), // Codex: -c mcp_servers.needle.args={mcp_args} (a JSON array is a TOML array)
+      mcp_url: JSON.stringify(job.mcp?.url ?? ""), // Codex: -c mcp_servers.needle.url={mcp_url}, bearer_token_env_var="NEEDLE_MCP_TOKEN"
+      mcp_command: JSON.stringify(process.execPath), // Codex (stdio): -c mcp_servers.needle.command={mcp_command}
+      mcp_args: JSON.stringify(mcpArgs), // Codex (stdio): -c mcp_servers.needle.args={mcp_args} (a JSON array is a TOML array)
     }),
   );
   say("notice", `$ ${argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`);
@@ -180,7 +187,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     stdin: new TextEncoder().encode(brief(job, ws, profile)),
     stdout: "pipe",
     stderr: "pipe",
-    env: agentEnv(job.id, needleUrl),
+    env: { ...agentEnv(job.id, needleUrl), NEEDLE_MCP_TOKEN: job.mcp?.token },
   });
   const timeoutMs = (profile.timeout ?? 900) * 1000;
   let killedFor: string | undefined;

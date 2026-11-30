@@ -66,8 +66,8 @@ grant = ["read", "message"]
 description = "Codex exec in its workspace-write OS sandbox; needle over MCP (read + message)"
 command = [
   "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check", "--ephemeral",
-  "-c", "mcp_servers.needle.command={mcp_command}",
-  "-c", "mcp_servers.needle.args={mcp_args}",
+  "-c", "mcp_servers.needle.url={mcp_url}",
+  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
   "-",
 ]
 format = "codex-json"

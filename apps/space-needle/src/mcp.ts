@@ -1,4 +1,5 @@
-// needle mcp: Space Needle as an MCP server over stdio, so any agent harness
+// needle mcp: Space Needle as an MCP server over stdio (or over HTTP at /mcp
+// under `needle serve`, with a job-scoped token), so any agent harness
 // (Claude Code, Codex, ...) can orient, inquire, talk and — when granted —
 // track work or dispatch agents. What a client may do is fixed when the server
 // starts (--grant), not negotiated by the client.
@@ -182,15 +183,60 @@ function tools(c: Coordinator, author: string): Tool[] {
   ];
 }
 
-export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: string; version: string; job?: number }) {
+export interface McpOptions {
+  grants: Grant[];
+  author: string;
+  version: string;
+  job?: number;
+}
+
+/** One MCP client's session: answers JSON-RPC messages whatever carries them (stdio, or HTTP at /mcp). Notifications get null. */
+export function mcpSession(c: Coordinator, opts: McpOptions) {
   const available = tools(c, opts.author).filter((t) => opts.grants.includes(t.grant));
-  const write = (m: unknown) => process.stdout.write(`${JSON.stringify(m)}\n`);
-  const reply = (id: unknown, result: unknown) => write({ jsonrpc: "2.0", id, result });
-  const fail = (id: unknown, code: number, message: string) => write({ jsonrpc: "2.0", id, error: { code, message } });
+  const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
+  const fail = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
   const session = `mcp-${Bun.randomUUIDv7().slice(-12)}`;
   const job = opts.job ?? (Number(/job-(\d+)$/.exec(opts.author)?.[1]) || undefined);
   c.store.touchSession({ id: session, kind: "mcp", name: opts.author, job: job ?? null });
+
+  async function handle(msg: { id?: unknown; method?: string; params?: any }): Promise<unknown> {
+    const { id, method, params } = msg;
+    if (id === undefined) return null; // notifications (initialized, cancelled) need no reply
+    try {
+      if (method === "initialize") {
+        c.store.touchSession({ id: session, kind: "mcp", name: opts.author, client: params?.clientInfo ? `${params.clientInfo.name} ${params.clientInfo.version ?? ""}`.trim() : undefined });
+        return reply(id, {
+          protocolVersion: params?.protocolVersion ?? "2025-06-18",
+          capabilities: { tools: {} },
+          serverInfo: { name: "needle", version: opts.version },
+          instructions: `Space Needle for ${c.config.repository.id}. Start with orient. Grants: ${opts.grants.join(", ")}.`,
+        });
+      }
+      if (method === "ping") return reply(id, {});
+      if (method === "tools/list") return reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      if (method === "tools/call") {
+        c.store.touchSession({ id: session, kind: "mcp", name: opts.author, call: String(params?.name ?? "?") });
+        const tool = available.find((t) => t.name === params?.name);
+        if (!tool) return reply(id, { content: [{ type: "text", text: `no tool ${params?.name} under grants ${opts.grants.join(",")}` }], isError: true });
+        try {
+          const result = await tool.call(params?.arguments ?? {});
+          return reply(id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
+        } catch (e) {
+          return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
+        }
+      }
+      return fail(id, -32601, `method not found: ${method}`);
+    } catch (e) {
+      return fail(id, -32603, (e as Error).message);
+    }
+  }
+  return { handle, end: () => c.store.endSession(session) };
+}
+
+export async function serveMcp(c: Coordinator, opts: McpOptions) {
+  const mcp = mcpSession(c, opts);
+  const write = (m: unknown) => process.stdout.write(`${JSON.stringify(m)}\n`);
   const decoder = new TextDecoder();
   let buffered = "";
   for await (const chunk of Bun.stdin.stream()) {
@@ -204,41 +250,12 @@ export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: 
       try {
         msg = JSON.parse(line);
       } catch {
-        fail(null, -32700, "parse error");
+        write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } });
         continue;
       }
-      const { id, method, params } = msg;
-      if (id === undefined) continue; // notifications (initialized, cancelled) need no reply
-      try {
-        if (method === "initialize") {
-          c.store.touchSession({ id: session, kind: "mcp", name: opts.author, client: params?.clientInfo ? `${params.clientInfo.name} ${params.clientInfo.version ?? ""}`.trim() : undefined });
-          reply(id, {
-            protocolVersion: params?.protocolVersion ?? "2025-06-18",
-            capabilities: { tools: {} },
-            serverInfo: { name: "needle", version: opts.version },
-            instructions: `Space Needle for ${c.config.repository.id}. Start with orient. Grants: ${opts.grants.join(", ")}.`,
-          });
-        }
-        else if (method === "ping") reply(id, {});
-        else if (method === "tools/list") reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
-        else if (method === "tools/call") {
-          c.store.touchSession({ id: session, kind: "mcp", name: opts.author, call: String(params?.name ?? "?") });
-          const tool = available.find((t) => t.name === params?.name);
-          if (!tool) {
-            reply(id, { content: [{ type: "text", text: `no tool ${params?.name} under grants ${opts.grants.join(",")}` }], isError: true });
-            continue;
-          }
-          try {
-            const result = await tool.call(params?.arguments ?? {});
-            reply(id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
-          } catch (e) {
-            reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
-          }
-        } else fail(id, -32601, `method not found: ${method}`);
-      } catch (e) {
-        fail(id, -32603, (e as Error).message);
-      }
+      const response = await mcp.handle(msg);
+      if (response) write(response);
     }
   }
-  c.store.endSession(session);
+  mcp.end();
 }

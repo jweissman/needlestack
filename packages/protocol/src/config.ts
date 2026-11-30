@@ -51,7 +51,8 @@ export interface RegisterConfig {
 /**
  * A coding agent Haystack may start for a queued agent job. The command is an
  * argv (never a shell string); the job's goal reaches the agent on stdin as
- * data. Placeholders: {workspace}, {mcp_config}, {job}.
+ * data. Placeholders: {workspace}, {mcp_config}, {mcp_url}, {job}. The job's
+ * MCP token is in the agent's environment as NEEDLE_MCP_TOKEN.
  */
 export interface AgentProfile {
   description?: string;
