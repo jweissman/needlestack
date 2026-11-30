@@ -1,0 +1,33 @@
+[repository]
+id = "example/widget-repo"
+provider = "github"
+remote = "https://github.com/example/widget-repo"
+
+[space_needle]
+connection = "github:example"
+mode = "local"
+posture = "recommend"
+
+[runner.local]
+kind = "local"
+command = "hs serve --stdio"
+
+[runner.cloud]
+kind = "cloud"
+command = "codex exec"
+
+# Deterministic: picks capabilities by matching the goal against their names
+# and descriptions. No model, no network; the pilot the tests use.
+[pilot.test]
+kind = "deterministic"
+
+# Any OpenAI-compatible endpoint with tool calling; LM Studio by default.
+[pilot.local]
+kind = "local-model"
+endpoint = "http://127.0.0.1:1234/v1"
+model = "openai/gpt-oss-20b"
+max_steps = 6
+
+[schedule.daily-support]
+cron = "0 9 * * *"
+run = "verify"

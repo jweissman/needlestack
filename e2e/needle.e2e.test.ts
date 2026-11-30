@@ -1,0 +1,317 @@
+// The outer loop, end to end: real CLIs, a real git repository, the stdio
+// runner protocol, the SQLite store and the deterministic pilot. No network.
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { fixture, type Fixture } from "./harness.ts";
+
+const DONE = 0;
+const FAILED = 1;
+const NEEDS_DECISION = 3;
+
+describe("a fresh repository", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("orientation is honest about knowing nothing yet", async () => {
+    const r = await f.needle();
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain(`example/widget-repo · ${f.revision()} · local · recommend`);
+    expect(r.stdout).toContain("nothing in flight");
+    expect(r.stdout).toContain("REGISTER  not yet observed");
+    expect(r.stdout).toContain("SCHEDULE  daily-support");
+  });
+
+  test("hs works without Space Needle and leaves no telemetry when nobody listens", async () => {
+    const fresh = fixture();
+    try {
+      const r = await fresh.hs("verify");
+      expect(r.code).toBe(0);
+      expect(r.stdout).not.toContain("receipt →");
+      expect(await Bun.file(`${fresh.root}/.needle`).exists()).toBe(false);
+    } finally {
+      fresh.cleanup();
+    }
+  });
+});
+
+describe("the capability loop", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("a task becomes a durable job, a pilot decision, a runner execution and a revision-bound receipt", async () => {
+    const r = await f.needle("task", "run the tests");
+    expect(r.code).toBe(DONE);
+    expect(r.stdout).toContain("→ repo:test");
+    expect(r.stdout).toContain("2 pass");
+
+    const { job, trace, runs } = (await f.needle("job", "1", "--json")).json();
+    expect(job).toMatchObject({ id: 1, kind: "task", status: "done", pilot: "pilot:test", runner: "local:e2e" });
+    expect(trace.map((t: { kind: string }) => t.kind)).toEqual(["plan", "plan", "call", "receipt", "finish"]);
+    expect(runs[0].receipt).toMatchObject({ status: "passed", revision: f.revision(), runner: "local:e2e", capability: { name: "repo:test" } });
+    expect(runs[0].receipt.capability.version).toMatch(/^sha256:/);
+    expect(runs[0].events.some((e: { message?: string }) => e.message?.includes("2 pass"))).toBe(true);
+  });
+
+  test("verify observes the register, and orientation shows it with its source", async () => {
+    expect((await f.needle("run", "verify")).code).toBe(DONE);
+    const o = (await f.needle("--json")).json();
+    expect(o.register.stats).toMatchObject({ items: 4, open: 3, openDefects: 1 });
+    expect(o.register.attention).toEqual([
+      { id: "WG-1", what: "slugify drops unicode letters", kind: "defect", pri: "P1", source: "docs/register.md:10" },
+    ]);
+    expect(o.attention.map((a: { text: string }) => a.text)).toContain("WG-1 P1 defect: slugify drops unicode letters");
+    expect(o.runners[0]).toMatchObject({ id: "local:e2e", revision: f.revision() });
+  });
+
+  test("a direct hs run phones home through the spool", async () => {
+    const r = await f.hs("pins");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain(".needle/spool.ndjson");
+    const o = (await f.needle("--json")).json();
+    const pins = o.recent.find((x: { text: string }) => x.text.includes("pins passed"));
+    expect(pins.source).toBe("local:e2e · direct");
+    expect(await Bun.file(`${f.root}/.needle/spool.ndjson`).exists()).toBe(false);
+  });
+
+  test("a breaking change fails the job and surfaces in orientation at a dirty revision", async () => {
+    const src = await f.read("src/widget.ts");
+    await f.write("src/widget.ts", src.replace('.replace(/^-|-$/g, "")', '.replace(/^-|-$/g, "") + "!"'));
+    try {
+      const r = await f.needle("task", "run the tests", "--quiet");
+      expect(r.code).toBe(FAILED);
+      expect(r.stdout).toContain("✗ repo:test failed");
+      const o = (await f.needle("--json")).json();
+      expect(o.attention.map((a: { text: string }) => a.text)).toContain(`repo:test failed at ${f.revision()}+dirty`);
+    } finally {
+      await f.write("src/widget.ts", src);
+    }
+    expect((await f.needle("run", "repo:test")).code).toBe(DONE);
+    const o = (await f.needle("--json")).json();
+    expect(o.attention.some((a: { text: string }) => a.text.startsWith("repo:test failed"))).toBe(false);
+  });
+});
+
+describe("authority", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("landing needs granted write authority, through needle run or a pilot", async () => {
+    const run = await f.needle("run", "land", "--input", "change=pr:184");
+    expect(run.code).toBe(NEEDS_DECISION);
+    expect(run.stdout).toContain("held: land needs repository:write, network:github");
+
+    const task = await f.needle("task", "land the change");
+    expect(task.code).toBe(NEEDS_DECISION);
+    expect(task.stdout).not.toContain("would merge");
+
+    const o = (await f.needle("--json")).json();
+    expect(o.attention.filter((a: { text: string }) => a.text.includes("needs a decision"))).toHaveLength(2);
+  });
+
+  test("granted, the repository's own landing procedure runs with its inputs", async () => {
+    const r = await f.needle("run", "land", "--input", "change=pr:184", "--allow", "repository:write,network:github");
+    expect(r.code).toBe(DONE);
+    expect(r.stdout).toContain("would merge pr:184 via the provider");
+  });
+
+  test("Haystack refuses inputs a capability did not declare", async () => {
+    const r = await f.needle("run", "register", "--input", "kind=P1");
+    expect(r.code).toBe(FAILED);
+    expect(r.stdout).toContain('register input kind="P1" is not one of');
+  });
+});
+
+describe("ratchets, pins and the register as gates", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("a ratchet regression fails verify; hs ratchets --update never loosens it", async () => {
+    await f.write("src/extra.ts", "// TODO: one more\nexport const x = 1;\n");
+    const r = await f.needle("run", "verify");
+    expect(r.code).toBe(FAILED);
+    expect(r.stdout).toContain("ratchet: todos regressed 2 → 3 (nonincreasing)");
+    expect((await f.hs("ratchets", "--update")).stdout).toContain("no baseline improved");
+    expect(await f.read("ratchets/todos.json")).toContain('"value": 2');
+  });
+
+  test("an improvement can be tightened into the baseline", async () => {
+    await f.write("src/extra.ts", "export const x = 1;\n");
+    const src = await f.read("src/widget.ts");
+    await f.write("src/widget.ts", src.replace("// TODO: accept a custom separator (WG-10)\n", ""));
+    expect((await f.hs("ratchets", "--update")).stdout).toContain("todos: 2 → 1");
+    expect((await f.needle("run", "verify")).code).toBe(DONE);
+  });
+
+  test("a broken pin fails verify", async () => {
+    await f.write("pins/exports.txt", "slugify\n");
+    const r = await f.needle("run", "verify");
+    expect(r.code).toBe(FAILED);
+    expect(r.stdout).toContain("pin: exports does not hold");
+    await f.write("pins/exports.txt", "slugify\nwidgetCount\n");
+  });
+
+  test("register mutations are dry runs until applied, and faults are gated", async () => {
+    const dry = await f.hs("register", "add", "--id", "WG-12", "--what", "count tabs as blank", "--pri", "P1", "--section", "Defects");
+    expect(dry.stdout).toContain("dry run: add WG-12");
+    expect(await f.read("docs/register.md")).not.toContain("WG-12");
+
+    await f.hs("register", "add", "--id", "WG-12", "--what", "count tabs as blank", "--pri", "P1", "--section", "Defects", "--apply");
+    await f.needle("run", "verify");
+    let o = (await f.needle("--json")).json();
+    expect(o.register.attention.map((i: { id: string }) => i.id)).toEqual(["WG-1", "WG-12"]);
+
+    await f.hs("register", "set", "WG-12", "--state", "closed", "--apply");
+    await f.needle("run", "verify");
+    o = (await f.needle("--json")).json();
+    expect(o.register.attention.map((i: { id: string }) => i.id)).toEqual(["WG-1"]);
+
+    const text = await f.read("docs/register.md");
+    await f.write("docs/register.md", `${text.trimEnd()}\n| WG-10 | duplicate | requirement | open | P3 | x |\n`);
+    const r = await f.needle("run", "verify");
+    expect(r.code).toBe(FAILED);
+    expect(r.stdout).toContain("duplicate id WG-10");
+  });
+});
+
+describe("schedules", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("a Needlefile schedule runs once when due, with read authority only", async () => {
+    const listed = (await f.needle("schedule", "list", "--json")).json();
+    expect(listed).toEqual([expect.objectContaining({ name: "daily-support", cron: "0 9 * * *", action: "run verify", due: false, last_run_at: null })]);
+
+    const later = new Date(Date.now() + 2 * 86_400_000);
+    later.setUTCHours(9, 30, 0, 0);
+    const ran = (await f.needle("tick", "--now", later.toISOString(), "--json")).json();
+    expect(ran).toHaveLength(1);
+    expect(ran[0].job).toMatchObject({ kind: "run", status: "done", origin: "schedule:daily-support" });
+
+    expect((await f.needle("tick", "--now", later.toISOString())).stdout).toContain("nothing due");
+    const after = (await f.needle("schedule", "list", "--json")).json();
+    expect(after[0].last_run_at).toBe(later.toISOString());
+  });
+});
+
+describe("the project room", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("messages attach to jobs and are readable by agents as JSON", async () => {
+    await f.needle("task", "run the tests");
+    await f.needle("message", "Hold parser work until PR 184 lands", "--as", "joe");
+    await f.needle("message", "flake reproduces with four workers", "--to", "job:1", "--as", "agent:claude");
+    const all = (await f.needle("messages", "--json")).json();
+    expect(all.map((m: { author: string; body: string }) => `${m.author}: ${m.body}`)).toEqual([
+      "joe: Hold parser work until PR 184 lands",
+      "agent:claude: flake reproduces with four workers",
+    ]);
+  });
+
+  test("a pilot that cannot match the goal asks the room instead of guessing", async () => {
+    const r = await f.needle("task", "make the coffee");
+    expect(r.code).toBe(NEEDS_DECISION);
+    const ms = (await f.needle("messages", "--json")).json();
+    expect(ms.at(-1)).toMatchObject({ author: "pilot:test", body: expect.stringContaining("No capability matches") });
+  });
+});
+
+describe("needle serve", () => {
+  let f: Fixture;
+  let proc: ReturnType<typeof Bun.spawn>;
+  let url: string;
+
+  beforeAll(async () => {
+    f = fixture();
+    proc = Bun.spawn(
+      [process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "serve", "--port", "0", "--no-schedules"],
+      { stdout: "pipe", stderr: "inherit", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" } },
+    );
+    const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
+    let seen = "";
+    while (!/at (http:\S+)/.test(seen)) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`serve exited: ${seen}`);
+      seen += new TextDecoder().decode(value);
+    }
+    url = /at (http:\S+)/.exec(seen)![1]!.replace(/\/$/, "");
+    reader.releaseLock();
+  });
+  afterAll(() => {
+    proc.kill();
+    f.cleanup();
+  });
+
+  test("Haystack telemetry posted over HTTP shows up in orientation", async () => {
+    const r = await f.hs("repo:test");
+    expect(r.code).toBe(0); // spool path: .needle exists because serve created the store
+    const direct = await Bun.spawn(
+      [process.execPath, new URL("../packages/haystack/src/cli.ts", import.meta.url).pathname, "--root", f.root, "verify"],
+      { env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: `${url}/api/telemetry` }, stdout: "pipe" },
+    );
+    const out = await new Response(direct.stdout).text();
+    expect(out).toContain(`receipt → ${url}/api/telemetry`);
+    const o = (await (await fetch(`${url}/api/orient`)).json()) as { recent: { text: string; source: string }[]; register: unknown };
+    expect(o.recent.some((x) => x.text.includes("verify passed") && x.source.includes("direct"))).toBe(true);
+    expect(o.register).not.toBeNull();
+  });
+
+  test("agents can start read-only jobs and read their traces", async () => {
+    const res = await fetch(`${url}/api/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: "run the tests", kind: "ask" }) });
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as { id: number };
+    let detail: { job: { status: string }; runs: unknown[] } | undefined;
+    for (let i = 0; i < 50; i++) {
+      detail = (await (await fetch(`${url}/api/jobs/${job.id}`)).json()) as typeof detail;
+      if (detail!.job.status !== "running") break;
+      await Bun.sleep(100);
+    }
+    expect(detail!.job.status).toBe("done");
+    expect(detail!.runs).toHaveLength(1);
+  });
+
+  test("the project page is served", async () => {
+    const html = await (await fetch(`${url}/`)).text();
+    expect(html).toContain('id="attention"');
+  });
+});
+
+describe("a repository without configuration", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("needle and hs name the missing file and suggest init", async () => {
+    f.git("rm", "-q", "Needlefile", ".haystack");
+    const needle = await f.needle();
+    expect(needle.code).toBe(2);
+    expect(needle.stderr.trim()).toBe(`needle: no Needlefile in ${f.root}; run 'needle init' to create one`);
+    const hs = await f.hs("verify");
+    expect(hs.code).toBe(2);
+    expect(hs.stderr.trim()).toBe(`hs: no .haystack in ${f.root}; run 'needle init' to create one`);
+  });
+
+  test("needle init writes a working minimal configuration and never overwrites", async () => {
+    const r = await f.needle("init");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("wrote Needlefile");
+    expect(r.stdout).toContain("wrote .haystack");
+    const inspected = (await f.needle("inspect")).json();
+    expect(inspected.repository.id).toBe(f.root.split("/").pop());
+    expect(Object.keys(inspected.runners)).toEqual(["local"]);
+    expect(Object.keys(inspected.pilots)).toEqual(["test"]);
+    expect(inspected.haystack.support).toEqual(["test"]);
+
+    await f.write(".haystack", "# mine\n");
+    const again = await f.needle("init");
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain("Needlefile exists; left alone");
+    expect(await f.read(".haystack")).toBe("# mine\n");
+  });
+});

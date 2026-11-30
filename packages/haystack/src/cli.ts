@@ -1,0 +1,282 @@
+#!/usr/bin/env bun
+// hs — the repository appliance. One stable way for people, agents and Space
+// Needle to address repository procedure.
+
+import { basename } from "node:path";
+import { userInfo } from "node:os";
+import { readHaystackConfig, readNeedleConfig, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
+import { catalog, resolve } from "./capabilities.ts";
+import { execute, revisionOf, tightenRatchets, type RunContext } from "./execute.ts";
+import { itemLine, planAdd, planSetState, readRegister, select, type Item } from "./register.ts";
+import { listen } from "./listen.ts";
+import { serveStdio } from "./serve.ts";
+import { report } from "./telemetry.ts";
+
+const HELP = `hs — repository appliance
+
+  hs [--root PATH] <command>
+
+  capabilities [--json]                 what this repository can do
+  explain NAME [--json]                 which definition wins and why
+  run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
+  verify | pins | ratchets [--json]     intrinsic gates
+  ratchets --update                     tighten improved or missing baselines
+  land CHANGE                           the configured landing procedure
+  register [--state S] [--kind K] [--pri P] [--capability C] [--json]
+  register show ID [--json]
+  register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S] [--apply]
+  register set ID --state S [--apply]
+  serve --stdio                         runner mode (NDJSON runner protocol)
+  listen [--needle URL] [--once]        persistent actor: claims agent jobs from needle serve
+  agents                                declared agent profiles
+  profile | support list | support explain NAME
+
+Mutations are dry runs unless --apply is given. Direct runs leave receipts for
+Space Needle when .needle/ exists or HAYSTACK_TELEMETRY is set.`;
+
+interface Options {
+  values: Map<string, string[]>;
+  flags: Set<string>;
+  words: string[];
+}
+
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once"]);
+
+function options(args: string[]): Options {
+  const values = new Map<string, string[]>();
+  const flags = new Set<string>();
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (!a.startsWith("--")) {
+      words.push(a);
+      continue;
+    }
+    const [key, inline] = a.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+    const push = (v: string) => values.set(key, [...(values.get(key) ?? []), v]);
+    if (inline !== undefined) push(inline);
+    else if (!BOOLEAN.has(key) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("--")) push(args[++i]!);
+    else flags.add(key);
+  }
+  return { values, flags, words };
+}
+
+const one = (o: Options, key: string) => o.values.get(key)?.at(-1);
+const need = (o: Options, key: string) => {
+  const v = one(o, key);
+  if (!v) throw new Error(`--${key} is required`);
+  return v;
+};
+
+function inputs(o: Options): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of o.values.get("input") ?? []) {
+    const [k, v = ""] = pair.split(/=(.*)/s, 2) as [string, string | undefined];
+    out[k] = v;
+  }
+  return out;
+}
+
+async function context(root: string): Promise<RunContext> {
+  return {
+    root,
+    config: await readHaystackConfig(root),
+    runner: process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`,
+    revision: await revisionOf(root),
+  };
+}
+
+function printEvent(e: RunEvent) {
+  if (e.kind === "output") console.log(`  │ ${e.message}`);
+  else console.log(`  ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
+}
+
+function printReceipt(r: Receipt, spooled?: string) {
+  const mark = r.status === "passed" ? "✓" : "✗";
+  console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})`);
+  if (spooled) console.log(`  receipt → ${spooled}`);
+}
+
+async function runCapability(ctx: RunContext, name: string, o: Options): Promise<number> {
+  const json = o.flags.has("json");
+  const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), origin: "direct" }, (e) =>
+    json ? console.log(JSON.stringify(e)) : printEvent(e),
+  );
+  const spooled = await report(ctx.root, receipt);
+  if (json) console.log(JSON.stringify(receipt));
+  else printReceipt(receipt, spooled);
+  return receipt.status === "passed" ? 0 : 1;
+}
+
+async function patchFile(root: string, path: string, next: string, description: string, apply: boolean) {
+  if (!apply) {
+    console.log(`dry run: ${description}\nre-run with --apply`);
+    return 0;
+  }
+  await Bun.write(`${root}/${path}`, next);
+  console.log(description);
+  return 0;
+}
+
+async function register(ctx: RunContext, o: Options): Promise<number> {
+  const [, action, id] = o.words;
+  const facts = await readRegister(ctx.root, ctx.config.register);
+  const json = o.flags.has("json");
+  const find = (want: string): Item => {
+    const item = facts.items.find((i) => i.id === want);
+    if (!item) throw new Error(`no item ${want}`);
+    return item;
+  };
+  if (!action) {
+    const items = select(facts.items, {
+      state: one(o, "state"),
+      kind: one(o, "kind"),
+      pri: one(o, "pri"),
+      capability: one(o, "capability"),
+    });
+    if (json) console.log(JSON.stringify({ items, faults: facts.faults }, null, 2));
+    else {
+      for (const i of items) console.log(itemLine(i));
+      console.log(`${items.length} items${facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : ""}`);
+    }
+    return 0;
+  }
+  if (action === "show") {
+    const item = find(id ?? "");
+    if (json) console.log(JSON.stringify(item, null, 2));
+    else console.log(`${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}`);
+    return 0;
+  }
+  if (action === "add" || action === "set") {
+    const patch =
+      action === "add"
+        ? await planAdd(ctx.root, ctx.config.register, {
+            id: need(o, "id"),
+            what: need(o, "what"),
+            kind: one(o, "kind"),
+            pri: one(o, "pri"),
+            capability: one(o, "capability"),
+            section: one(o, "section"),
+            source: one(o, "source"),
+          })
+        : await planSetState(ctx.root, ctx.config.register, id ?? "", need(o, "state"));
+    return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
+  }
+  throw new Error(`unknown register action ${action}`);
+}
+
+async function projectId(root: string): Promise<string> {
+  try {
+    return (await readNeedleConfig(root)).repository.id;
+  } catch {
+    return basename(root);
+  }
+}
+
+async function main(argv: string[]): Promise<number> {
+  let root = process.cwd();
+  if (argv[0] === "--root") {
+    root = argv[1] ?? root;
+    argv = argv.slice(2);
+  }
+  const o = options(argv);
+  const [subject = "help", action, name] = o.words;
+  if (subject === "help" || o.flags.has("help")) {
+    console.log(HELP);
+    return 0;
+  }
+  const ctx = await context(root);
+  const json = o.flags.has("json");
+
+  switch (subject) {
+    case "profile":
+      console.log(ctx.config.repository?.profile ?? "default");
+      return 0;
+    case "support":
+      if (action === "list") {
+        for (const [n, t] of Object.entries(ctx.config.support ?? {})) console.log(`${n}\t${t.description ?? ""}`.trimEnd());
+        return 0;
+      }
+      if (action === "explain" && name) return explain(ctx, name, true);
+      break;
+    case "capabilities": {
+      const all = catalog(ctx.config);
+      if (json) console.log(JSON.stringify(all, null, 2));
+      else for (const c of all) console.log(`${c.name.padEnd(16)} ${c.permissions.join(",").padEnd(36)} ${c.description}`);
+      return 0;
+    }
+    case "explain":
+      if (action) return explain(ctx, action, json);
+      break;
+    case "run":
+      if (action) return runCapability(ctx, action, o);
+      break;
+    case "ratchets":
+      if (o.flags.has("update")) {
+        const changed = await tightenRatchets(ctx);
+        console.log(changed.length ? changed.join("\n") : "no baseline improved");
+        return 0;
+      }
+      return runCapability(ctx, "ratchets", o);
+    case "land":
+      if (!action) throw new Error("usage: hs land CHANGE");
+      o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
+      return runCapability(ctx, "land", o);
+    case "register":
+      return register(ctx, o);
+    case "agents":
+      for (const [n, p] of Object.entries(ctx.config.agent ?? {}))
+        console.log(`${n.padEnd(10)} ${p.command[0]!.padEnd(8)} gates: ${(p.gates ?? []).join(", ") || "none"} · ${p.description ?? ""}`);
+      return 0;
+    case "listen": {
+      const tokenFile = Bun.file(`${root}/.needle/token`);
+      const token = process.env.NEEDLE_TOKEN ?? ((await tokenFile.exists()) ? (await tokenFile.text()).trim() : "");
+      if (!token) throw new Error("no runner token: start `needle serve` first or set NEEDLE_TOKEN");
+      return listen(ctx, {
+        needle: one(o, "needle") ?? process.env.NEEDLE_URL ?? "http://127.0.0.1:7427",
+        token,
+        project: await projectId(root),
+        once: o.flags.has("once"),
+      });
+    }
+    case "serve":
+      if (!o.flags.has("stdio")) throw new Error("only --stdio is implemented");
+      await serveStdio(ctx, await projectId(root));
+      return 0;
+    default:
+      if (resolve(ctx.config, subject) && (subject.includes(":") || subject in { verify: 1, pins: 1 }))
+        return runCapability(ctx, subject, o);
+  }
+  console.error(HELP);
+  return 2;
+}
+
+function explain(ctx: RunContext, name: string, json: boolean): number {
+  const c = resolve(ctx.config, name);
+  if (!c) {
+    console.error(`unknown capability: ${name}`);
+    return 1;
+  }
+  if (json) console.log(JSON.stringify(c, null, 2));
+  else
+    console.log(
+      [
+        `${c.name} — ${c.description}`,
+        `  resolved:    ${c.resolution}`,
+        `  source:      ${c.source}`,
+        `  version:     ${c.version}`,
+        `  permissions: ${c.permissions.join(", ") || "none"}`,
+        ...(c.command ? [`  command:     ${c.command}`] : []),
+        ...Object.entries(c.inputs).map(([k, s]) => `  input ${k}: ${s.description}${s.values ? ` (${s.values.join(" | ")})` : ""}`),
+      ].join("\n"),
+    );
+  return 0;
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (error) {
+  console.error(`hs: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 2;
+}

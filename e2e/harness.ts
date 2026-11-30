@@ -1,0 +1,70 @@
+// End-to-end harness: a throwaway git copy of examples/widget-repo, driven only
+// through the real `needle` and `hs` CLIs as subprocesses.
+
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const REPO = new URL("..", import.meta.url).pathname;
+const FIXTURE = join(REPO, "examples/widget-repo");
+const NEEDLE = join(REPO, "apps/space-needle/src/cli.ts");
+const HS = join(REPO, "packages/haystack/src/cli.ts");
+
+export interface Result {
+  code: number;
+  stdout: string;
+  stderr: string;
+  json<T = any>(): T;
+}
+
+export interface Fixture {
+  root: string;
+  needle(...args: string[]): Promise<Result>;
+  hs(...args: string[]): Promise<Result>;
+  write(path: string, text: string): Promise<void>;
+  read(path: string): Promise<string>;
+  git(...args: string[]): string;
+  revision(): string;
+  cleanup(): void;
+}
+
+async function run(argv: string[], cwd: string, env: Record<string, string | undefined>): Promise<Result> {
+  const proc = Bun.spawn(argv, { cwd, env: { ...process.env, TZ: "UTC", ...env }, stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  return {
+    code,
+    stdout,
+    stderr,
+    json() {
+      try {
+        return JSON.parse(stdout);
+      } catch {
+        throw new Error(`not JSON (exit ${code}):\n${stdout}\n${stderr}`);
+      }
+    },
+  };
+}
+
+export function fixture(env: Record<string, string | undefined> = {}): Fixture {
+  const root = mkdtempSync(join(tmpdir(), "needlestack-e2e-"));
+  cpSync(FIXTURE, root, { recursive: true });
+  const git = (...args: string[]) => {
+    const r = Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", ...args], { cwd: root });
+    if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
+    return r.stdout.toString().trim();
+  };
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-qm", "fixture");
+  const base = { HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: undefined, ...env };
+  return {
+    root,
+    needle: (...args) => run([process.execPath, NEEDLE, "--root", root, ...args], root, base),
+    hs: (...args) => run([process.execPath, HS, "--root", root, ...args], root, base),
+    write: async (path, text) => void (await Bun.write(join(root, path), text)),
+    read: (path) => Bun.file(join(root, path)).text(),
+    git,
+    revision: () => git("rev-parse", "--short", "HEAD"),
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}

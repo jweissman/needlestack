@@ -1,0 +1,285 @@
+// The local project store. One SQLite file under .needle/; the cloud store
+// should implement the same logical interface later. Derived views (orientation)
+// are computed from these rows and never stored as truth.
+
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
+
+export type JobStatus = "queued" | "running" | "done" | "failed" | "needs-decision" | "cancelled";
+export type JobKind = "task" | "ask" | "run" | "agent";
+
+export interface Job {
+  id: number;
+  goal: string;
+  kind: JobKind;
+  status: JobStatus;
+  /** The pilot, or for agent jobs the agent profile (e.g. "claude"). */
+  pilot: string | null;
+  runner: string | null;
+  origin: string;
+  summary: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TraceEntry {
+  id: number;
+  job_id: number;
+  at: string;
+  actor: string;
+  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply";
+  body: string;
+  data: unknown;
+}
+
+export interface RunRecord {
+  id: string;
+  job_id: number | null;
+  capability: string;
+  runner: string;
+  status: string;
+  revision: string;
+  origin: string;
+  started_at: string;
+  finished_at: string;
+  received_at: string;
+  receipt: Receipt;
+}
+
+export interface Message {
+  id: number;
+  at: string;
+  author: string;
+  subject: string | null;
+  body: string;
+}
+
+export interface RunnerSeen {
+  id: string;
+  project: string;
+  revision: string;
+  capabilities: string[];
+  seen_at: string;
+}
+
+const SCHEMA = `
+create table if not exists jobs (
+  id integer primary key, goal text not null, kind text not null, status text not null,
+  pilot text, runner text, origin text not null, summary text,
+  created_at text not null, updated_at text not null);
+create table if not exists trace (
+  id integer primary key, job_id integer not null, at text not null, actor text not null,
+  kind text not null, body text not null, data text);
+create table if not exists runs (
+  id text primary key, job_id integer, capability text not null, runner text not null,
+  status text not null, revision text not null, origin text not null,
+  started_at text not null, finished_at text not null, received_at text not null, receipt text not null);
+create table if not exists events (
+  run_id text not null, seq integer not null, kind text not null, message text, data text, at text not null,
+  primary key (run_id, seq));
+create table if not exists messages (
+  id integer primary key, at text not null, author text not null, subject text, body text not null);
+create table if not exists runners (
+  id text primary key, project text not null, revision text not null, capabilities text not null, seen_at text not null);
+create table if not exists schedules (
+  name text primary key, first_seen_at text not null, last_run_at text, last_job_id integer);
+`;
+
+const now = () => new Date().toISOString();
+
+export class Store {
+  readonly db: Database;
+
+  constructor(path: string) {
+    if (path !== ":memory:") mkdirSync(path.replace(/\/[^/]+$/, ""), { recursive: true });
+    this.db = new Database(path, { create: true });
+    this.db.exec("pragma journal_mode = wal; pragma busy_timeout = 5000;");
+    this.db.exec(SCHEMA);
+  }
+
+  static at(root: string): Store {
+    return new Store(`${root}/.needle/needle.db`);
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  // ---- jobs ----
+
+  createJob(j: { goal: string; kind: JobKind; pilot?: string; runner?: string; origin: string; status?: JobStatus }): Job {
+    const at = now();
+    return this.db
+      .query(
+        `insert into jobs (goal, kind, status, pilot, runner, origin, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?) returning *`,
+      )
+      .get(j.goal, j.kind, j.status ?? "running", j.pilot ?? null, j.runner ?? null, j.origin, at, at) as Job;
+  }
+
+  updateJob(id: number, patch: Partial<Pick<Job, "status" | "summary" | "runner">>) {
+    const job = this.job(id);
+    if (!job) throw new Error(`no job ${id}`);
+    const next = { ...job, ...patch, updated_at: now() };
+    this.db
+      .query("update jobs set status = ?, summary = ?, runner = ?, updated_at = ? where id = ?")
+      .run(next.status, next.summary, next.runner, next.updated_at, id);
+  }
+
+  /** Atomically hands the oldest queued agent job for one of `agents` to `runner`. */
+  claimAgentJob(runner: string, agents: string[]): Job | null {
+    if (!agents.length) return null;
+    const marks = agents.map(() => "?").join(", ");
+    return this.db
+      .query(
+        `update jobs set status = 'running', runner = ?, updated_at = ?
+         where id = (select id from jobs where status = 'queued' and kind = 'agent' and pilot in (${marks}) order by id limit 1)
+         returning *`,
+      )
+      .get(runner, now(), ...agents) as Job | null;
+  }
+
+  job(id: number): Job | null {
+    return this.db.query("select * from jobs where id = ?").get(id) as Job | null;
+  }
+
+  jobs(limit = 20): Job[] {
+    return this.db.query("select * from jobs order by id desc limit ?").all(limit) as Job[];
+  }
+
+  trace(jobId: number, actor: string, kind: TraceEntry["kind"], body: string, data?: unknown) {
+    this.db
+      .query("insert into trace (job_id, at, actor, kind, body, data) values (?, ?, ?, ?, ?, ?)")
+      .run(jobId, now(), actor, kind, body, data === undefined ? null : JSON.stringify(data));
+  }
+
+  traceOf(jobId: number): TraceEntry[] {
+    return (this.db.query("select * from trace where job_id = ? order by id").all(jobId) as TraceEntry[]).map((t) => ({
+      ...t,
+      data: t.data ? JSON.parse(t.data as string) : null,
+    }));
+  }
+
+  // ---- runs, events, receipts ----
+
+  /** Idempotent: a receipt seen twice (spool and HTTP, or replay) is recorded once. */
+  recordReceipt(r: Receipt, jobId: number | null, receivedAt = now()): boolean {
+    const result = this.db
+      .query(
+        `insert or ignore into runs (id, job_id, capability, runner, status, revision, origin, started_at, finished_at, received_at, receipt)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        r.run,
+        jobId,
+        r.capability.name,
+        r.runner,
+        r.status,
+        r.revision,
+        r.origin ?? "requested",
+        r.started_at,
+        r.finished_at,
+        receivedAt,
+        JSON.stringify(r),
+      );
+    return result.changes > 0;
+  }
+
+  recordEvent(e: RunEvent) {
+    this.db
+      .query("insert or ignore into events (run_id, seq, kind, message, data, at) values (?, ?, ?, ?, ?, ?)")
+      .run(e.run, e.seq, e.kind, e.message ?? null, e.data === undefined ? null : JSON.stringify(e.data), e.at);
+  }
+
+  runs(opts: { limit?: number; jobId?: number; capability?: string } = {}): RunRecord[] {
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (opts.jobId !== undefined) where.push("job_id = ?"), args.push(opts.jobId);
+    if (opts.capability) where.push("capability = ?"), args.push(opts.capability);
+    const sql = `select * from runs ${where.length ? `where ${where.join(" and ")}` : ""} order by finished_at desc limit ?`;
+    return (this.db.query(sql).all(...args, opts.limit ?? 20) as (RunRecord & { receipt: string })[]).map((r) => ({
+      ...r,
+      receipt: JSON.parse(r.receipt) as Receipt,
+    }));
+  }
+
+  events(runId: string): RunEvent[] {
+    return (this.db.query("select * from events where run_id = ? order by seq").all(runId) as Record<string, unknown>[]).map(
+      (e) => ({
+        type: "event",
+        run: e.run_id as string,
+        seq: e.seq as number,
+        kind: e.kind as RunEvent["kind"],
+        at: e.at as string,
+        message: (e.message as string) ?? undefined,
+        data: e.data ? JSON.parse(e.data as string) : undefined,
+      }),
+    );
+  }
+
+  /** Events of an agent job's run(s), in order; agent runs are named agent-<job>-*. */
+  agentEvents(jobId: number, afterSeq = 0): RunEvent[] {
+    const runs = this.db.query("select distinct run_id from events where run_id like ?").all(`agent-${jobId}-%`) as { run_id: string }[];
+    return runs.flatMap((r) => this.events(r.run_id)).filter((e) => e.seq > afterSeq);
+  }
+
+  /** What an agent is doing right now: its newest non-output event. */
+  latestEvent(jobId: number): { message: string | null; at: string } | null {
+    return this.db
+      .query("select message, at from events where run_id like ? and kind != 'output' order by seq desc limit 1")
+      .get(`agent-${jobId}-%`) as { message: string | null; at: string } | null;
+  }
+
+  // ---- runners ----
+
+  sawRunner(h: Hello) {
+    this.db
+      .query(
+        `insert into runners (id, project, revision, capabilities, seen_at) values (?, ?, ?, ?, ?)
+         on conflict(id) do update set project = excluded.project, revision = excluded.revision,
+           capabilities = excluded.capabilities, seen_at = excluded.seen_at`,
+      )
+      .run(h.runner, h.project, h.revision, JSON.stringify(h.capabilities.map((c) => c.name)), now());
+  }
+
+  touchRunner(id: string) {
+    this.db.query("update runners set seen_at = ? where id = ?").run(now(), id);
+  }
+
+  runners(): RunnerSeen[] {
+    return (this.db.query("select * from runners order by seen_at desc").all() as (RunnerSeen & { capabilities: string })[]).map(
+      (r) => ({ ...r, capabilities: JSON.parse(r.capabilities) as string[] }),
+    );
+  }
+
+  // ---- messages ----
+
+  postMessage(body: string, author: string, subject?: string): Message {
+    return this.db
+      .query("insert into messages (at, author, subject, body) values (?, ?, ?, ?) returning *")
+      .get(now(), author, subject ?? null, body) as Message;
+  }
+
+  messages(limit = 20, subject?: string): Message[] {
+    const rows = subject
+      ? this.db.query("select * from messages where subject = ? or subject is null order by id desc limit ?").all(subject, limit)
+      : this.db.query("select * from messages order by id desc limit ?").all(limit);
+    return (rows as Message[]).reverse();
+  }
+
+  // ---- schedules (definitions live in the Needlefile; only state lives here) ----
+
+  scheduleState(name: string, seenAt = now()): { first_seen_at: string; last_run_at: string | null; last_job_id: number | null } {
+    this.db.query("insert or ignore into schedules (name, first_seen_at) values (?, ?)").run(name, seenAt);
+    return this.db.query("select first_seen_at, last_run_at, last_job_id from schedules where name = ?").get(name) as {
+      first_seen_at: string;
+      last_run_at: string | null;
+      last_job_id: number | null;
+    };
+  }
+
+  markScheduleRun(name: string, at: string, jobId: number) {
+    this.db.query("update schedules set last_run_at = ?, last_job_id = ? where name = ?").run(at, jobId, name);
+  }
+}

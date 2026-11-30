@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { catalog, resolve } from "./capabilities.ts";
+import { invalidInputs, judge } from "./execute.ts";
+import { insertRow, normalize, parseRegister, select, setCell } from "./register.ts";
+
+const TEXT = `# Register
+
+Prose is ignored.
+
+## Defects
+
+| id | what | status | priority | capability |
+|---|---|---|---|---|
+| AA-1 | pipes \\| survive | open (2026-11-02) | P1 | parser |
+| AA-2 | closed thing | closed | P2 | parser |
+
+## Wanted
+
+| id | title | kind | state | pri |
+|---|---|---|---|---|
+| AA-10 | a wish | requirement | open | P2 |
+`;
+
+describe("register", () => {
+  test("bronze keeps source lines and sections; silver normalizes column names", () => {
+    const rows = parseRegister(TEXT, "docs/r.md");
+    expect(rows.map((r) => [r.line, r.section])).toEqual([
+      [9, "Defects"],
+      [10, "Defects"],
+      [16, "Wanted"],
+    ]);
+    const { items, faults } = normalize(rows);
+    expect(faults).toEqual([]);
+    expect(items[0]).toMatchObject({ id: "AA-1", what: "pipes | survive", state: "open", pri: "P1", kind: "defect", capability: "parser" });
+    expect(items[2]).toMatchObject({ id: "AA-10", what: "a wish", kind: "requirement" });
+  });
+
+  test("structural faults are reported, not repaired", () => {
+    const bad = `| id | what | state |\n|---|---|---|\n| X-1 | a | open |\n| X-1 | b | opne |\n| | c | open |\n| X-2 | d | open | extra |\n`;
+    const { items, faults } = normalize(parseRegister(bad, "b.md"));
+    expect(items.map((i) => i.id)).toEqual(["X-1", "X-1", "X-2"]);
+    expect(faults).toEqual([
+      'b.md:4: duplicate id X-1 (first at b.md:3)',
+      'b.md:4: X-1 has unknown state "opne"',
+      "b.md:5: row has no id",
+      "b.md:6: row has 4 cells, header has fewer or more",
+    ]);
+  });
+
+  test("select filters by state, kind and priority", () => {
+    const { items } = normalize(parseRegister(TEXT, "r.md"));
+    expect(select(items, { state: "open", pri: "p1" }).map((i) => i.id)).toEqual(["AA-1"]);
+    expect(select(items, { kind: "requirement" }).map((i) => i.id)).toEqual(["AA-10"]);
+  });
+
+  test("mutations patch the Markdown in place", () => {
+    const added = insertRow(TEXT, "r.md", { id: "AA-3", what: "new", state: "open", pri: "P3", capability: "x" }, "Defects");
+    expect(added).toContain("| AA-2 | closed thing | closed | P2 | parser |\n| AA-3 | new | open | P3 | x |\n\n## Wanted");
+    const empty = "## Defects\n\n| id | what | state |\n|---|---|---|\n\n## Wanted\n";
+    expect(insertRow(empty, "e.md", { id: "E-1", what: "first", state: "open" }, "Defects")).toBe(
+      "## Defects\n\n| id | what | state |\n|---|---|---|\n| E-1 | first | open |\n\n## Wanted\n",
+    );
+    const { items } = normalize(parseRegister(TEXT, "r.md"));
+    const closed = setCell(TEXT, items[0]!, "state", "closed");
+    expect(closed).toContain("| AA-1 | pipes \\| survive | closed | P1 | parser |");
+  });
+});
+
+describe("capabilities", () => {
+  const config = {
+    support: { test: { command: "bun test", permissions: ["repository:read"] }, ship: { command: "x", permissions: ["repository:write"] } },
+    land: { support: "ship" },
+  };
+
+  test("extensions are namespaced; land is advertised only when configured", () => {
+    const names = catalog(config).map((c) => c.name);
+    expect(names).toEqual(["verify", "pins", "ratchets", "register", "register-add", "register-set", "land", "repo:test", "repo:ship"]);
+    expect(catalog({}).map((c) => c.name)).not.toContain("land");
+    expect(resolve(config, "land")?.permissions).toEqual(["repository:write"]);
+    expect(resolve(config, "test")?.name).toBe("repo:test");
+  });
+
+  test("undeclared inputs and values outside a declared set are refused", () => {
+    const register = resolve(config, "register")!;
+    expect(invalidInputs(register, { state: "open", pri: "P1" })).toEqual([]);
+    expect(invalidInputs(register, { kind: "P1" })).toEqual(['register input kind="P1" is not one of defect, requirement, direction, support']);
+    expect(invalidInputs(register, { colour: "red" })[0]).toContain('has no input "colour"');
+  });
+
+  test("ratchets move only in their permitted direction", () => {
+    expect(judge("nonincreasing", 2, 2)).toBe("held");
+    expect(judge("nonincreasing", 1, 2)).toBe("improved");
+    expect(judge("nonincreasing", 3, 2)).toBe("regressed");
+    expect(judge("nondecreasing", 3, 2)).toBe("improved");
+    expect(judge("nonincreasing", 3, undefined)).toBe("unbaselined");
+  });
+});

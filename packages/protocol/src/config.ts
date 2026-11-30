@@ -1,0 +1,115 @@
+export type Permission =
+  | "repository:read"
+  | "repository:write"
+  | "network:github"
+  | (string & {});
+
+export interface SupportTask {
+  description?: string;
+  command: string;
+  permissions?: Permission[];
+  /** Declared inputs, name → description. Passed as HAYSTACK_INPUT_<NAME>. */
+  inputs?: Record<string, string>;
+}
+
+export interface Pin {
+  description?: string;
+  command: string;
+}
+
+export interface Ratchet {
+  description?: string;
+  /** Prints the current reading; the last number on stdout is the measurement. */
+  command: string;
+  /** JSON file holding `{ "value": n }`, relative to the repository root. */
+  baseline?: string;
+  compare?: "nonincreasing" | "nondecreasing" | (string & {});
+}
+
+export interface RegisterConfig {
+  /** Markdown files whose tables are the register. Authoritative; never a second store. */
+  sources?: string[];
+  states?: string[];
+  kinds?: string[];
+}
+
+/**
+ * A coding agent Haystack may start for a queued agent job. The command is an
+ * argv (never a shell string); the job's goal reaches the agent on stdin as
+ * data. Placeholders: {workspace}, {mcp_config}, {job}.
+ */
+export interface AgentProfile {
+  description?: string;
+  command: string[];
+  format?: "claude-stream-json" | "codex-json" | "text";
+  /** Capabilities run in the workspace after the agent finishes; the patch is only offered with their receipts. */
+  gates?: string[];
+  timeout?: number;
+  permissions?: Permission[];
+  /** What the agent's needle MCP server may do (default: read,message). */
+  grant?: string[];
+}
+
+export interface HaystackConfig {
+  repository?: { profile?: string };
+  register?: RegisterConfig;
+  support?: Record<string, SupportTask>;
+  pin?: Record<string, Pin>;
+  ratchet?: Record<string, Ratchet>;
+  land?: { support?: string };
+  agent?: Record<string, AgentProfile>;
+}
+
+export type Posture = "observe" | "recommend" | "dispatch";
+
+export interface RunnerConfig {
+  kind: "local" | "cloud";
+  endpoint?: string;
+  command?: string;
+}
+
+export interface PilotConfig {
+  kind: "local-model" | "frontier-model" | "external-agent" | "deterministic";
+  endpoint?: string;
+  model?: string;
+  max_steps?: number;
+}
+
+export interface ScheduleConfig {
+  cron: string;
+  /** A capability to run directly, e.g. "verify" or "repo:test". */
+  run?: string;
+  /** A goal for a pilot, e.g. "summarize open defects". */
+  task?: string;
+  pilot?: string;
+}
+
+export interface NeedleConfig {
+  repository: {
+    id: string;
+    provider?: string;
+    remote?: string;
+  };
+  space_needle?: {
+    connection?: string;
+    posture?: Posture;
+    mode?: "local" | "cloud" | "hybrid";
+  };
+  runner?: Record<string, RunnerConfig>;
+  pilot?: Record<string, PilotConfig>;
+  schedule?: Record<string, ScheduleConfig>;
+}
+
+async function parseToml<T>(root: string, name: string): Promise<T> {
+  const file = Bun.file(`${root}/${name}`);
+  if (!(await file.exists())) throw new Error(`no ${name} in ${root}; run 'needle init' to create one`);
+  return Bun.TOML.parse(await file.text()) as T;
+}
+
+export function readHaystackConfig(root: string): Promise<HaystackConfig> {
+  return parseToml<HaystackConfig>(root, ".haystack");
+}
+
+export function readNeedleConfig(root: string): Promise<NeedleConfig> {
+  return parseToml<NeedleConfig>(root, "Needlefile");
+}

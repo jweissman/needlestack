@@ -1,0 +1,1 @@
+{"name":"@needlestack/haystack","type":"module","private":true,"bin":{"hs":"src/cli.ts"}}

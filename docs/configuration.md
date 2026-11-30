@@ -1,0 +1,95 @@
+# Configuration sketch
+
+_Status: file-format sketch. See [Haystack](haystack.md) and
+[Space Needle](space-needle.md) for component responsibilities._
+
+Needlestack begins with two files because local capability and remote
+coordination have different owners and lifetimes.
+
+## `.haystack`
+
+`.haystack` describes what the repository can reliably do. It contains named
+support tasks, pins, ratchets, and the landing entry point. A local user, a local
+runner, or Space Needle should address the same task by the same name.
+
+The eventual resolution order is expected to be:
+
+1. repository-local definition;
+2. selected repository profile;
+3. organization support repository;
+4. Haystack default.
+
+The CLI must be able to explain the selected implementation before this
+resolution mechanism is added. Hidden precedence would make agent execution
+hard to audit.
+
+## `Needlefile`
+
+`Needlefile` gives Space Needle the repository's stable identity, provider
+connections, desired posture, and available runner advertisements. Secrets do
+not belong in it; connection names refer to credentials held by the relevant
+Space Needle or runner installation.
+
+The initial postures are:
+
+- `observe`: synchronize and report;
+- `recommend`: propose work and landing plans;
+- `dispatch`: start approved agent work under configured policy.
+
+## Implemented sections (2026-11-30)
+
+`.haystack`:
+
+```toml
+[register]                       # Markdown tables with an `id` column
+sources = ["docs/register.md"]
+states = ["open", "active", "held", "closed"]
+
+[support.test]                   # advertised as repo:test
+command = "bun test"
+permissions = ["repository:read"]
+inputs = { filter = "Only tests whose name matches" }   # → HAYSTACK_INPUT_FILTER
+
+[pin.exports]                    # holds when the command exits 0
+command = "bun script/exports.ts | diff - pins/exports.txt"
+
+[ratchet.todos]                  # last number printed is the reading
+command = "grep -rho TODO src | wc -l"
+baseline = "ratchets/todos.json" # { "value": n }; `hs ratchets --update` only tightens
+compare = "nonincreasing"
+```
+
+`Needlefile`:
+
+```toml
+[runner.local]
+kind = "local"
+command = "hs serve --stdio"
+
+[pilot.test]
+kind = "deterministic"
+
+[pilot.local]                    # any OpenAI-compatible endpoint with tool calling
+kind = "local-model"
+endpoint = "http://127.0.0.1:1234/v1"
+model = "openai/gpt-oss-20b"
+max_steps = 6
+
+[schedule.daily-support]         # local time; read authority only
+cron = "0 9 * * *"
+run = "verify"                   # or: task = "summarize open defects", pilot = "local"
+```
+
+`NEEDLE_PILOT_ENDPOINT`, `NEEDLE_PILOT_MODEL` and `NEEDLE_PILOT_KEY` override a
+model pilot without editing the Needlefile. `HAYSTACK_TELEMETRY` is a spool path,
+an HTTP URL, or `off`.
+
+## Open questions
+
+- Whether organization support definitions are fetched as a Git repository or
+  exposed by a service.
+- How a local runner authenticates and phones home without becoming an ambient
+  remote shell.
+- Which operations require an interactive approval even in `dispatch` posture.
+- Whether a support task remains command-shaped or grows a small DAG format.
+- How pin and ratchet results are bound to a revision and execution environment.

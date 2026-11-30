@@ -1,0 +1,223 @@
+// The actor: Haystack running a coding agent for a queued agent job.
+//
+// Safety posture (local-first, not a sandbox):
+// - The agent never runs in the repository. It gets a disposable copy with its
+//   own throwaway git baseline; the result is a patch that a person applies.
+// - The agent is started from a declared profile (argv, no shell). The job's
+//   goal is passed on stdin as data, never interpolated into a command.
+// - The agent's view of Space Needle is an MCP server with a fixed grant
+//   (default read + message): it cannot dispatch agents or widen authority.
+// - Gates declared by the profile run in the workspace afterwards; their
+//   receipts travel with the patch.
+// - A timeout and remote cancel kill the agent's process.
+// What this does not do: confine the agent's own tools at the OS level. A
+// profile's allowlist (e.g. Claude Code --allowedTools) is the agent's own
+// enforcement. Containers or OS sandboxing are the next step for untrusted goals.
+
+import { cpSync, existsSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import type { AgentProfile, Receipt, RunEvent } from "../../protocol/src/index.ts";
+import { execute, type RunContext } from "./execute.ts";
+
+const NEEDLE_CLI = new URL("../../../apps/space-needle/src/cli.ts", import.meta.url).pathname;
+const SKIP = new Set(["node_modules", ".needle", ".git"]);
+const PATCH_LIMIT = 512 * 1024;
+
+export interface AgentJob {
+  id: number;
+  goal: string;
+  agent: string;
+}
+
+export interface ActorIO {
+  emit(event: RunEvent): void;
+  /** Resolves true when the job has been cancelled remotely. */
+  cancelled(): boolean;
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const r = Bun.spawnSync(["git", "-c", "user.email=needle@localhost", "-c", "user.name=needle", "-c", "commit.gpgsign=false", ...args], {
+    cwd,
+    stderr: "pipe",
+  });
+  if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
+  return r.stdout.toString();
+}
+
+/** A disposable copy of the repository with a git baseline, so any change becomes a patch. */
+export function prepareWorkspace(root: string, job: number): string {
+  const ws = mkdtempSync(join(tmpdir(), `needle-job-${job}-`));
+  cpSync(root, ws, { recursive: true, filter: (src) => !SKIP.has(basename(src)) || src === root });
+  if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(ws, "node_modules"));
+  git(ws, "init", "-q");
+  git(ws, "add", "-A");
+  git(ws, "commit", "-qm", `needle job ${job} baseline`, "--allow-empty");
+  return ws;
+}
+
+export function workspacePatch(ws: string): { patch: string; stat: string; files: number } {
+  git(ws, "add", "-A");
+  const stat = git(ws, "diff", "--cached", "--stat").trim();
+  const patch = git(ws, "diff", "--cached", "--binary");
+  const files = git(ws, "diff", "--cached", "--name-only").split("\n").filter(Boolean).length;
+  return { patch, stat, files };
+}
+
+function brief(job: AgentJob, ws: string, profile: AgentProfile): string {
+  const gates = profile.gates?.length ? profile.gates.join(", ") : "none";
+  return [
+    `You are working on needle job ${job.id} for this repository.`,
+    `Goal: ${job.goal}`,
+    "",
+    `You are in an isolated copy of the repository (${ws}). Your changes come back to a person as a patch to review; do not commit, push or touch anything outside this directory.`,
+    `The "needle" MCP tools show project state: orient, register_list, jobs, messages. Post a short progress note with message_post (to: "job:${job.id}") when you start and before you finish.`,
+    `After you finish, Haystack runs these gates in your copy: ${gates}. Run the repository's tests and typecheck yourself first.`,
+    `Keep the change as small as the goal allows. End with a two-sentence summary of what you changed and why.`,
+  ].join("\n");
+}
+
+function fill(arg: string, vars: Record<string, string>): string {
+  return arg.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+}
+
+/** Turns an agent's structured output into events; returns its final summary if it states one. */
+function interpret(line: string, format: AgentProfile["format"], say: (kind: RunEvent["kind"], message: string, data?: unknown) => void): { summary?: string; cost?: number } {
+  if (format === "text") {
+    say("output", line);
+    return {};
+  }
+  let o: Record<string, any>;
+  try {
+    o = JSON.parse(line);
+  } catch {
+    say("output", line);
+    return {};
+  }
+  if (format === "claude-stream-json") {
+    if (o.type === "assistant")
+      for (const block of o.message?.content ?? []) {
+        if (block.type === "text" && block.text?.trim()) say("notice", block.text.trim().slice(0, 500));
+        if (block.type === "tool_use") say("notice", `tool ${block.name} ${JSON.stringify(block.input).slice(0, 200)}`, { tool: block.name });
+      }
+    if (o.type === "result") return { summary: o.result, cost: o.total_cost_usd };
+    return {};
+  }
+  // codex exec --json
+  const item = o.item;
+  if (o.type === "item.completed" && item) {
+    if (item.type === "agent_message") {
+      say("notice", String(item.text ?? "").slice(0, 500));
+      return { summary: item.text };
+    }
+    if (item.type === "command_execution") say("notice", `command ${item.command}`.slice(0, 300));
+    if (item.type === "file_change") say("notice", `edit ${JSON.stringify(item.changes ?? []).slice(0, 200)}`);
+  }
+  return {};
+}
+
+export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: string, io: ActorIO): Promise<Receipt> {
+  const run = `agent-${job.id}-${Date.now().toString(36)}`;
+  let seq = 0;
+  const say = (kind: RunEvent["kind"], message: string, data?: unknown) =>
+    io.emit({ type: "event", run, seq: ++seq, kind, at: new Date().toISOString(), message, data });
+  const started_at = new Date().toISOString();
+  const profile = ctx.config.agent?.[job.agent];
+  const receipt = (status: Receipt["status"], outputs: Record<string, unknown>, exit_code?: number): Receipt => ({
+    type: "receipt",
+    run,
+    status,
+    capability: { name: `agent:${job.agent}`, version: profile ? `argv:${profile.command[0]}` : "unknown", source: `.haystack [agent.${job.agent}]` },
+    revision: ctx.revision,
+    runner: ctx.runner,
+    started_at,
+    finished_at: new Date().toISOString(),
+    exit_code,
+    outputs,
+    origin: "requested",
+  });
+  if (!profile) {
+    say("refused", `no agent profile "${job.agent}" in .haystack`);
+    return receipt("refused", { reason: `no agent profile ${job.agent}` });
+  }
+
+  const ws = prepareWorkspace(ctx.root, job.id);
+  say("started", `agent ${job.agent} in ${ws}`, { workspace: ws });
+  const mcpConfig = join(ws, "..", `${basename(ws)}.mcp.json`);
+  const grant = (profile.grant ?? ["read", "message"]).join(",");
+  const mcpArgs = [NEEDLE_CLI, "--root", needleRoot, "mcp", "--grant", grant, "--as", `agent:${job.agent}:job-${job.id}`];
+  writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { needle: { command: process.execPath, args: mcpArgs } } }));
+  const argv = profile.command.map((a) =>
+    fill(a, {
+      workspace: ws,
+      job: String(job.id),
+      mcp_config: mcpConfig, // Claude Code: --mcp-config {mcp_config}
+      mcp_command: JSON.stringify(process.execPath), // Codex: -c mcp_servers.needle.command={mcp_command}
+      mcp_args: JSON.stringify(mcpArgs), // Codex: -c mcp_servers.needle.args={mcp_args} (a JSON array is a TOML array)
+    }),
+  );
+  say("notice", `$ ${argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`);
+
+  const proc = Bun.spawn(argv, {
+    cwd: ws,
+    stdin: new TextEncoder().encode(brief(job, ws, profile)),
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env, NEEDLE_JOB: String(job.id), HAYSTACK_TELEMETRY: "off" },
+  });
+  const timeoutMs = (profile.timeout ?? 900) * 1000;
+  let killedFor: string | undefined;
+  const watchdog = setInterval(() => {
+    if (io.cancelled()) killedFor = "cancelled";
+    else if (Date.now() - Date.parse(started_at) > timeoutMs) killedFor = `timed out after ${profile.timeout ?? 900}s`;
+    if (killedFor) proc.kill();
+  }, 1000);
+
+  let summary: string | undefined;
+  let cost: number | undefined;
+  const stderrTail: string[] = [];
+  const pump = async (stream: ReadableStream<Uint8Array>, onLine: (l: string) => void) => {
+    const decoder = new TextDecoder();
+    let buf = "";
+    for await (const chunk of stream) {
+      buf += decoder.decode(chunk, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        if (line.trim()) onLine(line);
+      }
+    }
+    if (buf.trim()) onLine(buf);
+  };
+  await Promise.all([
+    pump(proc.stdout, (line) => {
+      const r = interpret(line, profile.format ?? "text", say);
+      if (r.summary) summary = r.summary;
+      if (r.cost !== undefined) cost = r.cost;
+    }),
+    pump(proc.stderr, (line) => {
+      stderrTail.push(line);
+      if (stderrTail.length > 20) stderrTail.shift();
+    }),
+  ]);
+  const exitCode = await proc.exited;
+  clearInterval(watchdog);
+
+  const { patch, stat, files } = workspacePatch(ws);
+  say("notice", files ? `${files} files changed\n${stat}` : "no changes");
+  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5) };
+  if (killedFor) return receipt("cancelled", { ...base, reason: killedFor }, exitCode);
+  if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
+
+  // Gates run against the agent's copy, by the same executor as everywhere else.
+  const gates: { name: string; status: string; failures?: unknown }[] = [];
+  for (const name of profile.gates ?? []) {
+    const r = await execute({ ...ctx, root: ws, revision: `${ctx.revision}+job-${job.id}` }, { run: `${run}-gate-${name}`, capability: name }, () => {});
+    gates.push({ name, status: r.status, failures: (r.outputs as { failures?: unknown }).failures });
+    say("finding", `gate ${name} ${r.status}`);
+  }
+  const gatesPass = gates.every((g) => g.status === "passed");
+  const outputs = { ...base, gates, patch: patch.length > PATCH_LIMIT ? null : patch, patch_truncated: patch.length > PATCH_LIMIT };
+  return receipt(files === 0 ? "passed" : gatesPass ? "passed" : "failed", outputs, exitCode);
+}

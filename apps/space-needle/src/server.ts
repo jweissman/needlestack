@@ -1,0 +1,225 @@
+// needle serve: the local Space Needle daemon. Ticks Needlefile schedules,
+// accepts Haystack telemetry, hands agent jobs to listening Haystack actors,
+// exposes the project to agents as JSON, and serves the project page.
+//
+// Threat model for now: same-user local processes are trusted (they could run
+// the agents themselves). The guard below is about browsers: other websites
+// must not be able to drive this server (CSRF, DNS rebinding). Runner
+// endpoints additionally need the token in .needle/token.
+
+import { chmodSync, existsSync } from "node:fs";
+import page from "./page/index.html";
+import { agentProfiles, applyAgentPatch, cancelJob, dispatchAgent, runTask, type Coordinator } from "./coordinator.ts";
+import { accept } from "./ingest.ts";
+import { orient } from "./orient.ts";
+import { tick } from "./schedules.ts";
+import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
+import type { Job, JobKind } from "./store.ts";
+
+export interface ServeOptions {
+  port: number;
+  schedules: boolean;
+  actor?: boolean;
+  tickMs?: number;
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const HS_CLI = new URL("../../../packages/haystack/src/cli.ts", import.meta.url).pathname;
+
+export async function runnerToken(root: string): Promise<string> {
+  const path = `${root}/.needle/token`;
+  if (existsSync(path)) return (await Bun.file(path).text()).trim();
+  const token = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
+  await Bun.write(path, `${token}\n`);
+  chmodSync(path, 0o600);
+  return token;
+}
+
+/** Refuses requests a browser was tricked into sending: foreign Host, foreign Origin, or non-JSON writes. */
+function guard(req: Request, port: number): Response | null {
+  const host = req.headers.get("host") ?? "";
+  if (!new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\]):${port}$`).test(host)) return json({ error: "unexpected Host" }, 403);
+  if (req.method === "GET" || req.method === "HEAD") return null;
+  const origin = req.headers.get("origin");
+  if (origin && new URL(origin).host !== host) return json({ error: "cross-origin write refused" }, 403);
+  if (!req.headers.get("content-type")?.startsWith("application/json")) return json({ error: "writes must be application/json" }, 415);
+  return null;
+}
+
+export async function serve(c: Coordinator, opts: ServeOptions) {
+  const token = await runnerToken(c.root);
+  const authorized = (req: Request) => req.headers.get("authorization") === `Bearer ${token}`;
+  let ticking = false;
+  const doTick = async () => {
+    if (ticking) return;
+    ticking = true;
+    try {
+      for (const r of await tick(c)) console.log(`schedule ${r.name} → job ${r.job.id} ${r.job.status}`);
+    } catch (e) {
+      console.error(`tick failed: ${(e as Error).message}`);
+    } finally {
+      ticking = false;
+    }
+  };
+  if (opts.schedules) setInterval(doTick, opts.tickMs ?? 30_000);
+
+  const routes = {
+    "/": page,
+    "/api/orient": () => json(orient(c)),
+    "/api/agents": async () => json(await agentProfiles(c.root)),
+    "/api/jobs": {
+      GET: () => json(c.store.jobs(50)),
+      // Pilot jobs over HTTP get read authority only. Agent jobs are queued for a listening runner and produce patches, never direct changes.
+      POST: async (req: Request) => {
+        const body = (await req.json()) as { goal?: string; kind?: JobKind; pilot?: string; agent?: string };
+        if (!body.goal?.trim()) return json({ error: "goal is required" }, 400);
+        if (body.kind === "agent") {
+          try {
+            return json(await dispatchAgent(c, body.goal, { agent: body.agent ?? "claude", origin: "web" }), 202);
+          } catch (e) {
+            return json({ error: (e as Error).message }, 400);
+          }
+        }
+        const started = new Promise<Job>((resolve, reject) => {
+          runTask(c, body.goal!, {
+            kind: body.kind === "ask" ? "ask" : "task",
+            pilot: body.pilot,
+            origin: "http",
+            allow: [],
+            onProgress: (p) => p.type === "job" && resolve(p.job),
+          }).catch(reject);
+        });
+        return json(await started, 202);
+      },
+    },
+    "/api/jobs/:id": (req: Request & { params: { id: string } }) => {
+      const id = Number(req.params.id);
+      const job = c.store.job(id);
+      if (!job) return json({ error: "not found" }, 404);
+      return json({ job, trace: c.store.traceOf(id), runs: c.store.runs({ jobId: id, limit: 100 }), events: job.kind === "agent" ? c.store.agentEvents(id) : [] });
+    },
+    "/api/jobs/:id/cancel": {
+      POST: (req: Request & { params: { id: string } }) => {
+        try {
+          return json(cancelJob(c, Number(req.params.id), "web"));
+        } catch (e) {
+          return json({ error: (e as Error).message }, 409);
+        }
+      },
+    },
+    "/api/jobs/:id/apply": {
+      POST: async (req: Request & { params: { id: string } }) => {
+        try {
+          return json({ stat: await applyAgentPatch(c, Number(req.params.id), { by: "web" }) });
+        } catch (e) {
+          return json({ error: (e as Error).message }, 409);
+        }
+      },
+    },
+    "/api/telemetry": {
+      POST: async (req: Request) => {
+        try {
+          return json({ accepted: accept(c.store, await req.json()) });
+        } catch (e) {
+          return json({ error: (e as Error).message }, 400);
+        }
+      },
+    },
+    "/api/messages": {
+      GET: () => json(c.store.messages(50)),
+      POST: async (req: Request) => {
+        const body = (await req.json()) as { body?: string; author?: string; subject?: string };
+        if (!body.body?.trim()) return json({ error: "body is required" }, 400);
+        return json(c.store.postMessage(body.body, body.author ?? "web", body.subject), 201);
+      },
+    },
+    "/api/tick": { POST: async () => json(await tick(c)) },
+
+    // ---- runner phone-home (token required) ----
+    "/api/runner/hello": {
+      POST: async (req: Request) => {
+        if (!authorized(req)) return json({ error: "runner token required" }, 401);
+        c.store.sawRunner((await req.json()) as Hello);
+        return json({ ok: true });
+      },
+    },
+    "/api/runner/claim": {
+      POST: async (req: Request) => {
+        if (!authorized(req)) return json({ error: "runner token required" }, 401);
+        const { runner, agents } = (await req.json()) as { runner: string; agents: string[] };
+        c.store.touchRunner(runner);
+        const job = c.store.claimAgentJob(runner, agents ?? []);
+        if (!job) return new Response(null, { status: 204 });
+        c.store.trace(job.id, runner, "claim", `claimed by ${runner}`);
+        return json({ job });
+      },
+    },
+    "/api/runner/events": {
+      POST: async (req: Request) => {
+        if (!authorized(req)) return json({ error: "runner token required" }, 401);
+        const { job, events } = (await req.json()) as { job: number; events: RunEvent[] };
+        for (const e of events) c.store.recordEvent(e);
+        const current = c.store.job(job);
+        if (current) c.store.updateJob(job, {}); // progress keeps the job from looking stale
+        return json({ cancelled: current?.status === "cancelled" });
+      },
+    },
+    "/api/runner/receipt": {
+      POST: async (req: Request) => {
+        if (!authorized(req)) return json({ error: "runner token required" }, 401);
+        const { job, receipt } = (await req.json()) as { job: number; receipt: Receipt };
+        c.store.recordReceipt(receipt, job);
+        const o = receipt.outputs as { summary?: string | null; files?: number; reason?: string };
+        const current = c.store.job(job);
+        if (current && current.status !== "cancelled") {
+          const status = receipt.status === "passed" ? "done" : "failed";
+          const summary = [o.summary?.trim().split("\n").at(-1), o.files ? `${o.files} files changed — review with \`needle patch ${job}\`` : "no changes", o.reason]
+            .filter(Boolean)
+            .join(" · ");
+          c.store.updateJob(job, { status, summary });
+        }
+        c.store.trace(job, receipt.runner, "receipt", `agent ${receipt.status}`, { run: receipt.run });
+        return json({ ok: true });
+      },
+    },
+  };
+
+  type Handler = (req: any) => Response | Promise<Response>;
+  const bound = { port: 0 };
+  const wrap =
+    (h: Handler): Handler =>
+    (req: Request): Response | Promise<Response> =>
+      guard(req, bound.port) ?? h(req);
+  const guarded: Record<string, unknown> = {};
+  for (const [path, handler] of Object.entries(routes)) {
+    if (path === "/") guarded[path] = handler;
+    else if (typeof handler === "function") guarded[path] = wrap(handler as Handler);
+    else guarded[path] = Object.fromEntries(Object.entries(handler).map(([m, h]) => [m, wrap(h as Handler)]));
+  }
+  const server = Bun.serve({
+    port: opts.port,
+    hostname: "127.0.0.1",
+    routes: guarded as any,
+    development: process.env.NODE_ENV !== "production",
+  });
+  bound.port = server.port!;
+
+  console.log(`needle serving ${c.config.repository.id} at ${server.url}`);
+  console.log(`  telemetry: HAYSTACK_TELEMETRY=${server.url}api/telemetry`);
+  console.log(`  schedules: ${opts.schedules ? `ticking every ${(opts.tickMs ?? 30_000) / 1000}s` : "off"}`);
+
+  if (opts.actor) {
+    // The local actor: a Haystack listener started beside the tower, phoning home like any remote runner would.
+    const actor = Bun.spawn([process.execPath, HS_CLI, "--root", c.root, "listen", "--needle", server.url.href], {
+      env: { ...process.env, NEEDLE_TOKEN: token },
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    const stop = () => actor.kill();
+    process.on("exit", stop);
+    process.on("SIGINT", () => (stop(), process.exit(0)));
+    process.on("SIGTERM", () => (stop(), process.exit(0)));
+    console.log(`  actor: hs listen (pid ${actor.pid})`);
+  }
+  return server;
+}

@@ -1,0 +1,75 @@
+# needlestack, managed by needlestack.
+
+[repository]
+profile = "bun-monorepo"
+
+[register]
+sources = ["docs/register.md"]
+states = ["open", "active", "held", "closed"]
+kinds = ["defect", "requirement", "direction", "support", "friction"]
+
+[support.test]
+description = "Unit and end-to-end tests (no network)"
+command = "bun test"
+permissions = ["repository:read"]
+
+[support.check]
+description = "Typecheck the whole project"
+command = "bun check"
+permissions = ["repository:read"]
+
+[support.live]
+description = "End-to-end tests piloted by the local model on :1234"
+command = "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot"
+permissions = ["repository:read", "network:local-model"]
+
+[pin.bun]
+description = "Bun matches the approved version (pins/bun-version)"
+command = "bun --version | diff - pins/bun-version"
+
+[ratchet.type_errors]
+description = "Type errors may not increase"
+command = "bun check 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
+baseline = "ratchets/type_errors.json"
+compare = "nonincreasing"
+
+[ratchet.tests]
+description = "Passing tests may not decrease"
+command = "bun test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
+baseline = "ratchets/tests.json"
+compare = "nondecreasing"
+
+# Coding agents a listening actor (`hs listen`, or `needle serve --actor`) may
+# start for `needle dispatch`. argv only; the goal arrives on stdin. Each runs
+# in a disposable copy and returns a patch; gates run on that copy.
+
+[agent.claude]
+description = "Claude Code, headless; tools allowlisted; needle over MCP (read + message)"
+command = [
+  "claude", "-p", "--output-format", "stream-json", "--verbose",
+  "--setting-sources", "project,local",
+  "--permission-mode", "acceptEdits",
+  "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),mcp__needle",
+  "--disallowedTools", "WebFetch,WebSearch",
+  "--mcp-config", "{mcp_config}", "--strict-mcp-config",
+  "--max-budget-usd", "2",
+]
+format = "claude-stream-json"
+gates = ["verify", "repo:test", "repo:check"]
+timeout = 900
+permissions = ["workspace:write", "network:anthropic"]
+grant = ["read", "message"]
+
+[agent.codex]
+description = "Codex exec in its workspace-write OS sandbox; needle over MCP (read + message)"
+command = [
+  "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check", "--ephemeral",
+  "-c", "mcp_servers.needle.command={mcp_command}",
+  "-c", "mcp_servers.needle.args={mcp_args}",
+  "-",
+]
+format = "codex-json"
+gates = ["verify", "repo:test", "repo:check"]
+timeout = 900
+permissions = ["workspace:write", "network:openai"]
+grant = ["read", "message"]

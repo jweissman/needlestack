@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>needle</title>
+    <link rel="stylesheet" href="./page.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1 id="project">…</h1>
+        <p id="meta" class="dim"></p>
+      </div>
+      <form id="ask">
+        <input name="q" placeholder="Ask the project — “are the tests passing?”" autocomplete="off" />
+        <select name="kind"><option value="ask">ask</option><option value="task">task</option><option value="agent">agent</option></select>
+        <select name="agent" hidden></select>
+        <select name="pilot"><option value="test">test pilot</option><option value="local">local model</option></select>
+        <button>Send</button>
+      </form>
+    </header>
+    <main>
+      <section class="wide">
+        <h2>Needs attention</h2>
+        <ul id="attention"></ul>
+      </section>
+      <section>
+        <h2>In flight</h2>
+        <ul id="inflight"></ul>
+        <h2>Recent</h2>
+        <ul id="recent"></ul>
+      </section>
+      <section>
+        <h2>Register</h2>
+        <div id="register"></div>
+        <h2>Schedules</h2>
+        <ul id="schedules"></ul>
+        <h2>Runners</h2>
+        <ul id="runners"></ul>
+      </section>
+      <section>
+        <h2>Room</h2>
+        <ul id="messages"></ul>
+        <form id="post"><input name="body" placeholder="Message the project room" autocomplete="off" /></form>
+      </section>
+    </main>
+    <aside id="detail" hidden></aside>
+    <script type="module" src="./page.ts"></script>
+  </body>
+</html>

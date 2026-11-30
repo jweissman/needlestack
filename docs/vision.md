@@ -1,0 +1,135 @@
+# Platform vision
+
+_Status: broad direction. Product invariants live in [Product](product.md) and
+[Core concepts](core-concepts.md)._
+
+Needlestack separates dependable repository execution from durable project
+coordination.
+
+## Haystack: the execution plane
+
+Haystack is a local repository appliance. It knows how to perform named,
+inspectable operations in an already-prepared repository environment. Humans,
+local agents, and Space Needle address the same capabilities the same way.
+
+An unqualified command is a Haystack intrinsic:
+
+```text
+hs land feature/parser
+hs pins
+hs ratchets --against main
+hs stack branch-a branch-b
+```
+
+An extension task is always qualified:
+
+```text
+hs repo:test
+hs acme:refresh-fixtures
+hs ruby:upgrade-dependencies
+```
+
+The namespace identifies the task provider, not merely its installation scope.
+Providers may be installed locally, by the project, by an organization, or
+globally. Haystack must be able to explain which definition won, install its
+declared dependencies, state its required authority, and return a structured
+receipt.
+
+Haystack may expose these operations over a small line protocol. The server is
+not a general remote shell. It advertises named capabilities and accepts jobs
+against those capabilities. A capability may internally run powerful commands,
+including repository maintenance, worktree preparation, stacking, batching,
+and landing, but its inputs, authority, and results remain declared.
+
+Haystack reports notices and execution events to Space Needle when connected:
+
+- runner availability and repository revision;
+- operation started, progressed, completed, or failed;
+- branches, worktrees, stacks, and batches currently in flight;
+- pin, ratchet, and gate results;
+- agent session identity and the change it is preparing;
+- landing intent and final disposition.
+
+The default posture is quiescent. A runner polls or maintains a bounded
+authenticated connection, performs assigned named work, and reports results.
+It does not invent maintenance or continuously consume model calls on its own.
+
+## Space Needle: the coordination plane
+
+Space Needle is a durable cloud service for project orientation and traffic
+control. It combines provider observations, Haystack telemetry, project
+intelligence, schedules, messages, and detached agent work.
+
+Its simplest useful read model is a set of traffic lights rather than a second,
+possibly stale GitHub:
+
+- what changes and agent jobs are in flight;
+- what is waiting for review, gates, a dependency, or a person;
+- which local or cloud runner owns each active operation;
+- what is trying to land, stack, or batch;
+- what changed since the last observation;
+- how fresh each fact is and which system remains authoritative.
+
+GitHub data remains attributable to GitHub and carries observation time and
+freshness. Space Needle may cache provider responses to manage rate limits, but
+must not present an old cache entry as live state. Before consequential actions
+it refreshes or asks the provider to enforce the relevant precondition.
+
+Space Needle can route work to:
+
+- an already-running local Haystack runner;
+- a cloud Haystack environment;
+- an external coding-agent provider;
+- a person, when a decision or authority is required.
+
+It owns the durable job even when another provider owns the session. Attempts,
+messages, resulting changes, verification, and disposition remain attached to
+that job.
+
+## `needle`: the project front door
+
+`needle` is the local client for the Space Needle project control plane. It is
+not the cloud service and it does not replace `hs`. The control plane may be an
+embedded local coordinator, a cloud Space Needle, or a hybrid of both. In a
+project directory it answers four questions:
+
+1. **Orient:** what is happening here?
+2. **Inquire:** what does the project currently know?
+3. **Direct:** what work should be started or changed?
+4. **Communicate:** what do participants need to know?
+
+Haystack executes a known repository procedure. `needle` coordinates durable
+intent and may select a runner or provider that eventually invokes Haystack.
+
+## Recurring project watch
+
+Each project may have a scheduled frontier-model watch. It is better understood
+as a recurring project job than a privileged autonomous personality. A watch
+receives a bounded brief and budget, inspects changes and recent operation
+results, and produces observations, questions, or proposed work.
+
+It should ordinarily be quiet. It does not file or dispatch every possible
+improvement. Its useful outputs include:
+
+- a newly observed obstruction in the landing flow;
+- a repeated support failure worth investigating;
+- a ticket whose missing decision is now apparent;
+- a low-decision-count task that has become robot-safe;
+- repository intelligence that should be confirmed or retired;
+- a support procedure that is repeatedly being rediscovered.
+
+## Software commons
+
+Support tasks are a plausible unit of shared engineering knowledge. A task
+designed for one repository can be generalized into a provider package with:
+
+- a stable qualified address;
+- declared inputs, dependencies, and permissions;
+- applicability predicates;
+- structured outputs and receipts;
+- examples and tests;
+- provenance and version identity.
+
+Space Needle may recommend or draft a support task, but publishing it into a
+shared commons is a distinct reviewable action. Generated procedure does not
+silently become organization policy.

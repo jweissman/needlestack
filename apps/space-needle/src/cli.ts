@@ -1,0 +1,335 @@
+#!/usr/bin/env bun
+// needle — the project front door: orient, inquire, direct, communicate.
+
+import { userInfo } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { readHaystackConfig, readNeedleConfig } from "../../../packages/protocol/src/index.ts";
+import { agentResult, applyAgentPatch, cancelJob, dispatchAgent, runCapability, runTask, type Coordinator, type Progress } from "./coordinator.ts";
+import { GRANTS, serveMcp, type Grant } from "./mcp.ts";
+import { ingestSpool } from "./ingest.ts";
+import { ago, orient, render } from "./orient.ts";
+import { runSchedule, schedules, tick } from "./schedules.ts";
+import { Store, type Job } from "./store.ts";
+
+const HELP = `needle — project front door
+
+  needle [--root PATH] [--json]              orient: what is happening here?
+  needle task GOAL [--pilot P] [--allow PERMS] [--steps N]
+                                             a durable job a pilot directs
+  needle ask QUESTION [--pilot P]            a read-only task that answers
+  needle run CAPABILITY [--input k=v]... [--allow PERMS]
+  needle jobs | job ID [--follow]            durable jobs and their traces
+  needle dispatch GOAL [--agent claude]      queue a coding agent (needs a listening actor)
+  needle patch ID | apply ID [--force]       review / apply an agent job's patch
+  needle cancel ID
+  needle mcp [--grant read,message,...]      Space Needle as an MCP server (stdio)
+  needle message TEXT [--to job:N] [--as NAME] | messages
+  needle schedule list | schedule run NAME   Needlefile schedules
+  needle tick [--now ISO]                    run whatever schedules are due
+  needle ingest                              take in Haystack telemetry now
+  needle serve [--port N] [--no-schedules] [--actor]
+                                             daemon: schedules, telemetry, page;
+                                             --actor also starts a local hs listen
+  needle inspect                             configuration as Space Needle sees it
+  needle init                                write a minimal Needlefile and .haystack
+
+Pilots come from the Needlefile; "test" is always the deterministic pilot.
+Exit status: 0 done · 1 failed · 2 usage · 3 needs a decision.`;
+
+interface Options {
+  values: Map<string, string[]>;
+  flags: Set<string>;
+  words: string[];
+}
+
+const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force"]);
+
+function options(args: string[]): Options {
+  const values = new Map<string, string[]>();
+  const flags = new Set<string>();
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (!a.startsWith("--")) {
+      words.push(a);
+      continue;
+    }
+    const [key, inline] = a.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+    const push = (v: string) => values.set(key, [...(values.get(key) ?? []), v]);
+    if (inline !== undefined) push(inline);
+    else if (!BOOLEAN.has(key) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("--")) push(args[++i]!);
+    else flags.add(key);
+  }
+  return { values, flags, words };
+}
+
+const one = (o: Options, key: string) => o.values.get(key)?.at(-1);
+const list = (o: Options, key: string) => (o.values.get(key) ?? []).flatMap((v) => v.split(",")).filter(Boolean);
+
+function exitFor(job: Job): number {
+  return job.status === "done" || job.status === "queued" ? 0 : job.status === "needs-decision" ? 3 : 1;
+}
+
+async function follow(c: Coordinator, id: number): Promise<number> {
+  let seq = 0;
+  for (;;) {
+    for (const e of c.store.agentEvents(id, seq)) {
+      seq = Math.max(seq, e.seq);
+      if (e.kind !== "output") console.log(`  ${e.at.slice(11, 19)} ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
+    }
+    const job = c.store.job(id)!;
+    if (!["queued", "running"].includes(job.status)) {
+      console.log(`${job.status}: ${job.summary ?? ""}`);
+      return exitFor(job);
+    }
+    await Bun.sleep(1000);
+  }
+}
+
+function printer(json: boolean, quiet: boolean) {
+  return (p: Progress) => {
+    if (json) return;
+    switch (p.type) {
+      case "job":
+        console.log(`job ${p.job.id} · ${p.job.kind} · ${p.job.pilot ?? "no pilot"} · "${p.job.goal}"`);
+        break;
+      case "decision":
+        console.log(`  → ${p.text}`);
+        break;
+      case "event":
+        if (quiet) break;
+        if (p.event.kind === "output") console.log(`    │ ${p.event.message}`);
+        else if (p.event.kind !== "started") console.log(`    • ${p.event.message}`);
+        break;
+      case "receipt":
+        console.log(`  ${p.receipt.status === "passed" ? "✓" : "✗"} ${p.receipt.capability.name} ${p.receipt.status} at ${p.receipt.revision} on ${p.receipt.runner}`);
+        break;
+      case "held":
+        console.log(`  ⏸ held: ${p.text}`);
+        break;
+      case "finish":
+        console.log(`${p.job.status === "done" ? "done" : p.job.status}: ${p.job.summary ?? ""}`);
+        break;
+    }
+  };
+}
+
+function printJob(c: Coordinator, id: number, json: boolean): number {
+  const job = c.store.job(id);
+  if (!job) {
+    console.error(`no job ${id}`);
+    return 1;
+  }
+  const trace = c.store.traceOf(id);
+  const runs = c.store.runs({ jobId: id, limit: 100 }).reverse();
+  if (json) {
+    console.log(JSON.stringify({ job, trace, runs: runs.map((r) => ({ ...r, events: c.store.events(r.id) })) }, null, 2));
+    return 0;
+  }
+  console.log(`job ${job.id} · ${job.kind} · ${job.status} · ${job.pilot ?? "no pilot"} · ${job.runner ?? "no runner"} · ${job.origin}`);
+  console.log(`goal: ${job.goal}`);
+  if (job.summary) console.log(`summary: ${job.summary}`);
+  console.log("");
+  for (const t of trace) console.log(`  ${t.at.slice(11, 19)}  ${t.actor.padEnd(28)} ${t.kind.padEnd(8)} ${t.body}`);
+  for (const r of runs) console.log(`  receipt ${r.id}  ${r.capability} ${r.status} at ${r.revision} (${r.receipt.capability.version})`);
+  return 0;
+}
+
+// Minimal configuration for a new repository; existing files are left alone.
+async function init(root: string): Promise<number> {
+  const files = {
+    Needlefile: `[repository]\nid = "${basename(resolve(root))}"\n\n[runner.local]\nkind = "local"\ncommand = "hs serve --stdio"\n\n[pilot.test]\nkind = "deterministic"\n`,
+    ".haystack": `[support.test]\ndescription = "Run the repository's ordinary test suite"\ncommand = "bun test"\npermissions = ["repository:read"]\n`,
+  };
+  for (const [name, text] of Object.entries(files)) {
+    const file = Bun.file(join(root, name));
+    if (await file.exists()) console.log(`${name} exists; left alone`);
+    else {
+      await Bun.write(file, text);
+      console.log(`wrote ${name}`);
+    }
+  }
+  return 0;
+}
+
+async function main(argv: string[]): Promise<number> {
+  let root = process.cwd();
+  if (argv[0] === "--root") {
+    root = argv[1] ?? root;
+    argv = argv.slice(2);
+  }
+  const o = options(argv);
+  if (o.flags.has("help") || o.words[0] === "help") {
+    console.log(HELP);
+    return 0;
+  }
+  const [command = "orient", ...rest] = o.words;
+  const json = o.flags.has("json");
+  if (command === "init") return init(root);
+  const config = await readNeedleConfig(root);
+
+  if (command === "inspect") {
+    const haystack = await readHaystackConfig(root);
+    console.log(
+      JSON.stringify(
+        {
+          repository: config.repository,
+          mode: config.space_needle?.mode ?? "local",
+          posture: config.space_needle?.posture ?? "observe",
+          runners: config.runner ?? {},
+          pilots: config.pilot ?? {},
+          schedules: config.schedule ?? {},
+          haystack: {
+            profile: haystack.repository?.profile ?? "default",
+            support: Object.keys(haystack.support ?? {}),
+            pins: Object.keys(haystack.pin ?? {}),
+            ratchets: Object.keys(haystack.ratchet ?? {}),
+            register: haystack.register?.sources ?? [],
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    return 0;
+  }
+
+  const store = Store.at(root);
+  const c: Coordinator = { root, config, store };
+  try {
+    const ingested = await ingestSpool(root, store);
+    if (ingested.rejected) console.error(`needle: ${ingested.rejected} malformed telemetry records were dropped`);
+    const progress = printer(json, o.flags.has("quiet"));
+    const common = { pilot: one(o, "pilot"), runner: one(o, "runner"), allow: list(o, "allow"), onProgress: progress };
+    const steps = one(o, "steps");
+
+    switch (command) {
+      case "orient": {
+        const view = orient(c);
+        console.log(json ? JSON.stringify(view, null, 2) : render(view));
+        return 0;
+      }
+      case "task":
+      case "ask": {
+        const goal = rest.join(" ").trim();
+        if (!goal) break;
+        const job = await runTask(c, goal, { ...common, kind: command, maxSteps: steps ? Number(steps) : undefined });
+        if (json) printJob(c, job.id, true);
+        return exitFor(job);
+      }
+      case "run": {
+        const [capability] = rest;
+        if (!capability) break;
+        const inputs = Object.fromEntries(list(o, "input").map((p) => p.split(/=(.*)/s, 2) as [string, string]));
+        const job = await runCapability(c, capability, inputs, common);
+        if (json) printJob(c, job.id, true);
+        return exitFor(job);
+      }
+      case "jobs": {
+        const jobs = store.jobs(Number(one(o, "limit") ?? 20));
+        if (json) console.log(JSON.stringify(jobs, null, 2));
+        else for (const j of jobs) console.log(`job ${String(j.id).padEnd(4)} ${j.status.padEnd(15)} ${j.kind.padEnd(5)} ${(j.pilot ?? "—").padEnd(20)} ${ago(j.updated_at).padEnd(8)} ${j.goal.length > 90 ? `${j.goal.slice(0, 89)}…` : j.goal}`);
+        return 0;
+      }
+      case "job": {
+        const id = Number(rest[0]);
+        if (!Number.isInteger(id)) break;
+        if (o.flags.has("follow")) {
+          printJob(c, id, false);
+          return await follow(c, id);
+        }
+        return printJob(c, id, json);
+      }
+      case "dispatch": {
+        const goal = rest.join(" ").trim();
+        if (!goal) break;
+        const job = await dispatchAgent(c, goal, { agent: one(o, "agent") ?? "claude", origin: "cli" });
+        if (json) console.log(JSON.stringify(job, null, 2));
+        else console.log(`job ${job.id} queued for agent ${job.pilot}; a listening actor will claim it (needle serve --actor). Follow: needle job ${job.id} --follow`);
+        if (o.flags.has("follow")) return await follow(c, job.id);
+        return 0;
+      }
+      case "cancel": {
+        const job = cancelJob(c, Number(rest[0]), userInfo().username);
+        console.log(`job ${job.id} cancelled`);
+        return 0;
+      }
+      case "patch": {
+        const r = agentResult(c, Number(rest[0]));
+        if (!r) {
+          console.error(`job ${rest[0]} has no agent result yet`);
+          return 1;
+        }
+        if (json) console.log(JSON.stringify({ ...r, run: r.run.id }, null, 2));
+        else {
+          console.log(`summary: ${r.summary ?? "—"}\ngates: ${r.gates.map((g) => `${g.name} ${g.status}`).join(", ") || "none"}\nworkspace: ${r.workspace}\n\n${r.stat}\n`);
+          console.log(r.patch ?? "(no patch)");
+        }
+        return 0;
+      }
+      case "apply": {
+        const stat = await applyAgentPatch(c, Number(rest[0]), { by: userInfo().username, force: o.flags.has("force") });
+        console.log(`applied job ${rest[0]}:\n${stat}`);
+        return 0;
+      }
+      case "mcp": {
+        const grants = (list(o, "grant").length ? list(o, "grant") : ["read", "message"]) as Grant[];
+        const bad = grants.filter((g) => !(GRANTS as readonly string[]).includes(g));
+        if (bad.length) throw new Error(`unknown grant ${bad.join(", ")} (grants: ${GRANTS.join(", ")})`);
+        await serveMcp(c, { grants, author: one(o, "as") ?? "mcp", version: "0.1.0" });
+        return 0;
+      }
+      case "message": {
+        const body = rest.join(" ").trim();
+        if (!body) break;
+        const m = store.postMessage(body, one(o, "as") ?? userInfo().username, one(o, "to"));
+        console.log(json ? JSON.stringify(m) : `message ${m.id}${m.subject ? ` → ${m.subject}` : ""}`);
+        return 0;
+      }
+      case "messages": {
+        const ms = store.messages(Number(one(o, "limit") ?? 20), one(o, "to"));
+        if (json) console.log(JSON.stringify(ms, null, 2));
+        else for (const m of ms) console.log(`${m.at.slice(0, 16).replace("T", " ")}  ${m.author.padEnd(16)} ${m.subject ? `[${m.subject}] ` : ""}${m.body}`);
+        return 0;
+      }
+      case "schedule": {
+        const [action, name] = rest;
+        if (action === "list" || !action) {
+          const all = schedules(c);
+          if (json) console.log(JSON.stringify(all, null, 2));
+          else for (const s of all) console.log(`${s.name.padEnd(16)} ${s.cron.padEnd(14)} ${s.action.padEnd(24)} last ${ago(s.last_run_at)} · next ${s.next_at ?? "—"}${s.due ? " · DUE" : ""}${s.error ? ` · ${s.error}` : ""}`);
+          return 0;
+        }
+        if (action === "run" && name) return exitFor(await runSchedule(c, name, new Date(), common));
+        break;
+      }
+      case "tick": {
+        const now = one(o, "now") ? new Date(one(o, "now")!) : new Date();
+        const ran = await tick(c, now, common);
+        if (json) console.log(JSON.stringify(ran, null, 2));
+        else if (!ran.length) console.log("nothing due");
+        return ran.every((r) => r.job.status === "done") ? 0 : 1;
+      }
+      case "ingest": {
+        console.log(JSON.stringify(ingested));
+        return 0;
+      }
+      case "serve": {
+        const { serve } = await import("./server.ts");
+        await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules: !o.flags.has("no-schedules"), actor: o.flags.has("actor") });
+        return await new Promise<number>(() => {}); // run until killed
+      }
+    }
+    console.error(HELP);
+    return 2;
+  } finally {
+    if (command !== "serve") store.close();
+  }
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (error) {
+  console.error(`needle: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 2;
+}

@@ -1,0 +1,319 @@
+// Executes one resolved capability, streaming events and ending in a receipt
+// bound to the capability version, inputs, runner and revision.
+
+import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../protocol/src/index.ts";
+import { resolve, type Capability } from "./capabilities.ts";
+import { planAdd, planSetState, readRegister, select } from "./register.ts";
+
+export interface RunContext {
+  root: string;
+  config: HaystackConfig;
+  runner: string;
+  revision: string;
+}
+
+export interface Request {
+  run: string;
+  capability: string;
+  inputs?: Record<string, string>;
+  origin?: Receipt["origin"];
+}
+
+export type Emit = (event: RunEvent) => void;
+
+const TAIL = 20;
+
+export async function revisionOf(root: string): Promise<string> {
+  const head = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stderr: "ignore" });
+  if (head.exitCode !== 0) return "worktree";
+  const dirty = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: root, stderr: "ignore" });
+  const rev = head.stdout.toString().trim();
+  return dirty.stdout.toString().trim() ? `${rev}+dirty` : rev;
+}
+
+interface ShellResult {
+  exitCode: number;
+  stdout: string;
+  tail: string[];
+}
+
+/** Runs a repository-declared command. Lines stream to `onLine`; the command is the repository's own procedure. */
+async function shell(
+  command: string,
+  root: string,
+  env: Record<string, string>,
+  onLine?: (line: string, stream: "stdout" | "stderr") => void,
+  signal?: AbortSignal,
+): Promise<ShellResult> {
+  const proc = Bun.spawn(["sh", "-c", command], {
+    cwd: root,
+    env: { ...process.env, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+    signal,
+  });
+  const tail: string[] = [];
+  let stdout = "";
+  const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
+    const decoder = new TextDecoder();
+    let buffered = "";
+    const flush = (line: string) => {
+      tail.push(line);
+      if (tail.length > TAIL) tail.shift();
+      onLine?.(line, name);
+    };
+    for await (const chunk of stream) {
+      const text = decoder.decode(chunk, { stream: true });
+      if (name === "stdout") stdout += text;
+      buffered += text;
+      let nl: number;
+      while ((nl = buffered.indexOf("\n")) >= 0) {
+        flush(buffered.slice(0, nl));
+        buffered = buffered.slice(nl + 1);
+      }
+    }
+    if (buffered) flush(buffered);
+  };
+  await Promise.all([pump(proc.stdout, "stdout"), pump(proc.stderr, "stderr")]);
+  const exitCode = await proc.exited;
+  return { exitCode, stdout, tail };
+}
+
+export interface PinResult {
+  name: string;
+  holds: boolean;
+  description?: string;
+  detail: string[];
+}
+
+export async function checkPins(ctx: RunContext): Promise<PinResult[]> {
+  const out: PinResult[] = [];
+  for (const [name, pin] of Object.entries(ctx.config.pin ?? {})) {
+    const r = await shell(pin.command, ctx.root, {});
+    out.push({ name, holds: r.exitCode === 0, description: pin.description, detail: r.tail.slice(-5) });
+  }
+  return out;
+}
+
+export type RatchetStatus = "held" | "improved" | "regressed" | "unbaselined" | "error";
+
+export interface RatchetResult {
+  name: string;
+  status: RatchetStatus;
+  compare: string;
+  reading?: number;
+  baseline?: number;
+  description?: string;
+  detail?: string;
+}
+
+function lastNumber(text: string): number | undefined {
+  const all = text.match(/-?\d+(?:\.\d+)?/g);
+  return all ? Number(all.at(-1)) : undefined;
+}
+
+async function readBaseline(root: string, ratchet: Ratchet): Promise<number | undefined> {
+  if (!ratchet.baseline) return undefined;
+  const file = Bun.file(`${root}/${ratchet.baseline}`);
+  if (!(await file.exists())) return undefined;
+  const value = (await file.json()) as { value?: number };
+  return typeof value.value === "number" ? value.value : undefined;
+}
+
+export function judge(compare: string, reading: number, baseline: number | undefined): RatchetStatus {
+  if (baseline === undefined) return "unbaselined";
+  if (reading === baseline) return "held";
+  const down = compare.includes("nonincreasing");
+  const better = down ? reading < baseline : reading > baseline;
+  return better ? "improved" : "regressed";
+}
+
+export async function measureRatchets(ctx: RunContext): Promise<RatchetResult[]> {
+  const out: RatchetResult[] = [];
+  for (const [name, ratchet] of Object.entries(ctx.config.ratchet ?? {})) {
+    const compare = ratchet.compare ?? "nonincreasing";
+    const base = { name, compare, description: ratchet.description };
+    const r = await shell(ratchet.command, ctx.root, {});
+    const reading = lastNumber(r.stdout);
+    if (r.exitCode !== 0 && reading === undefined) {
+      out.push({ ...base, status: "error", detail: r.tail.slice(-3).join("\n") });
+      continue;
+    }
+    if (reading === undefined) {
+      out.push({ ...base, status: "error", detail: "command printed no number" });
+      continue;
+    }
+    const baseline = await readBaseline(ctx.root, ratchet);
+    out.push({ ...base, reading, baseline, status: judge(compare, reading, baseline) });
+  }
+  return out;
+}
+
+/** Writes improved or missing baselines. Never loosens one. */
+export async function tightenRatchets(ctx: RunContext): Promise<string[]> {
+  const changed: string[] = [];
+  for (const r of await measureRatchets(ctx)) {
+    const ratchet = ctx.config.ratchet?.[r.name];
+    if (!ratchet?.baseline || r.reading === undefined) continue;
+    if (r.status === "improved" || r.status === "unbaselined") {
+      await Bun.write(`${ctx.root}/${ratchet.baseline}`, `${JSON.stringify({ value: r.reading }, null, 2)}\n`);
+      changed.push(`${r.name}: ${r.baseline ?? "none"} → ${r.reading}`);
+    }
+  }
+  return changed;
+}
+
+export interface Verification {
+  dimensions: { register: number; pins: number; ratchets: number };
+  failures: string[];
+  stats: Record<string, number>;
+  /** Open P0/P1 items: what a project watch should not let go quiet. */
+  attention: { id: string; what: string; kind: string; pri: string; source: string }[];
+}
+
+/** Gold: one verdict citing its silver facts. Nothing here is written back. */
+export async function verify(ctx: RunContext): Promise<Verification> {
+  const [register, pins, ratchets] = await Promise.all([
+    readRegister(ctx.root, ctx.config.register),
+    checkPins(ctx),
+    measureRatchets(ctx),
+  ]);
+  const pinFailures = pins.filter((p) => !p.holds).map((p) => `pin: ${p.name} does not hold`);
+  const ratchetFailures = ratchets
+    .filter((r) => r.status === "regressed" || r.status === "error")
+    .map((r) =>
+      r.status === "error"
+        ? `ratchet: ${r.name} could not be measured (${r.detail})`
+        : `ratchet: ${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`,
+    );
+  const registerFailures = register.faults.map((f) => `register: ${f}`);
+  const open = register.items.filter((i) => i.state !== "closed");
+  return {
+    dimensions: { register: registerFailures.length, pins: pinFailures.length, ratchets: ratchetFailures.length },
+    failures: [...registerFailures, ...pinFailures, ...ratchetFailures],
+    stats: {
+      items: register.items.length,
+      open: open.length,
+      openDefects: open.filter((i) => i.kind === "defect").length,
+      pins: pins.length,
+      ratchets: ratchets.length,
+    },
+    attention: open
+      .filter((i) => /^P[01]$/i.test(i.pri))
+      .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
+  };
+}
+
+function env(req: Request, capability: Capability, ctx: RunContext): Record<string, string> {
+  const out: Record<string, string> = {
+    HAYSTACK_ROOT: ctx.root,
+    HAYSTACK_RUN: req.run,
+    HAYSTACK_CAPABILITY: capability.name,
+    HAYSTACK_REVISION: ctx.revision,
+  };
+  for (const [k, v] of Object.entries(req.inputs ?? {})) out[`HAYSTACK_INPUT_${k.toUpperCase()}`] = v;
+  if (req.inputs?.change) out.HAYSTACK_CHANGE = req.inputs.change;
+  return out;
+}
+
+/** Undeclared inputs and values outside a declared set are refused, not ignored. */
+export function invalidInputs(c: Capability, inputs: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(inputs)) {
+    const spec = c.inputs[k];
+    if (!spec) out.push(`${c.name} has no input "${k}" (declared: ${Object.keys(c.inputs).join(", ") || "none"})`);
+    else if (spec.values && v !== "" && !spec.values.includes(v)) out.push(`${c.name} input ${k}="${v}" is not one of ${spec.values.join(", ")}`);
+  }
+  return out;
+}
+
+export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?: AbortSignal): Promise<Receipt> {
+  let seq = 0;
+  const event = (kind: RunEvent["kind"], message?: string, data?: unknown) =>
+    emit({ type: "event", run: req.run, seq: ++seq, kind, at: new Date().toISOString(), message, data });
+  const started_at = new Date().toISOString();
+  const capability = resolve(ctx.config, req.capability);
+  const receipt = (status: RunStatus, outputs: Record<string, unknown>, exit_code?: number): Receipt => ({
+    type: "receipt",
+    run: req.run,
+    status,
+    capability: {
+      name: capability?.name ?? req.capability,
+      version: capability?.version ?? "unknown",
+      source: capability?.source ?? "unresolved",
+    },
+    revision: ctx.revision,
+    runner: ctx.runner,
+    started_at,
+    finished_at: new Date().toISOString(),
+    exit_code,
+    outputs,
+    origin: req.origin ?? "requested",
+  });
+
+  if (!capability) {
+    event("refused", `no capability named ${req.capability}`);
+    return receipt("refused", { reason: `unknown capability ${req.capability}` });
+  }
+  const invalid = invalidInputs(capability, req.inputs ?? {});
+  if (invalid.length) {
+    for (const reason of invalid) event("refused", reason);
+    return receipt("refused", { reason: invalid.join("; "), inputs: capability.inputs });
+  }
+  event("started", `${capability.name} (${capability.resolution})`, { inputs: req.inputs ?? {} });
+
+  try {
+    switch (capability.name) {
+      case "verify": {
+        const v = await verify(ctx);
+        for (const f of v.failures) event("finding", f);
+        return receipt(v.failures.length ? "failed" : "passed", { ...v });
+      }
+      case "pins": {
+        const pins = await checkPins(ctx);
+        for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}`, p);
+        return receipt(pins.every((p) => p.holds) ? "passed" : "failed", { pins });
+      }
+      case "ratchets": {
+        const ratchets = await measureRatchets(ctx);
+        for (const r of ratchets) event("finding", `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}`, r);
+        const bad = ratchets.some((r) => r.status === "regressed" || r.status === "error");
+        return receipt(bad ? "failed" : "passed", { ratchets });
+      }
+      case "register": {
+        const facts = await readRegister(ctx.root, ctx.config.register);
+        const items = select(facts.items, { ...req.inputs });
+        return receipt("passed", { items, faults: facts.faults, count: items.length });
+      }
+      case "register-add":
+      case "register-set": {
+        const i = req.inputs ?? {};
+        let patch;
+        try {
+          patch =
+            capability.name === "register-add"
+              ? await planAdd(ctx.root, ctx.config.register, { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section })
+              : await planSetState(ctx.root, ctx.config.register, i.id ?? "", i.state ?? "");
+        } catch (e) {
+          return receipt("refused", { reason: (e as Error).message });
+        }
+        await Bun.write(`${ctx.root}/${patch.path}`, patch.next);
+        event("finding", patch.description);
+        return receipt("passed", { changed: patch.path, description: patch.description });
+      }
+      default: {
+        if (!capability.command) return receipt("error", { reason: "capability has no command" });
+        const r = await shell(capability.command, ctx.root, env(req, capability, ctx), (line, stream) =>
+          event("output", line, { stream }),
+          signal,
+        );
+        if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
+        return receipt(r.exitCode === 0 ? "passed" : "failed", { tail: r.tail }, r.exitCode);
+      }
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    event("notice", `error: ${message}`);
+    return receipt("error", { reason: message });
+  }
+}

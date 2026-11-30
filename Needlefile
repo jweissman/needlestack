@@ -1,0 +1,24 @@
+[repository]
+id = "jweissman/needlestack"
+provider = "local"
+
+[space_needle]
+mode = "local"
+posture = "recommend"
+
+[runner.local]
+kind = "local"
+command = "hs serve --stdio"
+
+[pilot.test]
+kind = "deterministic"
+
+[pilot.local]
+kind = "local-model"
+endpoint = "http://127.0.0.1:1234/v1"
+model = "openai/gpt-oss-20b"
+max_steps = 6
+
+[schedule.daily-support]
+cron = "0 9 * * *"
+run = "verify"

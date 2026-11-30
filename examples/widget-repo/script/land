@@ -1,0 +1,7 @@
+#!/bin/sh
+# Inert landing procedure: describes what a real one would do.
+set -e
+change="${HAYSTACK_CHANGE:-HEAD}"
+echo "would fetch and rebase $change onto main"
+echo "would run: hs verify && hs repo:test at the integration revision"
+echo "would merge $change via the provider"

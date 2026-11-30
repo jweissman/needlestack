@@ -1,0 +1,29 @@
+[repository]
+profile = "bun-library"
+
+[register]
+sources = ["docs/register.md"]
+states = ["open", "active", "held", "closed"]
+
+[support.test]
+description = "Run the repository's ordinary test suite"
+command = "bun test"
+permissions = ["repository:read"]
+
+[support.land]
+description = "Prepare and verify a branch for the configured landing path"
+command = "script/land"
+permissions = ["repository:write", "network:github"]
+
+[pin.exports]
+description = "The public API surface is exactly what pins/exports.txt approves"
+command = "bun script/exports.ts | diff - pins/exports.txt"
+
+[ratchet.todos]
+description = "TODO markers in src may not increase"
+command = "grep -rho TODO src | wc -l"
+baseline = "ratchets/todos.json"
+compare = "nonincreasing"
+
+[land]
+support = "land"

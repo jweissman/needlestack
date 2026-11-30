@@ -1,0 +1,19 @@
+{
+  "name": "needlestack",
+  "type": "module",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "verify": "bun test && bun check",
+    "test:e2e": "bun test e2e",
+    "test:live": "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot",
+    "hs": "bun run packages/haystack/src/cli.ts",
+    "needle": "bun run apps/space-needle/src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
