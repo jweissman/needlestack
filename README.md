@@ -13,36 +13,49 @@ first two tools are:
 The early design keeps execution close to the repository. Space Needle should
 coordinate; Haystack should resolve and execute the repository's own procedure.
 
+## Install
+
+```sh
+bun install && bun link        # puts bin/hs and bin/needle on your PATH
+```
+
+Both find their repository by walking up to `.haystack` / `Needlefile`, so they work
+from any subdirectory. `hs init` / `needle init` propose configuration for a new repo.
+
+## hs: the repository appliance (works without needle)
+
+```sh
+hs stats                      # what is happening: register, flow, initiatives, blockers, gates, metrics
+hs recon                      # repository portrait: areas, tests, hotspots, largest files, agent authorship
+hs register --state open      # the Markdown register; add/set edit it (dry run unless --apply)
+hs verify                     # register + pins + ratchets: the cheap first gate
+hs measure                    # pins, ratchets and metrics, cached by declared inputs, with trends
+hs trend tests                # one measure by revision
+hs metric add NAME --command "..." --inputs "src/**" --apply      # also: pin add, ratchet add
+hs repo:test                  # run a support task (hs capabilities lists them)
+```
+
+## needle: the project front door
+
+```sh
+needle                        # orient: in flight, attention, recent, plan, schedules, runners
+needle report --pilot local   # a short brief; the model summary is marked as inference
+needle plan | needle next     # initiatives and the next best work, with reasons
+needle sessions               # agents at work; MCP and hs sessions with their last call
+needle messages --follow      # the project room
+needle support test           # trigger a support task as a durable job
+needle serve --actor          # daemon: page on :7427, schedules (steer, report), a local agent actor
+needle steer --follow         # dispatch the next agent-owned item; needle patch / apply --close --commit
+needle mcp --grant read,message                                   # the same, for any agent harness
+```
+
 ## Try the loop
 
 [`examples/widget-repo`](examples/widget-repo) is a tiny Bun library with real
 tests, a Markdown register, a pin, a ratchet and an inert landing script.
-
-```sh
-R="--root examples/widget-repo"
-
-# Haystack alone: no Space Needle needed
-bun run hs -- $R capabilities
-bun run hs -- $R explain register
-bun run hs -- $R register --state open
-bun run hs -- $R verify                 # register + pins + ratchets
-
-# Space Needle: durable jobs over the runner protocol
-bun run needle -- $R                    # orient
-bun run needle -- $R task "run the tests"
-bun run needle -- $R run land           # held: needs write authority
-bun run needle -- $R run verify
-bun run needle -- $R job 1
-bun run needle -- $R tick               # run due Needlefile schedules
-bun run needle -- $R serve              # daemon + project page on :7427
-
-# A local model as pilot (LM Studio or any OpenAI-compatible endpoint)
-bun run needle -- $R task --pilot local "check the tests and list open P1 defects"
-```
-
-`needle` keeps its store in `.needle/` beside the repository. Once that exists,
-direct `hs` runs phone home through `.needle/spool.ndjson`, or over HTTP when
-`HAYSTACK_TELEMETRY` points at a running `needle serve`.
+`bun run test:live-agent` stages its defect WG-1 and has needle get it fixed by
+Claude Code end to end; without the flag, `bun test` runs the same loop with a
+scripted fixer.
 
 ## Needlestack manages itself
 
