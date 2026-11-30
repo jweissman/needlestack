@@ -43,6 +43,8 @@ export interface Stats {
   /** Open work items after each change to the register, oldest first. */
   open_series: { at: string; value: number }[];
   recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
+  /** Raw notes not yet triaged into the register. */
+  notes: { untriaged: number; oldest: string | null };
   needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
 }
 
@@ -209,6 +211,11 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     metrics,
     open_series: openSeries,
     recent: { commits, register: events.filter((e) => e.kind !== "initiative").slice(-8).reverse() },
+    notes: await (async () => {
+      const { readNotes } = await import("./notes.ts");
+      const open = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged);
+      return { untriaged: open.length, oldest: open[0]?.at ?? null };
+    })(),
     needle: readNeedle(ctx.root),
   };
 }
@@ -247,6 +254,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d`);
   if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);
+  if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);
   for (const fault of r.faults.slice(0, 3)) add(`  ✗ fault    ${fault}`);
   add("");
 

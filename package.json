@@ -21,6 +21,7 @@
   "bin": {
     "hs": "bin/hs",
     "needle": "bin/needle",
-    "pals": "bin/pals"
+    "pals": "bin/pals",
+    "haystack": "bin/haystack"
   }
 }

@@ -18,6 +18,8 @@ const HELP = `hs — repository appliance
   hs [--root PATH] <command>
 
   init [--apply]                        propose a .haystack from package scripts, tests and CI
+  note -m TEXT [--as NAME]              write down a raw complaint or observation for triage
+  notes [--all] [--json]                untriaged notes (--all: every note)
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
@@ -55,7 +57,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -248,6 +250,22 @@ async function main(argv: string[]): Promise<number> {
     case "publish": {
       if (one(o, "topics")) o.values.set("input", [`topics=${one(o, "topics")}`]);
       return runCapability(ctx, "publish", o);
+    }
+    case "note": {
+      const { addNote } = await import("./notes.ts");
+      const text = one(o, "m") ?? o.words.slice(1).filter((w) => w !== "-m").join(" ");
+      const { path, note } = await addNote(ctx.root, ctx.config.register ?? {}, text, one(o, "as") ?? userInfo().username);
+      console.log(json ? JSON.stringify(note) : `noted in ${path}:${note.line} — triage will turn it into an item`);
+      return 0;
+    }
+    case "notes": {
+      const { readNotes } = await import("./notes.ts");
+      const all = await readNotes(ctx.root, ctx.config.register ?? {});
+      const shown = o.flags.has("all") ? all : all.filter((n) => !n.triaged);
+      if (json) console.log(JSON.stringify(shown, null, 2));
+      else if (!shown.length) console.log(all.length ? "every note is triaged" : "no notes yet — haystack note -m \"…\"");
+      else for (const n of shown) console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
+      return 0;
     }
     case "lint": {
       const { lint, renderLint } = await import("./lint.ts");

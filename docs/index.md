@@ -32,6 +32,8 @@ adds reach and continuity without changing the underlying work model.
 | [First vertical slice](vertical-slice.md) | Target end-to-end orderly-landing story |
 | [2026-11-30: the local outer loop](decisions/2026-11-30-local-outer-loop.md) | What phases 1–2 settled, and what they deferred |
 | [2026-11-30: agents and dogfooding](decisions/2026-11-30-agents-and-dogfooding.md) | Agent jobs, MCP, the actor, and the security posture |
+| [The shape of the tools](design/2026-11-30-shape-of-the-tools.md) | haystack, needle and pals as one design: commands, workers vs agents, coordination media, probes |
+| [RFC 0001: the postbox](rfc/0001-postbox.md) | A local exchange for tools, agents and pals |
 
 ## Research and rationale
 

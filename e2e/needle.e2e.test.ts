@@ -461,3 +461,21 @@ describe("hs lint, atlas and punchlist", () => {
     expect(punch.map((p: { item: { id: string }; where: string }) => `${p.item.id} ${p.where}`)).toEqual(["WG-1 I.A Slugs"]);
   });
 });
+
+describe("haystack note", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("raw intake is written at once, outside the register, and counted until triaged", async () => {
+    const r = await f.hs("note", "-m", "the slug for café looks wrong", "--as", "dana");
+    expect(r.stdout).toContain("noted in docs/notes.md");
+    const notes = (await f.hs("notes", "--json")).json() as { author: string; text: string }[];
+    expect(notes).toEqual([expect.objectContaining({ author: "dana", text: "the slug for café looks wrong" })]);
+    expect((await f.hs("lint")).code).toBe(0); // the register is untouched
+    expect((await f.hs("stats", "--json")).json().notes.untriaged).toBe(1);
+    const text = await f.read("docs/notes.md");
+    await f.write("docs/notes.md", text.replace("looks wrong", "looks wrong → WG-12"));
+    expect((await f.hs("notes")).stdout).toContain("every note is triaged");
+  });
+});

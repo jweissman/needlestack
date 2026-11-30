@@ -42,6 +42,8 @@ export interface Ratchet {
 }
 
 export interface RegisterConfig {
+  /** Raw intake for `haystack note` (default docs/notes.md). */
+  intake?: string;
   /** Markdown files whose tables are the register. Authoritative; never a second store. */
   sources?: string[];
   states?: string[];
