@@ -35,7 +35,7 @@ function digest(r: Receipt): Record<string, unknown> {
   if (o.stats) out.stats = o.stats;
   if (Array.isArray(o.pins)) out.pins = o.pins.map((p: any) => ({ name: p.name, holds: p.holds }));
   if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare }));
-  if (Array.isArray(o.metrics)) out.metrics = o.metrics.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
+  if (Array.isArray(o.measures)) out.measures = o.measures.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
   if (typeof o.reason === "string") out.reason = o.reason;
   if (Array.isArray(o.tail)) out.result = o.tail.filter((l: string) => /\b(pass|fail|error)/i.test(l)).slice(-3).map((l: string) => l.trim());
   return out;

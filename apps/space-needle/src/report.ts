@@ -16,7 +16,7 @@ export interface Report {
     jobs: number; applied: number; failed: number; rejected: number; cancelled: number; awaiting_review: number;
     cost_usd: number; minutes: number; by_agent: Record<string, number>;
   };
-  movement: { name: string; kind: "ratchet" | "metric"; now?: number; first?: number; trend?: string; unit?: string }[];
+  movement: { name: string; kind: "ratchet" | "measure"; now?: number; first?: number; trend?: string; unit?: string }[];
   plan: { initiatives: Stats["initiatives"]; decisions: Stats["decisions"]; next: Stats["next"] };
   watch: { hotspots: Recon["hotspots"]; test_ratio: number; markers: number; stale: Stats["flow"]["stale_open"]; faults: string[] };
   attention: string[];
@@ -64,7 +64,7 @@ export async function buildReport(c: Coordinator, days = 7, now = new Date()): P
     },
     movement: [
       ...stats.ratchets.map((r) => ({ name: r.name, kind: "ratchet" as const, now: r.reading, first: r.baseline })),
-      ...stats.metrics.map((m) => ({ name: m.name, kind: "metric" as const, now: m.value, first: m.first, trend: m.trend, unit: m.unit })),
+      ...stats.measures.map((m) => ({ name: m.name, kind: "measure" as const, now: m.value, first: m.first, trend: m.trend, unit: m.unit })),
     ],
     plan: { initiatives: stats.initiatives, decisions: stats.decisions, next: stats.next },
     watch: {

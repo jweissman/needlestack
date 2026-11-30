@@ -23,7 +23,7 @@ export interface Pin {
 }
 
 /** A number worth watching over time, with no direction imposed (unlike a ratchet). */
-export interface Metric {
+export interface Measure {
   description?: string;
   /** Prints the reading; the last number on stdout is the value. */
   command: string;
@@ -86,7 +86,9 @@ export interface HaystackConfig {
   support?: Record<string, SupportTask>;
   pin?: Record<string, Pin>;
   ratchet?: Record<string, Ratchet>;
-  metric?: Record<string, Metric>;
+  measure?: Record<string, Measure>;
+  /** The old name for [measure.NAME]; read into `measure` on load. */
+  metric?: Record<string, Measure>;
   land?: { support?: string };
   agent?: Record<string, AgentProfile>;
 }
@@ -152,8 +154,15 @@ async function parseToml<T>(root: string, name: string): Promise<T> {
   return Bun.TOML.parse(await file.text()) as T;
 }
 
-export function readHaystackConfig(root: string): Promise<HaystackConfig> {
-  return parseToml<HaystackConfig>(root, ".haystack");
+/** [metric.NAME] is an accepted alias for [measure.NAME]; a measure of the same name wins. */
+export function normalizeHaystackConfig(config: HaystackConfig): HaystackConfig {
+  if (config.metric) config.measure = { ...config.metric, ...config.measure };
+  delete config.metric;
+  return config;
+}
+
+export async function readHaystackConfig(root: string): Promise<HaystackConfig> {
+  return normalizeHaystackConfig(await parseToml<HaystackConfig>(root, ".haystack"));
 }
 
 export function readNeedleConfig(root: string): Promise<NeedleConfig> {

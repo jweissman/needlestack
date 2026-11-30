@@ -40,7 +40,7 @@ test("per-name verbs define, show, re-run and tighten one ratchet", async () => 
     r = hs(root, "measure", "todos");
     expect(r.code).toBe(0);
     expect(r.out).toContain("ratchet todos 1 (baseline —) unbaselined");
-    expect(hs(root, "measure", "files").out).toContain("· metric files 3");
+    expect(hs(root, "measure", "files").out).toContain("· measure files 3");
 
     // tighten to zero: the ratchet becomes an existence test
     expect(hs(root, "ratchet", "todos", "--update").out).toContain("todos: none → 1");
@@ -58,6 +58,30 @@ test("per-name verbs define, show, re-run and tighten one ratchet", async () => 
     expect(hs(root, "verify").out).toContain("ratchet: todos must stay at zero; found 1");
 
     expect(hs(root, "pin", "nope").out).toContain("no pin nope in .haystack");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("measure add defines [measure.NAME]; [metric.NAME] and metric add are accepted aliases", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-measures-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, ".haystack"), "[metric.old]\ncommand = \"echo 2\"\n");
+
+    let r = hs(root, "measure", "add", "lines", "--command", "echo 5", "--unit", "lines");
+    expect(r.out).toContain("dry run: add measure lines");
+    expect(hs(root, "measure", "add", "lines", "--command", "echo 5", "--apply").code).toBe(0);
+    expect(hs(root, "metric", "add", "files", "--command", "echo 7", "--apply").code).toBe(0);
+    expect(await Bun.file(join(root, ".haystack")).text()).toContain("[measure.files]");
+    expect(hs(root, "measure", "add", "old", "--command", "echo 1").out).toContain("measure old already exists");
+
+    r = hs(root, "measure");
+    expect(r.out).toMatch(/· measure\s+old\s+2/);
+    expect(r.out).toMatch(/· measure\s+lines\s+5/);
+    expect(r.out).toMatch(/· measure\s+files\s+7/);
+    expect(hs(root, "metric", "old").out).toContain("measure old");
+    expect(hs(root, "stats").out).toMatch(/measure\s+lines\s+5/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

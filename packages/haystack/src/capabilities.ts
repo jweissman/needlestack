@@ -8,7 +8,7 @@ export const INTRINSICS = {
   verify: "Check the register, pins and ratchets; the cheap first gate",
   pins: "Check every pinned value",
   ratchets: "Measure every ratchet against its baseline",
-  measure: "Check pins, measure ratchets and metrics (cached by declared inputs) and record the readings",
+  measure: "Check pins, measure ratchets and measures (cached by declared inputs) and record the readings",
   register: "Read the register's items, optionally filtered",
   lint: "Check that every downstream tool can read the register and the atlas",
   atlas: "The feature map: aspects, sections and capabilities with the register rolled up onto them",

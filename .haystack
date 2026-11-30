@@ -76,19 +76,19 @@ timeout = 900
 permissions = ["workspace:write", "network:openai"]
 grant = ["read", "message"]
 
-[metric.source_lines]
+[measure.source_lines]
 description = "Lines of TypeScript under apps/ and packages/ (excluding tests)"
 command = "find apps packages -name '*.ts' ! -name '*.test.ts' | xargs cat | wc -l"
 unit = "lines"
 inputs = ["apps/**/*.ts", "packages/**/*.ts"]
 
-[metric.test_lines]
+[measure.test_lines]
 description = "Lines of test code"
 command = "find apps packages e2e -name '*.test.ts' | xargs cat | wc -l"
 unit = "lines"
 inputs = ["**/*.test.ts"]
 
-[metric.open_items]
+[measure.open_items]
 description = "Open register items (not initiatives)"
 command = "bun bin/hs register --json | bun -e 'const r=JSON.parse(await Bun.stdin.text()); console.log(r.items.filter(i=>i.state!==\"closed\"&&i.kind!==\"initiative\").length)'"
 inputs = ["docs/register.md"]

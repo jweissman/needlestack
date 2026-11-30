@@ -39,7 +39,7 @@ export interface Stats {
   next: { id: string; what: string; for: string; reasons: string[] }[];
   gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[] }[];
   ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
-  metrics: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
+  measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
   /** Open work items after each change to the register, oldest first. */
   open_series: { at: string; value: number }[];
   recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
@@ -148,8 +148,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     return { name, reading: seen?.reading, baseline, compare: r.compare ?? "nonincreasing", status: seen?.status, at: ratchetReceipt?.finished_at };
   });
 
-  const metrics = Object.entries(ctx.config.metric ?? {}).map(([name, m]) => {
-    const s = series(readings(ctx.root, { kind: "metric", name }));
+  const measures = Object.entries(ctx.config.measure ?? {}).map(([name, m]) => {
+    const s = series(readings(ctx.root, { kind: "measure", name }));
     return { name, unit: m.unit, value: s.at(-1)?.value, trend: sparkline(s.map((x) => x.value)), first: s[0]?.value, revisions: s.length, values: s.map((x) => x.value) };
   });
   // Prefer the reading history for ratchets too: it is newer than any one receipt.
@@ -208,7 +208,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     next: p.next.slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons })),
     gates,
     ratchets,
-    metrics,
+    measures,
     open_series: openSeries,
     recent: { commits, register: events.filter((e) => e.kind !== "initiative").slice(-8).reverse() },
     notes: await (async () => {
@@ -296,8 +296,8 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
         .map((x) => `${x.name} ${x.reading ?? "?"}${x.compare?.includes("nondecreasing") ? " ≥ " : " ≤ "}${x.baseline ?? "—"}${x.status && x.status !== "held" ? ` (${x.status})` : ""}`)
         .join(" · ")}`,
     );
-  for (const m of s.metrics)
-    add(`  metric     ${m.name.padEnd(16)} ${String(m.value ?? "—").padStart(7)} ${(m.unit ?? "").padEnd(6)} ${m.trend}${m.revisions > 1 && m.first !== undefined && m.value !== undefined ? `  ${m.value - m.first >= 0 ? "+" : ""}${+(m.value - m.first).toFixed(2)} over ${m.revisions} revisions` : ""}`);
+  for (const m of s.measures)
+    add(`  measure    ${m.name.padEnd(16)} ${String(m.value ?? "—").padStart(7)} ${(m.unit ?? "").padEnd(6)} ${m.trend}${m.revisions > 1 && m.first !== undefined && m.value !== undefined ? `  ${m.value - m.first >= 0 ? "+" : ""}${+(m.value - m.first).toFixed(2)} over ${m.revisions} revisions` : ""}`);
   add("");
 
   add("RECENT");

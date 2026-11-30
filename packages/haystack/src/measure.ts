@@ -1,4 +1,4 @@
-// Measurement memory: a content-addressed cache for pins, ratchets and metrics,
+// Measurement memory: a content-addressed cache for pins, ratchets and measures,
 // and a history of every reading. Both live in <git-dir>/haystack beside the
 // receipt ledger: per clone, never committed.
 //
@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from "node:path";
 import { ledgerPath } from "./ledger.ts";
 
-export type CheckKind = "pin" | "ratchet" | "metric";
+export type CheckKind = "pin" | "ratchet" | "measure";
 
 export interface Reading {
   kind: CheckKind;
@@ -106,7 +106,9 @@ export function readings(root: string, filter?: { kind?: CheckKind; name?: strin
     .filter(Boolean)
     .flatMap((l) => {
       try {
-        return [JSON.parse(l) as Reading];
+        const r = JSON.parse(l) as Reading | (Omit<Reading, "kind"> & { kind: "metric" });
+        // Readings recorded before the rename keep their history as measures.
+        return [r.kind === "metric" ? { ...r, kind: "measure" as const } : r];
       } catch {
         return [];
       }

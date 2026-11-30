@@ -73,7 +73,7 @@ export async function dashboard(c: Coordinator, maxAgeMs = 10_000): Promise<Dash
     { key: "health", label: "Verify", value: verify ? (verify.status === "passed" ? "Passing" : "Failing") : "—", note: verify ? (verify.behind_head ? "not at HEAD" : `at ${verify.revision}`) : "not run yet", tone: verify ? (verify.status === "passed" ? "good" : "bad") : undefined },
     { key: "agents", label: "Agents", value: String(working.length), note: review.length ? `${review.length} to review` : working.length ? "working" : "idle", tone: review.length ? "warn" : undefined },
     { key: "decisions", label: "Decisions", value: String(stats.decisions.waiting), note: stats.decisions.waiting ? `holding ${stats.decisions.unblock}` : "", tone: stats.decisions.waiting ? "warn" : undefined },
-    ...stats.metrics.filter((m) => m.value !== undefined).map((m) => ({ key: `metric:${m.name}`, label: m.name.replace(/_/g, " "), value: m.value!.toLocaleString(), note: m.unit, series: m.values })),
+    ...stats.measures.filter((m) => m.value !== undefined).map((m) => ({ key: `measure:${m.name}`, label: m.name.replace(/_/g, " "), value: m.value!.toLocaleString(), note: m.unit, series: m.values })),
   ];
 
   const roll = (r: { closed: number; items: number; open: number; defects: number; wanted: number; urgent: number }) => ({ closed: r.closed, items: r.items, open: r.open, defects: r.defects, wanted: r.wanted, urgent: r.urgent });

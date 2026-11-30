@@ -1,12 +1,12 @@
-// Adding pins, ratchets and metrics: a patch to .haystack, applied only when asked.
+// Adding pins, ratchets and measures: a patch to .haystack, applied only when asked.
 // The result must still parse, and names never collide.
 
 import type { HaystackConfig } from "../../protocol/src/index.ts";
 import type { FilePatch } from "./register.ts";
 
-export type CheckSection = "pin" | "ratchet" | "metric";
+export type CheckSection = "pin" | "ratchet" | "measure";
 
-const SECTIONS: CheckSection[] = ["pin", "ratchet", "metric"];
+const SECTIONS: CheckSection[] = ["pin", "ratchet", "measure"];
 
 /** Which section declares `name`, if any. Names are unique per section, so the first match wins. */
 export function sectionOf(config: HaystackConfig, name: string): CheckSection | undefined {

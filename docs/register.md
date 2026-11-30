@@ -109,5 +109,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-76 | Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-77 | bin/bootstrap: wake the whole stack (needle serve with its actor, pals view, publish) and have every pal and agent step forward and say who it is | requirement | open | P2 | pals | I-5 | NS-76 | agent |
 | NS-79 | The actor runs the gates on the untouched baseline too, so an agent's report can say a failure is pre-existing | requirement | open | P2 | agents | I-0 |  | agent |
-| NS-81 | Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md | requirement | open | P1 | haystack | I-1 |  | agent |
+| NS-81 | Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-82 | Cold-agent onboarding: CLAUDE.md 'Working in needlestack' and AGENTS.md; docs/ontology.md governs checks and roles | requirement | closed | P1 | repo | I-0 |  | agent |

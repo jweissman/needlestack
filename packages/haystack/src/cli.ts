@@ -32,13 +32,14 @@ const HELP = `hs — repository appliance
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
   verify | pins | ratchets [--json]     intrinsic gates
-  measure [--fresh] [--json]            pins, ratchets and metrics with trends (cached by inputs)
-  trend NAME                            one ratchet's or metric's readings by revision
-  pin|ratchet|metric [add] NAME --command C [--description D] [--inputs "glob,glob"]
+  measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
+  trend NAME                            one ratchet's or measure's readings by revision
+  pin|ratchet|measure [add] NAME --command C [--description D] [--inputs "glob,glob"]
         [--compare nonincreasing|nondecreasing] [--unit U] [--apply]
-  pin|ratchet|metric NAME [--json]      its definition, baseline and last reading
-  pin|ratchet|metric NAME --run         re-run that one check (--fresh skips the cache)
-  measure NAME                          re-run the pin, ratchet or metric called NAME
+  pin|ratchet NAME [--json]             its definition, baseline and last reading
+  pin|ratchet NAME --run                re-run that one check (--fresh skips the cache)
+  measure NAME                          re-run the pin, ratchet or measure called NAME
+  metric ...                            the old name for measure: [metric.NAME] and metric add still work
   ratchet NAME --update                 tighten its baseline; at zero it becomes an existence test
   ratchets --update                     tighten improved or missing baselines
   land CHANGE                           the configured landing procedure
@@ -194,9 +195,9 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
 
 type CheckVerb = "define" | "show" | "run" | "tighten";
 
-/** Per-name verbs on one pin, ratchet or metric. */
-async function check(ctx: RunContext, kind: "pin" | "ratchet" | "metric", name: string, o: Options, verb: CheckVerb): Promise<number> {
-  const { checkPins, isExistence, measureMetrics, measureRatchets, readBaseline } = await import("./execute.ts");
+/** Per-name verbs on one pin, ratchet or measure. */
+async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure", name: string, o: Options, verb: CheckVerb): Promise<number> {
+  const { checkPins, isExistence, takeMeasures, measureRatchets, readBaseline } = await import("./execute.ts");
   const json = o.flags.has("json");
   if (verb === "define") {
     const { planCheckAdd } = await import("./checks.ts");
@@ -220,12 +221,12 @@ async function check(ctx: RunContext, kind: "pin" | "ratchet" | "metric", name: 
   }
   if (verb === "run") {
     const result =
-      kind === "pin" ? (await checkPins(ctx, name))[0]! : kind === "ratchet" ? (await measureRatchets(ctx, name))[0]! : (await measureMetrics(ctx, name))[0]!;
+      kind === "pin" ? (await checkPins(ctx, name))[0]! : kind === "ratchet" ? (await measureRatchets(ctx, name))[0]! : (await takeMeasures(ctx, name))[0]!;
     if (json) console.log(JSON.stringify({ kind, ...result }, null, 2));
     else if ("holds" in result) console.log(`${result.holds ? "✓" : "✗"} pin ${name} ${result.holds ? "holds" : "does not hold"}${result.detail.length ? `\n  │ ${result.detail.join("\n  │ ")}` : ""}`);
     else if ("status" in result)
       console.log(`${result.status === "regressed" || result.status === "error" ? "✗" : "✓"} ratchet ${name} ${result.reading ?? "?"} (baseline ${result.baseline ?? "—"}) ${result.status}${result.existence ? " · existence test" : ""}${result.detail ? `\n  ${result.detail}` : ""}`);
-    else console.log(`· metric ${name} ${result.value ?? "?"}${result.unit ? ` ${result.unit}` : ""}${result.error ? ` — ${result.error}` : ""}`);
+    else console.log(`· measure ${name} ${result.value ?? "?"}${result.unit ? ` ${result.unit}` : ""}${result.error ? ` — ${result.error}` : ""}`);
     const failed = "holds" in result ? !result.holds : "status" in result && (result.status === "regressed" || result.status === "error");
     return failed ? 1 : 0;
   }
@@ -380,14 +381,15 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "measure": {
+      if (action === "add" && name) return check(ctx, "measure", name, o, "define");
       if (action) {
         const { sectionOf } = await import("./checks.ts");
-        return check(ctx, sectionOf(ctx.config, action) ?? "metric", action, o, one(o, "command") ? "define" : "run");
+        return check(ctx, sectionOf(ctx.config, action) ?? "measure", action, o, one(o, "command") ? "define" : "run");
       }
       if (json) return runCapability(ctx, "measure", o);
-      const { checkPins, measureRatchets, measureMetrics } = await import("./execute.ts");
+      const { checkPins, measureRatchets, takeMeasures } = await import("./execute.ts");
       const { readings, series, sparkline } = await import("./measure.ts");
-      const trend = (kind: "ratchet" | "metric", name: string) => {
+      const trend = (kind: "ratchet" | "measure", name: string) => {
         const s = series(readings(ctx.root, { kind, name }));
         return s.length > 1 ? `${sparkline(s.map((x) => x.value))} over ${s.length} revisions` : "";
       };
@@ -397,12 +399,12 @@ async function main(argv: string[]): Promise<number> {
       const ratchets = await measureRatchets(ctx);
       for (const r of ratchets)
         console.log(`${r.status === "regressed" || r.status === "error" ? "✗" : "✓"} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${r.existence ? "existence " : ""}${trend("ratchet", r.name)}${tag(r.cached)}`);
-      const metrics = await measureMetrics(ctx);
-      for (const m of metrics) {
+      const measures = await takeMeasures(ctx);
+      for (const m of measures) {
         const delta = m.value !== undefined && m.previous !== undefined && m.value !== m.previous ? ` (${m.value > m.previous ? "+" : ""}${+(m.value - m.previous).toFixed(3)})` : "";
-        console.log(`· metric   ${m.name.padEnd(16)} ${String(m.value ?? "?").padStart(6)} ${(m.unit ?? "").padEnd(8)}${delta.padEnd(10)} ${m.error ?? trend("metric", m.name)}${tag(m.cached)}`);
+        console.log(`· measure  ${m.name.padEnd(16)} ${String(m.value ?? "?").padStart(6)} ${(m.unit ?? "").padEnd(8)}${delta.padEnd(10)} ${m.error ?? trend("measure", m.name)}${tag(m.cached)}`);
       }
-      if (!pins.length && !ratchets.length && !metrics.length) console.log("no pins, ratchets or metrics; add one with `hs metric add NAME --command ...`");
+      if (!pins.length && !ratchets.length && !measures.length) console.log("no pins, ratchets or measures; add one with `hs measure add NAME --command ...`");
       const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
       return bad ? 1 : 0;
     }
@@ -424,10 +426,11 @@ async function main(argv: string[]): Promise<number> {
     case "pin":
     case "ratchet":
     case "metric": {
-      if (action === "add" && name) return check(ctx, subject, name, o, "define");
+      const kind = subject === "metric" ? "measure" : subject;
+      if (action === "add" && name) return check(ctx, kind, name, o, "define");
       if (!action) break;
       const verb = one(o, "command") ? "define" : o.flags.has("update") ? "tighten" : o.flags.has("run") ? "run" : "show";
-      return check(ctx, subject, action, o, verb);
+      return check(ctx, kind, action, o, verb);
     }
     case "agents":
       for (const [n, p] of Object.entries(ctx.config.agent ?? {}))

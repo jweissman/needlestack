@@ -38,7 +38,7 @@ test("a check runs again only when its inputs change, or when fresh", async () =
 });
 
 test("series keeps one value per revision so cached re-reads do not flatten a trend", () => {
-  const r = (revision: string, value: number, at: string): Reading => ({ kind: "metric", name: "m", revision, value, at, cached: false });
+  const r = (revision: string, value: number, at: string): Reading => ({ kind: "measure", name: "m", revision, value, at, cached: false });
   expect(series([r("a", 1, "1"), r("a", 1, "2"), r("b", 3, "3"), r("c", 2, "4")]).map((x) => x.value)).toEqual([1, 3, 2]);
   expect(sparkline([1, 3, 2])).toBe("▁█▅");
   expect(sparkline([5, 5])).toBe("▄▄");

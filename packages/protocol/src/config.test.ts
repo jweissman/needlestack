@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readHaystackConfig, readNeedleConfig } from "./config.ts";
+import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig } from "./config.ts";
 
 const root = new URL("../../../examples/widget-repo", import.meta.url).pathname;
 
@@ -9,6 +9,12 @@ test("reads repository capabilities", async () => {
   expect(config.support?.land?.command).toContain("script/land");
   expect(config.ratchet?.todos?.compare).toBe("nonincreasing");
   expect(config.register?.sources).toEqual(["docs/register.md"]);
+});
+
+test("[metric.NAME] is read as [measure.NAME]; a measure of the same name wins", () => {
+  const config = normalizeHaystackConfig({ metric: { a: { command: "echo 1" }, b: { command: "old" } }, measure: { b: { command: "new" } } });
+  expect(config.metric).toBeUndefined();
+  expect(config.measure).toEqual({ a: { command: "echo 1" }, b: { command: "new" } });
 });
 
 test("reads Space Needle identity and runners", async () => {

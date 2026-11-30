@@ -108,7 +108,7 @@ export async function checkPins(ctx: RunContext, only?: string): Promise<PinResu
   return out;
 }
 
-export interface MetricResult {
+export interface MeasureResult {
   name: string;
   value?: number;
   unit?: string;
@@ -118,18 +118,18 @@ export interface MetricResult {
   error?: string;
 }
 
-/** Metrics are watched, not judged: a reading, its unit, and the previous revision's value. */
-export async function measureMetrics(ctx: RunContext, only?: string): Promise<MetricResult[]> {
-  const out: MetricResult[] = [];
-  for (const [name, metric] of named(ctx.config.metric, only)) {
-    const history = series(readings(ctx.root, { kind: "metric", name })).filter((s) => s.revision !== ctx.revision);
-    const { result, cached: hit } = await cached(ctx, `metric:${name}`, metric.command, metric.inputs, async () => {
-      const r = await shell(metric.command, ctx.root, {});
+/** Measures are watched, not judged: a reading, its unit, and the previous revision's value. */
+export async function takeMeasures(ctx: RunContext, only?: string): Promise<MeasureResult[]> {
+  const out: MeasureResult[] = [];
+  for (const [name, measure] of named(ctx.config.measure, only)) {
+    const history = series(readings(ctx.root, { kind: "measure", name })).filter((s) => s.revision !== ctx.revision);
+    const { result, cached: hit } = await cached(ctx, `measure:${name}`, measure.command, measure.inputs, async () => {
+      const r = await shell(measure.command, ctx.root, {});
       const value = lastNumber(r.stdout);
       return value === undefined ? { error: r.tail.slice(-2).join(" ") || "command printed no number" } : { value };
     });
-    if (result.value !== undefined) recordReading(ctx.root, { kind: "metric", name, at: new Date().toISOString(), revision: ctx.revision, value: result.value, cached: hit });
-    out.push({ name, unit: metric.unit, description: metric.description, ...result, cached: hit, previous: history.at(-1)?.value });
+    if (result.value !== undefined) recordReading(ctx.root, { kind: "measure", name, at: new Date().toISOString(), revision: ctx.revision, value: result.value, cached: hit });
+    out.push({ name, unit: measure.unit, description: measure.description, ...result, cached: hit, previous: history.at(-1)?.value });
   }
   return out;
 }
@@ -348,12 +348,12 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "measure": {
         const pins = await checkPins(ctx);
         const ratchets = await measureRatchets(ctx);
-        const metrics = await measureMetrics(ctx);
+        const measures = await takeMeasures(ctx);
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.cached ? " (cached)" : ""}`);
         for (const r of ratchets) event("finding", `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.cached ? " (cached)" : ""}`);
-        for (const m of metrics) event("finding", `metric ${m.name} ${m.value ?? m.error}${m.unit ? ` ${m.unit}` : ""}${m.cached ? " (cached)" : ""}`);
+        for (const m of measures) event("finding", `measure ${m.name} ${m.value ?? m.error}${m.unit ? ` ${m.unit}` : ""}${m.cached ? " (cached)" : ""}`);
         const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
-        return receipt(bad ? "failed" : "passed", { pins, ratchets, metrics });
+        return receipt(bad ? "failed" : "passed", { pins, ratchets, measures });
       }
       case "register": {
         const facts = await readRegister(ctx.root, ctx.config.register);

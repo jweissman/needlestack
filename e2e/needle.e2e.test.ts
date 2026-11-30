@@ -388,16 +388,16 @@ describe("hs measure", () => {
   beforeAll(() => (f = fixture()));
   afterAll(() => f.cleanup());
 
-  test("adds a metric, measures it, caches by inputs, and keeps a trend across revisions", async () => {
-    const dry = await f.hs("metric", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts");
-    expect(dry.stdout).toContain("dry run: add metric src_lines");
-    await f.hs("metric", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts", "--apply");
+  test("adds a measure, measures it, caches by inputs, and keeps a trend across revisions", async () => {
+    const dry = await f.hs("measure", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts");
+    expect(dry.stdout).toContain("dry run: add measure src_lines");
+    await f.hs("measure", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts", "--apply");
     expect((await f.hs("metric", "add", "src_lines", "--command", "x")).stderr).toContain("already exists");
-    f.git("commit", "-qam", "metric");
+    f.git("commit", "-qam", "measure");
 
     const first = await f.hs("measure");
     expect(first.code).toBe(0);
-    expect(first.stdout).toMatch(/metric\s+src_lines\s+2\d lines/);
+    expect(first.stdout).toMatch(/measure\s+src_lines\s+2\d lines/);
     expect(first.stdout).not.toContain("src_lines        (cached)");
     expect((await f.hs("measure")).stdout).toMatch(/src_lines.*\(cached\)/);
 
