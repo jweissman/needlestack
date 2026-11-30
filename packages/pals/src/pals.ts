@@ -54,6 +54,13 @@ export interface Delivery {
   outlets: { outlet: Outlet; ok: boolean; note?: string }[];
 }
 
+/** `[defaults]` in pals.toml: what a new pal gets when nothing says otherwise, and where a model pal without its own endpoint/model speaks. */
+export interface Defaults {
+  voice?: string;
+  endpoint?: string;
+  model?: string;
+}
+
 export interface Binding {
   pal: string;
   label: string;
@@ -64,7 +71,11 @@ export interface Pals {
   box: Postbox;
   list(): Pal[];
   find(query: string): Pal | undefined;
-  adopt(opts: Partial<Omit<Pal, "created_at">> & { animal?: string; voice: string }): Pal;
+  /** Without a voice, a pal takes `[defaults] voice` from pals.toml, else jokes. */
+  adopt(opts: Partial<Omit<Pal, "created_at">> & { animal?: string }): Pal;
+  defaults(): Defaults;
+  /** Merges into `[defaults]` in pals.toml (undefined leaves a key as it is). */
+  setDefaults(d: Defaults): Defaults;
   forget(name: string): void;
   /** Wakes on a schedule (or by hand): reads news and mail, speaks through its outlets. */
   wake(name: string, now?: Date): Promise<Delivery>;
@@ -98,8 +109,11 @@ export function createPals(opts: PalsOptions = {}): Pals {
     jokes: (w) => jokes(w),
     digest: (w) => digest(w),
     model: (w, pal) => {
-      if (!pal.endpoint || !pal.model) throw new Error(`${pal.name} has a model voice but no endpoint/model`);
-      return model(w, { endpoint: pal.endpoint, model: pal.model, key: process.env.PALS_MODEL_KEY });
+      const d = read().defaults ?? {};
+      const endpoint = pal.endpoint ?? d.endpoint;
+      const name = pal.model ?? d.model;
+      if (!endpoint || !name) throw new Error(`${pal.name} has a model voice but no endpoint/model (pals doctor)`);
+      return model(w, { endpoint, model: name, key: process.env.PALS_MODEL_KEY });
     },
     claude: (w, pal) => claude(w, pal, { client: opts.claudeClient }),
     ...opts.voices,
@@ -135,13 +149,15 @@ export function createPals(opts: PalsOptions = {}): Pals {
     writeFileSync(file(name), text);
     if (mode) chmodSync(file(name), mode);
   };
+  const read = () => (existsSync(file("pals.toml")) ? (Bun.TOML.parse(readFileSync(file("pals.toml"), "utf8")) as { defaults?: Defaults; pal?: Record<string, Omit<Pal, "name">> }) : {});
   const list = (): Pal[] => {
-    if (!existsSync(file("pals.toml"))) return [];
-    const parsed = Bun.TOML.parse(readFileSync(file("pals.toml"), "utf8")) as { pal?: Record<string, Omit<Pal, "name">> };
+    const parsed = read();
     return Object.entries(parsed.pal ?? {}).map(([name, p]) => ({ ...p, name, reads: p.reads ?? [], board: p.board ?? "inbox", outlets: p.outlets ?? ["postbox"], brief: p.brief ?? "" }));
   };
-  const save = (all: Pal[]) => {
+  const save = (all: Pal[], defaults = read().defaults) => {
     const lines = ["# Pals living in this postbox. Edit freely; pals reads it on every run.", ""];
+    const set = Object.entries(defaults ?? {}).filter(([, v]) => v !== undefined);
+    if (set.length) lines.push("# What a new pal gets when nothing says otherwise; model pals without their own endpoint/model use these.", "[defaults]", ...set.map(([k, v]) => `${k} = ${toml(v)}`), "");
     for (const p of all) {
       lines.push(`[pal.${p.name}]`);
       for (const [k, v] of Object.entries(p)) if (k !== "name" && v !== undefined && !(Array.isArray(v) && !v.length && k !== "outlets")) lines.push(`${k} = ${toml(v)}`);
@@ -211,7 +227,17 @@ export function createPals(opts: PalsOptions = {}): Pals {
     list,
     find,
 
-    adopt(o) {
+    defaults: () => read().defaults ?? {},
+
+    setDefaults(d) {
+      const next = { ...read().defaults, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) };
+      save(list(), next);
+      return next;
+    },
+
+    adopt(opts) {
+      const d = read().defaults ?? {};
+      const o = { ...opts, voice: opts.voice ?? d.voice ?? "jokes" };
       const all = list();
       const taken = new Set(all.map((p) => p.name));
       if (!voices[o.voice]) throw new Error(`no voice "${o.voice}" (have: ${Object.keys(voices).join(", ")})`);
@@ -219,7 +245,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
       if (taken.has(named.name)) throw new Error(`${named.name} already lives here`);
       if (o.cron) parseCron(o.cron);
       for (const out of o.outlets ?? []) if (!outlets[out]) throw new Error(`no outlet "${out}" (have: ${Object.keys(outlets).join(", ")})`);
-      if (o.voice === "model" && (!o.endpoint || !o.model)) throw new Error("a model voice needs an endpoint and a model");
+      if (o.voice === "model" && (!(o.endpoint ?? d.endpoint) || !(o.model ?? d.model))) throw new Error("a model voice needs an endpoint and a model (pass them, or set [defaults] in pals.toml)");
       const pal: Pal = {
         ...named,
         emoji: o.emoji ?? named.emoji,

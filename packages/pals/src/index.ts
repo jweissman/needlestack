@@ -13,6 +13,7 @@
 export { ADJECTIVES, ANIMALS, displayWidth, gap, matches, mintName, nameWithAnimal, padTo, paint, who, type Named } from "./names.ts";
 export { isDue, matches as cronMatches, nextAfter, parseCron } from "./cron.ts";
 export { Postbox, SPEC, type Author, type Post, type ShelfDoc } from "./postbox.ts";
-export { createPals, type Delivery, type Outlet, type OutletFn, type Pal, type Pals, type PalsOptions, type Voice } from "./pals.ts";
+export { candidates, discover, doctor, pickModel, probe, type Doctor, type Probe } from "./local.ts";
+export { createPals, type Defaults, type Delivery, type Outlet, type OutletFn, type Pal, type Pals, type PalsOptions, type Voice } from "./pals.ts";
 export type { Said, Wake } from "./voices.ts";
 export { localGuard } from "./web.ts";

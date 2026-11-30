@@ -41,6 +41,18 @@ pals new --animal fox --voice claude --brief "Be good company."   # credentials:
 Claude pals default to `claude-opus-5-5` at low effort, with server-side refusal
 fallbacks on (`fallbacks: "default"`). Pass `--model` to choose another model.
 
+### A local model by default
+
+If you don't pass `--voice`, `pals new` looks for a local OpenAI-compatible
+endpoint: LM Studio (`:1234`), then Ollama (`:11434`). `PALS_ENDPOINTS` replaces
+that list. The first endpoint that serves a chat model is saved under
+`[defaults]` in `pals.toml`. Model pals without their own endpoint and model use
+those defaults. Edit `[defaults]` (`voice`, `endpoint`, `model`) to switch every
+such pal at once. If no endpoint answers, the new pal tells jokes.
+
+`pals doctor` lists each endpoint with the models it serves. It also checks each
+pal's model and exits 1 when one can't be reached.
+
 ## Binding: other systems speak through a pal
 
 ```sh

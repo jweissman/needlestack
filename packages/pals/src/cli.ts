@@ -4,6 +4,7 @@
 // through them.
 
 import { ANIMALS, gap, paint, type Named } from "./names.ts";
+import { discover, doctor } from "./local.ts";
 import { createPals, type Outlet, type Pal } from "./pals.ts";
 import { home, type Post } from "./postbox.ts";
 
@@ -12,7 +13,8 @@ const HELP = `pals — small friends that live on your machine
   pals list                              who lives here
   pals new [--animal frog] [--voice jokes|digest|model|claude] [--cron "0 * * * *"]
            [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
-           [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio)
+           [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio);
+                                          the default when one answers (found, then kept in pals.toml [defaults])
            [--model claude-opus-5-5]      claude: the Anthropic API (credentials from your environment)
   pals chat PAL                          talk with a pal in the terminal
   pals chat PAL PAL…                     a shared chat with several pals
@@ -24,6 +26,7 @@ const HELP = `pals — small friends that live on your machine
   pals stdio PAL                         steer a pal from another program (NDJSON on stdin/stdout)
   pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking
   pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
+  pals doctor                            which model endpoints answer, and whether each pal's model is reachable
   pals forget PAL | animals
 
 Everything lives in ${home()} (set POSTBOX_HOME to move it).`;
@@ -118,7 +121,20 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "new": {
-      const voice = o.values.get("voice") ?? "jokes";
+      let voice = o.values.get("voice") ?? pals.defaults().voice;
+      let note = "";
+      // A local model by default: find one, and remember it in pals.toml [defaults] for every model pal.
+      if ((!voice || voice === "model") && !(o.values.get("endpoint") && o.values.get("model"))) {
+        const found = await discover(pals);
+        if (found) {
+          pals.setDefaults(found);
+          voice = "model";
+          note = ` It speaks through ${found.model} at ${found.endpoint}.`;
+        } else if (!voice) {
+          voice = "jokes";
+          note = " No local model answered (pals doctor), so it tells jokes.";
+        }
+      }
       const pal = pals.adopt({
         voice,
         animal: o.values.get("animal"),
@@ -133,8 +149,18 @@ async function main(argv: string[]): Promise<number> {
         model: o.values.get("model"),
         slack_webhook_env: o.values.get("slack-env"),
       });
-      console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in. Say hi: pals chat ${pal.name.split("-").at(-1)}`);
+      console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in.${note} Say hi: pals chat ${pal.name.split("-").at(-1)}`);
       return 0;
+    }
+    case "doctor": {
+      const d = await doctor(pals);
+      if (json) console.log(JSON.stringify(d, null, 2));
+      else {
+        for (const e of d.endpoints) console.log(`${e.ok ? "✓" : "✗"} ${e.endpoint}  ${e.ok ? (e.models.length ? e.models.join(", ") : "(no models loaded)") : e.error}`);
+        if (!d.endpoints.length) console.log("no endpoints to try — set PALS_ENDPOINTS or [defaults] endpoint in pals.toml");
+        for (const p of d.pals) console.log(`${p.ok === null ? "·" : p.ok ? "✓" : "✗"} ${paint(p)}${gap(p, 22)}${p.voice.padEnd(7)} ${p.model ? `${p.model} — ` : ""}${p.note}`);
+      }
+      return d.pals.some((p) => p.ok === false) ? 1 : 0;
     }
     case "chat": {
       const names = rest.length ? rest : pals.list().slice(0, 1).map((p) => p.name);

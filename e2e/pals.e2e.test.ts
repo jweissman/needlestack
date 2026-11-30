@@ -77,13 +77,14 @@ describe("pals as a person uses them", () => {
   afterAll(() => f.cleanup());
 
   const run = (args: string[], stdin?: string) => {
-    const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1", USER: "dana" }, stdin: stdin ? new TextEncoder().encode(stdin) : undefined });
+    // PALS_ENDPOINTS="": no local model answers, whatever runs on this machine, so a pal without a voice tells jokes.
+    const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1", USER: "dana", PALS_ENDPOINTS: "" }, stdin: stdin ? new TextEncoder().encode(stdin) : undefined });
     return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
   };
 
   test("start a frog, list it, chat with it", () => {
     expect(run(["list"]).stdout).toContain("nobody lives here yet");
-    expect(run(["new", "--animal", "frog"]).stdout).toMatch(/🐸 [a-z]+-frog moved in\. Say hi: pals chat frog/);
+    expect(run(["new", "--animal", "frog"]).stdout).toMatch(/🐸 [a-z]+-frog moved in\. No local model answered \(pals doctor\), so it tells jokes\. Say hi: pals chat frog/);
     expect(run(["new", "--animal", "owl", "--voice", "jokes"]).code).toBe(0);
     expect(run(["list"]).stdout).toMatch(/🐸 [a-z]+-frog\s+jokes/);
     const chat = run(["chat", "frog"], "hello frog\n/quit\n");
@@ -130,5 +131,34 @@ describe("pals as a person uses them", () => {
     expect(out[0]).toMatchObject({ op: "hello", ok: true });
     expect(out[1]).toMatchObject({ id: 1, ok: true, reply: { body: expect.stringContaining('You wrote "knock knock"') } });
     expect(out[2]).toMatchObject({ id: 2, ok: true, pal: { voice: "jokes" } });
+  });
+});
+
+describe("a local model by default, through the real CLI", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("pals new finds the endpoint and remembers it; pals doctor says what is reachable", async () => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ data: [{ id: "tiny" }] }) });
+    const live = `http://127.0.0.1:${server.port}/v1`;
+    // Async: the fake endpoint answers from this process while the CLI runs.
+    const run = async (...args: string[]) => {
+      const p = Bun.spawn([process.execPath, PALS, ...args], { stdout: "pipe", env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1", PALS_ENDPOINTS: live } });
+      return { stdout: await new Response(p.stdout).text(), code: await p.exited };
+    };
+    try {
+      expect((await run("new", "--animal", "otter")).stdout).toContain(`It speaks through tiny at ${live}.`);
+      expect((await run("list")).stdout).toMatch(/🦦 [a-z]+-otter\s+model/);
+      const ok = await run("doctor");
+      expect(ok.code).toBe(0);
+      expect(ok.stdout).toContain(`✓ ${live}  tiny`);
+      expect(ok.stdout).toMatch(/✓ 🦦 [a-z]+-otter\s+model\s+tiny — reachable/);
+    } finally {
+      server.stop(true);
+    }
+    const down = await run("doctor");
+    expect(down.code).toBe(1);
+    expect(down.stdout).toContain(`✗ ${live}  unreachable`);
   });
 });

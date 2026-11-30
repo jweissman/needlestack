@@ -188,6 +188,54 @@ describe("talking with pals (no network)", () => {
     }
   });
 
+  test("a local model by default: found by probing, kept in pals.toml [defaults], checked by the doctor", async () => {
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        if (url.pathname === "/v1/models") return Response.json({ data: [{ id: "text-embedding-nomic" }, { id: "tiny" }] });
+        const body = await req.json();
+        return Response.json({ choices: [{ message: { content: `${body.model} says hi` } }] });
+      },
+    });
+    const live = `http://127.0.0.1:${server.port}/v1`;
+    const saved = process.env.PALS_ENDPOINTS;
+    try {
+      const { createPals, Postbox, candidates, discover, doctor, pickModel, probe } = await import("./index.ts");
+      expect(pickModel(["text-embedding-nomic", "tiny", "big"])).toBe("tiny");
+      expect(pickModel(["tiny", "big"], "big")).toBe("big");
+      expect(await probe(live)).toEqual({ endpoint: live, ok: true, models: ["text-embedding-nomic", "tiny"] });
+      expect((await probe("http://127.0.0.1:9/v1")).ok).toBe(false);
+
+      process.env.PALS_ENDPOINTS = "";
+      expect(candidates()).toEqual([]);
+      const pals = createPals({ postbox: new Postbox({ home: dir }) });
+      expect(await discover(pals)).toBeNull();
+      process.env.PALS_ENDPOINTS = `http://127.0.0.1:9/v1, ${live}`;
+      const found = await discover(pals);
+      expect(found).toEqual({ endpoint: live, model: "tiny" });
+
+      pals.setDefaults({ ...found!, voice: "model" });
+      const otter = pals.adopt({ animal: "otter" });
+      expect(otter).toMatchObject({ voice: "model", endpoint: undefined, model: undefined });
+      expect(readFileSync(join(dir, "pals.toml"), "utf8")).toContain(`[defaults]\nendpoint = "${live}"\nmodel = "tiny"\nvoice = "model"`);
+      expect((await pals.talk(otter.name, "hello", { name: "joe" })).reply!.body).toBe("tiny says hi");
+      pals.adopt({ animal: "frog", voice: "jokes" }); // saving another pal keeps [defaults]
+      expect(createPals({ postbox: new Postbox({ home: dir }) }).defaults()).toEqual({ voice: "model", endpoint: live, model: "tiny" });
+
+      const lost = pals.adopt({ animal: "owl", voice: "model", endpoint: live, model: "gone" });
+      const report = await doctor(pals);
+      expect(report.endpoints.map((e) => [e.endpoint, e.ok])).toEqual([[live, true], ["http://127.0.0.1:9/v1", false]]);
+      expect(report.pals.map((p) => [p.name, p.ok])).toEqual([[otter.name, true], [expect.stringMatching(/-frog$/), true], [lost.name, false]]);
+      expect(report.pals[2]!.note).toBe(`${live} does not serve gone`);
+    } finally {
+      if (saved === undefined) delete process.env.PALS_ENDPOINTS;
+      else process.env.PALS_ENDPOINTS = saved;
+      server.stop(true);
+    }
+  });
+
   test("a shared room: each pal answers in turn and sees what the others said", async () => {
     const { createPals, Postbox } = await import("./index.ts");
     const pals = createPals({
