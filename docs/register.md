@@ -93,12 +93,12 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-62 | haystack as a name for hs; haystack note -m for raw intake in docs/notes.md, counted by stats | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-63 | Per-name verbs: haystack ratchet\|pin\|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test | requirement | open | P1 | haystack | I-1 |  | agent |
 | NS-64 | Decide the gate format: named combinations of ratchets, pins, measures, atlas and register rules | direction | open | P1 | haystack | I-1 |  | human |
-| NS-65 | Named composable gates; verify becomes the default gate | requirement | open | P1 | haystack | I-1 |  | agent |
+| NS-65 | Named composable gates; verify becomes the default gate | requirement | open | P1 | haystack | I-1 | NS-64 | agent |
 | NS-66 | haystack mcp: a stdio interface for agents to read, order and run the project through Haystack | requirement | open | P1 | haystack | I-1 |  | agent |
 | NS-67 | haystack health: a trendcast of discovery, triage, investigation and resolution rates and velocities | requirement | open | P2 | haystack | I-1 |  | agent |
-| NS-68 | haystack triage and lint --fix: notes become items; static repairs first, model-assisted second | requirement | open | P2 | register | I-1 |  | agent |
+| NS-68 | haystack triage and lint --fix: notes become items; static repairs first, model-assisted second | requirement | open | P2 | register | I-1 | NS-62 | agent |
 | NS-69 | Workers versus agents: runner and pilot identities become workers; agent means a model session | requirement | open | P1 | agents | I-5 |  | agent |
 | NS-70 | Coordination media: single-bit flags with owner and expiry, pinned notes in the room, wake notices as a schedule kind | requirement | open | P2 | store | I-3 |  | agent |
-| NS-71 | haystack solve ID and haystack spike EPIC | requirement | open | P3 | haystack | I-1 |  | agent |
+| NS-71 | haystack solve ID and haystack spike EPIC | requirement | open | P3 | haystack | I-1 | NS-67 NS-68 | agent |
 | NS-72 | Decide the probe authorization model (docs/design/2026-11-30-shape-of-the-tools.md) | direction | open | P1 | security | I-7 |  | human |
 | NS-73 | Decide the haystack pal mascot model: a pal identity fronting the mcp lane, or something else | direction | open | P2 | pals | I-5 |  | human |
