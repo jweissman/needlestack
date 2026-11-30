@@ -31,3 +31,8 @@ cron = "*/15 * * * *"
 steer = "claude"
 max_in_flight = 1
 max_review = 2
+
+# Weekday mornings (local time): a short report posted to the room.
+[schedule.morning-report]
+cron = "0 9 * * 1-5"
+report = 1

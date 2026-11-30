@@ -182,15 +182,15 @@ function tools(c: Coordinator, author: string): Tool[] {
   ];
 }
 
-export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: string; version: string }) {
+export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: string; version: string; job?: number }) {
   const available = tools(c, opts.author).filter((t) => opts.grants.includes(t.grant));
   const write = (m: unknown) => process.stdout.write(`${JSON.stringify(m)}\n`);
   const reply = (id: unknown, result: unknown) => write({ jsonrpc: "2.0", id, result });
   const fail = (id: unknown, code: number, message: string) => write({ jsonrpc: "2.0", id, error: { code, message } });
 
   const session = `mcp-${Bun.randomUUIDv7().slice(-12)}`;
-  const job = /job-(\d+)$/.exec(opts.author)?.[1];
-  c.store.touchSession({ id: session, kind: "mcp", name: opts.author, job: job ? Number(job) : null });
+  const job = opts.job ?? (Number(/job-(\d+)$/.exec(opts.author)?.[1]) || undefined);
+  c.store.touchSession({ id: session, kind: "mcp", name: opts.author, job: job ?? null });
   const decoder = new TextDecoder();
   let buffered = "";
   for await (const chunk of Bun.stdin.stream()) {

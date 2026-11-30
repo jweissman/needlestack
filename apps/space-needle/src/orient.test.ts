@@ -9,8 +9,8 @@ const CONFIG: NeedleConfig = { repository: { id: "t/p" } };
 test("RECENT omits MCP read-tool run jobs and their receipts", () => {
   const store = new Store(":memory:");
   const c: Coordinator = { root: process.cwd(), config: CONFIG, store };
-  const mcpJob = store.createJob({ goal: "run verify", kind: "run", origin: "mcp:run_capability" });
-  const cliJob = store.createJob({ goal: "run verify", kind: "run", origin: "cli" });
+  const mcpJob = store.createJob({ goal: "run verify", kind: "run", origin: "mcp:run_capability", agentProfile: "runner:local" });
+  const cliJob = store.createJob({ goal: "run verify", kind: "run", origin: "cli", agentProfile: "runner:local" });
 
   for (const [job, run] of [[mcpJob, "mcp-run"], [cliJob, "cli-run"]] as const) {
     store.updateJob(job.id, { status: "done", summary: "verify passed" });

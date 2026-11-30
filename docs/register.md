@@ -75,3 +75,9 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-45 | hs punchlist: open defects in work order, P0s first, then severity × impact with sources | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-46 | hs lint: errors that break downstream readers, warnings for what they ignore; verify gates on lint errors | requirement | closed | P1 | register | I-1 |  | agent |
 | NS-47 | Split the haystack capability in the atlas: it holds 9 items across checks, stats, pins and resolution | direction | open | P3 | haystack | I-1 |  | human |
+| NS-48 | Named agents (adjective-animal with emoji), reused per profile; every job has one; needle agents, needle agent NAME --follow | requirement | closed | P1 | agents | I-5 |  | agent |
+| NS-49 | Humane surfaces: a headline in orient and on the page, agent credit on apply, atlas emoji and capitalised aspects, needle drydock | requirement | closed | P2 | orient | I-5 |  | agent |
+| NS-50 | Address agents by name in the room (@fox): the message reaches that agent's running job as context | requirement | open | P2 | agents | I-5 |  | agent |
+| NS-51 | Agent cards remember: last summaries, strengths by capability (which atlas areas each agent has landed work in) | requirement | open | P3 | agents | I-5 |  | agent |
+| NS-52 | Space Needle webapp spike: decide once the CLI, MCP and drydock surfaces settle | direction | open | P3 | page | I-3 |  | human |
+| NS-53 | People are participants too: faces for people in the room and on apply, needle whoami | requirement | open | P3 | orient | I-5 |  | agent |

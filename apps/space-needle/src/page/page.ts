@@ -2,9 +2,10 @@
 // Every row keeps its source and age so stale facts read as stale.
 
 type Fact = { text: string; source: string; at: string; ref?: string };
-type Job = { id: number; goal: string; status: string; pilot: string | null; created_at: string; summary: string | null; doing?: string | null };
+type Job = { id: number; goal: string; status: string; pilot: string | null; created_at: string; summary: string | null; doing?: string | null; agent?: { name: string; emoji: string } | null };
 type Outputs = { patch?: string | null; stat?: string; gates?: { name: string; status: string }[]; summary?: string | null };
 type Orientation = {
+  headline?: string[];
   project: { id: string; mode: string; posture: string; revision: string | null };
   observed_at: string;
   in_flight: Job[];
@@ -43,9 +44,10 @@ async function refresh() {
   const o = (await (await fetch("/api/orient")).json()) as Orientation;
   document.title = `needle · ${o.project.id}`;
   $("project").textContent = o.project.id;
+  $("headline").innerHTML = (o.headline ?? []).map(esc).join("<br>");
   $("meta").textContent = `${o.project.revision ?? "no revision"} · ${o.project.mode} · posture ${o.project.posture} · observed ${ago(o.observed_at)}`;
   list("attention", o.attention.map((f) => row(f.text, `${f.source} · ${ago(f.at)}`, f.ref)), "Nothing needs attention.");
-  list("inflight", o.in_flight.map((j) => row(`job ${j.id} · ${j.status} · ${j.goal}`, `${j.doing ? `${j.doing} · ` : ""}${j.pilot ?? "no pilot"} · started ${ago(j.created_at)}`, `job:${j.id}`)), "Nothing in flight.");
+  list("inflight", o.in_flight.map((j) => row(`${j.agent ? `${j.agent.emoji} ${j.agent.name} · ` : ""}job ${j.id} · ${j.status} · ${j.goal.split("\n")[0]}`, `${j.doing ? `${j.doing} · ` : ""}${j.pilot ?? "no pilot"} · started ${ago(j.created_at)}`, `job:${j.id}`)), "Nothing in flight.");
   list("recent", o.recent.map((f) => row(f.text, `${f.source} · ${ago(f.at)}`, f.ref)), "No activity yet.");
   const r = o.register;
   $("register").innerHTML = r

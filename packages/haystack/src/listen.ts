@@ -49,13 +49,16 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   process.on("SIGINT", () => (stop = true));
   while (!stop) {
     let job: { id: number; goal: string; pilot: string } | null = null;
+    let named: { name: string; emoji: string } | undefined;
     try {
-      job = (await post("/api/runner/claim", { runner: ctx.runner, agents: agents.map((a) => a.name) }))?.job ?? null;
+      const claimed = await post("/api/runner/claim", { runner: ctx.runner, agents: agents.map((a) => a.name) });
+      job = claimed?.job ?? null;
+      named = claimed?.agent ?? undefined;
     } catch (e) {
       log(`claim failed: ${(e as Error).message}`);
     }
     if (job) {
-      log(`job ${job.id}: ${job.pilot} — ${job.goal}`);
+      log(`job ${job.id}: ${named ? `${named.emoji} ${named.name}` : job.pilot} (${job.pilot}) — ${job.goal.split("\n")[0]}`);
       // Events are shipped in order through one queue; the reply says whether the job was cancelled.
       let cancelled = false;
       let shipping = Promise.resolve();
@@ -71,7 +74,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
       };
       let receipt: Receipt;
       try {
-        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot }, ctx.root, { emit, cancelled: () => cancelled }, base);
+        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot, name: named?.name, emoji: named?.emoji }, ctx.root, { emit, cancelled: () => cancelled }, base);
       } catch (e) {
         const at = new Date().toISOString();
         receipt = {

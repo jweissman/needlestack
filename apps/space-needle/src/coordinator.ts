@@ -71,7 +71,7 @@ async function execute(c: Coordinator, runner: Runner, job: Job, capability: str
 export async function runCapability(c: Coordinator, capability: string, inputs: Record<string, string>, opts: JobOptions = {}): Promise<Job> {
   const runnerName = opts.runner ?? "local";
   const allowed = [...READ_ONLY, ...(opts.allow ?? [])];
-  const job = c.store.createJob({ goal: `run ${capability}`, kind: "run", runner: runnerName, origin: opts.origin ?? "cli" });
+  const job = c.store.createJob({ goal: `run ${capability}`, kind: "run", runner: runnerName, origin: opts.origin ?? "cli", agentProfile: `runner:${runnerName}` });
   opts.onProgress?.({ type: "job", job });
   let runner: Runner;
   try {
@@ -108,7 +108,7 @@ export async function runTask(c: Coordinator, goal: string, opts: JobOptions = {
   const allowed = kind === "ask" ? READ_ONLY : [...READ_ONLY, ...(opts.allow ?? [])];
   const maxSteps = opts.maxSteps ?? c.config.pilot?.[pilotName]?.max_steps ?? 6;
 
-  const job = c.store.createJob({ goal, kind, pilot: pilot.name, runner: runnerName, origin: opts.origin ?? "cli" });
+  const job = c.store.createJob({ goal, kind, pilot: pilot.name, runner: runnerName, origin: opts.origin ?? "cli", agentProfile: pilot.name });
   opts.onProgress?.({ type: "job", job });
   c.store.trace(job.id, "coordinator", "plan", `pilot ${pilot.name}; allowed ${allowed.join(", ")}; up to ${maxSteps} steps`);
 
@@ -190,7 +190,7 @@ export async function dispatchAgent(c: Coordinator, goal: string, opts: { agent:
   const profiles = await agentProfiles(c.root);
   if (!profiles.includes(opts.agent))
     throw new Error(`no agent profile "${opts.agent}" in .haystack (have: ${profiles.join(", ") || "none"})`);
-  const job = c.store.createJob({ goal, kind: "agent", pilot: opts.agent, origin: opts.origin, status: "queued", subject: opts.subject });
+  const job = c.store.createJob({ goal, kind: "agent", pilot: opts.agent, origin: opts.origin, status: "queued", subject: opts.subject, agentProfile: `agent:${opts.agent}` });
   c.store.trace(job.id, opts.origin, "dispatch", `queued for agent ${opts.agent}; waiting for a listening runner`);
   return job;
 }
@@ -237,7 +237,8 @@ export async function applyAgentPatch(
   const notes: string[] = [];
   if (opts.close && job.subject) {
     const closed = await runCapability(c, "register-set", { id: job.subject, state: "closed" }, { allow: ["register:write"], origin: `apply:job-${id}` });
-    notes.push(closed.status === "done" ? `${job.subject} closed` : `could not close ${job.subject}: ${closed.summary}`);
+    const agent = c.store.agent(job.agent_id);
+    notes.push(closed.status === "done" ? `🎉 ${job.subject} closed: fixed by ${agent ? `${agent.emoji} ${agent.name}` : `job ${id}`}, applied by ${opts.by}` : `could not close ${job.subject}: ${closed.summary}`);
   }
   if (opts.commit) {
     const files = [...result.patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap((m) => [m[1]!, m[2]!]);
@@ -245,7 +246,8 @@ export async function applyAgentPatch(
     Bun.spawnSync(["git", "add", "--", ...new Set(files)], { cwd: c.root });
     const itemWhat = /^Register item \S+ \([^)]*\): (.*)$/m.exec(job.goal)?.[1];
     const title = job.subject ? `${job.subject}: ${(itemWhat ?? job.goal.split("\n")[0]!).slice(0, 64)}` : `needle job ${id}: ${job.goal.split("\n")[0]!.slice(0, 56)}`;
-    const message = `${title}\n\n${result.summary ?? ""}\n\nneedle job ${id} · agent ${job.pilot} · gates ${result.gates.map((g) => `${g.name} ${g.status}`).join(", ")}\n`;
+    const agent = c.store.agent(job.agent_id);
+    const message = `${title}\n\n${result.summary ?? ""}\n\nneedle job ${id} · agent ${job.pilot}${agent ? ` · ${agent.emoji} ${agent.name}` : ""} · gates ${result.gates.map((g) => `${g.name} ${g.status}`).join(", ")}\n`;
     const commit = Bun.spawnSync(["git", "commit", "-q", "-F", "-"], { cwd: c.root, stdin: new TextEncoder().encode(message), stderr: "pipe" });
     if (commit.exitCode !== 0) throw new Error(`applied, but commit failed: ${commit.stderr.toString().trim()}`);
     notes.push(`committed ${Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: c.root }).stdout.toString().trim()}`);

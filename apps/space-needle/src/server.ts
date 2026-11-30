@@ -167,8 +167,9 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         c.store.touchRunner(runner);
         const job = c.store.claimAgentJob(runner, agents ?? []);
         if (!job) return new Response(null, { status: 204 });
-        c.store.trace(job.id, runner, "claim", `claimed by ${runner}`);
-        return json({ job });
+        const agent = c.store.agent(job.agent_id);
+        c.store.trace(job.id, runner, "claim", `claimed by ${runner} for ${agent ? `${agent.emoji} ${agent.name}` : "an unnamed agent"}`);
+        return json({ job, agent });
       },
     },
     "/api/runner/events": {

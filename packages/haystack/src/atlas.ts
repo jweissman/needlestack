@@ -13,6 +13,7 @@
 // paths such as `experience/viewport/zoom`.
 
 import type { Item } from "./register.ts";
+import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
 
 export interface AtlasCapability {
   id: string;
@@ -27,6 +28,8 @@ export interface AtlasNode {
   path: string;
   title: string;
   description?: string;
+  /** Written in the heading, or chosen from the title's keywords. */
+  emoji?: string;
   depth: number;
   line?: number;
   children: AtlasNode[];
@@ -88,9 +91,13 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
       const siblings = depth === 0 ? roots : (stack.at(-1)?.children ?? roots);
       const m = LABEL.exec(heading[2]!.trim());
       const label = m ? m[1]! : labelFor(depth, siblings.length);
-      const { title, description } = splitTitle(m ? m[2]! : heading[2]!.trim());
+      const split = splitTitle(m ? m[2]! : heading[2]!.trim());
+      const written = writtenEmoji(split.title);
       const parent = stack.at(-1);
-      const node: AtlasNode = { label, path: parent ? `${parent.path}.${label}` : label, title, description, depth, line, children: [], capabilities: [] };
+      const node: AtlasNode = {
+        label, path: parent ? `${parent.path}.${label}` : label, title: written.title, description: split.description,
+        emoji: written.emoji ?? emojiFor(`${written.title} ${split.description ?? ""}`), depth, line, children: [], capabilities: [],
+      };
       if (siblings.some((s) => s.label === label)) issues.push({ line, message: `label ${node.path} is used twice` });
       siblings.push(node);
       stack.length = depth;
@@ -127,7 +134,7 @@ export function deriveAtlas(items: Pick<Item, "capability">[]): Atlas {
       let node = level.find((n) => n.title === name);
       if (!node) {
         const label = labelFor(depth, level.length);
-        node = { label, path: parent ? `${parent.path}.${label}` : label, title: name, depth, children: [], capabilities: [] };
+        node = { label, path: parent ? `${parent.path}.${label}` : label, title: name, emoji: emojiFor(name), depth, children: [], capabilities: [] };
         level.push(node);
       }
       parent = node;
@@ -187,6 +194,7 @@ export function atlasView(atlas: Atlas, items: Item[]): AtlasView {
     path: n.path,
     title: n.title,
     description: n.description,
+    emoji: n.emoji,
     depth: n.depth,
     line: n.line,
     rollup: rollup(work, capabilitiesOf(n).map((c) => c.id)),
@@ -229,8 +237,10 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     if (opts.depth !== undefined && n.depth > opts.depth) return;
     if (opts.open && !n.rollup.open) return;
     const indent = "  ".repeat(n.depth);
-    const head = `${indent}${n.label}. ${n.title}`;
-    out.push(`${cut(head, 54).padEnd(54)} ${bar(n.rollup.closed, n.rollup.items)} ${`${n.rollup.closed}/${n.rollup.items}`.padStart(6)}  ${summary(n.rollup)}`);
+    // Aspects read as headlines: "I. EXPERIENCE ✨".
+    const name = n.depth === 0 ? n.title.toUpperCase() : n.title;
+    const head = `${indent}${n.label}. ${name}${n.emoji ? ` ${n.emoji}` : ""}`;
+    out.push(`${padTo(cut(head, 54), 54)} ${bar(n.rollup.closed, n.rollup.items)} ${`${n.rollup.closed}/${n.rollup.items}`.padStart(6)}  ${summary(n.rollup)}`);
     if (n.depth === 0 && n.description) out.push(`${indent}   ${cut(n.description, 90)}`);
     for (const c of n.capabilities) {
       if (opts.open && !c.rollup.open) continue;

@@ -207,3 +207,65 @@ test("agents never inherit the runner token", async () => {
     delete process.env.NEEDLE_TOKEN;
   }
 });
+
+describe("agents have names", () => {
+  let f: Fixture;
+  let serve: Awaited<ReturnType<typeof startServe>>;
+  beforeAll(async () => {
+    f = fixture();
+    await f.write(".haystack", `${await f.read(".haystack")}\n[agent.fake]\ncommand = ["${process.execPath}", "-e", ${JSON.stringify(FAKE_AGENT)}]\nformat = "text"\ngates = ["verify"]\n`);
+    f.git("add", "-A");
+    f.git("commit", "-qm", "fake agent");
+    serve = await startServe(f);
+  });
+  afterAll(() => {
+    serve.proc.kill();
+    f.cleanup();
+  });
+
+  test("every job is done by a named agent, shown with its face", async () => {
+    const quiet = (await f.needle()).stdout;
+    expect(quiet).toContain("☀️  All quiet");
+    const run = await f.needle("run", "verify");
+    expect(run.stdout).toMatch(/^job 1 · run · \S+ [a-z]+-[a-z]+ · "run verify"/);
+    const job = (await f.needle("job", "1", "--json")).json();
+    expect(job.agent).toMatchObject({ profile: "runner:local", status: "idle" });
+    // The same runner agent does the next run: names build a record.
+    await f.needle("run", "pins");
+    expect((await f.needle("job", "2", "--json")).json().agent.name).toBe(job.agent.name);
+  });
+
+  test("follow an agent across its work, by any part of its name", async () => {
+    const dispatched = (await f.needle("dispatch", "--agent", "fake", "--json", "write the notes")).json();
+    const agent = (await f.needle("job", String(dispatched.id), "--json")).json().agent;
+    expect((await f.needle()).stdout).toContain(`${agent.emoji} ${agent.name} is waiting for a runner`);
+
+    const tail = Bun.spawn([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "agent", agent.name.split("-")[1], "--follow", "--until-idle"], {
+      stdout: "pipe",
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" } });
+    expect(await listen.exited).toBe(0);
+    const followed = await new Response(tail.stdout).text();
+    expect(followed).toContain(`following ${agent.emoji} ${agent.name}`);
+    expect(followed).toContain(`claimed by local:e2e for ${agent.emoji} ${agent.name}`);
+    expect(followed).toContain("gate verify passed");
+
+    const roster = (await f.needle("agents", "--json")).json() as { name: string; jobs: number; done: number }[];
+    expect(roster.find((a) => a.name === agent.name)).toMatchObject({ jobs: 1, done: 1 });
+    expect((await f.needle()).stdout).toContain(`🧐 ${agent.emoji} ${agent.name} finished job ${dispatched.id} and is waiting for your review`);
+  });
+});
+
+test("needle drydock launches a disposable, configured git copy", async () => {
+  const r = Bun.spawnSync([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "drydock", "--json"], { cwd: "/tmp" });
+  const { dock, configured } = JSON.parse(r.stdout.toString());
+  try {
+    expect(configured).toBe(true);
+    expect(Bun.spawnSync(["git", "log", "--format=%s"], { cwd: dock }).stdout.toString().trim()).toBe("drydock: widget-repo");
+    const orient = Bun.spawnSync([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname], { cwd: dock });
+    expect(orient.stdout.toString()).toContain("example/widget-repo");
+  } finally {
+    Bun.spawnSync(["rm", "-r", "-f", dock]);
+  }
+});

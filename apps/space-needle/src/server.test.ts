@@ -18,7 +18,7 @@ const call = (path: string, body?: unknown) =>
   fetch(new URL(path, server.url), body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 function agentJobWithPatch(subject: string) {
-  const job = store.createJob({ goal: `work on ${subject}`, kind: "agent", origin: "test", subject, status: "running" });
+  const job = store.createJob({ goal: `work on ${subject}`, kind: "agent", origin: "test", subject, status: "running", agentProfile: "agent:claude" });
   const now = new Date().toISOString();
   const receipt: Receipt = {
     type: "receipt", run: `run-${job.id}`, status: "passed", capability: { name: "agent:claude", version: "v", source: "test" },
@@ -46,6 +46,6 @@ test("review queue: patch shows the diff, reject needs a reason and takes the jo
 });
 
 test("reject refuses a job with no agent result", async () => {
-  const job = store.createJob({ goal: "nothing yet", kind: "agent", origin: "test", status: "queued" });
+  const job = store.createJob({ goal: "nothing yet", kind: "agent", origin: "test", status: "queued", agentProfile: "agent:claude" });
   expect((await call(`/api/jobs/${job.id}/reject`, { reason: "no" })).status).toBe(409);
 });

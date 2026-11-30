@@ -17,6 +17,7 @@ h1 { margin: 0; font: 600 20px ui-monospace, monospace; }
 h2 { margin: 18px 0 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
 section > h2:first-child { margin-top: 0; }
 .dim { color: var(--dim); margin: 4px 0 0; }
+#headline { margin: 8px 0 0; font-size: 15px; line-height: 1.6; }
 main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 20px 28px; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
 section.wide { grid-column: 1 / -1; }

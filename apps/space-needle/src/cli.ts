@@ -13,6 +13,7 @@ import { refreshGitHub } from "./github.ts";
 import { ingestSpool } from "./ingest.ts";
 import { ago, orient, render } from "./orient.ts";
 import { runSchedule, schedules, tick } from "./schedules.ts";
+import { gap, matches, paint, who } from "./agents.ts";
 import { Store, type Job } from "./store.ts";
 
 const HELP = `needle — project front door
@@ -26,6 +27,9 @@ const HELP = `needle — project front door
   needle report [--days N] [--pilot P] [--post] [--json]
                                              a short brief: shipped, agents, movement, plan, watch
   needle sessions [--json]                   who is using needle's MCP or hs right now; agents at work
+  needle agents [--json]                     the named agents: profile, record, what each is doing
+  needle agent NAME [--follow [--until-idle]]
+                                             one agent's card; follow it across jobs (NAME: fox, brisk-fox, 🦊)
   needle support [NAME [--input k=v]... [--allow PERMS]]
                                              list or trigger the repository's support tasks
   needle plan [--json]                       initiatives, progress, what is ready / blocked
@@ -48,6 +52,7 @@ const HELP = `needle — project front door
                                              daemon: schedules, telemetry, page;
                                              --actor also starts a local hs listen
   needle inspect                             configuration as Space Needle sees it
+  needle drydock [--from PATH] [--json]      a disposable git copy of a repo to try things on (default: the widget fixture)
   needle init                                write a minimal Needlefile and .haystack
 
 Pilots come from the Needlefile; "test" is always the deterministic pilot.
@@ -59,7 +64,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post"]);
+const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post", "until-idle"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -87,6 +92,39 @@ function exitFor(job: Job): number {
   return job.status === "done" || job.status === "queued" ? 0 : job.status === "needs-decision" ? 3 : 1;
 }
 
+/** Follows an agent across jobs: its trace, its events, and what it says in the room. */
+async function followAgent(c: Coordinator, agentId: number, untilIdle: boolean): Promise<number> {
+  const agent = c.store.agent(agentId)!;
+  const seenTrace = new Set<number>();
+  const seenEvents = new Set<string>();
+  let lastMessage = c.store.messages(1).at(-1)?.id ?? 0;
+  const startedAt = new Date().toISOString();
+  console.log(`following ${paint(agent)} — Ctrl-C to stop`);
+  for (;;) {
+    for (const job of c.store.jobsOf(agentId, 20).reverse()) {
+      if (job.updated_at < startedAt && !["queued", "running"].includes(job.status)) continue;
+      for (const t of c.store.traceOf(job.id))
+        if (!seenTrace.has(t.id)) {
+          seenTrace.add(t.id);
+          console.log(`  ${t.at.slice(11, 19)} job ${job.id} ${t.kind.padEnd(8)} ${t.body.split("\n")[0]!.slice(0, 110)}`);
+        }
+      if (job.kind === "agent")
+        for (const e of c.store.agentEvents(job.id)) {
+          const key = `${e.run}:${e.seq}`;
+          if (seenEvents.has(key) || e.kind === "output") continue;
+          seenEvents.add(key);
+          console.log(`  ${e.at.slice(11, 19)} job ${job.id} ${e.kind === "finding" ? "•" : "›"} ${(e.message ?? e.kind).split("\n")[0]!.slice(0, 110)}`);
+        }
+    }
+    for (const m of c.store.messages(50).filter((m) => m.id > lastMessage)) {
+      lastMessage = m.id;
+      if (m.author.includes(agent.name)) console.log(`  ${m.at.slice(11, 19)} 💬 ${m.body.split("\n")[0]!.slice(0, 110)}`);
+    }
+    if (untilIdle && c.store.agent(agentId)!.status === "idle") return 0;
+    await Bun.sleep(1000);
+  }
+}
+
 async function follow(c: Coordinator, id: number): Promise<number> {
   let seq = 0;
   for (;;) {
@@ -103,13 +141,15 @@ async function follow(c: Coordinator, id: number): Promise<number> {
   }
 }
 
-function printer(json: boolean, quiet: boolean) {
+function printer(store: Store, json: boolean, quiet: boolean) {
   return (p: Progress) => {
     if (json) return;
     switch (p.type) {
-      case "job":
-        console.log(`job ${p.job.id} · ${p.job.kind} · ${p.job.pilot ?? "no pilot"} · "${p.job.goal}"`);
+      case "job": {
+        const agent = store.agent(p.job.agent_id);
+        console.log(`job ${p.job.id} · ${p.job.kind} · ${agent ? paint(agent) : "no agent"}${p.job.pilot ? ` (${p.job.pilot})` : ""} · "${p.job.goal.split("\n")[0]}"`);
         break;
+      }
       case "decision":
         console.log(`  → ${p.text}`);
         break;
@@ -140,10 +180,11 @@ function printJob(c: Coordinator, id: number, json: boolean): number {
   const trace = c.store.traceOf(id);
   const runs = c.store.runs({ jobId: id, limit: 100 }).reverse();
   if (json) {
-    console.log(JSON.stringify({ job, trace, runs: runs.map((r) => ({ ...r, events: c.store.events(r.id) })) }, null, 2));
+    console.log(JSON.stringify({ job, agent: c.store.agent(job.agent_id), trace, runs: runs.map((r) => ({ ...r, events: c.store.events(r.id) })) }, null, 2));
     return 0;
   }
-  console.log(`job ${job.id} · ${job.kind} · ${job.status} · ${job.pilot ?? "no pilot"} · ${job.runner ?? "no runner"} · ${job.origin}`);
+  const agent = c.store.agent(job.agent_id);
+  console.log(`job ${job.id} · ${job.kind} · ${job.status} · ${agent ? paint(agent) : "no agent"}${job.pilot ? ` (${job.pilot})` : ""} · ${job.runner ?? "no runner"} · ${job.origin}`);
   console.log(`goal: ${job.goal}`);
   if (job.summary) console.log(`summary: ${job.summary}`);
   console.log("");
@@ -183,6 +224,13 @@ async function main(argv: string[]): Promise<number> {
   const [command = "orient", ...rest] = o.words;
   const json = o.flags.has("json");
   if (command === "init") return init(root);
+  if (command === "drydock") {
+    const { launch, launchNote } = await import("./drydock.ts");
+    const dock = launch(one(o, "from"));
+    const configured = (await Bun.file(`${dock}/Needlefile`).exists()) && (await Bun.file(`${dock}/.haystack`).exists());
+    console.log(json ? JSON.stringify({ dock, configured }) : launchNote(dock, configured));
+    return 0;
+  }
   const config = await readNeedleConfig(root);
 
   if (command === "inspect") {
@@ -216,7 +264,7 @@ async function main(argv: string[]): Promise<number> {
   try {
     const ingested = await ingestSpool(root, store);
     if (ingested.rejected) console.error(`needle: ${ingested.rejected} malformed telemetry records were dropped`);
-    const progress = printer(json, o.flags.has("quiet"));
+    const progress = printer(store, json, o.flags.has("quiet"));
     const common = { pilot: one(o, "pilot"), runner: one(o, "runner"), allow: list(o, "allow"), onProgress: progress };
     const steps = one(o, "steps");
 
@@ -245,7 +293,12 @@ async function main(argv: string[]): Promise<number> {
       case "jobs": {
         const jobs = store.jobs(Number(one(o, "limit") ?? 20));
         if (json) console.log(JSON.stringify(jobs, null, 2));
-        else for (const j of jobs) console.log(`job ${String(j.id).padEnd(4)} ${j.status.padEnd(15)} ${j.kind.padEnd(5)} ${(j.pilot ?? "—").padEnd(20)} ${ago(j.updated_at).padEnd(8)} ${j.goal.length > 90 ? `${j.goal.slice(0, 89)}…` : j.goal}`);
+        else
+          for (const j of jobs) {
+            const agent = store.agent(j.agent_id);
+            const name = agent ? who(agent) : "—";
+            console.log(`job ${String(j.id).padEnd(4)} ${j.status.padEnd(15)} ${j.kind.padEnd(5)} ${(agent ? paint(agent) : "—") + gap(agent!, 20)}${ago(j.updated_at).padEnd(8)} ${j.goal.length > 80 ? `${j.goal.slice(0, 79)}…` : j.goal}`);
+          }
         return 0;
       }
       case "job": {
@@ -286,7 +339,8 @@ async function main(argv: string[]): Promise<number> {
         if (!agents.length) console.log("  none");
         for (const j of agents) {
           const doing = store.latestEvent(j.id);
-          console.log(`  job ${String(j.id).padEnd(4)} ${j.status.padEnd(8)} agent:${(j.pilot ?? "?").padEnd(8)} ${(j.subject ?? "").padEnd(7)} ${j.runner ?? "unclaimed"}`);
+          const agent = store.agent(j.agent_id);
+          console.log(`  ${agent ? paint(agent) + gap(agent, 22) : "".padEnd(22)}job ${String(j.id).padEnd(4)} ${j.status.padEnd(8)} ${(j.subject ?? "").padEnd(7)} ${j.pilot ?? ""} on ${j.runner ?? "no runner yet"}`);
           if (doing?.message) console.log(`           ↳ ${doing.message.split("\n")[0]!.slice(0, 100)} (${ago(doing.at)})`);
         }
         console.log("\nSESSIONS     MCP clients and hs runs that identified themselves");
@@ -353,6 +407,49 @@ async function main(argv: string[]): Promise<number> {
         console.log(`job ${rest[0]} rejected`);
         return 0;
       }
+      case "agents": {
+        const roster = store.agents().map((a) => {
+          const jobs = store.jobsOf(a.id, 500);
+          const done = jobs.filter((j) => j.status === "done").length;
+          const applied = jobs.filter((j) => store.traceOf(j.id).some((t) => t.kind === "apply")).length;
+          const current = a.job_id ? store.job(a.job_id) : null;
+          return { ...a, jobs: jobs.length, done, applied, failed: jobs.filter((j) => j.status === "failed").length, current };
+        });
+        if (json) {
+          console.log(JSON.stringify(roster, null, 2));
+          return 0;
+        }
+        if (!roster.length) console.log("no agents yet: every job gets one");
+        for (const a of roster) {
+          const pad = gap(a, 22);
+          const record = `${a.jobs} job${a.jobs === 1 ? "" : "s"} · ${a.done} done${a.applied ? ` · ${a.applied} applied` : ""}${a.failed ? ` · ${a.failed} failed` : ""}`;
+          const status = a.current
+            ? `working on job ${a.current.id}${a.current.subject ? ` (${a.current.subject})` : ""}: ${store.latestEvent(a.current.id)?.message?.split("\n")[0]?.slice(0, 60) ?? a.current.goal.split("\n")[0]!.slice(0, 60)}`
+            : `idle since ${ago(a.last_seen)}`;
+          console.log(`${paint(a)}${pad}${a.profile.padEnd(18)} ${record.padEnd(36)} ${status}`);
+        }
+        return 0;
+      }
+      case "agent": {
+        const query = rest[0];
+        if (!query) break;
+        const found = store.agents().filter((a) => matches(a, query));
+        if (found.length !== 1) {
+          console.error(found.length ? `"${query}" matches ${found.map(who).join(", ")}` : `no agent matches "${query}" (needle agents lists them)`);
+          return 2;
+        }
+        const agent = found[0]!;
+        const jobs = store.jobsOf(agent.id);
+        if (json) {
+          console.log(JSON.stringify({ agent, jobs }, null, 2));
+          return 0;
+        }
+        console.log(`${paint(agent)} · ${agent.profile} · since ${agent.created_at.slice(0, 10)} · ${agent.status === "working" ? `working on job ${agent.job_id}` : "idle"}`);
+        for (const j of jobs.slice(0, 8))
+          console.log(`  job ${String(j.id).padEnd(4)} ${j.status.padEnd(15)} ${(j.subject ?? "").padEnd(7)} ${(j.summary ?? j.goal).split("\n")[0]!.slice(0, 90)}`);
+        if (o.flags.has("follow")) return await followAgent(c, agent.id, o.flags.has("until-idle"));
+        return 0;
+      }
       case "dispatch": {
         const item = one(o, "item");
         const goal = rest.join(" ").trim();
@@ -392,7 +489,7 @@ async function main(argv: string[]): Promise<number> {
         const grants = (list(o, "grant").length ? list(o, "grant") : ["read", "message"]) as Grant[];
         const bad = grants.filter((g) => !(GRANTS as readonly string[]).includes(g));
         if (bad.length) throw new Error(`unknown grant ${bad.join(", ")} (grants: ${GRANTS.join(", ")})`);
-        await serveMcp(c, { grants, author: one(o, "as") ?? "mcp", version: "0.1.0" });
+        await serveMcp(c, { grants, author: one(o, "as") ?? "mcp", version: "0.1.0", job: one(o, "job") ? Number(one(o, "job")) : undefined });
         return 0;
       }
       case "message": {

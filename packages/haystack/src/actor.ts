@@ -40,7 +40,11 @@ export function agentEnv(job: number, needleUrl?: string): Record<string, string
 export interface AgentJob {
   id: number;
   goal: string;
+  /** The agent profile in .haystack. */
   agent: string;
+  /** The agent's name and face, given by Space Needle. */
+  name?: string;
+  emoji?: string;
 }
 
 export interface ActorIO {
@@ -80,7 +84,7 @@ export function workspacePatch(ws: string): { patch: string; stat: string; files
 function brief(job: AgentJob, ws: string, profile: AgentProfile): string {
   const gates = profile.gates?.length ? profile.gates.join(", ") : "none";
   return [
-    `You are working on needle job ${job.id} for this repository.`,
+    job.name ? `You are ${job.emoji ?? ""} ${job.name}, working on needle job ${job.id} for this repository. Sign room messages naturally; your name is attached for you.`.replace("  ", " ") : `You are working on needle job ${job.id} for this repository.`,
     `Goal: ${job.goal}`,
     "",
     `You are in an isolated copy of the repository (${ws}). Your changes come back to a person as a patch to review; do not commit, push or touch anything outside this directory.`,
@@ -155,10 +159,10 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   }
 
   const ws = prepareWorkspace(ctx.root, job.id);
-  say("started", `agent ${job.agent} in ${ws}`, { workspace: ws });
+  say("started", `${job.name ? `${job.emoji} ${job.name}` : `agent ${job.agent}`} (${job.agent}) in ${ws}`, { workspace: ws });
   const mcpConfig = join(ws, "..", `${basename(ws)}.mcp.json`);
   const grant = (profile.grant ?? ["read", "message"]).join(",");
-  const mcpArgs = [NEEDLE_CLI, "--root", needleRoot, "mcp", "--grant", grant, "--as", `agent:${job.agent}:job-${job.id}`];
+  const mcpArgs = [NEEDLE_CLI, "--root", needleRoot, "mcp", "--grant", grant, "--as", job.name ? `${job.emoji} ${job.name}` : `agent:${job.agent}`, "--job", String(job.id)];
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { needle: { command: process.execPath, args: mcpArgs } } }));
   const argv = profile.command.map((a) =>
     fill(a, {

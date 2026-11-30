@@ -5,6 +5,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
+import { mintName, type Agent } from "./agents.ts";
 
 export type JobStatus = "queued" | "running" | "done" | "failed" | "needs-decision" | "cancelled";
 export type JobKind = "task" | "ask" | "run" | "agent";
@@ -20,6 +21,8 @@ export interface Job {
   origin: string;
   /** The register item this job serves, when there is one. */
   subject: string | null;
+  /** The named agent doing the job. Every job has one. */
+  agent_id: number | null;
   summary: string | null;
   created_at: string;
   updated_at: string;
@@ -87,6 +90,9 @@ create table if not exists runners (
 create table if not exists sessions (
   id text primary key, kind text not null, name text not null, client text, job_id integer,
   started_at text not null, last_seen text not null, ended_at text, calls integer not null default 0, last_call text);
+create table if not exists agents (
+  id integer primary key, name text not null unique, emoji text not null, profile text not null,
+  status text not null, job_id integer, created_at text not null, last_seen text not null);
 create table if not exists schedules (
   name text primary key, first_seen_at text not null, last_run_at text, last_job_id integer);
 create table if not exists observations (
@@ -106,6 +112,8 @@ export class Store {
     // Additive migrations for stores created by earlier versions.
     const columns = (this.db.query("pragma table_info(jobs)").all() as { name: string }[]).map((c) => c.name);
     if (!columns.includes("subject")) this.db.exec("alter table jobs add column subject text");
+    if (!columns.includes("agent_id")) this.db.exec("alter table jobs add column agent_id integer");
+    this.backfillAgents();
   }
 
   static at(root: string): Store {
@@ -118,14 +126,64 @@ export class Store {
 
   // ---- jobs ----
 
-  createJob(j: { goal: string; kind: JobKind; pilot?: string; runner?: string; origin: string; status?: JobStatus; subject?: string }): Job {
+  /**
+   * Creates a job and gives it an agent: an idle agent of `agentProfile` when
+   * there is one (names persist and build a record), otherwise a new one.
+   */
+  createJob(j: { goal: string; kind: JobKind; pilot?: string; runner?: string; origin: string; status?: JobStatus; subject?: string; agentProfile: string }): Job {
     const at = now();
+    return this.db.transaction(() => {
+      const job = this.db
+        .query(
+          `insert into jobs (goal, kind, status, pilot, runner, origin, subject, created_at, updated_at)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning *`,
+        )
+        .get(j.goal, j.kind, j.status ?? "running", j.pilot ?? null, j.runner ?? null, j.origin, j.subject ?? null, at, at) as Job;
+      const agent = this.assignAgent(j.agentProfile, job.id);
+      this.db.query("update jobs set agent_id = ? where id = ?").run(agent.id, job.id);
+      return { ...job, agent_id: agent.id };
+    })();
+  }
+
+  /** Jobs from before agents existed get one, in order, so history has names too. */
+  private backfillAgents() {
+    const orphans = this.db.query("select * from jobs where agent_id is null order by id").all() as Job[];
+    if (!orphans.length) return;
+    this.db.transaction(() => {
+      for (const j of orphans) {
+        const profile = j.kind === "agent" ? `agent:${j.pilot}` : j.kind === "run" ? `runner:${j.runner?.startsWith("local") ? "local" : (j.runner ?? "local")}` : (j.pilot ?? "pilot:test");
+        const agent = this.assignAgent(profile, j.id);
+        this.db.query("update jobs set agent_id = ? where id = ?").run(agent.id, j.id);
+        if (!["queued", "running"].includes(j.status))
+          this.db.query("update agents set status = 'idle', job_id = null, last_seen = ? where id = ?").run(j.updated_at, agent.id);
+      }
+    })();
+  }
+
+  private assignAgent(profile: string, jobId: number): Agent {
+    const at = now();
+    const idle = this.db.query("select * from agents where profile = ? and status = 'idle' order by last_seen limit 1").get(profile) as Agent | null;
+    if (idle) {
+      this.db.query("update agents set status = 'working', job_id = ?, last_seen = ? where id = ?").run(jobId, at, idle.id);
+      return { ...idle, status: "working", job_id: jobId };
+    }
+    const taken = new Set((this.db.query("select name from agents").all() as { name: string }[]).map((r) => r.name));
+    const { name, emoji } = mintName(profile, taken);
     return this.db
-      .query(
-        `insert into jobs (goal, kind, status, pilot, runner, origin, subject, created_at, updated_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning *`,
-      )
-      .get(j.goal, j.kind, j.status ?? "running", j.pilot ?? null, j.runner ?? null, j.origin, j.subject ?? null, at, at) as Job;
+      .query("insert into agents (name, emoji, profile, status, job_id, created_at, last_seen) values (?, ?, ?, 'working', ?, ?, ?) returning *")
+      .get(name, emoji, profile, jobId, at, at) as Agent;
+  }
+
+  agent(id: number | null): Agent | null {
+    return id === null ? null : (this.db.query("select * from agents where id = ?").get(id) as Agent | null);
+  }
+
+  agents(): Agent[] {
+    return this.db.query("select * from agents order by status desc, last_seen desc").all() as Agent[];
+  }
+
+  jobsOf(agentId: number, limit = 50): Job[] {
+    return this.db.query("select * from jobs where agent_id = ? order by id desc limit ?").all(agentId, limit) as Job[];
   }
 
   /** Agent jobs that finished with a patch nobody has applied or rejected yet. */
@@ -157,6 +215,10 @@ export class Store {
     this.db
       .query("update jobs set status = ?, summary = ?, runner = ?, updated_at = ? where id = ?")
       .run(next.status, next.summary, next.runner, next.updated_at, id);
+    // A finished job frees its agent for the next one.
+    if (job.agent_id !== null && !["queued", "running"].includes(next.status))
+      this.db.query("update agents set status = 'idle', job_id = null, last_seen = ? where id = ? and job_id = ?").run(next.updated_at, job.agent_id, id);
+    else if (job.agent_id !== null) this.db.query("update agents set last_seen = ? where id = ?").run(next.updated_at, job.agent_id);
   }
 
   /** Atomically hands the oldest queued agent job for one of `agents` to `runner`. */

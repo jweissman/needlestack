@@ -5,6 +5,7 @@ import type { NeedleConfig } from "../../../packages/protocol/src/index.ts";
 import { schedules, type ScheduleView } from "./schedules.ts";
 import type { Coordinator } from "./coordinator.ts";
 import type { Job, RunnerSeen } from "./store.ts";
+import { gap, paint, who, type Agent } from "./agents.ts";
 import { plan as makePlan, type Plan, type PlanItem } from "./plan.ts";
 import { fresh, pullStatus, type GitHubSnapshot } from "./github.ts";
 
@@ -26,7 +27,9 @@ export interface AttentionItem {
 export interface Orientation {
   project: { id: string; mode: string; posture: string; revision: string | null };
   observed_at: string;
-  in_flight: (Job & { doing: string | null; doing_at: string | null })[];
+  /** A few plain sentences: what needs you, who is working, or that all is quiet. */
+  headline: string[];
+  in_flight: (Job & { doing: string | null; doing_at: string | null; agent: Agent | null })[];
   attention: Fact[];
   recent: Fact[];
   register: { observed_at: string; source: string; stats: Record<string, number>; attention: AttentionItem[] } | null;
@@ -119,7 +122,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 8);
 
-  return {
+  const view = {
     project: {
       id: config.repository.id,
       mode: config.space_needle?.mode ?? "local",
@@ -131,7 +134,12 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
       .filter((j) => j.status === "running" || j.status === "queued")
       .map((j) => {
         const latest = j.kind === "agent" ? c.store.latestEvent(j.id) : null;
-        return { ...j, doing: j.status === "queued" ? "waiting for a listening runner" : (latest?.message?.split("\n")[0] ?? null), doing_at: latest?.at ?? null };
+        return {
+          ...j,
+          agent: c.store.agent(j.agent_id),
+          doing: j.status === "queued" ? "waiting for a listening runner" : (latest?.message?.split("\n")[0] ?? null),
+          doing_at: latest?.at ?? null,
+        };
       }),
     attention,
     recent,
@@ -144,6 +152,30 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
     review,
     github,
   };
+  return { ...view, headline: headline(view, c) };
+}
+
+/** The first thing a person reads: what needs them, who is working, or that all is quiet. */
+export function headline(o: Omit<Orientation, "headline">, c: Coordinator): string[] {
+  const lines: string[] = [];
+  for (const r of o.review.slice(0, 2)) {
+    const job = c.store.job(r.job);
+    const agent = job ? c.store.agent(job.agent_id) : null;
+    lines.push(`🧐 ${agent ? who(agent) : `job ${r.job}`} finished ${r.subject ?? `job ${r.job}`} and is waiting for your review (needle patch ${r.job})`);
+  }
+  const decisions = o.plan?.next.filter((n) => n.for === "human" && n.reasons.includes("decision unblocks agent work")) ?? [];
+  if (decisions.length) {
+    const held = new Set(decisions.flatMap((d) => d.unblocks)).size;
+    lines.push(`🤔 ${decisions.length} decision${decisions.length === 1 ? "" : "s"} wait on you (${decisions.map((d) => d.item.id).join(" ")}), holding ${held} items of agent work`);
+  }
+  for (const j of o.in_flight.slice(0, 3)) {
+    const name = j.agent ? who(j.agent) : `job ${j.id}`;
+    const what = j.subject ?? j.goal.split("\n")[0]!.slice(0, 50);
+    lines.push(j.status === "queued" ? `⏳ ${name} is waiting for a runner to start ${what}` : `${name} is working on ${what}${j.doing ? `: ${j.doing.slice(0, 60)}` : ""}`);
+  }
+  const failing = o.attention.filter((a) => /\b(failed|regressed|error)\b/.test(a.text) && a.source.startsWith("receipt:"));
+  if (failing.length) lines.push(`🔥 ${failing[0]!.text.split("\n")[0]!.slice(0, 90)}${failing.length > 1 ? ` (+${failing.length - 1} more)` : ""}`);
+  return lines.length ? lines.slice(0, 4) : ["☀️  All quiet: nothing needs you, and nobody is working."];
 }
 
 export function ago(iso: string | null, now = new Date()): string {
@@ -160,13 +192,15 @@ export function render(o: Orientation, now = new Date()): string {
   const lines: string[] = [];
   const rev = o.project.revision ?? o.runners[0]?.revision ?? "no revision";
   lines.push(`${o.project.id} · ${rev} · ${o.project.mode} · ${o.project.posture} · observed ${ago(o.observed_at, now)}`, "");
+  for (const h of o.headline) lines.push(h);
+  lines.push("");
   const section = (title: string, rows: string[], empty: string) => {
     lines.push(title, ...(rows.length ? rows : [`  ${empty}`]), "");
   };
   section(
     "IN FLIGHT",
     o.in_flight.flatMap((j) => [
-      `  job ${String(j.id).padEnd(4)} ${j.status.padEnd(8)} ${j.goal.slice(0, 44).padEnd(44)} ${(j.kind === "agent" ? `agent:${j.pilot}` : (j.pilot ?? "")).padEnd(18)} ${(j.runner ?? "").padEnd(12)} ${ago(j.created_at, now)}`,
+      `  ${j.agent ? paint(j.agent) + gap(j.agent, 20) : "".padEnd(20)} job ${String(j.id).padEnd(4)} ${j.status.padEnd(8)} ${(j.subject ?? j.goal.split("\n")[0]!).slice(0, 44).padEnd(44)} ${(j.runner ?? "").padEnd(12)} ${ago(j.created_at, now)}`,
       ...(j.doing ? [`           ↳ ${j.doing.slice(0, 100)}${j.doing_at ? ` (${ago(j.doing_at, now)})` : ""}`] : []),
     ]),
     "nothing in flight",

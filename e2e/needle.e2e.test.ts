@@ -411,7 +411,7 @@ describe("hs lint, atlas and punchlist", () => {
     expect(atlas.nodes.map((n: { path: string; title: string; rollup: { items: number } }) => `${n.path} ${n.title} ${n.rollup.items}`)).toEqual(["I Text 2", "II Counting 1"]);
     expect(atlas.unmapped.map((i: { id: string }) => i.id)).toEqual(["WG-11"]);
     const text = (await f.hs("atlas", "--items")).stdout;
-    expect(text).toContain("I. Text");
+    expect(text).toContain("I. TEXT 📖");
     expect(text).toContain("○ WG-1 ");
 
     const punch = (await f.hs("punchlist", "--json")).json();
