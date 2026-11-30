@@ -1,0 +1,79 @@
+// pals serve: talk to your pals in a browser. Local only (127.0.0.1), guarded
+// against cross-site requests. Built on the same API other tools use.
+
+import page from "./page/index.html";
+import { ANIMALS } from "./names.ts";
+import { createPals, type Pals } from "./pals.ts";
+import { localGuard } from "./web.ts";
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
+  const pals = opts.pals ?? createPals();
+  const you = opts.you ?? "you";
+  const bound = { port: 0 };
+  type Handler = (req: any) => Response | Promise<Response>;
+  const guarded = (h: Handler): Handler => (req: Request) => localGuard(req, bound.port) ?? h(req);
+  const fail = (e: unknown) => json({ error: (e as Error).message }, 400);
+
+  const server = Bun.serve({
+    port: opts.port,
+    hostname: "127.0.0.1",
+    routes: {
+      "/": page,
+      "/api/pals": {
+        GET: guarded(() =>
+          json({
+            you,
+            animals: ANIMALS.map(([name, emoji]) => ({ name, emoji })),
+            pals: pals.list().map((p) => ({ ...p, last: pals.box.posts({ from: p.name, limit: 1 })[0] ?? null })),
+          }),
+        ),
+        POST: guarded(async (req: Request) => {
+          try {
+            const b = (await req.json()) as { animal?: string; voice?: string; cron?: string; reads?: string[]; brief?: string; endpoint?: string; model?: string };
+            return json(pals.adopt({ animal: b.animal, voice: b.voice ?? "jokes", cron: b.cron || undefined, reads: b.reads, brief: b.brief, endpoint: b.endpoint, model: b.model }), 201);
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
+      "/api/pals/:name/conversation": guarded((req: Request & { params: { name: string } }) => json(pals.conversation(req.params.name, you, 100))),
+      "/api/pals/:name/talk": {
+        POST: guarded(async (req: Request & { params: { name: string } }) => {
+          try {
+            const { text } = (await req.json()) as { text?: string };
+            if (!text?.trim()) return json({ error: "say something" }, 400);
+            return json(await pals.talk(req.params.name, text.trim(), { name: you }));
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
+      "/api/pals/:name/wake": {
+        POST: guarded(async (req: Request & { params: { name: string } }) => {
+          try {
+            return json(await pals.wake(req.params.name));
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
+      "/api/pals/:name": {
+        DELETE: guarded((req: Request & { params: { name: string } }) => {
+          try {
+            pals.forget(req.params.name);
+            return json({ ok: true });
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
+      "/api/inbox": guarded(() => json(pals.box.inbox(50))),
+      "/api/shelf": guarded(() => json(pals.box.shelf().map(({ data, ...d }) => d))),
+    },
+    development: process.env.NODE_ENV !== "production",
+  });
+  bound.port = server.port!;
+  return server;
+}

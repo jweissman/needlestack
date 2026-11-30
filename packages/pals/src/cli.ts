@@ -16,6 +16,7 @@ const HELP = `pals: small named characters that read the postbox and post. They 
   pals wake NAME                         wake one now
   pals tick [--now ISO]                  wake whoever is due
   pals daemon                            tick every 30 seconds until stopped
+  pals serve [--port 7428]               talk to your pals in a browser (also ticks)
   pals inbox | pals board NAME           read posts
   pals post [--to NAME] [--board B] TEXT post as yourself (your outbox)
   pals shelf [PATTERN] | pals read PUBLISHER/TOPIC
@@ -128,6 +129,15 @@ async function main(argv: string[]): Promise<number> {
       console.log(`pals daemon: ticking every 30s in ${home()} — Ctrl-C to stop`);
       for (;;) {
         for (const d of await tick()) if (d.said) console.log(`${new Date().toISOString().slice(11, 19)} ${d.pal}: ${d.said.body.split("\n")[0]}`);
+        await Bun.sleep(30_000);
+      }
+    }
+    case "serve": {
+      const { servePals } = await import("./serve.ts");
+      const server = servePals({ port: Number(o.values.get("port") ?? 7428), you: process.env.USER ?? "you" });
+      console.log(`pals at ${server.url} · postbox ${home()}`);
+      for (;;) {
+        await tick().catch((e) => console.error(`tick: ${(e as Error).message}`));
         await Bun.sleep(30_000);
       }
     }

@@ -276,9 +276,52 @@ describe("needle serve", () => {
     expect(detail!.runs).toHaveLength(1);
   });
 
-  test("the project page is served", async () => {
+  test("the dashboard page and its snapshot are served", async () => {
     const html = await (await fetch(`${url}/`)).text();
-    expect(html).toContain('id="attention"');
+    expect(html).toContain('id="atlas"');
+    const d = (await (await fetch(`${url}/api/dashboard`)).json()) as {
+      tiles: { key: string; value: string }[];
+      atlas: { title: string; sections: unknown[] }[];
+      actions: { capability: string; label: string }[];
+      defects: { id: string }[];
+    };
+    expect(d.tiles.map((t) => t.key)).toEqual(expect.arrayContaining(["open", "defects", "health", "agents", "decisions"]));
+    expect(d.tiles.find((t) => t.key === "defects")!.value).toBe("1");
+    expect(d.actions.map((a) => a.label)).toEqual(["Tests", "Land", "Verify", "Measure"]);
+    expect(d.defects.map((x) => x.id)).toEqual(["WG-1"]);
+    expect(d.atlas.length).toBeGreaterThan(0);
+  });
+
+  test("the page can run a support task, with read authority only", async () => {
+    const post = (capability: string) =>
+      fetch(`${url}/api/run`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ capability }) });
+    const res = await post("repo:test");
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as { id: number };
+    let status = "running";
+    for (let i = 0; i < 100 && status === "running"; i++) {
+      await Bun.sleep(100);
+      status = ((await (await fetch(`${url}/api/jobs/${job.id}`)).json()) as { job: { status: string } }).job.status;
+    }
+    expect(status).toBe("done");
+    const land = (await (await post("land")).json()) as { id: number };
+    for (let i = 0; i < 50 && status !== "needs-decision"; i++) {
+      await Bun.sleep(100);
+      status = ((await (await fetch(`${url}/api/jobs/${land.id}`)).json()) as { job: { status: string } }).job.status;
+    }
+    expect(status).toBe("needs-decision");
+  });
+
+  test("a listening agent answers in the room", async () => {
+    await fetch(`${url}/api/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: "please verify the repository", author: "you" }) });
+    let room: { author: string; body: string }[] = [];
+    for (let i = 0; i < 100; i++) {
+      await Bun.sleep(100);
+      room = (await (await fetch(`${url}/api/messages`)).json()) as typeof room;
+      if (room.length >= 2) break;
+    }
+    expect(room.at(-1)!.author).toMatch(/^\p{Extended_Pictographic}\S* [a-z]+-[a-z]+$/u);
+    expect(room.at(-1)!.body).toContain("verify passed");
   });
 });
 

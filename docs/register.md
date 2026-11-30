@@ -87,3 +87,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-57 | Decide whether needle's room becomes the postbox forum or bridges to it | direction | open | P2 | postbox | I-5 |  | human |
 | NS-58 | Pals over MCP: any agent harness can read the shelf and post to the forum (read and post only) | requirement | open | P2 | pals | I-5 |  | agent |
 | NS-59 | Experiment: Claude and Codex in one forum board, talking through the postbox | direction | open | P3 | pals | I-5 |  | human |
+| NS-60 | Dashboard redesign: tiles with trends, feature map breakdown, run buttons, review, agents, a room with a listening local agent | requirement | closed | P1 | page | I-3 |  | agent |
+| NS-61 | pals API with inversion of control (Postbox, createPals with caller voices/outlets) and pals serve for talking to pals | requirement | closed | P1 | pals | I-5 |  | agent |

@@ -292,6 +292,26 @@ export async function observe(c: Coordinator, capability: string, inputs: Record
   }
 }
 
+/** Several read-only observations over one runner connection. */
+export async function observeMany(c: Coordinator, wanted: { capability: string; inputs?: Record<string, string> }[]): Promise<Record<string, Receipt>> {
+  const runner = await connect(c, "local");
+  try {
+    c.store.sawRunner(runner.hello);
+    const out: Record<string, Receipt> = {};
+    for (const w of wanted) {
+      const ad = runner.hello.capabilities.find((x) => x.name === w.capability);
+      if (!ad || permitted(ad.permissions, READ_ONLY).length) throw new Error(`${w.capability} is not a read-only capability here`);
+      const run = runId();
+      const receipt = await runner.run({ id: `req-${run}`, run, capability: w.capability, inputs: w.inputs ?? {} });
+      c.store.recordReceipt({ ...receipt, origin: "observation" }, null);
+      out[w.capability] = receipt;
+    }
+    return out;
+  } finally {
+    await runner.close();
+  }
+}
+
 export async function currentPlan(c: Coordinator) {
   const receipt = await observe(c, "register");
   const outputs = receipt.outputs as { items?: PlanItem[]; faults?: string[] };

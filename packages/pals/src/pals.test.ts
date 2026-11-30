@@ -99,3 +99,24 @@ test("an otherwise silent outlet explains itself", async () => {
   expect(d.outlets[0]).toMatchObject({ outlet: "slack", ok: false, note: "set PALS_SLACK_WEBHOOK to a Slack incoming-webhook URL" });
   jokes; // keep the import honest
 });
+
+describe("the API: callers supply the world", () => {
+  test("a caller registers its own voice and outlet, owns the postbox and clock, and talks to a pal", async () => {
+    const { createPals, Postbox } = await import("./index.ts");
+    const seen: string[] = [];
+    const box = new Postbox({ home: dir, now: () => new Date("2026-12-01T09:00:00Z") });
+    const pals = createPals({
+      postbox: box,
+      voices: { echo: (w) => ({ body: `${w.emoji} heard: ${w.mail.at(-1)?.body ?? "nothing"}`, to: w.mail.at(-1)?.from.name }) },
+      outlets: { record: async (pal, said) => (seen.push(`${pal.name}: ${said.body}`), { ok: true }) },
+    });
+    const parrot = pals.adopt({ animal: "parrot", voice: "echo", outlets: ["record", "postbox"] });
+    const { sent, reply } = await pals.talk(parrot.name, "polly?", { name: "joe" });
+    expect(sent.at).toBe("2026-12-01T09:00:00.000Z");
+    expect(reply).toMatchObject({ from: { name: parrot.name, emoji: "🦜", kind: "pal" }, to: "joe", body: "🦜 heard: polly?" });
+    expect(seen).toEqual([`${parrot.name}: 🦜 heard: polly?`]);
+    expect(pals.conversation(parrot.name, "joe").map((p) => p.body)).toEqual(["polly?", "🦜 heard: polly?"]);
+    expect(() => pals.adopt({ voice: "nonsense" })).toThrow('no voice "nonsense"');
+    expect(() => pals.adopt({ voice: "jokes", outlets: ["carrier-pigeon"] })).toThrow('no outlet "carrier-pigeon"');
+  });
+});

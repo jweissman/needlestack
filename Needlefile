@@ -46,3 +46,7 @@ publish_reports = true
 [schedule.publish]
 cron = "*/30 * * * *"
 run = "publish"
+
+# The room listener: answers messages from the dashboard with read-only capabilities.
+[chat]
+pilot = "local"

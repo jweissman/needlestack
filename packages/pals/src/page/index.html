@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>pals</title>
+    <link rel="stylesheet" href="./page.css">
+  </head>
+  <body>
+    <aside>
+      <button class="pal" data-name="inbox"><span class="face">📬</span><span class="who">Inbox</span></button>
+      <nav id="pals"></nav>
+      <button id="adopt" class="add" title="Adopt a pal">+</button>
+    </aside>
+    <main>
+      <header><span id="face" class="face big"></span><h1 id="name"></h1><span id="about"></span></header>
+      <ol id="thread"></ol>
+      <form id="say"><input name="text" placeholder="Say something" autocomplete="off"><button>Send</button></form>
+    </main>
+    <dialog id="adoption">
+      <form method="dialog" id="adopt-form">
+        <div id="animals" class="grid"></div>
+        <div class="row">
+          <label><input type="radio" name="voice" value="jokes" checked> jokes</label>
+          <label><input type="radio" name="voice" value="digest"> reads the shelf</label>
+        </div>
+        <div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Adopt</button></div>
+      </form>
+    </dialog>
+    <script type="module" src="./page.ts"></script>
+  </body>
+</html>

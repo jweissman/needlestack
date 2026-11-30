@@ -38,8 +38,10 @@ export interface Stats {
   decisions: { waiting: number; unblock: number; ids: string[] };
   next: { id: string; what: string; for: string; reasons: string[] }[];
   gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[] }[];
-  ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string }[];
-  metrics: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number }[];
+  ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
+  metrics: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
+  /** Open work items after each change to the register, oldest first. */
+  open_series: { at: string; value: number }[];
   recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
   needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
 }
@@ -92,7 +94,9 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const open = work.filter((i) => i.state !== "closed");
 
   // Flow, from the register's git history.
-  const { events, items: history } = transitions(await registerVersions(ctx.root, ctx.config.register));
+  const versions = await registerVersions(ctx.root, ctx.config.register);
+  const { events, items: history } = transitions(versions);
+  const openSeries = versions.map((v) => ({ at: v.at, value: v.items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length }));
   // Flow is about work; initiatives are the frame it moves in.
   const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
   const ages = open.map((i) => days(history.get(i.id)?.firstSeen ?? now.toISOString(), now)).sort((a, b) => a - b);
@@ -144,12 +148,13 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
 
   const metrics = Object.entries(ctx.config.metric ?? {}).map(([name, m]) => {
     const s = series(readings(ctx.root, { kind: "metric", name }));
-    return { name, unit: m.unit, value: s.at(-1)?.value, trend: sparkline(s.map((x) => x.value)), first: s[0]?.value, revisions: s.length };
+    return { name, unit: m.unit, value: s.at(-1)?.value, trend: sparkline(s.map((x) => x.value)), first: s[0]?.value, revisions: s.length, values: s.map((x) => x.value) };
   });
   // Prefer the reading history for ratchets too: it is newer than any one receipt.
   for (const r of ratchets) {
     const s = series(readings(ctx.root, { kind: "ratchet", name: r.name }));
     if (s.length && (!r.at || s.at(-1)!.at > r.at)) Object.assign(r, { reading: s.at(-1)!.value, at: s.at(-1)!.at, status: undefined });
+    (r as { values?: number[] }).values = s.map((x) => x.value);
   }
 
   const log = git(ctx.root, "log", "-n8", "--format=%h%x09%cI%x09%s") ?? "";
@@ -202,6 +207,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     gates,
     ratchets,
     metrics,
+    open_series: openSeries,
     recent: { commits, register: events.filter((e) => e.kind !== "initiative").slice(-8).reverse() },
     needle: readNeedle(ctx.root),
   };

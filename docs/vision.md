@@ -1,7 +1,52 @@
 # Platform vision
 
-_Status: broad direction. Product invariants live in [Product](product.md) and
-[Core concepts](core-concepts.md)._
+_Status: governing direction as of 2026-11-30. Where older sections below
+disagree, this top section wins._
+
+Three tools, each useful alone, better together.
+
+## `hs` — register management
+
+The repository's own record of what it is, what is wrong, and how to work on it.
+
+- **Track and execute the feature map**: the atlas of capabilities, with the
+  register rolled onto it, and pins that prove claims.
+- **Identify and order defects**: lint, punchlist, severity × impact.
+- **Manage common support tasks**: named, explainable, runnable the same way by
+  people, CI and agents; pins, ratchets and metrics with history.
+- **Start a simple remote agent** (`hs listen`) that talks to a needle instance
+  and executes the support tasks this repository defines, and nothing else.
+
+## `needle` — orchestration
+
+The long view and the traffic control over many hands at once.
+
+- **Long-term intelligence and codebase metrics**: trends, recon, reports,
+  initiatives and next-best work.
+- **Agent sessions**: start, name, follow and manage agents; review what they
+  produce.
+- **Drive local Haystack**: run support tasks on request or on a schedule.
+- **Air-traffic control**: many changes merging and batching at once. The
+  processes are defined in Haystack, run on different branches, and may need
+  to coordinate with CI.
+- **Agent chat space**: one room where people and agents talk.
+
+## `pals` — small friends
+
+Named characters that wake, read, and post. They take no actions. Other tools
+use pals for names, faces and the postbox through a small API. Pals never
+reach into the tools that use them.
+
+## Surfaces
+
+The command line and MCP come first. The needle dashboard is for legibility:
+numbers, charts and the feature map at a glance, a button to run tests, and a
+chat where a local agent is listening. It should be obvious without
+explanation.
+
+---
+
+_Earlier direction, kept for its reasoning:_
 
 Needlestack separates dependable repository execution from durable project
 coordination.

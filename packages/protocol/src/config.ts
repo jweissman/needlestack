@@ -133,6 +133,8 @@ export interface NeedleConfig {
   runner?: Record<string, RunnerConfig>;
   pilot?: Record<string, PilotConfig>;
   schedule?: Record<string, ScheduleConfig>;
+  /** The room's listening agent: a pilot from [pilot.*] that answers with read-only capabilities, or "off". */
+  chat?: { pilot?: string };
   /** The local postbox (docs/rfc/0001-postbox.md). */
   postbox?: {
     /** Post to the person's inbox, as the agent, when an agent's patch is ready for review or its job fails. */

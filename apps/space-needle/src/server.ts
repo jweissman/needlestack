@@ -9,7 +9,8 @@
 
 import { chmodSync, existsSync } from "node:fs";
 import page from "./page/index.html";
-import { agentProfiles, agentResult, applyAgentPatch, cancelJob, dispatchAgent, rejectAgentPatch, runTask, type Coordinator } from "./coordinator.ts";
+import { agentProfiles, agentResult, applyAgentPatch, cancelJob, dispatchAgent, rejectAgentPatch, runCapability, runTask, type Coordinator } from "./coordinator.ts";
+import { dashboard, invalidate } from "./dashboard.ts";
 import { accept } from "./ingest.ts";
 import { GRANTS, mcpSession, type Grant } from "./mcp.ts";
 import { orient } from "./orient.ts";
@@ -73,6 +74,27 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
   const routes = {
     "/": page,
     "/api/orient": () => json(orient(c)),
+    "/api/dashboard": async () => {
+      try {
+        return json(await dashboard(c));
+      } catch (e) {
+        return json({ error: (e as Error).message }, 500);
+      }
+    },
+    // Run a support task or gate from the page. Read authority only: the page cannot grant more.
+    "/api/run": {
+      POST: async (req: Request) => {
+        const { capability } = (await req.json()) as { capability?: string };
+        if (!capability) return json({ error: "capability is required" }, 400);
+        invalidate();
+        const started = new Promise<Job>((resolve, reject) => {
+          runCapability(c, capability, {}, { origin: "web", allow: [], onProgress: (p) => p.type === "job" && resolve(p.job) })
+            .then(() => invalidate())
+            .catch(reject);
+        });
+        return json(await started, 202);
+      },
+    },
     "/api/agents": async () => json(await agentProfiles(c.root)),
     "/api/jobs": {
       GET: () => json(c.store.jobs(50)),
@@ -154,7 +176,11 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
       POST: async (req: Request) => {
         const body = (await req.json()) as { body?: string; author?: string; subject?: string };
         if (!body.body?.trim()) return json({ error: "body is required" }, 400);
-        return json(c.store.postMessage(body.body, body.author ?? "web", body.subject), 201);
+        const message = c.store.postMessage(body.body, body.author ?? "you", body.subject);
+        invalidate();
+        // A local agent watches the room: it answers with read-only Haystack capabilities.
+        if (c.config.chat?.pilot !== "off" && !body.subject) void answer(c, body.body);
+        return json(message, 201);
       },
     },
     "/api/tick": { POST: async () => json(await tick(c)) },
@@ -287,4 +313,18 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     console.log(`  actor: hs listen (pid ${actor.pid})`);
   }
   return server;
+}
+
+/** The room's listener: a pilot (from [chat] pilot, default the test pilot) answers as a named agent. */
+async function answer(c: Coordinator, question: string) {
+  const pilot = c.config.chat?.pilot ?? "test";
+  try {
+    const job = await runTask(c, question, { kind: "ask", pilot, origin: "chat" });
+    const agent = c.store.agent(job.agent_id);
+    c.store.postMessage(job.summary ?? "(no answer)", agent ? `${agent.emoji} ${agent.name}` : `pilot:${pilot}`, `job:${job.id}`);
+  } catch (e) {
+    c.store.postMessage(`I could not answer: ${(e as Error).message}`, `pilot:${pilot}`);
+  } finally {
+    invalidate();
+  }
 }

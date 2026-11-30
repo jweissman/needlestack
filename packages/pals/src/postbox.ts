@@ -17,20 +17,9 @@ import { dirname, join } from "node:path";
 
 export const SPEC = "postbox/0.1";
 
-export function home(): string {
+export function defaultHome(): string {
   return process.env.POSTBOX_HOME ?? join(homedir(), ".postbox");
 }
-
-function ensure(dir: string) {
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-    try {
-      chmodSync(home(), 0o700);
-    } catch {}
-  }
-}
-
-// ---- shelf ----
 
 export interface ShelfDoc<T = unknown> {
   spec: string;
@@ -46,50 +35,6 @@ export interface ShelfDoc<T = unknown> {
   highlights?: string[];
   data?: T;
 }
-
-const SAFE = /^[A-Za-z0-9._-]+$/;
-function check(part: string, what: string) {
-  if (!SAFE.test(part)) throw new Error(`${what} "${part}" must be letters, digits, '.', '_' or '-'`);
-}
-
-/** Publishes the latest document for publisher/topic (atomic replace), plus an optional Markdown rendering. */
-export function publish(doc: Omit<ShelfDoc, "spec" | "generated_at"> & { generated_at?: string }, markdown?: string): string {
-  check(doc.publisher, "publisher");
-  for (const part of doc.topic.split("/")) check(part, "topic part");
-  const path = join(home(), "shelf", doc.publisher, `${doc.topic}.json`);
-  ensure(dirname(path));
-  const full: ShelfDoc = { spec: SPEC, generated_at: new Date().toISOString(), ...doc };
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(full, null, 2)}\n`);
-  renameSync(`${path}.tmp`, path);
-  if (markdown !== undefined) {
-    writeFileSync(`${path.replace(/\.json$/, ".md")}.tmp`, markdown);
-    renameSync(`${path.replace(/\.json$/, ".md")}.tmp`, path.replace(/\.json$/, ".md"));
-  }
-  return path;
-}
-
-/** Every document on the shelf, newest first. `pattern` matches "publisher/topic" with * wildcards. */
-export function shelf(pattern = "*"): ShelfDoc[] {
-  const root = join(home(), "shelf");
-  if (!existsSync(root)) return [];
-  const re = new RegExp(`^${pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
-  const out: ShelfDoc[] = [];
-  const walk = (dir: string, rel: string) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(join(dir, e.name), r);
-      else if (e.name.endsWith(".json") && re.test(r.replace(/\.json$/, ""))) {
-        try {
-          out.push(JSON.parse(readFileSync(join(dir, e.name), "utf8")) as ShelfDoc);
-        } catch {}
-      }
-    }
-  };
-  walk(root, "");
-  return out.sort((a, b) => b.generated_at.localeCompare(a.generated_at));
-}
-
-// ---- posts ----
 
 export interface Author {
   name: string;
@@ -111,38 +56,113 @@ export interface Post {
   refs?: string[];
 }
 
-export function post(p: Omit<Post, "id" | "at"> & { at?: string }): Post {
-  const at = p.at ?? new Date().toISOString();
-  const full: Post = { id: `${at.replace(/\D/g, "").slice(0, 17)}-${Math.random().toString(36).slice(2, 7)}`, at, ...p };
-  const path = join(home(), "posts", `${at.slice(0, 10)}.ndjson`);
-  ensure(dirname(path));
-  appendFileSync(path, `${JSON.stringify(full)}\n`);
-  return full;
+const SAFE = /^[A-Za-z0-9._-]+$/;
+function check(part: string, what: string) {
+  if (!SAFE.test(part)) throw new Error(`${what} "${part}" must be letters, digits, '.', '_' or '-'`);
 }
 
-export function posts(filter: { board?: string; to?: string; from?: string; since?: string; limit?: number } = {}): Post[] {
-  const dir = join(home(), "posts");
-  if (!existsSync(dir)) return [];
-  const days = readdirSync(dir).filter((f) => f.endsWith(".ndjson")).sort();
-  const out: Post[] = [];
-  for (const day of days) {
-    if (filter.since && day.slice(0, 10) < filter.since.slice(0, 10)) continue;
-    for (const line of readFileSync(join(dir, day), "utf8").split("\n")) {
-      if (!line) continue;
+/** One postbox on disk. Construct it with where it lives and what time it is. */
+export class Postbox {
+  readonly home: string;
+  private readonly now: () => Date;
+
+  constructor(opts: { home?: string; now?: () => Date } = {}) {
+    this.home = opts.home ?? defaultHome();
+    this.now = opts.now ?? (() => new Date());
+  }
+
+  private ensure(dir: string) {
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true });
       try {
-        const p = JSON.parse(line) as Post;
-        if (filter.board && p.board !== filter.board) continue;
-        if (filter.to && p.to !== filter.to) continue;
-        if (filter.from && p.from.name !== filter.from) continue;
-        if (filter.since && p.at <= filter.since) continue;
-        out.push(p);
+        chmodSync(this.home, 0o700);
       } catch {}
     }
   }
-  return out.slice(-(filter.limit ?? 50));
+
+  /** Publishes the latest document for publisher/topic (atomic replace), plus an optional Markdown rendering. */
+  publish(doc: Omit<ShelfDoc, "spec" | "generated_at"> & { generated_at?: string }, markdown?: string): string {
+    check(doc.publisher, "publisher");
+    for (const part of doc.topic.split("/")) check(part, "topic part");
+    const path = join(this.home, "shelf", doc.publisher, `${doc.topic}.json`);
+    this.ensure(dirname(path));
+    const full: ShelfDoc = { spec: SPEC, generated_at: this.now().toISOString(), ...doc };
+    writeFileSync(`${path}.tmp`, `${JSON.stringify(full, null, 2)}\n`);
+    renameSync(`${path}.tmp`, path);
+    if (markdown !== undefined) {
+      const md = path.replace(/\.json$/, ".md");
+      writeFileSync(`${md}.tmp`, markdown);
+      renameSync(`${md}.tmp`, md);
+    }
+    return path;
+  }
+
+  /** Every document on the shelf, newest first. `pattern` matches "publisher/topic" with * wildcards. */
+  shelf(pattern = "*"): ShelfDoc[] {
+    const root = join(this.home, "shelf");
+    if (!existsSync(root)) return [];
+    const re = new RegExp(`^${pattern.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+    const out: ShelfDoc[] = [];
+    const walk = (dir: string, rel: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) walk(join(dir, e.name), r);
+        else if (e.name.endsWith(".json") && re.test(r.replace(/\.json$/, ""))) {
+          try {
+            out.push(JSON.parse(readFileSync(join(dir, e.name), "utf8")) as ShelfDoc);
+          } catch {}
+        }
+      }
+    };
+    walk(root, "");
+    return out.sort((a, b) => b.generated_at.localeCompare(a.generated_at));
+  }
+
+  post(p: Omit<Post, "id" | "at"> & { at?: string }): Post {
+    const at = p.at ?? this.now().toISOString();
+    const full: Post = { id: `${at.replace(/\D/g, "").slice(0, 17)}-${Math.random().toString(36).slice(2, 7)}`, at, ...p };
+    const path = join(this.home, "posts", `${at.slice(0, 10)}.ndjson`);
+    this.ensure(dirname(path));
+    appendFileSync(path, `${JSON.stringify(full)}\n`);
+    return full;
+  }
+
+  posts(filter: { board?: string; to?: string; from?: string; since?: string; limit?: number; between?: [string, string] } = {}): Post[] {
+    const dir = join(this.home, "posts");
+    if (!existsSync(dir)) return [];
+    const out: Post[] = [];
+    for (const day of readdirSync(dir).filter((f) => f.endsWith(".ndjson")).sort()) {
+      if (filter.since && day.slice(0, 10) < filter.since.slice(0, 10)) continue;
+      for (const line of readFileSync(join(dir, day), "utf8").split("\n")) {
+        if (!line) continue;
+        try {
+          const p = JSON.parse(line) as Post;
+          if (filter.board && p.board !== filter.board) continue;
+          if (filter.to && p.to !== filter.to) continue;
+          if (filter.from && p.from.name !== filter.from) continue;
+          if (filter.since && p.at <= filter.since) continue;
+          if (filter.between) {
+            const [a, b] = filter.between;
+            const pair = (x: string, y: string) => (p.from.name === x && p.to === y) || (p.from.name === y && p.to === x);
+            if (!pair(a, b)) continue;
+          }
+          out.push(p);
+        } catch {}
+      }
+    }
+    return out.slice(-(filter.limit ?? 50));
+  }
+
+  /** The person's inbox: posts on the inbox board or addressed to "you". */
+  inbox(limit = 20): Post[] {
+    return this.posts({ limit: 1000 }).filter((p) => p.board === "inbox" || p.to === "you").slice(-limit);
+  }
 }
 
-/** The person's inbox: posts on the inbox board or addressed to "you". */
-export function inbox(limit = 20): Post[] {
-  return posts({ limit: 1000 }).filter((p) => p.board === "inbox" || p.to === "you").slice(-limit);
-}
+// The module-level functions use a postbox at $POSTBOX_HOME (or ~/.postbox), read fresh each call.
+export const home = () => defaultHome();
+export const publish = (...a: Parameters<Postbox["publish"]>) => new Postbox().publish(...a);
+export const shelf = (...a: Parameters<Postbox["shelf"]>) => new Postbox().shelf(...a);
+export const post = (...a: Parameters<Postbox["post"]>) => new Postbox().post(...a);
+export const posts = (...a: Parameters<Postbox["posts"]>) => new Postbox().posts(...a);
+export const inbox = (...a: Parameters<Postbox["inbox"]>) => new Postbox().inbox(...a);

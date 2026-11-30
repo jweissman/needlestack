@@ -44,6 +44,7 @@ const VOCABULARY: [RegExp, string][] = [
   [/\b(admin|administration|operations|ops|support)\b/, "🧰"],
   [/\b(game|games|play|gameplay)\b/, "🎮"],
   [/\b(economy|resources|inventory)\b/, "🪙"],
+  [/\b(pals?|postbox|friends?|mascots?)\b/, "🐾"],
   [/\b(haystack|appliance)\b/, "🧰"],
   [/\b(needle|tower)\b/, "🪡"],
 ];
