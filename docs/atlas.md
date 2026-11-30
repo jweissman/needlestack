@@ -46,3 +46,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### C. Proof
 - `e2e` End-to-end tests over the real executables
+
+### D. Pals and the postbox
+- `pals` Named pals that wake, read and post — names and faces shared with needle's agents
+- `postbox` The local shelf and forum (RFC 0001)

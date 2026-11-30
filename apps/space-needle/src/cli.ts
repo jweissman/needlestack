@@ -24,7 +24,7 @@ const HELP = `needle — project front door
   needle ask QUESTION [--pilot P]            a read-only task that answers
   needle run CAPABILITY [--input k=v]... [--allow PERMS]
   needle jobs | job ID [--follow]            durable jobs and their traces
-  needle report [--days N] [--pilot P] [--post] [--json]
+  needle report [--days N] [--pilot P] [--post] [--publish] [--json]
                                              a short brief: shipped, agents, movement, plan, watch
   needle sessions [--json]                   who is using needle's MCP or hs right now; agents at work
   needle agents [--json]                     the named agents: profile, record, what each is doing
@@ -64,7 +64,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post", "until-idle"]);
+const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post", "until-idle", "publish"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -325,6 +325,11 @@ async function main(argv: string[]): Promise<number> {
         }
         const text = renderReport(report);
         if (o.flags.has("post")) store.postMessage(text, "needle:report", "report");
+        if (o.flags.has("publish") || config.postbox?.publish_reports) {
+          const { publishReport } = await import("./report.ts");
+          const path = await publishReport(report, text);
+          if (!json) console.error(`(on the shelf: ${path})`);
+        }
         console.log(json ? JSON.stringify(report, null, 2) : text);
         return 0;
       }

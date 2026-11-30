@@ -40,8 +40,11 @@ export async function runSchedule(c: Coordinator, name: string, at: Date, opts: 
   if (!s) throw new Error(`no schedule "${name}" in Needlefile`);
   const origin = `schedule:${name}`;
   if (s.report) {
-    const { buildReport, renderReport } = await import("./report.ts");
-    c.store.postMessage(renderReport(await buildReport(c, s.report)), "needle:report", "report");
+    const { buildReport, publishReport, renderReport } = await import("./report.ts");
+    const report = await buildReport(c, s.report);
+    const text = renderReport(report);
+    c.store.postMessage(text, "needle:report", "report");
+    if (c.config.postbox?.publish_reports) await publishReport(report, text);
     c.store.markScheduleRun(name, at.toISOString(), 0);
     return null;
   }

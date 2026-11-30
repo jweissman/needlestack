@@ -197,6 +197,22 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
           c.store.updateJob(job, { status, summary });
         }
         c.store.trace(job, receipt.runner, "receipt", `agent ${receipt.status}`, { run: receipt.run });
+        // Tell the person, in their own inbox, as the agent.
+        const done = c.store.job(job);
+        if (c.config.postbox?.inbox && done && done.status !== "cancelled") {
+          const { post } = await import("../../../packages/pals/src/postbox.ts");
+          const agent = c.store.agent(done.agent_id);
+          const ready = receipt.status === "passed" && (o.files ?? 0) > 0;
+          const state = ready ? "is ready for your review" : receipt.status === "passed" ? "finished with no changes" : `ended: ${receipt.status}`;
+          post({
+            from: { name: agent?.name ?? `job-${job}`, emoji: agent?.emoji, kind: "agent" },
+            board: "inbox",
+            to: "you",
+            subject: `${done.subject ?? `job ${job}`} ${state}`,
+            body: (o.summary ?? "").trim().split("\n")[0]!.slice(0, 300) + (ready ? `\nReview: needle patch ${job} · apply: needle apply ${job} --close --commit` : ""),
+            refs: [`needle/${c.config.repository.id}/job/${job}`],
+          });
+        }
         return json({ ok: true });
       },
     },

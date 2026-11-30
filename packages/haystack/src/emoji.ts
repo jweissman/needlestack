@@ -63,17 +63,4 @@ export function emojiFor(title: string): string | undefined {
   return undefined;
 }
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const WIDE = /\p{Extended_Pictographic}|[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
-
-/** Terminal columns a string occupies: emoji and wide CJK take two. */
-export function displayWidth(s: string): number {
-  let w = 0;
-  for (const { segment } of segmenter.segment(s)) w += WIDE.test(segment) ? 2 : 1;
-  return w;
-}
-
-/** padEnd by display width. */
-export function padTo(s: string, width: number): string {
-  return s + " ".repeat(Math.max(0, width - displayWidth(s)));
-}
+export { displayWidth, padTo } from "../../pals/src/names.ts";

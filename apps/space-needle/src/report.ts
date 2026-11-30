@@ -129,3 +129,24 @@ export function renderReport(r: Report): string {
   if (r.summary) out.push("", `SUMMARY     by ${r.summary.by}; inference over the data above`, ...r.summary.text.split("\n").map((l) => `  ${l}`));
   return out.join("\n");
 }
+
+/** Puts a report on the postbox shelf as needle/<project>/report. */
+export async function publishReport(r: Report, text: string): Promise<string> {
+  const { publish } = await import("../../../packages/pals/src/postbox.ts");
+  const fence = "`".repeat(3);
+  return publish(
+    {
+      publisher: "needle",
+      topic: `${r.project.id.replace(/[^A-Za-z0-9._/-]/g, "-")}/report`,
+      title: `${r.project.id}: the last ${r.window.days} day(s)`,
+      summary: [
+        `${r.shipped.closed.length} item(s) closed, ${r.agents.jobs} agent job(s) (${r.agents.applied} applied, ${r.agents.cost_usd} USD).`,
+        r.plan.decisions.waiting ? `${r.plan.decisions.waiting} decision(s) wait on a person.` : "",
+        r.agents.awaiting_review ? `${r.agents.awaiting_review} patch(es) await review.` : "",
+      ].filter(Boolean).join(" "),
+      highlights: [...r.shipped.closed.slice(0, 3).map((c) => `closed ${c.id}: ${c.what}`), ...r.attention.slice(0, 3)],
+      data: r,
+    },
+    `${fence}text\n${text}\n${fence}\n`,
+  );
+}

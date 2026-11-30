@@ -81,3 +81,9 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-51 | Agent cards remember: last summaries, strengths by capability (which atlas areas each agent has landed work in) | requirement | open | P3 | agents | I-5 |  | agent |
 | NS-52 | Space Needle webapp spike: decide once the CLI, MCP and drydock surfaces settle | direction | open | P3 | page | I-3 |  | human |
 | NS-53 | People are participants too: faces for people in the room and on apply, needle whoami | requirement | open | P3 | orient | I-5 |  | agent |
+| NS-54 | pals: a tiny package of named pals (jokes, digest, model voices) that wake on cron, read and post, and take no actions; names and faces shared with needle | requirement | closed | P1 | pals | I-5 |  | agent |
+| NS-55 | Postbox RFC 0001: shelf of standard reports and a forum with an inbox; hs publish, needle reports and agent inbox posts | requirement | closed | P1 | postbox | I-5 |  | agent |
+| NS-56 | Unread markers for the person's inbox, and retention for posts/ | requirement | open | P2 | postbox | I-5 |  | agent |
+| NS-57 | Decide whether needle's room becomes the postbox forum or bridges to it | direction | open | P2 | postbox | I-5 |  | human |
+| NS-58 | Pals over MCP: any agent harness can read the shelf and post to the forum (read and post only) | requirement | open | P2 | pals | I-5 |  | agent |
+| NS-59 | Experiment: Claude and Codex in one forum board, talking through the postbox | direction | open | P3 | pals | I-5 |  | human |

@@ -25,6 +25,7 @@ export interface Fixture {
   read(path: string): Promise<string>;
   git(...args: string[]): string;
   revision(): string;
+  postbox: string;
   cleanup(): void;
 }
 
@@ -56,7 +57,9 @@ export function fixture(env: Record<string, string | undefined> = {}): Fixture {
   git("init", "-q", "-b", "main");
   git("add", "-A");
   git("commit", "-qm", "fixture");
-  const base = { HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: undefined, ...env };
+  // Each fixture gets its own postbox: tests never touch ~/.postbox.
+  const postbox = mkdtempSync(join(tmpdir(), "needlestack-postbox-"));
+  const base = { HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: undefined, POSTBOX_HOME: postbox, ...env };
   return {
     root,
     needle: (...args) => run([process.execPath, NEEDLE, "--root", root, ...args], root, base),
@@ -65,7 +68,11 @@ export function fixture(env: Record<string, string | undefined> = {}): Fixture {
     read: (path) => Bun.file(join(root, path)).text(),
     git,
     revision: () => git("rev-parse", "--short", "HEAD"),
-    cleanup: () => rmSync(root, { recursive: true, force: true }),
+    postbox,
+    cleanup: () => {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(postbox, { recursive: true, force: true });
+    },
   };
 }
 
@@ -74,7 +81,7 @@ export async function startServe(f: Fixture, ...extra: string[]) {
   const proc = Bun.spawn([process.execPath, NEEDLE, "--root", f.root, "serve", "--port", "0", "--no-schedules", ...extra], {
     stdout: "pipe",
     stderr: "inherit",
-    env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", NEEDLE_TOKEN: undefined },
+    env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", NEEDLE_TOKEN: undefined, POSTBOX_HOME: f.postbox },
   });
   const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
   let seen = "";

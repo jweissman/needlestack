@@ -23,6 +23,8 @@ const HELP = `hs — repository appliance
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
   lint [--strict] [--json]              can every downstream tool read the register and atlas?
+  publish [--topics stats,punchlist,verify,atlas]
+                                        put Haystack's reports on the postbox shelf (~/.postbox)
   recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship
   capabilities [--json]                 what this repository can do
   explain NAME [--json]                 which definition wins and why
@@ -243,6 +245,10 @@ async function main(argv: string[]): Promise<number> {
       return runCapability(ctx, "land", o);
     case "register":
       return register(ctx, o);
+    case "publish": {
+      if (one(o, "topics")) o.values.set("input", [`topics=${one(o, "topics")}`]);
+      return runCapability(ctx, "publish", o);
+    }
     case "lint": {
       const { lint, renderLint } = await import("./lint.ts");
       const r = await lint(ctx.root, ctx.config);

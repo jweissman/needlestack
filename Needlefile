@@ -36,3 +36,13 @@ max_review = 2
 [schedule.morning-report]
 cron = "0 9 * * 1-5"
 report = 1
+
+# The local postbox (~/.postbox): tell me in my inbox when an agent is done,
+# and put reports on the shelf for pals to read.
+[postbox]
+inbox = true
+publish_reports = true
+
+[schedule.publish]
+cron = "*/30 * * * *"
+run = "publish"

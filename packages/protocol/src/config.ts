@@ -132,6 +132,13 @@ export interface NeedleConfig {
   runner?: Record<string, RunnerConfig>;
   pilot?: Record<string, PilotConfig>;
   schedule?: Record<string, ScheduleConfig>;
+  /** The local postbox (docs/rfc/0001-postbox.md). */
+  postbox?: {
+    /** Post to the person's inbox, as the agent, when an agent's patch is ready for review or its job fails. */
+    inbox?: boolean;
+    /** Put each `needle report` on the shelf. */
+    publish_reports?: boolean;
+  };
 }
 
 async function parseToml<T>(root: string, name: string): Promise<T> {

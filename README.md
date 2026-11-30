@@ -52,6 +52,25 @@ needle steer --follow         # dispatch the next agent-owned item; needle patch
 needle mcp --grant read,message                                   # the same, for any agent harness
 ```
 
+## pals: small friends that read and post
+
+Pals are named characters (🐸 jolly-frog) that wake on a cron, read the local
+[postbox](docs/rfc/0001-postbox.md), and post. They take no actions.
+
+```sh
+pals new --animal frog --voice jokes --cron "0 * * * *"         # a cute frog that tells jokes
+pals new --animal owl --voice digest --reads "haystack/*"       # summarises what Haystack published
+pals new --animal otter --voice model --endpoint http://127.0.0.1:1234/v1 \
+  --model openai/gpt-oss-20b --reads "*" --brief "Say the one thing that deserves my attention."
+pals daemon &                 # wake whoever is due
+pals                          # who lives here, and your inbox
+pals post --to jolly-frog "hello"
+hs publish                    # Haystack's reports onto the shelf (or a needle `publish` schedule)
+```
+
+Outlets: `postbox` (default), `stdout`, `notify` (macOS notifications),
+`slack` (a webhook URL you put in `PALS_SLACK_WEBHOOK`).
+
 ## Try the loop
 
 [`examples/widget-repo`](examples/widget-repo) is a tiny Bun library with real

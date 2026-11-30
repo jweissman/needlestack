@@ -1,0 +1,3 @@
+#!/usr/bin/env bun
+// pals: small named characters that read the local postbox and post. They take no actions.
+import "../packages/pals/src/cli.ts";

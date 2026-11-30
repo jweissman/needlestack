@@ -371,6 +371,15 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         });
         return receipt("passed", { punchlist: list.map((p) => ({ ...p, item: { id: p.item.id, what: p.item.what, pri: p.item.pri, kind: p.item.kind, capability: p.item.capability } })) });
       }
+      case "publish": {
+        const { publishReports, projectSlug, TOPICS } = await import("./publish.ts");
+        const { readNeedleConfig } = await import("../../protocol/src/index.ts");
+        const id = await readNeedleConfig(ctx.root).then((c) => c.repository.id).catch(() => undefined);
+        const topics = (req.inputs?.topics?.split(",").map((t) => t.trim()) ?? [...TOPICS]) as (typeof TOPICS)[number][];
+        const done = await publishReports(ctx, projectSlug(ctx.root, id), topics);
+        for (const d of done) event("finding", `published ${d.topic}: ${d.summary}`);
+        return receipt("passed", { published: done });
+      }
       case "recon": {
         const { recon } = await import("./recon.ts");
         return receipt("passed", { ...(await recon(ctx.root, req.inputs?.days ? Number(req.inputs.days) : undefined)) });
