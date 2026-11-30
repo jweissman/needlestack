@@ -237,6 +237,8 @@ async function main(argv: string[]): Promise<number> {
       const tokenFile = Bun.file(`${root}/.needle/token`);
       const token = process.env.NEEDLE_TOKEN ?? ((await tokenFile.exists()) ? (await tokenFile.text()).trim() : "");
       if (!token) throw new Error("no runner token: start `needle serve` first or set NEEDLE_TOKEN");
+      // The token is the listener's credential alone: agents and gates started from here must not inherit it.
+      delete process.env.NEEDLE_TOKEN;
       return listen(ctx, {
         needle: one(o, "needle") ?? process.env.NEEDLE_URL ?? "http://127.0.0.1:7427",
         token,

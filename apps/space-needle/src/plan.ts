@@ -107,6 +107,9 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map())
       continue;
     }
     const reasons: string[] = [t.pri || "no priority"];
+    // A failed or cancelled agent attempt goes to a person before any agent tries again.
+    const lastAttempt = w && (w.status === "failed" || w.status === "cancelled") ? w : undefined;
+    if (lastAttempt) reasons.push(`last agent attempt ${lastAttempt.status} (job ${lastAttempt.job}): review before retrying`);
     let score = priWeight(t.pri);
     if (parent) {
       score += priWeight(parent.pri) / 2;
@@ -131,7 +134,7 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map())
       score += 10;
       reasons.push("decision unblocks agent work");
     }
-    next.push({ item: t, score, reasons, unblocks: opens, for: t.owner === "agent" ? "agent" : "human" });
+    next.push({ item: t, score, reasons, unblocks: opens, for: t.owner === "agent" && !lastAttempt ? "agent" : "human" });
   }
   next.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id, undefined, { numeric: true }));
 

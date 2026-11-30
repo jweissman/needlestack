@@ -39,6 +39,12 @@ describe("plan", () => {
     expect(p.inProgress.map((x) => [x.item.id, x.work.job])).toEqual([["C", 7]]);
   });
 
+  test("a failed agent attempt sends the item to a person before any retry", () => {
+    const c = plan(ITEMS, new Map([["C", { job: 9, status: "failed", awaitingReview: false }]])).next.find((n) => n.item.id === "C")!;
+    expect(c.for).toBe("human");
+    expect(c.reasons).toContain("last agent attempt failed (job 9): review before retrying");
+  });
+
   test("initiatives report progress and what they wait on", () => {
     const [one, two] = plan(ITEMS).initiatives;
     expect(one).toMatchObject({ id: "I-1", closed: 1, total: 5, ready: ["D", "C"], waitingOn: [] });

@@ -34,6 +34,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-15 | claude -p waits 3s for stdin when not given </dev/null (harness callers) | friction | open | P3 | agents | I-0 | | agent |
 | NS-16 | codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token | friction | open | P2 | agents | I-0 | | agent |
 | NS-17 | hs register set changes only state; correcting an item's text means hand-editing the Markdown | friction | open | P3 | register | I-1 | | agent |
+| NS-37 | actor leaked NEEDLE_TOKEN into agents and gates (found by the NS-4 agent: its e2e runs authenticated with the wrong token) | defect | closed | P1 | security | I-0 |  | agent |
 
 ## Wanted
 

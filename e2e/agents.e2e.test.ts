@@ -213,3 +213,14 @@ describe("steering toward the plan", () => {
     expect((await f.needle("steer", "--agent", "fake", "--dry-run")).stdout).toContain("would dispatch WG-31");
   });
 });
+
+test("agents never inherit the runner token", async () => {
+  const { agentEnv } = await import("../packages/haystack/src/actor.ts");
+  process.env.NEEDLE_TOKEN = "secret";
+  try {
+    expect(agentEnv(1).NEEDLE_TOKEN).toBeUndefined();
+    expect(agentEnv(1).NEEDLE_JOB).toBe("1");
+  } finally {
+    delete process.env.NEEDLE_TOKEN;
+  }
+});

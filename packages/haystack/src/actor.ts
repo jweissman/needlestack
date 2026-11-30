@@ -24,6 +24,13 @@ const NEEDLE_CLI = new URL("../../../apps/space-needle/src/cli.ts", import.meta.
 const SKIP = new Set(["node_modules", ".needle", ".git"]);
 const PATCH_LIMIT = 512 * 1024;
 
+/** The agent's environment: the operator's, minus Needlestack credentials. */
+export function agentEnv(job: number): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, NEEDLE_JOB: String(job), HAYSTACK_TELEMETRY: "off" };
+  for (const key of Object.keys(env)) if (/^(NEEDLE_TOKEN|NEEDLE_PILOT_KEY)$/.test(key)) delete env[key];
+  return env;
+}
+
 export interface AgentJob {
   id: number;
   goal: string;
@@ -163,7 +170,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     stdin: new TextEncoder().encode(brief(job, ws, profile)),
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, NEEDLE_JOB: String(job.id), HAYSTACK_TELEMETRY: "off" },
+    env: agentEnv(job.id),
   });
   const timeoutMs = (profile.timeout ?? 900) * 1000;
   let killedFor: string | undefined;
