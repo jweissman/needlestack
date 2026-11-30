@@ -65,9 +65,21 @@ export interface AgentProfile {
   grant?: string[];
 }
 
+export interface AtlasConfig {
+  /** A Markdown feature map: ## aspects, ### sections, deeper headings, and `- \`capability\` title` lines. */
+  source?: string;
+}
+
+export interface PunchlistConfig {
+  /** Register kinds that count as defects (default: defect, friction). */
+  kinds?: string[];
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   register?: RegisterConfig;
+  atlas?: AtlasConfig;
+  punchlist?: PunchlistConfig;
   support?: Record<string, SupportTask>;
   pin?: Record<string, Pin>;
   ratchet?: Record<string, Ratchet>;

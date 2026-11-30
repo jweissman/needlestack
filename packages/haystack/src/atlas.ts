@@ -1,0 +1,262 @@
+// The atlas: a feature map of the repository's capabilities with the register
+// rolled up onto it. Authored as Markdown so people edit it like docs:
+//
+//   ## I. Experience — what people see
+//   ### A. Viewport
+//   #### 1. Navigation
+//   - `viewport.zoom` Zoom and pan — pinch, wheel and keyboard
+//
+// Headings nest (## aspect, ### section, #### and deeper); list lines naming a
+// capability id in backticks are leaves. Register items attach by their
+// `capability` column. Labels (I., A., 1., a.) are kept when written and
+// assigned when not. Without an atlas file, one is derived from capability
+// paths such as `experience/viewport/zoom`.
+
+import type { Item } from "./register.ts";
+
+export interface AtlasCapability {
+  id: string;
+  title: string;
+  description?: string;
+  line?: number;
+}
+
+export interface AtlasNode {
+  label: string;
+  /** Dotted label path, e.g. "I.A.2". */
+  path: string;
+  title: string;
+  description?: string;
+  depth: number;
+  line?: number;
+  children: AtlasNode[];
+  capabilities: AtlasCapability[];
+}
+
+export interface Atlas {
+  source: string | null;
+  roots: AtlasNode[];
+}
+
+export interface Rollup {
+  items: number;
+  open: number;
+  closed: number;
+  defects: number;
+  wanted: number;
+  urgent: number;
+  quiet: number;
+  capabilities: number;
+}
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"];
+export function labelFor(depth: number, index: number): string {
+  if (depth === 0) return ROMAN[index] ?? String(index + 1);
+  if (depth === 1) return String.fromCharCode(65 + (index % 26));
+  if (depth === 2) return String(index + 1);
+  return String.fromCharCode(97 + (index % 26));
+}
+
+const LABEL = /^((?:[IVXLC]+|[A-Z]|\d+|[a-z]))[.)]\s+(.*)$/;
+const CAPABILITY = /^\s*[-*]\s+`([^`]+)`\s*(.*)$/;
+
+function splitTitle(text: string): { title: string; description?: string } {
+  const [title, ...rest] = text.split(/\s+[—–]\s+|\s+--\s+/);
+  return { title: title!.trim(), description: rest.length ? rest.join(" — ").trim() : undefined };
+}
+
+export interface AtlasIssue {
+  line: number;
+  message: string;
+}
+
+/** Parses an authored atlas. Problems are returned, not thrown, so lint can report them all. */
+export function parseAtlas(text: string, source: string): { atlas: Atlas; issues: AtlasIssue[] } {
+  const roots: AtlasNode[] = [];
+  const stack: AtlasNode[] = [];
+  const issues: AtlasIssue[] = [];
+  const seen = new Map<string, number>();
+  let lastDepth = -1;
+  text.split("\n").forEach((raw, i) => {
+    const line = i + 1;
+    const heading = /^(#{2,6})\s+(.*)$/.exec(raw);
+    if (heading) {
+      const depth = heading[1]!.length - 2;
+      if (depth > lastDepth + 1) issues.push({ line, message: `heading jumps from level ${lastDepth + 2} to ${depth + 2}` });
+      lastDepth = depth;
+      while (stack.length > depth) stack.pop();
+      const siblings = depth === 0 ? roots : (stack.at(-1)?.children ?? roots);
+      const m = LABEL.exec(heading[2]!.trim());
+      const label = m ? m[1]! : labelFor(depth, siblings.length);
+      const { title, description } = splitTitle(m ? m[2]! : heading[2]!.trim());
+      const parent = stack.at(-1);
+      const node: AtlasNode = { label, path: parent ? `${parent.path}.${label}` : label, title, description, depth, line, children: [], capabilities: [] };
+      if (siblings.some((s) => s.label === label)) issues.push({ line, message: `label ${node.path} is used twice` });
+      siblings.push(node);
+      stack.length = depth;
+      stack.push(node);
+      return;
+    }
+    const cap = CAPABILITY.exec(raw);
+    if (!cap) return;
+    const id = cap[1]!.trim();
+    if (!stack.length) {
+      issues.push({ line, message: `capability ${id} is outside any section` });
+      return;
+    }
+    if (seen.has(id)) issues.push({ line, message: `capability ${id} is also listed at line ${seen.get(id)}` });
+    seen.set(id, line);
+    const { title, description } = splitTitle(cap[2]!.trim() || id);
+    stack.at(-1)!.capabilities.push({ id, title, description, line });
+  });
+  if (!roots.length) issues.push({ line: 1, message: "no ## headings: an atlas needs at least one aspect" });
+  return { atlas: { source, roots }, issues };
+}
+
+/** Without an authored atlas: a tree from capability paths ("a/b/c" or "a.b.c"). */
+export function deriveAtlas(items: Pick<Item, "capability">[]): Atlas {
+  const roots: AtlasNode[] = [];
+  const caps = [...new Set(items.map((i) => i.capability).filter((c): c is string => !!c))].sort();
+  for (const cap of caps) {
+    const parts = cap.split(/[/.]/).filter(Boolean);
+    // Flat names share one aspect; paths become the hierarchy.
+    const path = parts.length > 1 ? parts.slice(0, -1) : ["ungrouped capabilities"];
+    let level = roots;
+    let parent: AtlasNode | undefined;
+    path.forEach((name, depth) => {
+      let node = level.find((n) => n.title === name);
+      if (!node) {
+        const label = labelFor(depth, level.length);
+        node = { label, path: parent ? `${parent.path}.${label}` : label, title: name, depth, children: [], capabilities: [] };
+        level.push(node);
+      }
+      parent = node;
+      level = node.children;
+    });
+    parent!.capabilities.push({ id: cap, title: parts.at(-1)! });
+  }
+  return { source: null, roots };
+}
+
+export function capabilitiesOf(node: AtlasNode): AtlasCapability[] {
+  return [...node.capabilities, ...node.children.flatMap(capabilitiesOf)];
+}
+
+export function allCapabilities(atlas: Atlas): Map<string, { cap: AtlasCapability; trail: AtlasNode[] }> {
+  const out = new Map<string, { cap: AtlasCapability; trail: AtlasNode[] }>();
+  const walk = (n: AtlasNode, trail: AtlasNode[]) => {
+    for (const c of n.capabilities) out.set(c.id, { cap: c, trail: [...trail, n] });
+    for (const child of n.children) walk(child, [...trail, n]);
+  };
+  for (const r of atlas.roots) walk(r, []);
+  return out;
+}
+
+const URGENT = /^P[01]$/i;
+const isDefect = (i: Item) => i.kind === "defect" || i.kind === "friction";
+const isWanted = (i: Item) => i.kind === "requirement" || i.kind === "direction";
+
+export function rollup(items: Item[], capIds: string[]): Rollup {
+  const set = new Set(capIds);
+  const mine = items.filter((i) => i.kind !== "initiative" && i.capability && set.has(i.capability));
+  const open = mine.filter((i) => i.state !== "closed");
+  return {
+    items: mine.length,
+    open: open.length,
+    closed: mine.length - open.length,
+    defects: open.filter(isDefect).length,
+    wanted: open.filter(isWanted).length,
+    urgent: open.filter((i) => URGENT.test(i.pri)).length,
+    quiet: capIds.filter((c) => !items.some((i) => i.capability === c)).length,
+    capabilities: capIds.length,
+  };
+}
+
+export interface AtlasView {
+  source: string | null;
+  derived: boolean;
+  totals: Rollup & { aspects: number; sections: number };
+  nodes: (Omit<AtlasNode, "children" | "capabilities"> & { rollup: Rollup; capabilities: (AtlasCapability & { rollup: Rollup; items: Item[] })[]; children: AtlasView["nodes"] })[];
+  unmapped: Item[];
+}
+
+export function atlasView(atlas: Atlas, items: Item[]): AtlasView {
+  const work = items.filter((i) => i.kind !== "initiative");
+  const view = (n: AtlasNode): AtlasView["nodes"][number] => ({
+    label: n.label,
+    path: n.path,
+    title: n.title,
+    description: n.description,
+    depth: n.depth,
+    line: n.line,
+    rollup: rollup(work, capabilitiesOf(n).map((c) => c.id)),
+    capabilities: n.capabilities.map((c) => ({ ...c, rollup: rollup(work, [c.id]), items: work.filter((i) => i.capability === c.id) })),
+    children: n.children.map(view),
+  });
+  const known = allCapabilities(atlas);
+  const nodes = atlas.roots.map(view);
+  const count = (ns: AtlasNode[], depth: number): number => ns.reduce((k, n) => k + (n.depth === depth ? 1 : 0) + count(n.children, depth), 0);
+  return {
+    source: atlas.source,
+    derived: atlas.source === null,
+    totals: { ...rollup(work, [...known.keys()]), aspects: atlas.roots.length, sections: count(atlas.roots, 1) },
+    nodes,
+    unmapped: work.filter((i) => !i.capability || !known.has(i.capability)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+
+const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 8)).padEnd(8, "·") : "········");
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function summary(r: Rollup): string {
+  if (!r.items) return "no items";
+  const parts = [`${r.open} open`];
+  if (r.defects) parts.push(`${r.defects} defect${r.defects === 1 ? "" : "s"}`);
+  if (r.wanted) parts.push(`${r.wanted} wanted`);
+  if (r.urgent) parts.push(`${r.urgent} P0/P1`);
+  return parts.join(" · ");
+}
+
+export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolean; depth?: number } = {}): string {
+  const t = v.totals;
+  const out = [
+    `ATLAS  ${v.source ?? "derived from capability paths (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""}`,
+    "",
+  ];
+  const walk = (n: AtlasView["nodes"][number]) => {
+    if (opts.depth !== undefined && n.depth > opts.depth) return;
+    if (opts.open && !n.rollup.open) return;
+    const indent = "  ".repeat(n.depth);
+    const head = `${indent}${n.label}. ${n.title}`;
+    out.push(`${cut(head, 54).padEnd(54)} ${bar(n.rollup.closed, n.rollup.items)} ${`${n.rollup.closed}/${n.rollup.items}`.padStart(6)}  ${summary(n.rollup)}`);
+    if (n.depth === 0 && n.description) out.push(`${indent}   ${cut(n.description, 90)}`);
+    for (const c of n.capabilities) {
+      if (opts.open && !c.rollup.open) continue;
+      const ci = `${indent}   ${c.id}`;
+      out.push(`${cut(ci, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"}`);
+      if (opts.items)
+        for (const i of c.items.filter((i) => !opts.open || i.state !== "closed"))
+          out.push(`${indent}      ${i.state === "closed" ? "✓" : "○"} ${i.id.padEnd(7)} ${i.pri.padEnd(3)} ${i.kind.padEnd(11)} ${cut(i.what, 70)}`);
+    }
+    for (const child of n.children) walk(child);
+    if (n.depth === 0) out.push("");
+  };
+  for (const n of v.nodes) walk(n);
+  if (v.unmapped.length) {
+    out.push(`UNMAPPED  items whose capability is not in the atlas`);
+    for (const i of v.unmapped.slice(0, 12)) out.push(`  ${i.id.padEnd(7)} ${(i.capability ?? "—").padEnd(14)} ${cut(i.what, 76)}`);
+    if (v.unmapped.length > 12) out.push(`  … and ${v.unmapped.length - 12} more`);
+  }
+  return out.join("\n").trimEnd();
+}
+
+/** The authored atlas when configured (falling back to derived if it is missing), else one derived from capability paths. */
+export async function loadAtlas(root: string, source: string | undefined, items: Pick<Item, "capability">[]): Promise<Atlas> {
+  if (source) {
+    const file = Bun.file(`${root}/${source}`);
+    if (await file.exists()) return parseAtlas(await file.text(), source).atlas;
+  }
+  return deriveAtlas(items);
+}

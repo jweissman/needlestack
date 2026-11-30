@@ -85,7 +85,7 @@ describe("capabilities", () => {
 
   test("extensions are namespaced; land is advertised only when configured", () => {
     const names = catalog(config).map((c) => c.name);
-    expect(names).toEqual(["verify", "pins", "ratchets", "measure", "register", "recon", "stats", "register-add", "register-set", "land", "repo:test", "repo:ship"]);
+    expect(names).toEqual(["verify", "pins", "ratchets", "measure", "register", "lint", "atlas", "punchlist", "recon", "stats", "register-add", "register-set", "land", "repo:test", "repo:ship"]);
     expect(catalog({}).map((c) => c.name)).not.toContain("land");
     expect(resolve(config, "land")?.permissions).toEqual(["repository:write"]);
     expect(resolve(config, "test")?.name).toBe("repo:test");

@@ -33,6 +33,10 @@ export interface Item {
   needs: string[];
   /** "agent" when a coding agent may take it unattended; "human" when it needs a decision. */
   owner?: string;
+  /** Optional: S0-S3 or critical/major/minor/trivial. Defaults to priority. */
+  severity?: string;
+  /** Optional: high/medium/low or a number. Defaults to what the item blocks and touches. */
+  impact?: string;
   section: string;
   source: string;
   line: number;
@@ -60,7 +64,13 @@ const ALIASES: Record<string, keyof Item> = {
   needs: "needs",
   after: "needs",
   owner: "owner",
+  severity: "severity",
+  sev: "severity",
+  impact: "impact",
 };
+
+/** Column names the register understands (any alias). */
+export const KNOWN_COLUMNS = Object.keys(ALIASES);
 
 function splitRow(line: string): string[] {
   // Split on unescaped pipes; drop the outer empties.

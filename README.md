@@ -27,6 +27,9 @@ from any subdirectory. `hs init` / `needle init` propose configuration for a new
 ```sh
 hs stats                      # what is happening: register, flow, initiatives, blockers, gates, metrics
 hs recon                      # repository portrait: areas, tests, hotspots, largest files, agent authorship
+hs atlas --open --items       # the feature map (docs/atlas.md) with the register rolled up onto it
+hs punchlist --why            # open defects in work order: P0s first, then severity × impact
+hs lint                       # can every downstream tool read the register and atlas? (verify gates on it)
 hs register --state open      # the Markdown register; add/set edit it (dry run unless --apply)
 hs verify                     # register + pins + ratchets: the cheap first gate
 hs measure                    # pins, ratchets and metrics, cached by declared inputs, with trends

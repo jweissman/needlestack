@@ -368,3 +368,53 @@ describe("hs measure", () => {
     expect(trend[1].value - trend[0].value).toBe(2);
   });
 });
+
+describe("hs lint, atlas and punchlist", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("the fixture register is readable by every tool", async () => {
+    const r = await f.hs("lint");
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("0 errors, 0 warnings");
+  });
+
+  test("lint names what would break downstream tools, and verify gates on it", async () => {
+    const text = await f.read("docs/register.md");
+    await f.write(
+      "docs/register.md",
+      text
+        .replace("| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| WG-1", "| id | what | kind | state | pri | capability | owner | colour |\n|---|---|---|---|---|---|---|---|\n| WG-1")
+        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify | robot | red |")
+        .replace("| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | P2 | count |", "| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | high | count | | |"),
+    );
+    const r = await f.hs("lint", "--json");
+    expect(r.code).toBe(1);
+    const { errors, warnings } = r.json();
+    expect(errors.map((e: { rule: string }) => e.rule)).toEqual(["owner"]);
+    expect(warnings.map((w: { rule: string }) => w.rule).sort()).toEqual(["priority-format", "unknown-column"]);
+    const v = await f.hs("verify");
+    expect(v.code).toBe(1);
+    expect(v.stdout).toContain('owner "robot" is not agent or human');
+    await f.write("docs/register.md", text);
+  });
+
+  test("an authored atlas places the register; the punchlist orders the defects", async () => {
+    await f.write("docs/atlas.md", "# Atlas\n\n## I. Text\n### A. Slugs\n- `slugify` Slugs from titles\n## II. Counting\n### A. Widgets\n- `count` Counting widgets\n");
+    await f.write(".haystack", `${await f.read(".haystack")}\n[atlas]\nsource = "docs/atlas.md"\n`);
+    const lint = (await f.hs("lint", "--json")).json();
+    expect(lint.warnings.map((w: { message: string }) => w.message)).toEqual(['capability "support" (WG-11) is not in the atlas']);
+    expect((await f.hs("lint", "--strict")).code).toBe(1);
+
+    const atlas = (await f.hs("atlas", "--json")).json();
+    expect(atlas.nodes.map((n: { path: string; title: string; rollup: { items: number } }) => `${n.path} ${n.title} ${n.rollup.items}`)).toEqual(["I Text 2", "II Counting 1"]);
+    expect(atlas.unmapped.map((i: { id: string }) => i.id)).toEqual(["WG-11"]);
+    const text = (await f.hs("atlas", "--items")).stdout;
+    expect(text).toContain("I. Text");
+    expect(text).toContain("○ WG-1 ");
+
+    const punch = (await f.hs("punchlist", "--json")).json();
+    expect(punch.map((p: { item: { id: string }; where: string }) => `${p.item.id} ${p.where}`)).toEqual(["WG-1 I.A Slugs"]);
+  });
+});

@@ -19,6 +19,10 @@ const HELP = `hs — repository appliance
 
   init [--apply]                        propose a .haystack from package scripts, tests and CI
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
+  atlas [--items] [--open] [--depth N] [--json]
+                                        the feature map with the register rolled up onto it
+  punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  lint [--strict] [--json]              can every downstream tool read the register and atlas?
   recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship
   capabilities [--json]                 what this repository can do
   explain NAME [--json]                 which definition wins and why
@@ -49,7 +53,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -239,6 +243,33 @@ async function main(argv: string[]): Promise<number> {
       return runCapability(ctx, "land", o);
     case "register":
       return register(ctx, o);
+    case "lint": {
+      const { lint, renderLint } = await import("./lint.ts");
+      const r = await lint(ctx.root, ctx.config);
+      console.log(json ? JSON.stringify(r, null, 2) : renderLint(r));
+      return r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
+    }
+    case "atlas": {
+      const { atlasView, loadAtlas, renderAtlas } = await import("./atlas.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items);
+      console.log(json ? JSON.stringify(view, null, 2) : renderAtlas(view, { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined }));
+      return 0;
+    }
+    case "punchlist": {
+      const { loadAtlas } = await import("./atlas.ts");
+      const { punchlist, renderPunchlist } = await import("./punchlist.ts");
+      const { registerVersions, transitions } = await import("./history.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
+      const list = punchlist(facts.items, {
+        kinds: one(o, "kind") ? [one(o, "kind")!] : ctx.config.punchlist?.kinds,
+        atlas: await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items),
+        firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
+      });
+      console.log(json ? JSON.stringify(list, null, 2) : renderPunchlist(list, { why: o.flags.has("why") }));
+      return 0;
+    }
     case "recon": {
       const { recon } = await import("./recon.ts");
       const r = await recon(ctx.root, one(o, "days") ? Number(one(o, "days")) : undefined);

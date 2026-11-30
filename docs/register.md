@@ -71,3 +71,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-41 | Sessions: MCP clients and agent hs runs identify themselves; needle sessions shows who is working and on what | requirement | closed | P1 | sessions | I-3 |  | agent |
 | NS-42 | needle report and hs recon: shipped, agents and cost, movement, plan, hotspots; optional pilot summary marked as inference; schedulable | requirement | closed | P1 | report | I-5 |  | agent |
 | NS-43 | Staged end-to-end: needle plans, steers and lands a real defect fix through a persistent actor (scripted and live) | requirement | closed | P1 | e2e | I-5 |  | agent |
+| NS-44 | hs atlas: an authored Markdown feature map (aspects, sections, deeper levels) with the register rolled up; derived from capability paths when absent | requirement | closed | P1 | haystack | I-1 |  | agent |
+| NS-45 | hs punchlist: open defects in work order, P0s first, then severity × impact with sources | requirement | closed | P1 | haystack | I-1 |  | agent |
+| NS-46 | hs lint: errors that break downstream readers, warnings for what they ignore; verify gates on lint errors | requirement | closed | P1 | register | I-1 |  | agent |
+| NS-47 | Split the haystack capability in the atlas: it holds 9 items across checks, stats, pins and resolution | direction | open | P3 | haystack | I-1 |  | human |

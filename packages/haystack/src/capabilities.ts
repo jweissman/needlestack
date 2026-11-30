@@ -10,6 +10,9 @@ export const INTRINSICS = {
   ratchets: "Measure every ratchet against its baseline",
   measure: "Check pins, measure ratchets and metrics (cached by declared inputs) and record the readings",
   register: "Read the register's items, optionally filtered",
+  lint: "Check that every downstream tool can read the register and the atlas",
+  atlas: "The feature map: aspects, sections and capabilities with the register rolled up onto them",
+  punchlist: "Open defects in work order: P0s first, then severity × impact",
   recon: "A portrait of the repository: areas, tests, churn hotspots, largest files, markers, agent authorship",
   stats: "What is happening: register counts and flow, initiatives, blockers, next best, last known gates",
   "register-add": "Add an item to the register (Markdown is edited in place)",
@@ -57,6 +60,7 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
       id: { description: "Existing item id" },
       state: { description: "New state", values: config.register?.states ?? DEFAULT_STATES },
     };
+  if (name === "punchlist") return { kind: { description: "Only this kind (default: the configured defect kinds)" } };
   if (name === "recon") return { days: { description: "Window for churn and authorship, in days (default 30)" } };
   if (name === "stats") return { days: { description: "Window for flow and activity, in days (default 7)" } };
   if (name === "land") return { change: { description: "The change to land, e.g. pr:184 or a branch name" } };

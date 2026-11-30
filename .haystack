@@ -92,3 +92,6 @@ inputs = ["**/*.test.ts"]
 description = "Open register items (not initiatives)"
 command = "bun bin/hs register --json | bun -e 'const r=JSON.parse(await Bun.stdin.text()); console.log(r.items.filter(i=>i.state!==\"closed\"&&i.kind!==\"initiative\").length)'"
 inputs = ["docs/register.md"]
+
+[atlas]
+source = "docs/atlas.md"
