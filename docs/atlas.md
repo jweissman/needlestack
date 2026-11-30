@@ -11,6 +11,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### B. Checks and measures
 - `haystack` Capabilities, pins, ratchets, metrics, cache, stats, atlas, punchlist
+  - pin: atlas pins are checked quasi-statically → packages/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
 
 ### C. Landing

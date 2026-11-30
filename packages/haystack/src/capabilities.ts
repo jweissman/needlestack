@@ -61,6 +61,7 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
       id: { description: "Existing item id" },
       state: { description: "New state", values: config.register?.states ?? DEFAULT_STATES },
     };
+  if (name === "pins") return { run: { description: "Run the atlas pins' tests and record the results first", values: ["true", "false"] } };
   if (name === "punchlist") return { kind: { description: "Only this kind (default: the configured defect kinds)" } };
   if (name === "publish") return { topics: { description: "Comma-separated: stats, punchlist, verify, atlas (default all)" } };
   if (name === "recon") return { days: { description: "Window for churn and authorship, in days (default 30)" } };

@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { atlasView, parseAtlas, renderAtlas } from "./atlas.ts";
+import { checkAtlasPins, declaredTests, junitResults, parsePin, runAtlasPins } from "./pins.ts";
+
+const ATLAS = `## I. Text 📖
+### A. Slugs
+- \`slugify\` Slugs from titles
+  - pin: keeps unicode letters → src/widget.test.ts › slugify keeps unicode letters (WG-1)
+  - pin: joins words with dashes -> src/widget.test.ts > slugify joins words with dashes
+  - pin: nests describes → src/widget.test.ts › counting > blanks > are ignored; src/widget.test.ts › skipped one
+- \`count\` Counting
+`;
+
+const TESTS = `import { describe, expect, test } from "bun:test";
+// test("commented out", () => {});
+test("slugify joins words with dashes", () => {
+  expect("{").toBe("{");
+});
+describe("counting", () => {
+  describe("blanks", () => {
+    test("are ignored", () => {});
+  });
+});
+test.skip("skipped one", () => {});
+describe.todo("later", () => { test("inside", () => {}); });
+`;
+
+describe("pins", () => {
+  test("the pin line: claim, proofs, describe paths and a register reference", () => {
+    expect(parsePin("keeps unicode letters → a.test.ts › slugify keeps it (WG-1)", "slugify")).toEqual({
+      id: "slugify/keeps-unicode-letters",
+      claim: "keeps unicode letters",
+      proofs: [{ file: "a.test.ts", test: "slugify keeps it" }],
+      item: "WG-1",
+    });
+    expect(parsePin("x -> a.test.ts > outer > inner; b.test.ts › y", "c")).toMatchObject({ proofs: [{ file: "a.test.ts", test: "outer > inner" }, { file: "b.test.ts", test: "y" }] });
+    expect(parsePin("no arrow here", "c")).toBeString();
+    expect(parsePin("claim → a.test.ts", "c")).toBeString();
+  });
+
+  test("pins nest under capabilities in the atlas; misplaced ones are issues", () => {
+    const { atlas, issues } = parseAtlas(ATLAS, "atlas.md");
+    expect(issues).toEqual([]);
+    const slugify = atlas.roots[0]!.children[0]!.capabilities[0]!;
+    expect(slugify.pins!.map((p) => p.id)).toEqual(["slugify/keeps-unicode-letters", "slugify/joins-words-with-dashes", "slugify/nests-describes"]);
+    const bad = parseAtlas("## A\n- pin: x → a › b\n### B\n- `c` C\n  - pin: oops\n", "a.md").issues.map((i) => i.message);
+    expect(bad).toEqual(["pin is not nested under a capability", "pin has no → between its claim and its proof"]);
+  });
+
+  test("declared tests join describe blocks with > and mark skip, todo and failing", () => {
+    const t = declaredTests(TESTS);
+    expect([...t.keys()]).toEqual(["slugify joins words with dashes", "counting > blanks > are ignored", "skipped one", "later > inside"]);
+    expect(t.get("skipped one")!.disabled).toBe(true);
+    expect(t.get("later > inside")!.disabled).toBe(true);
+    expect(t.get("counting > blanks > are ignored")!.disabled).toBe(false);
+  });
+
+  test("quasi-static check: file exists, test declared and enabled", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pins-"));
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src/widget.test.ts"), TESTS);
+    const results = await checkAtlasPins(root, parseAtlas(ATLAS, "atlas.md").atlas);
+    expect(results.map((r) => [r.name, r.holds])).toEqual([
+      ["slugify/keeps-unicode-letters", false],
+      ["slugify/joins-words-with-dashes", true],
+      ["slugify/nests-describes", false],
+    ]);
+    expect(results[0]!.detail[0]).toContain('declares no test named "slugify keeps unicode letters"');
+    expect(results[2]!.detail).toEqual(['"skipped one" is skip, todo or failing']);
+  });
+
+  test("Bun's JUnit report becomes full names → passed", () => {
+    const xml = `<testsuites><testsuite name="x.test.ts">
+  <testsuite name="outer"><testsuite name="in">
+    <testcase name="a &amp; b" classname="in &gt; outer" />
+  </testsuite>
+  <testcase name="c"><failure type="AssertionError" message="no">x</failure></testcase>
+  </testsuite>
+  <testcase name="s"><skipped /></testcase>
+</testsuite></testsuites>`;
+    expect([...junitResults(xml)]).toEqual([["outer > in > a & b", true], ["outer > c", false]]);
+  });
+
+  test("pins --run records results, and the quasi-static check reads them back", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pins-run-"));
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    writeFileSync(join(root, "a.test.ts"), `import { expect, test } from "bun:test";\ntest("ok", () => expect(1).toBe(1));\ntest("broken", () => expect(1).toBe(2));\n`);
+    const { atlas } = parseAtlas("## A\n- `c` C\n  - pin: works → a.test.ts › ok\n  - pin: breaks → a.test.ts › broken\n", "atlas.md");
+    expect((await checkAtlasPins(root, atlas)).map((r) => r.holds)).toEqual([true, true]);
+    const ran = await runAtlasPins(root, atlas, "r1");
+    expect(ran.map((r) => r.holds)).toEqual([true, false]);
+    expect(ran[1]!.detail[0]).toContain("failed on its last run");
+    expect((await checkAtlasPins(root, atlas)).map((r) => r.holds)).toEqual([true, false]);
+  });
+
+  test("the atlas shows proof coverage", () => {
+    const view = atlasView(parseAtlas(ATLAS, "atlas.md").atlas, []);
+    expect(view.totals).toMatchObject({ pinned: 1, pins: 3, capabilities: 2 });
+    const text = renderAtlas(view);
+    expect(text).toContain("1/2 pinned (3 pins)");
+    expect(text).toMatch(/slugify .*3 pins/);
+    expect(text).toMatch(/count .*no pins/);
+  });
+});

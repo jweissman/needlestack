@@ -2,7 +2,9 @@
 // bound to the capability version, inputs, runner and revision.
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../protocol/src/index.ts";
+import { loadAtlas } from "./atlas.ts";
 import { resolve, type Capability } from "./capabilities.ts";
+import { checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
 import { cached, readings, recordReading, series } from "./measure.ts";
 import { planAdd, planSetState, readRegister, select } from "./register.ts";
@@ -95,7 +97,7 @@ export interface PinResult {
 const named = <T>(entries: Record<string, T> | undefined, only?: string) =>
   Object.entries(entries ?? {}).filter(([name]) => !only || name === only);
 
-export async function checkPins(ctx: RunContext, only?: string): Promise<PinResult[]> {
+export async function checkPins(ctx: RunContext, only?: string, run = false): Promise<PinResult[]> {
   const out: PinResult[] = [];
   for (const [name, pin] of named(ctx.config.pin, only)) {
     const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
@@ -105,6 +107,10 @@ export async function checkPins(ctx: RunContext, only?: string): Promise<PinResu
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
     out.push({ name, description: pin.description, ...result, cached: hit });
   }
+  // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first).
+  const atlas = await loadAtlas(ctx.root, ctx.config.atlas?.source, []);
+  const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision) : await checkAtlasPins(ctx.root, atlas);
+  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
   return out;
 }
 
@@ -335,8 +341,8 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         return receipt(v.failures.length ? "failed" : "passed", { ...v });
       }
       case "pins": {
-        const pins = await checkPins(ctx);
-        for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}`, p);
+        const pins = await checkPins(ctx, undefined, req.inputs?.run === "true");
+        for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.holds ? "" : `: ${p.detail.join("; ")}`}`, p);
         return receipt(pins.every((p) => p.holds) ? "passed" : "failed", { pins });
       }
       case "ratchets": {

@@ -32,6 +32,7 @@ const HELP = `hs — repository appliance
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
   verify | pins | ratchets [--json]     intrinsic gates
+  pins --run                            run the atlas pins' tests and record the results
   measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
   trend NAME                            one ratchet's or measure's readings by revision
   pin|ratchet|measure [add] NAME --command C [--description D] [--inputs "glob,glob"]
@@ -423,6 +424,9 @@ async function main(argv: string[]): Promise<number> {
       }
       return 0;
     }
+    case "pins":
+      if (o.flags.has("run")) o.values.set("input", [...(o.values.get("input") ?? []), "run=true"]);
+      return runCapability(ctx, "pins", o);
     case "pin":
     case "ratchet":
     case "metric": {

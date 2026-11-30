@@ -14,12 +14,15 @@
 
 import type { Item } from "./register.ts";
 import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
+import { parsePin, type AtlasPin } from "./pins.ts";
 
 export interface AtlasCapability {
   id: string;
   title: string;
   description?: string;
   line?: number;
+  /** `- pin: CLAIM → FILE › TEST` lines nested under it. */
+  pins?: AtlasPin[];
 }
 
 export interface AtlasNode {
@@ -62,6 +65,7 @@ export function labelFor(depth: number, index: number): string {
 
 const LABEL = /^((?:[IVXLC]+|[A-Z]|\d+|[a-z]))[.)]\s+(.*)$/;
 const CAPABILITY = /^\s*[-*]\s+`([^`]+)`\s*(.*)$/;
+const PIN = /^(\s*)[-*]\s+pin:\s*(.*)$/;
 
 function splitTitle(text: string): { title: string; description?: string } {
   const [title, ...rest] = text.split(/\s+[—–]\s+|\s+--\s+/);
@@ -79,7 +83,9 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
   const stack: AtlasNode[] = [];
   const issues: AtlasIssue[] = [];
   const seen = new Map<string, number>();
+  const pinIds = new Map<string, number>();
   let lastDepth = -1;
+  let lastCap: AtlasCapability | undefined;
   text.split("\n").forEach((raw, i) => {
     const line = i + 1;
     const heading = /^(#{2,6})\s+(.*)$/.exec(raw);
@@ -102,6 +108,23 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
       siblings.push(node);
       stack.length = depth;
       stack.push(node);
+      lastCap = undefined;
+      return;
+    }
+    const pinLine = PIN.exec(raw);
+    if (pinLine) {
+      if (!lastCap || !pinLine[1]) {
+        issues.push({ line, message: "pin is not nested under a capability" });
+        return;
+      }
+      const pin = parsePin(pinLine[2]!.trim(), lastCap.id);
+      if (typeof pin === "string") {
+        issues.push({ line, message: pin });
+        return;
+      }
+      if (pinIds.has(pin.id)) issues.push({ line, message: `pin ${pin.id} is also listed at line ${pinIds.get(pin.id)}` });
+      pinIds.set(pin.id, line);
+      (lastCap.pins ??= []).push({ ...pin, line });
       return;
     }
     const cap = CAPABILITY.exec(raw);
@@ -114,7 +137,8 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
     if (seen.has(id)) issues.push({ line, message: `capability ${id} is also listed at line ${seen.get(id)}` });
     seen.set(id, line);
     const { title, description } = splitTitle(cap[2]!.trim() || id);
-    stack.at(-1)!.capabilities.push({ id, title, description, line });
+    lastCap = { id, title, description, line };
+    stack.at(-1)!.capabilities.push(lastCap);
   });
   if (!roots.length) issues.push({ line: 1, message: "no ## headings: an atlas needs at least one aspect" });
   return { atlas: { source, roots }, issues };
@@ -182,7 +206,8 @@ export function rollup(items: Item[], capIds: string[]): Rollup {
 export interface AtlasView {
   source: string | null;
   derived: boolean;
-  totals: Rollup & { aspects: number; sections: number };
+  /** Proof coverage: capabilities with at least one pin, and pins in all. */
+  totals: Rollup & { aspects: number; sections: number; pinned: number; pins: number };
   nodes: (Omit<AtlasNode, "children" | "capabilities"> & { rollup: Rollup; capabilities: (AtlasCapability & { rollup: Rollup; items: Item[] })[]; children: AtlasView["nodes"] })[];
   unmapped: Item[];
 }
@@ -207,7 +232,13 @@ export function atlasView(atlas: Atlas, items: Item[]): AtlasView {
   return {
     source: atlas.source,
     derived: atlas.source === null,
-    totals: { ...rollup(work, [...known.keys()]), aspects: atlas.roots.length, sections: count(atlas.roots, 1) },
+    totals: {
+      ...rollup(work, [...known.keys()]),
+      aspects: atlas.roots.length,
+      sections: count(atlas.roots, 1),
+      pinned: [...known.values()].filter((k) => k.cap.pins?.length).length,
+      pins: [...known.values()].reduce((k, { cap }) => k + (cap.pins?.length ?? 0), 0),
+    },
     nodes,
     unmapped: work.filter((i) => !i.capability || !known.has(i.capability)),
   };
@@ -230,7 +261,7 @@ function summary(r: Rollup): string {
 export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolean; depth?: number } = {}): string {
   const t = v.totals;
   const out = [
-    `ATLAS  ${v.source ?? "derived from capability paths (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""}`,
+    `ATLAS  ${v.source ?? "derived from capability paths (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""} · ${t.pinned}/${t.capabilities} pinned (${t.pins} pins)`,
     "",
   ];
   const walk = (n: AtlasView["nodes"][number]) => {
@@ -245,7 +276,8 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     for (const c of n.capabilities) {
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;
-      out.push(`${cut(ci, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"}`);
+      out.push(`${cut(ci, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${c.pins?.length ? `${c.pins.length} pin${c.pins.length === 1 ? "" : "s"}` : "no pins"}`);
+      if (opts.items) for (const p of c.pins ?? []) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
       if (opts.items)
         for (const i of c.items.filter((i) => !opts.open || i.state !== "closed"))
           out.push(`${indent}      ${i.state === "closed" ? "✓" : "○"} ${i.id.padEnd(7)} ${i.pri.padEnd(3)} ${i.kind.padEnd(11)} ${cut(i.what, 70)}`);

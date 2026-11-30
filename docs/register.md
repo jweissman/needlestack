@@ -51,7 +51,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-14 | project page: agent events, patch review and apply/cancel buttons | requirement | closed | P2 | page | I-3 | | agent |
 | NS-18 | hs init discovers package scripts, tests and CI and proposes a .haystack | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-19 | Decide the feature-pin format: how a claim names its proving test(s) | direction | closed | P1 | haystack | I-1 |  | human |
-| NS-20 | Pins as executable docs, exactly as docs/ontology.md says: `- pin: CLAIM → FILE › TEST` under atlas capabilities, quasi-static check in verify, `haystack pins --run` records results, atlas shows proof coverage | requirement | open | P1 | haystack | I-1 | NS-19 | agent |
+| NS-20 | Pins as executable docs, exactly as docs/ontology.md says: `- pin: CLAIM → FILE › TEST` under atlas capabilities, quasi-static check in verify, `haystack pins --run` records results, atlas shows proof coverage | requirement | closed | P1 | haystack | I-1 | NS-19 | agent |
 | NS-21 | hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items | requirement | open | P1 | ci | I-1 | NS-20 | agent |
 | NS-22 | hs serve: a tiny page of feature pins with run-proof buttons (executable docs) | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
 | NS-23 | Content-addressed run cache and hs test --affected | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
