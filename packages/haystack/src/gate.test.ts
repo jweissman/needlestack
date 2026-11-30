@@ -1,0 +1,96 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { registerRule } from "./gate.ts";
+import type { Item } from "./register.ts";
+
+const BIN = join(import.meta.dir, "../../../bin/haystack");
+
+function hs(root: string, ...args: string[]) {
+  const p = Bun.spawnSync(["bun", BIN, "--root", root, ...args], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "" } });
+  return { code: p.exitCode, out: p.stdout.toString() + p.stderr.toString() };
+}
+
+const item = (over: Partial<Item>) => ({ id: "X-1", what: "w", kind: "defect", state: "open", pri: "P2", ...over }) as Item;
+
+test("register rules: no open P0|P1|<kind> [in <capability>]", () => {
+  const items = [
+    item({ id: "A", pri: "P0", capability: "security/auth" }),
+    item({ id: "B", pri: "P1", kind: "requirement", capability: "slugify" }),
+    item({ id: "C", pri: "P0", state: "closed" }),
+  ];
+  expect(registerRule("no open P0", items).map((i) => i.id)).toEqual(["A"]);
+  expect(registerRule("no open P1 in security", items)).toEqual([]);
+  expect(registerRule("no open P0 in security", items).map((i) => i.id)).toEqual(["A"]);
+  expect(registerRule("no open requirement", items).map((i) => i.id)).toEqual(["B"]);
+  expect(() => registerRule("fewer than 3 P1", items)).toThrow("unknown register rule");
+});
+
+test("haystack gate lists gates, runs one requirement by requirement, and verify is the default gate", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-gate-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(
+      join(root, "docs/register.md"),
+      "# Register\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | slugify drops unicode | defect | open | P1 | slugify |\n",
+    );
+    await Bun.write(
+      join(root, ".haystack"),
+      `[register]
+sources = ["docs/register.md"]
+
+[support.ok]
+command = "true"
+
+[pin.slugify-ascii]
+command = "true"
+
+[pin.slugify-unicode]
+command = "false"
+
+[ratchet.todos]
+command = "echo 2"
+baseline = "todos.json"
+compare = "nonincreasing"
+
+[measure.lines]
+command = "echo 120"
+
+[gate.release]
+description = "What must hold to cut a release"
+requires = ["ratchet:todos", "measure:lines <= 100", "register: no open P1", "repo:ok", "pin:slugify-a*"]
+
+[gate.small]
+requires = ["measure:lines < 200", "repo:ok", "register: no open P0", "pin:slugify-a*"]
+`,
+    );
+    await Bun.write(join(root, "todos.json"), JSON.stringify({ value: 3 }));
+
+    const list = hs(root, "gate");
+    expect(list.code).toBe(0);
+    expect(list.out).toContain("verify       lint, pins, ratchets");
+    expect(list.out).toContain("release");
+
+    const release = hs(root, "gate", "release");
+    expect(release.code).toBe(1);
+    expect(release.out).toContain("✓ ratchet:todos");
+    expect(release.out).toContain("✗ measure:lines <= 100: lines = 120");
+    expect(release.out).toContain("✗ register: no open P1: T-1 P1 defect open");
+    expect(release.out).toContain("✓ repo:ok");
+    expect(release.out).toContain("✓ pin:slugify-a*");
+
+    expect(hs(root, "gate", "small").code).toBe(0);
+    expect(hs(root, "gate", "nope").code).not.toBe(0);
+
+    // Without [gate.verify], verify means lint, pins, ratchets: the failing pin fails it.
+    expect(hs(root, "verify").out).toContain("slugify-unicode does not hold");
+    // A [gate.verify] replaces that default.
+    await Bun.write(join(root, ".haystack"), `${await Bun.file(join(root, ".haystack")).text()}\n[gate.verify]\nrequires = ["ratchets"]\n`);
+    const verify = hs(root, "verify");
+    expect(verify.code).toBe(0);
+    expect(verify.out).not.toContain("slugify-unicode");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

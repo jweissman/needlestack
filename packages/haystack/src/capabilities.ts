@@ -6,6 +6,7 @@ import { DEFAULT_KINDS, DEFAULT_STATES } from "./register.ts";
 
 export const INTRINSICS = {
   verify: "Check the register, pins and ratchets; the cheap first gate",
+  gate: "Run a named gate ([gate.NAME] requires) and report each requirement; without a name, list the gates",
   pins: "Check every pinned value",
   ratchets: "Measure every ratchet against its baseline",
   measure: "Check pins, measure ratchets and measures (cached by declared inputs) and record the readings",
@@ -62,6 +63,7 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
       state: { description: "New state", values: config.register?.states ?? DEFAULT_STATES },
     };
   if (name === "pins") return { run: { description: "Run the atlas pins' tests and record the results first", values: ["true", "false"] } };
+  if (name === "gate") return { name: { description: "The gate to run", values: ["verify", ...Object.keys(config.gate ?? {}).filter((g) => g !== "verify")] } };
   if (name === "punchlist") return { kind: { description: "Only this kind (default: the configured defect kinds)" } };
   if (name === "publish") return { topics: { description: "Comma-separated: stats, punchlist, verify, atlas (default all)" } };
   if (name === "recon") return { days: { description: "Window for churn and authorship, in days (default 30)" } };
@@ -104,7 +106,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       source: "haystack",
       resolution: "intrinsic",
       inputs: intrinsicInputs(name, config),
-      version: version({ intrinsic: name, pin: config.pin, ratchet: config.ratchet, register: config.register }),
+      version: version({ intrinsic: name, pin: config.pin, ratchet: config.ratchet, register: config.register, gate: config.gate }),
     });
   }
   for (const [name, task] of Object.entries(config.support ?? {})) {

@@ -78,6 +78,13 @@ export interface PunchlistConfig {
   kinds?: string[];
 }
 
+/** A named list of requirements (docs/ontology.md); it passes when all of them pass. */
+export interface Gate {
+  description?: string;
+  /** lint, pins, pin:PATTERN, ratchets, ratchet:NAME, measure:NAME OP N, register: RULE, repo:TASK */
+  requires: string[];
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   register?: RegisterConfig;
@@ -89,6 +96,7 @@ export interface HaystackConfig {
   measure?: Record<string, Measure>;
   /** The old name for [measure.NAME]; read into `measure` on load. */
   metric?: Record<string, Measure>;
+  gate?: Record<string, Gate>;
   land?: { support?: string };
   agent?: Record<string, AgentProfile>;
 }

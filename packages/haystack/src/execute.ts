@@ -335,7 +335,23 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
 
   try {
     switch (capability.name) {
+      case "gate": {
+        const { gates, runGate } = await import("./gate.ts");
+        const name = req.inputs?.name;
+        if (!name) return receipt("passed", { gates: Object.entries(gates(ctx.config)).map(([n, g]) => ({ name: n, ...g })) });
+        if (!gates(ctx.config)[name]) return receipt("refused", { reason: `no gate named ${name}` });
+        const g = await runGate(ctx, name);
+        for (const r of g.requirements) event("finding", `${r.passed ? "✓" : "✗"} ${r.requirement}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
+        return receipt(g.passed ? "passed" : "failed", { ...g });
+      }
       case "verify": {
+        // `verify` is a gate; a [gate.verify] replaces its default of lint, pins, ratchets.
+        if (ctx.config.gate?.verify) {
+          const { runGate } = await import("./gate.ts");
+          const g = await runGate(ctx, "verify");
+          for (const f of g.failures) event("finding", f);
+          return receipt(g.passed ? "passed" : "failed", { ...g });
+        }
         const v = await verify(ctx);
         for (const f of v.failures) event("finding", f);
         return receipt(v.failures.length ? "failed" : "passed", { ...v });

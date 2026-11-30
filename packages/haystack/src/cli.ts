@@ -32,6 +32,7 @@ const HELP = `hs — repository appliance
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
   verify | pins | ratchets [--json]     intrinsic gates
+  gate [NAME] [--json]                  list the gates, or run [gate.NAME] (verify is the default gate)
   pins --run                            run the atlas pins' tests and record the results
   measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
   trend NAME                            one ratchet's or measure's readings by revision
@@ -452,6 +453,15 @@ async function main(argv: string[]): Promise<number> {
         project: await projectId(root),
         once: o.flags.has("once"),
       });
+    }
+    case "gate": {
+      const name = o.words[1];
+      if (name) return runCapability(ctx, "gate", { ...o, values: new Map([...o.values, ["input", [`name=${name}`]]]) });
+      const { gates } = await import("./gate.ts");
+      const all = gates(ctx.config);
+      if (o.flags.has("json")) console.log(JSON.stringify(all, null, 2));
+      else for (const [n, g] of Object.entries(all)) console.log(`${n.padEnd(12)} ${g.requires.join(", ")}${g.description ? ` · ${g.description}` : ""}`);
+      return 0;
     }
     case "mcp": {
       const { GRANTS, serveMcp } = await import("./mcp.ts");
