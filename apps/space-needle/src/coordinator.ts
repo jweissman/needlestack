@@ -243,7 +243,8 @@ export async function applyAgentPatch(
     const files = [...result.patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap((m) => [m[1]!, m[2]!]);
     if (opts.close && job.subject) files.push(...(await registerSources(c.root)));
     Bun.spawnSync(["git", "add", "--", ...new Set(files)], { cwd: c.root });
-    const title = job.subject ? `${job.subject}: ${(result.summary ?? job.goal).split("\n")[0]!.slice(0, 60)}` : `needle job ${id}`;
+    const itemWhat = /^Register item \S+ \([^)]*\): (.*)$/m.exec(job.goal)?.[1];
+    const title = job.subject ? `${job.subject}: ${(itemWhat ?? job.goal.split("\n")[0]!).slice(0, 64)}` : `needle job ${id}: ${job.goal.split("\n")[0]!.slice(0, 56)}`;
     const message = `${title}\n\n${result.summary ?? ""}\n\nneedle job ${id} · agent ${job.pilot} · gates ${result.gates.map((g) => `${g.name} ${g.status}`).join(", ")}\n`;
     const commit = Bun.spawnSync(["git", "commit", "-q", "-F", "-"], { cwd: c.root, stdin: new TextEncoder().encode(message), stderr: "pipe" });
     if (commit.exitCode !== 0) throw new Error(`applied, but commit failed: ${commit.stderr.toString().trim()}`);

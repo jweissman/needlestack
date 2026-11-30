@@ -32,12 +32,14 @@ description = "Type errors may not increase"
 command = "bun check 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
 baseline = "ratchets/type_errors.json"
 compare = "nonincreasing"
+inputs = ["apps/**/*.ts", "packages/**/*.ts", "e2e/**/*.ts", "examples/**/*.ts", "tsconfig.json", "package.json"]
 
 [ratchet.tests]
 description = "Passing tests may not decrease"
 command = "bun test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
 baseline = "ratchets/tests.json"
 compare = "nondecreasing"
+inputs = ["apps/**/*", "packages/**/*", "e2e/**/*", "examples/**/*", "package.json"]
 
 # Coding agents a listening actor (`hs listen`, or `needle serve --actor`) may
 # start for `needle dispatch`. argv only; the goal arrives on stdin. Each runs
@@ -73,3 +75,20 @@ gates = ["verify", "repo:test", "repo:check"]
 timeout = 900
 permissions = ["workspace:write", "network:openai"]
 grant = ["read", "message"]
+
+[metric.source_lines]
+description = "Lines of TypeScript under apps/ and packages/ (excluding tests)"
+command = "find apps packages -name '*.ts' ! -name '*.test.ts' | xargs cat | wc -l"
+unit = "lines"
+inputs = ["apps/**/*.ts", "packages/**/*.ts"]
+
+[metric.test_lines]
+description = "Lines of test code"
+command = "find apps packages e2e -name '*.test.ts' | xargs cat | wc -l"
+unit = "lines"
+inputs = ["**/*.test.ts"]
+
+[metric.open_items]
+description = "Open register items (not initiatives)"
+command = "bun bin/hs register --json | bun -e 'const r=JSON.parse(await Bun.stdin.text()); console.log(r.items.filter(i=>i.state!==\"closed\"&&i.kind!==\"initiative\").length)'"
+inputs = ["docs/register.md"]

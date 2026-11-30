@@ -339,3 +339,32 @@ describe("hs stats", () => {
     expect(text).toContain("WG-10   ");
   });
 });
+
+describe("hs measure", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  test("adds a metric, measures it, caches by inputs, and keeps a trend across revisions", async () => {
+    const dry = await f.hs("metric", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts");
+    expect(dry.stdout).toContain("dry run: add metric src_lines");
+    await f.hs("metric", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts", "--apply");
+    expect((await f.hs("metric", "add", "src_lines", "--command", "x")).stderr).toContain("already exists");
+    f.git("commit", "-qam", "metric");
+
+    const first = await f.hs("measure");
+    expect(first.code).toBe(0);
+    expect(first.stdout).toMatch(/metric\s+src_lines\s+2\d lines/);
+    expect(first.stdout).not.toContain("src_lines        (cached)");
+    expect((await f.hs("measure")).stdout).toMatch(/src_lines.*\(cached\)/);
+
+    await f.write("src/extra.ts", "export const a = 1;\nexport const b = 2;\n");
+    f.git("add", "-A");
+    f.git("commit", "-qm", "grow");
+    const grown = await f.hs("measure");
+    expect(grown.stdout).toMatch(/src_lines\s+\d+ lines\s+\(\+2\)/);
+    const trend = (await f.hs("trend", "src_lines", "--json")).json();
+    expect(trend).toHaveLength(2);
+    expect(trend[1].value - trend[0].value).toBe(2);
+  });
+});

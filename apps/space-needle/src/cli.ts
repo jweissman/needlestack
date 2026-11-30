@@ -3,7 +3,7 @@
 
 import { userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { readHaystackConfig, readNeedleConfig } from "../../../packages/protocol/src/index.ts";
+import { findRoot, readHaystackConfig, readNeedleConfig } from "../../../packages/protocol/src/index.ts";
 import {
   agentResult, applyAgentPatch, cancelJob, currentPlan, dispatchAgent, dispatchItem, rejectAgentPatch, runCapability, runTask, steer,
   type Coordinator, type Progress,
@@ -165,7 +165,7 @@ async function init(root: string): Promise<number> {
 }
 
 async function main(argv: string[]): Promise<number> {
-  let root = process.cwd();
+  let root = findRoot(process.cwd(), "Needlefile");
   if (argv[0] === "--root") {
     root = argv[1] ?? root;
     argv = argv.slice(2);

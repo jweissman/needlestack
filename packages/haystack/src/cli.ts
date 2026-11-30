@@ -4,7 +4,7 @@
 
 import { basename } from "node:path";
 import { userInfo } from "node:os";
-import { readHaystackConfig, readNeedleConfig, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
+import { findRoot, readHaystackConfig, readNeedleConfig, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
 import { catalog, resolve } from "./capabilities.ts";
 import { execute, revisionOf, tightenRatchets, type RunContext } from "./execute.ts";
 import { itemLine, planAdd, planSetState, readRegister, select, type Item } from "./register.ts";
@@ -23,6 +23,10 @@ const HELP = `hs — repository appliance
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
   verify | pins | ratchets [--json]     intrinsic gates
+  measure [--fresh] [--json]            pins, ratchets and metrics with trends (cached by inputs)
+  trend NAME                            one ratchet's or metric's readings by revision
+  pin|ratchet|metric add NAME --command C [--description D] [--inputs "glob,glob"]
+        [--compare nonincreasing|nondecreasing] [--unit U] [--apply]
   ratchets --update                     tighten improved or missing baselines
   land CHANGE                           the configured landing procedure
   register [--state S] [--kind K] [--pri P] [--capability C] [--json]
@@ -44,7 +48,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -81,8 +85,9 @@ function inputs(o: Options): Record<string, string> {
   return out;
 }
 
-async function context(root: string): Promise<RunContext> {
+async function context(root: string, fresh = false): Promise<RunContext> {
   return {
+    fresh: fresh || process.env.HAYSTACK_FRESH === "1",
     root,
     config: await readHaystackConfig(root),
     runner: process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`,
@@ -182,7 +187,7 @@ async function projectId(root: string): Promise<string> {
 }
 
 async function main(argv: string[]): Promise<number> {
-  let root = process.cwd();
+  let root = findRoot(process.cwd(), ".haystack");
   if (argv[0] === "--root") {
     root = argv[1] ?? root;
     argv = argv.slice(2);
@@ -194,7 +199,7 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (subject === "init") return init(root, o.flags.has("apply"));
-  const ctx = await context(root);
+  const ctx = await context(root, o.flags.has("fresh"));
   const json = o.flags.has("json");
 
   switch (subject) {
@@ -238,6 +243,59 @@ async function main(argv: string[]): Promise<number> {
       const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
       console.log(json ? JSON.stringify(s, null, 2) : render(s));
       return 0;
+    }
+    case "measure": {
+      if (json) return runCapability(ctx, "measure", o);
+      const { checkPins, measureRatchets, measureMetrics } = await import("./execute.ts");
+      const { readings, series, sparkline } = await import("./measure.ts");
+      const trend = (kind: "ratchet" | "metric", name: string) => {
+        const s = series(readings(ctx.root, { kind, name }));
+        return s.length > 1 ? `${sparkline(s.map((x) => x.value))} over ${s.length} revisions` : "";
+      };
+      const tag = (hit?: boolean) => (hit ? " (cached)" : "");
+      const pins = await checkPins(ctx);
+      for (const p of pins) console.log(`${p.holds ? "✓" : "✗"} pin      ${p.name.padEnd(16)} ${p.holds ? "holds" : "does not hold"}${tag(p.cached)}`);
+      const ratchets = await measureRatchets(ctx);
+      for (const r of ratchets)
+        console.log(`${r.status === "regressed" || r.status === "error" ? "✗" : "✓"} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${trend("ratchet", r.name)}${tag(r.cached)}`);
+      const metrics = await measureMetrics(ctx);
+      for (const m of metrics) {
+        const delta = m.value !== undefined && m.previous !== undefined && m.value !== m.previous ? ` (${m.value > m.previous ? "+" : ""}${+(m.value - m.previous).toFixed(3)})` : "";
+        console.log(`· metric   ${m.name.padEnd(16)} ${String(m.value ?? "?").padStart(6)} ${(m.unit ?? "").padEnd(8)}${delta.padEnd(10)} ${m.error ?? trend("metric", m.name)}${tag(m.cached)}`);
+      }
+      if (!pins.length && !ratchets.length && !metrics.length) console.log("no pins, ratchets or metrics; add one with `hs metric add NAME --command ...`");
+      const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
+      return bad ? 1 : 0;
+    }
+    case "trend": {
+      if (!action) break;
+      const { readings, series, sparkline } = await import("./measure.ts");
+      const s = series(readings(ctx.root, { name: action }).filter((r) => r.kind !== "pin"), 30);
+      if (!s.length) {
+        console.log(`no readings for ${action} yet — run hs measure`);
+        return 0;
+      }
+      if (json) console.log(JSON.stringify(s, null, 2));
+      else {
+        console.log(`${action}  ${sparkline(s.map((x) => x.value))}  min ${Math.min(...s.map((x) => x.value))} · max ${Math.max(...s.map((x) => x.value))} · now ${s.at(-1)!.value}`);
+        for (const x of s.slice(-10)) console.log(`  ${x.revision.padEnd(16)} ${String(x.value).padStart(8)}  ${x.at.slice(0, 16).replace("T", " ")}`);
+      }
+      return 0;
+    }
+    case "pin":
+    case "ratchet":
+    case "metric": {
+      if (action !== "add" || !name) break;
+      const { planCheckAdd } = await import("./checks.ts");
+      const patch = await planCheckAdd(ctx.root, ctx.config, subject, name, {
+        command: one(o, "command") ?? "",
+        description: one(o, "description"),
+        inputs: (one(o, "inputs") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+        compare: one(o, "compare"),
+        baseline: one(o, "baseline"),
+        unit: one(o, "unit"),
+      });
+      return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
     }
     case "agents":
       for (const [n, p] of Object.entries(ctx.config.agent ?? {}))

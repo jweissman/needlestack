@@ -8,6 +8,7 @@ export const INTRINSICS = {
   verify: "Check the register, pins and ratchets; the cheap first gate",
   pins: "Check every pinned value",
   ratchets: "Measure every ratchet against its baseline",
+  measure: "Check pins, measure ratchets and metrics (cached by declared inputs) and record the readings",
   register: "Read the register's items, optionally filtered",
   stats: "What is happening: register counts and flow, initiatives, blockers, next best, last known gates",
   "register-add": "Add an item to the register (Markdown is edited in place)",

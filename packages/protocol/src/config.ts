@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
 export type Permission =
   | "repository:read"
   | "repository:write"
@@ -15,6 +18,17 @@ export interface SupportTask {
 export interface Pin {
   description?: string;
   command: string;
+  /** Globs the result depends on; with them the result is cached by content. */
+  inputs?: string[];
+}
+
+/** A number worth watching over time, with no direction imposed (unlike a ratchet). */
+export interface Metric {
+  description?: string;
+  /** Prints the reading; the last number on stdout is the value. */
+  command: string;
+  unit?: string;
+  inputs?: string[];
 }
 
 export interface Ratchet {
@@ -24,6 +38,7 @@ export interface Ratchet {
   /** JSON file holding `{ "value": n }`, relative to the repository root. */
   baseline?: string;
   compare?: "nonincreasing" | "nondecreasing" | (string & {});
+  inputs?: string[];
 }
 
 export interface RegisterConfig {
@@ -56,6 +71,7 @@ export interface HaystackConfig {
   support?: Record<string, SupportTask>;
   pin?: Record<string, Pin>;
   ratchet?: Record<string, Ratchet>;
+  metric?: Record<string, Metric>;
   land?: { support?: string };
   agent?: Record<string, AgentProfile>;
 }
@@ -116,4 +132,15 @@ export function readHaystackConfig(root: string): Promise<HaystackConfig> {
 
 export function readNeedleConfig(root: string): Promise<NeedleConfig> {
   return parseToml<NeedleConfig>(root, "Needlefile");
+}
+
+/** The nearest directory at or above `start` holding `marker` (like git finding .git); `start` when there is none. */
+export function findRoot(start: string, marker: string): string {
+  let dir = resolve(start);
+  for (;;) {
+    if (existsSync(join(dir, marker))) return dir;
+    const up = dirname(dir);
+    if (up === dir) return resolve(start);
+    dir = up;
+  }
 }
