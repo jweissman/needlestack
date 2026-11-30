@@ -8,6 +8,7 @@ import { readHaystackConfig, readNeedleConfig, type Receipt, type RunEvent } fro
 import { catalog, resolve } from "./capabilities.ts";
 import { execute, revisionOf, tightenRatchets, type RunContext } from "./execute.ts";
 import { itemLine, planAdd, planSetState, readRegister, select, type Item } from "./register.ts";
+import { init } from "./init.ts";
 import { listen } from "./listen.ts";
 import { serveStdio } from "./serve.ts";
 import { report } from "./telemetry.ts";
@@ -16,6 +17,7 @@ const HELP = `hs — repository appliance
 
   hs [--root PATH] <command>
 
+  init [--apply]                        propose a .haystack from package scripts, tests and CI
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
   capabilities [--json]                 what this repository can do
   explain NAME [--json]                 which definition wins and why
@@ -191,6 +193,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(HELP);
     return 0;
   }
+  if (subject === "init") return init(root, o.flags.has("apply"));
   const ctx = await context(root);
   const json = o.flags.has("json");
 
