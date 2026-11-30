@@ -111,3 +111,28 @@ bun --hot ./index.ts
 ```
 
 For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+
+## Working in needlestack (read this first if you arrive cold)
+
+Needlestack builds itself. The backlog, the plan and the gates live in this repo:
+
+- `docs/register.md`: the register, the backlog. **Agents on a needle job do not edit it**; needle closes items when a patch is applied.
+- `docs/atlas.md`: the feature map, with pins (claims → specs) under capabilities.
+- `docs/ontology.md`: what measures, ratchets, pins and gates mean. Follow it exactly.
+- `docs/vision.md` and `docs/design/`: direction. `docs/decisions/`: what was decided and why.
+
+Commands (`bun bin/haystack …` or `bun bin/hs …`, and `bun bin/needle …`):
+
+| To | Run |
+| --- | --- |
+| see where things stand | `haystack stats`, `needle` |
+| see the feature map, defects, next work | `haystack atlas --open`, `haystack punchlist --why`, `needle next` |
+| check your work | `bun test`, `bun check`, `haystack verify` (all three are the gates a patch must pass) |
+| write down friction you hit | `haystack note -m "…"` (raw intake; a person triages it) |
+
+Rules:
+
+- Make the smallest complete change, with tests. Tier-0 tests never use the network.
+- Live tests are opt-in: `test:live`, `test:pals:local` and `test:pals:frontier`.
+- If a test fails and you suspect it was already failing, say so. Don't hide it.
+- Never add a "run any command" path to workers or pals. Capabilities are named, and pals take no actions.

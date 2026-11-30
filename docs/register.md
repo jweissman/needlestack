@@ -50,8 +50,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-13 | needle apply checks staleness against the live tree and can apply onto a branch with a commit | requirement | open | P2 | agents | I-0 | | agent |
 | NS-14 | project page: agent events, patch review and apply/cancel buttons | requirement | closed | P2 | page | I-3 | | agent |
 | NS-18 | hs init discovers package scripts, tests and CI and proposes a .haystack | requirement | closed | P1 | haystack | I-1 |  | agent |
-| NS-19 | Decide the feature-pin format: how a claim names its proving test(s) | direction | open | P1 | haystack | I-1 | | human |
-| NS-20 | Feature pins: claims bound to test ids, verified quasi-statically by hs verify | requirement | open | P1 | haystack | I-1 | NS-19 | agent |
+| NS-19 | Decide the feature-pin format: how a claim names its proving test(s) | direction | closed | P1 | haystack | I-1 |  | human |
+| NS-20 | Pins as executable docs, exactly as docs/ontology.md says: `- pin: CLAIM → FILE › TEST` under atlas capabilities, quasi-static check in verify, `haystack pins --run` records results, atlas shows proof coverage | requirement | open | P1 | haystack | I-1 | NS-19 | agent |
 | NS-21 | hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items | requirement | open | P1 | ci | I-1 | NS-20 | agent |
 | NS-22 | hs serve: a tiny page of feature pins with run-proof buttons (executable docs) | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
 | NS-23 | Content-addressed run cache and hs test --affected | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
@@ -94,8 +94,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-61 | pals API with inversion of control (Postbox, createPals with caller voices/outlets) and pals serve for talking to pals | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-62 | haystack as a name for hs; haystack note -m for raw intake in docs/notes.md, counted by stats | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-63 | Per-name verbs: haystack ratchet\|pin\|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test | requirement | closed | P1 | haystack | I-1 |  | agent |
-| NS-64 | Decide the gate format: named combinations of ratchets, pins, measures, atlas and register rules | direction | open | P1 | haystack | I-1 |  | human |
-| NS-65 | Named composable gates; verify becomes the default gate | requirement | open | P1 | haystack | I-1 | NS-64 | agent |
+| NS-64 | Decide the gate format: named combinations of ratchets, pins, measures, atlas and register rules | direction | closed | P1 | haystack | I-1 |  | human |
+| NS-65 | Gates exactly as docs/ontology.md says: [gate.NAME] requires = lint, pins, pin:PATTERN, ratchets, ratchet:NAME, measure:NAME OP N, register rules, repo:TASK; haystack gate NAME; verify is the default gate | requirement | open | P1 | haystack | I-1 | NS-64 | agent |
 | NS-66 | haystack mcp: a stdio interface for agents to read, order and run the project through Haystack | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-67 | haystack health: a trendcast of discovery, triage, investigation and resolution rates and velocities | requirement | open | P2 | haystack | I-1 |  | agent |
 | NS-68 | haystack triage and lint --fix: notes become items; static repairs first, model-assisted second | requirement | open | P2 | register | I-1 | NS-62 | agent |
@@ -109,3 +109,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-76 | Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-77 | bin/bootstrap: wake the whole stack (needle serve with its actor, pals view, publish) and have every pal and agent step forward and say who it is | requirement | open | P2 | pals | I-5 | NS-76 | agent |
 | NS-79 | The actor runs the gates on the untouched baseline too, so an agent's report can say a failure is pre-existing | requirement | open | P2 | agents | I-0 |  | agent |
+| NS-81 | Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md | requirement | open | P1 | haystack | I-1 |  | agent |
+| NS-82 | Cold-agent onboarding: CLAUDE.md 'Working in needlestack' and AGENTS.md; docs/ontology.md governs checks and roles | requirement | closed | P1 | repo | I-0 |  | agent |

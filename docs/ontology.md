@@ -1,0 +1,112 @@
+# Ontology: checks, gates, and who does the work
+
+_Status: governing. Decided 2026-11-30 (NS-19, NS-64). Code that disagrees is a defect._
+
+## Checks
+
+A **check** is anything Haystack can evaluate to a verdict or a number. There are
+three kinds, plus gates that combine them.
+
+| Term | What it is | Verdict | Declared in |
+| --- | --- | --- | --- |
+| **measure** | A named number with history, e.g. source lines or open P1s. | none: it is watched, not judged | `.haystack` `[measure.NAME]` |
+| **ratchet** | A measure with a direction and a saved baseline. It may only move one way. A ratchet whose baseline reaches zero becomes an **existence test**: it must stay at zero. | held / improved / regressed | `.haystack` `[ratchet.NAME]` + `baseline` file |
+| **pin** | A **claim** about the product, usually a feature in the atlas, bound to the **proof** that it holds. The proof is one or more specs (test ids), or a command. | holds / does not hold | the atlas (executable docs), or `.haystack` `[pin.NAME]` |
+| **gate** | A named list of **requirements**. Each requirement refers to a check, a register rule, or a support task. A gate passes when all of its requirements pass. | passes / fails, per requirement | `.haystack` `[gate.NAME]` |
+
+### Measures
+
+```toml
+[measure.source_lines]
+command = "find src -name '*.ts' | xargs cat | wc -l"   # the last number printed is the value
+unit = "lines"
+inputs = ["src/**/*.ts"]                                # cached by these files' content
+```
+
+### Ratchets
+
+```toml
+[ratchet.type_errors]
+command = "bun check 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
+baseline = "ratchets/type_errors.json"   # { "value": 0 }
+compare = "nonincreasing"                # or nondecreasing
+inputs = ["src/**/*.ts", "tsconfig.json"]
+```
+
+`haystack ratchet NAME --update` tightens a baseline and never loosens it.
+
+### Pins: executable docs
+
+The atlas lists the product's features (capabilities). A pin attaches a claim to
+a capability, and the claim's proof to the claim:
+
+```markdown
+## I. Text 📖
+### A. Slugs
+- `slugify` Slugs from titles
+  - pin: keeps unicode letters → src/widget.test.ts › slugify keeps unicode letters (WG-1)
+  - pin: joins words with dashes → src/widget.test.ts › slugify joins words with dashes
+```
+
+- **Syntax:** `- pin: CLAIM → FILE › TEST NAME`, nested under a capability.
+  - `->` is accepted for `→`, and `>` for `›`.
+  - Several proofs are separated by `;`.
+  - The test name is the full name Bun reports, with describe blocks joined by `>`.
+- **Id:** `CAPABILITY/claim-slug`, e.g. `slugify/keeps-unicode-letters`.
+- **Holds quasi-statically** when the file exists and declares a test of exactly
+  that name, and the test is not `skip`, `todo` or `failing`. This is cheap; `haystack verify` checks it.
+- **Holds dynamically** when that test passed on its last run. `haystack pins --run` runs
+  the pinned tests and records the results, and the quasi-static check reads them back.
+- **A command pin** in `.haystack` is still valid for claims that are not tests:
+  ```toml
+  [pin.exports]
+  claim = "The public API is exactly what pins/exports.txt approves"
+  capability = "slugify"            # optional: places it on the atlas
+  command = "bun script/exports.ts | diff - pins/exports.txt"
+  ```
+- **The atlas shows proof coverage:** how many of a capability's claims are pinned, and
+  which capabilities have no pins.
+
+### Gates
+
+```toml
+[gate.release]
+description = "What must hold to cut a release"
+requires = [
+  "lint",                                 # the register and atlas lint clean
+  "pins",                                 # every pin holds
+  "pin:slugify/*",                        # pins matching a pattern
+  "ratchets",                             # every ratchet holds
+  "ratchet:type_errors",
+  "measure:source_lines <= 8000",         # a bound on a measure: <, <=, >, >=, ==
+  "register: no open P0",                 # register rules (below)
+  "register: no open P1 in security",
+  "repo:test",                            # a support task must pass
+]
+```
+
+- **Register rules:** `no open P0`, `no open P1`, `no open <kind>` (for example `no open defect`),
+  and `no open P0|P1|<kind> in <capability>`.
+- **`haystack gate NAME`** runs one gate and reports each requirement's verdict; it exits
+  non-zero if the gate fails. **`haystack gate`** lists the gates.
+- **`verify` is a gate:** if `[gate.verify]` is not defined, it means
+  `["lint", "pins", "ratchets"]`.
+
+## Procedures
+
+| Term | What it is |
+| --- | --- |
+| **support task** (capability `repo:NAME`) | A named procedure the repository can run, such as `repo:test`. A gate may require it to pass. |
+| **intrinsic** | A capability built into Haystack: `verify`, `pins`, `ratchets`, `measure`, `gate`, `land`… |
+
+## Who does the work
+
+| Term | What it is | Example |
+| --- | --- | --- |
+| **worker** | A Haystack process that runs capabilities. It has no model of its own. | `hs serve` (needle's runner), `hs listen` (the actor) |
+| **agent** | A language-model session that needle started and tracks. It is backed by a coding CLI that runs in a disposable copy of the repository. | 🦋 earnest-butterfly is `agent:claude`, which runs `claude -p` |
+| **pilot** | A model that chooses capabilities for a needle task. It has no hands of its own. | `pilot:local` (gpt-oss-20b), `pilot:test` (deterministic) |
+| **pal** | A named character that wakes, chats and posts. It takes no actions. | 🐸 jolly-frog |
+
+Names and faces for all of these come from the `pals` naming library. A face does
+not make something a pal.
