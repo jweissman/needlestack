@@ -1,0 +1,167 @@
+// haystack mcp: Haystack as an MCP server over stdio, so an agent harness
+// (Claude Code, Codex, ...) can read the register, see the work in order and
+// run the repository's capabilities without a Space Needle. The same small
+// surface as needle's MCP, minus orchestration. What a client may do is fixed
+// when the server starts (--grant), not negotiated by the client.
+//
+// Grants:
+//   read      capabilities, register_list, register_show, plan, punchlist, stats, run_capability (read-only)
+//   register  run_capability may also run register:write capabilities (register-add, register-set)
+
+import { catalog, resolve } from "./capabilities.ts";
+import { execute, type RunContext } from "./execute.ts";
+import { plan } from "./plan.ts";
+import { readRegister, select } from "./register.ts";
+
+export const GRANTS = ["read", "register"] as const;
+export type Grant = (typeof GRANTS)[number];
+
+const READ_ONLY = ["repository:read"];
+
+interface Tool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  call(args: Record<string, any>): Promise<unknown>;
+}
+
+const str = (description: string) => ({ type: "string", description });
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
+
+function tools(ctx: RunContext, grants: Grant[]): Tool[] {
+  const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
+  const items = async () => readRegister(ctx.root, ctx.config.register);
+  return [
+    {
+      name: "capabilities",
+      description: "What this repository can do: every capability with its permissions and inputs.",
+      inputSchema: obj({}),
+      call: async () => catalog(ctx.config).map(({ name, description, permissions, inputs }) => ({ name, description, permissions, inputs })),
+    },
+    {
+      name: "register_list",
+      description: "Register items, optionally filtered, with any faults in the register.",
+      inputSchema: obj({ state: str("e.g. open, closed"), kind: str("e.g. defect, requirement"), pri: str("e.g. P1"), capability: str("capability tag") }),
+      call: async (a) => {
+        const facts = await items();
+        return { items: select(facts.items, a), faults: facts.faults };
+      },
+    },
+    {
+      name: "register_show",
+      description: "One register item, with where it is written.",
+      inputSchema: obj({ id: str("register item id") }, ["id"]),
+      call: async (a) => {
+        const item = (await items()).items.find((i) => i.id === a.id);
+        if (!item) throw new Error(`no item ${a.id}`);
+        return item;
+      },
+    },
+    {
+      name: "plan",
+      description: "The work in order: initiatives with progress, ready items with reasons and score, blocked items (on what), and the next best items.",
+      inputSchema: obj({}),
+      call: async () => {
+        const facts = await items();
+        const p = plan(facts.items);
+        const slim = (x: { item: { id: string; what: string } }) => ({ ...x, item: { id: x.item.id, what: x.item.what } });
+        return { faults: facts.faults, initiatives: p.initiatives, next: p.next.slice(0, 8).map(slim), blocked: p.blocked.map(slim) };
+      },
+    },
+    {
+      name: "punchlist",
+      description: "Open defects in work order: P0s first, then severity × impact, with sources.",
+      inputSchema: obj({ kind: str("item kind to list (default from .haystack, else defect)") }),
+      call: async (a) => {
+        const { loadAtlas } = await import("./atlas.ts");
+        const { punchlist } = await import("./punchlist.ts");
+        const facts = await items();
+        return punchlist(facts.items, { kinds: a.kind ? [a.kind] : ctx.config.punchlist?.kinds, atlas: await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items) });
+      },
+    },
+    {
+      name: "stats",
+      description: "The project report: register counts and flow from git history, initiatives, blockers, next best, last known gates and ratchets, recent activity.",
+      inputSchema: obj({ days: { type: "number", description: "window in days (default 7)" } }),
+      call: async (a) => {
+        const { stats } = await import("./stats.ts");
+        return stats(ctx, { windowDays: a.days });
+      },
+    },
+    {
+      name: "run_capability",
+      description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) with ${allowed.join(", ")} authority. Returns the receipt.`,
+      inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } } }, ["name"]),
+      call: async (a) => {
+        const c = resolve(ctx.config, a.name);
+        if (!c) throw new Error(`unknown capability: ${a.name}`);
+        const missing = c.permissions.filter((p) => !allowed.includes(p));
+        if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
+        const run = `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const tail: string[] = [];
+        const receipt = await execute(ctx, { run, capability: c.name, inputs: a.inputs ?? {}, origin: "direct" }, (e) => {
+          if (e.kind === "output" && e.message !== undefined) tail.push(e.message), tail.length > 40 && tail.shift();
+        });
+        return { ...receipt, output_tail: tail };
+      },
+    },
+  ];
+}
+
+/** One MCP client's session: answers JSON-RPC messages; notifications get null. */
+export function mcpSession(ctx: RunContext, opts: { grants: Grant[]; version: string }) {
+  const available = tools(ctx, opts.grants);
+  const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
+  const fail = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
+
+  return async function handle(msg: { id?: unknown; method?: string; params?: any }): Promise<unknown> {
+    const { id, method, params } = msg;
+    if (id === undefined) return null;
+    if (method === "initialize")
+      return reply(id, {
+        protocolVersion: params?.protocolVersion ?? "2025-06-18",
+        capabilities: { tools: {} },
+        serverInfo: { name: "haystack", version: opts.version },
+        instructions: `Haystack for this repository. Start with plan or register_list; run_capability runs checks. Grants: ${opts.grants.join(", ")}.`,
+      });
+    if (method === "ping") return reply(id, {});
+    if (method === "tools/list") return reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+    if (method === "tools/call") {
+      const tool = available.find((t) => t.name === params?.name);
+      if (!tool) return reply(id, { content: [{ type: "text", text: `no tool ${params?.name}` }], isError: true });
+      try {
+        const result = await tool.call(params?.arguments ?? {});
+        return reply(id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
+      } catch (e) {
+        return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
+      }
+    }
+    return fail(id, -32601, `method not found: ${method}`);
+  };
+}
+
+export async function serveMcp(ctx: RunContext, opts: { grants: Grant[]; version: string }, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write: (m: unknown) => unknown = (m) => process.stdout.write(`${JSON.stringify(m)}\n`)) {
+  const handle = mcpSession(ctx, opts);
+  const decoder = new TextDecoder();
+  let buffered = "";
+  const answer = async (line: string) => {
+    let msg: { id?: unknown; method?: string; params?: any };
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } });
+    }
+    const response = await handle(msg);
+    if (response) write(response);
+  };
+  for await (const chunk of input) {
+    buffered += decoder.decode(chunk, { stream: true });
+    let nl: number;
+    while ((nl = buffered.indexOf("\n")) >= 0) {
+      const line = buffered.slice(0, nl).trim();
+      buffered = buffered.slice(nl + 1);
+      if (line) await answer(line);
+    }
+  }
+  if (buffered.trim()) await answer(buffered.trim());
+}

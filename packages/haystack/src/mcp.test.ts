@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readHaystackConfig } from "../../protocol/src/index.ts";
+import type { RunContext } from "./execute.ts";
+import { serveMcp, type Grant } from "./mcp.ts";
+
+const REGISTER = `# Register
+
+| ID | What | Kind | State | Pri | Capability | Initiative | Needs | Owner |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| W-1 | Widgets exist | initiative | open | P1 |  |  |  |  |
+| W-2 | Widgets spin | requirement | open | P1 | widget | W-1 |  | agent |
+| W-3 | Widgets glow after they spin | requirement | open | P2 | widget | W-1 | W-2 | agent |
+| W-4 | Spinning widgets wobble | defect | open | P0 | widget | W-1 |  | agent |
+`;
+
+const HAYSTACK = `[register]
+sources = ["docs/register.md"]
+
+[support.hello]
+description = "Say hello"
+command = "echo hello"
+permissions = ["repository:read"]
+
+[support.deploy]
+description = "Ship it"
+command = "echo shipped"
+permissions = ["network:prod"]
+`;
+
+let root: string;
+let ctx: RunContext;
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "hs-mcp-"));
+  await Bun.write(join(root, ".haystack"), HAYSTACK);
+  await Bun.write(join(root, "docs/register.md"), REGISTER);
+  ctx = { fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
+});
+afterAll(() => rm(root, { recursive: true, force: true }));
+
+/** Send JSON-RPC lines through the stdio loop and collect responses by id. */
+async function session(messages: unknown[], grants: Grant[] = ["read"]) {
+  const out: any[] = [];
+  const input = new Blob([messages.map((m) => JSON.stringify(m)).join("\n") + "\n"]).stream();
+  await serveMcp(ctx, { grants, version: "test" }, input, (m) => out.push(m));
+  return out;
+}
+
+const call = (id: number, name: string, args: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+const body = (r: any) => JSON.parse(r.result.content[0].text);
+
+test("initializes, lists its tools and ignores notifications", async () => {
+  const [init, list] = await session([
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "tools/list" },
+  ]);
+  expect(init.result.serverInfo.name).toBe("haystack");
+  expect(list.result.tools.map((t: any) => t.name)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "stats", "run_capability"]);
+});
+
+test("reads and orders the register", async () => {
+  const [list, show, plan, punch] = await session([call(1, "register_list", { kind: "requirement" }), call(2, "register_show", { id: "W-3" }), call(3, "plan"), call(4, "punchlist")]);
+  expect(body(list).items.map((i: any) => i.id)).toEqual(["W-2", "W-3"]);
+  expect(body(show).needs).toEqual(["W-2"]);
+  const p = body(plan);
+  expect(p.next[0].item.id).toBe("W-4");
+  expect(p.blocked.map((b: any) => b.item.id)).toEqual(["W-3"]);
+  expect(JSON.stringify(body(punch))).toContain("W-4");
+});
+
+test("runs read-only capabilities and refuses ones outside its grants", async () => {
+  const [hello, deploy, missing] = await session([call(1, "run_capability", { name: "hello" }), call(2, "run_capability", { name: "deploy" }), call(3, "register_show", { id: "W-9" })]);
+  const receipt = body(hello);
+  expect(receipt.status).toBe("passed");
+  expect(receipt.output_tail).toContain("hello");
+  expect(deploy.result.isError).toBe(true);
+  expect(deploy.result.content[0].text).toContain("network:prod");
+  expect(missing.result.isError).toBe(true);
+});
+
+test("register:write capabilities need the register grant", async () => {
+  const args = { name: "register-set", inputs: { id: "W-2", state: "closed" } };
+  const [refused] = await session([call(1, "run_capability", args)]);
+  expect(refused.result.content[0].text).toContain("register:write");
+  const [ran] = await session([call(1, "run_capability", args)], ["read", "register"]);
+  expect(ran.result.isError).toBeUndefined();
+});
+
+test("answers bad lines and unknown methods with JSON-RPC errors", async () => {
+  const out: any[] = [];
+  await serveMcp(ctx, { grants: ["read"], version: "test" }, new Blob(['not json\n{"jsonrpc":"2.0","id":7,"method":"nope"}']).stream(), (m) => out.push(m));
+  expect(out.map((m) => m.error.code)).toEqual([-32700, -32601]);
+});

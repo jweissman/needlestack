@@ -94,7 +94,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-63 | Per-name verbs: haystack ratchet\|pin\|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-64 | Decide the gate format: named combinations of ratchets, pins, measures, atlas and register rules | direction | open | P1 | haystack | I-1 |  | human |
 | NS-65 | Named composable gates; verify becomes the default gate | requirement | open | P1 | haystack | I-1 | NS-64 | agent |
-| NS-66 | haystack mcp: a stdio interface for agents to read, order and run the project through Haystack | requirement | open | P1 | haystack | I-1 |  | agent |
+| NS-66 | haystack mcp: a stdio interface for agents to read, order and run the project through Haystack | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-67 | haystack health: a trendcast of discovery, triage, investigation and resolution rates and velocities | requirement | open | P2 | haystack | I-1 |  | agent |
 | NS-68 | haystack triage and lint --fix: notes become items; static repairs first, model-assisted second | requirement | open | P2 | register | I-1 | NS-62 | agent |
 | NS-69 | Workers versus agents: runner and pilot identities become workers; agent means a model session | requirement | open | P1 | agents | I-5 |  | agent |

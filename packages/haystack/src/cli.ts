@@ -48,6 +48,7 @@ const HELP = `hs — repository appliance
                [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
   register set ID --state S [--apply]
   serve --stdio                         runner mode (NDJSON runner protocol)
+  mcp [--grant read,register]           MCP server over stdio: read, order and run the project
   listen [--needle URL] [--once]        persistent actor: claims agent jobs from needle serve
   agents                                declared agent profiles
   profile | support list | support explain NAME
@@ -444,6 +445,14 @@ async function main(argv: string[]): Promise<number> {
         project: await projectId(root),
         once: o.flags.has("once"),
       });
+    }
+    case "mcp": {
+      const { GRANTS, serveMcp } = await import("./mcp.ts");
+      const grants = (one(o, "grant") ?? "read").split(",").map((g) => g.trim()).filter(Boolean) as (typeof GRANTS)[number][];
+      const bad = grants.filter((g) => !(GRANTS as readonly string[]).includes(g));
+      if (bad.length) throw new Error(`unknown grant ${bad.join(", ")} (grants: ${GRANTS.join(", ")})`);
+      await serveMcp(ctx, { grants, version: "0.1.0" });
+      return 0;
     }
     case "serve":
       if (!o.flags.has("stdio")) throw new Error("only --stdio is implemented");
