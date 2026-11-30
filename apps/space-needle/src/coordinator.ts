@@ -224,8 +224,11 @@ export async function applyAgentPatch(
   if (failing.length && !opts.force) throw new Error(`gates did not pass (${failing.map((g) => g.name).join(", ")}); use --force to apply anyway`);
   const job = c.store.job(id)!;
   if (opts.commit) {
-    const dirty = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: c.root }).stdout.toString().trim();
-    if (dirty) throw new Error("--commit needs a clean working tree (commit or stash first)");
+    // Only the files this commit will contain must be clean; unrelated work in progress (a note, a draft) may stay.
+    const touched = [...result.patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)].flatMap((m) => [m[1]!, m[2]!]);
+    if (opts.close && job.subject) touched.push(...(await registerSources(c.root)));
+    const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--", ...new Set(touched)], { cwd: c.root }).stdout.toString().trim();
+    if (dirty) throw new Error(`--commit needs these files clean first:\n${dirty}`);
   }
   const path = `${c.root}/.needle/job-${id}.patch`;
   await Bun.write(path, result.patch);
