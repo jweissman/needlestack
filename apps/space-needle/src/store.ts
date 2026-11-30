@@ -86,6 +86,8 @@ create table if not exists runners (
   id text primary key, project text not null, revision text not null, capabilities text not null, seen_at text not null);
 create table if not exists schedules (
   name text primary key, first_seen_at text not null, last_run_at text, last_job_id integer);
+create table if not exists observations (
+  source text primary key, observed_at text not null, data text not null);
 `;
 
 const now = () => new Date().toISOString();
@@ -278,6 +280,22 @@ export class Store {
     return (this.db.query("select * from runners order by seen_at desc").all() as (RunnerSeen & { capabilities: string })[]).map(
       (r) => ({ ...r, capabilities: JSON.parse(r.capabilities) as string[] }),
     );
+  }
+
+  // ---- provider observations: the latest snapshot per source, with its observation time ----
+
+  recordObservation(source: string, observedAt: string, data: unknown) {
+    this.db
+      .query(
+        `insert into observations (source, observed_at, data) values (?, ?, ?)
+         on conflict(source) do update set observed_at = excluded.observed_at, data = excluded.data`,
+      )
+      .run(source, observedAt, JSON.stringify(data));
+  }
+
+  observation<T>(source: string): T | null {
+    const row = this.db.query("select data from observations where source = ?").get(source) as { data: string } | null;
+    return row ? (JSON.parse(row.data) as T) : null;
   }
 
   // ---- messages ----

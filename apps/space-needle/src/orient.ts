@@ -6,6 +6,7 @@ import { schedules, type ScheduleView } from "./schedules.ts";
 import type { Coordinator } from "./coordinator.ts";
 import type { Job, RunnerSeen } from "./store.ts";
 import { plan as makePlan, type Plan, type PlanItem } from "./plan.ts";
+import { fresh, pullStatus, type GitHubSnapshot } from "./github.ts";
 
 export interface Fact {
   text: string;
@@ -34,6 +35,8 @@ export interface Orientation {
   /** From the latest register observation; null until one exists. */
   plan: (Plan & { observed_at: string }) | null;
   review: { job: number; subject: string | null; stat: string }[];
+  /** The latest GitHub observation (`needle observe github`); null until one exists. Never live: check `fresh`. */
+  github: (GitHubSnapshot & { fresh: boolean }) | null;
 }
 
 export function gitRevision(root: string): string | null {
@@ -94,6 +97,12 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
     attention.push({ text: `schedule ${s.name} is due (${s.action}); nothing is ticking — run \`needle tick\` or \`needle serve\``, source: "Needlefile", at: s.next_at ?? now.toISOString() });
   for (const s of sched.filter((s) => s.error)) attention.push({ text: `schedule ${s.name}: ${s.error}`, source: "Needlefile", at: now.toISOString() });
 
+  const gh = c.store.observation<GitHubSnapshot>(`github:${config.repository.id}`);
+  const github = gh ? { ...gh, fresh: fresh(gh, now) } : null;
+  for (const p of github?.pulls ?? [])
+    if (p.checks.some((x) => x.conclusion === "failure") || p.reviews.some((r) => r.state === "CHANGES_REQUESTED"))
+      attention.push({ text: `PR #${p.number} ${p.title}: ${pullStatus(p)}${github!.fresh ? "" : " (stale)"}`, source: github!.source, at: github!.observed_at, ref: p.url });
+
   const hiddenRecentJobIds = new Set(jobs.filter((j) => j.kind === "run" && j.origin.startsWith("mcp:")).map((j) => j.id));
   const recent: Fact[] = [
     ...runs.filter((r) => r.origin !== "observation" && (!r.job_id || !hiddenRecentJobIds.has(r.job_id))).slice(0, 8).map((r) => ({
@@ -133,6 +142,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
       ? { ...makePlan((latestRegister.receipt.outputs as { items?: PlanItem[] }).items ?? [], c.store.workBySubject()), observed_at: latestRegister.finished_at }
       : null,
     review,
+    github,
   };
 }
 
@@ -179,6 +189,11 @@ export function render(o: Orientation, now = new Date()): string {
     }
     lines.push("NEXT");
     for (const n of o.plan.next.slice(0, 3)) lines.push(`  ${n.item.id.padEnd(6)} ${n.for.padEnd(6)} ${n.item.what.slice(0, 70).padEnd(70)} ${n.reasons.join("; ")}`);
+    lines.push("");
+  }
+  if (o.github) {
+    lines.push(`GITHUB  ${o.github.pulls.length} open PRs   (${o.github.source}, observed ${ago(o.github.observed_at, now)}${o.github.fresh ? "" : " — stale, `needle observe github`"})`);
+    for (const p of o.github.pulls.slice(0, 8)) lines.push(`  #${String(p.number).padEnd(5)} ${p.title.slice(0, 60).padEnd(60)} ${pullStatus(p)}`);
     lines.push("");
   }
   for (const s of o.schedules)

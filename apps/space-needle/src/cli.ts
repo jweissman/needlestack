@@ -9,6 +9,7 @@ import {
   type Coordinator, type Progress,
 } from "./coordinator.ts";
 import { GRANTS, serveMcp, type Grant } from "./mcp.ts";
+import { refreshGitHub } from "./github.ts";
 import { ingestSpool } from "./ingest.ts";
 import { ago, orient, render } from "./orient.ts";
 import { runSchedule, schedules, tick } from "./schedules.ts";
@@ -37,6 +38,7 @@ const HELP = `needle — project front door
   needle schedule list | schedule run NAME   Needlefile schedules
   needle tick [--now ISO]                    run whatever schedules are due
   needle ingest                              take in Haystack telemetry now
+  needle observe github                      observe open PRs, checks, reviews (GITHUB_TOKEN)
   needle serve [--port N] [--no-schedules] [--actor]
                                              daemon: schedules, telemetry, page;
                                              --actor also starts a local hs listen
@@ -373,6 +375,12 @@ async function main(argv: string[]): Promise<number> {
         else if (!ran.length) console.log("nothing due");
         else for (const r of ran) console.log(r.job ? `${r.name} → job ${r.job.id} ${r.job.status}` : `${r.name} → held (see needle messages)`);
         return ran.every((r) => !r.job || r.job.status === "done" || r.job.status === "queued") ? 0 : 1;
+      }
+      case "observe": {
+        if (rest[0] !== "github") break;
+        const snap = await refreshGitHub(store, config.repository.id, { token: process.env.GITHUB_TOKEN });
+        console.log(json ? JSON.stringify(snap, null, 2) : `${snap.source}: ${snap.pulls.length} open PRs observed at ${snap.observed_at}`);
+        return 0;
       }
       case "ingest": {
         console.log(JSON.stringify(ingested));
