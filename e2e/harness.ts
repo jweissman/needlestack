@@ -59,7 +59,7 @@ export function fixture(env: Record<string, string | undefined> = {}): Fixture {
   git("commit", "-qm", "fixture");
   // Each fixture gets its own postbox: tests never touch ~/.postbox.
   const postbox = mkdtempSync(join(tmpdir(), "needlestack-postbox-"));
-  const base = { HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: undefined, POSTBOX_HOME: postbox, ...env };
+  const base = { HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: undefined, HAYSTACK_SESSION: undefined, NEEDLE_JOB: undefined, POSTBOX_HOME: postbox, ...env };
   return {
     root,
     needle: (...args) => run([process.execPath, NEEDLE, "--root", root, ...args], root, base),
