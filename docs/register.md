@@ -39,6 +39,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-78 | e2e tests inherited agent session variables: inside an agent's copy, receipts were tagged as job evidence and a telemetry test failed every time (looked flaky; three agents reported it) | defect | closed | P1 | e2e | I-0 |  | agent |
 | NS-80 | needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed) | friction | closed | P3 | agents | I-0 |  | agent |
 | NS-85 | agent:claude cannot run bun bin/haystack\|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents | friction | open | P1 | security | I-0 |  | human |
+| NS-86 | Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name | friction | open | P2 | haystack | I-1 |  | agent |
+| NS-88 | hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message | friction | open | P2 | cli | I-1 |  | agent |
 
 ## Wanted
 
@@ -114,3 +116,4 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-82 | Cold-agent onboarding: CLAUDE.md 'Working in needlestack' and AGENTS.md; docs/ontology.md governs checks and roles | requirement | closed | P1 | repo | I-0 |  | agent |
 | NS-83 | Pin needlestack's own features: for each atlas capability, 2-4 claims bound to the existing tests that prove them (executable docs), so coverage is visible and verify guards them | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-84 | Command pins in .haystack take an optional capability so they count toward atlas coverage | requirement | open | P3 | haystack | I-1 |  | agent |
+| NS-87 | Dashboard: measures in their own compact strip so tiles stay one row | requirement | open | P3 | page | I-3 |  | agent |
