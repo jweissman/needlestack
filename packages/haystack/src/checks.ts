@@ -6,7 +6,14 @@ import type { FilePatch } from "./register.ts";
 
 export type CheckSection = "pin" | "ratchet" | "metric";
 
-const toml = (v: string | string[]) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v));
+const SECTIONS: CheckSection[] = ["pin", "ratchet", "metric"];
+
+/** Which section declares `name`, if any. Names are unique per section, so the first match wins. */
+export function sectionOf(config: HaystackConfig, name: string): CheckSection | undefined {
+  return SECTIONS.find((s) => config[s]?.[name]);
+}
+
+const toml =(v: string | string[]) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v));
 
 export async function planCheckAdd(
   root: string,

@@ -4,7 +4,7 @@
 
 import { basename } from "node:path";
 import { userInfo } from "node:os";
-import { findRoot, readHaystackConfig, readNeedleConfig, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
+import { findRoot, readHaystackConfig, readNeedleConfig, type Ratchet, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
 import { catalog, resolve } from "./capabilities.ts";
 import { execute, revisionOf, tightenRatchets, type RunContext } from "./execute.ts";
 import { itemLine, planAdd, planSetState, readRegister, select, type Item } from "./register.ts";
@@ -34,8 +34,12 @@ const HELP = `hs — repository appliance
   verify | pins | ratchets [--json]     intrinsic gates
   measure [--fresh] [--json]            pins, ratchets and metrics with trends (cached by inputs)
   trend NAME                            one ratchet's or metric's readings by revision
-  pin|ratchet|metric add NAME --command C [--description D] [--inputs "glob,glob"]
+  pin|ratchet|metric [add] NAME --command C [--description D] [--inputs "glob,glob"]
         [--compare nonincreasing|nondecreasing] [--unit U] [--apply]
+  pin|ratchet|metric NAME [--json]      its definition, baseline and last reading
+  pin|ratchet|metric NAME --run         re-run that one check (--fresh skips the cache)
+  measure NAME                          re-run the pin, ratchet or metric called NAME
+  ratchet NAME --update                 tighten its baseline; at zero it becomes an existence test
   ratchets --update                     tighten improved or missing baselines
   land CHANGE                           the configured landing procedure
   register [--state S] [--kind K] [--pri P] [--capability C] [--json]
@@ -57,7 +61,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -187,6 +191,67 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
   throw new Error(`unknown register action ${action}`);
 }
 
+type CheckVerb = "define" | "show" | "run" | "tighten";
+
+/** Per-name verbs on one pin, ratchet or metric. */
+async function check(ctx: RunContext, kind: "pin" | "ratchet" | "metric", name: string, o: Options, verb: CheckVerb): Promise<number> {
+  const { checkPins, isExistence, measureMetrics, measureRatchets, readBaseline } = await import("./execute.ts");
+  const json = o.flags.has("json");
+  if (verb === "define") {
+    const { planCheckAdd } = await import("./checks.ts");
+    const patch = await planCheckAdd(ctx.root, ctx.config, kind, name, {
+      command: one(o, "command") ?? "",
+      description: one(o, "description"),
+      inputs: (one(o, "inputs") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      compare: one(o, "compare"),
+      baseline: one(o, "baseline"),
+      unit: one(o, "unit"),
+    });
+    return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
+  }
+  const def = ctx.config[kind]?.[name];
+  if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`haystack ${kind} ${name} --command ...\``);
+  if (verb === "tighten") {
+    if (kind !== "ratchet") throw new Error("only a ratchet has a baseline to tighten");
+    const changed = await tightenRatchets(ctx, name);
+    console.log(changed[0] ?? `${name}: baseline did not improve`);
+    return 0;
+  }
+  if (verb === "run") {
+    const result =
+      kind === "pin" ? (await checkPins(ctx, name))[0]! : kind === "ratchet" ? (await measureRatchets(ctx, name))[0]! : (await measureMetrics(ctx, name))[0]!;
+    if (json) console.log(JSON.stringify({ kind, ...result }, null, 2));
+    else if ("holds" in result) console.log(`${result.holds ? "✓" : "✗"} pin ${name} ${result.holds ? "holds" : "does not hold"}${result.detail.length ? `\n  │ ${result.detail.join("\n  │ ")}` : ""}`);
+    else if ("status" in result)
+      console.log(`${result.status === "regressed" || result.status === "error" ? "✗" : "✓"} ratchet ${name} ${result.reading ?? "?"} (baseline ${result.baseline ?? "—"}) ${result.status}${result.existence ? " · existence test" : ""}${result.detail ? `\n  ${result.detail}` : ""}`);
+    else console.log(`· metric ${name} ${result.value ?? "?"}${result.unit ? ` ${result.unit}` : ""}${result.error ? ` — ${result.error}` : ""}`);
+    const failed = "holds" in result ? !result.holds : "status" in result && (result.status === "regressed" || result.status === "error");
+    return failed ? 1 : 0;
+  }
+  const { readings, series, sparkline } = await import("./measure.ts");
+  const history = readings(ctx.root, { kind, name });
+  const last = history.at(-1);
+  const baseline = kind === "ratchet" ? await readBaseline(ctx.root, def as Ratchet) : undefined;
+  const existence = kind === "ratchet" && isExistence((def as Ratchet).compare ?? "nonincreasing", baseline);
+  if (json) {
+    console.log(JSON.stringify({ kind, name, ...def, baseline_value: baseline, existence: existence || undefined, last }, null, 2));
+    return 0;
+  }
+  console.log(`${kind} ${name}${def.description ? ` — ${def.description}` : ""}`);
+  console.log(`  command   ${def.command}`);
+  if (kind === "ratchet") {
+    const r = def as Ratchet;
+    console.log(`  compare   ${r.compare ?? "nonincreasing"}`);
+    console.log(`  baseline  ${baseline ?? "none"}${r.baseline ? ` (${r.baseline})` : ""}${existence ? " · existence test: any reading above zero fails" : ""}`);
+  }
+  if ("unit" in def && def.unit) console.log(`  unit      ${def.unit}`);
+  if (def.inputs?.length) console.log(`  inputs    ${def.inputs.join(", ")}`);
+  const s = series(history);
+  const reading = !last ? "never measured — haystack measure " + name : last.value !== undefined ? String(last.value) : last.holds ? "holds" : "does not hold";
+  console.log(`  last      ${reading}${last ? ` at ${last.revision} ${last.at.slice(0, 16).replace("T", " ")}` : ""}${s.length > 1 ? `  ${sparkline(s.map((x) => x.value))}` : ""}`);
+  return 0;
+}
+
 async function projectId(root: string): Promise<string> {
   try {
     return (await readNeedleConfig(root)).repository.id;
@@ -314,6 +379,10 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "measure": {
+      if (action) {
+        const { sectionOf } = await import("./checks.ts");
+        return check(ctx, sectionOf(ctx.config, action) ?? "metric", action, o, one(o, "command") ? "define" : "run");
+      }
       if (json) return runCapability(ctx, "measure", o);
       const { checkPins, measureRatchets, measureMetrics } = await import("./execute.ts");
       const { readings, series, sparkline } = await import("./measure.ts");
@@ -326,7 +395,7 @@ async function main(argv: string[]): Promise<number> {
       for (const p of pins) console.log(`${p.holds ? "✓" : "✗"} pin      ${p.name.padEnd(16)} ${p.holds ? "holds" : "does not hold"}${tag(p.cached)}`);
       const ratchets = await measureRatchets(ctx);
       for (const r of ratchets)
-        console.log(`${r.status === "regressed" || r.status === "error" ? "✗" : "✓"} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${trend("ratchet", r.name)}${tag(r.cached)}`);
+        console.log(`${r.status === "regressed" || r.status === "error" ? "✗" : "✓"} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${r.existence ? "existence " : ""}${trend("ratchet", r.name)}${tag(r.cached)}`);
       const metrics = await measureMetrics(ctx);
       for (const m of metrics) {
         const delta = m.value !== undefined && m.previous !== undefined && m.value !== m.previous ? ` (${m.value > m.previous ? "+" : ""}${+(m.value - m.previous).toFixed(3)})` : "";
@@ -354,17 +423,10 @@ async function main(argv: string[]): Promise<number> {
     case "pin":
     case "ratchet":
     case "metric": {
-      if (action !== "add" || !name) break;
-      const { planCheckAdd } = await import("./checks.ts");
-      const patch = await planCheckAdd(ctx.root, ctx.config, subject, name, {
-        command: one(o, "command") ?? "",
-        description: one(o, "description"),
-        inputs: (one(o, "inputs") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-        compare: one(o, "compare"),
-        baseline: one(o, "baseline"),
-        unit: one(o, "unit"),
-      });
-      return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
+      if (action === "add" && name) return check(ctx, subject, name, o, "define");
+      if (!action) break;
+      const verb = one(o, "command") ? "define" : o.flags.has("update") ? "tighten" : o.flags.has("run") ? "run" : "show";
+      return check(ctx, subject, action, o, verb);
     }
     case "agents":
       for (const [n, p] of Object.entries(ctx.config.agent ?? {}))

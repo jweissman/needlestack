@@ -91,9 +91,13 @@ export interface PinResult {
   cached?: boolean;
 }
 
-export async function checkPins(ctx: RunContext): Promise<PinResult[]> {
+/** Every entry, or only the one named. */
+const named = <T>(entries: Record<string, T> | undefined, only?: string) =>
+  Object.entries(entries ?? {}).filter(([name]) => !only || name === only);
+
+export async function checkPins(ctx: RunContext, only?: string): Promise<PinResult[]> {
   const out: PinResult[] = [];
-  for (const [name, pin] of Object.entries(ctx.config.pin ?? {})) {
+  for (const [name, pin] of named(ctx.config.pin, only)) {
     const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
       const r = await shell(pin.command, ctx.root, {});
       return { holds: r.exitCode === 0, detail: r.tail.slice(-5) };
@@ -115,9 +119,9 @@ export interface MetricResult {
 }
 
 /** Metrics are watched, not judged: a reading, its unit, and the previous revision's value. */
-export async function measureMetrics(ctx: RunContext): Promise<MetricResult[]> {
+export async function measureMetrics(ctx: RunContext, only?: string): Promise<MetricResult[]> {
   const out: MetricResult[] = [];
-  for (const [name, metric] of Object.entries(ctx.config.metric ?? {})) {
+  for (const [name, metric] of named(ctx.config.metric, only)) {
     const history = series(readings(ctx.root, { kind: "metric", name })).filter((s) => s.revision !== ctx.revision);
     const { result, cached: hit } = await cached(ctx, `metric:${name}`, metric.command, metric.inputs, async () => {
       const r = await shell(metric.command, ctx.root, {});
@@ -141,6 +145,8 @@ export interface RatchetResult {
   description?: string;
   detail?: string;
   cached?: boolean;
+  /** A nonincreasing ratchet at zero: nothing it counts may exist, so any reading above zero fails. */
+  existence?: boolean;
 }
 
 function lastNumber(text: string): number | undefined {
@@ -148,7 +154,7 @@ function lastNumber(text: string): number | undefined {
   return all ? Number(all.at(-1)) : undefined;
 }
 
-async function readBaseline(root: string, ratchet: Ratchet): Promise<number | undefined> {
+export async function readBaseline(root: string, ratchet: Ratchet): Promise<number | undefined> {
   if (!ratchet.baseline) return undefined;
   const file = Bun.file(`${root}/${ratchet.baseline}`);
   if (!(await file.exists())) return undefined;
@@ -164,9 +170,12 @@ export function judge(compare: string, reading: number, baseline: number | undef
   return better ? "improved" : "regressed";
 }
 
-export async function measureRatchets(ctx: RunContext): Promise<RatchetResult[]> {
+/** A nonincreasing ratchet at zero can tighten no further: it now asserts absence. */
+export const isExistence = (compare: string, baseline: number | undefined) => baseline === 0 && compare.includes("nonincreasing");
+
+export async function measureRatchets(ctx: RunContext, only?: string): Promise<RatchetResult[]> {
   const out: RatchetResult[] = [];
-  for (const [name, ratchet] of Object.entries(ctx.config.ratchet ?? {})) {
+  for (const [name, ratchet] of named(ctx.config.ratchet, only)) {
     const compare = ratchet.compare ?? "nonincreasing";
     const base = { name, compare, description: ratchet.description };
     const { result, cached: hit } = await cached(ctx, `ratchet:${name}`, ratchet.command, ratchet.inputs, async () => {
@@ -182,20 +191,22 @@ export async function measureRatchets(ctx: RunContext): Promise<RatchetResult[]>
     }
     recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
     const baseline = await readBaseline(ctx.root, ratchet);
-    out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit });
+    const existence = isExistence(compare, baseline) || undefined;
+    out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence });
   }
   return out;
 }
 
 /** Writes improved or missing baselines. Never loosens one. */
-export async function tightenRatchets(ctx: RunContext): Promise<string[]> {
+export async function tightenRatchets(ctx: RunContext, only?: string): Promise<string[]> {
   const changed: string[] = [];
-  for (const r of await measureRatchets(ctx)) {
+  for (const r of await measureRatchets(ctx, only)) {
     const ratchet = ctx.config.ratchet?.[r.name];
     if (!ratchet?.baseline || r.reading === undefined) continue;
     if (r.status === "improved" || r.status === "unbaselined") {
       await Bun.write(`${ctx.root}/${ratchet.baseline}`, `${JSON.stringify({ value: r.reading }, null, 2)}\n`);
-      changed.push(`${r.name}: ${r.baseline ?? "none"} → ${r.reading}`);
+      const zero = isExistence(r.compare, r.reading) ? " (now an existence test)" : "";
+      changed.push(`${r.name}: ${r.baseline ?? "none"} → ${r.reading}${zero}`);
     }
   }
   return changed;
@@ -224,7 +235,9 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     .map((r) =>
       r.status === "error"
         ? `ratchet: ${r.name} could not be measured (${r.detail})`
-        : `ratchet: ${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`,
+        : r.existence
+          ? `ratchet: ${r.name} must stay at zero; found ${r.reading}`
+          : `ratchet: ${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`,
     );
   // The register dimension is lint's errors: whatever would stop a downstream tool reading it.
   const { lint } = await import("./lint.ts");

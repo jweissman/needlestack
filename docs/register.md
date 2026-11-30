@@ -91,7 +91,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-60 | Dashboard redesign: tiles with trends, feature map breakdown, run buttons, review, agents, a room with a listening local agent | requirement | closed | P1 | page | I-3 |  | agent |
 | NS-61 | pals API with inversion of control (Postbox, createPals with caller voices/outlets) and pals serve for talking to pals | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-62 | haystack as a name for hs; haystack note -m for raw intake in docs/notes.md, counted by stats | requirement | closed | P1 | haystack | I-1 |  | agent |
-| NS-63 | Per-name verbs: haystack ratchet\|pin\|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test | requirement | open | P1 | haystack | I-1 |  | agent |
+| NS-63 | Per-name verbs: haystack ratchet\|pin\|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-64 | Decide the gate format: named combinations of ratchets, pins, measures, atlas and register rules | direction | open | P1 | haystack | I-1 |  | human |
 | NS-65 | Named composable gates; verify becomes the default gate | requirement | open | P1 | haystack | I-1 | NS-64 | agent |
 | NS-66 | haystack mcp: a stdio interface for agents to read, order and run the project through Haystack | requirement | open | P1 | haystack | I-1 |  | agent |
