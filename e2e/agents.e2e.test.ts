@@ -3,7 +3,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { fixture, startServe, type Fixture } from "./harness.ts";
+import { cleanEnv, fixture, startServe, type Fixture } from "./harness.ts";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const NEEDLE = join(REPO, "apps/space-needle/src/cli.ts");
@@ -40,7 +40,7 @@ describe("agent jobs", () => {
 
   test("a listening actor runs it in a copy, gates it, and returns a patch; the repository is untouched", async () => {
     const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], {
-      env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" },
+      env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" },
       stderr: "pipe",
     });
     expect(await listen.exited).toBe(0);
@@ -97,7 +97,7 @@ describe("needle mcp", () => {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "inherit",
-      env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" },
+      env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" },
     });
     const send = (m: unknown) => proc.stdin.write(`${JSON.stringify(m)}\n`);
     send({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "0" } } });
@@ -147,7 +147,7 @@ describe("steering toward the plan", () => {
   let f: Fixture;
   let serve: Awaited<ReturnType<typeof startServe>>;
   const listenOnce = async () => {
-    const p = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" } });
+    const p = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" } });
     expect(await p.exited).toBe(0);
   };
 
@@ -242,9 +242,9 @@ describe("agents have names", () => {
 
     const tail = Bun.spawn([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "agent", agent.name.split("-")[1], "--follow", "--until-idle"], {
       stdout: "pipe",
-      env: { ...process.env, NO_COLOR: "1" },
+      env: { ...cleanEnv(), NO_COLOR: "1" },
     });
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" } });
+    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" } });
     expect(await listen.exited).toBe(0);
     const followed = await new Response(tail.stdout).text();
     expect(followed).toContain(`following ${agent.emoji} ${agent.name}`);

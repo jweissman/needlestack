@@ -3,13 +3,13 @@
 // person in their inbox when an agent is done. Each fixture has its own postbox.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { fixture, startServe, type Fixture } from "./harness.ts";
+import { cleanEnv, fixture, startServe, type Fixture } from "./harness.ts";
 
 const PALS = new URL("../bin/pals", import.meta.url).pathname;
 const HS = new URL("../packages/haystack/src/cli.ts", import.meta.url).pathname;
 
 function pals(f: Fixture, ...args: string[]) {
-  const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1" } });
+  const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, NO_COLOR: "1" } });
   return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
 }
 
@@ -62,7 +62,7 @@ describe("needle writes to your inbox", () => {
   test("when an agent's patch is ready, the agent says so in the person's inbox", async () => {
     const job = (await f.needle("dispatch", "--agent", "fake", "--json", "write the notes")).json();
     const agent = (await f.needle("job", String(job.id), "--json")).json().agent;
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
     expect(await listen.exited).toBe(0);
     const inbox = JSON.parse(pals(f, "inbox", "--json").stdout) as { from: { name: string; emoji: string; kind: string }; subject: string; body: string; to: string }[];
     expect(inbox).toHaveLength(1);
@@ -78,7 +78,7 @@ describe("pals as a person uses them", () => {
 
   const run = (args: string[], stdin?: string) => {
     // PALS_ENDPOINTS="": no local model answers, whatever runs on this machine, so a pal without a voice tells jokes.
-    const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1", USER: "dana", PALS_ENDPOINTS: "" }, stdin: stdin ? new TextEncoder().encode(stdin) : undefined });
+    const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, NO_COLOR: "1", USER: "dana", PALS_ENDPOINTS: "" }, stdin: stdin ? new TextEncoder().encode(stdin) : undefined });
     return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
   };
 
@@ -105,7 +105,7 @@ describe("pals as a person uses them", () => {
     expect(run(["inbox"]).stdout).toContain("build is green");
 
     const token = JSON.parse(run(["bind", "frog", "ci", "--json"]).stdout).token as string;
-    const view = Bun.spawn([process.execPath, PALS, "view", "--port", "0"], { stdout: "pipe", env: { ...process.env, POSTBOX_HOME: f.postbox } });
+    const view = Bun.spawn([process.execPath, PALS, "view", "--port", "0"], { stdout: "pipe", env: { ...cleanEnv(), POSTBOX_HOME: f.postbox } });
     try {
       const reader = (view.stdout as ReadableStream<Uint8Array>).getReader();
       let seen = "";
@@ -144,7 +144,7 @@ describe("a local model by default, through the real CLI", () => {
     const live = `http://127.0.0.1:${server.port}/v1`;
     // Async: the fake endpoint answers from this process while the CLI runs.
     const run = async (...args: string[]) => {
-      const p = Bun.spawn([process.execPath, PALS, ...args], { stdout: "pipe", env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1", PALS_ENDPOINTS: live } });
+      const p = Bun.spawn([process.execPath, PALS, ...args], { stdout: "pipe", env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, NO_COLOR: "1", PALS_ENDPOINTS: live } });
       return { stdout: await new Response(p.stdout).text(), code: await p.exited };
     };
     try {

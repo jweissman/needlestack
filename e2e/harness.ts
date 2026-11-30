@@ -30,7 +30,7 @@ export interface Fixture {
 }
 
 async function run(argv: string[], cwd: string, env: Record<string, string | undefined>): Promise<Result> {
-  const proc = Bun.spawn(argv, { cwd, env: { ...process.env, TZ: "UTC", ...env }, stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(argv, { cwd, env: { ...cleanEnv(), TZ: "UTC", ...env }, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   return {
     code,
@@ -81,7 +81,7 @@ export async function startServe(f: Fixture, ...extra: string[]) {
   const proc = Bun.spawn([process.execPath, NEEDLE, "--root", f.root, "serve", "--port", "0", "--no-schedules", ...extra], {
     stdout: "pipe",
     stderr: "inherit",
-    env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", NEEDLE_TOKEN: undefined, POSTBOX_HOME: f.postbox },
+    env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox },
   });
   const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
   let seen = "";
@@ -105,4 +105,15 @@ export async function setOwner(f: Fixture, id: string, owner: string) {
     lines[i] = i === head ? `${row} | owner |` : i === head + 1 ? `${row}|---|` : `${row} | ${i === at ? owner : ""} |`;
   }
   await f.write("docs/register.md", lines.join("\n"));
+}
+
+/**
+ * The environment for anything an e2e test spawns: the caller's, minus the
+ * variables an agent job sets. Without this, tests run inside an agent's copy
+ * behave differently (their receipts are tagged as that job's evidence).
+ */
+export function cleanEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const key of ["HAYSTACK_SESSION", "HAYSTACK_TELEMETRY", "NEEDLE_JOB", "NEEDLE_TOKEN", "NEEDLE_MCP_TOKEN", "NEEDLE_URL"]) delete env[key];
+  return env;
 }

@@ -2,7 +2,7 @@
 // runner protocol, the SQLite store and the deterministic pilot. No network.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { fixture, type Fixture } from "./harness.ts";
+import { cleanEnv, fixture, type Fixture } from "./harness.ts";
 
 const DONE = 0;
 const FAILED = 1;
@@ -231,7 +231,7 @@ describe("needle serve", () => {
     f = fixture();
     proc = Bun.spawn(
       [process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "serve", "--port", "0", "--no-schedules"],
-      { stdout: "pipe", stderr: "inherit", env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" } },
+      { stdout: "pipe", stderr: "inherit", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" } },
     );
     const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
     let seen = "";
@@ -253,7 +253,7 @@ describe("needle serve", () => {
     expect(r.code).toBe(0); // spool path: .needle exists because serve created the store
     const direct = await Bun.spawn(
       [process.execPath, new URL("../packages/haystack/src/cli.ts", import.meta.url).pathname, "--root", f.root, "verify"],
-      { env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: `${url}/api/telemetry` }, stdout: "pipe" },
+      { env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: `${url}/api/telemetry` }, stdout: "pipe" },
     );
     const out = await new Response(direct.stdout).text();
     expect(out).toContain(`receipt → ${url}/api/telemetry`);

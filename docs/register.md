@@ -36,6 +36,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-16 | codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token | friction | closed | P2 | agents | I-0 |  | agent |
 | NS-17 | hs register set changes only state; correcting an item's text means hand-editing the Markdown | friction | open | P3 | register | I-1 | | agent |
 | NS-37 | actor leaked NEEDLE_TOKEN into agents and gates (found by the NS-4 agent: its e2e runs authenticated with the wrong token) | defect | closed | P1 | security | I-0 |  | agent |
+| NS-78 | e2e tests inherited agent session variables: inside an agent's copy, receipts were tagged as job evidence and a telemetry test failed every time (looked flaky; three agents reported it) | defect | closed | P1 | e2e | I-0 |  | agent |
+| NS-80 | needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed) | friction | closed | P3 | agents | I-0 |  | agent |
 
 ## Wanted
 
@@ -106,3 +108,4 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-75 | Pal modules: which tools a pal may be granted, per pal and per binding, to become an agentic harness | direction | open | P3 | pals | I-5 |  | human |
 | NS-76 | Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-77 | bin/bootstrap: wake the whole stack (needle serve with its actor, pals view, publish) and have every pal and agent step forward and say who it is | requirement | open | P2 | pals | I-5 | NS-76 | agent |
+| NS-79 | The actor runs the gates on the untouched baseline too, so an agent's report can say a failure is pre-existing | requirement | open | P2 | agents | I-0 |  | agent |
