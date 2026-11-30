@@ -8,46 +8,96 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### A. Register
 - `register` The Markdown register — parse, edit, lint, history
+  - pin: structural faults are reported, not repaired → packages/haystack/src/register.test.ts › register > structural faults are reported, not repaired
+  - pin: initiatives and needs resolve and never loop → packages/haystack/src/register.test.ts › register > initiatives and needs must resolve and must not loop
+  - pin: mutations patch the Markdown in place → packages/haystack/src/register.test.ts › register > mutations patch the Markdown in place
+  - pin: history turns versions into opened, changed and closed events → packages/haystack/src/register.test.ts › register history > transitions turn versions into opened, changed and closed events
 
 ### B. Checks and measures
 - `haystack` Capabilities, pins, ratchets, metrics, cache, stats, atlas, punchlist
   - pin: atlas pins are checked quasi-statically → packages/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
+  - pin: ratchets move only in their permitted direction → packages/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
+  - pin: a check runs again only when its inputs change → packages/haystack/src/measure.test.ts › a check runs again only when its inputs change, or when fresh
+  - pin: without an authored atlas, capability paths become the hierarchy → packages/haystack/src/atlas.test.ts › atlas > without an authored atlas, capability paths become the hierarchy (NS-44)
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
+  - pin: verify is the default gate, run requirement by requirement → packages/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
+  - pin: verify gates on lint errors → e2e/needle.e2e.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
 
 ### C. Landing
 - `landing` Batch, bisect and land changes as a repository-defined procedure
+  - pin: landing needs granted write authority → e2e/needle.e2e.test.ts › authority > landing needs granted write authority, through needle run or a pilot
+  - pin: the repository's own landing procedure runs with its inputs → e2e/needle.e2e.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
 
 ## II. Needle — the project front door
 
 ### A. Orientation
 #### 1. Views
 - `orient` Orientation in the terminal
+  - pin: a fresh repository is oriented honestly → e2e/needle.e2e.test.ts › a fresh repository > orientation is honest about knowing nothing yet
+  - pin: RECENT omits MCP read-tool jobs → apps/space-needle/src/orient.test.ts › RECENT omits MCP read-tool run jobs and their receipts
+  - pin: a failing change surfaces at a dirty revision → e2e/needle.e2e.test.ts › the capability loop > a breaking change fails the job and surfaces in orientation at a dirty revision
 - `page` The project page served by needle serve
+  - pin: the dashboard page and its snapshot are served → e2e/needle.e2e.test.ts › needle serve > the dashboard page and its snapshot are served
+  - pin: the page runs support tasks with read authority only → e2e/needle.e2e.test.ts › needle serve > the page can run a support task, with read authority only
 - `report` Reports and briefs over a window
+  - pin: hs stats reports the register, its flow and last gates without needle → e2e/needle.e2e.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
+  - pin: hs publish shelves Haystack's reports in the standard envelope → e2e/pals.e2e.test.ts › the shelf and a pal that reads it > hs publish puts Haystack's reports on the shelf in the standard envelope
 #### 2. Observation
 - `observe` Provider observers — GitHub PRs, checks and reviews with freshness
+  - pin: GitHub PRs, checks and reviews are a sourced snapshot that goes stale → apps/space-needle/src/github.test.ts › GitHub observer records PRs, checks and reviews as a sourced snapshot that goes stale
+  - pin: provider errors surface instead of a partial snapshot → apps/space-needle/src/github.test.ts › GitHub observer surfaces provider errors instead of recording a partial snapshot
 - `sessions` Who is working now — agent jobs, MCP and hs sessions
+  - pin: an agent can be followed across its work by any part of its name → e2e/agents.e2e.test.ts › agents have names > follow an agent across its work, by any part of its name
+  - pin: Haystack telemetry over HTTP shows up in orientation → e2e/needle.e2e.test.ts › needle serve > Haystack telemetry posted over HTTP shows up in orientation
 
 ### B. Coordination
 - `plan` Initiatives, next best, steering
+  - pin: items without an owner are never offered to agents → packages/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
+  - pin: a failed agent attempt goes to a person before any retry → packages/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
+  - pin: steer holds while an item is worked or awaits review → e2e/agents.e2e.test.ts › steering toward the plan > steer dispatches one item, then holds while it works and while its patch awaits review
 - `store` Durable jobs, receipts, messages and schedules
+  - pin: a task records the job, plan, run and receipt → apps/space-needle/src/coordinator.test.ts › coordinator > a task records the job, the pilot's plan, the run and its receipt
+  - pin: a receipt seen twice is recorded once → apps/space-needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
+  - pin: messages attach to jobs and read as JSON → e2e/needle.e2e.test.ts › the project room > messages attach to jobs and are readable by agents as JSON
 - `cli` The needle and hs command lines
+  - pin: needle and hs name the missing file and suggest init → e2e/needle.e2e.test.ts › a repository without configuration > needle and hs name the missing file and suggest init (NS-5)
+  - pin: haystack mcp reads and orders the register → packages/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
+  - pin: haystack note writes raw intake outside the register → e2e/needle.e2e.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
 
 ### C. Agents
 - `agents` Dispatch, the actor, workspaces, patches and review
+  - pin: a person applies the patch → e2e/agents.e2e.test.ts › agent jobs > a person applies the patch
+  - pin: applying closes the item, commits and unblocks → e2e/agents.e2e.test.ts › steering toward the plan > applying closes the item, commits, and unblocks what needed it
+  - pin: every job is done by a named agent → e2e/agents.e2e.test.ts › agents have names > every job is done by a named agent, shown with its face
 
 ## III. Platform
 
 ### A. Runtime
 - `runner` The runner protocol and its transports
+  - pin: a task becomes a job, a decision, an execution and a revision-bound receipt → e2e/needle.e2e.test.ts › the capability loop > a task becomes a durable job, a pilot decision, a runner execution and a revision-bound receipt
+  - pin: a direct hs run phones home through the spool → e2e/needle.e2e.test.ts › the capability loop > a direct hs run phones home through the spool
 - `repo` Repository setup — git, layout, install
+  - pin: reads repository capabilities → packages/protocol/src/config.test.ts › reads repository capabilities
+  - pin: needle init writes a working configuration and never overwrites → e2e/needle.e2e.test.ts › a repository without configuration > needle init writes a working minimal configuration and never overwrites
+  - pin: needle drydock launches a disposable git copy → e2e/agents.e2e.test.ts › needle drydock launches a disposable, configured git copy
 
 ### B. Trust
 - `security` Authority, sandboxing and credentials
+  - pin: a pilot cannot talk its way past authority → apps/space-needle/src/coordinator.test.ts › coordinator > a pilot cannot talk its way past authority
+  - pin: agents never inherit the runner token → e2e/agents.e2e.test.ts › agents never inherit the runner token
+  - pin: an ask is read-only whatever was allowed → apps/space-needle/src/coordinator.test.ts › coordinator > an ask is read-only whatever was allowed
+  - pin: Haystack refuses undeclared inputs → e2e/needle.e2e.test.ts › authority > Haystack refuses inputs a capability did not declare
 
 ### C. Proof
 - `e2e` End-to-end tests over the real executables
+  - pin: hs works without Space Needle and leaves no telemetry → e2e/needle.e2e.test.ts › a fresh repository > hs works without Space Needle and leaves no telemetry when nobody listens
+  - pin: a broken pin fails verify → e2e/needle.e2e.test.ts › ratchets, pins and the register as gates > a broken pin fails verify
 
 ### D. Pals and the postbox
 - `pals` Named pals that wake, read and post — names and faces shared with needle's agents
+  - pin: pals can only post → packages/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
+  - pin: tick wakes pals whose cron has come round, once → packages/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
+  - pin: missed cron occurrences coalesce into one run → packages/pals/src/cron.test.ts › missed occurrences coalesce into one due run
 - `postbox` The local shelf and forum (RFC 0001)
+  - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
+  - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox
