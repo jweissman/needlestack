@@ -84,6 +84,9 @@ create table if not exists messages (
   id integer primary key, at text not null, author text not null, subject text, body text not null);
 create table if not exists runners (
   id text primary key, project text not null, revision text not null, capabilities text not null, seen_at text not null);
+create table if not exists sessions (
+  id text primary key, kind text not null, name text not null, client text, job_id integer,
+  started_at text not null, last_seen text not null, ended_at text, calls integer not null default 0, last_call text);
 create table if not exists schedules (
   name text primary key, first_seen_at text not null, last_run_at text, last_job_id integer);
 create table if not exists observations (
@@ -135,7 +138,7 @@ export class Store {
       )
       .all() as Job[];
     return done.filter((j) => {
-      const run = this.runs({ jobId: j.id, limit: 1 })[0];
+      const run = this.runs({ jobId: j.id, limit: 50 }).find((r) => r.capability.startsWith("agent:"));
       return ((run?.receipt.outputs as { files?: number })?.files ?? 0) > 0;
     });
   }
@@ -296,6 +299,34 @@ export class Store {
   observation<T>(source: string): T | null {
     const row = this.db.query("select data from observations where source = ?").get(source) as { data: string } | null;
     return row ? (JSON.parse(row.data) as T) : null;
+  }
+
+  // ---- sessions: MCP clients and hs runs that identify themselves ----
+
+  touchSession(s: { id: string; kind: "mcp" | "hs"; name: string; client?: string; job?: number | null; call?: string }) {
+    const at = now();
+    this.db
+      .query(
+        `insert into sessions (id, kind, name, client, job_id, started_at, last_seen, calls, last_call)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict(id) do update set last_seen = excluded.last_seen,
+           calls = sessions.calls + excluded.calls, last_call = coalesce(excluded.last_call, sessions.last_call),
+           client = coalesce(excluded.client, sessions.client), ended_at = null`,
+      )
+      .run(s.id, s.kind, s.name, s.client ?? null, s.job ?? null, at, at, s.call ? 1 : 0, s.call ?? null);
+  }
+
+  endSession(id: string) {
+    this.db.query("update sessions set ended_at = ? where id = ?").run(now(), id);
+  }
+
+  sessions(opts: { activeWithinMs?: number; limit?: number } = {}): {
+    id: string; kind: string; name: string; client: string | null; job_id: number | null;
+    started_at: string; last_seen: string; ended_at: string | null; calls: number; last_call: string | null; active: boolean;
+  }[] {
+    const window = opts.activeWithinMs ?? 15 * 60_000;
+    const rows = this.db.query("select * from sessions order by last_seen desc limit ?").all(opts.limit ?? 30) as any[];
+    return rows.map((r) => ({ ...r, active: !r.ended_at && Date.now() - Date.parse(r.last_seen) < window }));
   }
 
   // ---- messages ----

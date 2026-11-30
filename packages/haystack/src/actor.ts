@@ -25,8 +25,14 @@ const SKIP = new Set(["node_modules", ".needle", ".git"]);
 const PATCH_LIMIT = 512 * 1024;
 
 /** The agent's environment: the operator's, minus Needlestack credentials. */
-export function agentEnv(job: number): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, NEEDLE_JOB: String(job), HAYSTACK_TELEMETRY: "off" };
+export function agentEnv(job: number, needleUrl?: string): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    NEEDLE_JOB: String(job),
+    // hs runs inside the agent's copy report home tagged with the job, so Space Needle sees what the agent checks.
+    HAYSTACK_TELEMETRY: needleUrl ? `${needleUrl.replace(/\/$/, "")}/api/telemetry` : "off",
+    HAYSTACK_SESSION: `job-${job}`,
+  };
   for (const key of Object.keys(env)) if (/^(NEEDLE_TOKEN|NEEDLE_PILOT_KEY)$/.test(key)) delete env[key];
   return env;
 }
@@ -123,7 +129,7 @@ function interpret(line: string, format: AgentProfile["format"], say: (kind: Run
   return {};
 }
 
-export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: string, io: ActorIO): Promise<Receipt> {
+export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: string, io: ActorIO, needleUrl?: string): Promise<Receipt> {
   const run = `agent-${job.id}-${Date.now().toString(36)}`;
   let seq = 0;
   const say = (kind: RunEvent["kind"], message: string, data?: unknown) =>
@@ -170,7 +176,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     stdin: new TextEncoder().encode(brief(job, ws, profile)),
     stdout: "pipe",
     stderr: "pipe",
-    env: agentEnv(job.id),
+    env: agentEnv(job.id, needleUrl),
   });
   const timeoutMs = (profile.timeout ?? 900) * 1000;
   let killedFor: string | undefined;

@@ -206,7 +206,7 @@ export function cancelJob(c: Coordinator, id: number, by: string): Job {
 
 /** The patch an agent job produced, with the gate receipts it must be judged by. */
 export function agentResult(c: Coordinator, id: number) {
-  const run = c.store.runs({ jobId: id, limit: 1 })[0];
+  const run = c.store.runs({ jobId: id, limit: 50 }).find((r) => r.capability.startsWith("agent:"));
   if (!run) return null;
   const o = run.receipt.outputs as { patch?: string | null; stat?: string; files?: number; gates?: { name: string; status: string }[]; summary?: string | null; workspace?: string };
   return { run, patch: o.patch ?? null, stat: o.stat ?? "", files: o.files ?? 0, gates: o.gates ?? [], summary: o.summary ?? null, workspace: o.workspace };

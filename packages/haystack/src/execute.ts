@@ -241,7 +241,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     ratchets,
     pins: pins.map((p) => ({ name: p.name, holds: p.holds })),
     attention: open
-      .filter((i) => /^P[01]$/i.test(i.pri))
+      .filter((i) => i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
       .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
   };
 }
@@ -343,6 +343,10 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const facts = await readRegister(ctx.root, ctx.config.register);
         const items = select(facts.items, { ...req.inputs });
         return receipt("passed", { items, faults: facts.faults, count: items.length });
+      }
+      case "recon": {
+        const { recon } = await import("./recon.ts");
+        return receipt("passed", { ...(await recon(ctx.root, req.inputs?.days ? Number(req.inputs.days) : undefined)) });
       }
       case "stats": {
         const { stats } = await import("./stats.ts");

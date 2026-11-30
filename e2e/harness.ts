@@ -68,3 +68,34 @@ export function fixture(env: Record<string, string | undefined> = {}): Fixture {
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }
+
+/** Starts `needle serve` on a free port in the fixture; resolves once it is listening. */
+export async function startServe(f: Fixture, ...extra: string[]) {
+  const proc = Bun.spawn([process.execPath, NEEDLE, "--root", f.root, "serve", "--port", "0", "--no-schedules", ...extra], {
+    stdout: "pipe",
+    stderr: "inherit",
+    env: { ...process.env, HAYSTACK_RUNNER: "local:e2e", NEEDLE_TOKEN: undefined },
+  });
+  const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
+  let seen = "";
+  while (!/at (http:\S+)/.test(seen)) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`serve exited: ${seen}`);
+    seen += new TextDecoder().decode(value);
+  }
+  reader.releaseLock();
+  return { proc, url: /at (http:\S+)/.exec(seen)![1]!.replace(/\/$/, "") };
+}
+
+/** Gives register item `id` an owner by adding an owner column to the table it lives in. */
+export async function setOwner(f: Fixture, id: string, owner: string) {
+  const lines = (await f.read("docs/register.md")).split("\n");
+  const at = lines.findIndex((l) => l.startsWith(`| ${id} |`));
+  let head = at;
+  while (head > 0 && !/^\|\s*id\s*\|/.test(lines[head]!)) head--;
+  for (let i = head; i < lines.length && lines[i]!.startsWith("|"); i++) {
+    const row = lines[i]!.replace(/\s*\|\s*$/, "");
+    lines[i] = i === head ? `${row} | owner |` : i === head + 1 ? `${row}|---|` : `${row} | ${i === at ? owner : ""} |`;
+  }
+  await f.write("docs/register.md", lines.join("\n"));
+}

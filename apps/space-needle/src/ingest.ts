@@ -10,11 +10,17 @@ export interface Telemetry {
   source: string;
   observed_at: string;
   receipt: Receipt;
+  session?: string;
 }
 
 export function accept(store: Store, record: unknown): boolean {
   const t = record as Partial<Telemetry>;
   if (t?.type !== "telemetry" || !t.receipt?.run || !t.receipt.capability?.name) throw new Error("not a telemetry record");
+  const job = t.session ? /^job-(\d+)$/.exec(t.session)?.[1] : undefined;
+  if (t.session)
+    store.touchSession({ id: `hs-${t.session}`, kind: "hs", name: job ? `hs in job ${job}` : `hs ${t.session}`, job: job ? Number(job) : null, call: t.receipt.capability.name });
+  // A run inside an agent's copy is evidence about that job, not about the project.
+  if (job) return store.recordReceipt({ ...t.receipt, origin: "agent" }, Number(job));
   return store.recordReceipt({ ...t.receipt, origin: t.receipt.origin ?? "direct" }, null);
 }
 

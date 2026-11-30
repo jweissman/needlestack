@@ -3,7 +3,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { fixture, type Fixture } from "./harness.ts";
+import { fixture, startServe, type Fixture } from "./harness.ts";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const NEEDLE = join(REPO, "apps/space-needle/src/cli.ts");
@@ -11,23 +11,6 @@ const HS = join(REPO, "packages/haystack/src/cli.ts");
 
 // Reads the brief on stdin, writes NOTES.md, prints a summary line.
 const FAKE_AGENT = `const brief = await Bun.stdin.text(); const goal = brief.split("\\n").find((l) => l.startsWith("Goal: ")); await Bun.write("NOTES.md", goal + "\\n"); console.log("wrote NOTES.md");`;
-
-async function startServe(f: Fixture) {
-  const proc = Bun.spawn([process.execPath, NEEDLE, "--root", f.root, "serve", "--port", "0", "--no-schedules"], {
-    stdout: "pipe",
-    stderr: "inherit",
-    env: { ...process.env, HAYSTACK_RUNNER: "local:e2e" },
-  });
-  const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
-  let seen = "";
-  while (!/at (http:\S+)/.test(seen)) {
-    const { value, done } = await reader.read();
-    if (done) throw new Error(`serve exited: ${seen}`);
-    seen += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  return { proc, url: /at (http:\S+)/.exec(seen)![1]!.replace(/\/$/, "") };
-}
 
 describe("agent jobs", () => {
   let f: Fixture;
@@ -136,7 +119,7 @@ describe("needle mcp", () => {
       { name: "message_post", arguments: { body: "hello from mcp", to: "job:1" } },
       { name: "register_add", arguments: { id: "WG-99", what: "x" } },
     ]);
-    expect(tools).toEqual(["orient", "plan", "stats", "register_list", "run_capability", "ask", "jobs", "job", "messages", "message_post"]);
+    expect(tools).toEqual(["orient", "plan", "stats", "report", "sessions", "register_list", "run_capability", "ask", "jobs", "job", "messages", "message_post"]);
     expect(JSON.parse(results[0]!.content[0]!.text).outputs.items.map((i: { id: string }) => i.id)).toEqual(["WG-1"]);
     expect(JSON.parse(results[1]!.content[0]!.text)).toMatchObject({ author: "agent:e2e", subject: "job:1" });
     expect(results[2]!.isError).toBe(true);

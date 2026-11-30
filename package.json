@@ -11,7 +11,8 @@
     "test:e2e": "bun test e2e",
     "test:live": "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot",
     "hs": "bun bin/hs",
-    "needle": "bun bin/needle"
+    "needle": "bun bin/needle",
+    "test:live-agent": "NEEDLE_LIVE_AGENT=1 bun test e2e/defect"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5"

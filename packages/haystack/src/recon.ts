@@ -1,0 +1,87 @@
+// Recon: a cheap, deterministic portrait of the repository from git and the
+// tracked tree. No model involved; every number says what it counted.
+
+export interface Recon {
+  window_days: number;
+  files: { tracked: number; by_area: { area: string; files: number; tests: number }[]; by_extension: Record<string, number> };
+  tests: { files: number; source_files: number; ratio: number };
+  hotspots: { path: string; commits: number }[];
+  largest: { path: string; lines: number }[];
+  markers: { todo: number; fixme: number; top: { path: string; count: number }[] };
+  authorship: { commits: number; agent: number; human: number; agents: Record<string, number> };
+}
+
+const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|tests|__tests__)\//;
+const SOURCE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/;
+
+function git(root: string, ...args: string[]): string {
+  const r = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore", maxBuffer: 64 * 1024 * 1024 });
+  return r.exitCode === 0 ? r.stdout.toString() : "";
+}
+
+export async function recon(root: string, windowDays = 30): Promise<Recon> {
+  const tracked = git(root, "ls-files").split("\n").filter(Boolean);
+  const areas = new Map<string, { files: number; tests: number }>();
+  const ext: Record<string, number> = {};
+  for (const p of tracked) {
+    const parts = p.split("/");
+    const area = parts.length > 2 && ["apps", "packages", "libs", "services", "src"].includes(parts[0]!) ? `${parts[0]}/${parts[1]}` : parts.length > 1 ? parts[0]! : "(root)";
+    const a = areas.get(area) ?? { files: 0, tests: 0 };
+    a.files++;
+    if (TEST.test(p)) a.tests++;
+    areas.set(area, a);
+    const e = /\.([^./]+)$/.exec(p)?.[1] ?? "(none)";
+    ext[e] = (ext[e] ?? 0) + 1;
+  }
+  const testFiles = tracked.filter((p) => TEST.test(p)).length;
+  const sourceFiles = tracked.filter((p) => SOURCE.test(p) && !TEST.test(p)).length;
+
+  // Churn: how often each file changed in the window.
+  const churn = new Map<string, number>();
+  for (const p of git(root, "log", `--since=${windowDays}.days`, "--name-only", "--format=").split("\n").filter(Boolean))
+    if (tracked.includes(p)) churn.set(p, (churn.get(p) ?? 0) + 1);
+
+  // Sizes and markers, over tracked source files only (bounded).
+  const sizes: { path: string; lines: number }[] = [];
+  const markerCounts: { path: string; count: number }[] = [];
+  let todo = 0;
+  let fixme = 0;
+  for (const p of tracked.filter((p) => SOURCE.test(p)).slice(0, 3000)) {
+    const file = Bun.file(`${root}/${p}`);
+    if (!(await file.exists()) || file.size > 1_000_000) continue;
+    const text = await file.text();
+    sizes.push({ path: p, lines: text.split("\n").length });
+    const t = (text.match(/\bTODO\b/g) ?? []).length;
+    const f = (text.match(/\bFIXME\b/g) ?? []).length;
+    todo += t;
+    fixme += f;
+    if (t + f) markerCounts.push({ path: p, count: t + f });
+  }
+
+  // Authorship: commits whose message records a needle job were written by an agent.
+  const log = git(root, "log", `--since=${windowDays}.days`, "--format=%H%x1f%B%x1e");
+  const commits = log.split("\x1e").map((c) => c.trim()).filter(Boolean);
+  const agents: Record<string, number> = {};
+  let agent = 0;
+  for (const c of commits) {
+    const m = /needle job \d+ · agent (\S+)/.exec(c) ?? /Written by agent:(\S+)/.exec(c);
+    if (m) {
+      agent++;
+      agents[m[1]!] = (agents[m[1]!] ?? 0) + 1;
+    }
+  }
+
+  return {
+    window_days: windowDays,
+    files: {
+      tracked: tracked.length,
+      by_area: [...areas].map(([area, a]) => ({ area, ...a })).sort((a, b) => b.files - a.files).slice(0, 10),
+      by_extension: Object.fromEntries(Object.entries(ext).sort((a, b) => b[1] - a[1]).slice(0, 8)),
+    },
+    tests: { files: testFiles, source_files: sourceFiles, ratio: sourceFiles ? +(testFiles / sourceFiles).toFixed(2) : 0 },
+    hotspots: [...churn].map(([path, commits]) => ({ path, commits })).sort((a, b) => b.commits - a.commits).slice(0, 8),
+    largest: sizes.sort((a, b) => b.lines - a.lines).slice(0, 5),
+    markers: { todo, fixme, top: markerCounts.sort((a, b) => b.count - a.count).slice(0, 5) },
+    authorship: { commits: commits.length, agent, human: commits.length - agent, agents },
+  };
+}

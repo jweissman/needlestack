@@ -18,7 +18,7 @@ export interface ScheduleView {
 }
 
 function action(s: ScheduleConfig): string {
-  return s.run ? `run ${s.run}` : s.task ? `task "${s.task}"` : s.steer ? `steer ${s.steer}` : "nothing";
+  return s.run ? `run ${s.run}` : s.task ? `task "${s.task}"` : s.steer ? `steer ${s.steer}` : s.report ? `report ${s.report}d` : "nothing";
 }
 
 export function schedules(c: Coordinator, now = new Date()): ScheduleView[] {
@@ -39,6 +39,12 @@ export async function runSchedule(c: Coordinator, name: string, at: Date, opts: 
   const s = c.config.schedule?.[name];
   if (!s) throw new Error(`no schedule "${name}" in Needlefile`);
   const origin = `schedule:${name}`;
+  if (s.report) {
+    const { buildReport, renderReport } = await import("./report.ts");
+    c.store.postMessage(renderReport(await buildReport(c, s.report)), "needle:report", "report");
+    c.store.markScheduleRun(name, at.toISOString(), 0);
+    return null;
+  }
   if (s.steer) {
     const r = await steer(c, { agent: s.steer, maxInFlight: s.max_in_flight, maxReview: s.max_review });
     c.store.markScheduleRun(name, at.toISOString(), r.dispatched?.id ?? 0);

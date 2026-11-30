@@ -239,3 +239,28 @@ export function makePilot(name: string, configs: Record<string, PilotConfig> | u
   }
   throw new Error(`pilot kind ${config.kind} is not implemented yet`);
 }
+
+/** A plain completion: a short narrative over structured data. The caller labels it as inference. */
+export async function narrate(name: string, configs: Record<string, PilotConfig> | undefined, data: unknown, ask: string): Promise<{ by: string; text: string }> {
+  const config = configs?.[name];
+  if (!config || (config.kind !== "local-model" && config.kind !== "frontier-model")) throw new Error(`pilot "${name}" is not a model pilot`);
+  const endpoint = process.env.NEEDLE_PILOT_ENDPOINT ?? config.endpoint;
+  const model = process.env.NEEDLE_PILOT_MODEL ?? config.model;
+  if (!endpoint || !model) throw new Error(`pilot "${name}" needs endpoint and model`);
+  const res = await fetch(`${endpoint.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(process.env.NEEDLE_PILOT_KEY ? { authorization: `Bearer ${process.env.NEEDLE_PILOT_KEY}` } : {}) },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      messages: [
+        { role: "system", content: "You summarize software project data for its engineers. Use only facts present in the JSON. Name items by id. No preamble, no headings, no bullet lists." },
+        { role: "user", content: `${ask}\n\n${JSON.stringify(data)}` },
+      ],
+    }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`pilot endpoint ${res.status}`);
+  const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  return { by: `pilot:${name}(${model})`, text: (body.choices?.[0]?.message?.content ?? "").trim() };
+}

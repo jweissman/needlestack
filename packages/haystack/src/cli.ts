@@ -19,6 +19,7 @@ const HELP = `hs — repository appliance
 
   init [--apply]                        propose a .haystack from package scripts, tests and CI
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
+  recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship
   capabilities [--json]                 what this repository can do
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
@@ -238,6 +239,19 @@ async function main(argv: string[]): Promise<number> {
       return runCapability(ctx, "land", o);
     case "register":
       return register(ctx, o);
+    case "recon": {
+      const { recon } = await import("./recon.ts");
+      const r = await recon(ctx.root, one(o, "days") ? Number(one(o, "days")) : undefined);
+      if (json) console.log(JSON.stringify(r, null, 2));
+      else {
+        console.log(`${r.files.tracked} tracked files · ${r.tests.files} test files for ${r.tests.source_files} source files (${r.tests.ratio}) · ${r.markers.todo} TODO · ${r.markers.fixme} FIXME`);
+        console.log(`areas      ${r.files.by_area.map((a) => `${a.area} ${a.files}${a.tests ? `/${a.tests}t` : ""}`).join(" · ")}`);
+        console.log(`hotspots   ${r.hotspots.map((h) => `${h.path} ×${h.commits}`).join(" · ") || "none"}   (last ${r.window_days}d)`);
+        console.log(`largest    ${r.largest.map((l) => `${l.path} ${l.lines}`).join(" · ")}`);
+        console.log(`authorship ${r.authorship.commits} commits · ${r.authorship.agent} by agents${Object.keys(r.authorship.agents).length ? ` (${Object.entries(r.authorship.agents).map(([a, n]) => `${a} ${n}`).join(", ")})` : ""} · ${r.authorship.human} other`);
+      }
+      return 0;
+    }
     case "stats": {
       const { stats, render } = await import("./stats.ts");
       const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });

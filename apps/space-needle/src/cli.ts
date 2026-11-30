@@ -23,6 +23,11 @@ const HELP = `needle — project front door
   needle ask QUESTION [--pilot P]            a read-only task that answers
   needle run CAPABILITY [--input k=v]... [--allow PERMS]
   needle jobs | job ID [--follow]            durable jobs and their traces
+  needle report [--days N] [--pilot P] [--post] [--json]
+                                             a short brief: shipped, agents, movement, plan, watch
+  needle sessions [--json]                   who is using needle's MCP or hs right now; agents at work
+  needle support [NAME [--input k=v]... [--allow PERMS]]
+                                             list or trigger the repository's support tasks
   needle plan [--json]                       initiatives, progress, what is ready / blocked
   needle next [--json]                       the next best items, with reasons
   needle steer [--agent claude] [--dry-run]  dispatch the next best agent-owned item, if there is room
@@ -34,7 +39,7 @@ const HELP = `needle — project front door
   needle reject ID --reason TEXT
   needle cancel ID
   needle mcp [--grant read,message,...]      Space Needle as an MCP server (stdio)
-  needle message TEXT [--to job:N] [--as NAME] | messages
+  needle message TEXT [--to job:N] [--as NAME] | messages [--to job:N] [--follow]
   needle schedule list | schedule run NAME   Needlefile schedules
   needle tick [--now ISO]                    run whatever schedules are due
   needle ingest                              take in Haystack telemetry now
@@ -54,7 +59,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run"]);
+const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -252,6 +257,56 @@ async function main(argv: string[]): Promise<number> {
         }
         return printJob(c, id, json);
       }
+      case "report": {
+        const { buildReport, renderReport } = await import("./report.ts");
+        const report = await buildReport(c, Number(one(o, "days") ?? 7));
+        const pilot = one(o, "pilot");
+        if (pilot) {
+          const { narrate } = await import("./pilots.ts");
+          try {
+            report.summary = await narrate(pilot, config.pilot, { ...report, plan: { ...report.plan, initiatives: report.plan.initiatives.map(({ id, what, closed, total }) => ({ id, what, closed, total })) } },
+              "In at most four sentences: what moved this period, what is stuck and why, and the single most useful next step.");
+          } catch (e) {
+            report.summary = { by: `pilot:${pilot}`, text: `(no summary: ${(e as Error).message})` };
+          }
+        }
+        const text = renderReport(report);
+        if (o.flags.has("post")) store.postMessage(text, "needle:report", "report");
+        console.log(json ? JSON.stringify(report, null, 2) : text);
+        return 0;
+      }
+      case "sessions": {
+        const sessions = store.sessions();
+        const agents = store.jobs(200).filter((j) => j.kind === "agent" && (j.status === "queued" || j.status === "running"));
+        if (json) {
+          console.log(JSON.stringify({ sessions, agents: agents.map((j) => ({ ...j, doing: store.latestEvent(j.id) })) }, null, 2));
+          return 0;
+        }
+        console.log("AGENTS AT WORK");
+        if (!agents.length) console.log("  none");
+        for (const j of agents) {
+          const doing = store.latestEvent(j.id);
+          console.log(`  job ${String(j.id).padEnd(4)} ${j.status.padEnd(8)} agent:${(j.pilot ?? "?").padEnd(8)} ${(j.subject ?? "").padEnd(7)} ${j.runner ?? "unclaimed"}`);
+          if (doing?.message) console.log(`           ↳ ${doing.message.split("\n")[0]!.slice(0, 100)} (${ago(doing.at)})`);
+        }
+        console.log("\nSESSIONS     MCP clients and hs runs that identified themselves");
+        if (!sessions.length) console.log("  none yet");
+        for (const s of sessions)
+          console.log(`  ${s.active ? "●" : "○"} ${s.kind.padEnd(4)} ${s.name.padEnd(28)} ${(s.client ?? "").padEnd(20)} ${String(s.calls).padStart(4)} calls · last ${s.last_call ?? "—"} ${ago(s.last_seen)}${s.ended_at ? " · ended" : ""}`);
+        return 0;
+      }
+      case "support": {
+        const [name] = rest;
+        if (!name) {
+          const { readHaystackConfig: readHs } = await import("../../../packages/protocol/src/index.ts");
+          for (const [n, t] of Object.entries((await readHs(root)).support ?? {})) console.log(`${n.padEnd(14)} ${(t.permissions ?? []).join(",").padEnd(36)} ${t.description ?? ""}`);
+          return 0;
+        }
+        const inputs = Object.fromEntries(list(o, "input").map((p) => p.split(/=(.*)/s, 2) as [string, string]));
+        const job = await runCapability(c, name.includes(":") ? name : `repo:${name}`, inputs, common);
+        if (json) printJob(c, job.id, true);
+        return exitFor(job);
+      }
       case "plan":
       case "next": {
         const { plan: p, faults, observed_at } = await currentPlan(c);
@@ -348,10 +403,21 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case "messages": {
+        const show = (m: { at: string; author: string; subject: string | null; body: string }) =>
+          console.log(`${m.at.slice(0, 16).replace("T", " ")}  ${m.author.padEnd(22)} ${m.subject ? `[${m.subject}] ` : ""}${m.body}`);
         const ms = store.messages(Number(one(o, "limit") ?? 20), one(o, "to"));
         if (json) console.log(JSON.stringify(ms, null, 2));
-        else for (const m of ms) console.log(`${m.at.slice(0, 16).replace("T", " ")}  ${m.author.padEnd(16)} ${m.subject ? `[${m.subject}] ` : ""}${m.body}`);
-        return 0;
+        else ms.forEach(show);
+        if (!o.flags.has("follow")) return 0;
+        // Tail the room until interrupted.
+        let last = ms.at(-1)?.id ?? 0;
+        for (;;) {
+          await Bun.sleep(1000);
+          for (const m of store.messages(50, one(o, "to")).filter((m) => m.id > last)) {
+            show(m);
+            last = m.id;
+          }
+        }
       }
       case "schedule": {
         const [action, name] = rest;

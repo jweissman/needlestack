@@ -71,7 +71,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
       };
       let receipt: Receipt;
       try {
-        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot }, ctx.root, { emit, cancelled: () => cancelled });
+        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot }, ctx.root, { emit, cancelled: () => cancelled }, base);
       } catch (e) {
         const at = new Date().toISOString();
         receipt = {

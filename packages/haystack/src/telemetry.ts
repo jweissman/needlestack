@@ -12,6 +12,8 @@ export interface Telemetry {
   source: "haystack";
   observed_at: string;
   receipt: Receipt;
+  /** Set by HAYSTACK_SESSION (e.g. an agent job): lets Space Needle show who is running what. */
+  session?: string;
 }
 
 export function spoolPath(root: string): string {
@@ -29,7 +31,7 @@ export function telemetryTarget(root: string): string | undefined {
 export async function report(root: string, receipt: Receipt): Promise<string | undefined> {
   const target = telemetryTarget(root);
   if (!target) return undefined;
-  const record: Telemetry = { type: "telemetry", source: "haystack", observed_at: receipt.finished_at, receipt };
+  const record: Telemetry = { type: "telemetry", source: "haystack", observed_at: receipt.finished_at, receipt, session: process.env.HAYSTACK_SESSION };
   if (/^https?:/.test(target)) {
     try {
       const res = await fetch(target, {

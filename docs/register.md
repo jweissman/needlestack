@@ -68,3 +68,6 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-38 | hs stats: register counts and flow from git, initiatives, blockers, next best, last known gates and ratchets, recent activity | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-39 | bin/hs and bin/needle executables that find their repository root from any directory | requirement | closed | P1 | cli | I-1 |  | agent |
 | NS-40 | Metrics, reading history with trends, content-addressed check cache, and hs pin\|ratchet\|metric add | requirement | closed | P1 | haystack | I-1 |  | agent |
+| NS-41 | Sessions: MCP clients and agent hs runs identify themselves; needle sessions shows who is working and on what | requirement | closed | P1 | sessions | I-3 |  | agent |
+| NS-42 | needle report and hs recon: shipped, agents and cost, movement, plan, hotspots; optional pilot summary marked as inference; schedulable | requirement | closed | P1 | report | I-5 |  | agent |
+| NS-43 | Staged end-to-end: needle plans, steers and lands a real defect fix through a persistent actor (scripted and live) | requirement | closed | P1 | e2e | I-5 |  | agent |

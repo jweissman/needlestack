@@ -176,7 +176,7 @@ export function brief(items: PlanItem[], id: string): string {
     ini ? `It serves initiative ${ini.id}: ${ini.what}.` : "",
     item.needs.length ? `It builds on: ${item.needs.map((n) => `${n} (${byId.get(n)?.what ?? "?"})`).join("; ")}.` : "",
     siblings.length ? `Related work in the same initiative: ${siblings.map((s) => `${s.id} [${s.state}] ${s.what}`).join("; ")}.` : "",
-    `Context: docs/roadmap.md, docs/register.md, and the needle MCP tools (orient, plan, messages).`,
+    `Context: the repository's docs and register, and the needle MCP tools (orient, plan, stats, messages).`,
     `Make the smallest complete change that satisfies ${item.id}, with tests. Do not edit docs/register.md; needle records the item's state when your patch is applied.`,
     `If the item turns out to need a product or design decision, stop and say so in your summary instead of guessing.`,
   ];

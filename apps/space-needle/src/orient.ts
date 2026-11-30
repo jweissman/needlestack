@@ -67,7 +67,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
     attention.push({ text: `job ${r.job}${r.subject ? ` (${r.subject})` : ""} has a patch awaiting review: ${r.stat} — needle patch ${r.job}`, source: `job:${r.job}`, at: now.toISOString(), ref: `job:${r.job}` });
 
   const latest = new Map<string, (typeof runs)[number]>();
-  for (const r of runs) if (!latest.has(r.capability)) latest.set(r.capability, r);
+  for (const r of runs) if (r.origin !== "agent" && !latest.has(r.capability)) latest.set(r.capability, r);
   for (const r of latest.values()) {
     if (r.status === "passed") continue;
     const failures = (r.receipt.outputs as { failures?: string[] }).failures ?? [];
@@ -105,7 +105,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
 
   const hiddenRecentJobIds = new Set(jobs.filter((j) => j.kind === "run" && j.origin.startsWith("mcp:")).map((j) => j.id));
   const recent: Fact[] = [
-    ...runs.filter((r) => r.origin !== "observation" && (!r.job_id || !hiddenRecentJobIds.has(r.job_id))).slice(0, 8).map((r) => ({
+    ...runs.filter((r) => r.origin !== "observation" && r.origin !== "agent" && (!r.job_id || !hiddenRecentJobIds.has(r.job_id))).slice(0, 8).map((r) => ({
       text: `${r.status === "passed" ? "✓" : "✗"} ${r.capability} ${r.status} at ${r.revision}`,
       source: `${r.runner} · ${r.job_id ? `job ${r.job_id}` : r.origin}`,
       at: r.finished_at,

@@ -60,6 +60,26 @@ function tools(c: Coordinator, author: string): Tool[] {
       call: async (a) => (await observe(c, "stats", a.days ? { days: String(a.days) } : {})).outputs,
     },
     {
+      name: "report",
+      grant: "read",
+      description: "A short brief over a window: what shipped, what agents did and cost, how measures moved, where the plan stands, what to watch.",
+      inputSchema: obj({ days: { type: "number", description: "window in days (default 7)" } }),
+      call: async (a) => {
+        const { buildReport } = await import("./report.ts");
+        return buildReport(c, a.days ?? 7);
+      },
+    },
+    {
+      name: "sessions",
+      grant: "read",
+      description: "Who is working right now: agent jobs with their latest action, and MCP or hs sessions with their last call.",
+      inputSchema: obj({}),
+      call: async () => ({
+        agents: c.store.jobs(200).filter((j) => j.kind === "agent" && (j.status === "queued" || j.status === "running")).map((j) => ({ ...j, doing: c.store.latestEvent(j.id) })),
+        sessions: c.store.sessions(),
+      }),
+    },
+    {
       name: "register_list",
       grant: "read",
       description: "List the project register (its issue list), optionally filtered.",
@@ -168,6 +188,9 @@ export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: 
   const reply = (id: unknown, result: unknown) => write({ jsonrpc: "2.0", id, result });
   const fail = (id: unknown, code: number, message: string) => write({ jsonrpc: "2.0", id, error: { code, message } });
 
+  const session = `mcp-${Bun.randomUUIDv7().slice(-12)}`;
+  const job = /job-(\d+)$/.exec(opts.author)?.[1];
+  c.store.touchSession({ id: session, kind: "mcp", name: opts.author, job: job ? Number(job) : null });
   const decoder = new TextDecoder();
   let buffered = "";
   for await (const chunk of Bun.stdin.stream()) {
@@ -187,16 +210,19 @@ export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: 
       const { id, method, params } = msg;
       if (id === undefined) continue; // notifications (initialized, cancelled) need no reply
       try {
-        if (method === "initialize")
+        if (method === "initialize") {
+          c.store.touchSession({ id: session, kind: "mcp", name: opts.author, client: params?.clientInfo ? `${params.clientInfo.name} ${params.clientInfo.version ?? ""}`.trim() : undefined });
           reply(id, {
             protocolVersion: params?.protocolVersion ?? "2025-06-18",
             capabilities: { tools: {} },
             serverInfo: { name: "needle", version: opts.version },
             instructions: `Space Needle for ${c.config.repository.id}. Start with orient. Grants: ${opts.grants.join(", ")}.`,
           });
+        }
         else if (method === "ping") reply(id, {});
         else if (method === "tools/list") reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
         else if (method === "tools/call") {
+          c.store.touchSession({ id: session, kind: "mcp", name: opts.author, call: String(params?.name ?? "?") });
           const tool = available.find((t) => t.name === params?.name);
           if (!tool) {
             reply(id, { content: [{ type: "text", text: `no tool ${params?.name} under grants ${opts.grants.join(",")}` }], isError: true });
@@ -214,4 +240,5 @@ export async function serveMcp(c: Coordinator, opts: { grants: Grant[]; author: 
       }
     }
   }
+  c.store.endSession(session);
 }

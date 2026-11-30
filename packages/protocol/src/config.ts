@@ -100,6 +100,8 @@ export interface ScheduleConfig {
   pilot?: string;
   /** Steer toward the plan: dispatch the next best agent-owned item to this agent profile, if there is room. */
   steer?: string;
+  /** Post a `needle report` over this many days to the room. */
+  report?: number;
   max_in_flight?: number;
   max_review?: number;
 }
