@@ -102,3 +102,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-71 | haystack solve ID and haystack spike EPIC | requirement | open | P3 | haystack | I-1 | NS-67 NS-68 | agent |
 | NS-72 | Decide the probe authorization model (docs/design/2026-11-30-shape-of-the-tools.md) | direction | open | P1 | security | I-7 |  | human |
 | NS-73 | Decide the haystack pal mascot model: a pal identity fronting the mcp lane, or something else | direction | open | P2 | pals | I-5 |  | human |
+| NS-74 | pals as a person uses them: list, chat (direct and shared), view with a shared room, say, bind with tokens, a stdio steering lane, claude and model voices with memory, three test tiers | requirement | closed | P1 | pals | I-5 |  | agent |
+| NS-75 | Pal modules: which tools a pal may be granted, per pal and per binding, to become an agentic harness | direction | open | P3 | pals | I-5 |  | human |

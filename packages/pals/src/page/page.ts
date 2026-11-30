@@ -31,7 +31,7 @@ function mark() {
 
 function bubble(p: Post): string {
   const mine = p.from.kind === "person" && p.from.name === you;
-  const head = !mine && current === "inbox" ? `${p.from.emoji ?? "🤖"} ${p.from.name}${p.subject ? ` · ${p.subject}` : ""}\n` : "";
+  const head = !mine && (current === "inbox" || current.startsWith("room:")) ? `${p.from.emoji ?? "🤖"} ${p.from.name}${p.subject ? ` · ${p.subject}` : ""}\n` : "";
   return `<li class="${mine ? "mine" : ""}">${esc(head + p.body)}<small>${when(p.at)}</small></li>`;
 }
 
@@ -39,12 +39,14 @@ async function show(name: string) {
   current = name;
   mark();
   const pal = pals.find((p) => p.name === name);
-  $("face").textContent = pal ? pal.emoji : "📬";
-  $("name").textContent = pal ? pal.name : "Inbox";
-  $("about").textContent = pal ? `${pal.voice}${pal.cron ? ` · ${pal.cron}` : ""}` : "";
-  $<HTMLInputElement>("say").hidden = !pal;
-  const thread = (await (await fetch(pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : "/api/inbox")).json()) as Post[];
-  $("thread").innerHTML = thread.length ? thread.map(bubble).join("") : `<li class="empty">${pal ? `Say hi to ${esc(pal.emoji)}` : "Nothing here yet"}</li>`;
+  const room = name.startsWith("room:") ? name.slice(5) : null;
+  $("face").textContent = pal ? pal.emoji : room ? "🛋️" : "📬";
+  $("name").textContent = pal ? pal.name : room ? "Together" : "Inbox";
+  $("about").textContent = pal ? `${pal.voice}${pal.cron ? ` · ${pal.cron}` : ""}` : room ? pals.map((p) => p.emoji).join(" ") : "";
+  $<HTMLInputElement>("say").hidden = !pal && !room;
+  const url = pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : room ? `/api/rooms/${encodeURIComponent(room)}` : "/api/inbox";
+  const thread = (await (await fetch(url)).json()) as Post[];
+  $("thread").innerHTML = thread.length ? thread.map(bubble).join("") : `<li class="empty">${pal ? `Say hi to ${esc(pal.emoji)}` : room ? "Everyone's here. Say something." : "Nothing here yet"}</li>`;
   $("thread").scrollTop = $("thread").scrollHeight;
 }
 
@@ -63,7 +65,8 @@ $<HTMLFormElement>("say").onsubmit = async (e) => {
   thread.querySelector(".empty")?.remove();
   thread.insertAdjacentHTML("beforeend", `<li class="mine">${esc(text)}<small>now</small></li><li class="typing">…</li>`);
   thread.scrollTop = thread.scrollHeight;
-  await post(`/api/pals/${encodeURIComponent(current)}/talk`, { text });
+  if (current.startsWith("room:")) await post(`/api/rooms/${encodeURIComponent(current.slice(5))}`, { text });
+  else await post(`/api/pals/${encodeURIComponent(current)}/talk`, { text });
   await show(current);
 };
 

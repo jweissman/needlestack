@@ -13,7 +13,9 @@
     "hs": "bun bin/hs",
     "needle": "bun bin/needle",
     "test:live-agent": "NEEDLE_LIVE_AGENT=1 bun test e2e/defect",
-    "pals": "bun bin/pals"
+    "pals": "bun bin/pals",
+    "test:pals:local": "PALS_LIVE_LOCAL=1 bun test e2e/pals.live",
+    "test:pals:frontier": "PALS_LIVE_FRONTIER=1 bun test e2e/pals.live"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5"
@@ -23,5 +25,8 @@
     "needle": "bin/needle",
     "pals": "bin/pals",
     "haystack": "bin/haystack"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0"
   }
 }

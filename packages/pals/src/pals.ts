@@ -1,29 +1,33 @@
-// Pals: small named characters that wake on a schedule, read what they are
-// allowed to read (the postbox shelf and their mail), and post. They take no
-// actions. Configuration lives in <postbox>/pals.toml so a person can read and
-// edit it; what each pal has read lives beside it in pals.state.json.
+// Pals: small named characters that wake on a schedule, chat, and post. On
+// their own they take no actions. Configuration lives in <postbox>/pals.toml
+// so a person can read and edit it; what each pal has read lives beside it in
+// pals.state.json, and bindings (tokens other systems use to speak through a
+// pal) in pals.bindings.json.
 //
 // createPals() takes everything from its caller — the postbox, extra voices,
-// extra outlets — so other tools can use pals without pals knowing them.
+// extra outlets, a model client — so other tools can use pals without pals
+// knowing them.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDue, parseCron } from "./cron.ts";
 import { mintName, nameWithAnimal, type Named } from "./names.ts";
 import { Postbox, type Post } from "./postbox.ts";
-import { digest, jokes, model, type Said, type Wake } from "./voices.ts";
+import { claude, digest, jokes, model, type ClaudeClient, type Said, type Wake } from "./voices.ts";
 
 export type Outlet = string;
 
 export interface Pal extends Named {
   brief: string;
-  /** A built-in voice (jokes, digest, model) or one the caller registered. */
+  /** A built-in voice (jokes, digest, model, claude) or one the caller registered. */
   voice: string;
   cron?: string;
   reads: string[];
   board: string;
   outlets: Outlet[];
+  /** model voice: an OpenAI-compatible endpoint (LM Studio, llama.cpp, Ollama…). */
   endpoint?: string;
+  /** model voice: the endpoint's model; claude voice: a Claude model id (default claude-opus-5-5). */
   model?: string;
   /** Name of an environment variable holding a Slack incoming-webhook URL. */
   slack_webhook_env?: string;
@@ -39,6 +43,8 @@ export interface PalsOptions {
   postbox?: Postbox;
   voices?: Record<string, Voice>;
   outlets?: Record<string, OutletFn>;
+  /** The client the claude voice uses; inject a fake for tests. */
+  claudeClient?: ClaudeClient;
 }
 
 export interface Delivery {
@@ -48,76 +54,91 @@ export interface Delivery {
   outlets: { outlet: Outlet; ok: boolean; note?: string }[];
 }
 
+export interface Binding {
+  pal: string;
+  label: string;
+  created_at: string;
+}
+
 export interface Pals {
   box: Postbox;
   list(): Pal[];
   find(query: string): Pal | undefined;
   adopt(opts: Partial<Omit<Pal, "created_at">> & { animal?: string; voice: string }): Pal;
   forget(name: string): void;
+  /** Wakes on a schedule (or by hand): reads news and mail, speaks through its outlets. */
   wake(name: string, now?: Date): Promise<Delivery>;
   tick(now?: Date): Promise<Delivery[]>;
-  /** Writes to a pal as `from`, wakes it, and returns its reply post (if it had something to say). */
-  talk(name: string, text: string, from: { name: string; emoji?: string }): Promise<{ sent: Post; reply: Post | null }>;
+  /** A direct chat: writes to a pal as `from`, and returns its reply (if it had something to say). */
+  talk(name: string, text: string, from: { name: string; emoji?: string }, opts?: { brief?: string }): Promise<{ sent: Post; reply: Post | null }>;
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
+  /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string }): Promise<{ sent: Post; replies: Post[] }>;
+  /** A shared room's posts, oldest first. */
+  room(room: string, limit?: number): Post[];
+  /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
+  say(name: string, text: string, opts?: { to?: string; subject?: string }): Promise<Delivery>;
+  /** Lets another system speak through a pal with a token; returns the token (shown once). */
+  bind(name: string, label: string): string;
+  unbind(labelOrToken: string): number;
+  bindings(): (Binding & { token: string })[];
+  /** The binding a token grants for this pal, if any. */
+  authorize(token: string, name: string): Binding | null;
 }
 
-const BUILTIN_VOICES: Record<string, Voice> = {
-  jokes: (w) => jokes(w),
-  digest: (w) => digest(w),
-  model: (w, pal) => {
-    if (!pal.endpoint || !pal.model) throw new Error(`${pal.name} has a model voice but no endpoint/model`);
-    return model(w, { endpoint: pal.endpoint, model: pal.model, key: process.env.PALS_MODEL_KEY });
-  },
-};
-
-const BUILTIN_OUTLETS: Record<string, OutletFn> = {
-  async postbox(pal, said, box) {
-    const p = box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: pal.board, to: said.to, subject: said.subject, body: said.body, refs: said.refs });
-    return { ok: true, post: p };
-  },
-  async stdout(pal, said) {
-    console.log(`${pal.emoji} ${pal.name}: ${said.body}`);
-    return { ok: true };
-  },
-  async notify(pal, said) {
-    if (process.platform !== "darwin") return { ok: false, note: "system notifications are macOS-only for now" };
-    // Text travels as argv, never as script source.
-    const r = Bun.spawnSync(["osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", said.body.slice(0, 240), `${pal.emoji} ${pal.name}`]);
-    return { ok: r.exitCode === 0 };
-  },
-  async slack(pal, said) {
-    const env = pal.slack_webhook_env ?? "PALS_SLACK_WEBHOOK";
-    const url = process.env[env];
-    if (!url) return { ok: false, note: `set ${env} to a Slack incoming-webhook URL` };
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `${pal.emoji} *${pal.name}*: ${said.body}` }) });
-    return { ok: res.ok };
-  },
-};
+const toml = (v: unknown): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : JSON.stringify(v));
 
 /** Per pal: when it last woke, which document versions it has read, and which posts it has seen. */
 type State = Record<string, { last_woke_at?: string; seen_docs?: Record<string, string>; seen_posts?: string[] }>;
 
-const toml = (v: unknown): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : JSON.stringify(v));
-
 export function createPals(opts: PalsOptions = {}): Pals {
   const box = opts.postbox ?? new Postbox();
-  const voices = { ...BUILTIN_VOICES, ...opts.voices };
-  const outlets = { ...BUILTIN_OUTLETS, ...opts.outlets };
-  const file = () => join(box.home, "pals.toml");
-  const stateFile = () => join(box.home, "pals.state.json");
+  const voices: Record<string, Voice> = {
+    jokes: (w) => jokes(w),
+    digest: (w) => digest(w),
+    model: (w, pal) => {
+      if (!pal.endpoint || !pal.model) throw new Error(`${pal.name} has a model voice but no endpoint/model`);
+      return model(w, { endpoint: pal.endpoint, model: pal.model, key: process.env.PALS_MODEL_KEY });
+    },
+    claude: (w, pal) => claude(w, pal, { client: opts.claudeClient }),
+    ...opts.voices,
+  };
+  const outlets: Record<string, OutletFn> = {
+    async postbox(pal, said, b) {
+      const p = b.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: pal.board, to: said.to, subject: said.subject, body: said.body, refs: said.refs });
+      return { ok: true, post: p };
+    },
+    async stdout(pal, said) {
+      console.log(`${pal.emoji} ${pal.name}: ${said.body}`);
+      return { ok: true };
+    },
+    async notify(pal, said) {
+      if (process.platform !== "darwin") return { ok: false, note: "system notifications are macOS-only for now" };
+      // Text travels as argv, never as script source.
+      const r = Bun.spawnSync(["osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", said.body.slice(0, 240), `${pal.emoji} ${pal.name}`]);
+      return { ok: r.exitCode === 0 };
+    },
+    async slack(pal, said) {
+      const env = pal.slack_webhook_env ?? "PALS_SLACK_WEBHOOK";
+      const url = process.env[env];
+      if (!url) return { ok: false, note: `set ${env} to a Slack incoming-webhook URL` };
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `${pal.emoji} *${pal.name}*: ${said.body}` }) });
+      return { ok: res.ok };
+    },
+    ...opts.outlets,
+  };
 
+  const file = (name: string) => join(box.home, name);
+  const write = (name: string, text: string, mode?: number) => {
+    mkdirSync(box.home, { recursive: true });
+    writeFileSync(file(name), text);
+    if (mode) chmodSync(file(name), mode);
+  };
   const list = (): Pal[] => {
-    if (!existsSync(file())) return [];
-    const parsed = Bun.TOML.parse(readFileSync(file(), "utf8")) as { pal?: Record<string, Omit<Pal, "name">> };
-    return Object.entries(parsed.pal ?? {}).map(([name, p]) => ({
-      ...p,
-      name,
-      reads: p.reads ?? [],
-      board: p.board ?? "inbox",
-      outlets: p.outlets ?? ["postbox"],
-      brief: p.brief ?? "",
-    }));
+    if (!existsSync(file("pals.toml"))) return [];
+    const parsed = Bun.TOML.parse(readFileSync(file("pals.toml"), "utf8")) as { pal?: Record<string, Omit<Pal, "name">> };
+    return Object.entries(parsed.pal ?? {}).map(([name, p]) => ({ ...p, name, reads: p.reads ?? [], board: p.board ?? "inbox", outlets: p.outlets ?? ["postbox"], brief: p.brief ?? "" }));
   };
   const save = (all: Pal[]) => {
     const lines = ["# Pals living in this postbox. Edit freely; pals reads it on every run.", ""];
@@ -126,15 +147,64 @@ export function createPals(opts: PalsOptions = {}): Pals {
       for (const [k, v] of Object.entries(p)) if (k !== "name" && v !== undefined && !(Array.isArray(v) && !v.length && k !== "outlets")) lines.push(`${k} = ${toml(v)}`);
       lines.push("");
     }
-    mkdirSync(box.home, { recursive: true });
-    writeFileSync(file(), lines.join("\n"));
+    write("pals.toml", lines.join("\n"));
   };
-  const loadState = (): State => (existsSync(stateFile()) ? (JSON.parse(readFileSync(stateFile(), "utf8")) as State) : {});
-  const saveState = (s: State) => {
-    mkdirSync(box.home, { recursive: true });
-    writeFileSync(stateFile(), JSON.stringify(s, null, 2));
-  };
+  const loadState = (): State => (existsSync(file("pals.state.json")) ? (JSON.parse(readFileSync(file("pals.state.json"), "utf8")) as State) : {});
+  const saveState = (s: State) => write("pals.state.json", JSON.stringify(s, null, 2));
+  const loadBindings = (): Record<string, Binding> => (existsSync(file("pals.bindings.json")) ? (JSON.parse(readFileSync(file("pals.bindings.json"), "utf8")) as Record<string, Binding>) : {});
+  const saveBindings = (b: Record<string, Binding>) => write("pals.bindings.json", JSON.stringify(b, null, 2), 0o600);
   const find = (q: string) => list().find((p) => p.name === q || p.name.split("-").includes(q.toLowerCase()) || p.emoji === q);
+  const must = (q: string) => {
+    const pal = find(q);
+    if (!pal) throw new Error(`no pal named ${q}`);
+    return pal;
+  };
+  const ref = (d: { publisher: string; topic: string }) => `${d.publisher}/${d.topic}`;
+
+  /** The one place a pal decides what to say. Marks what it read as read. */
+  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean }): Promise<Said | null> {
+    const now = ctx.now ?? new Date();
+    const state = loadState();
+    const mine = state[pal.name] ?? {};
+    // What is new is what this pal has not read, by document version and post id — not by comparing clocks.
+    const seenDocs = mine.seen_docs ?? {};
+    const seenPosts = new Set(mine.seen_posts ?? []);
+    const news = ctx.readShelf === false ? [] : pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i && seenDocs[ref(d)] !== d.generated_at);
+    const mail = ctx.mail ?? box.posts({ to: pal.name, limit: 200 }).filter((p) => !seenPosts.has(p.id)).slice(-20);
+    const last = mail.at(-1);
+    const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
+    const w: Wake = {
+      name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, mail, lastWoke: mine.last_woke_at ?? null, now,
+      recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history,
+    };
+    const voice = voices[pal.voice];
+    if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
+    const said = await voice(w, ctx.brief ? { ...pal, brief: ctx.brief } : pal);
+    for (const d of news) seenDocs[ref(d)] = d.generated_at;
+    state[pal.name] = { last_woke_at: now.toISOString(), seen_docs: seenDocs, seen_posts: [...seenPosts, ...mail.map((p) => p.id)].slice(-500) };
+    saveState(state);
+    return said;
+  }
+
+  async function deliver(pal: Pal, said: Said): Promise<Omit<Delivery, "pal" | "said">> {
+    const results: Delivery["outlets"] = [];
+    let delivered: Post | undefined;
+    for (const name of pal.outlets) {
+      const fn = outlets[name];
+      if (!fn) {
+        results.push({ outlet: name, ok: false, note: "no such outlet" });
+        continue;
+      }
+      try {
+        const r = await fn(pal, said, box);
+        delivered ??= r.post;
+        results.push({ outlet: name, ok: r.ok, note: r.note });
+      } catch (e) {
+        results.push({ outlet: name, ok: false, note: (e as Error).message });
+      }
+    }
+    return { post: delivered, outlets: results };
+  }
 
   const pals: Pals = {
     box,
@@ -153,7 +223,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const pal: Pal = {
         ...named,
         emoji: o.emoji ?? named.emoji,
-        brief: o.brief ?? (o.voice === "jokes" ? "Tell one short, kind programming joke." : o.voice === "digest" ? "Summarise what changed on the shelf." : ""),
+        brief: o.brief ?? (o.voice === "jokes" ? "Tell one short, kind programming joke." : o.voice === "digest" ? "Summarise what changed on the shelf." : "Be good company: brief, warm, a little playful."),
         voice: o.voice,
         cron: o.cron,
         reads: o.reads ?? (o.voice === "jokes" ? [] : ["*"]),
@@ -169,47 +239,18 @@ export function createPals(opts: PalsOptions = {}): Pals {
     },
 
     forget(name) {
-      const all = list();
-      if (!all.some((p) => p.name === name)) throw new Error(`no pal named ${name}`);
-      save(all.filter((p) => p.name !== name));
+      const pal = must(name);
+      save(list().filter((p) => p.name !== pal.name));
+      const b = loadBindings();
+      for (const [t, x] of Object.entries(b)) if (x.pal === pal.name) delete b[t];
+      saveBindings(b);
     },
 
     async wake(name, now = new Date()) {
-      const pal = find(name);
-      if (!pal) throw new Error(`no pal named ${name}`);
-      const state = loadState();
-      const mine = state[pal.name] ?? {};
-      // What is new is what this pal has not read, by document version and post id — not by comparing clocks.
-      const seenDocs = mine.seen_docs ?? {};
-      const seenPosts = new Set(mine.seen_posts ?? []);
-      const ref = (d: { publisher: string; topic: string }) => `${d.publisher}/${d.topic}`;
-      const news = pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i && seenDocs[ref(d)] !== d.generated_at);
-      const mail = box.posts({ to: pal.name, limit: 200 }).filter((p) => !seenPosts.has(p.id)).slice(-20);
-      const w: Wake = { name: pal.name, emoji: pal.emoji, brief: pal.brief, news, mail, lastWoke: mine.last_woke_at ?? null, now, recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body) };
-      const voice = voices[pal.voice];
-      if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
-      const said = await voice(w, pal);
-      for (const d of news) seenDocs[ref(d)] = d.generated_at;
-      state[pal.name] = { last_woke_at: now.toISOString(), seen_docs: seenDocs, seen_posts: [...seenPosts, ...mail.map((p) => p.id)].slice(-500) };
-      saveState(state);
+      const pal = must(name);
+      const said = await think(pal, { now });
       if (!said) return { pal: pal.name, said: null, outlets: [] };
-      const results: Delivery["outlets"] = [];
-      let delivered: Post | undefined;
-      for (const name of pal.outlets) {
-        const fn = outlets[name];
-        if (!fn) {
-          results.push({ outlet: name, ok: false, note: "no such outlet" });
-          continue;
-        }
-        try {
-          const r = await fn(pal, said, box);
-          delivered ??= r.post;
-          results.push({ outlet: name, ok: r.ok, note: r.note });
-        } catch (e) {
-          results.push({ outlet: name, ok: false, note: (e as Error).message });
-        }
-      }
-      return { pal: pal.name, said, post: delivered, outlets: results };
+      return { pal: pal.name, said, ...(await deliver(pal, said)) };
     },
 
     async tick(now = new Date()) {
@@ -223,19 +264,74 @@ export function createPals(opts: PalsOptions = {}): Pals {
       return out;
     },
 
-    async talk(name, text, from) {
-      const pal = find(name);
-      if (!pal) throw new Error(`no pal named ${name}`);
+    async talk(name, text, from, o = {}) {
+      const pal = must(name);
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: "person" }, board: "letters", to: pal.name, body: text });
-      const d = await pals.wake(pal.name);
-      if (!d.said) return { sent, reply: null };
-      // A reply belongs in the conversation even when the pal's outlets put it elsewhere.
-      const reply = d.post && d.post.to === from.name ? d.post : box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: "letters", to: from.name, body: d.said.body });
+      const said = await think(pal, { mail: [sent], history: box.posts({ between: [pal.name, from.name], limit: 40 }), readShelf: pal.voice !== "jokes", brief: o.brief });
+      if (!said) return { sent, reply: null };
+      // A chat reply belongs in the conversation, whatever the pal's scheduled outlets are.
+      const reply = box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: "letters", to: from.name, body: said.body, refs: said.refs });
       return { sent, reply };
     },
 
     conversation(name, withWhom, limit = 50) {
-      return box.posts({ between: [name, withWhom], limit });
+      return box.posts({ between: [must(name).name, withWhom], limit });
+    },
+
+    async group(room, members, text, from) {
+      const board = `room:${room}`;
+      const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: "person" }, board, body: text });
+      const replies: Post[] = [];
+      for (const m of members) {
+        const pal = must(m);
+        // Each pal sees the room so far, including what the others just said.
+        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: false });
+        if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body }));
+      }
+      return { sent, replies };
+    },
+
+    room(room, limit = 100) {
+      return box.posts({ board: `room:${room}`, limit });
+    },
+
+    async say(name, text, o = {}) {
+      const pal = must(name);
+      const said: Said = { body: text, to: o.to, subject: o.subject };
+      return { pal: pal.name, said, ...(await deliver(pal, said)) };
+    },
+
+    bind(name, label) {
+      const pal = must(name);
+      if (!/^[A-Za-z0-9._-]+$/.test(label)) throw new Error("a binding label is letters, digits, '.', '_' or '-'");
+      const b = loadBindings();
+      if (Object.values(b).some((x) => x.label === label)) throw new Error(`a binding labelled ${label} exists`);
+      const token = `pal_${Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url")}`;
+      b[token] = { pal: pal.name, label, created_at: new Date().toISOString() };
+      saveBindings(b);
+      return token;
+    },
+
+    unbind(labelOrToken) {
+      const b = loadBindings();
+      let n = 0;
+      for (const [t, x] of Object.entries(b))
+        if (t === labelOrToken || x.label === labelOrToken) {
+          delete b[t];
+          n++;
+        }
+      saveBindings(b);
+      return n;
+    },
+
+    bindings() {
+      return Object.entries(loadBindings()).map(([token, b]) => ({ ...b, token: `${token.slice(0, 8)}…` }));
+    },
+
+    authorize(token, name) {
+      const b = loadBindings()[token];
+      const pal = find(name);
+      return b && pal && b.pal === pal.name ? b : null;
     },
   };
   return pals;

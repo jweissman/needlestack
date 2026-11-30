@@ -1,27 +1,30 @@
 #!/usr/bin/env bun
-// pals: small named characters that wake on a schedule, read the local postbox,
-// and post. They take no actions.
+// pals: small friends that live on your machine. Adopt one, chat with it, let it
+// send you jokes. On their own they take no actions; other systems can speak
+// through them.
 
-import { ANIMALS, paint, gap, type Named } from "./names.ts";
-import { adopt, forget, loadPals, tick, wake, type Outlet, type Pal } from "./pals.ts";
-import { home, inbox, post, posts, shelf, type Post } from "./postbox.ts";
+import { ANIMALS, gap, paint, type Named } from "./names.ts";
+import { createPals, type Outlet, type Pal } from "./pals.ts";
+import { home, type Post } from "./postbox.ts";
 
-const HELP = `pals: small named characters that read the postbox and post. They take no actions.
+const HELP = `pals — small friends that live on your machine
 
-  pals                                   who lives here, and your inbox
-  pals new --voice jokes|digest|model [--animal frog] [--name N --emoji E]
-           [--cron "*/30 * * * *"] [--reads "haystack/*,needle/*"] [--brief TEXT]
-           [--board inbox] [--outlets postbox,notify,slack,stdout]
-           [--endpoint URL --model NAME]            (model voice: any OpenAI-compatible endpoint)
-  pals wake NAME                         wake one now
-  pals tick [--now ISO]                  wake whoever is due
-  pals daemon                            tick every 30 seconds until stopped
-  pals serve [--port 7428]               talk to your pals in a browser (also ticks)
-  pals inbox | pals board NAME           read posts
-  pals post [--to NAME] [--board B] TEXT post as yourself (your outbox)
-  pals shelf [PATTERN] | pals read PUBLISHER/TOPIC
-  pals forget NAME
-  pals animals
+  pals list                              who lives here
+  pals new [--animal frog] [--voice jokes|digest|model|claude] [--cron "0 * * * *"]
+           [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
+           [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio)
+           [--model claude-opus-5-5]      claude: the Anthropic API (credentials from your environment)
+  pals chat PAL                          talk with a pal in the terminal
+  pals chat PAL PAL…                     a shared chat with several pals
+  pals view [--port 7428]                chat with your pals in a browser (also wakes them on schedule)
+  pals inbox                             what pals and tools have sent you
+  pals say PAL TEXT [--to you]           speak through a pal (for scripts and other systems)
+  pals bind PAL LABEL | unbind LABEL | bindings
+                                         let another system speak through a pal with a token
+  pals stdio PAL                         steer a pal from another program (NDJSON on stdin/stdout)
+  pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking
+  pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
+  pals forget PAL | animals
 
 Everything lives in ${home()} (set POSTBOX_HOME to move it).`;
 
@@ -41,52 +44,82 @@ function options(args: string[]) {
 const list = (v?: string) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined);
 const ago = (iso: string) => {
   const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
-  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
+  return s < 60 ? "now" : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
 };
-
-function author(p: Post): Named {
-  return { name: p.from.name, emoji: p.from.emoji ?? (p.from.kind === "person" ? "🧑" : p.from.kind === "tool" ? "🧰" : "🤖") };
-}
+const me = () => ({ name: process.env.USER ?? "you", emoji: "🧑" });
+const author = (p: Post): Named => ({ name: p.from.name, emoji: p.from.emoji ?? (p.from.kind === "person" ? "🧑" : p.from.kind === "tool" ? "🧰" : "🤖") });
 
 function show(p: Post) {
-  const head = `${paint(author(p))}${p.to ? ` → ${p.to}` : ""}${p.board !== "inbox" ? ` [${p.board}]` : ""} · ${ago(p.at)}`;
-  console.log(head);
+  console.log(`${paint(author(p))}${p.to ? ` → ${p.to}` : ""}${p.board !== "inbox" ? ` [${p.board}]` : ""} · ${ago(p.at)}`);
   for (const line of `${p.subject ? `${p.subject}\n` : ""}${p.body}`.split("\n")) console.log(`  ${line}`);
 }
 
 function roster(pals: Pal[]) {
-  if (!pals.length) console.log("nobody lives here yet — try: pals new --animal frog --voice jokes --cron \"0 * * * *\"");
-  for (const p of pals)
-    console.log(`${paint(p)}${gap(p, 22)}${p.voice.padEnd(7)} ${(p.cron ?? "on demand").padEnd(14)} reads ${p.reads.join(",") || "nothing"} → ${p.outlets.join(",")}${p.board !== "inbox" ? ` [${p.board}]` : ""}`);
+  if (!pals.length) {
+    console.log('nobody lives here yet — try: pals new --animal frog --cron "0 9-17 * * 1-5"');
+    return;
+  }
+  for (const p of pals) console.log(`${paint(p)}${gap(p, 22)}${p.voice.padEnd(7)} ${(p.cron ?? "on demand").padEnd(16)} ${p.brief.slice(0, 60)}`);
+}
+
+/** A terminal conversation: one pal is a direct chat, several share a room. */
+async function chat(pals: ReturnType<typeof createPals>, names: string[]) {
+  const members = names.map((n) => {
+    const p = pals.find(n);
+    if (!p) throw new Error(`no pal named ${n} (pals list)`);
+    return p;
+  });
+  const you = me();
+  const room = members.length > 1 ? members.map((m) => m.name).sort().join("+") : null;
+  console.log(`${members.map((m) => paint(m)).join("  ")}${room ? "  · a shared chat" : ""}  · /quit to leave`);
+  const past = room ? pals.room(room, 8) : pals.conversation(members[0]!.name, you.name, 8);
+  for (const p of past) console.log(`${p.from.kind === "person" ? "you" : `${p.from.emoji} ${p.from.name}`} › ${p.body}`);
+  const prompt = () => process.stdout.write("you › ");
+  prompt();
+  for await (const raw of console) {
+    const text = raw.trim();
+    if (text === "/quit" || text === "/exit") break;
+    if (!text) {
+      prompt();
+      continue;
+    }
+    if (room) {
+      const { replies } = await pals.group(room, members.map((m) => m.name), text, you);
+      for (const r of replies) console.log(`${paint(author(r))} › ${r.body}`);
+      if (!replies.length) console.log("(nobody had anything to say)");
+    } else {
+      const { reply } = await pals.talk(members[0]!.name, text, you);
+      console.log(reply ? `${paint(members[0]!)} › ${reply.body}` : `${paint(members[0]!)} says nothing.`);
+    }
+    prompt();
+  }
 }
 
 async function main(argv: string[]): Promise<number> {
   const o = options(argv);
-  const [command = "", ...rest] = o.words;
+  const [command = "list", ...rest] = o.words;
   const json = o.flags.has("json");
+  const pals = createPals();
   if (o.flags.has("help") || command === "help") {
     console.log(HELP);
     return 0;
   }
+  const must = (q?: string) => {
+    if (!q) throw new Error("which pal? (pals list)");
+    const p = pals.find(q);
+    if (!p) throw new Error(`no pal named ${q} (pals list)`);
+    return p;
+  };
+
   switch (command) {
-    case "": {
-      const pals = loadPals();
-      if (json) {
-        console.log(JSON.stringify({ home: home(), pals, inbox: inbox(10) }, null, 2));
-        return 0;
-      }
-      roster(pals);
-      const box = inbox(5);
-      if (box.length) {
-        console.log("\nINBOX");
-        box.forEach(show);
-      }
+    case "list": {
+      if (json) console.log(JSON.stringify(pals.list(), null, 2));
+      else roster(pals.list());
       return 0;
     }
     case "new": {
-      const voice = (o.values.get("voice") ?? "jokes") as Pal["voice"];
-      if (!["jokes", "digest", "model"].includes(voice)) throw new Error("--voice must be jokes, digest or model");
-      const pal = adopt({
+      const voice = o.values.get("voice") ?? "jokes";
+      const pal = pals.adopt({
         voice,
         animal: o.values.get("animal"),
         name: o.values.get("name"),
@@ -100,57 +133,93 @@ async function main(argv: string[]): Promise<number> {
         model: o.values.get("model"),
         slack_webhook_env: o.values.get("slack-env"),
       });
-      console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in (${pal.voice}${pal.cron ? `, wakes ${pal.cron}` : ", wakes when asked"}). Say hi: pals wake ${pal.name}`);
+      console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in. Say hi: pals chat ${pal.name.split("-").at(-1)}`);
+      return 0;
+    }
+    case "chat": {
+      const names = rest.length ? rest : pals.list().slice(0, 1).map((p) => p.name);
+      if (!names.length) throw new Error("adopt a pal first: pals new --animal frog");
+      await chat(pals, names);
+      return 0;
+    }
+    case "view":
+    case "serve": {
+      const { servePals } = await import("./serve.ts");
+      const server = servePals({ port: Number(o.values.get("port") ?? 7428), pals, you: me().name });
+      console.log(`pals at ${server.url} · postbox ${home()}`);
+      for (;;) {
+        await pals.tick().catch((e) => console.error(`tick: ${(e as Error).message}`));
+        await Bun.sleep(30_000);
+      }
+    }
+    case "say": {
+      const pal = must(rest[0]);
+      const text = rest.slice(1).join(" ").trim();
+      if (!text) throw new Error("say what?");
+      const d = await pals.say(pal.name, text, { to: o.values.get("to"), subject: o.values.get("subject") });
+      if (json) console.log(JSON.stringify(d, null, 2));
+      for (const r of d.outlets.filter((r) => !r.ok)) console.error(`(${r.outlet} not delivered: ${r.note ?? "failed"})`);
+      return d.outlets.some((r) => r.ok) ? 0 : 1;
+    }
+    case "bind": {
+      const pal = must(rest[0]);
+      if (!rest[1]) throw new Error("bind PAL LABEL — the label names the system, e.g. ci");
+      const token = pals.bind(pal.name, rest[1]);
+      console.log(json ? JSON.stringify({ pal: pal.name, label: rest[1], token }) : `${paint(pal)} is bound to ${rest[1]}. Token (shown once):\n${token}\n\nWith pals view running:\n  curl -X POST http://127.0.0.1:7428/api/pals/${pal.name}/say \\\n    -H "authorization: Bearer $TOKEN" -H "content-type: application/json" -d '{"text":"build is green"}'`);
+      return 0;
+    }
+    case "unbind": {
+      if (!rest[0]) break;
+      console.log(`${pals.unbind(rest[0])} binding(s) removed`);
+      return 0;
+    }
+    case "bindings": {
+      const b = pals.bindings();
+      if (json) console.log(JSON.stringify(b, null, 2));
+      else if (!b.length) console.log("no bindings — pals bind PAL LABEL");
+      else for (const x of b) console.log(`${x.label.padEnd(14)} → ${x.pal.padEnd(20)} ${x.token}  since ${x.created_at.slice(0, 10)}`);
+      return 0;
+    }
+    case "stdio": {
+      const { stdioLane } = await import("./stdio.ts");
+      await stdioLane(pals, must(rest[0]).name);
       return 0;
     }
     case "wake": {
-      const name = rest[0];
-      if (!name) break;
-      const match = loadPals().find((p) => p.name === name || p.name.split("-").includes(name) || p.emoji === name);
-      if (!match) throw new Error(`no pal matches ${name}`);
-      const d = await wake(match.name);
+      const pal = must(rest[0]);
+      const d = await pals.wake(pal.name);
       if (json) console.log(JSON.stringify(d, null, 2));
-      else if (!d.said) console.log(`${paint(match)} woke, read the shelf, and had nothing to say.`);
+      else if (!d.said) console.log(`${paint(pal)} woke and had nothing to say.`);
       else {
-        if (!match.outlets.includes("stdout")) console.log(`${paint(match)}: ${d.said.body}`);
+        if (!pal.outlets.includes("stdout")) console.log(`${paint(pal)}: ${d.said.body}`);
         for (const r of d.outlets.filter((r) => !r.ok)) console.log(`  (${r.outlet} not delivered: ${r.note ?? "failed"})`);
       }
       return 0;
     }
     case "tick": {
       const now = o.values.get("now") ? new Date(o.values.get("now")!) : new Date();
-      const done = await tick(now);
+      const done = await pals.tick(now);
       if (json) console.log(JSON.stringify(done, null, 2));
       else if (!done.length) console.log("nobody is due");
       else for (const d of done) console.log(`${d.pal}: ${d.said ? d.said.body.split("\n")[0] : "(nothing to say)"}`);
       return 0;
     }
     case "daemon": {
-      console.log(`pals daemon: ticking every 30s in ${home()} — Ctrl-C to stop`);
+      console.log(`pals daemon: waking pals on schedule in ${home()} — Ctrl-C to stop`);
       for (;;) {
-        for (const d of await tick()) if (d.said) console.log(`${new Date().toISOString().slice(11, 19)} ${d.pal}: ${d.said.body.split("\n")[0]}`);
-        await Bun.sleep(30_000);
-      }
-    }
-    case "serve": {
-      const { servePals } = await import("./serve.ts");
-      const server = servePals({ port: Number(o.values.get("port") ?? 7428), you: process.env.USER ?? "you" });
-      console.log(`pals at ${server.url} · postbox ${home()}`);
-      for (;;) {
-        await tick().catch((e) => console.error(`tick: ${(e as Error).message}`));
+        for (const d of await pals.tick()) if (d.said) console.log(`${new Date().toISOString().slice(11, 19)} ${d.pal}: ${d.said.body.split("\n")[0]}`);
         await Bun.sleep(30_000);
       }
     }
     case "inbox": {
-      const box = inbox(Number(o.values.get("limit") ?? 20));
+      const box = pals.box.inbox(Number(o.values.get("limit") ?? 20));
       if (json) console.log(JSON.stringify(box, null, 2));
       else if (!box.length) console.log("your inbox is empty");
       else box.forEach(show);
       return 0;
     }
     case "board": {
-      const board = rest[0] ?? "inbox";
-      const ps = posts({ board, limit: Number(o.values.get("limit") ?? 20) });
+      const ps = pals.box.posts({ board: rest[0] ?? "inbox", limit: Number(o.values.get("limit") ?? 20) });
       if (json) console.log(JSON.stringify(ps, null, 2));
       else ps.forEach(show);
       return 0;
@@ -158,30 +227,28 @@ async function main(argv: string[]): Promise<number> {
     case "post": {
       const body = rest.join(" ").trim();
       if (!body) break;
-      const p = post({ from: { name: process.env.USER ?? "you", emoji: "🧑", kind: "person" }, board: o.values.get("board") ?? (o.values.get("to") ? "letters" : "outbox"), to: o.values.get("to"), body });
+      const p = pals.box.post({ from: { ...me(), kind: "person" }, board: o.values.get("board") ?? (o.values.get("to") ? "letters" : "outbox"), to: o.values.get("to"), body });
       console.log(json ? JSON.stringify(p) : `posted${p.to ? ` to ${p.to}` : ""} on ${p.board}`);
       return 0;
     }
     case "shelf": {
-      const docs = shelf(rest[0] ?? "*");
+      const docs = pals.box.shelf(rest[0] ?? "*");
       if (json) console.log(JSON.stringify(docs.map(({ data, ...d }) => d), null, 2));
       else if (!docs.length) console.log("the shelf is empty — tools publish here (e.g. hs publish)");
       else for (const d of docs) console.log(`${`${d.publisher}/${d.topic}`.padEnd(36)} ${ago(d.generated_at).padEnd(8)} ${d.summary.split("\n")[0]!.slice(0, 90)}`);
       return 0;
     }
     case "read": {
-      const ref = rest[0];
-      if (!ref) break;
-      const [doc] = shelf(ref);
-      if (!doc) throw new Error(`nothing on the shelf at ${ref}`);
+      const [doc] = rest[0] ? pals.box.shelf(rest[0]) : [];
+      if (!doc) throw new Error(`nothing on the shelf at ${rest[0] ?? "(no ref)"}`);
       if (json) console.log(JSON.stringify(doc, null, 2));
-      else console.log([`${doc.title} · ${doc.publisher}/${doc.topic} · ${ago(doc.generated_at)}${doc.source ? ` · ${doc.source}` : ""}`, "", doc.summary, ...(doc.highlights ?? []).map((h) => `  • ${h}`)].join("\n"));
+      else console.log([`${doc.title} · ${doc.publisher}/${doc.topic} · ${ago(doc.generated_at)}`, "", doc.summary, ...(doc.highlights ?? []).map((h) => `  • ${h}`)].join("\n"));
       return 0;
     }
     case "forget": {
-      if (!rest[0]) break;
-      forget(rest[0]);
-      console.log(`${rest[0]} moved out`);
+      const pal = must(rest[0]);
+      pals.forget(pal.name);
+      console.log(`${paint(pal)} moved out`);
       return 0;
     }
     case "animals":

@@ -70,6 +70,36 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
         }),
       },
       "/api/inbox": guarded(() => json(pals.box.inbox(50))),
+      // A shared room: everyone who lives here, talking together.
+      "/api/rooms/:room": {
+        GET: guarded((req: Request & { params: { room: string } }) => json(pals.room(req.params.room, 100))),
+        POST: guarded(async (req: Request & { params: { room: string } }) => {
+          try {
+            const { text, members } = (await req.json()) as { text?: string; members?: string[] };
+            if (!text?.trim()) return json({ error: "say something" }, 400);
+            const who = members?.length ? members : pals.list().map((p) => p.name);
+            return json(await pals.group(req.params.room, who, text.trim(), { name: you }));
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
+      // Bound systems speak through a pal with their token (pals bind PAL LABEL).
+      "/api/pals/:name/say": {
+        POST: guarded(async (req: Request & { params: { name: string } }) => {
+          const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+          const binding = pals.authorize(token, req.params.name);
+          if (!binding) return json({ error: "a binding token for this pal is required (pals bind)" }, 401);
+          try {
+            const { text, to, subject } = (await req.json()) as { text?: string; to?: string; subject?: string };
+            if (!text?.trim()) return json({ error: "say something" }, 400);
+            const d = await pals.say(req.params.name, text.trim(), { to: to ?? "you", subject: subject ?? `via ${binding.label}` });
+            return json({ delivered: d.outlets });
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
       "/api/shelf": guarded(() => json(pals.box.shelf().map(({ data, ...d }) => d))),
     },
     development: process.env.NODE_ENV !== "production",

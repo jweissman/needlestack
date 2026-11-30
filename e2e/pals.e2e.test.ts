@@ -70,3 +70,65 @@ describe("needle writes to your inbox", () => {
     expect(inbox[0]!.body).toContain(`needle patch ${job.id}`);
   });
 });
+
+describe("pals as a person uses them", () => {
+  let f: Fixture;
+  beforeAll(() => (f = fixture()));
+  afterAll(() => f.cleanup());
+
+  const run = (args: string[], stdin?: string) => {
+    const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...process.env, POSTBOX_HOME: f.postbox, NO_COLOR: "1", USER: "dana" }, stdin: stdin ? new TextEncoder().encode(stdin) : undefined });
+    return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
+  };
+
+  test("start a frog, list it, chat with it", () => {
+    expect(run(["list"]).stdout).toContain("nobody lives here yet");
+    expect(run(["new", "--animal", "frog"]).stdout).toMatch(/🐸 [a-z]+-frog moved in\. Say hi: pals chat frog/);
+    expect(run(["new", "--animal", "owl", "--voice", "jokes"]).code).toBe(0);
+    expect(run(["list"]).stdout).toMatch(/🐸 [a-z]+-frog\s+jokes/);
+    const chat = run(["chat", "frog"], "hello frog\n/quit\n");
+    expect(chat.stdout).toMatch(/🐸 [a-z]+-frog › Ribbit\. You wrote "hello frog"/);
+    const again = run(["chat", "frog"], "/quit\n");
+    expect(again.stdout).toContain("you › hello frog"); // the conversation is remembered
+  });
+
+  test("a shared chat with several pals", () => {
+    const out = run(["chat", "frog", "owl"], "hi everyone\n/quit\n").stdout;
+    expect(out).toContain("a shared chat");
+    expect(out).toMatch(/🐸 [a-z]+-frog › Ribbit\./);
+    expect(out).toMatch(/🦉 [a-z]+-owl › Hoo\./);
+  });
+
+  test("other systems speak through a bound pal: from a script, over HTTP with a token, and over stdio", async () => {
+    expect(run(["say", "frog", "build is green", "--to", "you"]).code).toBe(0);
+    expect(run(["inbox"]).stdout).toContain("build is green");
+
+    const token = JSON.parse(run(["bind", "frog", "ci", "--json"]).stdout).token as string;
+    const view = Bun.spawn([process.execPath, PALS, "view", "--port", "0"], { stdout: "pipe", env: { ...process.env, POSTBOX_HOME: f.postbox } });
+    try {
+      const reader = (view.stdout as ReadableStream<Uint8Array>).getReader();
+      let seen = "";
+      while (!/at (http:\S+)/.test(seen)) seen += new TextDecoder().decode((await reader.read()).value);
+      reader.releaseLock();
+      const url = /at (http:\S+)/.exec(seen)![1]!.replace(/\/$/, "");
+      const frog = JSON.parse(run(["list", "--json"]).stdout)[0].name as string;
+      const say = (auth: string) =>
+        fetch(`${url}/api/pals/${frog}/say`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${auth}` }, body: JSON.stringify({ text: "deploy finished" }) });
+      expect((await say("pal_nope")).status).toBe(401);
+      expect((await say(token)).status).toBe(200);
+      expect(run(["inbox"]).stdout).toContain("via ci");
+
+      const room = await fetch(`${url}/api/rooms/lounge`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello room" }) });
+      expect(((await room.json()) as { replies: unknown[] }).replies).toHaveLength(2);
+      expect((await (await fetch(`${url}/`)).text())).toContain("Together");
+    } finally {
+      view.kill();
+    }
+
+    const lane = run(["stdio", "frog"], '{"id":1,"op":"ask","text":"knock knock","from":"bot"}\n{"id":2,"op":"who"}\n');
+    const out = lane.stdout.trim().split("\n").map((l) => JSON.parse(l));
+    expect(out[0]).toMatchObject({ op: "hello", ok: true });
+    expect(out[1]).toMatchObject({ id: 1, ok: true, reply: { body: expect.stringContaining('You wrote "knock knock"') } });
+    expect(out[2]).toMatchObject({ id: 2, ok: true, pal: { voice: "jokes" } });
+  });
+});
