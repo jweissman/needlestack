@@ -43,7 +43,8 @@ export function registerRule(rule: string, items: Item[]): Item[] {
   return items.filter(
     (i) =>
       i.state !== "closed" &&
-      (byPri ? i.pri.toLowerCase() === what.toLowerCase() : i.kind === what) &&
+      // Initiatives are the frame work moves in, not work: a priority rule never counts them.
+      (byPri ? i.kind !== "initiative" && i.pri.toLowerCase() === what.toLowerCase() : i.kind === what) &&
       (!capability || i.capability === capability || !!i.capability?.startsWith(`${capability}/`)),
   );
 }

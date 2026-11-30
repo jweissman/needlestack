@@ -94,3 +94,14 @@ requires = ["measure:lines < 200", "repo:ok", "register: no open P0", "pin:slugi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("priority rules count work items, never initiatives", async () => {
+  const { registerRule } = await import("./gate.ts");
+  const base = { what: "x", state: "open", needs: [], section: "", source: "r.md", line: 1 };
+  const items = [
+    { ...base, id: "I-0", kind: "initiative", pri: "P0" },
+    { ...base, id: "A-1", kind: "defect", pri: "P0" },
+  ] as Parameters<typeof registerRule>[1];
+  expect(registerRule("no open P0", items).map((i) => i.id)).toEqual(["A-1"]);
+  expect(registerRule("no open initiative", items).map((i) => i.id)).toEqual(["I-0"]);
+});

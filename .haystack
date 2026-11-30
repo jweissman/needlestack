@@ -95,3 +95,17 @@ inputs = ["docs/register.md"]
 
 [atlas]
 source = "docs/atlas.md"
+
+# What must hold to call needlestack releasable (docs/ontology.md → Gates).
+[gate.release]
+description = "Releasable: clean register, all checks hold, no open security P1, tests and typecheck pass"
+requires = [
+  "lint",
+  "pins",
+  "ratchets",
+  "register: no open P0",
+  "register: no open P1 in security",
+  "measure:source_lines <= 20000",
+  "repo:test",
+  "repo:check",
+]
