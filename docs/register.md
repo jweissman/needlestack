@@ -159,7 +159,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-124 | needle point: one pass that orients every haystack, lists the fleet, finds idle workers, takes the top item of a global punchlist and dispatches it to a free worker in that repo; otherwise cleans up and makes sure every active worker has a task | requirement | open | P1 | plan | I-5 | NS-125 NS-133 | agent |
 | NS-127 | Pointers weight words by rarity across the repo (IDF), so common words (needle, json, message) stop outranking distinctive ones; NS-101 currently misses prepareWorkspace in actor.ts | defect | open | P2 | agents | I-4 |  | agent |
 | NS-128 | The agent brief says to run one command at a time: pipes and ';' need an approval an unattended agent cannot get | friction | open | P2 | agents | I-0 |  | agent |
-| NS-129 | The claude agent profile runs inside Claude Code's OS sandbox in its lane (goals not from the register require it) | requirement | open | P1 | security | I-0 |  | agent |
+| NS-129 | The claude agent profile runs inside Claude Code's OS sandbox in its lane (goals not from the register require it) | requirement | closed | P1 | security | I-0 |  | agent |
 | NS-130 | Pals talk both ways through posts addressed by pal id; needle relays posts between postboxes so pals that see the same needle can talk | requirement | open | P2 | pals | I-8 |  | agent |
 | NS-131 | needle's room becomes a board on the postbox (one store); needle bridges it between machines | requirement | open | P2 | postbox | I-3 |  | agent |
 | NS-132 | Flags: single-bit shelf documents with owner and expiry (e.g. flags/hold-landing) that hs, needle and pals read | requirement | open | P2 | postbox | I-3 |  | agent |

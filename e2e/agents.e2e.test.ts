@@ -12,6 +12,16 @@ const HS = join(REPO, "packages/haystack/src/cli.ts");
 // Reads the brief on stdin, writes NOTES.md, prints a summary line.
 const FAKE_AGENT = `const brief = await Bun.stdin.text(); const goal = brief.split("\\n").find((l) => l.startsWith("Goal: ")); await Bun.write("NOTES.md", goal + "\\n"); console.log("wrote NOTES.md");`;
 
+test("the claude profile runs in Claude Code's OS sandbox, resumed or not (NS-129)", async () => {
+  const config = Bun.TOML.parse(await Bun.file(join(REPO, ".haystack")).text()) as { agent: { claude: { command: string[]; resume: string[] } } };
+  for (const argv of [config.agent.claude.command, config.agent.claude.resume]) {
+    const at = argv.indexOf("--settings");
+    expect(at).toBeGreaterThan(0);
+    const { sandbox } = JSON.parse(argv[at + 1]!);
+    expect(sandbox).toMatchObject({ enabled: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false });
+  }
+});
+
 describe("agent jobs", () => {
   let f: Fixture;
   let serve: Awaited<ReturnType<typeof startServe>>;

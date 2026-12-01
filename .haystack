@@ -46,10 +46,13 @@ inputs = ["apps/**/*", "packages/**/*", "e2e/**/*", "examples/**/*", "package.js
 # in a disposable copy and returns a patch; gates run on that copy.
 
 [agent.claude]
-description = "Claude Code, headless; tools allowlisted; needle over MCP (read + message)"
+description = "Claude Code, headless, in its OS sandbox; tools allowlisted; needle over MCP (read + message)"
+# Bash runs in Claude Code's OS sandbox (NS-129): writes stay in the copy and
+# there is no unsandboxed escape hatch; local binding lets e2e tests serve.
 command = [
   "claude", "-p", "--output-format", "stream-json", "--verbose",
   "--setting-sources", "project,local",
+  "--settings", '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":false,"allowUnsandboxedCommands":false,"network":{"allowLocalBinding":true}}}',
   "--permission-mode", "acceptEdits",
   "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),Bash(bun bin/haystack verify),Bash(bun bin/hs verify),Bash(bun bin/haystack gate:*),Bash(bun bin/hs gate:*),mcp__needle",
   "--disallowedTools", "WebFetch,WebSearch",
@@ -60,6 +63,7 @@ command = [
 resume = [
   "claude", "-p", "--resume", "{session}", "--output-format", "stream-json", "--verbose",
   "--setting-sources", "project,local",
+  "--settings", '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":false,"allowUnsandboxedCommands":false,"network":{"allowLocalBinding":true}}}',
   "--permission-mode", "acceptEdits",
   "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),mcp__needle",
   "--disallowedTools", "WebFetch,WebSearch",
