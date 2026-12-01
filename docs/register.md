@@ -58,8 +58,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-21 | hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items | requirement | open | P1 | ci | I-1 | NS-20 | agent |
 | NS-22 | hs serve: a tiny page of feature pins with run-proof buttons (executable docs) | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
 | NS-23 | Content-addressed run cache and hs test --affected | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
-| NS-24 | Decide the landing pipeline format in .haystack (strategy, gates, provider merge) | direction | open | P1 | landing | I-2 | | human |
-| NS-25 | hs land A B C: speculative batch integration with gates and receipts | requirement | open | P1 | landing | I-2 | NS-24 | agent |
+| NS-24 | Decide the landing pipeline format in .haystack (strategy, gates, provider merge) | direction | closed | P1 | landing | I-2 | | human |
+| NS-25 | hs land A B C: speculative batch integration with gates and receipts; [land] strategy (rebase-ff default, squash, merge), trunk-based, optional CI offload | requirement | open | P1 | landing | I-2 | NS-96 | agent |
 | NS-26 | Bisect a failing batch to the culprit change | requirement | open | P1 | landing | I-2 | NS-25 | agent |
 | NS-27 | The same landing command as a CI merge gate | requirement | open | P2 | landing | I-2 | NS-25 NS-21 | agent |
 | NS-28 | Landing queue and agents-at-work as the page's main view | requirement | open | P1 | page | I-3 | NS-4 NS-25 | agent |
@@ -124,9 +124,10 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-93 | The needle dashboard shows the lobby (GET from the postbox): services, workers, agent sessions with their job, puppeted pals | requirement | open | P2 | page | I-3 |  | agent |
 | NS-94 | Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding | requirement | open | P2 | lobby | I-3 |  | agent |
 | NS-95 | Register merge driver: docs/register.md merges by row id, so a state change and a new row never conflict | requirement | open | P1 | landing | I-2 |  | agent |
-| NS-96 | hs lane new\|list\|rm: a branch lane/<id> with a working copy per piece of work (person: worktree; agent: isolated clone fetched back) | requirement | open | P1 | landing | I-2 | NS-24 | agent |
+| NS-96 | hs lane list\|new\|adopt\|rm: adopt existing worktrees as lanes; new lanes are isolated clones under 10 MB, worktrees above | requirement | open | P1 | landing | I-2 |  | agent |
 | NS-97 | hs agent run --lane ID: start an agent profile in a lane without needle, fetch its commits back, gate, receipt; hs listen calls it | requirement | open | P1 | agents | I-2 | NS-96 | agent |
 | NS-98 | Ladder rung 1: local-model trials (classify, small conflicts, summaries) recorded as measures; shadow until a task kind graduates | requirement | open | P2 | landing | I-4 | NS-25 | agent |
 | NS-99 | Ladder rung 2: a rebasing agent in a conflicted lane, under a daily frontier budget measure | requirement | open | P2 | landing | I-4 | NS-98 NS-97 | agent |
 | NS-100 | Landing scenarios as drydock fixtures (clean batch, culprit lane, register-row, lockfile, true conflict): tier-0 tests and the local model's answer key | requirement | open | P1 | landing | I-2 |  | agent |
 | NS-101 | Agent job copies are never cleaned up: ~1000 needle-job-* entries in TMPDIR (including .mcp.json files) | defect | open | P2 | agents |  |  | agent |
+| NS-102 | Hayfile: Haystack's configuration under a name that matches Needlefile; .haystack is still read | requirement | open | P3 | haystack |  |  | agent |

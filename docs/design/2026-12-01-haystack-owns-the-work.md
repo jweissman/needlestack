@@ -1,6 +1,6 @@
 # Haystack owns the work: lanes, agents, landing, and the ladder
 
-_Status: proposed, 2026-12-01. Answers most of NS-24. Decisions marked **Decide** belong to the owner._
+_Status: accepted, 2026-12-01. NS-24 is decided ([decision record](../decisions/2026-12-01-landing.md)). Only the frontier budget is still open._
 
 ## The shift
 
@@ -24,37 +24,37 @@ Haystack never needs needle. `hs listen` becomes a thin shell around
 
 ## Lanes
 
-A **lane** is one piece of work. It has:
+A **lane** is one piece of work: a branch with a working copy, a base commit,
+an owner (a person or an agent profile), and usually a register item.
 
-- a branch, `lane/<id>`, in the real repository
-- a base commit
-- an owner: a person or an agent profile
-- usually a register item
-- a working copy
+**Haystack latches on.** Agents already make their own worktrees: Claude Code,
+Codex and people all do. Haystack adopts any worktree that exists and makes new
+ones when asked. Its job is to accelerate the process that is already there,
+not to replace it.
 
 ```
-hs lane new NS-77 [--from main]      branch lane/ns-77 + working copy; prints its path
-hs lane list                         every lane: base, ahead/behind, owner, item, gates, conflicts
+hs lane list                         every lane: worktrees git knows plus lanes Haystack made;
+                                     base, ahead/behind trunk, owner, item, last gates, conflicts
+hs lane new NS-77 [--from main]      branch lane/ns-77 + a working copy; prints its path
+hs lane adopt PATH [--item NS-77]    claim an existing worktree as a lane
 hs lane rm NS-77                     remove the working copy; keep or delete the branch
 ```
 
 Lane state lives in `.git/haystack/lanes.json`. Like receipts and readings, it
 belongs to the clone and is never committed.
 
-**Working copies differ by who works in them** (**Decide**):
+**Working copies scale with the repository:**
 
-- **A person's lane** is a real `git worktree`. It's fast and familiar.
-- **An agent's lane** is an isolated clone that Haystack fetches back. A worktree
-  shares the real `.git`: hooks, config, refs and remotes. An agent there could
-  rewrite a hook or push, and NS-10 shows the allowlist is not a boundary.
-  - So the agent gets `git clone --local` with no remote.
-  - The agent may commit freely inside that clone.
-  - When the agent finishes, *Haystack* runs `git fetch <clone> HEAD:lane/<id>` from the real repository.
-  - The agent never touches the real `.git`, and you still get real branches and commits.
-  - The cost is a few seconds per lane, and `--local` hardlinks the objects.
+- **Small repositories** (under 10 MB, counting packed objects plus the tracked tree):
+  - The working copy is an isolated `git clone --local` (or shallow) with no remote.
+  - When the work is done, *Haystack* fetches it back: `git fetch <clone> HEAD:lane/<id>`.
+  - At this size the clone is cheap, and the agent never touches the real `.git`
+    (hooks, config, remotes).
+- **Larger repositories:** a `git worktree`.
+- **The threshold** is configurable.
 
-This replaces today's copy-and-diff. The agent's commits survive as history you
-can `git log`, check out, and turn into a PR.
+Either way you get real branches and commits you can `git log`, check out, and
+land. That replaces today's copy-and-diff.
 
 ## Agents without needle
 
@@ -86,8 +86,8 @@ The landing procedure is deterministic, with no model involved:
 1. **Rebase** each lane onto the target in a scratch integration worktree.
 2. **Batch speculatively.** Stack the lanes on the target in one integration branch, then run the
    landing gate (`[gate.land]`, defaulting to `verify` plus `repo:test`) once.
-3. **If the gate passes,** fast-forward the target and close the lanes' register items. With
-   `--commit-style merge`, Haystack writes merge commits instead.
+3. **If the gate passes,** land on the trunk with the configured strategy (default: fast-forward to
+   a linear history) and close the lanes' register items.
 4. **If the gate fails, bisect.** Split the batch in half, gate each half, and recurse until it finds
    the culprit lane or lanes. Land the rest.
 5. **When a rebase conflicts,** try the cheap repairs in order:
@@ -99,6 +99,26 @@ The landing procedure is deterministic, with no model involved:
      - The lockfile is regenerated with `bun install`.
      - Append-only logs are unioned.
 6. **Receipt.** Record what landed, what didn't and why, and the receipt of every gate run.
+
+Landing is configured beside the gate:
+
+```toml
+[land]
+trunk = "main"
+strategy = "rebase-ff"         # or "squash", "merge"
+gate = "land"                  # [gate.land]; defaults to verify + repo:test
+batch = 8                      # the most lanes to try at once
+clone_under_mb = 10            # isolated clones below this size, worktrees above
+offload = ""                   # optional: push the integration branch to a remote and wait for CI there
+```
+
+**Trunk-based development is the assumption.** Landing works locally. A PR is
+not the default unit of bookkeeping: gates, register and receipts are already
+here. The one use of a remote branch is **offload**:
+
+1. Push the integration branch.
+2. Let heavy, CI-level tests run on the remote's machines.
+3. Read the result back as the gate's receipt.
 
 The same command is the CI merge gate (NS-27).
 
@@ -150,7 +170,7 @@ benchmark for any local model we try next.
 
 1. **Register merge driver.** It's small, removes today's most common conflict,
    and is useful immediately.
-2. **`hs lane`.** Branches and working copies, with the person/agent split above.
+2. **`hs lane`.** List and adopt existing worktrees; make new lanes (clone or worktree by size).
 3. **`hs agent run --lane`.** The actor's code moves here. `hs listen` calls it.
    `needle apply` becomes `hs land` of one lane.
 4. **`hs land` rung 0.** Rebase, speculative batch, gate, fast-forward, receipt.
@@ -160,9 +180,12 @@ benchmark for any local model we try next.
 8. **needle delegates.** Its queue dispatches `hs agent run`, and its landing
    view shows `hs land` (NS-28).
 
-## Decide
+## Decided (NS-24)
 
-1. **Agent working copies.** Isolated clone fetched back (recommended), or a real worktree?
-2. **Landing shape.** Rebase and fast-forward for linear history (recommended), or merge commits?
-3. **Where landing lands.** Local `main` first, with GitHub PRs as a later provider? Recommended.
-4. **Frontier budget.** The daily cap, and whether rung 2 may start without a person's OK.
+1. **Working copies:** an isolated clone under 10 MB, a worktree above it, and
+   existing worktrees adopted.
+2. **Landing:** rebase and fast-forward by default. The strategy is configurable.
+3. **Trunk-based development:** landing works locally. Remote branches are used
+   only to offload heavy CI.
+4. **Still open:** the frontier budget. Until it is decided, rung 2 asks a person
+   before it starts.
