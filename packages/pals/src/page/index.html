@@ -8,10 +8,13 @@
   </head>
   <body>
     <div class="sky" aria-hidden="true">
-      <i class="shape red"></i><i class="shape green"></i><i class="shape blue"></i>
+      <i class="aurora a1"></i><i class="aurora a2"></i><i class="aurora a3"></i>
+      <div id="motes"></div>
       <div id="drift"></div>
+      <div class="grain"></div>
     </div>
-    <aside>
+
+    <aside class="dock">
       <button class="home" data-name="room:lounge" title="Everyone"><span class="face">🛋️</span><span class="who">Everyone</span></button>
       <nav id="pals"></nav>
       <button id="adopt" class="add" title="Adopt a pal">+</button>
@@ -20,23 +23,23 @@
       <button class="home quiet" data-name="inbox" title="What pals and tools sent you"><span class="face">📬</span><span class="who">Inbox</span></button>
       <button class="home quiet" data-name="lobby" title="What is running on this machine"><span class="face">🚪<i class="badge count" id="lobby-count"></i></span><span class="who">Lobby</span></button>
     </aside>
+
     <main>
       <header>
-        <div id="faces" class="faces"></div>
-        <div>
-          <h1 id="name">Everyone</h1>
-          <p id="about"></p>
-        </div>
+        <h1 id="name">Everyone</h1>
+        <p id="about">say something to all of them, or @ one</p>
       </header>
+      <section id="stage" aria-label="Who is here"></section>
       <ol id="thread"></ol>
       <form id="say">
         <div id="chips" class="chips"></div>
         <div class="composer">
-          <input name="text" placeholder="Say something" autocomplete="off">
-          <button aria-label="Send">↑</button>
+          <input name="text" placeholder="Say something softly…" autocomplete="off">
+          <button aria-label="Send"><span>↑</span></button>
         </div>
       </form>
     </main>
+
     <dialog id="adoption">
       <form method="dialog" id="adopt-form">
         <h2>Who's moving in?</h2>

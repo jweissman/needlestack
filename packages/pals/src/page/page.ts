@@ -86,14 +86,32 @@ const since = (iso: string) => {
   return s < 90 ? `${s}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
 };
 
-function header(title: string, about: string, members: ({ emoji?: string; color?: string } | undefined)[]) {
+function header(title: string, about: string, members: Pal[]) {
   $("name").textContent = title;
   $("about").textContent = about;
-  $("faces").innerHTML = members.map((m) => face(m)).join("");
+  stage(members);
 }
 
+/** The stage: the pals in this view, floating and breathing, each at its own pace. */
+function stage(members: Pal[]) {
+  const el = $("stage");
+  const key = members.map((p) => p.name).join(",");
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.innerHTML = members
+    .map((p, k) => {
+      const seed = [...p.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+      const dur = 6 + (seed % 40) / 10;
+      const breath = 4 + (seed % 25) / 10;
+      return `<button class="orb" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--breath:${breath}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="Talk with ${esc(p.display)}"><span class="ball">${esc(p.emoji)}</span><span class="name">${esc(p.display)}</span><i class="shadow"></i><span class="says">…</span></button>`;
+    })
+    .join("");
+}
+
+const orb = (name: string) => document.querySelector<HTMLElement>(`#stage .orb[data-name="${CSS.escape(name)}"]`);
+
 function showLobby() {
-  header("Lobby", `${here.lobby.length} running · ${here.pals} pals · ${here.bindings.length} binding${here.bindings.length === 1 ? "" : "s"}`, [{ emoji: "🚪" }]);
+  header("Lobby", `${here.lobby.length} running · ${here.pals} pals · ${here.bindings.length} binding${here.bindings.length === 1 ? "" : "s"}`, []);
   $<HTMLFormElement>("say").hidden = true;
   const groups = KINDS.map(([k, title]) => [title, here.lobby.filter((p) => p.kind === k)] as const).filter(([, ps]) => ps.length);
   const row = (p: Presence) =>
@@ -122,7 +140,7 @@ async function show(name: string) {
   if (pal) header(pal.display, `${pal.name} · ${pal.voice}${pal.cron ? ` · wakes ${pal.cron}` : ""}`, [pal]);
   else if (room === "huddle") header("Morning huddle", "what the pals noticed on their sheets when they woke", pals);
   else if (room) header("Everyone", "say something to all of them, or @ one", pals);
-  else header("Inbox", "what pals and tools have sent you", [{ emoji: "📬" }]);
+  else header("Inbox", "what pals and tools have sent you", []);
   // The huddle is theirs: you read it, you talk in the lounge.
   $<HTMLFormElement>("say").hidden = (!pal && !room) || room === "huddle";
   const url = pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : room ? `/api/rooms/${encodeURIComponent(room)}` : "/api/inbox";
@@ -142,7 +160,7 @@ async function show(name: string) {
 
 document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
-  const b = t.closest<HTMLElement>(".pal, .home");
+  const b = t.closest<HTMLElement>(".pal, .home, .orb");
   if (b?.dataset.name) return void show(b.dataset.name);
   const chip = t.closest<HTMLElement>(".chip");
   if (chip?.dataset.at) {
@@ -175,12 +193,21 @@ $<HTMLFormElement>("say").onsubmit = async (e) => {
   // Each pal who might answer shows its own dots, in its own colour.
   for (const p of answering(text)) thread.insertAdjacentHTML("beforeend", `<li class="msg typing" style="--c:${esc(p.color)}">${face(p)}<div><div class="who-line">${esc(p.display)}</div><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div></li>`);
   thread.scrollTop = thread.scrollHeight;
+  const thinking = answering(text).map((p) => p.name);
+  for (const n of thinking) orb(n)?.classList.add("thinking");
   try {
     if (current.startsWith("room:")) await post(`/api/rooms/${encodeURIComponent(current.slice(5))}`, { text });
     else await post(`/api/pals/${encodeURIComponent(current)}/talk`, { text });
   } finally {
     waiting = false;
     await show(current);
+    for (const n of thinking) {
+      const o = orb(n);
+      if (!o) continue;
+      o.classList.remove("thinking");
+      o.classList.add("spoke");
+      setTimeout(() => o.classList.remove("spoke"), 1000);
+    }
   }
 };
 
@@ -214,6 +241,28 @@ async function arrive() {
   return true;
 }
 window.addEventListener("hashchange", arrive);
+
+/** The sky follows the time of day: dawn, day, dusk, night (all light, all soft). */
+function sky(now = new Date()) {
+  const h = now.getHours() + now.getMinutes() / 60;
+  const [a, b, c] =
+    h >= 5 && h < 9 ? ["#ffe6ee", "#fff6ea", "#e9f3ff"]
+    : h >= 9 && h < 17 ? ["#e8f3ff", "#f8fbff", "#fbf0ff"]
+    : h >= 17 && h < 21 ? ["#ffdfe8", "#f4e8ff", "#dfe8ff"]
+    : ["#e4e6ff", "#eee6ff", "#f8f3ff"];
+  const root = document.body.style;
+  root.setProperty("--sky-a", a);
+  root.setProperty("--sky-b", b);
+  root.setProperty("--sky-c", c);
+}
+sky();
+setInterval(sky, 5 * 60_000);
+
+$("motes").innerHTML = Array.from({ length: 26 }, (_, k) => {
+  const size = 4 + ((k * 37) % 14);
+  const tint = ["", "r", "g", "b"][k % 4];
+  return `<i class="${tint}" style="left:${(k * 41) % 100}%;width:${size}px;height:${size}px;animation-duration:${26 + ((k * 13) % 30)}s;animation-delay:${-((k * 7) % 40)}s"></i>`;
+}).join("");
 
 await loadPals();
 if (!(await arrive())) await show("room:lounge");
