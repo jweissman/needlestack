@@ -34,6 +34,8 @@ const HELP = `hs — repository appliance
   verify | pins | ratchets [--json]     intrinsic gates
   gate [NAME] [--json]                  list the gates, or run [gate.NAME] (verify is the default gate)
   pins --run                            run the atlas pins' tests and record the results
+  ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
+  ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
   measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
   trend NAME                            one ratchet's or measure's readings by revision
   pin|ratchet|measure [add] NAME --command C [--description D] [--inputs "glob,glob"]
@@ -65,7 +67,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -409,6 +411,34 @@ async function main(argv: string[]): Promise<number> {
       if (!pins.length && !ratchets.length && !measures.length) console.log("no pins, ratchets or measures; add one with `hs measure add NAME --command ...`");
       const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
       return bad ? 1 : 0;
+    }
+    case "ci": {
+      const ci = await import("./ci.ts");
+      if (o.flags.has("workflow")) {
+        const hs = (await Bun.file(`${root}/bin/hs`).exists()) ? "bun bin/hs" : "bunx hs";
+        if (!o.flags.has("apply")) {
+          console.log(`${ci.workflow(hs)}\n# dry run: re-run with --apply to write .github/workflows/haystack.yml`);
+          return 0;
+        }
+        return patchFile(root,".github/workflows/haystack.yml", ci.workflow(hs), "wrote .github/workflows/haystack.yml", o.flags.has("apply"));
+      }
+      const { loadAtlas } = await import("./atlas.ts");
+      const { checkAtlasPins } = await import("./pins.ts");
+      const { measureRatchets } = await import("./execute.ts");
+      const base = ci.mergeBase(root, one(o, "base") ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
+      const changed = ci.changedFiles(root, base);
+      const items = (await readRegister(root, ctx.config.register)).items;
+      const atlas = await loadAtlas(root, ctx.config.atlas?.source, items);
+      const atlasChanged = !!ctx.config.atlas?.source && changed.includes(ctx.config.atlas.source);
+      const report = {
+        base,
+        changed,
+        pins: ci.touchedPins(atlas, await checkAtlasPins(root, atlas), changed, atlasChanged),
+        ratchets: await measureRatchets(ctx),
+        items: ci.registerChanges(ci.registerAt(root, ctx.config.register ?? {}, base), items, ci.commitMessages(root, base)),
+      };
+      console.log(json ? JSON.stringify(report, null, 2) : ci.renderComment(report));
+      return ci.failed(report) ? 1 : 0;
     }
     case "trend": {
       if (!action) break;

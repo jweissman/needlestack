@@ -22,6 +22,8 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
   - pin: verify is the default gate, run requirement by requirement → packages/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
   - pin: verify gates on lint errors → e2e/needle.e2e.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
+  - pin: the PR comment shows touched pins, ratchet deltas and register items → packages/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
+  - pin: the GitHub Action gates on verify and keeps one comment per PR → packages/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)
 
 ### C. Landing
 - `landing` Batch, bisect and land changes as a repository-defined procedure
