@@ -44,7 +44,7 @@ report = 1
 inbox = true
 publish_reports = true
 # Needle's news comes from the frog, through its outlets (inbox + system notifications).
-voice = "jolly-frog"
+voice = "fond-frog"
 # Pals wake on their own schedules while needle serve runs.
 pals = true
 
