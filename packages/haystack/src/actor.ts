@@ -19,7 +19,10 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentProfile, Receipt, RunEvent } from "../../protocol/src/index.ts";
 import { execute, type RunContext } from "./execute.ts";
+import { readLanes, type Lane } from "./lanes.ts";
+import { record } from "./ledger.ts";
 import { notesPath } from "./notes.ts";
+import { readRegister } from "./register.ts";
 
 const NEEDLE_CLI = new URL("../../../apps/space-needle/src/cli.ts", import.meta.url).pathname;
 const SKIP = new Set(["node_modules", ".needle", ".git"]);
@@ -48,6 +51,8 @@ export interface AgentJob {
   emoji?: string;
   /** needle's MCP endpoint and a token scoped to this job, given at claim; without it the agent gets a stdio server. */
   mcp?: { url: string; token: string };
+  /** Run in this lane instead of a disposable copy: commits stay on its branch and come back to the repository. */
+  lane?: Lane;
 }
 
 export interface ActorIO {
@@ -83,10 +88,10 @@ export function prepareWorkspace(root: string, job: number): string {
  * (the file goes back to its baseline) so they never ride in the patch: intake is immediate and needle
  * appends them to the real notes when the receipt arrives, whatever happens to the patch.
  */
-export function liftNotes(ws: string, notesFile: string): string[] {
+export function liftNotes(ws: string, notesFile: string, since = "HEAD"): string[] {
   const path = join(ws, notesFile);
   if (!existsSync(path)) return [];
-  const show = Bun.spawnSync(["git", "show", `HEAD:${notesFile}`], { cwd: ws, stderr: "pipe" });
+  const show = Bun.spawnSync(["git", "show", `${since}:${notesFile}`], { cwd: ws, stderr: "pipe" });
   const before = show.exitCode === 0 ? show.stdout.toString() : "";
   const now = readFileSync(path, "utf8");
   if (now === before) return [];
@@ -98,11 +103,12 @@ export function liftNotes(ws: string, notesFile: string): string[] {
   return added.map((l) => l.replace(/^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?\s+)?([^:]{1,40}:\s+)?/, "").trim()).filter(Boolean).slice(0, 10);
 }
 
-export function workspacePatch(ws: string): { patch: string; stat: string; files: number; names: string[] } {
+/** Everything changed since `since` (the baseline, or a lane's base), committed or not. */
+export function workspacePatch(ws: string, since = "HEAD"): { patch: string; stat: string; files: number; names: string[] } {
   git(ws, "add", "-A");
-  const stat = git(ws, "diff", "--cached", "--stat").trim();
-  const patch = git(ws, "diff", "--cached", "--binary");
-  const names = git(ws, "diff", "--cached", "--name-only").split("\n").filter(Boolean);
+  const stat = git(ws, "diff", "--cached", "--stat", since).trim();
+  const patch = git(ws, "diff", "--cached", "--binary", since);
+  const names = git(ws, "diff", "--cached", "--name-only", since).split("\n").filter(Boolean);
   return { patch, stat, files: names.length, names };
 }
 
@@ -112,7 +118,9 @@ function brief(job: AgentJob, ws: string, profile: AgentProfile, notes = "docs/n
     job.name ? `You are ${job.emoji ?? ""} ${job.name}, working on needle job ${job.id} for this repository. Sign room messages naturally; your name is attached for you.`.replace("  ", " ") : `You are working on needle job ${job.id} for this repository.`,
     `Goal: ${job.goal}`,
     "",
-    `You are in an isolated copy of the repository (${ws}). Your changes come back to a person as a patch to review; do not commit, push or touch anything outside this directory.`,
+    job.lane
+      ? `You are in lane ${job.lane.id} (${ws}) on branch ${job.lane.branch}. Commit your work there; anything left uncommitted is committed for you. Do not push or touch anything outside this directory.`
+      : `You are in an isolated copy of the repository (${ws}). Your changes come back to a person as a patch to review; do not commit, push or touch anything outside this directory.`,
     `The "needle" MCP tools show project state: orient, register_list, jobs, messages. Post a short progress note with message_post (to: "job:${job.id}") when you start and before you finish.`,
     `After you finish, Haystack runs these gates in your copy: ${gates}. Run the repository's tests and typecheck yourself first.`,
     `Keep the change as small as the goal allows. End with a two-sentence summary of what you changed and why.`,
@@ -197,7 +205,8 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     return receipt("refused", { reason: `no agent profile ${job.agent}` });
   }
 
-  const ws = prepareWorkspace(ctx.root, job.id);
+  const ws = job.lane?.path ?? prepareWorkspace(ctx.root, job.id);
+  const since = job.lane?.base ?? "HEAD";
   say("started", `${job.name ? `${job.emoji} ${job.name}` : `agent ${job.agent}`} (${job.agent}) in ${ws}`, { workspace: ws });
   const mcpConfig = join(ws, "..", `${basename(ws)}.mcp.json`);
   const grant = (profile.grant ?? ["read", "message"]).join(",");
@@ -278,9 +287,9 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   // Continue-nudge (NS-104): an agent that stopped short is resumed with what is missing, a bounded number of times.
   const nudges: string[] = [];
   for (;;) {
-    friction.push(...liftNotes(ws, notes));
+    friction.push(...liftNotes(ws, notes, since));
     if (killedFor || exitCode !== 0 || !profile.resume || !session || nudges.length >= (profile.nudges ?? 2)) break;
-    const missing = missingWork(workspacePatch(ws).names, summary);
+    const missing = missingWork(workspacePatch(ws, since).names, summary);
     if (!missing) break;
     nudges.push(missing);
     say("notice", `nudge ${nudges.length}: ${missing}`);
@@ -289,9 +298,11 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   clearInterval(watchdog);
 
   for (const f of friction) say("notice", `friction: ${f}`);
-  const { patch, stat, files } = workspacePatch(ws);
+  const { patch, stat, files } = workspacePatch(ws, since);
   say("notice", files ? `${files} files changed\n${stat}` : "no changes");
-  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction, nudges };
+  const lane = job.lane && laneResult(ctx.root, job.lane, `${job.name ?? `agent:${job.agent}`}: ${job.goal.split("\n")[0]!.slice(0, 72)}`);
+  if (lane) say("notice", `lane ${lane.id}: ${lane.commits} commit(s) on ${lane.branch} at ${lane.head.slice(0, 9)}`);
+  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction, nudges, lane };
   if (killedFor) return receipt("cancelled", { ...base, reason: killedFor }, exitCode);
   if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
 
@@ -305,4 +316,44 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   const gatesPass = gates.every((g) => g.status === "passed");
   const outputs = { ...base, gates, patch: patch.length > PATCH_LIMIT ? null : patch, patch_truncated: patch.length > PATCH_LIMIT };
   return receipt(files === 0 ? "passed" : gatesPass ? "passed" : "failed", outputs, exitCode);
+}
+
+/** Commit what the agent left uncommitted, then bring the lane's branch home (a clone's commits live only in the clone). */
+function laneResult(root: string, lane: Lane, message: string) {
+  git(lane.path, "add", "-A");
+  if (git(lane.path, "diff", "--cached", "--name-only").trim()) git(lane.path, "commit", "-qm", message);
+  if (lane.kind === "clone") git(root, "fetch", "--quiet", lane.path, `+${lane.branch}:${lane.branch}`);
+  const head = git(lane.path, "rev-parse", "HEAD").trim();
+  return { id: lane.id, branch: lane.branch, head, commits: Number(git(lane.path, "rev-list", "--count", `${lane.base}..HEAD`).trim()) };
+}
+
+export interface AgentRun {
+  /** A lane id (hs lane list); without one the agent works in a disposable copy and returns a patch. */
+  lane?: string;
+  /** The agent profile; defaults to the first one declared. */
+  profile?: string;
+  /** Defaults to the lane's register item. */
+  goal?: string;
+  id?: number;
+  name?: string;
+  emoji?: string;
+  mcp?: { url: string; token: string };
+}
+
+/** hs agent run: start an agent profile, in a lane when given one, gate its result, and record the receipt. hs listen calls it too. */
+export async function agentRun(ctx: RunContext, run: AgentRun, io: ActorIO, needleUrl?: string): Promise<Receipt> {
+  const lane = run.lane === undefined ? undefined : (await readLanes(ctx.root)).find((l) => l.id === run.lane);
+  if (run.lane !== undefined && !lane) throw new Error(`no lane ${run.lane} (hs lane list; hs lane new ${run.lane})`);
+  if (lane && !existsSync(lane.path)) throw new Error(`lane ${lane.id}'s working copy is missing: ${lane.path}`);
+  const agent = run.profile ?? Object.keys(ctx.config.agent ?? {})[0];
+  if (!agent) throw new Error("no agent profiles in .haystack ([agent.NAME])");
+  let goal = run.goal;
+  if (!goal && lane?.item) {
+    const item = (await readRegister(ctx.root, ctx.config.register)).items.find((i) => i.id === lane.item);
+    if (item) goal = `${item.id}: ${item.what}`;
+  }
+  if (!goal) throw new Error(`no goal: pass --goal${lane ? ` (lane ${lane.id} has no register item)` : ""}`);
+  const receipt = await runAgent(ctx, { id: run.id ?? 0, goal, agent, name: run.name, emoji: run.emoji, mcp: run.mcp, lane }, ctx.root, io, needleUrl);
+  record(ctx.root, receipt);
+  return receipt;
 }

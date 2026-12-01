@@ -3,7 +3,7 @@
 // profiles this repository declares.
 
 import { PROTOCOL_VERSION, type Hello, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
-import { runAgent } from "./actor.ts";
+import { agentRun } from "./actor.ts";
 import { advertise, catalog } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
 
@@ -59,7 +59,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   process.on("SIGTERM", () => (stop = true));
   process.on("SIGINT", () => (stop = true));
   while (!stop) {
-    let job: { id: number; goal: string; pilot: string } | null = null;
+    let job: { id: number; goal: string; pilot: string; lane?: string } | null = null;
     let named: { name: string; emoji: string } | undefined;
     let mcp: { url: string; token: string } | undefined;
     try {
@@ -97,7 +97,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
           });
           return () => p?.leave();
         };
-        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot, name: named?.name, emoji: named?.emoji, mcp }, ctx.root, { emit, cancelled: () => cancelled, spawned }, base);
+        receipt = await agentRun(ctx, { id: job.id, goal: job.goal, profile: job.pilot, name: named?.name, emoji: named?.emoji, mcp, lane: job.lane }, { emit, cancelled: () => cancelled, spawned }, base);
       } catch (e) {
         const at = new Date().toISOString();
         receipt = {

@@ -62,6 +62,8 @@ const HELP = `hs — repository appliance
   register set ID --state S [--apply]
   serve --stdio                         runner mode (NDJSON runner protocol)
   mcp [--grant read,register]           MCP server over stdio: read, order and run the project
+  agent run --lane ID [--profile P] [--goal TEXT]
+                                        start an agent profile in a lane, fetch its commits back, gate, receipt
   listen [--needle URL] [--once]        persistent actor: claims agent jobs from needle serve
   agents                                declared agent profiles
   profile | support list | support explain NAME
@@ -519,6 +521,21 @@ async function main(argv: string[]): Promise<number> {
       for (const [n, p] of Object.entries(ctx.config.agent ?? {}))
         console.log(`${n.padEnd(10)} ${p.command[0]!.padEnd(8)} gates: ${(p.gates ?? []).join(", ") || "none"} · ${p.description ?? ""}`);
       return 0;
+    case "agent": {
+      if (action !== "run") break;
+      const { agentRun } = await import("./actor.ts");
+      const r = await agentRun(ctx, { lane: need(o, "lane"), profile: one(o, "profile"), goal: one(o, "goal") }, {
+        emit: (e) => console.error(`${e.kind} ${e.message ?? ""}`),
+        cancelled: () => false,
+      });
+      const out = r.outputs as { lane?: { branch: string; head: string; commits: number }; gates?: { name: string; status: string }[]; reason?: string };
+      console.log(json ? JSON.stringify(r, null, 2) : [
+        `agent run ${r.status}${out.reason ? `: ${out.reason}` : ""}`,
+        out.lane && `${out.lane.commits} commit(s) on ${out.lane.branch} at ${out.lane.head.slice(0, 9)}`,
+        ...(out.gates ?? []).map((g) => `gate ${g.name} ${g.status}`),
+      ].filter(Boolean).join("\n"));
+      return r.status === "passed" ? 0 : 1;
+    }
     case "listen": {
       const { enterLobby } = await import("../../pals/src/lobby.ts");
       const { Postbox } = await import("../../pals/src/postbox.ts");

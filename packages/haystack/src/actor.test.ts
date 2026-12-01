@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentProfile } from "../../protocol/src/index.ts";
-import { missingWork, runAgent } from "./actor.ts";
+import { agentRun, missingWork, runAgent } from "./actor.ts";
 import type { RunContext } from "./execute.ts";
+import { newLane } from "./lanes.ts";
+import { read as readLedger } from "./ledger.ts";
 
 // A fake Claude Code: states session s1; resumed (s1 in argv) it writes code, then, resumed again, a test.
 const FAKE = `const fs = require("fs");
@@ -58,5 +60,40 @@ describe("continue-nudge (NS-104)", () => {
   test("a profile without a resume command is not nudged", async () => {
     const { outputs } = await run({});
     expect(outputs.nudges).toEqual([]);
+  });
+});
+
+describe("hs agent run --lane (NS-97)", () => {
+  // A fake agent that commits one file and leaves another uncommitted.
+  const WORKER = `const fs = require("fs"); const { execSync } = require("child_process");
+fs.writeFileSync("b.ts", "1"); execSync("git add b.ts && git -c user.name=a -c user.email=a@a commit -qm b");
+fs.writeFileSync("b.test.ts", "1");
+console.log(JSON.stringify({ type: "result", result: "done", session_id: "s" }));`;
+  const sh = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd }).stdout.toString().trim();
+
+  test("runs the profile in the lane, commits what is left, fetches the branch home, and records a receipt", async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), "agent-run-")));
+    sh(repo, "init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.ts"), "0");
+    sh(repo, "add", ".");
+    sh(repo, "commit", "-qm", "a");
+    const lane = await newLane(repo, "NS-1");
+    expect(lane.kind).toBe("clone");
+    const fake: AgentProfile = { command: [process.execPath, "-e", WORKER], format: "claude-stream-json" };
+    const ctx: RunContext = { root: repo, config: { agent: { fake } } as RunContext["config"], runner: "test", revision: "test" };
+    const io = { emit: () => {}, cancelled: () => false };
+    const r = await agentRun(ctx, { lane: "NS-1", goal: "add b" }, io);
+    const out = r.outputs as { workspace: string; files: number; lane: { branch: string; head: string; commits: number } };
+    expect(r.status).toBe("passed");
+    expect(out.workspace).toBe(lane.path);
+    expect(out.files).toBe(2);
+    expect(out.lane).toMatchObject({ branch: "lane/ns-1", commits: 2 });
+    // The clone's commits are on the repository's branch; the repository's own checkout is untouched.
+    expect(sh(repo, "rev-parse", "lane/ns-1")).toBe(out.lane.head);
+    expect(sh(repo, "ls-tree", "--name-only", "lane/ns-1").split("\n")).toEqual(["a.ts", "b.test.ts", "b.ts"]);
+    expect(sh(repo, "status", "--porcelain")).toBe("");
+    expect(readLedger(repo).at(-1)).toMatchObject({ capability: "agent:fake", status: "passed" });
+    await expect(agentRun(ctx, { lane: "NS-2", goal: "x" }, io)).rejects.toThrow("no lane NS-2");
+    rmSync(repo, { recursive: true, force: true });
   });
 });
