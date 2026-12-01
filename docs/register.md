@@ -122,7 +122,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-91 | needle serve, hs listen and each agent session enter the lobby with their intent (job, item); the dashboard shows the lobby | requirement | closed | P2 | pals | I-3 | NS-89 | agent |
 | NS-92 | Product shape: haystack (free dev tool), needle (free dev tool), needle cloud (paid service: the lobby and register across machines and teams) | direction | open | P2 | pals |  |  | human |
 | NS-93 | The needle dashboard shows the lobby (GET from the postbox): services, workers, agent sessions with their job, puppeted pals | requirement | open | P2 | page | I-3 |  | agent |
-| NS-94 | Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding | requirement | open | P2 | mcp | I-3 |  | agent |
+| NS-94 | Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding | requirement | open | P2 | lobby | I-3 |  | agent |
 | NS-95 | Register merge driver: docs/register.md merges by row id, so a state change and a new row never conflict | requirement | open | P1 | landing | I-2 |  | agent |
 | NS-96 | hs lane new\|list\|rm: a branch lane/<id> with a working copy per piece of work (person: worktree; agent: isolated clone fetched back) | requirement | open | P1 | landing | I-2 | NS-24 | agent |
 | NS-97 | hs agent run --lane ID: start an agent profile in a lane without needle, fetch its commits back, gate, receipt; hs listen calls it | requirement | open | P1 | agents | I-2 | NS-96 | agent |
