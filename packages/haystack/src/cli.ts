@@ -64,7 +64,9 @@ const HELP = `hs — repository appliance
   mcp [--grant read,register]           MCP server over stdio: read, order and run the project
   agent run --lane ID [--profile P] [--goal TEXT]
                                         start an agent profile in a lane, fetch its commits back, gate, receipt
-  listen [--needle URL] [--once]        persistent actor: claims agent jobs from needle serve
+  work [ITEM] [--profile P] [--attempts N] [--budget USD]
+                                        next item, brief, lane, agent, land; send back on failure, then escalate
+  listen [--needle URL] [--once]       persistent actor: claims agent jobs from needle serve
   agents                                declared agent profiles
   profile | support list | support explain NAME
 
@@ -535,6 +537,16 @@ async function main(argv: string[]): Promise<number> {
         ...(out.gates ?? []).map((g) => `gate ${g.name} ${g.status}`),
       ].filter(Boolean).join("\n"));
       return r.status === "passed" ? 0 : 1;
+    }
+    case "work": {
+      const { work, renderWork } = await import("./work.ts");
+      const num = (k: string) => (one(o, k) === undefined ? undefined : Number(one(o, k)));
+      const w = await work(ctx, { item: action, profile: one(o, "profile"), attempts: num("attempts"), budget: num("budget") }, {
+        emit: (e) => console.error(`${e.kind} ${e.message ?? ""}`),
+        cancelled: () => false,
+      });
+      console.log(json ? JSON.stringify(w, null, 2) : renderWork(w));
+      return w.status === "escalated" ? 1 : 0;
     }
     case "listen": {
       const { enterLobby } = await import("../../pals/src/lobby.ts");
