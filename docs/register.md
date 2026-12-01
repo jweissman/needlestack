@@ -29,7 +29,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-7 | register add failed on an empty table (F-3) | defect | closed | P2 | register | I-1 | | agent |
 | NS-8 | run_capability returns only an output tail: repo:test reports skipped tests but no tool can show which or why | friction | open | P2 | haystack | I-1 | | agent |
 | NS-9 | No way to see what changed between receipts (files, diff) even at the same revision | friction | open | P2 | observe | I-3 | | agent |
-| NS-10 | agent:claude allowlist is not a boundary: non-allowlisted Bash ran under acceptEdits; needs OS sandboxing before untrusted goals | friction | open | P1 | security | I-0 | | human |
+| NS-10 | agent:claude allowlist is not a boundary: non-allowlisted Bash ran under acceptEdits; needs OS sandboxing before untrusted goals | friction | closed | P1 | security | I-0 | | human |
 | NS-11 | needle dispatch/job --follow closed the store before following (missing await) | defect | closed | P2 | cli | I-5 | | agent |
 | NS-12 | MCP read tools (register_list, run_capability) create jobs that crowd orientation RECENT | friction | closed | P2 | orient | I-3 | | agent |
 | NS-15 | claude -p waits 3s for stdin when not given </dev/null (harness callers) | friction | open | P3 | agents | I-0 | | agent |
@@ -38,7 +38,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-37 | actor leaked NEEDLE_TOKEN into agents and gates (found by the NS-4 agent: its e2e runs authenticated with the wrong token) | defect | closed | P1 | security | I-0 |  | agent |
 | NS-78 | e2e tests inherited agent session variables: inside an agent's copy, receipts were tagged as job evidence and a telemetry test failed every time (looked flaky; three agents reported it) | defect | closed | P1 | e2e | I-0 |  | agent |
 | NS-80 | needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed) | friction | closed | P3 | agents | I-0 |  | agent |
-| NS-85 | agent:claude cannot run bun bin/haystack\|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents | friction | open | P1 | security | I-0 |  | human |
+| NS-85 | agent:claude cannot run bun bin/haystack\|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents | friction | closed | P1 | security | I-0 |  | human |
 | NS-86 | Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name | friction | open | P2 | haystack | I-1 |  | agent |
 | NS-88 | hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message | friction | closed | P2 | cli | I-1 |  | agent |
 
@@ -48,7 +48,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 |---|---|---|---|---|---|---|---|---|
 | NS-1 | Socket runner transport with reconnect, resume and heartbeat | requirement | open | P2 | runner | I-6 | | agent |
 | NS-2 | Globally unique job ids so local and hosted coordinators reconcile | requirement | open | P2 | store | I-6 | | agent |
-| NS-3 | Capability resolution beyond repository-local (profile, organization, default) | requirement | open | P3 | haystack | I-1 | | human |
+| NS-3 | Capability resolution beyond repository-local (profile, organization, default) | requirement | open | P3 | haystack | I-1 | | agent |
 | NS-4 | GitHub observer with freshness: PRs, checks, reviews as sourced observations | requirement | closed | P1 | observe | I-3 |  | agent |
 | NS-13 | needle apply checks staleness against the live tree and can apply onto a branch with a commit | requirement | closed | P2 | agents | I-0 | | agent |
 | NS-14 | project page: agent events, patch review and apply/cancel buttons | requirement | closed | P2 | page | I-3 | | agent |
@@ -68,7 +68,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-31 | Attempt and budget limits with a human decision point for repair | requirement | open | P2 | agents | I-4 | NS-30 | agent |
 | NS-32 | Initiatives and next best: needle plan and needle next over the register | requirement | closed | P1 | plan | I-5 |  | agent |
 | NS-33 | Steering schedule: dispatch the next agent-owned item with review backpressure | requirement | closed | P1 | plan | I-5 | NS-32 | agent |
-| NS-34 | A pilot proposes re-ordering and new items from receipts; a person accepts | direction | open | P2 | plan | I-5 | NS-33 | human |
+| NS-34 | A pilot proposes re-ordering and new items from receipts; a person accepts | requirement | open | P2 | plan | I-5 | NS-33 | agent |
 | NS-35 | Per-runner credentials instead of one shared runner token | requirement | open | P2 | security | I-6 | | agent |
 | NS-36 | Project page plan panel: initiatives with progress, next best with reasons, review queue with patch/apply/reject | requirement | closed | P1 | page | I-5 | NS-32 | agent |
 | NS-38 | hs stats: register counts and flow from git, initiatives, blockers, next best, last known gates and ratchets, recent activity | requirement | closed | P1 | haystack | I-1 |  | agent |
@@ -80,19 +80,19 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-44 | hs atlas: an authored Markdown feature map (aspects, sections, deeper levels) with the register rolled up; derived from capability paths when absent | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-45 | hs punchlist: open defects in work order, P0s first, then severity × impact with sources | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-46 | hs lint: errors that break downstream readers, warnings for what they ignore; verify gates on lint errors | requirement | closed | P1 | register | I-1 |  | agent |
-| NS-47 | Split the haystack capability in the atlas: it holds 9 items across checks, stats, pins and resolution | direction | open | P3 | haystack | I-1 |  | human |
+| NS-47 | Split the haystack capability in the atlas: it holds 9 items across checks, stats, pins and resolution | requirement | open | P3 | haystack | I-1 |  | agent |
 | NS-48 | Named agents (adjective-animal with emoji), reused per profile; every job has one; needle agents, needle agent NAME --follow | requirement | closed | P1 | agents | I-5 |  | agent |
 | NS-49 | Humane surfaces: a headline in orient and on the page, agent credit on apply, atlas emoji and capitalised aspects, needle drydock | requirement | closed | P2 | orient | I-5 |  | agent |
 | NS-50 | Address agents by name in the room (@fox): the message reaches that agent's running job as context | requirement | open | P2 | agents | I-5 |  | agent |
 | NS-51 | Agent cards remember: last summaries, strengths by capability (which atlas areas each agent has landed work in) | requirement | open | P3 | agents | I-5 |  | agent |
-| NS-52 | Space Needle webapp spike: decide once the CLI, MCP and drydock surfaces settle | direction | open | P3 | page | I-3 |  | human |
+| NS-52 | Space Needle webapp spike: decide once the CLI, MCP and drydock surfaces settle | direction | closed | P3 | page | I-3 |  | human |
 | NS-53 | People are participants too: faces for people in the room and on apply, needle whoami | requirement | open | P3 | orient | I-5 |  | agent |
 | NS-54 | pals: a tiny package of named pals (jokes, digest, model voices) that wake on cron, read and post, and take no actions; names and faces shared with needle | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-55 | Postbox RFC 0001: shelf of standard reports and a forum with an inbox; hs publish, needle reports and agent inbox posts | requirement | closed | P1 | postbox | I-5 |  | agent |
 | NS-56 | Unread markers for the person's inbox, and retention for posts/ | requirement | open | P2 | postbox | I-5 |  | agent |
-| NS-57 | Decide whether needle's room becomes the postbox forum or bridges to it | direction | open | P2 | postbox | I-5 |  | human |
+| NS-57 | Decide whether needle's room becomes the postbox forum or bridges to it | direction | closed | P2 | postbox | I-5 |  | human |
 | NS-58 | Pals over MCP: any agent harness can read the shelf and post to the forum (read and post only) | requirement | open | P2 | pals | I-5 |  | agent |
-| NS-59 | Experiment: Claude and Codex in one forum board, talking through the postbox | direction | open | P3 | pals | I-5 |  | human |
+| NS-59 | Experiment: Claude and Codex in one forum board, talking through the postbox | requirement | open | P3 | pals | I-5 |  | agent |
 | NS-60 | Dashboard redesign: tiles with trends, feature map breakdown, run buttons, review, agents, a room with a listening local agent | requirement | closed | P1 | page | I-3 |  | agent |
 | NS-61 | pals API with inversion of control (Postbox, createPals with caller voices/outlets) and pals serve for talking to pals | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-62 | haystack as a name for hs; haystack note -m for raw intake in docs/notes.md, counted by stats | requirement | closed | P1 | haystack | I-1 |  | agent |
@@ -105,10 +105,10 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-69 | Workers versus agents: runner and pilot identities become workers; agent means a model session | requirement | closed | P1 | agents | I-5 |  | agent |
 | NS-70 | Coordination media: single-bit flags with owner and expiry, pinned notes in the room, wake notices as a schedule kind | requirement | open | P2 | store | I-3 |  | agent |
 | NS-71 | haystack solve ID and haystack spike EPIC | requirement | open | P3 | haystack | I-1 | NS-67 NS-68 | agent |
-| NS-72 | Decide the probe authorization model (docs/design/2026-11-30-shape-of-the-tools.md) | direction | open | P1 | security | I-7 |  | human |
-| NS-73 | Decide the haystack pal mascot model: a pal identity fronting the mcp lane, or something else | direction | open | P2 | pals | I-5 |  | human |
+| NS-72 | Decide the probe authorization model (docs/design/2026-11-30-shape-of-the-tools.md) | direction | closed | P1 | security | I-7 |  | human |
+| NS-73 | Decide the haystack pal mascot model: a pal identity fronting the mcp lane, or something else | direction | closed | P2 | pals | I-5 |  | human |
 | NS-74 | pals as a person uses them: list, chat (direct and shared), view with a shared room, say, bind with tokens, a stdio steering lane, claude and model voices with memory, three test tiers | requirement | closed | P1 | pals | I-5 |  | agent |
-| NS-75 | Pal modules: which tools a pal may be granted, per pal and per binding, to become an agentic harness | direction | open | P3 | pals | I-5 |  | human |
+| NS-75 | Pal modules: which tools a pal may be granted, per pal and per binding, to become an agentic harness | direction | closed | P3 | pals | I-5 |  | human |
 | NS-76 | Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable | requirement | closed | P1 | pals | I-5 |  | agent |
 | NS-77 | bin/bootstrap: wake the whole stack (needle serve with its actor, pals view, publish) and have every pal and agent step forward and say who it is | requirement | open | P2 | pals | I-5 | NS-76 | agent |
 | NS-79 | The actor runs the gates on the untouched baseline too, so an agent's report can say a failure is pre-existing | requirement | open | P2 | agents | I-0 |  | agent |
@@ -120,7 +120,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-89 | The lobby: every running service, worker, agent session and puppeted pal registers its presence in the postbox (who, what it runs, why, for whom) with a heartbeat; dead ones drop out | requirement | closed | P1 | pals | I-3 |  | human |
 | NS-90 | Pals know the machine: a wake includes the lobby, the pals and their bindings (labels, never tokens), so asking the frog who is up gets a true answer | requirement | closed | P1 | pals | I-3 | NS-89 | human |
 | NS-91 | needle serve, hs listen and each agent session enter the lobby with their intent (job, item); the dashboard shows the lobby | requirement | closed | P2 | pals | I-3 | NS-89 | agent |
-| NS-92 | Product shape: haystack (free dev tool), needle (free dev tool), needle cloud (paid service: the lobby and register across machines and teams) | direction | open | P2 | pals |  |  | human |
+| NS-92 | Product shape: haystack (free dev tool), needle (free dev tool), needle cloud (paid service: the lobby and register across machines and teams) | direction | closed | P2 | pals |  |  | human |
 | NS-93 | The needle dashboard shows the lobby (GET from the postbox): services, workers, agent sessions with their job, puppeted pals | requirement | open | P2 | page | I-3 |  | agent |
 | NS-94 | Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding | requirement | open | P2 | lobby | I-3 |  | agent |
 | NS-95 | Register merge driver: docs/register.md merges by row id, so a state change and a new row never conflict | requirement | open | P1 | landing | I-2 |  | agent |
@@ -144,18 +144,23 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-111 | A new pal is asked to pick its own display name and emoji; the adjective-animal id stays for internal messaging | requirement | open | P2 | pals | I-8 | NS-110 | agent |
 | NS-112 | pals with no command opens the shared room: speak to all your pals at once | requirement | open | P2 | pals | I-8 |  | agent |
 | NS-113 | pals view redesign: light theme, elemental-chromatic (pure red, green, blue), geometric forms and emoji fading into a cloudy white background | requirement | open | P3 | pals | I-8 |  | agent |
-| NS-114 | Spec needle-to-pal messaging: needle can puppet or message pals adopted by a haystack worker, and any two pals that see the same needle can talk both ways | direction | open | P2 | pals | I-8 | NS-75 | human |
-| NS-115 | Spec a haystack service as a local agent forum and flag board (one machine), with needle coordinating across projects and machines | direction | open | P2 | haystack | I-3 |  | human |
-| NS-116 | Write needle's user stories as the paid flagship: the GitHub repo page for the 2030s, agentic at its core, explorable graphs, immersive from the foundations up | direction | open | P1 | page | I-6 |  | human |
+| NS-114 | Spec needle-to-pal messaging: needle can puppet or message pals adopted by a haystack worker, and any two pals that see the same needle can talk both ways | direction | closed | P2 | pals | I-8 | NS-75 | human |
+| NS-115 | Spec a haystack service as a local agent forum and flag board (one machine), with needle coordinating across projects and machines | direction | closed | P2 | haystack | I-3 |  | human |
+| NS-116 | Write needle's user stories as the paid flagship: the GitHub repo page for the 2030s, agentic at its core, explorable graphs, immersive from the foundations up | requirement | open | P1 | page | I-6 |  | agent |
 | NS-117 | Stories: gather related register items into stories (same register, a story column or rows), and organise stories into sprints | requirement | open | P2 | plan | I-9 | NS-116 | agent |
 | NS-118 | Story evidence: from repo context, find which architectural change would close the most tickets at once (grows from NS-71 spike) | requirement | open | P3 | plan | I-9 | NS-117 | agent |
 | NS-119 | Build strategy settings: how work is chosen (feature map depth- or breadth-first; defects by severity, pervasiveness, or other), read by next and steer | requirement | open | P2 | plan | I-5 |  | agent |
-| NS-120 | A query language over the register: quick expressions to read different views off it (punchlist, atlas, stories are queries) | direction | open | P2 | register | I-1 |  | human |
-| NS-121 | Support scripts in .haystack/support (shell, python, ts) that run like an hs repl: call intrinsics and other support tasks, query the register, list and manage running processes | direction | open | P2 | repo | I-1 |  | human |
-| NS-122 | Commanding friction: track every time a person has to nudge, re-brief, correct or rewrite an agent's work, per agent and task kind (a measure), separately from the friction agents hit | requirement | open | P1 | agents | I-4 |  | agent |
-| NS-123 | Experiment: a slim agent loop for small local models (read, search, edit in the lane, run named tests: capabilities, no shell) instead of codex's ~77k-token prompt; compare on the landing scenarios | direction | open | P2 | agents | I-4 | NS-100 | human |
+| NS-120 | A query language over the register: quick expressions to read different views off it (punchlist, atlas, stories are queries) | requirement | open | P2 | register | I-1 |  | agent |
+| NS-121 | Support scripts in .haystack/support (shell, python, ts) that run like an hs repl: call intrinsics and other support tasks, query the register, list and manage running processes | requirement | open | P2 | repo | I-1 |  | agent |
+| NS-122 | Handoff friction: track every time a person has to nudge, re-brief, correct or rewrite an agent's work, per agent and task kind (a measure), separately from the friction agents hit | requirement | open | P1 | agents | I-4 |  | agent |
+| NS-123 | Experiment: a slim agent loop for small local models (read, search, edit in the lane, run named tests: capabilities, no shell) instead of codex's ~77k-token prompt; compare on the landing scenarios | requirement | open | P2 | agents | I-4 | NS-100 | agent |
 | NS-125 | The agent substrate (claude, codex, local model) belongs to the worker, not the dispatch: workers advertise what they run, and work is sent to a worker | requirement | open | P1 | runner | I-3 |  | agent |
-| NS-126 | Decide how far pals sit underneath: identity, presence, messaging and ordering for workers and agents built on pals, with needle and haystack as clients | direction | open | P1 | pals | I-8 |  | human |
-| NS-124 | needle point: one pass that orients every haystack, lists the fleet, finds idle workers, takes the top item of a global punchlist and dispatches it to a free worker in that repo; otherwise cleans up and makes sure every active worker has a task | requirement | open | P1 | plan | I-5 | NS-125 | agent |
+| NS-126 | Decide how far pals sit underneath: identity, presence, messaging and ordering for workers and agents built on pals, with needle and haystack as clients | direction | closed | P1 | pals | I-8 |  | human |
+| NS-124 | needle point: one pass that orients every haystack, lists the fleet, finds idle workers, takes the top item of a global punchlist and dispatches it to a free worker in that repo; otherwise cleans up and makes sure every active worker has a task | requirement | open | P1 | plan | I-5 | NS-125 NS-133 | agent |
 | NS-127 | Pointers weight words by rarity across the repo (IDF), so common words (needle, json, message) stop outranking distinctive ones; NS-101 currently misses prepareWorkspace in actor.ts | defect | open | P2 | agents | I-4 |  | agent |
 | NS-128 | The agent brief says to run one command at a time: pipes and ';' need an approval an unattended agent cannot get | friction | open | P2 | agents | I-0 |  | agent |
+| NS-129 | The claude agent profile runs inside Claude Code's OS sandbox in its lane (goals not from the register require it) | requirement | open | P1 | security | I-0 |  | agent |
+| NS-130 | Pals talk both ways through posts addressed by pal id; needle relays posts between postboxes so pals that see the same needle can talk | requirement | open | P2 | pals | I-8 |  | agent |
+| NS-131 | needle's room becomes a board on the postbox (one store); needle bridges it between machines | requirement | open | P2 | postbox | I-3 |  | agent |
+| NS-132 | Flags: single-bit shelf documents with owner and expiry (e.g. flags/hold-landing) that hs, needle and pals read | requirement | open | P2 | postbox | I-3 |  | agent |
+| NS-133 | hs work: Haystack runs its own repository's agent lifecycle: next item, free worker, brief from its own knowledge (pointers, design docs, notes), land, send back on failure, escalate within budget | requirement | open | P0 | agents | I-5 | NS-97 NS-25 | agent |

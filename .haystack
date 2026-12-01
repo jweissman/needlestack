@@ -51,7 +51,7 @@ command = [
   "claude", "-p", "--output-format", "stream-json", "--verbose",
   "--setting-sources", "project,local",
   "--permission-mode", "acceptEdits",
-  "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),mcp__needle",
+  "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),Bash(bun bin/haystack verify),Bash(bun bin/hs verify),Bash(bun bin/haystack gate:*),Bash(bun bin/hs gate:*),mcp__needle",
   "--disallowedTools", "WebFetch,WebSearch",
   "--mcp-config", "{mcp_config}", "--strict-mcp-config",
   "--max-budget-usd", "2",
