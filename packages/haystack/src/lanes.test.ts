@@ -94,3 +94,15 @@ describe("hs lane", () => {
     expect(sh(root, "rev-parse", "lane/ns-81")).toBe(head);
   });
 });
+
+test("a lane lives where an agent may write: never under .git, never inside the working tree", async () => {
+  const root = repo();
+  const lane = await newLane(root, "NS-90");
+  try {
+    expect(lane.path).not.toContain("/.git/");
+    expect(lane.path.startsWith(`${root}/`)).toBe(false);
+    expect(existsSync(join(lane.path, "a.txt"))).toBe(true);
+  } finally {
+    await removeLane(root, "NS-90", { force: true, deleteBranch: true });
+  }
+});

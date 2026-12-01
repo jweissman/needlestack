@@ -139,7 +139,7 @@ async function ladderRun(ctx: RunContext, job: { id: number; goal: string; subje
     revision: ctx.revision, runner: ctx.runner, started_at, finished_at: new Date().toISOString(), outputs, origin: "requested",
   });
   if (!item) return done("refused", { reason: "the ladder works register items; this job names none" });
-  const w = await work(ctx, { item, land: false }, io);
+  const w = await work(ctx, { item, land: false, job: job.id }, io);
   const summary = renderWork(w);
   const gates = [{ name: "land", status: w.status === "ready" ? "passed" : "failed" }];
   return done(w.status === "ready" ? "passed" : "failed", { summary, files: w.files ?? 0, stat: w.stat ?? "", patch: w.patch ?? null, gates, cost_usd: w.cost, ladder: w.ladder, worker: w.worker, attempts: w.attempts, reason: w.reason });

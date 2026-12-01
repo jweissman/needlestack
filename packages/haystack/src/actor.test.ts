@@ -33,6 +33,7 @@ describe("continue-nudge (NS-104)", () => {
     expect(missingWork([])).toContain("without changing any files");
     expect(missingWork(["src/a.ts"])).toContain("no test");
     expect(missingWork([], "NO CHANGE NEEDED: the parser already rejects it")).toBeUndefined();
+    expect(missingWork([], "every Write in the lane is refused as a sensitive file")).toBeUndefined();
     expect(missingWork(["src/a.ts", "src/a.test.ts"])).toBeUndefined();
     expect(missingWork(["e2e/x.ts"])).toBeUndefined();
   });

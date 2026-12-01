@@ -4,7 +4,8 @@
 // <git common dir>/haystack/lanes.json and is never committed.
 
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 export type LaneKind = "clone" | "worktree" | "adopted";
 
@@ -56,6 +57,18 @@ export function commonDir(root: string): string {
 }
 
 const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");
+
+/**
+ * Where new lanes live: outside .git (agents' tools refuse to write anywhere under .git: "sensitive
+ * file") and outside the working tree (a nested copy's tests would be found twice). One folder per
+ * repository under the system temp dir, or HAYSTACK_LANES.
+ */
+export function lanesHome(root: string): string {
+  const common = commonDir(root);
+  const repo = basename(resolve(common, ".."));
+  const tag = new Bun.CryptoHasher("sha256").update(common).digest("hex").slice(0, 8);
+  return join(process.env.HAYSTACK_LANES ?? join(tmpdir(), "haystack-lanes"), `${repo}-${tag}`);
+}
 
 export async function readLanes(root: string): Promise<Lane[]> {
   const file = Bun.file(stateFile(root));
@@ -138,7 +151,7 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   if (lanes.some((l) => l.id === id)) throw new Error(`lane ${id} exists`);
   const branch = laneBranch(id);
   const base = git(root, "rev-parse", "--verify", `${opts.from ?? trunkOf(root, opts.trunk)}^{commit}`).trim();
-  const path = resolve(opts.path ?? join(commonDir(root), "haystack", "lanes", id.toLowerCase()));
+  const path = resolve(opts.path ?? join(lanesHome(root), id.toLowerCase()));
   if (existsSync(path)) throw new Error(`${path} exists`);
   const small = repoBytes(root) < (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
   git(root, "branch", branch, base);

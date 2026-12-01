@@ -140,6 +140,8 @@ const TEST_FILE = /(^|\/)(tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 export function missingWork(changed: string[], summary?: string): string | undefined {
   // An agent may judge that nothing needs to change; it says so, and is not nudged again.
   if (summary && /\bNO CHANGE NEEDED\b/.test(summary)) return undefined;
+  // An agent that reports it is blocked (a refused edit, a permission) is not nudged into the same wall again.
+  if (summary && /\b(blocked|refused|not permitted|permission (?:denied|check)|sensitive file)\b/i.test(summary)) return undefined;
   if (!changed.length) return `You stopped without changing any files. If the goal needs a change, make it now with tests, run the tests and typecheck, then summarize. If it truly needs none, reply "${"NO CHANGE NEEDED"}: <why>".`;
   if (!changed.some((f) => TEST_FILE.test(f))) return `You changed ${changed.length} file(s) but no test. Add or update a test that covers the change, run the tests and typecheck, then summarize.`;
   return undefined;

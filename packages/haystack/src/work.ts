@@ -22,6 +22,8 @@ export interface WorkOptions {
   attempts?: number;
   /** Measured agent cost, in USD, past which work waits for a person (default 5, the frontier budget). */
   budget?: number;
+  /** The needle job this work is for, so each attempt reports to it. */
+  job?: number;
   /** Where design docs live (default docs/design and docs/decisions). */
   designDirs?: string[];
   /**
@@ -124,7 +126,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
     }
     for (let n = 0; n < perRung; n++) {
       if (cost >= budget) return escalate(`spent $${cost.toFixed(2)} of a $${budget} budget`);
-      const r = await agentRun(ctx, { lane: lane.id, profile, goal: goal + sendBack }, io);
+      const r = await agentRun(ctx, { id: opts.job, lane: lane.id, profile, goal: goal + sendBack }, io);
       const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; lane?: { commits: number }; gates?: { name: string; status: string }[] };
       cost += out.cost_usd ?? 0;
       const attempt: Attempt = { profile, run: r.run, status: r.status, cost: out.cost_usd };

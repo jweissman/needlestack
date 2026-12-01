@@ -47,7 +47,7 @@ lease_minutes = 60      # a lease that stops heart-beating for this long is recl
 ```
 
 - **A workstation** is a persistent working copy at
-  `.git/haystack/stations/<n>`.
+  `$TMPDIR/haystack-lanes/<repo>-<hash>/station-<n>` (never under `.git`, where agents' tools refuse to write; never inside the working tree).
   - Under 10 MB it is a clone with no remote; above that, a worktree (the
     NS-24 rule).
   - It is created once, with dependencies linked once.
