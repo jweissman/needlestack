@@ -14,11 +14,12 @@
 // profile's allowlist (e.g. Claude Code --allowedTools) is the agent's own
 // enforcement. Containers or OS sandboxing are the next step for untrusted goals.
 
-import { cpSync, existsSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentProfile, Receipt, RunEvent } from "../../protocol/src/index.ts";
 import { execute, type RunContext } from "./execute.ts";
+import { notesPath } from "./notes.ts";
 
 const NEEDLE_CLI = new URL("../../../apps/space-needle/src/cli.ts", import.meta.url).pathname;
 const SKIP = new Set(["node_modules", ".needle", ".git"]);
@@ -77,6 +78,26 @@ export function prepareWorkspace(root: string, job: number): string {
   return ws;
 }
 
+/**
+ * Friction an agent wrote down: note lines it added to the notes file in its copy. They are lifted out
+ * (the file goes back to its baseline) so they never ride in the patch: intake is immediate and needle
+ * appends them to the real notes when the receipt arrives, whatever happens to the patch.
+ */
+export function liftNotes(ws: string, notesFile: string): string[] {
+  const path = join(ws, notesFile);
+  if (!existsSync(path)) return [];
+  const show = Bun.spawnSync(["git", "show", `HEAD:${notesFile}`], { cwd: ws, stderr: "pipe" });
+  const before = show.exitCode === 0 ? show.stdout.toString() : "";
+  const now = readFileSync(path, "utf8");
+  if (now === before) return [];
+  const had = new Set(before.split("\n"));
+  const added = now.split("\n").filter((l) => l.startsWith("- ") && !had.has(l));
+  if (show.exitCode === 0) writeFileSync(path, before);
+  else unlinkSync(path);
+  // Keep the words; needle stamps the time and the agent's name.
+  return added.map((l) => l.replace(/^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?\s+)?([^:]{1,40}:\s+)?/, "").trim()).filter(Boolean).slice(0, 10);
+}
+
 export function workspacePatch(ws: string): { patch: string; stat: string; files: number } {
   git(ws, "add", "-A");
   const stat = git(ws, "diff", "--cached", "--stat").trim();
@@ -85,7 +106,7 @@ export function workspacePatch(ws: string): { patch: string; stat: string; files
   return { patch, stat, files };
 }
 
-function brief(job: AgentJob, ws: string, profile: AgentProfile): string {
+function brief(job: AgentJob, ws: string, profile: AgentProfile, notes = "docs/notes.md"): string {
   const gates = profile.gates?.length ? profile.gates.join(", ") : "none";
   return [
     job.name ? `You are ${job.emoji ?? ""} ${job.name}, working on needle job ${job.id} for this repository. Sign room messages naturally; your name is attached for you.`.replace("  ", " ") : `You are working on needle job ${job.id} for this repository.`,
@@ -95,6 +116,7 @@ function brief(job: AgentJob, ws: string, profile: AgentProfile): string {
     `The "needle" MCP tools show project state: orient, register_list, jobs, messages. Post a short progress note with message_post (to: "job:${job.id}") when you start and before you finish.`,
     `After you finish, Haystack runs these gates in your copy: ${gates}. Run the repository's tests and typecheck yourself first.`,
     `Keep the change as small as the goal allows. End with a two-sentence summary of what you changed and why.`,
+    `Friction is wanted: if the tools, the harness, the docs or your permissions got in your way, add one line per problem to ${notes} as \`- <what happened, and what would have helped>\`. These lines are taken out of your patch and filed straight away, so write them even if the work fails.`,
   ].join("\n");
 }
 
@@ -186,7 +208,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
 
   const proc = Bun.spawn(argv, {
     cwd: ws,
-    stdin: new TextEncoder().encode(brief(job, ws, profile)),
+    stdin: new TextEncoder().encode(brief(job, ws, profile, notesPath(ctx.config.register))),
     stdout: "pipe",
     stderr: "pipe",
     env: { ...agentEnv(job.id, needleUrl), NEEDLE_MCP_TOKEN: job.mcp?.token },
@@ -233,9 +255,11 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   leave?.();
   clearInterval(watchdog);
 
+  const friction = liftNotes(ws, notesPath(ctx.config.register));
+  for (const f of friction) say("notice", `friction: ${f}`);
   const { patch, stat, files } = workspacePatch(ws);
   say("notice", files ? `${files} files changed\n${stat}` : "no changes");
-  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5) };
+  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction };
   if (killedFor) return receipt("cancelled", { ...base, reason: killedFor }, exitCode);
   if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
 

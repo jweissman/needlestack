@@ -36,7 +36,7 @@ export interface TraceEntry {
   job_id: number;
   at: string;
   actor: string;
-  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply" | "reject" | "steer";
+  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply" | "reject" | "steer" | "friction";
   body: string;
   data: unknown;
 }

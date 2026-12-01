@@ -302,3 +302,33 @@ test("while an agent works, the lobby says who is running what, for what, and it
     f.cleanup();
   }
 });
+
+// Friction: an agent writes what got in its way into the notes in its copy; it is filed at once, signed, and never rides in the patch.
+const GRUMPY_AGENT = `const { appendFileSync, mkdirSync } = await import("node:fs"); mkdirSync("docs", { recursive: true }); appendFileSync("docs/notes.md", "- could not run hs verify from my sandbox\\n"); await Bun.write("WORK.md", "done\\n"); console.log("did the work, grumbled");`;
+
+test("an agent's friction notes are filed straight away under its name, and kept out of its patch", async () => {
+  const f = fixture();
+  try {
+    await f.write(".haystack", `${await f.read(".haystack")}\n[agent.fake]\ncommand = ["${process.execPath}", "-e", ${JSON.stringify(GRUMPY_AGENT)}]\nformat = "text"\ngates = ["verify"]\n`);
+    f.git("add", "-A");
+    f.git("commit", "-qm", "grumpy agent");
+    const serve = await startServe(f);
+    try {
+      await f.needle("dispatch", "--agent", "fake", "do the work");
+      const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+      expect(await listen.exited).toBe(0);
+      const { patch, files } = (await f.needle("patch", "1", "--json")).json();
+      expect(files).toBe(1);
+      expect(patch).toContain("WORK.md");
+      expect(patch).not.toContain("notes.md");
+      const agent = (await f.needle("job", "1", "--json")).json().agent.name as string;
+      const notes = await f.read("docs/notes.md");
+      expect(notes).toMatch(new RegExp(`^- \\S+ ${agent}: could not run hs verify from my sandbox \\(job 1\\)$`, "m"));
+      expect((await f.hs("notes")).stdout).toContain("could not run hs verify from my sandbox");
+    } finally {
+      serve.proc.kill();
+    }
+  } finally {
+    f.cleanup();
+  }
+});

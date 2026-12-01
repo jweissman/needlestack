@@ -254,6 +254,16 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
           c.store.updateJob(job, { status, summary });
         }
         c.store.trace(job, receipt.runner, "receipt", `agent ${receipt.status}`, { run: receipt.run });
+        // Friction the agent wrote down is intake: it goes into the notes now, signed by the agent, whatever becomes of the patch.
+        const friction = (receipt.outputs as { friction?: unknown }).friction;
+        if (Array.isArray(friction) && friction.length) {
+          const { addNote } = await import("../../../packages/haystack/src/notes.ts");
+          const { readHaystackConfig } = await import("../../../packages/protocol/src/index.ts");
+          const register = await readHaystackConfig(c.root).then((h) => h.register).catch(() => undefined);
+          const who = c.store.agent(c.store.job(job)?.agent_id ?? null)?.name ?? `job-${job}`;
+          for (const text of friction.filter((f): f is string => typeof f === "string").slice(0, 10)) await addNote(c.root, register ?? {}, `${text} (job ${job})`, who);
+          c.store.trace(job, receipt.runner, "friction", `${friction.length} note${friction.length === 1 ? "" : "s"} filed`);
+        }
         // Tell the person, in their own inbox, as the agent.
         const done = c.store.job(job);
         if (c.config.postbox?.inbox && done && done.status !== "cancelled") {
