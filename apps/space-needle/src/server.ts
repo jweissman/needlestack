@@ -48,6 +48,25 @@ function guard(req: Request, port: number): Response | null {
   return null;
 }
 
+/**
+ * Tells the person something out of band. With `[postbox] voice = "PAL"`, a pal says it through its outlets
+ * (the inbox, system notifications, Slack…); otherwise it goes to the inbox as the agent.
+ */
+export async function announce(c: Coordinator, a: { subject: string; body: string; ref: string; agent?: { name: string; emoji: string } }) {
+  const voice = c.config.postbox?.voice;
+  if (voice) {
+    const { createPals } = await import("../../../packages/pals/src/pals.ts");
+    const pals = createPals();
+    if (pals.find(voice)) {
+      const who = a.agent ? `${a.agent.emoji} ${a.agent.name}: ` : "";
+      await pals.say(voice, `${who}${a.subject}. ${a.body}`.trim(), { to: "you", subject: a.subject });
+      return;
+    }
+  }
+  const { post } = await import("../../../packages/pals/src/postbox.ts");
+  post({ from: { name: a.agent?.name ?? "needle", emoji: a.agent?.emoji, kind: "agent" }, board: "inbox", to: "you", subject: a.subject, body: a.body, refs: [a.ref] });
+}
+
 export async function serve(c: Coordinator, opts: ServeOptions) {
   const token = await runnerToken(c.root);
   const authorized = (req: Request) => req.headers.get("authorization") === `Bearer ${token}`;
@@ -70,6 +89,16 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     }
   };
   if (opts.schedules) setInterval(doTick, opts.tickMs ?? 30_000);
+  // Pals wake on their own schedules while needle runs its own (pals can only talk).
+  if (opts.schedules && c.config.postbox?.pals)
+    setInterval(async () => {
+      try {
+        const { createPals } = await import("../../../packages/pals/src/pals.ts");
+        for (const d of await createPals().tick()) if (d.said) console.log(`pal ${d.pal}: ${d.said.body.split("\n")[0]!.slice(0, 80)}`);
+      } catch (e) {
+        console.error(`pals tick failed: ${(e as Error).message}`);
+      }
+    }, opts.tickMs ?? 30_000);
 
   const routes = {
     "/": page,
@@ -267,18 +296,12 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         // Tell the person, in their own inbox, as the agent.
         const done = c.store.job(job);
         if (c.config.postbox?.inbox && done && done.status !== "cancelled") {
-          const { post } = await import("../../../packages/pals/src/postbox.ts");
           const agent = c.store.agent(done.agent_id);
           const ready = receipt.status === "passed" && (o.files ?? 0) > 0;
           const state = ready ? "is ready for your review" : receipt.status === "passed" ? "finished with no changes" : `ended: ${receipt.status}`;
-          post({
-            from: { name: agent?.name ?? `job-${job}`, emoji: agent?.emoji, kind: "agent" },
-            board: "inbox",
-            to: "you",
-            subject: `${done.subject ?? `job ${job}`} ${state}`,
-            body: (o.summary ?? "").trim().split("\n")[0]!.slice(0, 300) + (ready ? `\nReview: needle patch ${job} · apply: needle apply ${job} --close --commit` : ""),
-            refs: [`needle/${c.config.repository.id}/job/${job}`],
-          });
+          const subject = `${done.subject ?? `job ${job}`} ${state}`;
+          const body = (o.summary ?? "").trim().split("\n")[0]!.slice(0, 300) + (ready ? `\nReview: needle patch ${job} · apply: needle apply ${job} --close --commit` : "");
+          await announce(c, { subject, body, ref: `needle/${c.config.repository.id}/job/${job}`, agent: agent ? { name: agent.name, emoji: agent.emoji } : undefined });
         }
         return json({ ok: true });
       },

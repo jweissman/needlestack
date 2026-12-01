@@ -19,6 +19,10 @@ import { claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, 
 export type Outlet = string;
 
 export interface Pal extends Named {
+  /** The name a person sees; the pal may choose it (/name). The adjective-animal id stays for messaging. */
+  display?: string;
+  /** The pal's colour in terminals and pages, as #rrggbb; defaults from its animal. */
+  color?: string;
   brief: string;
   /** A built-in voice (jokes, digest, model, claude) or one the caller registered. */
   voice: string;
@@ -101,6 +105,8 @@ export interface Pals {
   authorize(token: string, name: string): Binding | null;
   /** What a pal sees of the machine: the lobby, the pals, the bindings (labels only). */
   world(now?: Date): World;
+  /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
+  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets">>): Pal;
 }
 
 const toml = (v: unknown): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : JSON.stringify(v));
@@ -363,6 +369,18 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const b = loadBindings()[token];
       const pal = find(name);
       return b && pal && b.pal === pal.name ? b : null;
+    },
+
+    update(name, patch) {
+      const pal = must(name);
+      if (patch.cron) parseCron(patch.cron);
+      for (const out of patch.outlets ?? []) if (!outlets[out]) throw new Error(`no outlet "${out}" (have: ${Object.keys(outlets).join(", ")})`);
+      if (patch.color && !/^#[0-9a-f]{6}$/i.test(patch.color)) throw new Error("a colour is #rrggbb");
+      if (patch.display !== undefined && patch.display.length > 40) throw new Error("a display name is at most 40 characters");
+      const next: Pal = { ...pal };
+      for (const [k, v] of Object.entries(patch)) (next as unknown as Record<string, unknown>)[k] = v === "" ? undefined : v;
+      save(list().map((p) => (p.name === pal.name ? next : p)));
+      return next;
     },
 
     world(now = new Date()) {

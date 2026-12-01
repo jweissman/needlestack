@@ -159,6 +159,10 @@ export interface NeedleConfig {
     inbox?: boolean;
     /** Put each `needle report` on the shelf. */
     publish_reports?: boolean;
+    /** Announce through this pal (its outlets: the inbox, system notifications, Slack) instead of posting as the agent. */
+    voice?: string;
+    /** Wake pals on their schedules while needle serve runs its schedules. */
+    pals?: boolean;
   };
 }
 

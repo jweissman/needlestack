@@ -88,16 +88,16 @@ describe("pals as a person uses them", () => {
     expect(run(["new", "--animal", "owl", "--voice", "jokes"]).code).toBe(0);
     expect(run(["list"]).stdout).toMatch(/🐸 [a-z]+-frog\s+jokes/);
     const chat = run(["chat", "frog"], "hello frog\n/quit\n");
-    expect(chat.stdout).toMatch(/🐸 [a-z]+-frog › Ribbit\. You wrote "hello frog"/);
+    expect(chat.stdout).toMatch(/🐸 [A-Z][a-z]+ Frog › Ribbit\. You wrote "hello frog"/);
     const again = run(["chat", "frog"], "/quit\n");
     expect(again.stdout).toContain("you › hello frog"); // the conversation is remembered
   });
 
   test("a shared chat with several pals", () => {
     const out = run(["chat", "frog", "owl"], "hi everyone\n/quit\n").stdout;
-    expect(out).toContain("a shared chat");
-    expect(out).toMatch(/🐸 [a-z]+-frog › Ribbit\./);
-    expect(out).toMatch(/🦉 [a-z]+-owl › Hoo\./);
+    expect(out).toContain("Everyone's here");
+    expect(out).toMatch(/🐸 [A-Z][a-z]+ Frog › Ribbit\./);
+    expect(out).toMatch(/🦉 [A-Z][a-z]+ Owl › Hoo\./);
   });
 
   test("other systems speak through a bound pal: from a script, over HTTP with a token, and over stdio", async () => {

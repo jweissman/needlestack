@@ -91,6 +91,8 @@ export function jokes(w: Wake): Said {
   const reply = w.mail.at(-1);
   // Even a jokes pal answers "who's up?" truthfully: it can read the lobby, it just cannot act on it.
   if (reply && w.world && asksWho(reply.body)) return { to: reply.from.name, body: `${sound ? `${sound} ` : ""}Here's who's around:\n${describeWorld(w.world).join("\n")}\nAnd since you asked: ${joke}` };
+  // Asked for a joke, a jokes pal just tells one.
+  if (reply && /\b(joke|another|funny|laugh|make me)\b/i.test(reply.body)) return { to: reply.from.name, body: `${sound ? `${sound} ` : ""}${joke}` };
   if (reply) return { to: reply.from.name, body: `${sound ? `${sound} ` : ""}You wrote "${reply.body.slice(0, 60)}". I only know jokes, so: ${joke}` };
   return { body: `${sound ? `${sound} ` : ""}${joke}` };
 }

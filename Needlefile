@@ -42,6 +42,10 @@ report = 1
 [postbox]
 inbox = true
 publish_reports = true
+# Needle's news comes from the frog, through its outlets (inbox + system notifications).
+voice = "jolly-frog"
+# Pals wake on their own schedules while needle serve runs.
+pals = true
 
 [schedule.publish]
 cron = "*/30 * * * *"

@@ -18,7 +18,8 @@ const HELP = `pals — small friends that live on your machine
            [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio);
                                           the default when one answers (found, then kept in pals.toml [defaults])
            [--model claude-opus-5-5]      claude: the Anthropic API (credentials from your environment)
-  pals chat PAL                          talk with a pal in the terminal
+  pals                                   the shared room: talk to all your pals at once
+  pals chat PAL                          talk with one pal (/help inside for slash commands)
   pals chat PAL PAL…                     a shared chat with several pals
   pals view [--port 7428]                chat with your pals in a browser (also wakes them on schedule)
   pals inbox                             what pals and tools have sent you
@@ -69,41 +70,10 @@ function roster(pals: Pal[]) {
 }
 
 /** A terminal conversation: one pal is a direct chat, several share a room. */
-async function chat(pals: ReturnType<typeof createPals>, names: string[]) {
-  const members = names.map((n) => {
-    const p = pals.find(n);
-    if (!p) throw new Error(`no pal named ${n} (pals list)`);
-    return p;
-  });
-  const you = me();
-  const room = members.length > 1 ? members.map((m) => m.name).sort().join("+") : null;
-  console.log(`${members.map((m) => paint(m)).join("  ")}${room ? "  · a shared chat" : ""}  · /quit to leave`);
-  const past = room ? pals.room(room, 8) : pals.conversation(members[0]!.name, you.name, 8);
-  for (const p of past) console.log(`${p.from.kind === "person" ? "you" : `${p.from.emoji} ${p.from.name}`} › ${p.body}`);
-  const prompt = () => process.stdout.write("you › ");
-  prompt();
-  for await (const raw of console) {
-    const text = raw.trim();
-    if (text === "/quit" || text === "/exit") break;
-    if (!text) {
-      prompt();
-      continue;
-    }
-    if (room) {
-      const { replies } = await pals.group(room, members.map((m) => m.name), text, you);
-      for (const r of replies) console.log(`${paint(author(r))} › ${r.body}`);
-      if (!replies.length) console.log("(nobody had anything to say)");
-    } else {
-      const { reply } = await pals.talk(members[0]!.name, text, you);
-      console.log(reply ? `${paint(members[0]!)} › ${reply.body}` : `${paint(members[0]!)} says nothing.`);
-    }
-    prompt();
-  }
-}
-
 async function main(argv: string[]): Promise<number> {
   const o = options(argv);
-  const [command = "list", ...rest] = o.words;
+  // No command: in a terminal, the shared room with everyone; piped, the list.
+  const [command = process.stdout.isTTY && process.stdin.isTTY ? "room" : "list", ...rest] = o.words;
   const json = o.flags.has("json");
   const pals = createPals();
   if (o.flags.has("help") || command === "help") {
@@ -175,10 +145,11 @@ async function main(argv: string[]): Promise<number> {
       }
       return d.pals.some((p) => p.ok === false) ? 1 : 0;
     }
+    case "room":
     case "chat": {
-      const names = rest.length ? rest : pals.list().slice(0, 1).map((p) => p.name);
-      if (!names.length) throw new Error("adopt a pal first: pals new --animal frog");
-      await chat(pals, names);
+      // pals chat PAL talks to one; pals chat (or pals room) is everyone at once.
+      const { chat } = await import("./tui.ts");
+      await chat(pals, command === "room" ? [] : rest, { write: (t) => process.stdout.write(t), lines: console, you: me() });
       return 0;
     }
     case "view":

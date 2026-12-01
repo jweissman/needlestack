@@ -1,0 +1,340 @@
+// The pals terminal: a themed chat in your pal's colour, a shimmer while it
+// thinks, replies that type themselves out, and slash commands. Pals still
+// only talk: every command here changes how a pal looks, when it speaks, or
+// who you are talking to — never what it can do.
+
+import { describeWorld } from "./voices.ts";
+import { displayWidth, type Named } from "./names.ts";
+import type { Pal, Pals } from "./pals.ts";
+import type { Post } from "./postbox.ts";
+
+export type RGB = [number, number, number];
+
+/** Elemental colours by animal: pure-ish reds, greens and blues first, the rest by kind. */
+const ANIMAL_COLORS: Record<string, RGB> = {
+  frog: [40, 200, 90], turtle: [30, 170, 110], beetle: [20, 160, 140], snail: [120, 190, 70], bee: [250, 200, 20],
+  fox: [255, 110, 30], tiger: [255, 140, 0], crab: [235, 60, 50], flamingo: [255, 90, 150], parrot: [230, 40, 60],
+  whale: [40, 110, 240], dolphin: [40, 160, 255], seal: [90, 140, 220], shark: [70, 120, 200], penguin: [60, 90, 200],
+  butterfly: [70, 120, 255], octopus: [200, 60, 200], squid: [240, 90, 120], peacock: [20, 130, 200], swan: [150, 170, 230],
+  owl: [150, 110, 230], wolf: [130, 140, 170], bear: [180, 110, 60], otter: [190, 120, 70], beaver: [170, 100, 50],
+  raccoon: [140, 140, 150], badger: [160, 160, 160], hedgehog: [190, 140, 90], koala: [150, 150, 170], panda: [90, 90, 90],
+  cat: [240, 150, 60], hare: [200, 160, 120], goose: [240, 180, 40], wren: [200, 120, 60], sloth: [170, 140, 100],
+  llama: [220, 180, 140], bison: [140, 90, 50], ox: [160, 100, 60], ram: [200, 190, 170], goat: [190, 180, 150],
+  camel: [220, 170, 90], ant: [200, 50, 40],
+};
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+function hsl(h: number, s: number, l: number): RGB {
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+}
+
+/** A pal's colour: its own #rrggbb, else its animal's, else one from its name. */
+export function palColor(p: Pick<Pal, "name"> & { color?: string }): RGB {
+  if (p.color && /^#[0-9a-f]{6}$/i.test(p.color)) return [1, 3, 5].map((i) => parseInt(p.color!.slice(i, i + 2), 16)) as RGB;
+  return ANIMAL_COLORS[p.name.split("-").at(-1)!] ?? hsl(hash(p.name) % 360, 0.75, 0.55);
+}
+
+export const toHex = (c: RGB) => `#${c.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+
+/** The name a person sees: a chosen display name, else the id in title case. */
+export function displayName(p: { name: string; display?: string }): string {
+  return p.display?.trim() || p.name.split("-").map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
+}
+
+export interface Ink {
+  on: boolean;
+  fg(c: RGB, s: string): string;
+  bold(s: string): string;
+  dim(s: string): string;
+}
+
+export function ink(on = !!process.stdout.isTTY && !process.env.NO_COLOR): Ink {
+  return {
+    on,
+    fg: (c, s) => (on ? `\x1b[38;2;${c[0]};${c[1]};${c[2]}m${s}\x1b[39m` : s),
+    bold: (s) => (on ? `\x1b[1m${s}\x1b[22m` : s),
+    dim: (s) => (on ? `\x1b[2m${s}\x1b[22m` : s),
+  };
+}
+
+const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+
+/** One frame of the thinking line: a spinner and a band of light that sweeps across the label in the pal's colour. */
+export function shimmerFrame(label: string, frame: number, color: RGB, i = ink()): string {
+  const chars = [...label];
+  const width = chars.length + 8;
+  const at = (frame % width) - 4;
+  const lit = chars.map((ch, k) => {
+    const d = Math.abs(k - at);
+    const t = d > 4 ? 0 : 1 - d / 4; // 1 at the crest, 0 outside the band
+    const mix = color.map((v) => Math.round(110 + (Math.min(255, v + 90) - 110) * t)) as RGB;
+    return i.fg(mix, ch);
+  });
+  return `${i.fg(color, SPIN[frame % SPIN.length]!)} ${lit.join("")}`;
+}
+
+/** Shows the shimmer until the returned function is called. Silent when not a terminal. */
+export function thinking(label: string, color: RGB, out = process.stdout): () => void {
+  if (!out.isTTY || process.env.NO_COLOR) return () => {};
+  let frame = 0;
+  out.write("\x1b[?25l");
+  const draw = () => out.write(`\r\x1b[2K${shimmerFrame(label, frame++, color)}`);
+  draw();
+  const timer = setInterval(draw, 70);
+  return () => {
+    clearInterval(timer);
+    out.write("\r\x1b[2K\x1b[?25h");
+  };
+}
+
+/** Writes text as if typed, quickly: the whole reply takes at most `budgetMs`. */
+export async function typeOut(text: string, out = process.stdout, budgetMs = 700): Promise<void> {
+  if (!out.isTTY) return void out.write(`${text}\n`);
+  const chars = [...text];
+  const per = Math.min(14, budgetMs / Math.max(1, chars.length));
+  const step = Math.max(1, Math.ceil(chars.length / (budgetMs / Math.max(per, 1))));
+  for (let k = 0; k < chars.length; k += step) {
+    out.write(chars.slice(k, k + step).join(""));
+    await Bun.sleep(per);
+  }
+  out.write("\n");
+}
+
+/** A rounded box in a colour, padded to the widest line (emoji counted as two columns). */
+export function box(lines: string[], color: RGB, i = ink()): string[] {
+  const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
+  const w = Math.max(...lines.map((l) => displayWidth(plain(l)))) + 2;
+  const edge = (a: string, b: string) => i.fg(color, `${a}${"─".repeat(w)}${b}`);
+  return [edge("╭", "╮"), ...lines.map((l) => `${i.fg(color, "│")} ${l}${" ".repeat(w - 1 - displayWidth(plain(l)))}${i.fg(color, "│")}`), edge("╰", "╯")];
+}
+
+export interface Slash {
+  name: string;
+  arg: string;
+}
+
+/** `/name Ribbit Sr.` → { name: "name", arg: "Ribbit Sr." }; anything else is not a command. */
+export function parseSlash(text: string): Slash | null {
+  const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  return m ? { name: m[1]!.toLowerCase(), arg: (m[2] ?? "").trim() } : null;
+}
+
+export const COMMANDS: [string, string][] = [
+  ["/help", "this list"],
+  ["/joke", "ask for a joke"],
+  ["/wake", "wake it now: it reads its news and speaks through its outlets"],
+  ["/who", "what is running on this machine, and which pals live here"],
+  ["/pals", "everyone who lives here"],
+  ["/to PAL", "talk to another pal"],
+  ["/room", "everyone at once"],
+  ["/history [N]", "the last N messages"],
+  ["/brief TEXT", "steer it for this session only (/brief to reset)"],
+  ["/name NAME", "give it a display name (it keeps its id)"],
+  ["/emoji E", "give it a face"],
+  ["/color #rrggbb", "give it a colour (/color to reset)"],
+  ["/notify on|off", "also speak through system notifications"],
+  ["/every CRON|hourly|off", "wake on a schedule (needs pals view, pals daemon or needle serve running)"],
+  ["/clear", "clear the screen"],
+  ["/quit", "leave"],
+];
+
+const ALIASES: Record<string, string> = { hourly: "0 * * * *", daily: "0 9 * * *", workhours: "0 10-17 * * 1-5" };
+
+export interface ChatIO {
+  write(s: string): void;
+  lines: AsyncIterable<string>;
+  you: Named;
+  /** A real terminal: colour, shimmer and typing. Defaults to whether stdout is one. */
+  tty?: boolean;
+}
+
+/** The chat loop. `names` empty or several means the shared room. */
+export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<void> {
+  const tty = io.tty ?? (!!process.stdout.isTTY && !process.env.NO_COLOR);
+  const i = ink(tty);
+  const think = (label: string, c: RGB) => (tty ? thinking(label, c) : () => {});
+  const all = () => pals.list();
+  let session: { brief?: string } = {};
+  let members: Pal[] = (names.length ? names : all().map((p) => p.name)).map((n) => {
+    const p = pals.find(n);
+    if (!p) throw new Error(`no pal named ${n} (pals list)`);
+    return p;
+  });
+  if (!members.length) throw new Error("nobody lives here yet: pals new --animal frog");
+  const room = () => (members.length > 1 ? "everyone" : null);
+  const label = (p: { name: string; emoji?: string; display?: string; color?: string }) => i.fg(palColor(p), `${p.emoji ?? "🤖"} ${i.bold(displayName(p))}`);
+
+  const banner = () => {
+    if (room()) {
+      const faces = members.map((m) => i.fg(palColor(m), `${m.emoji} ${displayName(m)}`)).join("  ");
+      for (const l of box([i.bold("Everyone's here"), faces, i.dim("say something to all of them · /help")], [120, 140, 220], i)) io.write(`${l}\n`);
+      return;
+    }
+    const p = members[0]!;
+    const c = palColor(p);
+    const when = p.cron ? `wakes ${p.cron}` : "on demand";
+    const where = p.outlets.includes("notify") ? " · notifies you" : "";
+    for (const l of box([`${p.emoji}  ${i.bold(displayName(p))}  ${i.dim(p.name)}`, i.dim(`${p.voice}${p.model ? ` (${p.model})` : ""} · ${when}${where}`), i.dim("/help for commands · /room for everyone")], c, i)) io.write(`${l}\n`);
+  };
+
+  const show = (p: Post) => {
+    const pal = all().find((x) => x.name === p.from.name);
+    const head = p.from.kind === "person" ? i.dim("you") : label(pal ?? { name: p.from.name, emoji: p.from.emoji });
+    io.write(`${head} ${i.dim("›")} ${p.body}\n`);
+  };
+
+  const reply = async (p: Post) => {
+    const pal = all().find((x) => x.name === p.from.name) ?? { name: p.from.name, emoji: p.from.emoji };
+    io.write(`${label(pal)} ${i.dim("›")} `);
+    if (tty) await typeOut(p.body);
+    else io.write(`${p.body}\n`);
+  };
+
+  const speak = async (text: string) => {
+    const who = room() ? "everyone" : displayName(members[0]!);
+    const stop = think(room() ? "everyone is thinking" : `${who} is thinking`, room() ? [120, 140, 220] : palColor(members[0]!));
+    try {
+      if (room()) {
+        const { replies } = await pals.group("lounge", members.map((m) => m.name), text, io.you);
+        stop();
+        if (!replies.length) io.write(i.dim("(nobody had anything to say)\n"));
+        for (const r of replies) await reply(r);
+      } else {
+        const { reply: r } = await pals.talk(members[0]!.name, text, io.you, { brief: session.brief });
+        stop();
+        if (r) await reply(r);
+        else io.write(i.dim(`${displayName(members[0]!)} says nothing.\n`));
+      }
+    } catch (e) {
+      stop();
+      io.write(i.fg([230, 60, 60], `(${(e as Error).message})\n`));
+    }
+  };
+
+  const one = () => {
+    if (room()) throw new Error("that works with one pal: /to PAL");
+    return members[0]!;
+  };
+  const refresh = () => (members = members.map((m) => pals.find(m.name) ?? m));
+
+  const command = async (s: Slash): Promise<boolean> => {
+    switch (s.name) {
+      case "help":
+        for (const [c, d] of COMMANDS) io.write(`  ${c.padEnd(24)}${i.dim(d)}\n`);
+        return true;
+      case "quit":
+      case "exit":
+        return false;
+      case "clear":
+        io.write("\x1b[2J\x1b[H");
+        banner();
+        return true;
+      case "joke":
+        await speak("Tell me a joke!");
+        return true;
+      case "wake": {
+        const p = one();
+        const stop = think(`${displayName(p)} is waking up`, palColor(p));
+        const d = await pals.wake(p.name).finally(stop);
+        if (d.said) await reply({ id: "", at: "", board: "", from: { name: p.name, emoji: p.emoji, kind: "pal" }, body: d.said.body });
+        else io.write(i.dim(`${displayName(p)} woke and had nothing to say.\n`));
+        return true;
+      }
+      case "who":
+        for (const l of describeWorld(pals.world())) io.write(`${i.dim(l)}\n`);
+        return true;
+      case "pals":
+        for (const p of all()) io.write(`  ${label(p)} ${i.dim(`${p.name} · ${p.voice}${p.cron ? ` · ${p.cron}` : ""}`)}\n`);
+        return true;
+      case "to": {
+        const p = pals.find(s.arg);
+        if (!p) throw new Error(`no pal named ${s.arg || "?"} (/pals)`);
+        members = [p];
+        session = {};
+        banner();
+        return true;
+      }
+      case "room":
+        members = all();
+        banner();
+        return true;
+      case "history": {
+        const n = Number(s.arg) || 10;
+        for (const p of room() ? pals.room("lounge", n) : pals.conversation(one().name, io.you.name, n)) show(p);
+        return true;
+      }
+      case "brief":
+        session.brief = s.arg || undefined;
+        io.write(i.dim(s.arg ? `(for this session: ${s.arg})\n` : "(back to its own brief)\n"));
+        return true;
+      case "name": {
+        const p = pals.update(one().name, { display: s.arg });
+        refresh();
+        io.write(`${label(p)} ${i.dim(s.arg ? "likes the new name." : "goes by its id again.")}\n`);
+        return true;
+      }
+      case "emoji": {
+        if (!s.arg) throw new Error("/emoji 🐸");
+        const p = pals.update(one().name, { emoji: s.arg });
+        refresh();
+        io.write(`${label(p)} ${i.dim("has a new face.")}\n`);
+        return true;
+      }
+      case "color":
+      case "colour": {
+        const p = pals.update(one().name, { color: s.arg });
+        refresh();
+        io.write(`${label(p)} ${i.dim(s.arg ? `is ${s.arg} now.` : "is its own colour again.")}\n`);
+        return true;
+      }
+      case "notify": {
+        const p = one();
+        const on = s.arg !== "off";
+        const outlets = on ? [...new Set([...p.outlets, "notify"])] : p.outlets.filter((o) => o !== "notify");
+        pals.update(p.name, { outlets });
+        refresh();
+        io.write(i.dim(on ? `${displayName(p)} will also tap you on the shoulder (system notifications).\n` : `${displayName(p)} stays in the chat.\n`));
+        return true;
+      }
+      case "every": {
+        const p = one();
+        const cron = s.arg === "off" || !s.arg ? "" : (ALIASES[s.arg] ?? s.arg);
+        pals.update(p.name, { cron });
+        refresh();
+        io.write(i.dim(cron ? `${displayName(p)} wakes ${cron} while pals view, pals daemon or needle serve runs.\n` : `${displayName(p)} wakes only when asked.\n`));
+        return true;
+      }
+      default:
+        throw new Error(`no command /${s.name} (/help)`);
+    }
+  };
+
+  banner();
+  const past = room() ? pals.room("lounge", 6) : pals.conversation(members[0]!.name, io.you.name, 6);
+  for (const p of past) show(p);
+  const prompt = () => io.write(`${i.dim("you")} ${i.fg(room() ? [120, 140, 220] : palColor(members[0]!), "›")} `);
+  prompt();
+  for await (const raw of io.lines) {
+    const text = raw.trim();
+    if (text) {
+      const s = parseSlash(text);
+      try {
+        if (s && !(await command(s))) break;
+        if (!s) await speak(text);
+      } catch (e) {
+        io.write(i.fg([230, 60, 60], `(${(e as Error).message})\n`));
+      }
+    }
+    prompt();
+  }
+}
+
+export const nameOf = (p: Pal) => displayName(p);
