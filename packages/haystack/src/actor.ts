@@ -98,12 +98,12 @@ export function liftNotes(ws: string, notesFile: string): string[] {
   return added.map((l) => l.replace(/^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?\s+)?([^:]{1,40}:\s+)?/, "").trim()).filter(Boolean).slice(0, 10);
 }
 
-export function workspacePatch(ws: string): { patch: string; stat: string; files: number } {
+export function workspacePatch(ws: string): { patch: string; stat: string; files: number; names: string[] } {
   git(ws, "add", "-A");
   const stat = git(ws, "diff", "--cached", "--stat").trim();
   const patch = git(ws, "diff", "--cached", "--binary");
-  const files = git(ws, "diff", "--cached", "--name-only").split("\n").filter(Boolean).length;
-  return { patch, stat, files };
+  const names = git(ws, "diff", "--cached", "--name-only").split("\n").filter(Boolean);
+  return { patch, stat, files: names.length, names };
 }
 
 function brief(job: AgentJob, ws: string, profile: AgentProfile, notes = "docs/notes.md"): string {
@@ -124,8 +124,17 @@ function fill(arg: string, vars: Record<string, string>): string {
   return arg.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
 }
 
+const TEST_FILE = /(^|\/)(tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+
+/** What a finished agent left out, as a nudge to resume it with; undefined when nothing is missing. */
+export function missingWork(changed: string[]): string | undefined {
+  if (!changed.length) return "You stopped without changing any files. The goal needs a change with tests: make it now, run the tests and typecheck, then summarize.";
+  if (!changed.some((f) => TEST_FILE.test(f))) return `You changed ${changed.length} file(s) but no test. Add or update a test that covers the change, run the tests and typecheck, then summarize.`;
+  return undefined;
+}
+
 /** Turns an agent's structured output into events; returns its final summary if it states one. */
-function interpret(line: string, format: AgentProfile["format"], say: (kind: RunEvent["kind"], message: string, data?: unknown) => void): { summary?: string; cost?: number } {
+function interpret(line: string, format: AgentProfile["format"], say: (kind: RunEvent["kind"], message: string, data?: unknown) => void): { summary?: string; cost?: number; session?: string } {
   if (format === "text") {
     say("output", line);
     return {};
@@ -138,15 +147,17 @@ function interpret(line: string, format: AgentProfile["format"], say: (kind: Run
     return {};
   }
   if (format === "claude-stream-json") {
+    if (o.type === "system" && o.session_id) return { session: o.session_id };
     if (o.type === "assistant")
       for (const block of o.message?.content ?? []) {
         if (block.type === "text" && block.text?.trim()) say("notice", block.text.trim().slice(0, 500));
         if (block.type === "tool_use") say("notice", `tool ${block.name} ${JSON.stringify(block.input).slice(0, 200)}`, { tool: block.name });
       }
-    if (o.type === "result") return { summary: o.result, cost: o.total_cost_usd };
+    if (o.type === "result") return { summary: o.result, cost: o.total_cost_usd, session: o.session_id };
     return {};
   }
   // codex exec --json
+  if (o.type === "thread.started" && o.thread_id) return { session: o.thread_id };
   const item = o.item;
   if (o.type === "item.completed" && item) {
     if (item.type === "agent_message") {
@@ -194,37 +205,27 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     ? { type: "http", url: job.mcp.url, headers: { Authorization: `Bearer ${job.mcp.token}` } }
     : { command: process.execPath, args: mcpArgs };
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { needle } }), { mode: 0o600 });
-  const argv = profile.command.map((a) =>
-    fill(a, {
-      workspace: ws,
-      job: String(job.id),
-      mcp_config: mcpConfig, // Claude Code: --mcp-config {mcp_config}
-      mcp_url: JSON.stringify(job.mcp?.url ?? ""), // Codex: -c mcp_servers.needle.url={mcp_url}, bearer_token_env_var="NEEDLE_MCP_TOKEN"
-      mcp_command: JSON.stringify(process.execPath), // Codex (stdio): -c mcp_servers.needle.command={mcp_command}
-      mcp_args: JSON.stringify(mcpArgs), // Codex (stdio): -c mcp_servers.needle.args={mcp_args} (a JSON array is a TOML array)
-    }),
-  );
-  say("notice", `$ ${argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`);
-
-  const proc = Bun.spawn(argv, {
-    cwd: ws,
-    stdin: new TextEncoder().encode(brief(job, ws, profile, notesPath(ctx.config.register))),
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...agentEnv(job.id, needleUrl), NEEDLE_MCP_TOKEN: job.mcp?.token },
-  });
-  // Into the lobby at once, so anyone looking (the agent included) sees the session for what it is.
-  const leave = io.spawned?.(proc.pid);
+  const vars = {
+    workspace: ws,
+    job: String(job.id),
+    mcp_config: mcpConfig, // Claude Code: --mcp-config {mcp_config}
+    mcp_url: JSON.stringify(job.mcp?.url ?? ""), // Codex: -c mcp_servers.needle.url={mcp_url}, bearer_token_env_var="NEEDLE_MCP_TOKEN"
+    mcp_command: JSON.stringify(process.execPath), // Codex (stdio): -c mcp_servers.needle.command={mcp_command}
+    mcp_args: JSON.stringify(mcpArgs), // Codex (stdio): -c mcp_servers.needle.args={mcp_args} (a JSON array is a TOML array)
+  };
   const timeoutMs = (profile.timeout ?? 900) * 1000;
   let killedFor: string | undefined;
+  let proc: ReturnType<typeof Bun.spawn> | undefined;
+  // One budget of time across the first run and every resume.
   const watchdog = setInterval(() => {
     if (io.cancelled()) killedFor = "cancelled";
     else if (Date.now() - Date.parse(started_at) > timeoutMs) killedFor = `timed out after ${profile.timeout ?? 900}s`;
-    if (killedFor) proc.kill();
+    if (killedFor) proc?.kill();
   }, 1000);
 
   let summary: string | undefined;
   let cost: number | undefined;
+  let session: string | undefined;
   const stderrTail: string[] = [];
   const pump = async (stream: ReadableStream<Uint8Array>, onLine: (l: string) => void) => {
     const decoder = new TextDecoder();
@@ -240,26 +241,55 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     }
     if (buf.trim()) onLine(buf);
   };
-  await Promise.all([
-    pump(proc.stdout, (line) => {
-      const r = interpret(line, profile.format ?? "text", say);
-      if (r.summary) summary = r.summary;
-      if (r.cost !== undefined) cost = r.cost;
-    }),
-    pump(proc.stderr, (line) => {
-      stderrTail.push(line);
-      if (stderrTail.length > 20) stderrTail.shift();
-    }),
-  ]);
-  const exitCode = await proc.exited;
-  leave?.();
+  const spawn = async (template: string[], input: string): Promise<number> => {
+    const argv = template.map((a) => fill(a, { ...vars, session: session ?? "" }));
+    say("notice", `$ ${argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`);
+    const p = (proc = Bun.spawn(argv, {
+      cwd: ws,
+      stdin: new TextEncoder().encode(input),
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...agentEnv(job.id, needleUrl), NEEDLE_MCP_TOKEN: job.mcp?.token },
+    }));
+    // Into the lobby at once, so anyone looking (the agent included) sees the session for what it is.
+    const leave = io.spawned?.(p.pid);
+    await Promise.all([
+      pump(p.stdout, (line) => {
+        const r = interpret(line, profile.format ?? "text", say);
+        if (r.summary) summary = r.summary;
+        if (r.cost !== undefined) cost = (cost ?? 0) + r.cost;
+        if (r.session) session = r.session;
+      }),
+      pump(p.stderr, (line) => {
+        stderrTail.push(line);
+        if (stderrTail.length > 20) stderrTail.shift();
+      }),
+    ]);
+    const code = await p.exited;
+    leave?.();
+    return code;
+  };
+
+  const notes = notesPath(ctx.config.register);
+  const friction: string[] = [];
+  let exitCode = await spawn(profile.command, brief(job, ws, profile, notes));
+  // Continue-nudge (NS-104): an agent that stopped short is resumed with what is missing, a bounded number of times.
+  const nudges: string[] = [];
+  for (;;) {
+    friction.push(...liftNotes(ws, notes));
+    if (killedFor || exitCode !== 0 || !profile.resume || !session || nudges.length >= (profile.nudges ?? 2)) break;
+    const missing = missingWork(workspacePatch(ws).names);
+    if (!missing) break;
+    nudges.push(missing);
+    say("notice", `nudge ${nudges.length}: ${missing}`);
+    exitCode = await spawn(profile.resume, missing);
+  }
   clearInterval(watchdog);
 
-  const friction = liftNotes(ws, notesPath(ctx.config.register));
   for (const f of friction) say("notice", `friction: ${f}`);
   const { patch, stat, files } = workspacePatch(ws);
   say("notice", files ? `${files} files changed\n${stat}` : "no changes");
-  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction };
+  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction, nudges };
   if (killedFor) return receipt("cancelled", { ...base, reason: killedFor }, exitCode);
   if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
 

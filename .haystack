@@ -56,6 +56,16 @@ command = [
   "--mcp-config", "{mcp_config}", "--strict-mcp-config",
   "--max-budget-usd", "2",
 ]
+# A continue-nudge resumes the session when the agent stops with no diff or no test (NS-104).
+resume = [
+  "claude", "-p", "--resume", "{session}", "--output-format", "stream-json", "--verbose",
+  "--setting-sources", "project,local",
+  "--permission-mode", "acceptEdits",
+  "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),mcp__needle",
+  "--disallowedTools", "WebFetch,WebSearch",
+  "--mcp-config", "{mcp_config}", "--strict-mcp-config",
+  "--max-budget-usd", "1",
+]
 format = "claude-stream-json"
 gates = ["verify", "repo:test", "repo:check"]
 timeout = 900
@@ -65,10 +75,17 @@ grant = ["read", "message"]
 [agent.codex]
 description = "Codex exec in its workspace-write OS sandbox; needle over MCP (read + message)"
 command = [
-  "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check", "--ephemeral",
+  "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
   "-c", "mcp_servers.needle.url={mcp_url}",
   "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
   "-",
+]
+# Not --ephemeral, so the session can be resumed with a continue-nudge (NS-104).
+resume = [
+  "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
+  "-c", "mcp_servers.needle.url={mcp_url}",
+  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
+  "resume", "{session}", "-",
 ]
 format = "codex-json"
 gates = ["verify", "repo:test", "repo:check"]
@@ -80,10 +97,17 @@ grant = ["read", "message"]
 description = "Codex exec on gpt-oss-20b through LM Studio: a local coding agent, nothing leaves the machine"
 command = [
   "codex", "exec", "--json", "--oss", "--local-provider", "lmstudio", "-m", "openai/gpt-oss-20b",
-  "--sandbox", "workspace-write", "--skip-git-repo-check", "--ephemeral",
+  "--sandbox", "workspace-write", "--skip-git-repo-check",
   "-c", "mcp_servers.needle.url={mcp_url}",
   "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
   "-",
+]
+resume = [
+  "codex", "exec", "--json", "--oss", "--local-provider", "lmstudio", "-m", "openai/gpt-oss-20b",
+  "--sandbox", "workspace-write", "--skip-git-repo-check",
+  "-c", "mcp_servers.needle.url={mcp_url}",
+  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
+  "resume", "{session}", "-",
 ]
 format = "codex-json"
 gates = ["verify", "repo:test", "repo:check"]

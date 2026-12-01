@@ -66,6 +66,12 @@ export interface AgentProfile {
   permissions?: Permission[];
   /** What the agent's needle MCP server may do (default: read,message). */
   grant?: string[];
+  /**
+   * argv that resumes the agent's session ({session} plus the command's placeholders); the nudge arrives on stdin.
+   * When the agent stops with no diff or no test, the actor resumes it with what is missing, up to `nudges` times (default 2).
+   */
+  resume?: string[];
+  nudges?: number;
 }
 
 export interface AtlasConfig {
