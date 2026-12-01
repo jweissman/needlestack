@@ -47,6 +47,12 @@ const HELP = `hs — repository appliance
   ratchet NAME --update                 tighten its baseline; at zero it becomes an existence test
   ratchets --update                     tighten improved or missing baselines
   land CHANGE                           the configured landing procedure
+  lane list [--json]                    every lane: recorded lanes plus worktrees git knows, ahead/behind trunk
+  lane new ID [--from REF] [--item I] [--path P]
+                                        branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree
+  lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane
+  lane rm ID [--delete-branch] [--force]
+                                        remove the working copy (an adopted one is only released); keeps the branch
   register [--state S] [--kind K] [--pri P] [--capability C] [--json]
   register show ID [--json]
   register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
@@ -67,7 +73,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -316,6 +322,31 @@ async function main(argv: string[]): Promise<number> {
       if (!action) throw new Error("usage: hs land CHANGE");
       o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
       return runCapability(ctx, "land", o);
+    case "lane": {
+      const lanes = await import("./lanes.ts");
+      const opts = { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb };
+      const show = (l: { id: string; kind: string; branch: string; path: string }) =>
+        console.log(json ? JSON.stringify(l, null, 2) : `${l.id}: ${l.kind} on ${l.branch}\n${l.path}`);
+      if (!action || action === "list") {
+        const all = await lanes.listLanes(root, opts);
+        console.log(json ? JSON.stringify(all, null, 2) : lanes.renderLanes(all));
+        return 0;
+      }
+      if (action === "new" && name) {
+        show(await lanes.newLane(root, name, { ...opts, from: one(o, "from"), item: one(o, "item") ?? name, path: one(o, "path") }));
+        return 0;
+      }
+      if (action === "adopt" && name) {
+        show(await lanes.adoptLane(root, name, { ...opts, item: one(o, "item"), id: one(o, "id") }));
+        return 0;
+      }
+      if (action === "rm" && name) {
+        const l = await lanes.removeLane(root, name, { deleteBranch: o.flags.has("delete-branch"), force: o.flags.has("force") });
+        console.log(`removed lane ${l.id}${l.kind === "adopted" ? " (released; the worktree stays)" : ""}${o.flags.has("delete-branch") && l.kind !== "adopted" ? ` and branch ${l.branch}` : ""}`);
+        return 0;
+      }
+      break;
+    }
     case "register":
       return register(ctx, o);
     case "publish": {

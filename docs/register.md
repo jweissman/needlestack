@@ -124,7 +124,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-93 | The needle dashboard shows the lobby (GET from the postbox): services, workers, agent sessions with their job, puppeted pals | requirement | open | P2 | page | I-3 |  | agent |
 | NS-94 | Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding | requirement | open | P2 | lobby | I-3 |  | agent |
 | NS-95 | Register merge driver: docs/register.md merges by row id, so a state change and a new row never conflict | requirement | open | P1 | landing | I-2 |  | agent |
-| NS-96 | hs lane list\|new\|adopt\|rm: adopt existing worktrees as lanes; new lanes are isolated clones under 10 MB, worktrees above | requirement | open | P1 | landing | I-2 |  | agent |
+| NS-96 | hs lane list\|new\|adopt\|rm: adopt existing worktrees as lanes; new lanes are isolated clones under 10 MB, worktrees above | requirement | closed | P1 | landing | I-2 |  | agent |
 | NS-97 | hs agent run --lane ID: start an agent profile in a lane without needle, fetch its commits back, gate, receipt; hs listen calls it | requirement | open | P1 | agents | I-2 | NS-96 | agent |
 | NS-98 | Ladder rung 1: local-model trials (classify, small conflicts, summaries) recorded as measures; shadow until a task kind graduates | requirement | open | P2 | landing | I-4 | NS-25 | agent |
 | NS-99 | Ladder rung 2: a rebasing agent in a conflicted lane, under a daily frontier budget measure | requirement | open | P2 | landing | I-4 | NS-98 NS-97 | agent |

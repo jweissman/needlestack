@@ -1,0 +1,198 @@
+// Lanes: one piece of work as a branch with a working copy. Haystack adopts the
+// worktrees that already exist and makes new ones: an isolated clone for small
+// repositories, a git worktree above the threshold. State lives in
+// <git common dir>/haystack/lanes.json and is never committed.
+
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+
+export type LaneKind = "clone" | "worktree" | "adopted";
+
+export interface Lane {
+  id: string;
+  kind: LaneKind;
+  branch: string;
+  path: string;
+  base: string;
+  item?: string;
+  created: string;
+}
+
+export interface LaneView extends Lane {
+  /** False for a worktree git knows that no one has claimed as a lane. */
+  claimed: boolean;
+  /** Commits on the lane since its base, and on trunk since that base. */
+  ahead?: number;
+  behind?: number;
+  missing?: boolean;
+}
+
+export interface LaneOptions {
+  trunk?: string;
+  /** Isolated clones below this many MB, worktrees at or above. */
+  cloneUnderMb?: number;
+}
+
+export const CLONE_UNDER_MB = 10;
+
+function git(cwd: string, ...args: string[]): string {
+  const r = Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
+  return r.stdout.toString();
+}
+
+function tryGit(cwd: string, ...args: string[]): string | undefined {
+  try {
+    return git(cwd, ...args);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The shared .git directory, the same from the main checkout and every worktree. */
+function commonDir(root: string): string {
+  const dir = git(root, "rev-parse", "--git-common-dir").trim();
+  return isAbsolute(dir) ? dir : resolve(root, dir);
+}
+
+const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");
+
+export async function readLanes(root: string): Promise<Lane[]> {
+  const file = Bun.file(stateFile(root));
+  return (await file.exists()) ? ((await file.json()) as { lanes: Lane[] }).lanes : [];
+}
+
+async function writeLanes(root: string, lanes: Lane[]) {
+  await Bun.write(stateFile(root), `${JSON.stringify({ lanes }, null, 2)}\n`);
+}
+
+export const laneBranch = (id: string) => `lane/${id.toLowerCase()}`;
+
+/** The trunk lanes branch from: the configured one, else main, else the current HEAD. */
+export function trunkOf(root: string, trunk?: string): string {
+  if (trunk) return trunk;
+  return tryGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/main") ? "main" : "HEAD";
+}
+
+/** Repository size in bytes: packed and loose objects plus the tracked tree at HEAD. */
+export function repoBytes(root: string): number {
+  const counts = Object.fromEntries(
+    git(root, "count-objects", "-v")
+      .trim()
+      .split("\n")
+      .map((l) => l.split(": ") as [string, string]),
+  );
+  const objects = (Number(counts["size-pack"] ?? 0) + Number(counts.size ?? 0)) * 1024;
+  const tree = (tryGit(root, "ls-tree", "-r", "-l", "HEAD") ?? "")
+    .split("\n")
+    .reduce((sum, line) => sum + (Number(line.split(/\s+/)[3]) || 0), 0);
+  return objects + tree;
+}
+
+interface Worktree {
+  path: string;
+  head: string;
+  branch?: string;
+}
+
+/** Worktrees git knows, except the main checkout. */
+export function worktrees(root: string): Worktree[] {
+  const all = git(root, "worktree", "list", "--porcelain")
+    .trim()
+    .split("\n\n")
+    .map((block) => {
+      const field = (k: string) => block.split("\n").find((l) => l.startsWith(`${k} `))?.slice(k.length + 1);
+      return { path: field("worktree")!, head: field("HEAD") ?? "", branch: field("branch")?.replace(/^refs\/heads\//, "") };
+    });
+  return all.slice(1);
+}
+
+const count = (cwd: string, range: string) => Number(tryGit(cwd, "rev-list", "--count", range)?.trim() ?? NaN);
+
+/** Every lane: those Haystack recorded plus unclaimed worktrees, with ahead/behind trunk. */
+export async function listLanes(root: string, opts: LaneOptions = {}): Promise<LaneView[]> {
+  const trunk = trunkOf(root, opts.trunk);
+  const lanes = await readLanes(root);
+  const known = new Set(lanes.map((l) => resolve(l.path)));
+  const views: LaneView[] = lanes.map((l) => ({ ...l, claimed: true }));
+  for (const w of worktrees(root)) {
+    if (known.has(resolve(w.path))) continue;
+    const base = tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
+    views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
+  }
+  for (const v of views) {
+    if (!existsSync(v.path)) {
+      v.missing = true;
+      continue;
+    }
+    if (!v.base) continue;
+    v.ahead = count(v.path, `${v.base}..HEAD`);
+    v.behind = count(root, `${v.base}..${trunk}`);
+  }
+  return views;
+}
+
+/** Make a lane: branch lane/<id> from trunk, and a working copy chosen by repository size. */
+export async function newLane(root: string, id: string, opts: LaneOptions & { from?: string; path?: string; item?: string } = {}): Promise<Lane> {
+  const lanes = await readLanes(root);
+  if (lanes.some((l) => l.id === id)) throw new Error(`lane ${id} exists`);
+  const branch = laneBranch(id);
+  const base = git(root, "rev-parse", "--verify", `${opts.from ?? trunkOf(root, opts.trunk)}^{commit}`).trim();
+  const path = resolve(opts.path ?? join(commonDir(root), "haystack", "lanes", id.toLowerCase()));
+  if (existsSync(path)) throw new Error(`${path} exists`);
+  const small = repoBytes(root) < (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
+  git(root, "branch", branch, base);
+  mkdirSync(dirname(path), { recursive: true });
+  if (small) {
+    // An isolated clone with no remote: the agent never touches the real .git (hooks, config, remotes).
+    git(root, "clone", "--quiet", "--local", "--no-checkout", root, path);
+    git(path, "remote", "remove", "origin");
+    git(path, "checkout", "--quiet", "-b", branch, base);
+  } else git(root, "worktree", "add", "--quiet", path, branch);
+  const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, base, item: opts.item, created: new Date().toISOString() };
+  await writeLanes(root, [...lanes, lane]);
+  return lane;
+}
+
+/** Claim an existing worktree as a lane. */
+export async function adoptLane(root: string, path: string, opts: LaneOptions & { item?: string; id?: string } = {}): Promise<Lane> {
+  const w = worktrees(root).find((t) => resolve(t.path) === resolve(path));
+  if (!w) throw new Error(`${path} is not a worktree of this repository (git worktree list)`);
+  if (!w.branch) throw new Error(`${path} has a detached HEAD; check out a branch first`);
+  const lanes = await readLanes(root);
+  const id = opts.id ?? opts.item ?? w.branch;
+  if (lanes.some((l) => l.id === id || resolve(l.path) === resolve(w.path))) throw new Error(`${path} is already lane ${id}`);
+  const base = git(root, "merge-base", trunkOf(root, opts.trunk), w.head).trim();
+  const lane: Lane = { id, kind: "adopted", branch: w.branch, path: w.path, base, item: opts.item, created: new Date().toISOString() };
+  await writeLanes(root, [...lanes, lane]);
+  return lane;
+}
+
+/**
+ * Remove a lane's working copy and forget it. An adopted worktree belongs to
+ * whoever made it, so it is only released. The branch is kept unless asked.
+ */
+export async function removeLane(root: string, id: string, opts: { deleteBranch?: boolean; force?: boolean } = {}): Promise<Lane> {
+  const lanes = await readLanes(root);
+  const lane = lanes.find((l) => l.id === id);
+  if (!lane) throw new Error(`no lane ${id}`);
+  if (lane.kind === "worktree" && existsSync(lane.path)) git(root, "worktree", "remove", ...(opts.force ? ["--force"] : []), lane.path);
+  if (lane.kind === "clone" && existsSync(lane.path)) {
+    if (!opts.force && tryGit(lane.path, "status", "--porcelain")?.trim()) throw new Error(`${lane.path} has uncommitted changes; use --force`);
+    rmSync(lane.path, { recursive: true, force: true });
+  }
+  if (opts.deleteBranch && lane.kind !== "adopted") git(root, "branch", "-D", lane.branch);
+  await writeLanes(root, lanes.filter((l) => l !== lane));
+  return lane;
+}
+
+export function renderLanes(lanes: LaneView[]): string {
+  if (!lanes.length) return "no lanes — hs lane new ID, or hs lane adopt PATH";
+  return lanes
+    .map((l) => {
+      const where = l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}`;
+      const kind = l.claimed ? l.kind : "unclaimed";
+      return `${l.id.padEnd(16)} ${kind.padEnd(9)} ${where.padEnd(10)} ${l.branch.padEnd(20)} ${l.path}${l.item && l.item !== l.id ? `  (${l.item})` : ""}`;
+    })
+    .join("\n");
+}

@@ -1,0 +1,86 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { adoptLane, laneBranch, listLanes, newLane, readLanes, removeLane, repoBytes } from "./lanes.ts";
+
+function sh(cwd: string, ...args: string[]) {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+}
+
+function repo(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-lanes-")));
+  sh(root, "init", "--quiet", "-b", "main");
+  writeFileSync(join(root, "a.txt"), "one\n");
+  sh(root, "add", ".");
+  sh(root, "commit", "--quiet", "-m", "one");
+  return root;
+}
+
+function commit(cwd: string, file: string) {
+  writeFileSync(join(cwd, file), `${file}\n`);
+  sh(cwd, "add", ".");
+  sh(cwd, "commit", "--quiet", "-m", file);
+}
+
+describe("hs lane", () => {
+  test("a small repository gets an isolated clone with no remote, on branch lane/<id>", async () => {
+    const root = repo();
+    const lane = await newLane(root, "NS-77");
+    expect(lane.kind).toBe("clone");
+    expect(lane.branch).toBe("lane/ns-77");
+    expect(sh(lane.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("lane/ns-77");
+    expect(sh(lane.path, "remote")).toBe("");
+    expect(sh(root, "rev-parse", laneBranch("NS-77"))).toBe(lane.base);
+    expect(sh(root, "status", "--porcelain")).toBe("");
+
+    commit(lane.path, "b.txt");
+    commit(root, "c.txt");
+    const [view] = await listLanes(root);
+    expect(view).toMatchObject({ id: "NS-77", claimed: true, ahead: 1, behind: 1 });
+  });
+
+  test("above the threshold the lane is a git worktree", async () => {
+    const root = repo();
+    expect(repoBytes(root)).toBeGreaterThan(0);
+    const lane = await newLane(root, "NS-78", { cloneUnderMb: 0 });
+    expect(lane.kind).toBe("worktree");
+    expect(sh(root, "worktree", "list")).toContain(lane.path);
+    await removeLane(root, "NS-78", { deleteBranch: true });
+    expect(existsSync(lane.path)).toBe(false);
+    expect(sh(root, "branch", "--list", "lane/ns-78")).toBe("");
+    expect(await readLanes(root)).toEqual([]);
+  });
+
+  test("existing worktrees are listed unclaimed, adopted as lanes, and only released on rm", async () => {
+    const root = repo();
+    const path = join(root, "..", `${root.split("/").at(-1)}-wt`);
+    sh(root, "worktree", "add", "--quiet", "-b", "claude/fix", path);
+    commit(path, "d.txt");
+
+    const [seen] = await listLanes(root);
+    expect(seen).toMatchObject({ id: "claude/fix", claimed: false, ahead: 1, behind: 0 });
+
+    const lane = await adoptLane(root, path, { item: "NS-79" });
+    expect(lane).toMatchObject({ id: "NS-79", kind: "adopted", branch: "claude/fix" });
+    expect(await listLanes(root)).toHaveLength(1);
+    await expect(adoptLane(root, path)).rejects.toThrow("already lane");
+
+    await removeLane(root, "NS-79", { deleteBranch: true });
+    expect(existsSync(path)).toBe(true);
+    expect(sh(root, "branch", "--list", "claude/fix")).toContain("claude/fix");
+    await expect(adoptLane(root, root)).rejects.toThrow("not a worktree");
+  });
+
+  test("a clone with uncommitted work is kept unless forced", async () => {
+    const root = repo();
+    const lane = await newLane(root, "NS-80");
+    writeFileSync(join(lane.path, "wip.txt"), "wip\n");
+    await expect(removeLane(root, "NS-80")).rejects.toThrow("uncommitted");
+    await removeLane(root, "NS-80", { force: true });
+    expect(existsSync(lane.path)).toBe(false);
+    expect(sh(root, "branch", "--list", "lane/ns-80")).toContain("lane/ns-80");
+  });
+});

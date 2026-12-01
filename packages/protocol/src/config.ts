@@ -97,7 +97,7 @@ export interface HaystackConfig {
   /** The old name for [measure.NAME]; read into `measure` on load. */
   metric?: Record<string, Measure>;
   gate?: Record<string, Gate>;
-  land?: { support?: string };
+  land?: { support?: string; trunk?: string; clone_under_mb?: number };
   agent?: Record<string, AgentProfile>;
 }
 
