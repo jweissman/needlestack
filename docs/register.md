@@ -39,7 +39,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-78 | e2e tests inherited agent session variables: inside an agent's copy, receipts were tagged as job evidence and a telemetry test failed every time (looked flaky; three agents reported it) | defect | closed | P1 | e2e | I-0 |  | agent |
 | NS-80 | needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed) | friction | closed | P3 | agents | I-0 |  | agent |
 | NS-85 | agent:claude cannot run bun bin/haystack\|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents | friction | closed | P1 | security | I-0 |  | human |
-| NS-86 | Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name | friction | open | P1 | haystack | I-1 |  | agent |
+| NS-86 | Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name | friction | closed | P1 | haystack | I-1 |  | agent |
 | NS-88 | hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message | friction | closed | P2 | cli | I-1 |  | agent |
 
 ## Wanted

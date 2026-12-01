@@ -37,6 +37,11 @@ describe("pins", () => {
       item: "WG-1",
     });
     expect(parsePin("x -> a.test.ts > outer > inner; b.test.ts › y", "c")).toMatchObject({ proofs: [{ file: "a.test.ts", test: "outer > inner" }, { file: "b.test.ts", test: "y" }] });
+    expect(parsePin("x → a.test.ts › outer › `a; b > c (WG-2)`; b.test.ts › `y` (WG-3)", "c")).toMatchObject({
+      proofs: [{ file: "a.test.ts", test: "outer > a; b > c (WG-2)" }, { file: "b.test.ts", test: "y" }],
+      item: "WG-3",
+    });
+    expect(parsePin("x → a.test.ts › `unclosed; y", "c")).toBeString();
     expect(parsePin("no arrow here", "c")).toBeString();
     expect(parsePin("claim → a.test.ts", "c")).toBeString();
   });

@@ -36,17 +36,30 @@ export function parsePin(text: string, capability: string): Omit<AtlasPin, "line
   const ref = /\s*\(([A-Z][A-Z0-9]*-\d+)\)$/.exec(rest);
   if (ref) rest = rest.slice(0, ref.index);
   const proofs: PinProof[] = [];
-  for (const part of rest.split(";").map((p) => p.trim()).filter(Boolean)) {
+  if ((rest.match(/`/g)?.length ?? 0) % 2) return "pin has an unclosed ` in its proof";
+  for (const part of splitUnquoted(rest, ";").map((p) => p.trim()).filter(Boolean)) {
     // The first › or > separates the file; later ones join describe blocks.
-    const sep = /\s*[›>]\s*/.exec(part);
-    if (!sep) return `proof "${part}" has no › between file and test name`;
-    const file = part.slice(0, sep.index).trim();
-    const test = part.slice(sep.index + sep[0].length).replace(/\s*[›>]\s*/g, " > ").trim();
-    if (!file || !test) return `proof "${part}" needs a file and a test name`;
+    // A name in backticks is taken literally, so it may hold ;, ›, > or end in (ID).
+    const [file, ...names] = splitUnquoted(part, "›>").map((s) => s.trim());
+    if (!names.length) return `proof "${part}" has no › between file and test name`;
+    const test = names.map((s) => (/^`.*`$/s.test(s) ? s.slice(1, -1) : s)).join(" > ");
+    if (!file || names.some((s) => !s)) return `proof "${part}" needs a file and a test name`;
     proofs.push({ file, test });
   }
   if (!proofs.length) return "pin has no proof";
   return { id: `${capability}/${slug(claim)}`, claim, proofs, item: ref?.[1] };
+}
+
+/** Split on any of the characters in `seps` that fall outside backticks. */
+function splitUnquoted(text: string, seps: string): string[] {
+  const parts = [""];
+  let quoted = false;
+  for (const c of text) {
+    if (c === "`") quoted = !quoted;
+    if (!quoted && seps.includes(c)) parts.push("");
+    else parts[parts.length - 1] += c;
+  }
+  return parts;
 }
 
 const CALL = /\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;

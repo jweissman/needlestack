@@ -52,6 +52,7 @@ a capability, and the claim's proof to the claim:
   - `->` is accepted for `→`, and `>` for `›`.
   - Several proofs are separated by `;`.
   - The test name is the full name Bun reports, with describe blocks joined by `>`.
+  - A name (or describe block) in backticks is taken literally, so it may contain `;`, `›`, `>` or end in `(ID)`: ``FILE › outer › `a; b (X-1)` ``.
 - **Id:** `CAPABILITY/claim-slug`, e.g. `slugify/keeps-unicode-letters`.
 - **Holds quasi-statically** when the file exists and declares a test of exactly
   that name, and the test is not `skip`, `todo` or `failing`. This is cheap; `haystack verify` checks it.
