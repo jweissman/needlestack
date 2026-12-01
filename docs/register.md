@@ -40,7 +40,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-80 | needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed) | friction | closed | P3 | agents | I-0 |  | agent |
 | NS-85 | agent:claude cannot run bun bin/haystack\|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents | friction | open | P1 | security | I-0 |  | human |
 | NS-86 | Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name | friction | open | P2 | haystack | I-1 |  | agent |
-| NS-88 | hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message | friction | open | P2 | cli | I-1 |  | agent |
+| NS-88 | hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message | friction | closed | P2 | cli | I-1 |  | agent |
 
 ## Wanted
 
