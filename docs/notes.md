@@ -37,3 +37,5 @@ a note into a register item and marks it `→ ID`.
 - 2026-12-01T17:19:02Z earnest-butterfly: the pin.bun / 18 e2e failures from jobs 107–112 (sandboxed Apple `diff -`, NS-143) are still there, so every job runs the full suite and has to re-check that the failures were already present; until NS-143 lands, a baseline list of known-failing tests in the job brief would save that step. (job 114) → NS-79
 - 2026-12-01T20:35:35Z haystack: hs work escalated NS-147 (lane NS-147, tried local → claude): every rung was stuck; last: no changes: NS-147 does need a change, but I still can't make it: no files changed, nothing is committed, and so nothing was tested or typechecked. I retried the first edit
 - 2026-12-01T20:45:43Z haystack: hs work escalated NS-166 (lane NS-166, tried local → claude): every rung was stuck; last: cancelled
+- 2026-12-01T21:14:05Z haystack: hs work escalated NS-148 (lane NS-148, tried local → claude): every rung was stuck; last: agent run failed (verify, repo:check)
+- 2026-12-01T21:28:10Z haystack: hs work escalated NS-153 (lane NS-153, tried local → claude): every rung was stuck; last: agent run failed (verify, repo:check)

@@ -19,7 +19,16 @@ const seen = new Set<string>();
 let firstPaint = true;
 
 const palOf = (name: string) => pals.find((p) => p.name === name);
-const face = (p: { emoji?: string; color?: string } | undefined, fallback = "🤖") => `<span class="face" style="--c:${esc(p?.color ?? "")}">${esc(p?.emoji ?? fallback)}</span>`;
+const FORMS = ["circle", "triangle", "square"] as const;
+/** Each pal's form, fixed by its id: the same token everywhere it appears. */
+const formOf = (name?: string) => {
+  if (!name) return "plain";
+  // In the household's order, so a few pals get a mix of forms; others by their id.
+  const k = pals.findIndex((p) => p.name === name);
+  return FORMS[k >= 0 ? k % 3 : [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 3]!;
+};
+const face = (p: { name?: string; emoji?: string; color?: string } | undefined, fallback = "🤖") =>
+  `<span class="face ${p?.color ? formOf(p?.name) : "plain"}" style="--c:${esc(p?.color ?? "")}">${esc(p?.emoji ?? fallback)}</span>`;
 
 /** Text with @mentions picked out in the mentioned pal's colour. */
 function withMentions(text: string): string {
@@ -61,12 +70,12 @@ async function loadPals() {
 function chips() {
   const room = current.startsWith("room:");
   $("chips").innerHTML = room
-    ? [`<button type="button" class="chip" data-at="all">✨ everyone</button>`, ...pals.map((p) => `<button type="button" class="chip" data-at="${esc(p.name.split("-").pop())}" style="--c:${esc(p.color)}">${esc(p.emoji)} ${esc(p.display)}</button>`)].join("")
+    ? [`<button type="button" class="chip" data-at="all"><i class="dot"></i>everyone</button>`, ...pals.map((p) => `<button type="button" class="chip" data-at="${esc(p.name.split("-").pop())}" style="--c:${esc(p.color)}"><i class="dot ${formOf(p.name)}"></i>${esc(p.display)}</button>`)].join("")
     : "";
 }
 
 function mark() {
-  document.querySelectorAll<HTMLElement>(".pal, .home").forEach((b) => b.classList.toggle("on", b.dataset.name === current));
+  document.querySelectorAll<HTMLElement>(".pal, .home, .orb").forEach((b) => b.classList.toggle("on", b.dataset.name === current));
 }
 
 function bubble(p: Post): string {
@@ -77,7 +86,7 @@ function bubble(p: Post): string {
   const cls = `msg${mine ? " mine" : ""}${p.from.kind === "tool" ? " tool" : ""}${p.id === arrivedId ? " marked" : ""}${fresh || !p.id ? " new" : ""}`;
   const who = pal ? pal.display : p.from.name;
   const subject = p.subject ? `<small>${esc(p.subject)}</small>` : "";
-  return `<li class="${cls}" data-id="${esc(p.id)}" style="--c:${esc(pal?.color ?? "")}">${face(pal ?? { emoji: p.from.emoji })}<div><div class="who-line">${esc(who)}<small>${when(p.at)}</small>${subject}</div><div class="bubble">${withMentions(p.body)}</div></div></li>`;
+  return `<li class="${cls}" data-id="${esc(p.id)}" style="--c:${esc(pal?.color ?? "")}">${face(pal ?? { name: p.from.name, emoji: p.from.emoji })}<div><div class="who-line">${esc(who)}<small>${when(p.at)}</small>${subject}</div><div class="bubble">${withMentions(p.body)}</div></div></li>`;
 }
 
 const KINDS: [string, string][] = [["service", "Services"], ["worker", "Workers"], ["agent", "Agents"], ["puppet", "Pals being steered"], ["pal", "Pals"]];
@@ -95,15 +104,14 @@ function header(title: string, about: string, members: Pal[]) {
 /** The stage: the pals in this view, floating and breathing, each at its own pace. */
 function stage(members: Pal[]) {
   const el = $("stage");
-  const key = members.map((p) => p.name).join(",");
+  const key = `${current}:${members.map((p) => p.name).join(",")}`;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.innerHTML = members
     .map((p, k) => {
       const seed = [...p.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
       const dur = 6 + (seed % 40) / 10;
-      const breath = 4 + (seed % 25) / 10;
-      return `<button class="orb" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--breath:${breath}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="Talk with ${esc(p.display)}"><span class="ball">${esc(p.emoji)}</span><span class="name">${esc(p.display)}</span><i class="shadow"></i><span class="says">…</span></button>`;
+      return `<button class="orb${p.name === current ? " on" : ""}" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="Talk with ${esc(p.display)}">${face(p)}<span class="name">${esc(p.display)}</span></button>`;
     })
     .join("");
 }
@@ -242,26 +250,12 @@ async function arrive() {
 }
 window.addEventListener("hashchange", arrive);
 
-/** The sky follows the time of day: dawn, day, dusk, night (all light, all soft). */
-function sky(now = new Date()) {
-  const h = now.getHours() + now.getMinutes() / 60;
-  const [a, b, c] =
-    h >= 5 && h < 9 ? ["#ffe6ee", "#fff6ea", "#e9f3ff"]
-    : h >= 9 && h < 17 ? ["#e8f3ff", "#f8fbff", "#fbf0ff"]
-    : h >= 17 && h < 21 ? ["#ffdfe8", "#f4e8ff", "#dfe8ff"]
-    : ["#e4e6ff", "#eee6ff", "#f8f3ff"];
-  const root = document.body.style;
-  root.setProperty("--sky-a", a);
-  root.setProperty("--sky-b", b);
-  root.setProperty("--sky-c", c);
-}
-sky();
-setInterval(sky, 5 * 60_000);
-
-$("motes").innerHTML = Array.from({ length: 26 }, (_, k) => {
-  const size = 4 + ((k * 37) % 14);
-  const tint = ["", "r", "g", "b"][k % 4];
-  return `<i class="${tint}" style="left:${(k * 41) % 100}%;width:${size}px;height:${size}px;animation-duration:${26 + ((k * 13) % 30)}s;animation-delay:${-((k * 7) % 40)}s"></i>`;
+// Clouds: soft white shapes sailing slowly across, in front of the forms.
+// Lanes of cloud over the forms: high (the circle), low (the triangle and square), and one passing through.
+const LANES = [2, 14, 62, 74, 84, 40];
+$("clouds").innerHTML = LANES.map((top, k) => {
+  const w = 30 + ((k * 17) % 26);
+  return `<i class="cloud" style="top:${top}vh;width:${w}vw;height:${w * 0.28}vw;animation-duration:${160 + ((k * 41) % 140)}s;animation-delay:${-((k * 67) % 300)}s"></i>`;
 }).join("");
 
 await loadPals();

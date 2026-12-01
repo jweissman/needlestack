@@ -8,21 +8,23 @@
   </head>
   <body>
     <div class="sky" aria-hidden="true">
-      <i class="aurora a1"></i><i class="aurora a2"></i><i class="aurora a3"></i>
-      <div id="motes"></div>
+      <i class="form circle"></i><i class="form triangle"></i><i class="form square"></i>
       <div id="drift"></div>
-      <div class="grain"></div>
+      <div id="clouds"></div>
     </div>
 
-    <aside class="dock">
-      <button class="home" data-name="room:lounge" title="Everyone"><span class="face">🛋️</span><span class="who">Everyone</span></button>
-      <nav id="pals"></nav>
-      <button id="adopt" class="add" title="Adopt a pal">+</button>
-      <div class="spacer"></div>
-      <button class="home quiet" data-name="room:huddle" title="The pals' morning huddle over their sheets"><span class="face">☀️</span><span class="who">Huddle</span></button>
-      <button class="home quiet" data-name="inbox" title="What pals and tools sent you"><span class="face">📬</span><span class="who">Inbox</span></button>
-      <button class="home quiet" data-name="lobby" title="What is running on this machine"><span class="face">🚪<i class="badge count" id="lobby-count"></i></span><span class="who">Lobby</span></button>
-    </aside>
+    <nav class="top">
+      <button class="mark home" data-name="room:lounge" title="Everyone">
+        <span class="logo"><i class="c"></i><i class="t"></i><i class="s"></i></span>pals
+      </button>
+      <div class="links">
+        <button class="home" data-name="room:lounge">everyone</button>
+        <button class="home" data-name="room:huddle">huddle</button>
+        <button class="home" data-name="inbox">inbox</button>
+        <button class="home" data-name="lobby">lobby <i class="count" id="lobby-count"></i></button>
+        <button id="adopt" class="adopt" title="Adopt a pal">+ adopt</button>
+      </div>
+    </nav>
 
     <main>
       <header>
@@ -34,11 +36,12 @@
       <form id="say">
         <div id="chips" class="chips"></div>
         <div class="composer">
-          <input name="text" placeholder="Say something softly…" autocomplete="off">
-          <button aria-label="Send"><span>↑</span></button>
+          <input name="text" placeholder="Say something…" autocomplete="off">
+          <button aria-label="Send">send</button>
         </div>
       </form>
     </main>
+    <div id="pals" hidden></div>
 
     <dialog id="adoption">
       <form method="dialog" id="adopt-form">
