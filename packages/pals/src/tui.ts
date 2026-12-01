@@ -201,6 +201,8 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   };
 
   const show = (p: Post) => {
+    // A system cue (wake-up, a tool) is a quiet marker, not a voice in the conversation.
+    if (p.from.kind === "tool") return io.write(`${i.dim(`  · ${p.from.emoji ?? "•"} ${p.from.name} ·`)}\n`);
     const pal = all().find((x) => x.name === p.from.name);
     const head = p.from.kind === "person" ? i.dim("you") : label(pal ?? { name: p.from.name, emoji: p.from.emoji });
     io.write(`${head} ${i.dim("›")} ${p.body}\n`);

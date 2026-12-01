@@ -96,7 +96,7 @@ export interface Pals {
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
   /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
-  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean }): Promise<{ sent: Post; replies: Post[] }>;
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean; onlyWithNews?: boolean }): Promise<{ sent: Post; replies: Post[] }>;
   /** A shared room's posts, oldest first. */
   room(room: string, limit?: number): Post[];
   /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
@@ -200,7 +200,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
   const ref = (d: { publisher: string; topic: string }) => `${d.publisher}/${d.topic}`;
 
   /** The one place a pal decides what to say. Marks what it read as read. */
-  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean }): Promise<Said | null> {
+  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean }): Promise<Said | null> {
     const now = ctx.now ?? new Date();
     const state = loadState();
     const mine = state[pal.name] ?? {};
@@ -208,6 +208,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
     const seenDocs = mine.seen_docs ?? {};
     const seenPosts = new Set(mine.seen_posts ?? []);
     const news = ctx.readShelf === false ? [] : pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i && seenDocs[ref(d)] !== d.generated_at);
+    // A huddle is about the sheets: a pal with nothing new on them is not asked at all.
+    if (ctx.onlyWithNews && !news.length) return null;
     const mail = ctx.mail ?? box.posts({ to: pal.name, limit: 200 }).filter((p) => !seenPosts.has(p.id)).slice(-20);
     const last = mail.at(-1);
     const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
@@ -334,7 +336,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
       for (const m of members) {
         const pal = must(m);
         // Each pal sees the room so far, including what the others just said.
-        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: o.readShelf ?? false, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
+        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
         if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body }));
       }
       return { sent, replies };

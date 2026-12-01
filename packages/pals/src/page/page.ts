@@ -120,9 +120,11 @@ async function show(name: string) {
   const pal = palOf(name);
   const room = name.startsWith("room:") ? name.slice(5) : null;
   if (pal) header(pal.display, `${pal.name} · ${pal.voice}${pal.cron ? ` · wakes ${pal.cron}` : ""}`, [pal]);
+  else if (room === "huddle") header("Morning huddle", "what the pals noticed on their sheets when they woke", pals);
   else if (room) header("Everyone", "say something to all of them, or @ one", pals);
   else header("Inbox", "what pals and tools have sent you", [{ emoji: "📬" }]);
-  $<HTMLFormElement>("say").hidden = !pal && !room;
+  // The huddle is theirs: you read it, you talk in the lounge.
+  $<HTMLFormElement>("say").hidden = (!pal && !room) || room === "huddle";
   const url = pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : room ? `/api/rooms/${encodeURIComponent(room)}` : "/api/inbox";
   const thread = (await (await fetch(url)).json()) as Post[];
   const atBottom = $("thread").scrollHeight - $("thread").scrollTop - $("thread").clientHeight < 80;

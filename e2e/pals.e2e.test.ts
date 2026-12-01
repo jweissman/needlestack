@@ -168,14 +168,16 @@ test("wake-up: the sheets go out, the pals huddle, the voice decides, and needle
   try {
     const pals = (...args: string[]) => Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, PALS_ENDPOINTS: "" } });
     expect(pals("new", "--animal", "frog", "--voice", "jokes").exitCode).toBe(0);
-    expect(pals("new", "--animal", "owl", "--voice", "jokes").exitCode).toBe(0);
+    expect(pals("new", "--animal", "owl", "--voice", "jokes", "--reads", "*").exitCode).toBe(0);
     const r = await f.needle("wake-up", "--no-start", "--no-work", "--json");
     const steps = r.json() as { step: string; ok: boolean; lines: string[] }[];
     expect(steps.map((s) => s.step)).toEqual(["services", "sheets", "huddle", "news", "work"]);
     expect(steps[0]).toMatchObject({ ok: false }); // --no-start, and nothing is serving in the fixture
     expect(steps[1]!.ok).toBe(true);
     expect(steps[1]!.lines.some((l) => l.startsWith("stats: "))).toBe(true);
-    expect(steps[2]!.lines).toHaveLength(2); // both pals spoke in the huddle
+    // Only the pal that reads the sheets has news; the frog reads nothing and is not asked.
+    expect(steps[2]!.lines).toHaveLength(1);
+    expect(steps[2]!.lines[0]).toContain("-owl › ");
     expect(steps[4]!.lines[0]).toContain("not dispatching");
     expect(r.code).toBe(1); // a step was not ok
   } finally {

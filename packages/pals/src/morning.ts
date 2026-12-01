@@ -26,6 +26,9 @@ export interface MorningOptions {
   busy?: (label: string) => () => void;
 }
 
+/** The huddle has its own room, so a person's lounge stays a conversation. */
+export const HUDDLE_ROOM = "huddle";
+
 export const HUDDLE_PROMPT =
   "Good morning. You all just woke up. Read what is new on your sheets and tell each other, briefly, what stands out. Skip anything you have nothing to add to.";
 
@@ -37,10 +40,12 @@ export async function wakeUp(pals: Pals, opts: MorningOptions = {}): Promise<Mor
 
   const stop = busy("the pals are waking up");
   const { replies } = await pals
-    .group("lounge", everyone.map((p) => p.name), HUDDLE_PROMPT, morning, { addressed: everyone.map((p) => p.name), readShelf: true })
+    .group(HUDDLE_ROOM, everyone.map((p) => p.name), HUDDLE_PROMPT, morning, { addressed: everyone.map((p) => p.name), readShelf: true, onlyWithNews: true })
     .finally(stop);
 
-  const voice = (opts.voice && pals.find(opts.voice)) || everyone[0]!;
+  // The news comes from a pal who reads the sheets: the chosen voice if it does, else whoever brought news.
+  const chosen = opts.voice ? pals.find(opts.voice) : undefined;
+  const voice = (chosen?.reads.length ? chosen : undefined) ?? pals.find(replies[0]?.from.name ?? "") ?? chosen ?? everyone[0]!;
   if (!replies.length) return { huddle: replies, voice: voice.name };
   const transcript = replies.map((r) => `${r.from.name}: ${r.body}`).join("\n");
   const stopNews = busy(`${voice.name} is deciding what to tell you`);
