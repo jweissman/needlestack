@@ -112,3 +112,9 @@ describe("pals know the machine (read-only)", () => {
     }
   });
 });
+
+test("only questions about what is running bring the machine into a pal's view", async () => {
+  const { asksWho } = await import("./voices.ts");
+  for (const t of ["who's up right now?", "how many are running?", "what's running?", "is anyone working?", "who is around"]) expect(asksWho(t)).toBe(true);
+  for (const t of ["what are you up to today?", "Hey guys", "how are you?", "what's up?"]) expect(asksWho(t)).toBe(false);
+});

@@ -23,7 +23,7 @@ test("with a voice, needle's news comes from that pal, through the pal's outlets
   await announce({ config: { postbox: { voice: "frog" } } } as any, note);
   const [p] = inbox();
   expect(p).toMatchObject({ from: { name: frog.name, kind: "pal" }, to: "you", subject: note.subject });
-  expect(p!.body).toStartWith("🦋 earnest-butterfly: NS-1 is ready for your review.");
+  expect(p!.body).toBe("From 🦋 earnest-butterfly: Review: needle patch 3");
 });
 
 test("without one (or if that pal has moved out), it goes to the inbox as the agent", async () => {

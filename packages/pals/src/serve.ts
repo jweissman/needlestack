@@ -78,8 +78,11 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
           try {
             const { text, members } = (await req.json()) as { text?: string; members?: string[] };
             if (!text?.trim()) return json({ error: "say something" }, 400);
-            const who = members?.length ? members : pals.list().map((p) => p.name);
-            return json(await pals.group(req.params.room, who, text.trim(), { name: you }));
+            // @mentions pick who answers, as in the terminal; unmentioned pals may answer or stay quiet.
+            const { mentions } = await import("./tui.ts");
+            const named = mentions(text, pals.list());
+            const who = members?.length ? members : named.length ? named : pals.list().map((p) => p.name);
+            return json(await pals.group(req.params.room, who, text.trim(), { name: you }, { addressed: named }));
           } catch (e) {
             return fail(e);
           }

@@ -94,7 +94,7 @@ describe("pals as a person uses them", () => {
   });
 
   test("a shared chat with several pals", () => {
-    const out = run(["chat", "frog", "owl"], "hi everyone\n/quit\n").stdout;
+    const out = run(["chat", "frog", "owl"], "hi @all\n/quit\n").stdout;
     expect(out).toContain("Everyone's here");
     expect(out).toMatch(/🐸 [A-Z][a-z]+ Frog › Ribbit\./);
     expect(out).toMatch(/🦉 [A-Z][a-z]+ Owl › Hoo\./);
@@ -119,7 +119,7 @@ describe("pals as a person uses them", () => {
       expect((await say(token)).status).toBe(200);
       expect(run(["inbox"]).stdout).toContain("via ci");
 
-      const room = await fetch(`${url}/api/rooms/lounge`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello room" }) });
+      const room = await fetch(`${url}/api/rooms/lounge`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello room @all" }) });
       expect(((await room.json()) as { replies: unknown[] }).replies).toHaveLength(2);
       expect((await (await fetch(`${url}/`)).text())).toContain("Together");
     } finally {

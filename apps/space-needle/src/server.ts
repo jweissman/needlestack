@@ -58,8 +58,9 @@ export async function announce(c: Coordinator, a: { subject: string; body: strin
     const { createPals } = await import("../../../packages/pals/src/pals.ts");
     const pals = createPals();
     if (pals.find(voice)) {
-      const who = a.agent ? `${a.agent.emoji} ${a.agent.name}: ` : "";
-      await pals.say(voice, `${who}${a.subject}. ${a.body}`.trim(), { to: "you", subject: a.subject });
+      // The pal relays; it never speaks as the agent. The agent is named in the words, not the byline.
+      const from = a.agent ? `From ${a.agent.emoji} ${a.agent.name}: ` : "";
+      await pals.say(voice, `${from}${a.body}`.trim(), { to: "you", subject: a.subject });
       return;
     }
   }

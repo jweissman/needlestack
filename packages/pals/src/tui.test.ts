@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPals } from "./pals.ts";
 import { Postbox } from "./postbox.ts";
-import { box, chat, displayName, ink, palColor, parseSlash, shimmerFrame } from "./tui.ts";
+import { box, chat, displayName, ink, mentions, palColor, parseSlash, shimmerFrame } from "./tui.ts";
 
 let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "pals-tui-"))));
@@ -64,7 +64,51 @@ test("no pal named: everyone at once, in the shared room", async () => {
   pals.adopt({ animal: "frog", voice: "jokes" });
   pals.adopt({ animal: "owl", voice: "jokes" });
   let out = "";
-  await chat(pals, [], { write: (t) => (out += t), lines: script(["hi all"]), you: { name: "joe", emoji: "🧑" }, tty: false });
+  await chat(pals, [], { write: (t) => (out += t), lines: script(["hey guys", "hi @all"]), you: { name: "joe", emoji: "🧑" }, tty: false });
   expect(out).toContain("Everyone's here");
+  // Unaddressed, jokes pals let "hey guys" pass; @all speaks to both.
+  expect(out).toContain("(nobody had anything to say)");
   expect(pals.room("lounge").filter((x) => x.from.kind === "pal")).toHaveLength(2);
+});
+
+test("@mentions pick who answers: by id, a part of it, or display name, and @all is everyone", async () => {
+  const all = [{ name: "jolly-frog", display: "Ribbit" }, { name: "quick-otter" }];
+  expect(mentions("@frog hi", all)).toEqual(["jolly-frog"]);
+  expect(mentions("hey @ribbit and @quick-otter", all)).toEqual(["jolly-frog", "quick-otter"]);
+  expect(mentions("@all", all)).toEqual(["jolly-frog", "quick-otter"]);
+  expect(mentions("mail me at joe@example.com", all)).toEqual([]);
+
+  const pals = createPals({ postbox: new Postbox({ home: dir }) });
+  const frog = pals.adopt({ animal: "frog", voice: "jokes" });
+  pals.adopt({ animal: "owl", voice: "jokes" });
+  let out = "";
+  await chat(pals, [], { write: (t) => (out += t), lines: script(["@frog how are you?"]), you: { name: "joe", emoji: "🧑" }, tty: false });
+  const said = pals.room("lounge").filter((x) => x.from.kind === "pal");
+  expect(said.map((x) => x.from.name)).toEqual([frog.name]);
+});
+
+test("the house style reaches every model pal's instructions", async () => {
+  let body: any;
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => ((body = await req.json()), Response.json({ choices: [{ message: { content: "hi" } }] })) });
+  try {
+    const pals = createPals({ postbox: new Postbox({ home: dir }) });
+    const otter = pals.adopt({ animal: "otter", voice: "model", endpoint: `${server.url}v1`, model: "fake" });
+    pals.setDefaults({ style: "Talk like a pirate." });
+    await pals.talk(otter.name, "hello", { name: "joe" });
+    expect(body.messages[0].content).toContain("Talk like a pirate.");
+    expect(JSON.parse(body.messages.at(-1).content).machine).toBeUndefined(); // the machine only when asked
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a pal is not shown its own near-repeats, only the latest of them", async () => {
+  const { turns } = await import("./voices.ts");
+  const at = "2026-12-01T10:00:00Z";
+  const post = (name: string, body: string) => ({ id: body, at, board: "room:lounge", from: { name, kind: name === "joe" ? "person" : "pal" } as const, body });
+  const t = turns({
+    name: "quick-otter", emoji: "🦦", brief: "", news: [], mail: [], lastWoke: null, now: new Date(at), recent: [],
+    history: [post("joe", "hi"), post("quick-otter", "Just keeping the needle serve humming, the usual rhythm."), post("joe", "plans?"), post("quick-otter", "Just keeping the needle serve humming, no big plans, the usual rhythm.")],
+  });
+  expect(t.filter((x) => x.role === "assistant").map((x) => x.content)).toEqual(["Just keeping the needle serve humming, no big plans, the usual rhythm."]);
 });

@@ -116,6 +116,18 @@ export function box(lines: string[], color: RGB, i = ink()): string[] {
   return [edge("╭", "╮"), ...lines.map((l) => `${i.fg(color, "│")} ${l}${" ".repeat(w - 1 - displayWidth(plain(l)))}${i.fg(color, "│")}`), edge("╰", "╯")];
 }
 
+/** Pals @-mentioned in a message: by id (@jolly-frog), any part of it (@frog), or display name without spaces (@ribbit). @all is everyone. */
+export function mentions(text: string, all: Pick<Pal, "name" | "display">[]): string[] {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/(?:^|\s)@([\p{L}\p{N}_-]+)/gu)) {
+    const t = m[1]!.toLowerCase();
+    if (t === "all" || t === "everyone") return all.map((p) => p.name);
+    for (const p of all)
+      if (p.name === t || p.name.split("-").includes(t) || (p.display ?? "").toLowerCase().replace(/\s+/g, "") === t) found.add(p.name);
+  }
+  return [...found];
+}
+
 export interface Slash {
   name: string;
   arg: string;
@@ -136,7 +148,9 @@ export const COMMANDS: [string, string][] = [
   ["/to PAL", "talk to another pal"],
   ["/room", "everyone at once"],
   ["/history [N]", "the last N messages"],
+  ["@pal …", "in a room, only the pals you mention answer (@all for everyone)"],
   ["/brief TEXT", "steer it for this session only (/brief to reset)"],
+  ["/style [TEXT]", "how every pal talks (house style in pals.toml; /style reset)"],
   ["/name NAME", "give it a display name (it keeps its id)"],
   ["/emoji E", "give it a face"],
   ["/color #rrggbb", "give it a colour (/color to reset)"],
@@ -199,11 +213,16 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   };
 
   const speak = async (text: string) => {
-    const who = room() ? "everyone" : displayName(members[0]!);
-    const stop = think(room() ? "everyone is thinking" : `${who} is thinking`, room() ? [120, 140, 220] : palColor(members[0]!));
+    const named = mentions(text, all());
+    const group = room() || named.length > 0;
+    const asked = named.length ? named : members.map((m) => m.name);
+    const lead = all().find((p) => p.name === asked[0]);
+    const busy = asked.length === 1 && lead ? `${displayName(lead)} is thinking` : "everyone is thinking";
+    const stop = think(busy, asked.length === 1 && lead ? palColor(lead) : [120, 140, 220]);
     try {
-      if (room()) {
-        const { replies } = await pals.group("lounge", members.map((m) => m.name), text, io.you);
+      if (group) {
+        // Mentioned pals are spoken to; with no mentions in a room, each may answer or stay quiet.
+        const { replies } = await pals.group("lounge", asked, text, io.you, { addressed: named });
         stop();
         if (!replies.length) io.write(i.dim("(nobody had anything to say)\n"));
         for (const r of replies) await reply(r);
@@ -269,6 +288,12 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
       case "history": {
         const n = Number(s.arg) || 10;
         for (const p of room() ? pals.room("lounge", n) : pals.conversation(one().name, io.you.name, n)) show(p);
+        return true;
+      }
+      case "style": {
+        const DEFAULT = (await import("./voices.ts")).DEFAULT_STYLE;
+        if (s.arg) pals.setDefaults({ style: s.arg === "reset" ? DEFAULT : s.arg });
+        io.write(i.dim(`(every pal: ${pals.defaults().style ?? DEFAULT})\n`));
         return true;
       }
       case "brief":

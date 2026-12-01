@@ -102,6 +102,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: missed cron occurrences coalesce into one run → packages/pals/src/cron.test.ts › missed occurrences coalesce into one due run
   - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → packages/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
   - pin: pals with no pal named is everyone at once → packages/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
+  - pin: @mentions pick who answers → packages/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
+  - pin: the house style reaches every model pal → packages/pals/src/tui.test.ts › the house style reaches every model pal's instructions
   - pin: needle's news comes from its voice pal, through the pal's outlets → apps/space-needle/src/announce.test.ts › with a voice, needle's news comes from that pal, through the pal's outlets
 - `postbox` The local shelf and forum (RFC 0001)
   - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope

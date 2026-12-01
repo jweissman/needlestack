@@ -64,6 +64,8 @@ export interface Delivery {
 /** `[defaults]` in pals.toml: what a new pal gets when nothing says otherwise, and where a model pal without its own endpoint/model speaks. */
 export interface Defaults {
   voice?: string;
+  /** The house style every pal's words follow (global voice control). */
+  style?: string;
   endpoint?: string;
   model?: string;
 }
@@ -92,7 +94,7 @@ export interface Pals {
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
   /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
-  group(room: string, members: string[], text: string, from: { name: string; emoji?: string }): Promise<{ sent: Post; replies: Post[] }>;
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string }, opts?: { addressed?: string[] }): Promise<{ sent: Post; replies: Post[] }>;
   /** A shared room's posts, oldest first. */
   room(room: string, limit?: number): Post[];
   /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
@@ -141,7 +143,9 @@ export function createPals(opts: PalsOptions = {}): Pals {
     async notify(pal, said) {
       if (process.platform !== "darwin") return { ok: false, note: "system notifications are macOS-only for now" };
       // Text travels as argv, never as script source.
-      const r = Bun.spawnSync(["osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", said.body.slice(0, 240), `${pal.emoji} ${pal.name}`]);
+      // Title: who is speaking. Subtitle: what it is about. Body: what they say.
+      const title = `${pal.emoji} ${pal.display?.trim() || pal.name}`;
+      const r = Bun.spawnSync(["osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv) subtitle (item 3 of argv)", "-e", "end run", said.body.slice(0, 240), title, (said.subject ?? "").slice(0, 120)]);
       return { ok: r.exitCode === 0 };
     },
     async slack(pal, said) {
@@ -189,7 +193,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
   const ref = (d: { publisher: string; topic: string }) => `${d.publisher}/${d.topic}`;
 
   /** The one place a pal decides what to say. Marks what it read as read. */
-  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean }): Promise<Said | null> {
+  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean }): Promise<Said | null> {
     const now = ctx.now ?? new Date();
     const state = loadState();
     const mine = state[pal.name] ?? {};
@@ -203,6 +207,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
     const w: Wake = {
       name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, mail, lastWoke: mine.last_woke_at ?? null, now,
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
+      addressed: ctx.addressed, style: read().defaults?.style,
     };
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
@@ -304,7 +309,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
     async talk(name, text, from, o = {}) {
       const pal = must(name);
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: "person" }, board: "letters", to: pal.name, body: text });
-      const said = await think(pal, { mail: [sent], history: box.posts({ between: [pal.name, from.name], limit: 40 }), readShelf: pal.voice !== "jokes", brief: o.brief });
+      const said = await think(pal, { mail: [sent], history: box.posts({ between: [pal.name, from.name], limit: 40 }), readShelf: pal.voice !== "jokes", brief: o.brief, addressed: true });
       if (!said) return { sent, reply: null };
       // A chat reply belongs in the conversation, whatever the pal's scheduled outlets are.
       const reply = box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: "letters", to: from.name, body: said.body, refs: said.refs });
@@ -315,14 +320,14 @@ export function createPals(opts: PalsOptions = {}): Pals {
       return box.posts({ between: [must(name).name, withWhom], limit });
     },
 
-    async group(room, members, text, from) {
+    async group(room, members, text, from, o = {}) {
       const board = `room:${room}`;
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: "person" }, board, body: text });
       const replies: Post[] = [];
       for (const m of members) {
         const pal = must(m);
         // Each pal sees the room so far, including what the others just said.
-        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: false });
+        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: false, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
         if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body }));
       }
       return { sent, replies };
