@@ -174,3 +174,5 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-140 | vibecraft home: publish and fork recipes and feature maps; opt-in aggregated landing and handoff-friction numbers rank them | direction | open | P3 | page | I-10 | NS-139 | human |
 | NS-141 | Check the vibecraft name (trademark, npm and domain) before anything ships under it | support | open | P2 | cli | I-10 |  | human |
 | NS-142 | Pals voice controls: a house style in pals.toml shared by every pal (/style), per-pal brief on top; measure how pals sound (repetition, self-description) on a fixed set of chat prompts with the local model | requirement | open | P2 | pals | I-8 |  | agent |
+| NS-143 | Claude Code's sandbox (NS-129) blocks bun launched through a shell, so 18 e2e tests and the bun pin fail inside agents' lanes and they cannot check their own work; allow the bun toolchain in the sandbox settings, then prove it with NS-137 | defect | open | P1 | security | I-0 |  | agent |
+| NS-144 | hs work's frontier budget is per run; make it the $5/day cap from the direction decision, measured across runs from receipts | defect | open | P2 | agents | I-4 |  | agent |
