@@ -1,0 +1,5 @@
+#!/usr/bin/env bun
+// wake-up: good morning. Services up, sheets out, the pals huddle and share any news,
+// then needle puts free staff to work. Same as `needle wake-up`.
+process.argv.splice(2, 0, "wake-up");
+await import("../apps/space-needle/src/cli.ts");

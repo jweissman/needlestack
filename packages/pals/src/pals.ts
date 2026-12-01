@@ -96,7 +96,7 @@ export interface Pals {
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
   /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
-  group(room: string, members: string[], text: string, from: { name: string; emoji?: string }, opts?: { addressed?: string[] }): Promise<{ sent: Post; replies: Post[] }>;
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean }): Promise<{ sent: Post; replies: Post[] }>;
   /** A shared room's posts, oldest first. */
   room(room: string, limit?: number): Post[];
   /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
@@ -329,12 +329,12 @@ export function createPals(opts: PalsOptions = {}): Pals {
 
     async group(room, members, text, from, o = {}) {
       const board = `room:${room}`;
-      const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: "person" }, board, body: text });
+      const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: from.kind ?? "person" }, board, body: text });
       const replies: Post[] = [];
       for (const m of members) {
         const pal = must(m);
         // Each pal sees the room so far, including what the others just said.
-        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: false, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
+        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: o.readShelf ?? false, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
         if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body }));
       }
       return { sent, replies };

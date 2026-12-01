@@ -3,6 +3,7 @@
 
 import page from "./page/index.html";
 import { lobby } from "./lobby.ts";
+import { displayName, palColor, toHex } from "./tui.ts";
 import { ANIMALS } from "./names.ts";
 import { createPals, type Pals } from "./pals.ts";
 import { localGuard } from "./web.ts";
@@ -27,7 +28,8 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
           json({
             you,
             animals: ANIMALS.map(([name, emoji]) => ({ name, emoji })),
-            pals: pals.list().map((p) => ({ ...p, last: pals.box.posts({ from: p.name, limit: 1 })[0] ?? null })),
+            // What the page shows: the name a person sees and the pal's colour, beside its id.
+            pals: pals.list().map((p) => ({ ...p, display: displayName(p), color: toHex(palColor(p)), last: pals.box.posts({ from: p.name, limit: 1 })[0] ?? null })),
           }),
         ),
         POST: guarded(async (req: Request) => {

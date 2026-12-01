@@ -34,6 +34,8 @@ const HELP = `needle — project front door
                                              list or trigger the repository's support tasks
   needle plan [--json]                       initiatives, progress, what is ready / blocked
   needle next [--json]                       the next best items, with reasons
+  needle wake-up [--no-start] [--no-work]   the morning: services up, sheets published, the pals huddle and
+                                             share any news, then needle puts free staff to work
   needle steer [--agent claude] [--dry-run]  dispatch the next best agent-owned item, if there is room
   needle dispatch GOAL | --item ID [--agent claude]
                                              queue a coding agent (needs a listening actor)
@@ -401,6 +403,35 @@ async function main(argv: string[]): Promise<number> {
         for (const [n, x] of p.next.slice(0, command === "next" ? 10 : 5).entries())
           console.log(`  ${n + 1}. ${x.item.id.padEnd(6)} ${x.for.padEnd(5)} ${String(x.score).padStart(4)}  ${x.item.what}\n           ${x.reasons.join(" · ")}`);
         return 0;
+      }
+      case "wake-up":
+      case "wake": {
+        // The morning routine: services, sheets, the pals' huddle, the news, then work (apps/space-needle/src/wake.ts).
+        const { wakeUp } = await import("./wake.ts");
+        const { ink, palColor, thinking } = await import("../../../packages/pals/src/tui.ts");
+        const { createPals } = await import("../../../packages/pals/src/pals.ts");
+        const i = ink();
+        const all = createPals().list();
+        const color = (name: string) => palColor(all.find((p) => p.name === name) ?? { name });
+        const icons: Record<string, string> = { services: "🪡", sheets: "📋", huddle: "🛋️ ", news: "📣", work: "🧰" };
+        const titles: Record<string, string> = { services: "services", sheets: "sheets on the shelf", huddle: "the huddle", news: "news", work: "work" };
+        if (!json) console.log(`${i.bold(`🌅 wake-up`)} ${i.dim(c.config.repository.id)}`);
+        const steps = await wakeUp(c, {
+          start: !o.flags.has("no-start"),
+          work: !o.flags.has("no-work"),
+          you: userInfo().username,
+          busy: (label) => (json ? () => {} : thinking(label, [120, 140, 220])),
+          onStep: (s) => {
+            if (json) return;
+            console.log(`\n${icons[s.step]} ${i.bold(titles[s.step]!)}${s.ok ? "" : i.dim("  (not ok)")}`);
+            for (const l of s.lines) {
+              const who = /^\S+ ([a-z]+-[a-z]+) › /.exec(l)?.[1];
+              console.log(`   ${who ? i.fg(color(who), l) : l}`);
+            }
+          },
+        });
+        if (json) console.log(JSON.stringify(steps, null, 2));
+        return steps.every((s) => s.ok) ? 0 : 1;
       }
       case "steer": {
         const r = await steer(c, { agent: one(o, "agent") ?? "claude", maxInFlight: Number(one(o, "max-in-flight") ?? 1), maxReview: Number(one(o, "max-review") ?? 2), dryRun: o.flags.has("dry-run") });

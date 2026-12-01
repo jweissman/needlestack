@@ -7,26 +7,45 @@
     <link rel="stylesheet" href="./page.css">
   </head>
   <body>
+    <div class="sky" aria-hidden="true">
+      <i class="shape red"></i><i class="shape green"></i><i class="shape blue"></i>
+      <div id="drift"></div>
+    </div>
     <aside>
-      <button class="pal" data-name="inbox"><span class="face">📬</span><span class="who">Inbox</span></button>
-      <button class="pal" data-name="lobby"><span class="face">🚪<i class="badge count" id="lobby-count"></i></span><span class="who">Lobby</span></button>
-      <button class="pal" data-name="room:lounge"><span class="face">🛋️</span><span class="who">Together</span></button>
+      <button class="home" data-name="room:lounge" title="Everyone"><span class="face">🛋️</span><span class="who">Everyone</span></button>
       <nav id="pals"></nav>
       <button id="adopt" class="add" title="Adopt a pal">+</button>
+      <div class="spacer"></div>
+      <button class="home quiet" data-name="inbox" title="What pals and tools sent you"><span class="face">📬</span><span class="who">Inbox</span></button>
+      <button class="home quiet" data-name="lobby" title="What is running on this machine"><span class="face">🚪<i class="badge count" id="lobby-count"></i></span><span class="who">Lobby</span></button>
     </aside>
     <main>
-      <header><span id="face" class="face big"></span><h1 id="name"></h1><span id="about"></span></header>
+      <header>
+        <div id="faces" class="faces"></div>
+        <div>
+          <h1 id="name">Everyone</h1>
+          <p id="about"></p>
+        </div>
+      </header>
       <ol id="thread"></ol>
-      <form id="say"><input name="text" placeholder="Say something" autocomplete="off"><button>Send</button></form>
+      <form id="say">
+        <div id="chips" class="chips"></div>
+        <div class="composer">
+          <input name="text" placeholder="Say something" autocomplete="off">
+          <button aria-label="Send">↑</button>
+        </div>
+      </form>
     </main>
     <dialog id="adoption">
       <form method="dialog" id="adopt-form">
+        <h2>Who's moving in?</h2>
         <div id="animals" class="grid"></div>
         <div class="row">
           <label><input type="radio" name="voice" value="model" checked> talks (local model)</label>
+          <label><input type="radio" name="voice" value="claude"> talks (Claude)</label>
           <label><input type="radio" name="voice" value="digest"> reads the shelf</label>
         </div>
-        <div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Adopt</button></div>
+        <div class="row end"><button value="cancel" formnovalidate>Not now</button><button value="ok" class="primary">Welcome them</button></div>
       </form>
     </dialog>
     <script type="module" src="./page.ts"></script>

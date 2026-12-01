@@ -121,7 +121,7 @@ describe("pals as a person uses them", () => {
 
       const room = await fetch(`${url}/api/rooms/lounge`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello room @all" }) });
       expect(((await room.json()) as { replies: unknown[] }).replies).toHaveLength(2);
-      expect((await (await fetch(`${url}/`)).text())).toContain("Together");
+      expect((await (await fetch(`${url}/`)).text())).toContain("Everyone");
     } finally {
       view.kill();
     }
@@ -161,4 +161,24 @@ describe("a local model by default, through the real CLI", () => {
     expect(down.code).toBe(1);
     expect(down.stdout).toContain(`✗ ${live}  unreachable`);
   });
+});
+
+test("wake-up: the sheets go out, the pals huddle, the voice decides, and needle holds off when told", async () => {
+  const f = fixture();
+  try {
+    const pals = (...args: string[]) => Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, PALS_ENDPOINTS: "" } });
+    expect(pals("new", "--animal", "frog", "--voice", "jokes").exitCode).toBe(0);
+    expect(pals("new", "--animal", "owl", "--voice", "jokes").exitCode).toBe(0);
+    const r = await f.needle("wake-up", "--no-start", "--no-work", "--json");
+    const steps = r.json() as { step: string; ok: boolean; lines: string[] }[];
+    expect(steps.map((s) => s.step)).toEqual(["services", "sheets", "huddle", "news", "work"]);
+    expect(steps[0]).toMatchObject({ ok: false }); // --no-start, and nothing is serving in the fixture
+    expect(steps[1]!.ok).toBe(true);
+    expect(steps[1]!.lines.some((l) => l.startsWith("stats: "))).toBe(true);
+    expect(steps[2]!.lines).toHaveLength(2); // both pals spoke in the huddle
+    expect(steps[4]!.lines[0]).toContain("not dispatching");
+    expect(r.code).toBe(1); // a step was not ok
+  } finally {
+    f.cleanup();
+  }
 });
