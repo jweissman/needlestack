@@ -83,4 +83,14 @@ describe("hs lane", () => {
     expect(existsSync(lane.path)).toBe(false);
     expect(sh(root, "branch", "--list", "lane/ns-80")).toContain("lane/ns-80");
   });
+
+  test("removing a clone lane first brings its commits home to the lane branch", async () => {
+    const root = repo();
+    const lane = await newLane(root, "NS-81");
+    commit(lane.path, "work.txt");
+    const head = sh(lane.path, "rev-parse", "HEAD");
+    await removeLane(root, "NS-81");
+    expect(existsSync(lane.path)).toBe(false);
+    expect(sh(root, "rev-parse", "lane/ns-81")).toBe(head);
+  });
 });

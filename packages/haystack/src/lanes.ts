@@ -179,6 +179,8 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
   if (lane.kind === "worktree" && existsSync(lane.path)) git(root, "worktree", "remove", ...(opts.force ? ["--force"] : []), lane.path);
   if (lane.kind === "clone" && existsSync(lane.path)) {
     if (!opts.force && tryGit(lane.path, "status", "--porcelain")?.trim()) throw new Error(`${lane.path} has uncommitted changes; use --force`);
+    // A clone's commits live only in the clone until they are fetched: bring them home before deleting it.
+    if (tryGit(lane.path, "rev-parse", "--verify", lane.branch)) git(root, "fetch", "--quiet", lane.path, `+${lane.branch}:${lane.branch}`);
     rmSync(lane.path, { recursive: true, force: true });
   }
   if (opts.deleteBranch && lane.kind !== "adopted") git(root, "branch", "-D", lane.branch);
