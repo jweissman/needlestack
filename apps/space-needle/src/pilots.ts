@@ -96,7 +96,16 @@ function receiptForModel(r: Receipt): string {
   const o = { ...(r.outputs as Record<string, unknown>) };
   if (Array.isArray(o.items)) o.items = (o.items as Record<string, unknown>[]).map(({ id, what, kind, state, pri, capability }) => ({ id, what, kind, state, pri, capability }));
   const text = JSON.stringify({ status: r.status, capability: r.capability.name, revision: r.revision, outputs: o });
-  return text.length > 4000 ? `${text.slice(0, 4000)}…` : text;
+  if (text.length <= 4000) return text;
+  // Never cut silently: a model reading a cut list believes it is the whole list. Keep whole items, and say what is missing and how to narrow.
+  if (Array.isArray(o.items)) {
+    const all = o.items as unknown[];
+    let n = all.length;
+    const shown = () => JSON.stringify({ status: r.status, capability: r.capability.name, outputs: { ...o, items: all.slice(0, n), truncated: `showing ${n} of ${all.length} items; the rest are NOT shown. Call again with inputs (state, pri, kind, capability) to narrow.` } });
+    while (n > 0 && shown().length > 4000) n--;
+    return shown();
+  }
+  return `${text.slice(0, 4000)}… [truncated: ${text.length - 4000} more characters NOT shown]`;
 }
 
 export class ChatPilot implements Pilot {
@@ -205,9 +214,9 @@ export class ChatPilot implements Pilot {
     if (!res.ok) throw new Error(`pilot endpoint ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const body = (await res.json()) as { choices?: { message?: ChatMessage }[] };
     const message = body.choices?.[0]?.message;
-    const call = message?.tool_calls?.[0];
+    const call = message?.tool_calls?.[0] ?? leakedCall(message?.content ?? "");
     if (!call) {
-      const text = message?.content?.trim();
+      const text = stripChannelTokens(message?.content ?? "");
       if (text) return { type: "finish", outcome: "done", summary: text };
       throw new Error("pilot returned neither a tool call nor text");
     }
@@ -224,6 +233,28 @@ export class ChatPilot implements Pilot {
     if (call.function.name === "ask_human") return { type: "ask", question: String(args.question ?? "") };
     throw new Error(`pilot called unknown tool ${call.function.name}`);
   }
+}
+
+/**
+ * gpt-oss speaks the harmony format; when the server's parser misses a tool call, the call arrives as text:
+ * `<|channel|>commentary to=functions.finish <|constrain|>json<|message|>{"summary":"…"}`. Read it back.
+ */
+export function leakedCall(text: string): { function: { name: string; arguments: string } } | undefined {
+  const name = /(?:to=)?functions\.(\w+)/.exec(text)?.[1];
+  const args = /<\|message\|>\s*(\{[\s\S]*\})\s*(?:<\|(?:call|end|return)\|>)?\s*$/.exec(text)?.[1];
+  if (!name || !args) return undefined;
+  try {
+    JSON.parse(args);
+  } catch {
+    return undefined;
+  }
+  return { function: { name, arguments: args } };
+}
+
+/** Plain text with any leaked harmony control tokens removed (keeps what follows the last <|message|>). */
+export function stripChannelTokens(text: string): string {
+  const last = text.lastIndexOf("<|message|>");
+  return (last >= 0 ? text.slice(last + "<|message|>".length) : text).replace(/<\|[a-z_]+\|>/g, "").trim();
 }
 
 export function makePilot(name: string, configs: Record<string, PilotConfig> | undefined): Pilot {
