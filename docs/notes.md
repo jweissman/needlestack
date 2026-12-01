@@ -14,3 +14,6 @@ a note into a register item and marks it `→ ID`.
 - 2026-12-01T15:01:31Z joe: An agent that gives up ('I couldn't apply the changes', no diff) ends as status done with gates passed; it should read as gave-up/failed so it goes back to a person. → NS-105
 - 2026-12-01T15:01:31Z joe: pals chat sessions do not enter the lobby, so a live chat with a pal is invisible to pals lobby. → NS-109
 - 2026-12-01T15:01:31Z joe: Weak (local) agents need pointers: a deterministic brief step could add the files and functions likely involved (grep the item's words, the atlas capability's pinned test files) before the model starts. → NS-103
+- 2026-12-01T15:19:04Z joe: Commanding (keen-bear, agent:local, NS-88): dispatched from the register entry alone, it gave up after exploring; re-briefed with files, lines and the exact rule. → NS-122
+- 2026-12-01T15:19:04Z joe: Commanding (keen-bear, NS-88): stopped after planning, with no edits (a tool call leaked as text ends codex's turn); one 'continue' nudge produced a correct edit. → NS-122
+- 2026-12-01T15:19:04Z joe: Commanding (keen-bear, NS-88): claimed 'I've added the check' with an empty diff; its test was a script ending in process.exit, rewritten by hand. → NS-122
