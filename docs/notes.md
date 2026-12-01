@@ -9,4 +9,8 @@ a note into a register item and marks it `→ ID`.
 - 2026-11-30T21:19:42Z joe: needle apply --commit refused because an unrelated note dirtied the tree; it now only requires the patch's own files (and the register when closing) to be clean → NS-80
 - 2026-11-30T21:19:42Z joe: e2e 'Haystack telemetry posted over HTTP shows up in orientation' failed inside two agents' full-suite runs but passes alone: likely timing-flaky under load → NS-78
 - 2026-11-30T21:52:38Z joe: Atlas pins cannot name tests whose names contain ';' (proof separator) or end in '(ID-N)' (read as the register reference); NS-83 had to pick other tests for 7 claims → NS-86
-- 2026-12-01T14:23:54Z joe: Hit NS-86 again: a test named with ';' cannot be pinned; renamed the test instead of the pin.
+- 2026-12-01T14:23:54Z joe: Hit NS-86 again: a test named with ';' cannot be pinned; renamed the test instead of the pin. → NS-86
+- 2026-12-01T15:01:31Z joe: needle job N shows only dispatch/claim/receipt; the agent's own run events (commands, messages) are only reachable by querying .needle/needle.db events. needle job --json returns no runs for agent jobs. → NS-106
+- 2026-12-01T15:01:31Z joe: An agent that gives up ('I couldn't apply the changes', no diff) ends as status done with gates passed; it should read as gave-up/failed so it goes back to a person. → NS-105
+- 2026-12-01T15:01:31Z joe: pals chat sessions do not enter the lobby, so a live chat with a pal is invisible to pals lobby. → NS-109
+- 2026-12-01T15:01:31Z joe: Weak (local) agents need pointers: a deterministic brief step could add the files and functions likely involved (grep the item's words, the atlas capability's pinned test files) before the model starts. → NS-103
