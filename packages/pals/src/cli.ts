@@ -31,6 +31,7 @@ const HELP = `pals — small friends that live on your machine
   pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking
   pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
   pals doctor                            which model endpoints answer, and whether each pal's model is reachable
+  pals rename PAL [NEW-ID]               a new id everywhere (default: an alliterative one); history kept
   pals forget PAL | animals
 
 Everything lives in ${home()} (set POSTBOX_HOME to move it).`;
@@ -125,6 +126,14 @@ async function main(argv: string[]): Promise<number> {
         slack_webhook_env: o.values.get("slack-env"),
       });
       console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in.${note} Say hi: pals chat ${pal.name.split("-").at(-1)}`);
+      return 0;
+    }
+    case "rename": {
+      const pal = must(rest[0]);
+      const { nameWithAnimal } = await import("./names.ts");
+      const to = rest[1] ?? nameWithAnimal(pal.name.split("-").at(-1)!, new Set(pals.list().map((p) => p.name))).name;
+      const renamed = pals.rename(pal.name, to);
+      console.log(`${paint(pal)} is now ${paint(renamed)} (history, bindings and schedule kept)`);
       return 0;
     }
     case "lobby": {

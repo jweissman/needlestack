@@ -26,9 +26,10 @@ run = "verify"
 # Long-horizon steering: every 15 minutes, if no agent is working and fewer
 # than two patches await review, dispatch the next best agent-owned register
 # item. Human-owned items are surfaced by `needle next`, never dispatched.
+# The ladder: the local model tries first; Claude only when it is stuck ([work] in .haystack).
 [schedule.steer]
 cron = "*/15 * * * *"
-steer = "claude"
+steer = "ladder"
 max_in_flight = 1
 max_review = 2
 

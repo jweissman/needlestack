@@ -153,6 +153,29 @@ export class Postbox {
     return out.slice(-(filter.limit ?? 50));
   }
 
+  /** Rewrites history when a name changes: posts from or to `from` become from or to `to` (one file at a time, atomically). */
+  renameAuthor(from: string, to: string) {
+    const dir = join(this.home, "posts");
+    if (!existsSync(dir)) return;
+    for (const day of readdirSync(dir).filter((f) => f.endsWith(".ndjson"))) {
+      const path = join(dir, day);
+      const lines = readFileSync(path, "utf8").split("\n").map((line) => {
+        if (!line) return line;
+        try {
+          const p = JSON.parse(line) as Post;
+          if (p.from.name !== from && p.to !== from) return line;
+          if (p.from.name === from) p.from = { ...p.from, name: to };
+          if (p.to === from) p.to = to;
+          return JSON.stringify(p);
+        } catch {
+          return line;
+        }
+      });
+      writeFileSync(`${path}.tmp`, lines.join("\n"));
+      renameSync(`${path}.tmp`, path);
+    }
+  }
+
   /** The person's inbox: posts on the inbox board or addressed to "you". */
   inbox(limit = 20): Post[] {
     return this.posts({ limit: 1000 }).filter((p) => p.board === "inbox" || p.to === "you").slice(-limit);

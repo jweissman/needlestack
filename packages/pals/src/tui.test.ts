@@ -135,3 +135,21 @@ test("a notification's link finds its message: the page opens the view it lives 
     server.stop(true);
   }
 });
+
+test("names alliterate, and a rename carries history, bindings and what the pal has read", async () => {
+  const { ANIMALS, alliterates, mintName, nameWithAnimal } = await import("./names.ts");
+  const taken = new Set<string>();
+  for (let n = 0; n < 60; n++) taken.add(mintName(`family-${n}`, taken).name);
+  expect([...taken].every(alliterates)).toBe(true);
+  expect(ANIMALS.every(([a]) => alliterates(nameWithAnimal(a, new Set()).name))).toBe(true);
+
+  const pals = createPals({ postbox: new Postbox({ home: dir }) });
+  const frog = pals.adopt({ name: "jolly-frog", emoji: "🐸", voice: "jokes" });
+  await pals.talk(frog.name, "hello", { name: "joe" });
+  pals.bind(frog.name, "ci");
+  const renamed = pals.rename("jolly-frog", "fond-frog");
+  expect(renamed.name).toBe("fond-frog");
+  expect(pals.find("jolly-frog")).toBeUndefined();
+  expect(pals.conversation("fond-frog", "joe").map((p) => p.from.name)).toEqual(["joe", "fond-frog"]);
+  expect(pals.bindings()[0]!.pal).toBe("fond-frog");
+});

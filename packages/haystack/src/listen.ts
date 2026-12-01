@@ -3,7 +3,7 @@
 // profiles this repository declares.
 
 import { PROTOCOL_VERSION, type Hello, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
-import { agentRun } from "./actor.ts";
+import { type ActorIO, agentRun } from "./actor.ts";
 import { advertise, catalog } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
 
@@ -39,6 +39,9 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   };
 
   const agents = Object.entries(ctx.config.agent ?? {}).map(([name, p]) => ({ name, description: p.description, permissions: p.permissions ?? [] }));
+  // The ladder is a profile too: hs work, cheapest agent first, climbing only when stuck.
+  if (ctx.config.work?.ladder?.length)
+    agents.push({ name: "ladder", description: `cheapest first: ${ctx.config.work.ladder.join(" → ")}`, permissions: [...new Set(ctx.config.work.ladder.flatMap((n) => ctx.config.agent?.[n]?.permissions ?? []))] });
   const hello: Hello = {
     type: "hello",
     protocol: PROTOCOL_VERSION,
@@ -63,7 +66,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
     let named: { name: string; emoji: string } | undefined;
     let mcp: { url: string; token: string } | undefined;
     try {
-      const grants = Object.fromEntries(Object.entries(ctx.config.agent ?? {}).map(([name, p]) => [name, p.grant ?? ["read", "message"]]));
+      const grants = { ladder: ["read", "message"], ...Object.fromEntries(Object.entries(ctx.config.agent ?? {}).map(([name, p]) => [name, p.grant ?? ["read", "message"]])) };
       const claimed = await post("/api/runner/claim", { runner: ctx.runner, agents: agents.map((a) => a.name), grants });
       job = claimed?.job ?? null;
       named = claimed?.agent ?? undefined;
@@ -97,7 +100,10 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
           });
           return () => p?.leave();
         };
-        receipt = await agentRun(ctx, { id: job.id, goal: job.goal, profile: job.pilot, name: named?.name, emoji: named?.emoji, mcp, lane: job.lane }, { emit, cancelled: () => cancelled, spawned }, base);
+        receipt =
+          job.pilot === "ladder"
+            ? await ladderRun(ctx, job, { emit, cancelled: () => cancelled, spawned })
+            : await agentRun(ctx, { id: job.id, goal: job.goal, profile: job.pilot, name: named?.name, emoji: named?.emoji, mcp, lane: job.lane }, { emit, cancelled: () => cancelled, spawned }, base);
       } catch (e) {
         const at = new Date().toISOString();
         receipt = {
@@ -118,3 +124,24 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   me?.leave();
   return 0;
 }
+
+/**
+ * The "ladder" profile: hs work on the job's register item, cheapest agent first ([work] ladder), climbing only
+ * when a rung is stuck. It stops at a reviewed patch for a person to apply (needle apply), never landing by itself.
+ */
+async function ladderRun(ctx: RunContext, job: { id: number; goal: string; subject?: string | null }, io: ActorIO): Promise<Receipt> {
+  const { work, renderWork } = await import("./work.ts");
+  const started_at = new Date().toISOString();
+  const run = `agent-${job.id}-${Date.now().toString(36)}`;
+  const item = job.subject ?? /\b([A-Z]+-\d+)\b/.exec(job.goal)?.[1];
+  const done = (status: Receipt["status"], outputs: Record<string, unknown>): Receipt => ({
+    type: "receipt", run, status, capability: { name: "agent:ladder", version: (ctx.config.work?.ladder ?? []).join(">"), source: ".haystack [work] ladder" },
+    revision: ctx.revision, runner: ctx.runner, started_at, finished_at: new Date().toISOString(), outputs, origin: "requested",
+  });
+  if (!item) return done("refused", { reason: "the ladder works register items; this job names none" });
+  const w = await work(ctx, { item, land: false }, io);
+  const summary = renderWork(w);
+  const gates = [{ name: "land", status: w.status === "ready" ? "passed" : "failed" }];
+  return done(w.status === "ready" ? "passed" : "failed", { summary, files: w.files ?? 0, stat: w.stat ?? "", patch: w.patch ?? null, gates, cost_usd: w.cost, ladder: w.ladder, worker: w.worker, attempts: w.attempts, reason: w.reason });
+}
+

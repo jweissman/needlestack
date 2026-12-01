@@ -93,6 +93,15 @@ export interface Gate {
 
 export interface HaystackConfig {
   repository?: { profile?: string };
+  /** hs work: who tries an item, in order. Cheap first; the next rung only when the one before is stuck. */
+  work?: {
+    /** Agent profiles, cheapest first, e.g. ["local", "claude"]. */
+    ladder?: string[];
+    /** Attempts per rung, the first included (default 2). */
+    attempts?: number;
+    /** Measured agent cost in USD past which work waits for a person (default 5). */
+    budget_usd?: number;
+  };
   register?: RegisterConfig;
   atlas?: AtlasConfig;
   punchlist?: PunchlistConfig;

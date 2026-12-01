@@ -3,7 +3,7 @@
 // from what the repository knows, land the result, send it back when landing
 // fails, and escalate (a note for a person) when attempts or budget run out.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentRun, type ActorIO } from "./actor.ts";
 import type { RunContext } from "./execute.ts";
@@ -24,9 +24,16 @@ export interface WorkOptions {
   budget?: number;
   /** Where design docs live (default docs/design and docs/decisions). */
   designDirs?: string[];
+  /**
+   * false: stop when the landing gate would pass (a dry run) and hand back a patch for a person to apply,
+   * tearing the lane down. needle's steering uses this; hs work by hand lands.
+   */
+  land?: boolean;
 }
 
 export interface Attempt {
+  /** The profile that made this attempt (a rung of the ladder). */
+  profile: string;
   run: string;
   status: string;
   cost?: number;
@@ -35,9 +42,16 @@ export interface Attempt {
 }
 
 export interface WorkResult {
-  status: "landed" | "escalated" | "idle";
+  status: "landed" | "ready" | "escalated" | "idle";
+  /** status ready: the change, as a patch against trunk, for a person to apply. */
+  patch?: string;
+  stat?: string;
+  files?: number;
   item?: string;
+  /** The profile whose attempt landed, or the last one tried. */
   worker?: string;
+  /** The profiles tried, in order. */
+  ladder?: string[];
   attempts: Attempt[];
   cost: number;
   reason?: string;
@@ -77,58 +91,97 @@ export async function workBrief(ctx: RunContext, id: string, designDirs?: string
 /** hs work: one item through the whole lifecycle. */
 export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Promise<WorkResult> {
   const attempts: Attempt[] = [];
-  const maxAttempts = opts.attempts ?? 2;
-  const budget = opts.budget ?? 5;
   const lanes = await readLanes(ctx.root);
   // 1. The next item: the plan's best agent-owned item that no lane is already working on.
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const busy = new Set(lanes.map((l) => l.item ?? l.id));
   const id = opts.item ?? plan(items).next.find((c) => c.for === "agent" && !busy.has(c.item.id))?.item.id;
   if (!id) return { status: "idle", attempts, cost: 0, reason: "no ready agent item" };
-  // 2. A free worker: the named agent profile, else the first declared one.
-  const worker = opts.profile ?? Object.keys(ctx.config.agent ?? {})[0];
-  if (!worker) throw new Error("no agent profiles in .haystack ([agent.NAME])");
+  // 2. Who tries it: a ladder of profiles, cheapest first ([work] ladder), or the one named.
+  const profiles = Object.keys(ctx.config.agent ?? {});
+  if (!profiles.length) throw new Error("no agent profiles in .haystack ([agent.NAME])");
+  const ladder = opts.profile ? [opts.profile] : (ctx.config.work?.ladder ?? profiles.slice(0, 1));
+  for (const p of ladder) if (!ctx.config.agent?.[p]) throw new Error(`[work] ladder names "${p}", which is not an [agent.${p}] profile`);
+  const perRung = opts.attempts ?? ctx.config.work?.attempts ?? 2;
+  const budget = opts.budget ?? ctx.config.work?.budget_usd ?? 5;
   // 3. The brief, and a lane to work in (reused when the item already has one).
   const goal = await workBrief(ctx, id, opts.designDirs);
   const lane = lanes.find((l) => l.id === id) ?? (await newLane(ctx.root, id, { item: id, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb }));
   let cost = 0;
-  let sendBack = "";
+  let worker = ladder[0]!;
   const escalate = async (reason: string): Promise<WorkResult> => {
-    // 6. Escalate: a note a person triages; the lane stays for them to look at.
-    await addNote(ctx.root, ctx.config.register ?? {}, `hs work escalated ${id} (lane ${lane.id}, ${worker}): ${reason}`, "haystack");
-    return { status: "escalated", item: id, worker, attempts, cost, reason };
+    // 6. Past the last rung: a note a person triages; the lane stays for them to look at.
+    await addNote(ctx.root, ctx.config.register ?? {}, `hs work escalated ${id} (lane ${lane.id}, tried ${ladder.join(" → ")}): ${reason}`, "haystack");
+    return { status: "escalated", item: id, worker, ladder, attempts, cost, reason };
   };
-  while (attempts.length < maxAttempts) {
-    if (cost >= budget) return escalate(`spent $${cost.toFixed(2)} of a $${budget} budget`);
-    const r = await agentRun(ctx, { lane: lane.id, profile: worker, goal: goal + sendBack }, io);
-    const out = r.outputs as { cost_usd?: number; reason?: string; gates?: { name: string; status: string }[] };
-    cost += out.cost_usd ?? 0;
-    const attempt: Attempt = { run: r.run, status: r.status, cost: out.cost_usd };
-    attempts.push(attempt);
-    if (r.status === "passed") {
-      // 4. Land it.
-      const l = await land(ctx, [lane.id]);
-      attempt.landing = l.status;
-      if (l.status === "landed") {
-        await removeLane(ctx.root, lane.id, { force: true });
-        return { status: "landed", item: id, worker, attempts, cost };
-      }
-      const failed = l.gate?.failures ?? [];
-      attempt.reason = `landing ${l.status}${failed.length ? ` (${failed.join("; ")})` : ""}${l.changes.some((c) => c.status === "conflict") ? "; conflicts with trunk" : ""}`;
-    } else {
-      const gates = (out.gates ?? []).filter((g) => g.status !== "passed").map((g) => g.name);
-      attempt.reason = out.reason ?? `agent run ${r.status}${gates.length ? ` (${gates.join(", ")})` : ""}`;
+  for (const [rung, profile] of ladder.entries()) {
+    worker = profile;
+    let sendBack = "";
+    if (rung > 0) {
+      const tried = attempts.map((a) => `- ${a.profile} (${a.run}): ${a.reason}`).join("\n");
+      // Climbing a rung: the stronger model inherits the lane and the story so far.
+      sendBack = `\n\nA cheaper agent tried this first and got stuck:\n${tried}\nIts commits, if any, are on this lane. Keep what is right, fix or replace what is not.`;
     }
-    // 5. Send it back to the agent, in the same lane, with what went wrong.
-    sendBack = `\n\nSent back: your previous attempt (${attempt.run}) did not land: ${attempt.reason}. Your earlier commits are on this lane; fix what failed.`;
+    for (let n = 0; n < perRung; n++) {
+      if (cost >= budget) return escalate(`spent $${cost.toFixed(2)} of a $${budget} budget`);
+      const r = await agentRun(ctx, { lane: lane.id, profile, goal: goal + sendBack }, io);
+      const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; lane?: { commits: number }; gates?: { name: string; status: string }[] };
+      cost += out.cost_usd ?? 0;
+      const attempt: Attempt = { profile, run: r.run, status: r.status, cost: out.cost_usd };
+      attempts.push(attempt);
+      // An agent that changed nothing is stuck, whatever it says (NS-105).
+      const nothing = !out.files && !(out.lane?.commits ?? 0);
+      if (r.status === "passed" && !nothing) {
+        // 4. Land it (or, for review, check that it would land).
+        const l = await land(ctx, [lane.id], { dryRun: opts.land === false });
+        attempt.landing = l.status;
+        if (l.status === "dry-run") {
+          recordTrial(ctx.root, { item: id, profile, rung, landed: true });
+          const range = `${l.from}...${lane.branch}`;
+          const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: ctx.root }).stdout.toString();
+          const ready: WorkResult = { status: "ready", item: id, worker: profile, ladder, attempts, cost, patch: git("diff", "--binary", range), stat: git("diff", "--stat", range).trim(), files: git("diff", "--name-only", range).split("\n").filter(Boolean).length };
+          await removeLane(ctx.root, lane.id, { force: true, deleteBranch: true });
+          return ready;
+        }
+        if (l.status === "landed") {
+          recordTrial(ctx.root, { item: id, profile, rung, landed: true });
+          await removeLane(ctx.root, lane.id, { force: true });
+          return { status: "landed", item: id, worker: profile, ladder, attempts, cost };
+        }
+        const failed = l.gate?.failures ?? [];
+        attempt.reason = `landing ${l.status}${failed.length ? ` (${failed.join("; ")})` : ""}${l.changes.some((c) => c.status === "conflict") ? "; conflicts with trunk" : ""}`;
+      } else if (nothing) {
+        attempt.reason = `no changes${out.summary ? `: ${out.summary.split("\n")[0]!.slice(0, 160)}` : ""}`;
+      } else {
+        const gates = (out.gates ?? []).filter((g) => g.status !== "passed").map((g) => g.name);
+        attempt.reason = out.reason ?? `agent run ${r.status}${gates.length ? ` (${gates.join(", ")})` : ""}`;
+      }
+      recordTrial(ctx.root, { item: id, profile, rung, landed: false });
+      // 5. Send it back, in the same lane, with what went wrong.
+      sendBack += `\n\nSent back: attempt ${attempt.run} did not land: ${attempt.reason}. Earlier commits are on this lane; fix what failed.`;
+    }
   }
-  return escalate(`${attempts.length} attempt(s) did not land; last: ${attempts.at(-1)?.reason}`);
+  return escalate(`every rung was stuck; last: ${attempts.at(-1)?.reason}`);
+}
+
+/**
+ * Each attempt is a trial: which profile, on which rung, and whether it landed. Trials are what will
+ * tell us when a task kind can stay on the local model (NS-98, NS-107). Kept per clone, never committed.
+ */
+export function recordTrial(root: string, t: { item: string; profile: string; rung: number; landed: boolean }) {
+  const dir = join(root, ".git", "haystack");
+  try {
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "trials.ndjson"), `${JSON.stringify({ at: new Date().toISOString(), ...t })}\n`);
+  } catch {
+    // history is a convenience; it never fails work
+  }
 }
 
 export function renderWork(w: WorkResult): string {
   return [
-    `hs work ${w.status}${w.item ? ` ${w.item}` : ""}${w.worker ? ` by ${w.worker}` : ""}${w.reason ? `: ${w.reason}` : ""}`,
-    ...w.attempts.map((a, i) => `  ${i + 1}. ${a.run} ${a.status}${a.landing ? `, landing ${a.landing}` : ""}${a.reason ? `: ${a.reason}` : ""}`),
+    `hs work ${w.status}${w.item ? ` ${w.item}` : ""}${w.worker ? ` by ${w.worker}` : ""}${w.ladder && w.ladder.length > 1 ? ` (ladder ${w.ladder.join(" → ")})` : ""}${w.reason ? `: ${w.reason}` : ""}`,
+    ...w.attempts.map((a, i) => `  ${i + 1}. ${a.profile} ${a.run} ${a.status}${a.landing ? `, landing ${a.landing}` : ""}${a.reason ? `: ${a.reason}` : ""}`),
     w.cost ? `  cost $${w.cost.toFixed(2)}` : "",
   ].filter(Boolean).join("\n");
 }

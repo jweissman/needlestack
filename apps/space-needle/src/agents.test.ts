@@ -62,3 +62,26 @@ describe("faces for groupings", () => {
     expect(padTo("🦊 x", 6)).toBe("🦊 x  ");
   });
 });
+
+test("an older store's agents get alliterative names once, keeping their animal and face", async () => {
+  const { Store } = await import("./store.ts");
+  const { Database } = await import("bun:sqlite");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "alliterate-"));
+  try {
+    const path = join(dir, "needle.db");
+    new Store(path).close();
+    const db = new Database(path);
+    db.query("insert into agents (name, emoji, profile, status, created_at, last_seen) values ('earnest-butterfly', '🦋', 'agent:claude', 'idle', '2026-11-30', '2026-11-30')").run();
+    db.close();
+    const store = new Store(path);
+    const row = new Database(path, { readonly: true }).query("select name, emoji from agents where profile = 'agent:claude'").get() as { name: string; emoji: string };
+    expect(row.name).toMatch(/^b[a-z]+-butterfly$/);
+    expect(row.emoji).toBe("🦋");
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

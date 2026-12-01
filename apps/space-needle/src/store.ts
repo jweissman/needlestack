@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
 import { mintName, roleOf, type Agent } from "./agents.ts";
+import { alliterates, nameWithAnimal } from "../../../packages/pals/src/names.ts";
 
 type AgentRow = Omit<Agent, "role">;
 const withRole = (a: AgentRow): Agent => ({ ...a, role: roleOf(a.profile) });
@@ -117,6 +118,24 @@ export class Store {
     if (!columns.includes("subject")) this.db.exec("alter table jobs add column subject text");
     if (!columns.includes("agent_id")) this.db.exec("alter table jobs add column agent_id integer");
     this.backfillAgents();
+    this.alliterate();
+  }
+
+  /** Names alliterate (🦋 breezy-butterfly). Older stores' names are renamed once, keeping each agent's animal and face. */
+  private alliterate() {
+    const rows = this.db.query("select id, name, profile from agents").all() as { id: number; name: string; profile: string }[];
+    const taken = new Set(rows.map((r) => r.name));
+    for (const r of rows) {
+      if (alliterates(r.name)) continue;
+      const animal = r.name.split("-").at(-1)!;
+      try {
+        const { name } = nameWithAnimal(animal, taken, r.profile);
+        this.db.query("update agents set name = ? where id = ?").run(name, r.id);
+        taken.add(name);
+      } catch {
+        // an animal we no longer know: leave the name as it is
+      }
+    }
   }
 
   static at(root: string): Store {

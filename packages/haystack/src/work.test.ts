@@ -91,3 +91,47 @@ describe("hs work (NS-133)", () => {
     }
   });
 });
+
+test("the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial", async () => {
+  const ctx = repo();
+  // The cheap rung changes nothing and says so; the strong rung does the work and is told what was tried.
+  const stuck = `const fs = require("fs"); fs.readFileSync(0, "utf8"); console.log(JSON.stringify({ type: "result", result: "I could not find where to start", session_id: "s", total_cost_usd: 0 }));`;
+  const strong = `const fs = require("fs"); const b = fs.readFileSync(0, "utf8"); fs.writeFileSync("climbed.log", b.includes("A cheaper agent tried this first") ? "yes" : "no"); fs.writeFileSync("widget.ts", "1"); console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0.4 }));`;
+  ctx.config.agent = {
+    local: { command: [process.execPath, "-e", stuck], format: "claude-stream-json" },
+    claude: { command: [process.execPath, "-e", strong], format: "claude-stream-json" },
+  };
+  ctx.config.work = { ladder: ["local", "claude"], attempts: 1 };
+  writeFileSync(join(ctx.root, ".gitignore"), "brief.log\nclimbed.log\n");
+  const io = { emit() {}, cancelled: () => false };
+  try {
+    const w = await work(ctx, {}, io);
+    expect(w.status).toBe("landed");
+    expect(w.worker).toBe("claude");
+    expect(w.attempts.map((a) => [a.profile, a.reason?.split(":")[0]])).toEqual([["local", "no changes"], ["claude", undefined]]);
+    expect(readFileSync(join(ctx.root, "widget.ts"), "utf8")).toBe("1");
+    const trials = readFileSync(join(ctx.root, ".git", "haystack", "trials.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(trials.map((t) => [t.profile, t.rung, t.landed])).toEqual([["local", 0, false], ["claude", 1, true]]);
+  } finally {
+    rmSync(ctx.root, { recursive: true, force: true });
+  }
+});
+
+test("for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone", async () => {
+  const ctx = repo();
+  const strong = `const fs = require("fs"); fs.readFileSync(0, "utf8"); fs.writeFileSync("widget.ts", "1"); console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0 }));`;
+  ctx.config.agent = { claude: { command: [process.execPath, "-e", strong], format: "claude-stream-json" } };
+  ctx.config.work = { ladder: ["claude"] };
+  const trunk = sh(ctx.root, "rev-parse", "main");
+  try {
+    const w = await work(ctx, { land: false }, { emit() {}, cancelled: () => false });
+    expect(w.status).toBe("ready");
+    expect(w.patch).toContain("+++ b/widget.ts");
+    expect(w.files).toBe(1);
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(trunk);
+    expect(await readLanes(ctx.root)).toEqual([]);
+    expect(sh(ctx.root, "branch", "--list", "lane/*")).toBe("");
+  } finally {
+    rmSync(ctx.root, { recursive: true, force: true });
+  }
+});

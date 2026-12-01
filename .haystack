@@ -154,3 +154,12 @@ requires = [
   "repo:test",
   "repo:check",
 ]
+
+# Who works an item, cheapest first. The local model (codex on gpt-oss-20b) tries
+# first; Claude gets the lane, and the story so far, only when local is stuck:
+# no changes, failing gates, or a landing that fails. Every attempt is recorded
+# as a trial in .git/haystack/trials.ndjson (NS-98, NS-107).
+[work]
+ladder = ["local", "claude"]
+attempts = 2
+budget_usd = 5

@@ -107,6 +107,8 @@ export interface Pals {
   bindings(): (Binding & { token: string })[];
   /** The binding a token grants for this pal, if any. */
   authorize(token: string, name: string): Binding | null;
+  /** Gives a pal a new id everywhere: pals.toml, what it has read, its bindings and the postbox history. */
+  rename(name: string, to: string): Pal;
   /** What a pal sees of the machine: the lobby, the pals, the bindings (labels only). */
   world(now?: Date): World;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
@@ -379,6 +381,21 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const b = loadBindings()[token];
       const pal = find(name);
       return b && pal && b.pal === pal.name ? b : null;
+    },
+
+    rename(name, to) {
+      const pal = must(name);
+      if (!/^[a-z]+-[a-z]+$/.test(to)) throw new Error("a pal id is adjective-animal, e.g. fond-frog");
+      if (find(to)) throw new Error(`${to} already lives here`);
+      save(list().map((p) => (p.name === pal.name ? { ...p, name: to } : p)));
+      const state = loadState();
+      if (state[pal.name]) (state[to] = state[pal.name]!), delete state[pal.name];
+      saveState(state);
+      const b = loadBindings();
+      for (const x of Object.values(b)) if (x.pal === pal.name) x.pal = to;
+      saveBindings(b);
+      box.renameAuthor(pal.name, to);
+      return must(to);
     },
 
     update(name, patch) {

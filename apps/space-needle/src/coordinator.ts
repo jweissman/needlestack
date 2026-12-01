@@ -180,7 +180,9 @@ export async function runTask(c: Coordinator, goal: string, opts: JobOptions = {
 
 export async function agentProfiles(root: string): Promise<string[]> {
   try {
-    return Object.keys((await readHaystackConfig(root)).agent ?? {});
+    const h = await readHaystackConfig(root);
+    // "ladder": cheapest agent first, climbing only when stuck ([work] ladder, run by hs work).
+    return [...Object.keys(h.agent ?? {}), ...(h.work?.ladder?.length ? ["ladder"] : [])];
   } catch {
     return [];
   }

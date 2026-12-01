@@ -15,12 +15,28 @@ export const ANIMALS: [string, string][] = [
   ["peacock", "🦚"], ["penguin", "🐧"], ["shark", "🦈"], ["squid", "🦑"], ["snail", "🐌"], ["ant", "🐜"], ["beetle", "🪲"],
 ];
 
-export const ADJECTIVES = [
-  "brisk", "calm", "clever", "deft", "eager", "fair", "gentle", "keen", "lucid", "merry", "nimble", "patient",
-  "quiet", "quick", "ready", "sly", "steady", "sunny", "tidy", "wise", "bold", "bright", "candid", "careful",
-  "dapper", "earnest", "frank", "gallant", "hardy", "jolly", "kind", "lively", "mellow", "noble", "plucky", "prudent",
-  "spry", "stout", "thrifty", "witty",
-];
+/** Adjectives by first letter: every name alliterates (🦊 frisky-fox, 🦋 breezy-butterfly). */
+export const ALLITERATIONS: Record<string, string[]> = {
+  a: ["able", "agile", "airy", "amiable", "ardent", "artful"],
+  b: ["blithe", "bold", "bonny", "brave", "breezy", "bright", "brisk", "bubbly", "buoyant"],
+  c: ["calm", "candid", "careful", "cheery", "chipper", "clever", "cosy", "curious"],
+  d: ["dapper", "daring", "dashing", "deft", "dreamy", "droll"],
+  f: ["fair", "fearless", "fleet", "fond", "frank", "frisky", "funny"],
+  g: ["gallant", "genial", "gentle", "glad", "gleeful", "graceful"],
+  h: ["happy", "hardy", "hearty", "honest", "hopeful", "humble"],
+  k: ["keen", "kind", "kindly", "knowing", "kooky"],
+  l: ["lithe", "lively", "loyal", "lucid", "lucky", "lyrical"],
+  o: ["obliging", "observant", "open", "orderly", "outgoing"],
+  p: ["patient", "peppy", "perky", "playful", "plucky", "polite", "prudent"],
+  r: ["radiant", "ready", "restful", "robust", "rosy"],
+  s: ["serene", "sincere", "sly", "snappy", "spry", "steady", "stout", "sunny"],
+  t: ["tender", "thoughtful", "thrifty", "tidy", "tranquil", "trusty"],
+  w: ["warm", "wholesome", "wily", "wise", "wistful", "witty"],
+};
+
+export const ADJECTIVES = Object.values(ALLITERATIONS).flat();
+
+const adjectivesFor = (animal: string) => ALLITERATIONS[animal[0]!] ?? ADJECTIVES;
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -28,28 +44,35 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-/** A fresh name for the n-th agent of a profile, avoiding names already taken. */
-/** A fresh name for the n-th member of a family (e.g. a profile), avoiding names already taken. */
+/** A fresh, alliterative name for the n-th member of a family (e.g. a profile), avoiding names already taken. */
 export function mintName(family: string, taken: Set<string>): Named {
   for (let n = 0; n < ADJECTIVES.length * ANIMALS.length; n++) {
     const h = hash(`${family}#${n}`);
     const [animal, emoji] = ANIMALS[h % ANIMALS.length]!;
-    const name = `${ADJECTIVES[(h >>> 8) % ADJECTIVES.length]}-${animal}`;
+    const adjectives = adjectivesFor(animal);
+    const name = `${adjectives[(h >>> 8) % adjectives.length]}-${animal}`;
     if (!taken.has(name)) return { name, emoji };
   }
   return { name: `agent-${taken.size + 1}`, emoji: "🤖" };
 }
 
-/** A name built around an animal you asked for: "frog" → jolly-frog 🐸. */
+/** An alliterative name built around an animal you asked for: "frog" → frisky-frog 🐸. */
 export function nameWithAnimal(animal: string, taken: Set<string>, family = "pal"): Named {
   const match = ANIMALS.find(([a]) => a === animal.toLowerCase());
   if (!match) throw new Error(`no animal "${animal}" (have: ${ANIMALS.map(([a, e]) => `${e} ${a}`).join(", ")})`);
-  for (let n = 0; n < ADJECTIVES.length; n++) {
-    const name = `${ADJECTIVES[hash(`${family}:${animal}#${n}`) % ADJECTIVES.length]}-${match[0]}`;
+  const adjectives = adjectivesFor(match[0]);
+  for (let n = 0; n < adjectives.length * 4; n++) {
+    const name = `${adjectives[hash(`${family}:${animal}#${n}`) % adjectives.length]}-${match[0]}`;
     if (!taken.has(name)) return { name, emoji: match[1] };
   }
   throw new Error(`every ${animal} name is taken`);
 }
+
+/** Does a name alliterate (adjective and animal share a first letter)? */
+export const alliterates = (name: string) => {
+  const [adj, animal] = name.split("-");
+  return !!adj && !!animal && adj[0] === animal[0];
+};
 
 export const who = (a: Named | null | undefined) => (a ? `${a.emoji} ${a.name}` : "nobody");
 

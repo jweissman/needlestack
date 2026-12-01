@@ -71,6 +71,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a person applies the patch → e2e/agents.e2e.test.ts › agent jobs > a person applies the patch
   - pin: applying closes the item, commits and unblocks → e2e/agents.e2e.test.ts › steering toward the plan > applying closes the item, commits, and unblocks what needed it
   - pin: every job is done by a named agent → e2e/agents.e2e.test.ts › agents have names > every job is done by a named agent, shown with its face
+  - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → packages/haystack/src/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
+  - pin: for review the ladder stops at a patch and tears its lane down → packages/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
 
 ## III. Platform
 
