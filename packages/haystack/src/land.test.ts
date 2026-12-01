@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { land, landGate } from "./land.ts";
+import { land, landGate, renderLanding } from "./land.ts";
 import { newLane } from "./lanes.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -57,9 +57,9 @@ describe("hs land", () => {
     expect(sh(ctx.root, "worktree", "list")).not.toContain("integration");
   });
 
-  test("a failing gate lands nothing; a conflicting lane is set aside and the rest still gate", async () => {
+  test("a failing gate is bisected to the culprit and the rest lands; a conflicting lane is set aside", async () => {
     const ctx = repo();
-    for (const [branch, file, text] of [["good", "b.txt", "b\n"], ["clash", "a.txt", "two\n"], ["bad", "bad.txt", "x\n"]] as const) {
+    for (const [branch, file, text] of [["good", "b.txt", "b\n"], ["clash", "a.txt", "two\n"], ["bad", "bad.txt", "x\n"], ["later", "c.txt", "c\n"]] as const) {
       sh(ctx.root, "checkout", "--quiet", "-b", branch, "main");
       commit(ctx.root, file, text);
     }
@@ -67,14 +67,40 @@ describe("hs land", () => {
     commit(ctx.root, "a.txt", "three\n");
     const before = sh(ctx.root, "rev-parse", "main");
 
-    const failed = await land(ctx, ["good", "clash", "bad"]);
-    expect(failed.status).toBe("gate-failed");
-    expect(failed.changes.map((c) => c.status)).toEqual(["stacked", "conflict", "stacked"]);
+    const dry = await land(ctx, ["good", "bad"], { dryRun: true });
+    expect(dry.status).toBe("dry-run");
+    expect(dry.changes.map((c) => c.status)).toEqual(["stacked", "culprit"]);
     expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
 
-    const dry = await land(ctx, ["good"], { dryRun: true });
-    expect(dry.status).toBe("dry-run");
-    expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
+    const l = await land(ctx, ["good", "clash", "bad", "later"]);
+    expect(l.status).toBe("landed");
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "conflict", "culprit", "stacked"]);
+    expect(l.changes[2]?.detail).toContain("fails gate land");
+    expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("c.txt\nb.txt\na.txt\na.txt");
+    expect(await Bun.file(l.receipt).json()).toMatchObject({ status: "landed", head: l.head, gate: { passed: true } });
+    expect(renderLanding(l)).toContain("culprit   bad");
+
+    const alone = await land(ctx, ["bad"]);
+    expect(alone.status).toBe("gate-failed");
+    expect(alone.changes[0]?.status).toBe("culprit");
+    expect(alone.gateRuns).toBe(1);
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(l.head);
+  });
+
+  test("bisect finds every culprit in a batch and lands exactly the set it last gated", async () => {
+    const ctx = repo({ ...CONFIG, support: { test: { command: "! ls | grep -q bad", permissions: ["repository:read"] } } });
+    const names = ["ok1", "bad1", "ok2", "ok3", "bad2"];
+    for (const n of names) {
+      sh(ctx.root, "checkout", "--quiet", "-b", n, "main");
+      commit(ctx.root, `${n}.txt`);
+    }
+    sh(ctx.root, "checkout", "--quiet", "main");
+
+    const l = await land(ctx, names);
+    expect(l.status).toBe("landed");
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "culprit", "stacked", "stacked", "culprit"]);
+    expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("ok3.txt\nok2.txt\nok1.txt\na.txt");
+    expect(l.gateRuns).toBeGreaterThan(1);
   });
 
   test("squash and merge strategies; an unknown name is refused", async () => {

@@ -1,9 +1,10 @@
 // Landing, rung 0 (docs/design/2026-12-01-haystack-owns-the-work.md): stack
 // lanes on the trunk in a scratch integration worktree with the configured
 // strategy, run the landing gate once over the batch, and move the trunk only
-// if it passes. Deterministic, local, trunk-based; every landing leaves a
-// receipt in <git common dir>/haystack/landings/. Bisecting a failed batch is
-// NS-26; until then a failed gate lands nothing.
+// if it passes. A failed batch is bisected (NS-26): split it in half, gate each
+// half, recurse to the culprit change or changes, and land the rest.
+// Deterministic, local, trunk-based; every landing leaves a receipt in
+// <git common dir>/haystack/landings/.
 
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +24,7 @@ export interface Change {
 }
 
 export interface ChangeResult extends Change {
-  status: "stacked" | "conflict" | "empty" | "deferred";
+  status: "stacked" | "conflict" | "empty" | "deferred" | "culprit";
   commits: number;
   detail?: string;
 }
@@ -33,10 +34,13 @@ export interface Landing {
   at: string;
   trunk: string;
   strategy: Strategy;
-  /** Trunk before, and the integration head the gate ran on. */
+  /** Trunk before, and the integration head that lands (or the failed batch's, if nothing does). */
   from: string;
   head: string;
+  /** The gate over what lands, else over the failed batch. */
   gate?: GateResult;
+  /** How many times the gate ran: 1, plus the bisect's trials. */
+  gateRuns: number;
   status: "landed" | "dry-run" | "gate-failed" | "nothing-to-land";
   changes: ChangeResult[];
   receipt: string;
@@ -125,6 +129,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
 
   const results: ChangeResult[] = [];
   let gate: GateResult | undefined;
+  let gateRuns = 0;
   let head = from;
   try {
     const batch = config.land?.batch ?? Infinity;
@@ -136,10 +141,46 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       else results.push({ ...c, commits, ...stack(wt, c, base, strategy) });
     }
     head = git(wt, "rev-parse", "HEAD");
+    // The gate sees a batch exactly as it would land: run it in the integration worktree.
+    const { name, gate: g } = landGate(config);
+    const gateCtx = { ...ctx, root: wt, config: { ...config, gate: { ...config.gate, [name]: g } } };
+    const trial = async (cs: ChangeResult[]): Promise<{ head: string; gate?: GateResult }> => {
+      git(wt, "reset", "--hard", "--quiet", from);
+      for (const c of cs) if (stack(wt, c, git(root, "merge-base", from, c.branch), strategy).status !== "stacked") return { head: from };
+      const h = git(wt, "rev-parse", "HEAD");
+      gateRuns++;
+      return { head: h, gate: await runGate({ ...gateCtx, revision: h.slice(0, 12) }, name) };
+    };
     if (head !== from) {
-      // The gate sees the batch exactly as it would land: run it in the integration worktree.
-      const { name, gate: g } = landGate(config);
-      gate = await runGate({ ...ctx, root: wt, revision: head.slice(0, 12), config: { ...config, gate: { ...config.gate, [name]: g } } }, name);
+      gateRuns++;
+      gate = await runGate({ ...gateCtx, revision: head.slice(0, 12) }, name);
+    }
+    if (gate && !gate.passed) {
+      // Bisect: `good` only grows on a passing gate, so what lands is exactly what was last gated.
+      const good: ChangeResult[] = [];
+      const bisect = async (cands: ChangeResult[], failed?: GateResult): Promise<void> => {
+        if (cands.length === 1) {
+          const why = failed ? `fails gate ${failed.name}${failed.failures[0] ? `: ${failed.failures[0]}` : ""}` : "does not apply without the rest of the batch";
+          Object.assign(cands[0]!, { status: "culprit", detail: why });
+          return;
+        }
+        const mid = Math.ceil(cands.length / 2);
+        const [left, right] = [cands.slice(0, mid), cands.slice(mid)];
+        const t = await trial([...good, ...left]);
+        if (t.gate?.passed) {
+          good.push(...left);
+          [head, gate] = [t.head, t.gate];
+          // good + right is the set that just failed: no need to gate it again.
+          return bisect(right, failed);
+        }
+        await bisect(left, t.gate);
+        const u = await trial([...good, ...right]);
+        if (u.gate?.passed) {
+          good.push(...right);
+          [head, gate] = [u.head, u.gate];
+        } else await bisect(right, u.gate);
+      };
+      await bisect(results.filter((c) => c.status === "stacked"), gate);
     }
   } finally {
     git(root, "worktree", "remove", "--force", wt);
@@ -154,7 +195,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     else git(root, "update-ref", `refs/heads/${trunk}`, head, from);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, status, changes: results, receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -168,6 +209,7 @@ export function renderLanding(l: Landing): string {
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
+  if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   lines.push(`  receipt → ${l.receipt}`);
   return lines.join("\n");
 }
