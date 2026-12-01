@@ -127,8 +127,10 @@ function fill(arg: string, vars: Record<string, string>): string {
 const TEST_FILE = /(^|\/)(tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
 /** What a finished agent left out, as a nudge to resume it with; undefined when nothing is missing. */
-export function missingWork(changed: string[]): string | undefined {
-  if (!changed.length) return "You stopped without changing any files. The goal needs a change with tests: make it now, run the tests and typecheck, then summarize.";
+export function missingWork(changed: string[], summary?: string): string | undefined {
+  // An agent may judge that nothing needs to change; it says so, and is not nudged again.
+  if (summary && /\bNO CHANGE NEEDED\b/.test(summary)) return undefined;
+  if (!changed.length) return `You stopped without changing any files. If the goal needs a change, make it now with tests, run the tests and typecheck, then summarize. If it truly needs none, reply "${"NO CHANGE NEEDED"}: <why>".`;
   if (!changed.some((f) => TEST_FILE.test(f))) return `You changed ${changed.length} file(s) but no test. Add or update a test that covers the change, run the tests and typecheck, then summarize.`;
   return undefined;
 }
@@ -278,7 +280,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   for (;;) {
     friction.push(...liftNotes(ws, notes));
     if (killedFor || exitCode !== 0 || !profile.resume || !session || nudges.length >= (profile.nudges ?? 2)) break;
-    const missing = missingWork(workspacePatch(ws).names);
+    const missing = missingWork(workspacePatch(ws).names, summary);
     if (!missing) break;
     nudges.push(missing);
     say("notice", `nudge ${nudges.length}: ${missing}`);

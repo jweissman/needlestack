@@ -164,3 +164,4 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-131 | needle's room becomes a board on the postbox (one store); needle bridges it between machines | requirement | open | P2 | postbox | I-3 |  | agent |
 | NS-132 | Flags: single-bit shelf documents with owner and expiry (e.g. flags/hold-landing) that hs, needle and pals read | requirement | open | P2 | postbox | I-3 |  | agent |
 | NS-133 | hs work: Haystack runs its own repository's agent lifecycle: next item, free worker, brief from its own knowledge (pointers, design docs, notes), land, send back on failure, escalate within budget | requirement | open | P0 | agents | I-5 | NS-97 NS-25 | agent |
+| NS-134 | One allowlist per agent profile, shared by its command and its resume command (today they are two copies that drift; the resume copy lacks the gate commands, and syncing it by hand was refused by the safety classifier, so a person must) | friction | open | P2 | security | I-0 |  | human |
