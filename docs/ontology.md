@@ -65,7 +65,7 @@ a capability, and the claim's proof to the claim:
   [pin.exports]
   claim = "The public API is exactly what pins/exports.txt approves"
   capability = "slugify"            # optional: places it on the atlas
-  command = "bun script/exports.ts | diff - pins/exports.txt"
+  command = "bun script/exports.ts | cmp - pins/exports.txt"
   ```
 - **The atlas shows proof coverage:** how many of a capability's claims are pinned, and
   which capabilities have no pins.

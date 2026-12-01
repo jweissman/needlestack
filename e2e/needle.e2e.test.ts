@@ -231,7 +231,7 @@ describe("needle serve", () => {
     f = fixture();
     proc = Bun.spawn(
       [process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "serve", "--port", "0", "--no-schedules"],
-      { stdout: "pipe", stderr: "inherit", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" } },
+      { stdout: "pipe", stderr: "inherit", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } },
     );
     const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
     let seen = "";

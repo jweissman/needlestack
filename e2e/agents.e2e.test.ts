@@ -22,6 +22,17 @@ test("the claude profile runs in Claude Code's OS sandbox, resumed or not (NS-12
   }
 });
 
+// Apple diff cannot read stdin in Claude Code's sandbox ("diff: -: Operation not
+// permitted"), so a `… | diff -` check fails in every agent's lane (NS-143).
+test("repository checks never pipe into diff, so they hold inside an agent's sandbox (NS-143)", async () => {
+  for (const file of [".haystack", "examples/widget-repo/.haystack"]) {
+    const config = Bun.TOML.parse(await Bun.file(join(REPO, file)).text()) as Record<string, Record<string, { command?: string }>>;
+    for (const kind of ["pin", "ratchet", "measure"])
+      for (const [name, entry] of Object.entries(config[kind] ?? {}))
+        expect(`${file} ${kind}.${name}: ${entry.command}`).not.toMatch(/\bdiff\s+(-|\/dev\/(stdin|fd\/0))(\s|$)/);
+  }
+});
+
 describe("agent jobs", () => {
   let f: Fixture;
   let serve: Awaited<ReturnType<typeof startServe>>;

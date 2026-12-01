@@ -51,7 +51,7 @@ permissions = ["repository:read"]
 inputs = { filter = "Only tests whose name matches" }   # → HAYSTACK_INPUT_FILTER
 
 [pin.exports]                    # holds when the command exits 0
-command = "bun script/exports.ts | diff - pins/exports.txt"
+command = "bun script/exports.ts | cmp - pins/exports.txt"   # not `diff -`: sandboxes may block it reading stdin
 
 [ratchet.todos]                  # last number printed is the reading
 command = "grep -rho TODO src | wc -l"

@@ -25,7 +25,8 @@ permissions = ["repository:read", "network:local-model"]
 
 [pin.bun]
 description = "Bun matches the approved version (pins/bun-version)"
-command = "bun --version | diff - pins/bun-version"
+# cmp, not diff: Apple diff cannot read stdin inside Claude Code's sandbox (NS-143).
+command = "bun --version | cmp - pins/bun-version"
 
 [ratchet.type_errors]
 description = "Type errors may not increase"
