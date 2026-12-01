@@ -114,7 +114,7 @@ export function workspacePatch(ws: string, since = "HEAD"): { patch: string; sta
   return { patch, stat, files: names.length, names };
 }
 
-function brief(job: AgentJob, ws: string, profile: AgentProfile, notes = "docs/notes.md"): string {
+export function brief(job: AgentJob, ws: string, profile: AgentProfile, notes = "docs/notes.md"): string {
   const gates = profile.gates?.length ? profile.gates.join(", ") : "none";
   return [
     job.name ? `You are ${job.emoji ?? ""} ${job.name}, working on needle job ${job.id} for this repository. Sign room messages naturally; your name is attached for you.`.replace("  ", " ") : `You are working on needle job ${job.id} for this repository.`,
@@ -125,6 +125,8 @@ function brief(job: AgentJob, ws: string, profile: AgentProfile, notes = "docs/n
       : `You are in an isolated copy of the repository (${ws}). Your changes come back to a person as a patch to review; do not commit, push or touch anything outside this directory.`,
     `The "needle" MCP tools show project state: orient, register_list, jobs, messages. Post a short progress note with message_post (to: "job:${job.id}") when you start and before you finish.`,
     `After you finish, Haystack runs these gates in your copy: ${gates}. Run the repository's tests and typecheck yourself first.`,
+    // Agents' commands pass an allowlist and a sandbox; other forms are refused, so say the forms that pass (NS-128).
+    "Commands: run them from your copy's root, one at a time, exactly as `bun test`, `bun check` and `bun bin/hs verify` (not `bun ../../bin/hs verify 2>&1 | tail`): no `cd`, pipes, `;`, `&&` or redirects. Edit files with the Edit tool, not shell scripts.",
     `Keep the change as small as the goal allows. End with a two-sentence summary of what you changed and why.`,
     `Friction is wanted: if the tools, the harness, the docs or your permissions got in your way, add one line per problem to ${notes} as \`- <what happened, and what would have helped>\`. These lines are taken out of your patch and filed straight away, so write them even if the work fails.`,
   ].join("\n");
