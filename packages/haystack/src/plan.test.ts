@@ -58,4 +58,8 @@ describe("plan", () => {
     expect(text).toContain("It builds on: A (A work).");
     expect(text).toContain("Do not edit docs/register.md");
   });
+
+  test("an agent's brief carries pointers when given them", () => {
+    expect(brief(ITEMS, "B", "Likely files: src/b.ts (work).")).toContain("F [closed] F work.\nLikely files: src/b.ts (work).\nContext:");
+  });
 });

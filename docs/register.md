@@ -131,7 +131,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-100 | Landing scenarios as drydock fixtures (clean batch, culprit lane, register-row, lockfile, true conflict): tier-0 tests and the local model's answer key | requirement | open | P1 | landing | I-2 |  | agent |
 | NS-101 | Agent job copies are never cleaned up: ~1000 needle-job-* entries in TMPDIR (including .mcp.json files) | defect | open | P2 | agents |  |  | agent |
 | NS-102 | Hayfile: Haystack's configuration under a name that matches Needlefile; .haystack is still read | requirement | open | P3 | haystack |  |  | agent |
-| NS-103 | Brief enrichment: a pure step adds the files, functions and pinned tests an item likely touches (item words, atlas capability, grep) before an agent starts; weak agents need pointers | requirement | open | P1 | agents | I-4 |  | agent |
+| NS-103 | Brief enrichment: a pure step adds the files, functions and pinned tests an item likely touches (item words, atlas capability, grep) before an agent starts; weak agents need pointers | requirement | closed | P1 | agents | I-4 |  | agent |
 | NS-104 | Continue-nudge: when an agent stops with no diff or no test, the actor resumes its session (bounded, e.g. twice) with what is missing; profiles declare a resume command | requirement | open | P1 | agents | I-4 |  | agent |
 | NS-105 | An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done | defect | open | P2 | agents |  |  | agent |
 | NS-106 | needle job N shows the agent's run events (commands, messages, friction); --json includes runs for agent jobs | defect | open | P2 | agents |  |  | agent |

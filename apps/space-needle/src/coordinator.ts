@@ -6,6 +6,7 @@ import { readHaystackConfig, type NeedleConfig, type Receipt, type RunEvent } fr
 import { makePilot, type Pilot, type Turn } from "./pilots.ts";
 import { connectStdio, type Runner } from "./runner-client.ts";
 import { brief, plan, type PlanItem } from "./plan.ts";
+import { gatherPointers, renderPointers } from "../../../packages/haystack/src/pointers.ts";
 import type { Job, JobKind, Store } from "./store.ts";
 
 export const READ_ONLY = ["repository:read"];
@@ -328,7 +329,10 @@ export async function dispatchItem(c: Coordinator, id: string, opts: { agent: st
   if (!item) throw new Error(`no register item ${id}`);
   const busy = p.inProgress.find((x) => x.item.id === id);
   if (busy) throw new Error(`${id} already has job ${busy.work.job} (${busy.work.awaitingReview ? "awaiting review" : busy.work.status})`);
-  return dispatchAgent(c, brief(items, id), { ...opts, subject: id });
+  // Pointers are a best-effort hint (NS-103); a repository that cannot be read still gets its brief.
+  const atlasSource = await readHaystackConfig(c.root).then((h) => h.atlas?.source).catch(() => undefined);
+  const hints = await gatherPointers(c.root, atlasSource, item).then(renderPointers).catch(() => "");
+  return dispatchAgent(c, brief(items, id, hints), { ...opts, subject: id });
 }
 
 export interface SteerPolicy {
