@@ -24,11 +24,15 @@ test("restricted day-of-month and day-of-week OR together", () => {
   expect(matches(c, at(2026, 12, 8))).toBe(false);
 });
 
-test("missed occurrences coalesce into one due run", () => {
+test("missed is lost: only an occurrence that just came round is due, never one slept through", () => {
   const c = parseCron("0 9 * * *");
   expect(isDue(c, at(2026, 11, 30, 10), at(2026, 12, 1, 8, 59))).toBe(false);
-  expect(isDue(c, at(2026, 11, 30, 10), at(2026, 12, 3, 12))).toBe(true);
-  expect(isDue(c, at(2026, 12, 3, 12), at(2026, 12, 3, 12, 30))).toBe(false);
+  // Woken at noon three days later: the 9:00s were missed, and are lost.
+  expect(isDue(c, at(2026, 11, 30, 10), at(2026, 12, 3, 12))).toBe(false);
+  // Ticking at 9:00:30: that one just came round.
+  expect(isDue(c, at(2026, 11, 30, 10), new Date(at(2026, 12, 3, 9).getTime() + 30_000))).toBe(true);
+  // And only once.
+  expect(isDue(c, new Date(at(2026, 12, 3, 9).getTime() + 30_000), new Date(at(2026, 12, 3, 9).getTime() + 60_000))).toBe(false);
 });
 
 test("malformed expressions are rejected", () => {

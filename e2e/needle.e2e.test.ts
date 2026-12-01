@@ -186,8 +186,9 @@ describe("schedules", () => {
     const listed = (await f.needle("schedule", "list", "--json")).json();
     expect(listed).toEqual([expect.objectContaining({ name: "daily-support", cron: "0 9 * * *", action: "run verify", due: false, last_run_at: null })]);
 
+    // Two days on, just as 09:00 comes round (the CLI runs in UTC; missed runs are lost, not replayed).
     const later = new Date(Date.now() + 2 * 86_400_000);
-    later.setUTCHours(9, 30, 0, 0);
+    later.setUTCHours(9, 0, 30, 0);
     const ran = (await f.needle("tick", "--now", later.toISOString(), "--json")).json();
     expect(ran).toHaveLength(1);
     expect(ran[0].job).toMatchObject({ kind: "run", status: "done", origin: "schedule:daily-support" });

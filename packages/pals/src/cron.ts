@@ -67,7 +67,16 @@ export function nextAfter(c: Cron, after: Date): Date | undefined {
 }
 
 /** Due when an occurrence has passed since the schedule last ran (or was first seen). Missed runs coalesce into one. */
-export function isDue(c: Cron, since: Date, now: Date): boolean {
-  const next = nextAfter(c, since);
+/** How recently an occurrence must have come round to count when the ticker looks. */
+export const GRACE_MS = 2 * 60_000;
+
+/**
+ * Is an occurrence due now? **Missed is lost**: an occurrence counts only if it came round in the last
+ * `graceMs` (and after the last run). Whatever came round while the machine slept, or nobody was
+ * ticking, is not replayed on waking; the next occurrence will come.
+ */
+export function isDue(c: Cron, since: Date, now: Date, graceMs = GRACE_MS): boolean {
+  const from = new Date(Math.max(since.getTime(), now.getTime() - graceMs));
+  const next = nextAfter(c, from);
   return !!next && next <= now;
 }

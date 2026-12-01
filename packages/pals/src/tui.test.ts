@@ -153,3 +153,23 @@ test("names alliterate, and a rename carries history, bindings and what the pal 
   expect(pals.conversation("fond-frog", "joe").map((p) => p.from.name)).toEqual(["joe", "fond-frog"]);
   expect(pals.bindings()[0]!.pal).toBe("fond-frog");
 });
+
+test("pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news", async () => {
+  const { wakeUp } = await import("./morning.ts");
+  const box = new Postbox({ home: dir });
+  box.publish({ publisher: "haystack", topic: "demo/stats", title: "Stats", summary: "3 open" });
+  // A reader pal repeats its first sheet; a quiet voice judges whether to tell the person.
+  const pals = createPals({
+    postbox: box,
+    voices: {
+      reader: (w) => ({ body: w.news[0] ? `${w.news[0].title}: ${w.news[0].summary}` : "nothing new" }),
+      judge: (w) => (w.mail.at(-1)?.body.includes("3 open") ? { body: "Three things are open." } : null),
+    },
+  });
+  pals.adopt({ animal: "owl", voice: "reader", reads: ["*"] });
+  const voice = pals.adopt({ animal: "frog", voice: "judge" });
+  const m = await wakeUp(pals, { voice: voice.name });
+  expect(m.huddle.map((p) => p.body)).toEqual(["Stats: 3 open"]);
+  expect(m.news).toBe("Three things are open.");
+  expect(box.inbox().at(-1)).toMatchObject({ from: { name: voice.name }, subject: "Morning huddle", body: "Three things are open." });
+});

@@ -101,7 +101,9 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `pals` Named pals that wake, read and post — names and faces shared with needle's agents
   - pin: pals can only post → packages/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
   - pin: tick wakes pals whose cron has come round, once → packages/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
-  - pin: missed cron occurrences coalesce into one run → packages/pals/src/cron.test.ts › missed occurrences coalesce into one due run
+  - pin: missed is lost: occurrences slept through are not replayed → packages/pals/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
+  - pin: pals wake themselves, huddle, and the voice decides about news → packages/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
+  - pin: needle wakes a cluster, and holds off work when told → e2e/pals.e2e.test.ts › wake-up: the sheets go out, the pals huddle, the voice decides, and needle holds off when told
   - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → packages/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
   - pin: pals with no pal named is everyone at once → packages/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
   - pin: @mentions pick who answers → packages/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone

@@ -25,6 +25,7 @@ const HELP = `hs — repository appliance
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
   lint [--strict] [--json]              can every downstream tool read the register and atlas?
+  wake                                  wake up: put this repository's sheets on the shelf (more to come: due tasks)
   publish [--topics stats,punchlist,verify,atlas]
                                         put Haystack's reports on the postbox shelf (~/.postbox)
   recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship
@@ -370,6 +371,9 @@ async function main(argv: string[]): Promise<number> {
     }
     case "register":
       return register(ctx, o);
+    case "wake":
+      // The haystack wakes itself: its sheets go on the shelf. (Its own scheduled tasks, due now, join here: NS-166.)
+      return runCapability(ctx, "publish", o);
     case "publish": {
       if (one(o, "topics")) o.values.set("input", [`topics=${one(o, "topics")}`]);
       return runCapability(ctx, "publish", o);

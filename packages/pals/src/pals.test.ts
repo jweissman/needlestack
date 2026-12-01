@@ -79,7 +79,9 @@ describe("pals", () => {
   test("tick wakes pals whose cron has come round, once", async () => {
     const frog = adopt({ animal: "frog", voice: "jokes", cron: "0 * * * *" });
     adopt({ animal: "owl", voice: "digest" }); // no cron: only on demand
+    // Just after an hour comes round (missed hours are lost, so tick when it happens).
     const later = new Date(Date.now() + 2 * 3_600_000);
+    later.setMinutes(0, 30, 0);
     expect((await tick(later)).map((d) => d.pal)).toEqual([frog.name]);
     expect(await tick(later)).toEqual([]);
   });

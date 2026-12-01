@@ -1,13 +1,12 @@
-// needle wake-up: the morning routine, end to end, with as soft a touch as possible.
+// needle wake-up: needle wakes a cluster. Each part wakes itself; needle only
+// nudges them, then does its own job.
 //
 //   1. the services are up (needle serve, with its actor and the pals page)
-//   2. Haystack's sheets go on the shelf (stats, punchlist, verify, atlas)
-//   3. the pals wake together, read their sheets, and confer in the room
-//   4. one pal (the voice) decides whether there is news, and says it once
-//   5. needle, not the pals, looks at the work queue and puts free staff to work
+//   2. the haystack wakes itself (hs wake: its sheets on the shelf)
+//   3. the pals wake themselves (pals wake-up: huddle, then the voice decides about news)
+//   4. needle, not the pals, looks at the work queue and puts free staff to work
 //
-// The pals only read, talk and post. Step 5 is needle's own decision, under
-// needle's own policy (the steer schedule), and its agents wear their faces.
+// Nothing replays what was missed while asleep: missed is lost.
 
 import { join } from "node:path";
 import type { Coordinator } from "./coordinator.ts";
@@ -62,48 +61,30 @@ export async function wakeUp(c: Coordinator, opts: WakeOptions = {}): Promise<Wa
     await push({ step: "services", ok: !!up, lines: [up ? `started needle serve (pid ${up.pid}) at ${up.url}` : "started needle serve, but it has not entered the lobby (see .needle/serve.log)"] });
   }
 
-  // 2. Sheets.
-  const pub = Bun.spawnSync([process.execPath, HS_CLI, "--root", c.root, "publish"], { stdout: "pipe", stderr: "pipe" });
+  // 2. The haystack wakes itself: its sheets go on the shelf (and, later, its tasks due now: missed is lost).
+  const pub = Bun.spawnSync([process.execPath, HS_CLI, "--root", c.root, "wake"], { stdout: "pipe", stderr: "pipe" });
   // One line per sheet: "stats: 88 open of 162 …".
   const published = pub.stdout.toString().split("\n").map((l) => /•\s*published (\w+): (.*)/.exec(l)).filter((m) => !!m).map((m) => `${m![1]}: ${m![2]}`);
-  await push({ step: "sheets", ok: pub.exitCode === 0, lines: pub.exitCode === 0 ? published.slice(0, 6) : [pub.stderr.toString().trim().split("\n").at(-1) ?? "hs publish failed"] });
+  await push({ step: "sheets", ok: pub.exitCode === 0, lines: pub.exitCode === 0 ? published : [pub.stderr.toString().trim().split("\n").at(-1) ?? "hs wake failed"] });
 
-  // 3. The huddle: every pal wakes, reads its sheets, and confers in the room.
-  const everyone = pals.list();
-  if (!everyone.length) {
+  // 3–4. The pals wake themselves: huddle, then the voice decides about news (packages/pals/src/morning.ts).
+  if (!pals.list().length) {
     await push({ step: "huddle", ok: false, lines: ["nobody lives here yet: pals new --animal frog"] });
     return steps;
   }
-  const morning = { name: "wake-up", emoji: "🌅", kind: "tool" as const };
-  const stop = busy("the pals are waking up");
-  const huddle = await pals
-    .group(
-      "lounge",
-      everyone.map((p) => p.name),
-      "Good morning. You all just woke up. Read what is new on your sheets and tell each other, briefly, what stands out. Skip anything you have nothing to add to.",
-      morning,
-      { addressed: everyone.map((p) => p.name), readShelf: true },
-    )
-    .finally(stop);
-  await push({ step: "huddle", ok: true, lines: huddle.replies.map((r) => `${r.from.emoji ?? ""} ${r.from.name} › ${r.body}`) });
-
-  // 4. News: the voice decides whether there is any, and says it once (through its outlets: inbox, notifications).
-  const voiceName = c.config.postbox?.voice && pals.find(c.config.postbox.voice) ? c.config.postbox.voice : everyone[0]!.name;
-  const voice = pals.find(voiceName)!;
-  let news: string[] = [`nobody said anything new, so ${voice.emoji} ${voice.name} stayed quiet`];
-  if (huddle.replies.length) {
-    const transcript = huddle.replies.map((r) => `${r.from.name}: ${r.body}`).join("\n");
-    const stopNews = busy(`${voice.name} is deciding what to tell you`);
-    const { reply } = await pals
-      .talk(voice.name, `The morning huddle:\n${transcript}\n\nIf there is real news for ${opts.you ?? "the person"}, say it in one or two plain sentences. If not, reply SKIP.`, morning)
-      .finally(stopNews);
-    if (!reply) news = [`${voice.emoji} ${voice.name} heard the huddle and judged it was not worth interrupting you`];
-    if (reply) {
-      const d = await pals.say(voice.name, reply.body, { to: "you", subject: "Morning huddle" });
-      news = [`${voice.emoji} ${voice.name} told you: ${reply.body}`, `(delivered: ${d.outlets.map((o) => `${o.outlet}${o.ok ? "" : " ✗"}`).join(", ")})`];
-    }
-  }
-  await push({ step: "news", ok: true, lines: news });
+  const { wakeUp: palsWakeUp } = await import("../../../packages/pals/src/morning.ts");
+  const m = await palsWakeUp(pals, { voice: c.config.postbox?.voice, you: opts.you, busy });
+  await push({ step: "huddle", ok: true, lines: m.huddle.map((r) => `${r.from.emoji ?? ""} ${r.from.name} › ${r.body}`) });
+  const v = m.voice ? pals.find(m.voice) : undefined;
+  await push({
+    step: "news",
+    ok: true,
+    lines: !m.huddle.length
+      ? ["nobody said anything new"]
+      : m.news
+        ? [`${v?.emoji ?? ""} ${m.voice} told you: ${m.news}`, `(delivered: ${(m.delivered ?? []).map((o) => `${o.outlet}${o.ok ? "" : " ✗"}`).join(", ")})`]
+        : [`${v?.emoji ?? ""} ${m.voice} heard the huddle and judged it was not worth interrupting you`],
+  });
 
   // 5. Work: needle's own decision, under the steer schedule's policy.
   if (opts.work === false) {

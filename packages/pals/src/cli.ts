@@ -28,7 +28,8 @@ const HELP = `pals — small friends that live on your machine
                                          let another system speak through a pal with a token
   pals stdio PAL [--for INTENT]          steer a pal from another program (NDJSON on stdin/stdout);
                                          it shows in the lobby as a puppet, with INTENT
-  pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking
+  pals wake-up [--voice PAL]             everyone wakes, reads their sheets and huddles; the voice shares any news
+  pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking (missed is lost, never replayed)
   pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
   pals doctor                            which model endpoints answer, and whether each pal's model is reachable
   pals rename PAL [NEW-ID]               a new id everywhere (default: an alliterative one); history kept
@@ -126,6 +127,21 @@ async function main(argv: string[]): Promise<number> {
         slack_webhook_env: o.values.get("slack-env"),
       });
       console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in.${note} Say hi: pals chat ${pal.name.split("-").at(-1)}`);
+      return 0;
+    }
+    case "wake-up": {
+      // Pals wake themselves: read their sheets, huddle, and the voice shares any news (morning.ts).
+      const { wakeUp } = await import("./morning.ts");
+      const { thinking, ink, palColor } = await import("./tui.ts");
+      const i = ink();
+      const m = await wakeUp(pals, { voice: o.values.get("voice"), you: me().name, busy: (l) => (json ? () => {} : thinking(l, [120, 140, 220])) });
+      if (json) console.log(JSON.stringify(m, null, 2));
+      else {
+        if (!m.huddle.length) console.log(i.dim("Nobody had anything to say this morning."));
+        for (const r of m.huddle) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${r.from.emoji} ${r.from.name}`)} › ${r.body}`);
+        const v = m.voice && pals.find(m.voice);
+        if (v) console.log(m.news ? `\n📣 ${v.emoji} ${v.name} told you: ${m.news}` : i.dim(`\n${v.emoji} ${v.name} judged it was not worth interrupting you.`));
+      }
       return 0;
     }
     case "rename": {
