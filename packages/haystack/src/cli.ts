@@ -442,6 +442,8 @@ async function main(argv: string[]): Promise<number> {
         console.log(`${n.padEnd(10)} ${p.command[0]!.padEnd(8)} gates: ${(p.gates ?? []).join(", ") || "none"} · ${p.description ?? ""}`);
       return 0;
     case "listen": {
+      const { enterLobby } = await import("../../pals/src/lobby.ts");
+      const { Postbox } = await import("../../pals/src/postbox.ts");
       const tokenFile = Bun.file(`${root}/.needle/token`);
       const token = process.env.NEEDLE_TOKEN ?? ((await tokenFile.exists()) ? (await tokenFile.text()).trim() : "");
       if (!token) throw new Error("no runner token: start `needle serve` first or set NEEDLE_TOKEN");
@@ -452,6 +454,7 @@ async function main(argv: string[]): Promise<number> {
         token,
         project: await projectId(root),
         once: o.flags.has("once"),
+        lobby: (p) => enterLobby(new Postbox(), p),
       });
     }
     case "gate": {

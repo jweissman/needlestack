@@ -561,7 +561,17 @@ async function main(argv: string[]): Promise<number> {
       }
       case "serve": {
         const { serve } = await import("./server.ts");
-        await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules: !o.flags.has("no-schedules"), actor: o.flags.has("actor") });
+        const schedules = !o.flags.has("no-schedules");
+        const actor = o.flags.has("actor");
+        const server = await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules, actor });
+        // The lobby: say what this process is and why, so `pals lobby` (and any pal) can tell.
+        const { enterLobby } = await import("../../../packages/pals/src/lobby.ts");
+        const { Postbox } = await import("../../../packages/pals/src/postbox.ts");
+        enterLobby(new Postbox(), {
+          kind: "service", name: "needle serve", emoji: "🪡", what: "needle serve", url: server.url.href,
+          intent: `orchestrating ${c.config.repository.id}: dashboard${actor ? ", agent actor" : ""}${schedules ? ", schedules" : ""}`,
+          detail: { repository: c.config.repository.id },
+        });
         return await new Promise<number>(() => {}); // run until killed
       }
     }

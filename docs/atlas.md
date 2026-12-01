@@ -101,3 +101,8 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `postbox` The local shelf and forum (RFC 0001)
   - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox
+- `lobby` What is running on this machine, what it runs and why: services, workers, agent sessions, puppeted pals
+  - pin: a process enters with who, what and why, and leaves → packages/pals/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
+  - pin: dead or silent processes drop out → packages/pals/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
+  - pin: an agent session is in the lobby while it works, with its job's intent → e2e/agents.e2e.test.ts › while an agent works, the lobby says who is running what, for what, and it leaves when done
+  - pin: a pal answers who is up from the lobby, never leaking a token → packages/pals/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token

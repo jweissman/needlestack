@@ -2,6 +2,7 @@
 // against cross-site requests. Built on the same API other tools use.
 
 import page from "./page/index.html";
+import { lobby } from "./lobby.ts";
 import { ANIMALS } from "./names.ts";
 import { createPals, type Pals } from "./pals.ts";
 import { localGuard } from "./web.ts";
@@ -100,6 +101,8 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
           }
         }),
       },
+      // What is running here and why; bindings by label only (tokens never leave pals.bindings.json).
+      "/api/lobby": guarded(() => json({ lobby: lobby(pals.box), bindings: pals.bindings().map(({ pal, label, created_at }) => ({ pal, label, created_at })), pals: pals.list().length })),
       "/api/shelf": guarded(() => json(pals.box.shelf().map(({ data, ...d }) => d))),
     },
     development: process.env.NODE_ENV !== "production",

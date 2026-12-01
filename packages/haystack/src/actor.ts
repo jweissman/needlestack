@@ -53,6 +53,8 @@ export interface ActorIO {
   emit(event: RunEvent): void;
   /** Resolves true when the job has been cancelled remotely. */
   cancelled(): boolean;
+  /** Told the agent process's pid once it starts (the lobby registers it); the returned function runs when it exits. */
+  spawned?(pid: number): (() => void) | void;
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -189,6 +191,8 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     stderr: "pipe",
     env: { ...agentEnv(job.id, needleUrl), NEEDLE_MCP_TOKEN: job.mcp?.token },
   });
+  // Into the lobby at once, so anyone looking (the agent included) sees the session for what it is.
+  const leave = io.spawned?.(proc.pid);
   const timeoutMs = (profile.timeout ?? 900) * 1000;
   let killedFor: string | undefined;
   const watchdog = setInterval(() => {
@@ -226,6 +230,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     }),
   ]);
   const exitCode = await proc.exited;
+  leave?.();
   clearInterval(watchdog);
 
   const { patch, stat, files } = workspacePatch(ws);

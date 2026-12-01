@@ -15,5 +15,6 @@ export { isDue, matches as cronMatches, nextAfter, parseCron } from "./cron.ts";
 export { Postbox, SPEC, type Author, type Post, type ShelfDoc } from "./postbox.ts";
 export { candidates, discover, doctor, pickModel, probe, type Doctor, type Probe } from "./local.ts";
 export { createPals, type Defaults, type Delivery, type Outlet, type OutletFn, type Pal, type Pals, type PalsOptions, type Voice } from "./pals.ts";
-export type { Said, Wake } from "./voices.ts";
+export type { Said, Wake, World } from "./voices.ts";
+export { describeLobby, enterLobby, lobby, HEARTBEAT_MS, STALE_MS, type Entered, type Presence, type PresenceKind } from "./lobby.ts";
 export { localGuard } from "./web.ts";

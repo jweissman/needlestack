@@ -9,3 +9,4 @@ a note into a register item and marks it `→ ID`.
 - 2026-11-30T21:19:42Z joe: needle apply --commit refused because an unrelated note dirtied the tree; it now only requires the patch's own files (and the register when closing) to be clean → NS-80
 - 2026-11-30T21:19:42Z joe: e2e 'Haystack telemetry posted over HTTP shows up in orientation' failed inside two agents' full-suite runs but passes alone: likely timing-flaky under load → NS-78
 - 2026-11-30T21:52:38Z joe: Atlas pins cannot name tests whose names contain ';' (proof separator) or end in '(ID-N)' (read as the register reference); NS-83 had to pick other tests for 7 claims → NS-86
+- 2026-12-01T14:23:54Z joe: Hit NS-86 again: a test named with ';' cannot be pinned; renamed the test instead of the pin.

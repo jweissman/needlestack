@@ -6,11 +6,13 @@
 import { ANIMALS, gap, paint, type Named } from "./names.ts";
 import { discover, doctor } from "./local.ts";
 import { createPals, type Outlet, type Pal } from "./pals.ts";
+import { describeLobby, enterLobby, lobby } from "./lobby.ts";
 import { home, type Post } from "./postbox.ts";
 
 const HELP = `pals — small friends that live on your machine
 
   pals list                              who lives here
+  pals lobby                             what is running on this machine, and why (services, workers, agents, puppets)
   pals new [--animal frog] [--voice jokes|digest|model|claude] [--cron "0 * * * *"]
            [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
            [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio);
@@ -23,7 +25,8 @@ const HELP = `pals — small friends that live on your machine
   pals say PAL TEXT [--to you]           speak through a pal (for scripts and other systems)
   pals bind PAL LABEL | unbind LABEL | bindings
                                          let another system speak through a pal with a token
-  pals stdio PAL                         steer a pal from another program (NDJSON on stdin/stdout)
+  pals stdio PAL [--for INTENT]          steer a pal from another program (NDJSON on stdin/stdout);
+                                         it shows in the lobby as a puppet, with INTENT
   pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking
   pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
   pals doctor                            which model endpoints answer, and whether each pal's model is reachable
@@ -152,6 +155,16 @@ async function main(argv: string[]): Promise<number> {
       console.log(json ? JSON.stringify(pal, null, 2) : `${paint(pal)} moved in.${note} Say hi: pals chat ${pal.name.split("-").at(-1)}`);
       return 0;
     }
+    case "lobby": {
+      const here = lobby(pals.box);
+      if (json) console.log(JSON.stringify(here, null, 2));
+      else {
+        for (const line of describeLobby(here)) console.log(line);
+        const b = pals.bindings();
+        if (b.length) console.log(`\nbound: ${b.map((x) => `${x.label} → ${x.pal}`).join(", ")}`);
+      }
+      return 0;
+    }
     case "doctor": {
       const d = await doctor(pals);
       if (json) console.log(JSON.stringify(d, null, 2));
@@ -173,6 +186,7 @@ async function main(argv: string[]): Promise<number> {
       const { servePals } = await import("./serve.ts");
       const server = servePals({ port: Number(o.values.get("port") ?? 7428), pals, you: me().name });
       console.log(`pals at ${server.url} · postbox ${home()}`);
+      enterLobby(pals.box, { kind: "service", name: "pals view", emoji: "🪟", what: "pals view", intent: "chat with your pals in a browser; wakes them on schedule", url: server.url.toString() });
       for (;;) {
         await pals.tick().catch((e) => console.error(`tick: ${(e as Error).message}`));
         await Bun.sleep(30_000);
@@ -208,7 +222,19 @@ async function main(argv: string[]): Promise<number> {
     }
     case "stdio": {
       const { stdioLane } = await import("./stdio.ts");
-      await stdioLane(pals, must(rest[0]).name);
+      const pal = must(rest[0]);
+      // Whoever steers this pal is visible: the lobby says which pal, for what, and which process holds the lane.
+      const entered = enterLobby(pals.box, {
+        kind: "puppet",
+        name: pal.name,
+        emoji: pal.emoji,
+        what: "pals stdio",
+        intent: o.values.get("for") || `steered over stdio by pid ${process.ppid}`,
+        pal: pal.name,
+        detail: { steered_by_pid: process.ppid },
+      });
+      await stdioLane(pals, pal.name);
+      entered.leave();
       return 0;
     }
     case "wake": {
@@ -232,6 +258,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case "daemon": {
       console.log(`pals daemon: waking pals on schedule in ${home()} — Ctrl-C to stop`);
+      enterLobby(pals.box, { kind: "service", name: "pals daemon", emoji: "⏰", what: "pals daemon", intent: "wake pals on their schedules" });
       for (;;) {
         for (const d of await pals.tick()) if (d.said) console.log(`${new Date().toISOString().slice(11, 19)} ${d.pal}: ${d.said.body.split("\n")[0]}`);
         await Bun.sleep(30_000);

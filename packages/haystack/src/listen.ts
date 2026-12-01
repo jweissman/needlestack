@@ -7,6 +7,12 @@ import { runAgent } from "./actor.ts";
 import { advertise, catalog } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
 
+/** What listen tells the lobby (packages/pals/src/lobby.ts); injected so tests and other hosts choose. */
+export type EnterLobby = (p: {
+  id?: string; kind: "worker" | "agent"; name: string; emoji?: string; what: string; intent: string;
+  pid?: number; parent?: string; detail?: Record<string, string | number>;
+}) => { leave(): void; update(patch: { intent?: string }): void };
+
 export interface ListenOptions {
   needle: string;
   token: string;
@@ -14,6 +20,8 @@ export interface ListenOptions {
   once?: boolean;
   pollMs?: number;
   log?: (line: string) => void;
+  /** Enter the lobby: this worker while it listens, and each agent session while it runs. */
+  lobby?: EnterLobby;
 }
 
 export async function listen(ctx: RunContext, opts: ListenOptions): Promise<number> {
@@ -43,6 +51,9 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   };
   await post("/api/runner/hello", hello);
   log(`${ctx.runner} listening to ${base} for ${agents.map((a) => a.name).join(", ") || "no agents"}`);
+  const idle = `waiting for agent jobs from needle at ${base} (${agents.map((a) => a.name).join(", ") || "no agents"})`;
+  const me = opts.lobby?.({ kind: "worker", name: "hs listen", emoji: "🎧", what: "hs listen", intent: idle, detail: { project: opts.project, runner: ctx.runner } });
+  const myId = `worker-${process.pid}`;
 
   let stop = false;
   process.on("SIGTERM", () => (stop = true));
@@ -77,7 +88,16 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
       };
       let receipt: Receipt;
       try {
-        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot, name: named?.name, emoji: named?.emoji, mcp }, ctx.root, { emit, cancelled: () => cancelled }, base);
+        const goal = job.goal.split("\n")[0]!.slice(0, 160);
+        me?.update({ intent: `running job ${job.id} with ${named ? named.name : `agent:${job.pilot}`}` });
+        const spawned = (pid: number) => {
+          const p = opts.lobby?.({
+            id: `agent-job-${job!.id}`, kind: "agent", name: named?.name ?? `agent:${job!.pilot}`, emoji: named?.emoji, what: `agent:${job!.pilot}`,
+            intent: goal, pid, parent: myId, detail: { job: job!.id, needle: base },
+          });
+          return () => p?.leave();
+        };
+        receipt = await runAgent(ctx, { id: job.id, goal: job.goal, agent: job.pilot, name: named?.name, emoji: named?.emoji, mcp }, ctx.root, { emit, cancelled: () => cancelled, spawned }, base);
       } catch (e) {
         const at = new Date().toISOString();
         receipt = {
@@ -90,9 +110,11 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
       await shipping;
       await post("/api/runner/receipt", { job: job.id, receipt });
       log(`job ${job.id}: ${receipt.status}`);
+      me?.update({ intent: idle });
     }
-    if (opts.once) return 0;
+    if (opts.once) return me?.leave(), 0;
     if (!job) await Bun.sleep(opts.pollMs ?? 2000);
   }
+  me?.leave();
   return 0;
 }

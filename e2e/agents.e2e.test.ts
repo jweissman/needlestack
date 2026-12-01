@@ -40,7 +40,7 @@ describe("agent jobs", () => {
 
   test("a listening actor runs it in a copy, gates it, and returns a patch; the repository is untouched", async () => {
     const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], {
-      env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" },
+      env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox },
       stderr: "pipe",
     });
     expect(await listen.exited).toBe(0);
@@ -68,7 +68,7 @@ describe("agent jobs", () => {
   test("a queued job can be cancelled before any runner claims it", async () => {
     await f.needle("dispatch", "--agent", "fake", "never mind");
     expect((await f.needle("cancel", "2")).code).toBe(0);
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe" });
+    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), POSTBOX_HOME: f.postbox } });
     await listen.exited;
     expect((await f.needle("job", "2", "--json")).json().job.status).toBe("cancelled");
   });
@@ -147,7 +147,7 @@ describe("steering toward the plan", () => {
   let f: Fixture;
   let serve: Awaited<ReturnType<typeof startServe>>;
   const listenOnce = async () => {
-    const p = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" } });
+    const p = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
     expect(await p.exited).toBe(0);
   };
 
@@ -244,7 +244,7 @@ describe("agents have names", () => {
       stdout: "pipe",
       env: { ...cleanEnv(), NO_COLOR: "1" },
     });
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e" } });
+    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
     expect(await listen.exited).toBe(0);
     const followed = await new Response(tail.stdout).text();
     expect(followed).toContain(`following ${agent.emoji} ${agent.name}`);
@@ -269,5 +269,36 @@ test("needle drydock launches a disposable, configured git copy", async () => {
     expect(orient.stdout.toString()).toContain("example/widget-repo");
   } finally {
     Bun.spawnSync(["rm", "-r", "-f", dock]);
+  }
+});
+
+// The lobby: what is running on this machine, and why. The fake agent looks into the lobby from inside its
+// own job, so the patch records who was there while it worked.
+const LOBBY_AGENT = `const { readdirSync, readFileSync } = await import("node:fs"); const dir = process.env.POSTBOX_HOME + "/lobby"; const ps = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(dir + "/" + f, "utf8"))); await Bun.write("LOBBY.md", ps.map((p) => p.kind + " " + p.name + " | " + p.intent + " | pid " + p.pid + " | parent " + (p.parent ?? "-")).sort().join("\\n") + "\\n"); console.log("looked around");`;
+
+test("while an agent works, the lobby says who is running what, for what, and it leaves when done", async () => {
+  const f = fixture();
+  try {
+    await f.write(".haystack", `${await f.read(".haystack")}\n[agent.fake]\ncommand = ["${process.execPath}", "-e", ${JSON.stringify(LOBBY_AGENT)}]\nformat = "text"\ngates = ["verify"]\n`);
+    f.git("add", "-A");
+    f.git("commit", "-qm", "lobby agent");
+    const serve = await startServe(f);
+    try {
+      await f.needle("dispatch", "--agent", "fake", "NS-1: look around the lobby");
+      const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+      expect(await listen.exited).toBe(0);
+      const patch = (await f.needle("patch", "1", "--json")).json().patch as string;
+      const seen = patch.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
+      expect(seen.find((l) => l.startsWith("agent "))).toMatch(/^agent \S+-\S+ \| NS-1: look around the lobby \| pid \d+ \| parent worker-\d+$/);
+      expect(seen.find((l) => l.startsWith("worker "))).toContain("hs listen | running job 1 with");
+      expect(seen.find((l) => l.startsWith("service "))).toContain("needle serve | orchestrating");
+      // Afterwards only needle serve is still here.
+      const left = await Bun.$`${process.execPath} ${join(REPO, "packages/pals/src/cli.ts")} lobby --json`.env({ ...cleanEnv(), POSTBOX_HOME: f.postbox } as Record<string, string>).json();
+      expect(left.map((p: { name: string }) => p.name)).toEqual(["needle serve"]);
+    } finally {
+      serve.proc.kill();
+    }
+  } finally {
+    f.cleanup();
   }
 });

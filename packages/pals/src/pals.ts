@@ -12,8 +12,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { isDue, parseCron } from "./cron.ts";
 import { mintName, nameWithAnimal, type Named } from "./names.ts";
+import { describeLobby, lobby } from "./lobby.ts";
 import { Postbox, type Post } from "./postbox.ts";
-import { claude, digest, jokes, model, type ClaudeClient, type Said, type Wake } from "./voices.ts";
+import { claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
 
 export type Outlet = string;
 
@@ -45,6 +46,8 @@ export interface PalsOptions {
   outlets?: Record<string, OutletFn>;
   /** The client the claude voice uses; inject a fake for tests. */
   claudeClient?: ClaudeClient;
+  /** Is this pid running? (the lobby's liveness check; injected by tests) */
+  isAlive?: (pid: number) => boolean;
 }
 
 export interface Delivery {
@@ -96,6 +99,8 @@ export interface Pals {
   bindings(): (Binding & { token: string })[];
   /** The binding a token grants for this pal, if any. */
   authorize(token: string, name: string): Binding | null;
+  /** What a pal sees of the machine: the lobby, the pals, the bindings (labels only). */
+  world(now?: Date): World;
 }
 
 const toml = (v: unknown): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : JSON.stringify(v));
@@ -191,7 +196,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
     const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
     const w: Wake = {
       name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, mail, lastWoke: mine.last_woke_at ?? null, now,
-      recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history,
+      recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
     };
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
@@ -358,6 +363,14 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const b = loadBindings()[token];
       const pal = find(name);
       return b && pal && b.pal === pal.name ? b : null;
+    },
+
+    world(now = new Date()) {
+      return {
+        lobby: ((ps) => (ps.length ? describeLobby(ps, now) : []))(lobby(box, { isAlive: opts.isAlive })),
+        pals: list().map((p) => ({ name: p.name, emoji: p.emoji, voice: p.voice, cron: p.cron })),
+        bindings: Object.values(loadBindings()).map(({ pal, label }) => ({ pal, label })),
+      };
     },
   };
   return pals;

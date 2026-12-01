@@ -117,3 +117,9 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-83 | Pin needlestack's own features: for each atlas capability, 2-4 claims bound to the existing tests that prove them (executable docs), so coverage is visible and verify guards them | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-84 | Command pins in .haystack take an optional capability so they count toward atlas coverage | requirement | open | P3 | haystack | I-1 |  | agent |
 | NS-87 | Dashboard: measures in their own compact strip so tiles stay one row | requirement | open | P3 | page | I-3 |  | agent |
+| NS-89 | The lobby: every running service, worker, agent session and puppeted pal registers its presence in the postbox (who, what it runs, why, for whom) with a heartbeat; dead ones drop out | requirement | closed | P1 | pals | I-3 |  | human |
+| NS-90 | Pals know the machine: a wake includes the lobby, the pals and their bindings (labels, never tokens), so asking the frog who is up gets a true answer | requirement | closed | P1 | pals | I-3 | NS-89 | human |
+| NS-91 | needle serve, hs listen and each agent session enter the lobby with their intent (job, item); the dashboard shows the lobby | requirement | closed | P2 | pals | I-3 | NS-89 | agent |
+| NS-92 | Product shape: haystack (free dev tool), needle (free dev tool), needle cloud (paid service: the lobby and register across machines and teams) | direction | open | P2 | pals |  |  | human |
+| NS-93 | The needle dashboard shows the lobby (GET from the postbox): services, workers, agent sessions with their job, puppeted pals | requirement | open | P2 | page | I-3 |  | agent |
+| NS-94 | Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding | requirement | open | P2 | mcp | I-3 |  | agent |
