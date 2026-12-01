@@ -86,6 +86,12 @@ function options(args: string[]): Options {
       continue;
     }
     const [key, inline] = a.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+    // Reject keys that are not a valid CLI option name. This catches cases
+    // where the shell (e.g., zsh) has combined a flag and its value into one
+    // word, such as "--needs X" becoming "--needs X".
+    if (!/^[a-z][a-z0-9-]*$/.test(key)) {
+      throw new Error(`mangled option "--${key}": write options as --name value (a shell may have joined them into one word)`);
+    }
     const push = (v: string) => values.set(key, [...(values.get(key) ?? []), v]);
     if (inline !== undefined) push(inline);
     else if (!BOOLEAN.has(key) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("--")) push(args[++i]!);
