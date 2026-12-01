@@ -46,7 +46,9 @@ const HELP = `hs — repository appliance
   metric ...                            the old name for measure: [metric.NAME] and metric add still work
   ratchet NAME --update                 tighten its baseline; at zero it becomes an existence test
   ratchets --update                     tighten improved or missing baselines
-  land CHANGE                           the configured landing procedure
+  land LANE... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--json]
+                                        stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt
+  land CHANGE                           else, with [land] support, the repository's own landing procedure
   lane list [--json]                    every lane: recorded lanes plus worktrees git knows, ahead/behind trunk
   lane new ID [--from REF] [--item I] [--path P]
                                         branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree
@@ -73,7 +75,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch"]);
+const BOOLEAN = new Set(["json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -324,10 +326,19 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       return runCapability(ctx, "ratchets", o);
-    case "land":
-      if (!action) throw new Error("usage: hs land CHANGE");
+    case "land": {
+      if (!action) throw new Error("usage: hs land LANE... | hs land CHANGE");
+      const landing = await import("./land.ts");
+      const names = o.words.slice(1);
+      // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
+      if (!ctx.config.land?.support || names.length > 1 || (await landing.findChange(root, action))) {
+        const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run") });
+        console.log(json ? JSON.stringify(l, null, 2) : landing.renderLanding(l));
+        return l.status === "landed" || l.status === "dry-run" ? 0 : 1;
+      }
       o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
       return runCapability(ctx, "land", o);
+    }
     case "lane": {
       const lanes = await import("./lanes.ts");
       const opts = { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb };

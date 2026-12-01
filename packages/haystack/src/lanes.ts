@@ -50,7 +50,7 @@ function tryGit(cwd: string, ...args: string[]): string | undefined {
 }
 
 /** The shared .git directory, the same from the main checkout and every worktree. */
-function commonDir(root: string): string {
+export function commonDir(root: string): string {
   const dir = git(root, "rev-parse", "--git-common-dir").trim();
   return isAbsolute(dir) ? dir : resolve(root, dir);
 }

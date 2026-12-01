@@ -59,7 +59,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-22 | hs serve: a tiny page of feature pins with run-proof buttons (executable docs) | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
 | NS-23 | Content-addressed run cache and hs test --affected | requirement | open | P2 | haystack | I-1 | NS-20 | agent |
 | NS-24 | Decide the landing pipeline format in .haystack (strategy, gates, provider merge) | direction | closed | P1 | landing | I-2 | | human |
-| NS-25 | hs land A B C: speculative batch integration with gates and receipts; [land] strategy (rebase-ff default, squash, merge), trunk-based, optional CI offload | requirement | open | P1 | landing | I-2 | NS-96 | agent |
+| NS-25 | hs land A B C: speculative batch integration with gates and receipts; [land] strategy (rebase-ff default, squash, merge), trunk-based, optional CI offload | requirement | closed | P1 | landing | I-2 | NS-96 | agent |
 | NS-26 | Bisect a failing batch to the culprit change | requirement | open | P1 | landing | I-2 | NS-25 | agent |
 | NS-27 | The same landing command as a CI merge gate | requirement | open | P2 | landing | I-2 | NS-25 NS-21 | agent |
 | NS-28 | Landing queue and agents-at-work as the page's main view | requirement | open | P1 | page | I-3 | NS-4 NS-25 | agent |

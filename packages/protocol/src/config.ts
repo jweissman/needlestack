@@ -103,7 +103,19 @@ export interface HaystackConfig {
   /** The old name for [measure.NAME]; read into `measure` on load. */
   metric?: Record<string, Measure>;
   gate?: Record<string, Gate>;
-  land?: { support?: string; trunk?: string; clone_under_mb?: number };
+  land?: {
+    support?: string;
+    trunk?: string;
+    clone_under_mb?: number;
+    /** How a lane lands on the trunk: rebase-ff (default, linear), squash or merge. */
+    strategy?: string;
+    /** The gate a batch must pass: [gate.NAME]; "land" defaults to verify plus repo:test. */
+    gate?: string;
+    /** The most lanes to try at once; the rest are deferred. */
+    batch?: number;
+    /** A support task appended to the landing gate, e.g. one that pushes the batch and waits for CI. */
+    offload?: string;
+  };
   agent?: Record<string, AgentProfile>;
 }
 
