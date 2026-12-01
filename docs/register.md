@@ -50,7 +50,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-2 | Globally unique job ids so local and hosted coordinators reconcile | requirement | open | P2 | store | I-6 | | agent |
 | NS-3 | Capability resolution beyond repository-local (profile, organization, default) | requirement | open | P3 | haystack | I-1 | | human |
 | NS-4 | GitHub observer with freshness: PRs, checks, reviews as sourced observations | requirement | closed | P1 | observe | I-3 |  | agent |
-| NS-13 | needle apply checks staleness against the live tree and can apply onto a branch with a commit | requirement | open | P2 | agents | I-0 | | agent |
+| NS-13 | needle apply checks staleness against the live tree and can apply onto a branch with a commit | requirement | closed | P2 | agents | I-0 | | agent |
 | NS-14 | project page: agent events, patch review and apply/cancel buttons | requirement | closed | P2 | page | I-3 | | agent |
 | NS-18 | hs init discovers package scripts, tests and CI and proposes a .haystack | requirement | closed | P1 | haystack | I-1 |  | agent |
 | NS-19 | Decide the feature-pin format: how a claim names its proving test(s) | direction | closed | P1 | haystack | I-1 |  | human |
