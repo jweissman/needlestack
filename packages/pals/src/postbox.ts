@@ -54,6 +54,16 @@ export interface Post {
   body: string;
   /** Shelf documents or posts this refers to, e.g. "haystack/needlestack/stats". */
   refs?: string[];
+  /** Where a pal's words came from: which mind, which model, how long it took. */
+  meta?: PostMeta;
+}
+
+export interface PostMeta {
+  /** "local": a model on this machine; "cloud": a frontier API; "built-in": no model at all. */
+  mind: "local" | "cloud" | "built-in";
+  voice: string;
+  model?: string;
+  ms?: number;
 }
 
 const SAFE = /^[A-Za-z0-9._-]+$/;

@@ -1,5 +1,7 @@
-type Post = { id: string; at: string; from: { name: string; emoji?: string; kind: string }; to?: string; board: string; subject?: string; body: string };
-type Pal = { name: string; display: string; color: string; emoji: string; voice: string; cron?: string; reads: string[]; last: Post | null };
+type Meta = { mind: "local" | "cloud" | "built-in"; voice: string; model?: string; ms?: number };
+type Post = { id: string; at: string; from: { name: string; emoji?: string; kind: string }; to?: string; board: string; subject?: string; body: string; meta?: Meta };
+type Mind = { where: "local" | "cloud" | "built-in"; voice: string; model?: string; endpoint?: string; label: string };
+type Pal = { name: string; display: string; color: string; emoji: string; voice: string; brief: string; cron?: string; reads: string[]; outlets: string[]; mind: Mind; status: { ok: boolean | null; note: string }; last: Post | null };
 type Presence = { id: string; kind: string; name: string; emoji?: string; what: string; intent: string; pid: number; url?: string; pal?: string; parent?: string; detail?: Record<string, string | number>; since: string };
 type Lobby = { lobby: Presence[]; bindings: { pal: string; label: string }[]; pals: number };
 
@@ -17,6 +19,35 @@ let here: Lobby = { lobby: [], bindings: [], pals: 0 };
 /** Messages already on screen: only newcomers animate in, so a refresh never replays the room. */
 const seen = new Set<string>();
 let firstPaint = true;
+/** Failures from the last thing you said: they stay on screen until you say something else. */
+let failures: { pal: string; error: string }[] = [];
+
+/** What a pal is like, in one line: the first sentence of its brief, as a description rather than an instruction. */
+const likeness = (brief: string) => {
+  const first = (brief.match(/^.*?[.!?](\s|$)/)?.[0] ?? brief).trim();
+  const d = first.replace(/^you are\s+/i, "").replace(/^be\s+/i, "");
+  return d.charAt(0).toUpperCase() + d.slice(1);
+};
+
+/** A schedule a person can read: the common shapes in words, anything else as written. */
+const schedule = (cron?: string) => {
+  if (!cron) return "when you talk to it";
+  const [m, h, dom, mon, dow] = cron.split(/\s+/);
+  const days = dow === "1-5" ? "on weekdays" : dow === "*" ? "every day" : `on days ${dow}`;
+  if (m === "0" && h === "*" && dom === "*" && mon === "*") return `every hour, ${days}`;
+  if (m === "0" && /^\d+-\d+$/.test(h!) && dom === "*" && mon === "*") { const [a, b] = h!.split("-"); return `every hour from ${a}:00 to ${b}:00, ${days}`; }
+  if (/^\d+$/.test(m!) && /^\d+$/.test(h!) && dom === "*" && mon === "*") return `at ${h}:${m!.padStart(2, "0")}, ${days}`;
+  return `on a schedule (${cron})`;
+};
+
+const WHERE: Record<Mind["where"], string> = { local: "on this Mac", cloud: "in the cloud", "built-in": "built in" };
+/** "on this Mac · 3.1s": where a reply came from and how long it took. */
+const source = (m?: Meta) => (m ? `${WHERE[m.mind]}${m.model ? ` · ${m.model.split("/").pop()}` : ""}${m.ms ? ` · ${(m.ms / 1000).toFixed(1)}s` : ""}` : "");
+/** A pal's mind, with a dot that says whether it is answering. */
+const mindLine = (p: Pal) => {
+  const state = p.status.ok === true ? "up" : p.status.ok === false ? "down" : "unknown";
+  return `<span class="mind ${state}" title="${esc(p.status.note || p.mind.endpoint || "")}"><i></i>${esc(p.mind.label)}</span>`;
+};
 
 const palOf = (name: string) => pals.find((p) => p.name === name);
 const FORMS = ["circle", "triangle", "square"] as const;
@@ -43,7 +74,8 @@ async function loadPals() {
   const r = await (await fetch("/api/pals")).json();
   here = await (await fetch("/api/lobby")).json();
   you = r.you;
-  pals = r.pals;
+  // An older server says nothing about minds: show what is known, never break.
+  pals = (r.pals as Pal[]).map((p) => ({ ...p, mind: p.mind ?? { where: "built-in", voice: p.voice, label: p.voice }, status: p.status ?? { ok: null, note: "" }, outlets: p.outlets ?? [], brief: p.brief ?? "" }));
   const puppeted = new Set(here.lobby.filter((p) => p.pal).map((p) => p.pal));
   $("pals").innerHTML = pals
     .map(
@@ -86,7 +118,8 @@ function bubble(p: Post): string {
   const cls = `msg${mine ? " mine" : ""}${p.from.kind === "tool" ? " tool" : ""}${p.id === arrivedId ? " marked" : ""}${fresh || !p.id ? " new" : ""}`;
   const who = pal ? pal.display : p.from.name;
   const subject = p.subject ? `<small>${esc(p.subject)}</small>` : "";
-  return `<li class="${cls}" data-id="${esc(p.id)}" style="--c:${esc(pal?.color ?? "")}">${face(pal ?? { name: p.from.name, emoji: p.from.emoji })}<div><div class="who-line">${esc(who)}<small>${when(p.at)}</small>${subject}</div><div class="bubble">${withMentions(p.body)}</div></div></li>`;
+  const from = !mine && p.meta ? `<small class="meta">${esc(source(p.meta))}</small>` : "";
+  return `<li class="${cls}" data-id="${esc(p.id)}" style="--c:${esc(pal?.color ?? "")}">${face(pal ?? { name: p.from.name, emoji: p.from.emoji })}<div><div class="who-line">${esc(who)}<small>${when(p.at)}</small>${subject}${from}</div><div class="bubble">${withMentions(p.body)}</div></div></li>`;
 }
 
 const KINDS: [string, string][] = [["service", "Services"], ["worker", "Workers"], ["agent", "Agents"], ["puppet", "Pals being steered"], ["pal", "Pals"]];
@@ -104,6 +137,7 @@ function header(title: string, about: string, members: Pal[]) {
 /** The stage: the pals in this view, floating and breathing, each at its own pace. */
 function stage(members: Pal[]) {
   const el = $("stage");
+  if (members.length === 1 && current === members[0]!.name) return profile(members[0]!);
   const key = `${current}:${members.map((p) => p.name).join(",")}`;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
@@ -111,9 +145,31 @@ function stage(members: Pal[]) {
     .map((p, k) => {
       const seed = [...p.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
       const dur = 6 + (seed % 40) / 10;
-      return `<button class="orb${p.name === current ? " on" : ""}" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="Talk with ${esc(p.display)}">${face(p)}<span class="name">${esc(p.display)}</span></button>`;
+      return `<button class="orb${p.name === current ? " on" : ""}" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="Talk with ${esc(p.display)}">${face(p)}<span class="name">${esc(p.display)}</span>${mindLine(p)}</button>`;
     })
     .join("");
+}
+
+/** One pal: what it is like, where it thinks, when it wakes, what it reads, whether it can reach you. */
+function profile(p: Pal) {
+  const el = $("stage");
+  const key = `profile:${p.name}:${p.status.ok}:${p.cron}:${p.outlets.join()}`;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  const fact = (k: string, v: string) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  el.innerHTML = `<div class="profile" style="--c:${esc(p.color)}">
+    <button class="orb on" data-name="${esc(p.name)}" style="--c:${esc(p.color)}">${face(p)}</button>
+    <div class="card">
+      <p class="brief">${esc(likeness(p.brief))}</p>
+      <dl>
+        ${fact("thinks", `${mindLine(p)}${p.status.ok === false ? `<small class="why">${esc(p.status.note)}</small>` : ""}`)}
+        ${fact("wakes", esc(schedule(p.cron)))}
+        ${fact("reads", esc(p.reads.length ? p.reads.join(", ") : "nothing: it only talks"))}
+        ${fact("reaches you", esc(p.outlets.map((o) => (o === "notify" ? "notifications" : o === "postbox" ? "inbox" : o)).join(", ")))}
+      </dl>
+      <button class="wake" data-wake="${esc(p.name)}">wake ${esc(p.display)} now</button>
+    </div>
+  </div>`;
 }
 
 const orb = (name: string) => document.querySelector<HTMLElement>(`#stage .orb[data-name="${CSS.escape(name)}"]`);
@@ -145,7 +201,7 @@ async function show(name: string) {
   if (name === "lobby") return showLobby();
   const pal = palOf(name);
   const room = name.startsWith("room:") ? name.slice(5) : null;
-  if (pal) header(pal.display, `${pal.name} · ${pal.voice}${pal.cron ? ` · wakes ${pal.cron}` : ""}`, [pal]);
+  if (pal) header(pal.display, `${pal.name} · thinks ${pal.mind.label}`, [pal]);
   else if (room === "huddle") header("Morning huddle", "what the pals noticed on their sheets when they woke", pals);
   else if (room) header("Everyone", "say something to all of them, or @ one", pals);
   else header("Inbox", "what pals and tools have sent you", []);
@@ -158,6 +214,10 @@ async function show(name: string) {
     ? thread.map(bubble).join("")
     : `<li class="empty"><span class="big">${esc(pal ? pal.emoji : room ? "🛋️" : "📬")}</span>${pal ? `Say hi to ${esc(pal.display)}.` : room ? "Everyone's here. Say something." : "Nothing here yet."}</li>`;
   // After layout (fonts, emoji), land on the latest message unless a notification pointed elsewhere.
+  for (const f of failures) {
+    const pal = palOf(f.pal);
+    $("thread").insertAdjacentHTML("beforeend", `<li class="msg failure" style="--c:${esc(pal?.color ?? "")}">${face(pal)}<div><div class="who-line">${esc(pal?.display ?? f.pal)} couldn't answer</div><div class="bubble">${esc(f.error)}</div></div></li>`);
+  }
   firstPaint = false;
   if (atBottom || !arrivedId) {
     const bottom = () => ($("thread").scrollTop = $("thread").scrollHeight);
@@ -170,6 +230,16 @@ document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
   const b = t.closest<HTMLElement>(".pal, .home, .orb");
   if (b?.dataset.name) return void show(b.dataset.name);
+  const wake = t.closest<HTMLElement>("[data-wake]");
+  if (wake?.dataset.wake) {
+    wake.textContent = "waking…";
+    void post(`/api/pals/${encodeURIComponent(wake.dataset.wake)}/wake`, {}).then(async (r) => {
+      const d = (await r.json()) as { said?: { body: string } | null; error?: string };
+      wake.textContent = d.error ? `couldn't: ${d.error}` : d.said ? "it said something: see your inbox" : "awake, nothing to say";
+      setTimeout(() => (wake.textContent = "wake now"), 4000);
+    });
+    return;
+  }
   const chip = t.closest<HTMLElement>(".chip");
   if (chip?.dataset.at) {
     const input = $<HTMLFormElement>("say").elements.namedItem("text") as HTMLInputElement;
@@ -199,14 +269,21 @@ $<HTMLFormElement>("say").onsubmit = async (e) => {
   thread.querySelector(".empty")?.remove();
   thread.insertAdjacentHTML("beforeend", bubble({ id: "", at: new Date().toISOString(), from: { name: you, kind: "person" }, board: "", body: text }));
   // Each pal who might answer shows its own dots, in its own colour.
-  for (const p of answering(text)) thread.insertAdjacentHTML("beforeend", `<li class="msg typing" style="--c:${esc(p.color)}">${face(p)}<div><div class="who-line">${esc(p.display)}</div><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div></li>`);
+  failures = [];
+  const started = Date.now();
+  for (const p of answering(text))
+    thread.insertAdjacentHTML("beforeend", `<li class="msg typing" style="--c:${esc(p.color)}">${face(p)}<div><div class="who-line">${esc(p.display)}<small class="meta">thinking ${esc(p.mind.label)} · <b class="clock">0s</b></small></div><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div></li>`);
+  const tick = setInterval(() => document.querySelectorAll(".typing .clock").forEach((c) => (c.textContent = `${Math.round((Date.now() - started) / 1000)}s`)), 500);
   thread.scrollTop = thread.scrollHeight;
   const thinking = answering(text).map((p) => p.name);
   for (const n of thinking) orb(n)?.classList.add("thinking");
   try {
-    if (current.startsWith("room:")) await post(`/api/rooms/${encodeURIComponent(current.slice(5))}`, { text });
-    else await post(`/api/pals/${encodeURIComponent(current)}/talk`, { text });
+    const res = current.startsWith("room:") ? await post(`/api/rooms/${encodeURIComponent(current.slice(5))}`, { text }) : await post(`/api/pals/${encodeURIComponent(current)}/talk`, { text });
+    const body = (await res.json()) as { error?: string; failures?: { pal: string; error: string }[] };
+    // Never fail silently: whoever could not answer, and why, stays on screen.
+    failures = body.failures ?? (body.error ? [{ pal: current, error: body.error }] : []);
   } finally {
+    clearInterval(tick);
     waiting = false;
     await show(current);
     for (const n of thinking) {

@@ -18,18 +18,31 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
   const guarded = (h: Handler): Handler => (req: Request) => localGuard(req, bound.port) ?? h(req);
   const fail = (e: unknown) => json({ error: (e as Error).message }, 400);
 
+  // Is each pal's mind answering? Probed at most every 20 s (pals doctor's checks); cloud voices are not probed.
+  let checked: { at: number; byPal: Map<string, { ok: boolean | null; note: string }> } | null = null;
+  const status = async (name: string) => {
+    if (!checked || Date.now() - checked.at > 20_000) {
+      const { doctor } = await import("./local.ts");
+      const d = await doctor(pals);
+      checked = { at: Date.now(), byPal: new Map(d.pals.map((x) => [x.name, { ok: x.ok, note: x.note }])) };
+    }
+    return checked.byPal.get(name) ?? { ok: null, note: "" };
+  };
+
   const server = Bun.serve({
     port: opts.port,
     hostname: "127.0.0.1",
     routes: {
       "/": page,
       "/api/pals": {
-        GET: guarded(() =>
+        GET: guarded(async () =>
           json({
             you,
             animals: ANIMALS.map(([name, emoji]) => ({ name, emoji })),
             // What the page shows: the name a person sees and the pal's colour, beside its id.
-            pals: pals.list().map((p) => ({ ...p, display: displayName(p), color: toHex(palColor(p)), last: pals.box.posts({ from: p.name, limit: 1 })[0] ?? null })),
+            pals: await Promise.all(
+              pals.list().map(async (p) => ({ ...p, display: displayName(p), color: toHex(palColor(p)), mind: pals.mind(p.name), status: await status(p.name), last: pals.box.posts({ from: p.name, limit: 1 })[0] ?? null })),
+            ),
           }),
         ),
         POST: guarded(async (req: Request) => {

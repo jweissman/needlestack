@@ -209,3 +209,32 @@ test("a pal can leave a suggestion in the outbox for the repository's agents; it
   expect(m.suggestions?.map((s) => s.body)).toEqual(["look at NS-9 before anything else"]);
   expect(box.posts({ board: OUTBOX, to: "haystack" })).toEqual([expect.objectContaining({ from: expect.objectContaining({ name: owl.name }), body: "look at NS-9 before anything else" })]);
 });
+
+test("every reply says where it came from, and a pal that cannot answer says why without silencing the room", async () => {
+  const { explain } = await import("./pals.ts");
+  const pals = createPals({
+    postbox: new Postbox({ home: dir }),
+    voices: { fine: () => ({ body: "here" }), broken: () => { throw new Error("fetch failed: ECONNREFUSED"); } },
+  });
+  pals.setDefaults({ endpoint: "http://127.0.0.1:1234/v1", model: "openai/gpt-oss-20b" });
+  const fox = pals.adopt({ animal: "fox", voice: "fine" });
+  const owl = pals.adopt({ animal: "owl", voice: "model" });
+  pals.update(owl.name, { voice: "broken" as never });
+  expect(pals.mind(fox.name).where).toBe("built-in");
+  const { replies, failures } = await pals.group("lounge", [owl.name, fox.name], "hi @all", { name: "joe" }, { addressed: [owl.name, fox.name] });
+  expect(replies.map((r) => r.body)).toEqual(["here"]);
+  expect(replies[0]!.meta).toMatchObject({ mind: "built-in", voice: "fine" });
+  expect(typeof replies[0]!.meta!.ms).toBe("number");
+  expect(failures).toEqual([{ pal: owl.name, error: "fetch failed: ECONNREFUSED" }]);
+  // A local model that is not answering is explained with the fix.
+  expect(explain(new Error("fetch failed"), { where: "local", voice: "model", endpoint: "http://127.0.0.1:1234/v1", model: "m", label: "" })).toContain("isn't answering. Is LM Studio");
+});
+
+test("a pal's mind: on this Mac for a loopback model, in the cloud for Claude", async () => {
+  const pals = createPals({ postbox: new Postbox({ home: dir }) });
+  pals.setDefaults({ endpoint: "http://127.0.0.1:1234/v1", model: "openai/gpt-oss-20b" });
+  const frog = pals.adopt({ animal: "frog" });
+  const fox = pals.adopt({ animal: "fox", voice: "claude" });
+  expect(pals.mind(frog.name)).toMatchObject({ where: "local", model: "openai/gpt-oss-20b", label: "on this Mac · openai/gpt-oss-20b" });
+  expect(pals.mind(fox.name)).toMatchObject({ where: "cloud", label: "in the cloud · Claude (claude-opus-5-5)" });
+});

@@ -74,6 +74,15 @@ export interface Defaults {
   model?: string;
 }
 
+export interface Mind {
+  where: "local" | "cloud" | "built-in";
+  voice: string;
+  model?: string;
+  endpoint?: string;
+  /** For a person: "on this Mac · openai/gpt-oss-20b", "in the cloud · Claude (claude-opus-5-5)". */
+  label: string;
+}
+
 export interface Binding {
   pal: string;
   label: string;
@@ -98,7 +107,7 @@ export interface Pals {
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
   /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
-  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean; onlyWithNews?: boolean }): Promise<{ sent: Post; replies: Post[] }>;
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean; onlyWithNews?: boolean }): Promise<{ sent: Post; replies: Post[]; failures: { pal: string; error: string }[] }>;
   /** A shared room's posts, oldest first. */
   room(room: string, limit?: number): Post[];
   /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
@@ -113,8 +122,20 @@ export interface Pals {
   rename(name: string, to: string): Pal;
   /** What a pal sees of the machine: the lobby, the pals, the bindings (labels only). */
   world(now?: Date): World;
+  /** Where a pal thinks: on this machine, in the cloud, or built in; and with which model. */
+  mind(name: string): Mind;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
   update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets" | "voice">>): Pal;
+}
+
+/** A model failure in words a person can act on. */
+export function explain(e: Error, mind: Mind): string {
+  const msg = e.message || String(e);
+  if (mind.where === "local" && /unreachable|ECONNREFUSED|fetch failed|Unable to connect|timed out|TimeoutError/i.test(msg))
+    return `${mind.endpoint ?? "the local model"} isn't answering. Is LM Studio (or your model server) running?`;
+  if (/model \d{3}/.test(msg) && mind.where === "local") return `${mind.endpoint} answered ${msg.replace(/^model /, "HTTP ")}: is ${mind.model} loaded?`;
+  if (mind.where === "cloud" && /api[_ -]?key|auth|401|403/i.test(msg)) return "Claude needs credentials: set ANTHROPIC_API_KEY or run `ant auth login`.";
+  return msg;
 }
 
 const toml = (v: unknown): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : JSON.stringify(v));
@@ -140,7 +161,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
   };
   const outlets: Record<string, OutletFn> = {
     async postbox(pal, said, b) {
-      const p = b.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: pal.board, to: said.to, subject: said.subject, body: said.body, refs: said.refs });
+      const p = b.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: pal.board, to: said.to, subject: said.subject, body: said.body, refs: said.refs, meta: said.meta });
       return { ok: true, post: p };
     },
     async stdout(pal, said) {
@@ -201,6 +222,24 @@ export function createPals(opts: PalsOptions = {}): Pals {
   };
   const ref = (d: { publisher: string; topic: string }) => `${d.publisher}/${d.topic}`;
 
+  /** Where a pal thinks. A loopback or private-network endpoint is this machine (or this network); anything else is the cloud. */
+  function mindOf(pal: Pal): Mind {
+    const d = read().defaults ?? {};
+    if (pal.voice === "claude") {
+      const model = pal.model ?? "claude-opus-5-5";
+      return { where: "cloud", voice: pal.voice, model, label: `in the cloud · Claude (${model})` };
+    }
+    if (pal.voice === "model") {
+      const endpoint = pal.endpoint ?? d.endpoint;
+      const model = pal.model ?? d.model;
+      const local = !!endpoint && /^https?:\/\/(127\.|localhost|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(endpoint);
+      return { where: local ? "local" : "cloud", voice: pal.voice, model, endpoint, label: `${local ? "on this Mac" : "in the cloud"} · ${model ?? "no model set"}` };
+    }
+    if (pal.voice === "digest") return { where: "built-in", voice: pal.voice, label: "built in · summarises the shelf (no model)" };
+    if (pal.voice === "jokes") return { where: "built-in", voice: pal.voice, label: "built in · canned lines (tests only)" };
+    return { where: "built-in", voice: pal.voice, label: `built in · ${pal.voice}` };
+  }
+
   /** The one place a pal decides what to say. Marks what it read as read. */
   async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean }): Promise<Said | null> {
     const now = ctx.now ?? new Date();
@@ -222,7 +261,12 @@ export function createPals(opts: PalsOptions = {}): Pals {
     };
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
+    const started = performance.now();
     const said = await voice(w, ctx.brief ? { ...pal, brief: ctx.brief } : pal);
+    if (said) {
+      const m = mindOf(pal);
+      said.meta = { mind: m.where, voice: pal.voice, model: m.model, ms: Math.round(performance.now() - started) };
+    }
     for (const d of news) seenDocs[ref(d)] = d.generated_at;
     state[pal.name] = { last_woke_at: now.toISOString(), seen_docs: seenDocs, seen_posts: [...seenPosts, ...mail.map((p) => p.id)].slice(-500) };
     saveState(state);
@@ -320,10 +364,15 @@ export function createPals(opts: PalsOptions = {}): Pals {
     async talk(name, text, from, o = {}) {
       const pal = must(name);
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: "person" }, board: "letters", to: pal.name, body: text });
-      const said = await think(pal, { mail: [sent], history: box.posts({ between: [pal.name, from.name], limit: 40 }), readShelf: pal.voice !== "jokes", brief: o.brief, addressed: true });
+      let said: Said | null;
+      try {
+        said = await think(pal, { mail: [sent], history: box.posts({ between: [pal.name, from.name], limit: 40 }), readShelf: pal.voice !== "jokes", brief: o.brief, addressed: true });
+      } catch (e) {
+        throw new Error(explain(e as Error, mindOf(pal)));
+      }
       if (!said) return { sent, reply: null };
       // A chat reply belongs in the conversation, whatever the pal's scheduled outlets are.
-      const reply = box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: "letters", to: from.name, body: said.body, refs: said.refs });
+      const reply = box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board: "letters", to: from.name, body: said.body, refs: said.refs, meta: said.meta });
       return { sent, reply };
     },
 
@@ -335,13 +384,18 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const board = `room:${room}`;
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: from.kind ?? "person" }, board, body: text });
       const replies: Post[] = [];
+      const failures: { pal: string; error: string }[] = [];
       for (const m of members) {
         const pal = must(m);
-        // Each pal sees the room so far, including what the others just said.
-        const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
-        if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body }));
+        // Each pal sees the room so far, including what the others just said. One pal failing never silences the rest.
+        try {
+          const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
+          if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
+        } catch (e) {
+          failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
+        }
       }
-      return { sent, replies };
+      return { sent, replies, failures };
     },
 
     room(room, limit = 100) {
@@ -401,6 +455,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
       box.renameAuthor(pal.name, to);
       return must(to);
     },
+
+    mind: (name) => mindOf(must(name)),
 
     update(name, patch) {
       const pal = must(name);

@@ -111,6 +111,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: @mentions pick who answers → packages/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
   - pin: the house style reaches every model pal → packages/pals/src/tui.test.ts › the house style reaches every model pal's instructions
   - pin: outside tests nothing is canned → packages/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
+  - pin: every reply says where it came from, and a failing pal says why without silencing the room → packages/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room
+  - pin: a pal's mind is on this Mac or in the cloud → packages/pals/src/tui.test.ts › a pal's mind: on this Mac for a loopback model, in the cloud for Claude
   - pin: a notification's link opens the page at its message → packages/pals/src/tui.test.ts › a notification's link finds its message: the page opens the view it lives in
   - pin: needle's news comes from its voice pal, through the pal's outlets → apps/space-needle/src/announce.test.ts › with a voice, needle's news comes from that pal, through the pal's outlets
 - `postbox` The local shelf and forum (RFC 0001)
