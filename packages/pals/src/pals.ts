@@ -41,8 +41,8 @@ export interface Pal extends Named {
 
 /** A voice turns what a pal may read into words, or nothing. It gets no tools. */
 export type Voice = (w: Wake, pal: Pal) => Said | null | Promise<Said | null>;
-/** An outlet delivers what a pal said somewhere. */
-export type OutletFn = (pal: Pal, said: Said, box: Postbox) => Promise<{ ok: boolean; note?: string; post?: Post }>;
+/** An outlet delivers what a pal said somewhere. `delivered` is the post an earlier outlet made, if any. */
+export type OutletFn = (pal: Pal, said: Said, box: Postbox, delivered?: Post) => Promise<{ ok: boolean; note?: string; post?: Post }>;
 
 export interface PalsOptions {
   postbox?: Postbox;
@@ -52,6 +52,8 @@ export interface PalsOptions {
   claudeClient?: ClaudeClient;
   /** Is this pid running? (the lobby's liveness check; injected by tests) */
   isAlive?: (pid: number) => boolean;
+  /** Allow canned voices (jokes). Tests only: outside them every pal speaks through a real model. Default: PALS_CANNED=1. */
+  canned?: boolean;
 }
 
 export interface Delivery {
@@ -80,7 +82,7 @@ export interface Pals {
   box: Postbox;
   list(): Pal[];
   find(query: string): Pal | undefined;
-  /** Without a voice, a pal takes `[defaults] voice` from pals.toml, else jokes. */
+  /** Without a voice, a pal takes `[defaults] voice` from pals.toml, else model. */
   adopt(opts: Partial<Omit<Pal, "created_at">> & { animal?: string }): Pal;
   defaults(): Defaults;
   /** Merges into `[defaults]` in pals.toml (undefined leaves a key as it is). */
@@ -108,7 +110,7 @@ export interface Pals {
   /** What a pal sees of the machine: the lobby, the pals, the bindings (labels only). */
   world(now?: Date): World;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
-  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets">>): Pal;
+  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets" | "voice">>): Pal;
 }
 
 const toml = (v: unknown): string => (Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : JSON.stringify(v));
@@ -118,8 +120,9 @@ type State = Record<string, { last_woke_at?: string; seen_docs?: Record<string, 
 
 export function createPals(opts: PalsOptions = {}): Pals {
   const box = opts.postbox ?? new Postbox();
+  const canned = opts.canned ?? process.env.PALS_CANNED === "1";
   const voices: Record<string, Voice> = {
-    jokes: (w) => jokes(w),
+    ...(canned ? { jokes: (w: Wake) => jokes(w) } : {}),
     digest: (w) => digest(w),
     model: (w, pal) => {
       const d = read().defaults ?? {};
@@ -140,13 +143,15 @@ export function createPals(opts: PalsOptions = {}): Pals {
       console.log(`${pal.emoji} ${pal.name}: ${said.body}`);
       return { ok: true };
     },
-    async notify(pal, said) {
-      if (process.platform !== "darwin") return { ok: false, note: "system notifications are macOS-only for now" };
-      // Text travels as argv, never as script source.
-      // Title: who is speaking. Subtitle: what it is about. Body: what they say.
-      const title = `${pal.emoji} ${pal.display?.trim() || pal.name}`;
-      const r = Bun.spawnSync(["osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv) subtitle (item 3 of argv)", "-e", "end run", said.body.slice(0, 240), title, (said.subject ?? "").slice(0, 120)]);
-      return { ok: r.exitCode === 0 };
+    async notify(pal, said, b, delivered) {
+      // Pals.app: title is who speaks, subtitle what it is about; a click opens the pals page at this message.
+      const { notify, pageUrl } = await import("./notifier.ts");
+      return notify(b.home, {
+        title: `${pal.emoji} ${pal.display?.trim() || pal.name}`,
+        subtitle: said.subject,
+        body: said.body,
+        url: delivered ? `${pageUrl()}/#post=${encodeURIComponent(delivered.id)}` : pageUrl(),
+      });
     },
     async slack(pal, said) {
       const env = pal.slack_webhook_env ?? "PALS_SLACK_WEBHOOK";
@@ -228,7 +233,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
         continue;
       }
       try {
-        const r = await fn(pal, said, box);
+        const r = await fn(pal, said, box, delivered);
         delivered ??= r.post;
         results.push({ outlet: name, ok: r.ok, note: r.note });
       } catch (e) {
@@ -253,7 +258,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
 
     adopt(opts) {
       const d = read().defaults ?? {};
-      const o = { ...opts, voice: opts.voice ?? d.voice ?? "jokes" };
+      const o = { ...opts, voice: opts.voice ?? d.voice ?? "model" };
       const all = list();
       const taken = new Set(all.map((p) => p.name));
       if (!voices[o.voice]) throw new Error(`no voice "${o.voice}" (have: ${Object.keys(voices).join(", ")})`);
@@ -381,6 +386,11 @@ export function createPals(opts: PalsOptions = {}): Pals {
       if (patch.cron) parseCron(patch.cron);
       for (const out of patch.outlets ?? []) if (!outlets[out]) throw new Error(`no outlet "${out}" (have: ${Object.keys(outlets).join(", ")})`);
       if (patch.color && !/^#[0-9a-f]{6}$/i.test(patch.color)) throw new Error("a colour is #rrggbb");
+      if (patch.voice !== undefined) {
+        if (!voices[patch.voice]) throw new Error(`no voice "${patch.voice}" (have: ${Object.keys(voices).join(", ")})`);
+        const d = read().defaults ?? {};
+        if (patch.voice === "model" && !(pal.endpoint ?? d.endpoint) && !(pal.model ?? d.model)) throw new Error("a model voice needs an endpoint and a model (pals doctor, or [defaults] in pals.toml)");
+      }
       if (patch.display !== undefined && patch.display.length > 40) throw new Error("a display name is at most 40 characters");
       const next: Pal = { ...pal };
       for (const [k, v] of Object.entries(patch)) (next as unknown as Record<string, unknown>)[k] = v === "" ? undefined : v;

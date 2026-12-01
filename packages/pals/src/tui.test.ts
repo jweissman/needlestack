@@ -112,3 +112,26 @@ test("a pal is not shown its own near-repeats, only the latest of them", async (
   });
   expect(t.filter((x) => x.role === "assistant").map((x) => x.content)).toEqual(["Just keeping the needle serve humming, no big plans, the usual rhythm."]);
 });
+
+test("outside tests nothing is canned: no jokes voice, and a new pal needs a real model", () => {
+  const pals = createPals({ postbox: new Postbox({ home: dir }), canned: false });
+  expect(() => pals.adopt({ animal: "frog", voice: "jokes" })).toThrow('no voice "jokes"');
+  expect(() => pals.adopt({ animal: "frog" })).toThrow("a model voice needs an endpoint and a model");
+  pals.setDefaults({ endpoint: "http://127.0.0.1:1234/v1", model: "openai/gpt-oss-20b" });
+  expect(pals.adopt({ animal: "frog", brief: "Tell short programming jokes." }).voice).toBe("model");
+});
+
+test("a notification's link finds its message: the page opens the view it lives in", async () => {
+  const { servePals } = await import("./serve.ts");
+  const pals = createPals({ postbox: new Postbox({ home: dir }) });
+  const frog = pals.adopt({ animal: "frog", voice: "jokes" });
+  const d = await pals.say(frog.name, "From 🦋 earnest-butterfly: NS-1 is ready", { to: "you", subject: "NS-1 is ready" });
+  const server = servePals({ port: 0, pals });
+  try {
+    const r = await fetch(`${server.url}api/posts/${encodeURIComponent(d.post!.id)}`);
+    expect(await r.json()).toMatchObject({ view: "inbox", post: { id: d.post!.id, from: { name: frog.name } } });
+    expect((await fetch(`${server.url}api/posts/nope`)).status).toBe(404);
+  } finally {
+    server.stop(true);
+  }
+});

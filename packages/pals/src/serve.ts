@@ -33,7 +33,7 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
         POST: guarded(async (req: Request) => {
           try {
             const b = (await req.json()) as { animal?: string; voice?: string; cron?: string; reads?: string[]; brief?: string; endpoint?: string; model?: string };
-            return json(pals.adopt({ animal: b.animal, voice: b.voice ?? "jokes", cron: b.cron || undefined, reads: b.reads, brief: b.brief, endpoint: b.endpoint, model: b.model }), 201);
+            return json(pals.adopt({ animal: b.animal, voice: b.voice ?? pals.defaults().voice ?? "model", cron: b.cron || undefined, reads: b.reads, brief: b.brief, endpoint: b.endpoint, model: b.model }), 201);
           } catch (e) {
             return fail(e);
           }
@@ -71,6 +71,14 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
         }),
       },
       "/api/inbox": guarded(() => json(pals.box.inbox(50))),
+      // Where a message lives, so a notification can open the page at it.
+      "/api/posts/:id": guarded((req: Request & { params: { id: string } }) => {
+        const post = pals.box.posts({ limit: 1_000_000 }).find((p) => p.id === req.params.id);
+        if (!post) return json({ error: "no such message" }, 404);
+        const names = new Set(pals.list().map((p) => p.name));
+        const view = post.board.startsWith("room:") ? post.board : post.board === "inbox" || post.to === "you" ? "inbox" : names.has(post.from.name) ? post.from.name : (post.to ?? "inbox");
+        return json({ post, view });
+      }),
       // A shared room: everyone who lives here, talking together.
       "/api/rooms/:room": {
         GET: guarded((req: Request & { params: { room: string } }) => json(pals.room(req.params.room, 100))),

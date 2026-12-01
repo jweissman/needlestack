@@ -153,6 +153,7 @@ export const COMMANDS: [string, string][] = [
   ["/style [TEXT]", "how every pal talks (house style in pals.toml; /style reset)"],
   ["/name NAME", "give it a display name (it keeps its id)"],
   ["/emoji E", "give it a face"],
+  ["/voice model|claude|digest", "how it thinks: the local model, Claude, or a shelf digest"],
   ["/color #rrggbb", "give it a colour (/color to reset)"],
   ["/notify on|off", "also speak through system notifications"],
   ["/every CRON|hourly|off", "wake on a schedule (needs pals view, pals daemon or needle serve running)"],
@@ -304,6 +305,13 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
         const p = pals.update(one().name, { display: s.arg });
         refresh();
         io.write(`${label(p)} ${i.dim(s.arg ? "likes the new name." : "goes by its id again.")}\n`);
+        return true;
+      }
+      case "voice": {
+        if (!s.arg) throw new Error("/voice model (or claude, digest)");
+        const p = pals.update(one().name, { voice: s.arg });
+        refresh();
+        io.write(i.dim(`${displayName(p)} speaks through ${s.arg} now.\n`));
         return true;
       }
       case "emoji": {

@@ -61,3 +61,12 @@ dialog::backdrop { background: rgb(0 0 0 / .25); }
 #thread .presence code { font-size: 12px; color: var(--dim); }
 #thread .presence small { color: var(--dim); }
 #thread .presence a { color: inherit; }
+
+/* The message a notification pointed at: a soft ring that fades, so the eye lands on it. */
+#thread li.arrived { animation: arrived 2.4s ease-out 1 both; }
+@keyframes arrived {
+  0% { box-shadow: 0 0 0 0 rgba(40, 200, 90, .0); transform: scale(1); }
+  12% { box-shadow: 0 0 0 6px rgba(40, 200, 90, .45); transform: scale(1.015); }
+  100% { box-shadow: 0 0 0 2px rgba(40, 200, 90, .25); transform: scale(1); }
+}
+#thread li.marked { box-shadow: 0 0 0 2px rgba(40, 200, 90, .25); }

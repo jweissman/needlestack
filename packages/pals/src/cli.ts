@@ -13,7 +13,7 @@ const HELP = `pals — small friends that live on your machine
 
   pals list                              who lives here
   pals lobby                             what is running on this machine, and why (services, workers, agents, puppets)
-  pals new [--animal frog] [--voice jokes|digest|model|claude] [--cron "0 * * * *"]
+  pals new [--animal frog] [--voice model|claude|digest] [--cron "0 * * * *"]
            [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
            [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio);
                                           the default when one answers (found, then kept in pals.toml [defaults])
@@ -103,9 +103,11 @@ async function main(argv: string[]): Promise<number> {
           pals.setDefaults(found);
           voice = "model";
           note = ` It speaks through ${found.model} at ${found.endpoint}.`;
-        } else if (!voice) {
+        } else if (!voice && process.env.PALS_CANNED === "1") {
           voice = "jokes";
           note = " No local model answered (pals doctor), so it tells jokes.";
+        } else if (!voice) {
+          throw new Error("no local model answered (pals doctor). Start LM Studio or another OpenAI-compatible server, or pass --voice claude.");
         }
       }
       const pal = pals.adopt({

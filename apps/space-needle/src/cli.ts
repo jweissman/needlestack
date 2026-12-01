@@ -573,6 +573,17 @@ async function main(argv: string[]): Promise<number> {
         // The lobby: say what this process is and why, so `pals lobby` (and any pal) can tell.
         const { enterLobby } = await import("../../../packages/pals/src/lobby.ts");
         const { Postbox } = await import("../../../packages/pals/src/postbox.ts");
+        // With [postbox] pals, needle also hosts the pals page, so a notification always has somewhere to open.
+        if (c.config.postbox?.pals && schedules) {
+          try {
+            const { servePals } = await import("../../../packages/pals/src/serve.ts");
+            const page = servePals({ port: Number(process.env.PALS_PORT ?? 7428), you: userInfo().username });
+            console.log(`  pals: ${page.url}`);
+            enterLobby(new Postbox(), { id: `pals-page-${process.pid}`, kind: "service", name: "pals page", emoji: "🪟", what: "needle serve (pals page)", intent: "chat with your pals; where notifications open", url: page.url.toString() });
+          } catch (e) {
+            console.log(`  pals: not hosted here (${(e as Error).message.split("\n")[0]}); is pals view already running?`);
+          }
+        }
         enterLobby(new Postbox(), {
           kind: "service", name: "needle serve", emoji: "🪡", what: "needle serve", url: server.url.href,
           intent: `orchestrating ${c.config.repository.id}: dashboard${actor ? ", agent actor" : ""}${schedules ? ", schedules" : ""}`,

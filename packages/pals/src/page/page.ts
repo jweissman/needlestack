@@ -11,6 +11,7 @@ const when = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "nume
 let you = "you";
 let pals: Pal[] = [];
 let current = "inbox";
+let arrivedId: string | null = null;
 
 let here: Lobby = { lobby: [], bindings: [], pals: 0 };
 
@@ -43,7 +44,7 @@ function mark() {
 function bubble(p: Post): string {
   const mine = p.from.kind === "person" && p.from.name === you;
   const head = !mine && (current === "inbox" || current.startsWith("room:")) ? `${p.from.emoji ?? "🤖"} ${p.from.name}${p.subject ? ` · ${p.subject}` : ""}\n` : "";
-  return `<li class="${mine ? "mine" : ""}">${esc(head + p.body)}<small>${when(p.at)}</small></li>`;
+  return `<li class="${mine ? "mine" : ""}${p.id === arrivedId ? " marked" : ""}" data-id="${esc(p.id)}">${esc(head + p.body)}<small>${when(p.at)}</small></li>`;
 }
 
 const KINDS: [string, string][] = [["service", "Services"], ["worker", "Workers"], ["agent", "Agents"], ["puppet", "Pals being steered"], ["pal", "Pals"]];
@@ -122,8 +123,26 @@ $<HTMLDialogElement>("adoption").addEventListener("close", async () => {
   if (pal.name) show(pal.name);
 });
 
+/** Opened from a notification (#post=ID): show the message where it lives, and light it up. */
+async function arrive() {
+  const id = new URLSearchParams(location.hash.slice(1)).get("post");
+  if (!id) return false;
+  arrivedId = id;
+  const r = await fetch(`/api/posts/${encodeURIComponent(id)}`);
+  if (!r.ok) return false;
+  const { view } = (await r.json()) as { view: string };
+  await show(view === "room:lounge" ? "room:lounge" : view);
+  const li = document.querySelector<HTMLElement>(`#thread li[data-id="${CSS.escape(id)}"]`);
+  if (li) {
+    li.scrollIntoView({ block: "center", behavior: "smooth" });
+    li.classList.add("arrived");
+  }
+  return true;
+}
+window.addEventListener("hashchange", arrive);
+
 await loadPals();
-await show(pals[0]?.name ?? "inbox");
+if (!(await arrive())) await show(pals[0]?.name ?? "inbox");
 setInterval(async () => {
   if (document.activeElement?.tagName === "INPUT") return;
   await loadPals();
