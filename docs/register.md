@@ -140,9 +140,9 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-109 | pals chat enters the lobby while a chat is open | requirement | open | P3 | lobby |  |  | agent |
 | I-8 | Pals-out: pals name themselves, gather in one shared room, and help design the system around themselves; the person reviews and understands rather than codes | initiative | open | P2 |  |  |  | human |
 | I-9 | Stories and sprints: a product view over the same register; tickets gather into stories, stories into sprints, with repo evidence for what moves the most at once | initiative | open | P2 |  |  |  | human |
-| NS-110 | Pal slash-commands in chat (/name, /emoji, /brief, /who, /help) | requirement | open | P2 | pals | I-8 |  | agent |
+| NS-110 | Pal slash-commands in chat (/name, /emoji, /brief, /who, /help) | requirement | closed | P2 | pals | I-8 |  | agent |
 | NS-111 | A new pal is asked to pick its own display name and emoji; the adjective-animal id stays for internal messaging | requirement | open | P2 | pals | I-8 | NS-110 | agent |
-| NS-112 | pals with no command opens the shared room: speak to all your pals at once | requirement | open | P2 | pals | I-8 |  | agent |
+| NS-112 | pals with no command opens the shared room: speak to all your pals at once | requirement | closed | P2 | pals | I-8 |  | agent |
 | NS-113 | pals view redesign: light theme, elemental-chromatic (pure red, green, blue), geometric forms and emoji fading into a cloudy white background | requirement | open | P3 | pals | I-8 |  | agent |
 | NS-114 | Spec needle-to-pal messaging: needle can puppet or message pals adopted by a haystack worker, and any two pals that see the same needle can talk both ways | direction | closed | P2 | pals | I-8 | NS-75 | human |
 | NS-115 | Spec a haystack service as a local agent forum and flag board (one machine), with needle coordinating across projects and machines | direction | closed | P2 | haystack | I-3 |  | human |
