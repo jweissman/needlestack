@@ -26,8 +26,16 @@ adds reach and continuity without changing the underlying work model.
 
 | Document | Status |
 | --- | --- |
+| [Ontology](ontology.md) | **Governing.** Measures, ratchets, pins, gates; workers, agents, pilots, pals |
 | [Configuration](configuration.md) | Early sketch of `.haystack` and `Needlefile` |
-| [Runner protocol](runner-protocol.md) | Proposed transport-neutral jobs, events, and receipts |
+| [Runner protocol](runner-protocol.md) | Implemented over stdio (hello, run, events, receipts, cancel, authority); other transports proposed |
+| [2026-11-30: ontology](decisions/2026-11-30-ontology.md) | Pin and gate formats (NS-19, NS-64) |
+| [2026-12-01: lanes and landing](decisions/2026-12-01-landing.md) | Trunk-based, rebase-ff by default, lanes latch onto existing worktrees (NS-24) |
+| [2026-12-01: direction](decisions/2026-12-01-direction.md) | Who owns what, cost, security, messaging, product calls |
+| [2026-12-01: pals never act](decisions/2026-12-01-pals.md) | The permanent pals boundary, and what makes a pal a character |
+| [Workstations](design/2026-12-01-workstations.md) | Accepted: leased, reset-not-recreated working copies replace per-job copies |
+| [Haystack owns the work](design/2026-12-01-haystack-owns-the-work.md) | Accepted: lanes, agents, landing, the escalation ladder |
+| [vibecraft and needle cloud](design/2026-12-01-vibecraft-and-needle-cloud.md) | Proposed: the products around the free tools |
 | [Local-first operation](local-first.md) | Product invariant and deployment topologies |
 | [First vertical slice](vertical-slice.md) | Target end-to-end orderly-landing story |
 | [2026-11-30: the local outer loop](decisions/2026-11-30-local-outer-loop.md) | What phases 1–2 settled, and what they deferred |
@@ -55,5 +63,18 @@ freeze syntax prematurely.
 - **Research question** means a product or technical choice deliberately left
   open.
 
-When documents disagree, [product.md](product.md), [core-concepts.md](core-concepts.md),
-and a newer dated decision should govern over command examples.
+## Precedence
+
+When documents disagree, the higher one wins. A lower document that disagrees
+with a higher one is stale and should be fixed. Code that disagrees with 1 or 2
+is a defect.
+
+1. **Decision records** in [decisions/](decisions/), the newest first.
+2. **[The ontology](ontology.md)**, for what words mean.
+3. **[Vision](vision.md)**, for direction.
+4. **Accepted design documents** in [design/](design/). Proposed ones are input only.
+5. **[Product](product.md) and [core concepts](core-concepts.md).**
+6. **Everything else:** component docs, sketches, examples and READMEs.
+
+The register ([register.md](register.md)) is not a governing document. It is the
+backlog, and it records where code and documents still disagree.

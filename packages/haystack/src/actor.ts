@@ -10,9 +10,11 @@
 // - Gates declared by the profile run in the workspace afterwards; their
 //   receipts travel with the patch.
 // - A timeout and remote cancel kill the agent's process.
-// What this does not do: confine the agent's own tools at the OS level. A
-// profile's allowlist (e.g. Claude Code --allowedTools) is the agent's own
-// enforcement. Containers or OS sandboxing are the next step for untrusted goals.
+// OS confinement is the profile's job, not the actor's: the actor runs whatever
+// argv a profile declares. needlestack's own profiles turn it on (Claude Code's
+// sandbox via --settings, Codex's workspace-write sandbox), and the direction
+// decision requires it for goals not from the register. A profile without one
+// is confined only by its own allowlist.
 
 import { cpSync, existsSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

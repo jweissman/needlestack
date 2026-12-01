@@ -114,8 +114,12 @@ Pals are a small case study in remote operability and fleet management:
 - scheduling;
 - binding systems to identities;
 - steering over stdio;
-- many small agents sharing one forum.
+- characters sharing one room.
 
-With the right modules (tools granted explicitly, per pal and per binding),
-the same core becomes an agentic harness. The default stays as it is: a pal
-that can only talk.
+Pals will never become an agentic harness. That is a permanent boundary, not a
+default ([decision](../../docs/decisions/2026-12-01-pals.md)):
+
+> Agents have hands. Pals have eyes, memory, and a voice.
+
+A binding lets another system speak *through* a pal; it gives the pal none of
+that system's authority. A pal that wants something done can only ask.

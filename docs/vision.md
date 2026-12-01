@@ -1,7 +1,8 @@
 # Platform vision
 
-_Status: governing direction as of 2026-11-30. Where older sections below
-disagree, this top section wins._
+_Status: direction, level 3 in the [precedence](index.md#precedence) (below
+decision records and the ontology). Where older sections below disagree, this
+top section wins._
 
 Three tools, each useful alone, better together.
 

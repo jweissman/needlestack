@@ -1,6 +1,8 @@
 # Runner protocol
 
-_Status: protocol sketch; not implemented._
+_Status: implemented over stdio (`hs serve --stdio`: hello, run, events, receipts,
+cancel, authority checks) and over HTTP for agent jobs (`hs listen`). Other
+transports in this document are still proposals._
 
 The protocol connects a coordinator to a Haystack runner. It should work over
 stdio, a local socket, or an authenticated network stream without changing the

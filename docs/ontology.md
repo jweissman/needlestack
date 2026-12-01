@@ -1,6 +1,8 @@
 # Ontology: checks, gates, and who does the work
 
-_Status: governing. Decided 2026-11-30 (NS-19, NS-64). Code that disagrees is a defect._
+_Status: governing for terms, level 2 in the [precedence](index.md#precedence);
+only a newer decision record overrides it. Decided 2026-11-30 (NS-19, NS-64).
+Code that disagrees is a defect._
 
 ## Checks
 
@@ -111,3 +113,20 @@ requires = [
 
 Names and faces for all of these come from the `pals` naming library. A face does
 not make something a pal.
+
+## Authority
+
+A capability's declared authority (`repository:read`, `register:write`…)
+describes its **effect on the product**: what it may change in the repository
+and the register. It is not a promise about the filesystem.
+
+Haystack's own bookkeeping is allowed under any authority:
+
+- the cache, receipts and readings under `.git/haystack/`;
+- lanes and stations;
+- needle's database in `.needle/`.
+
+A read-only check still records that it ran. An environment that forbids
+those writes, such as a read-only checkout, can run `lint` and `verify` but
+not checks that cache or keep history.
+

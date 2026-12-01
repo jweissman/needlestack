@@ -42,8 +42,9 @@ compare = "nondecreasing"
 inputs = ["apps/**/*", "packages/**/*", "e2e/**/*", "examples/**/*", "package.json"]
 
 # Coding agents a listening actor (`hs listen`, or `needle serve --actor`) may
-# start for `needle dispatch`. argv only; the goal arrives on stdin. Each runs
-# in a disposable copy and returns a patch; gates run on that copy.
+# start for `needle dispatch`. argv only; the goal arrives on stdin. Today each
+# runs in a disposable copy (or a lane, for hs work) and returns a patch; gates
+# run on that copy. Leased workstations replace both (docs/design/2026-12-01-workstations.md).
 
 [agent.claude]
 description = "Claude Code, headless, in its OS sandbox; tools allowlisted; needle over MCP (read + message)"

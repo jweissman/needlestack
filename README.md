@@ -1,14 +1,15 @@
 # Needlestack
 
-Needlestack is an experimental engineering air-traffic-control platform. Its
-first two tools are:
+Needlestack is an experimental engineering air-traffic-control platform. It
+has three tools, each useful alone:
 
-- **Haystack (`hs`)** — a local repository appliance that gives people and
-  agents one stable way to inspect pins and ratchets, run support operations,
-  and land changes.
-- **Space Needle** — an always-on repository observer and coordinator. It will
-  track incoming work, accumulate repository intelligence, and dispatch work
-  through local or cloud runners.
+- **Haystack (`hs`)** — a local repository appliance. It holds the register,
+  atlas, pins, ratchets and gates; it runs support tasks; it runs agents in
+  lanes and lands their work.
+- **Space Needle (`needle`)** — orchestration: jobs, schedules, agents, the
+  room, reports, and (later) coordination across machines.
+- **Pals (`pals`)** — small companions that read what you let them, remember
+  your conversations, and send you messages. They never operate anything.
 
 The early design keeps execution close to the repository. Space Needle should
 coordinate; Haystack should resolve and execute the repository's own procedure.
@@ -88,12 +89,14 @@ This repository is a needlestack project: see [`.haystack`](.haystack),
 bun run needle                          # orient on needlestack itself
 bun run hs register --state open        # the backlog
 bun run needle serve --actor            # tower + page on :7427 + a local agent actor
-bun run needle dispatch --agent claude --follow "fix NS-15 ..."
+bun run needle dispatch --item NS-15     # work, not a model: the worker's profile decides (NS-125)
 bun run needle patch 14 && bun run needle apply 14
 bun run needle mcp --grant read,message # Space Needle as an MCP server for any agent harness
 ```
 
-Agents run in a disposable copy and return patches; a person applies them.
+Today each agent job runs in a disposable copy and returns a patch that a person
+applies (or `hs land` lands). The accepted replacement is a few leased
+[workstations](docs/design/2026-12-01-workstations.md) per repository (NS-145).
 Read [the security posture](docs/decisions/2026-11-30-agents-and-dogfooding.md#security-posture)
 before pointing this at goals you did not write.
 
@@ -128,7 +131,7 @@ e2e/                 end-to-end tests over the real CLIs
 docs/                product and protocol notes
 ```
 
-Start at [the documentation home](docs/index.md). It separates product intent,
-current invariants, interface sketches, and open research. The immediate build
-target is [the local control loop](docs/roadmap.md), followed by the first
-end-to-end [orderly landing](docs/vertical-slice.md).
+Start at [the documentation home](docs/index.md). It says which documents
+govern when they disagree, and separates product intent, invariants, sketches
+and open research. What to build next is not written here: run `needle next`,
+or read the register.

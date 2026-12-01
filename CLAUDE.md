@@ -120,6 +120,7 @@ Needlestack builds itself. The backlog, the plan and the gates live in this repo
 - `docs/atlas.md`: the feature map, with pins (claims → specs) under capabilities.
 - `docs/ontology.md`: what measures, ratchets, pins and gates mean. Follow it exactly.
 - `docs/vision.md` and `docs/design/`: direction. `docs/decisions/`: what was decided and why.
+- When documents disagree: newest decision record > ontology > vision > accepted design > the rest ([docs/index.md#precedence](docs/index.md#precedence)).
 
 Commands (`bun bin/haystack …` or `bun bin/hs …`, and `bun bin/needle …`):
 
