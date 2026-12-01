@@ -137,10 +137,15 @@ async function main(argv: string[]): Promise<number> {
       const m = await wakeUp(pals, { voice: o.values.get("voice"), you: me().name, busy: (l) => (json ? () => {} : thinking(l, [120, 140, 220])) });
       if (json) console.log(JSON.stringify(m, null, 2));
       else {
-        if (!m.huddle.length) console.log(i.dim("Nobody had anything to say this morning."));
+        if (!m.huddle.length && !m.chat?.length) console.log(i.dim("Nothing new on anyone's sheets, and nothing to chat about."));
         for (const r of m.huddle) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${r.from.emoji} ${r.from.name}`)} › ${r.body}`);
+        if (m.chat?.length) {
+          console.log(i.dim("\nNothing new on anyone's sheets, so they talked about the headlines:"));
+          for (const r of m.chat) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${r.from.emoji} ${r.from.name}`)} › ${r.body}`);
+        }
+        for (const s of m.suggestions ?? []) console.log(`\n📮 ${s.from.emoji} ${s.from.name} left a suggestion for the agents: ${s.body}`);
         const v = m.voice && pals.find(m.voice);
-        if (v) console.log(m.news ? `\n📣 ${v.emoji} ${v.name} told you: ${m.news}` : i.dim(`\n${v.emoji} ${v.name} judged it was not worth interrupting you.`));
+        if (v && m.huddle.length) console.log(m.news ? `\n📣 ${v.emoji} ${v.name} told you: ${m.news}` : i.dim(`\n${v.emoji} ${v.name} judged it was not worth interrupting you.`));
       }
       return 0;
     }

@@ -173,3 +173,39 @@ test("pals wake themselves: everyone huddles over their sheets, then the voice d
   expect(m.news).toBe("Three things are open.");
   expect(box.inbox().at(-1)).toMatchObject({ from: { name: voice.name }, subject: "Morning huddle", body: "Three things are open." });
 });
+
+test("nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified", async () => {
+  const { headlines, parseNpr } = await import("./idle.ts");
+  const { wakeUp } = await import("./morning.ts");
+  const html = `<li><a class="topic-title" href="/nx-1">Frogs &amp; toads return to the city pond</a></li><li><a class="topic-title" href="/nx-2">A quiet week for comets</a></li>`;
+  expect(parseNpr(html)).toEqual([
+    { title: "Frogs & toads return to the city pond", url: "https://text.npr.org/nx-1" },
+    { title: "A quiet week for comets", url: "https://text.npr.org/nx-2" },
+  ]);
+  const box = new Postbox({ home: dir });
+  let fetched = 0;
+  const fetcher = async () => (fetched++, html);
+  expect(await headlines(box, { fetcher })).toHaveLength(2);
+  expect(await headlines(box, { fetcher })).toHaveLength(2);
+  expect(fetched).toBe(1); // cached for the day
+
+  const pals = createPals({ postbox: box, voices: { chatty: (w) => (w.mail.at(-1)?.body.includes("Frogs") ? { body: "The frogs are back!" } : null) } });
+  pals.adopt({ animal: "frog", voice: "chatty", reads: ["*"] });
+  const m = await wakeUp(pals, { idle: () => headlines(box, { fetcher }) });
+  expect(m.huddle).toEqual([]);
+  expect(m.chat?.map((p) => p.body)).toEqual(["The frogs are back!"]);
+  expect(m.news).toBeUndefined();
+  expect(box.inbox()).toEqual([]);
+  expect(box.shelf()).toEqual([]); // headlines are conversation, never project news
+});
+
+test("a pal can leave a suggestion in the outbox for the repository's agents; it is only words", async () => {
+  const { wakeUp, OUTBOX } = await import("./morning.ts");
+  const box = new Postbox({ home: dir });
+  box.publish({ publisher: "haystack", topic: "demo/punchlist", title: "Punchlist", summary: "NS-9 keeps failing" });
+  const pals = createPals({ postbox: box, voices: { noticer: () => ({ body: "NS-9 failed again.\nSUGGEST: look at NS-9 before anything else" }) } });
+  const owl = pals.adopt({ animal: "owl", voice: "noticer", reads: ["*"] });
+  const m = await wakeUp(pals, { idle: async () => null });
+  expect(m.suggestions?.map((s) => s.body)).toEqual(["look at NS-9 before anything else"]);
+  expect(box.posts({ board: OUTBOX, to: "haystack" })).toEqual([expect.objectContaining({ from: expect.objectContaining({ name: owl.name }), body: "look at NS-9 before anything else" })]);
+});

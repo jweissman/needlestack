@@ -103,6 +103,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: tick wakes pals whose cron has come round, once → packages/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
   - pin: missed is lost: occurrences slept through are not replayed → packages/pals/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
   - pin: pals wake themselves, huddle, and the voice decides about news → packages/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
+  - pin: with nothing new, pals chat about the day's headlines and nobody is notified → packages/pals/src/tui.test.ts › nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified
+  - pin: a pal's suggestion goes to the outbox as words only → packages/pals/src/tui.test.ts › `a pal can leave a suggestion in the outbox for the repository's agents; it is only words`
   - pin: needle wakes a cluster, and holds off work when told → e2e/pals.e2e.test.ts › wake-up: the sheets go out, the pals huddle, the voice decides, and needle holds off when told
   - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → packages/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
   - pin: pals with no pal named is everyone at once → packages/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room

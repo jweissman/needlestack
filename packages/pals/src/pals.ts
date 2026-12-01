@@ -68,6 +68,8 @@ export interface Defaults {
   voice?: string;
   /** The house style every pal's words follow (global voice control). */
   style?: string;
+  /** What pals talk about when nothing is new: "npr" (today's headlines, fetched once a day) or "off". */
+  idle?: string;
   endpoint?: string;
   model?: string;
 }
