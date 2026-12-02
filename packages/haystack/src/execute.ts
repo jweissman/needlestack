@@ -37,27 +37,55 @@ export async function revisionOf(root: string): Promise<string> {
   return dirty.stdout.toString().trim() ? `${rev}+dirty` : rev;
 }
 
-interface ShellResult {
+export interface ShellResult {
   exitCode: number;
   stdout: string;
   tail: string[];
+  /** Set when the command ran past its timeout and its process group was killed. */
+  timedOut?: string;
 }
 
-/** Runs a repository-declared command. Lines stream to `onLine`; the command is the repository's own procedure. */
-async function shell(
+/** Seconds a repository command may run before its process group is killed (NS-173: a ratchet once hung 4h). */
+export const DEFAULT_TIMEOUT = 1200;
+
+/** Kills the command's whole process group; children that outlive it would otherwise hold its pipes open. */
+function killGroup(pid: number) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group is already gone.
+  }
+}
+
+/**
+ * Runs a repository-declared command in its own process group. Lines stream to `onLine`; the command is the
+ * repository's own procedure. Past `timeout` seconds, on abort, or once the shell exits, the group is killed.
+ */
+export async function shell(
   command: string,
   root: string,
   env: Record<string, string>,
   onLine?: (line: string, stream: "stdout" | "stderr") => void,
   signal?: AbortSignal,
+  timeout = DEFAULT_TIMEOUT,
 ): Promise<ShellResult> {
   const proc = Bun.spawn(["sh", "-c", command], {
     cwd: root,
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",
-    signal,
+    detached: true,
   });
+  let timedOut: string | undefined;
+  const timer = setTimeout(() => {
+    timedOut = `timed out after ${timeout}s`;
+    killGroup(proc.pid);
+  }, timeout * 1000);
+  const abort = () => killGroup(proc.pid);
+  signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort();
+  // A leftover child (e.g. a server a test left running) keeps the pipes open after the shell exits.
+  void proc.exited.then(() => killGroup(proc.pid));
   const tail: string[] = [];
   let stdout = "";
   const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
@@ -80,9 +108,15 @@ async function shell(
     }
     if (buffered) flush(buffered);
   };
-  await Promise.all([pump(proc.stdout, "stdout"), pump(proc.stderr, "stderr")]);
-  const exitCode = await proc.exited;
-  return { exitCode, stdout, tail };
+  try {
+    await Promise.all([pump(proc.stdout, "stdout"), pump(proc.stderr, "stderr")]);
+    const exitCode = await proc.exited;
+    if (timedOut && tail.push(timedOut) > TAIL) tail.shift();
+    return { exitCode, stdout, tail, timedOut };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 
 export interface PinResult {
@@ -101,8 +135,8 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const out: PinResult[] = [];
   for (const [name, pin] of named(ctx.config.pin, only)) {
     const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
-      const r = await shell(pin.command, ctx.root, {});
-      return { holds: r.exitCode === 0, detail: r.tail.slice(-5) };
+      const r = await shell(pin.command, ctx.root, {}, undefined, undefined, pin.timeout);
+      return { holds: r.exitCode === 0 && !r.timedOut, detail: r.tail.slice(-5) };
     });
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
     out.push({ name, description: pin.description, ...result, cached: hit });
@@ -130,7 +164,8 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
   for (const [name, measure] of named(ctx.config.measure, only)) {
     const history = series(readings(ctx.root, { kind: "measure", name })).filter((s) => s.revision !== ctx.revision);
     const { result, cached: hit } = await cached(ctx, `measure:${name}`, measure.command, measure.inputs, async () => {
-      const r = await shell(measure.command, ctx.root, {});
+      const r = await shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout);
+      if (r.timedOut) return { error: r.timedOut };
       const value = lastNumber(r.stdout);
       return value === undefined ? { error: r.tail.slice(-2).join(" ") || "command printed no number" } : { value };
     });
@@ -185,7 +220,8 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
     const compare = ratchet.compare ?? "nonincreasing";
     const base = { name, compare, description: ratchet.description };
     const { result, cached: hit } = await cached(ctx, `ratchet:${name}`, ratchet.command, ratchet.inputs, async () => {
-      const r = await shell(ratchet.command, ctx.root, {});
+      const r = await shell(ratchet.command, ctx.root, {}, undefined, undefined, ratchet.timeout);
+      if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
       if (r.exitCode !== 0 && reading === undefined) return { error: r.tail.slice(-3).join("\n") };
       if (reading === undefined) return { error: "command printed no number" };
@@ -445,9 +481,10 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const r = await shell(capability.command, ctx.root, env(req, capability, ctx), (line, stream) =>
           event("output", line, { stream }),
           signal,
+          capability.timeout,
         );
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
-        return receipt(r.exitCode === 0 ? "passed" : "failed", { tail: r.tail }, r.exitCode);
+        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail }, r.exitCode);
       }
     }
   } catch (error) {

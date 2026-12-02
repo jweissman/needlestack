@@ -13,6 +13,8 @@ export interface SupportTask {
   permissions?: Permission[];
   /** Declared inputs, name → description. Passed as HAYSTACK_INPUT_<NAME>. */
   inputs?: Record<string, string>;
+  /** Seconds before the command's whole process group is killed (default 1200). Also on pins, measures and ratchets. */
+  timeout?: number;
 }
 
 export interface Pin {
@@ -20,6 +22,7 @@ export interface Pin {
   command: string;
   /** Globs the result depends on; with them the result is cached by content. */
   inputs?: string[];
+  timeout?: number;
 }
 
 /** A number worth watching over time, with no direction imposed (unlike a ratchet). */
@@ -29,6 +32,7 @@ export interface Measure {
   command: string;
   unit?: string;
   inputs?: string[];
+  timeout?: number;
 }
 
 export interface Ratchet {
@@ -39,6 +43,7 @@ export interface Ratchet {
   baseline?: string;
   compare?: "nonincreasing" | "nondecreasing" | (string & {});
   inputs?: string[];
+  timeout?: number;
 }
 
 export interface RegisterConfig {

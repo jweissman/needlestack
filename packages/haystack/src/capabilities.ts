@@ -33,6 +33,8 @@ export interface Capability {
   source: string;
   resolution: string;
   command?: string;
+  /** Seconds before the command's process group is killed. */
+  timeout?: number;
   inputs: Record<string, InputSpec>;
   version: string;
 }
@@ -93,6 +95,7 @@ export function catalog(config: HaystackConfig): Capability[] {
         source: ".haystack [land]",
         resolution: `intrinsic land → repo:${support} (repository-local definition)`,
         command: task.command,
+        timeout: task.timeout,
         inputs: intrinsicInputs(name, config),
         version: version({ land: support, task }),
       });
@@ -118,6 +121,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       source: `.haystack [support.${name}]`,
       resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
       command: task.command,
+      timeout: task.timeout,
       inputs: Object.fromEntries(Object.entries(task.inputs ?? {}).map(([k, d]) => [k, { description: d }])),
       version: version(task),
     });
