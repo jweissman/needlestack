@@ -73,7 +73,7 @@ resume = [
   "--max-budget-usd", "1",
 ]
 format = "claude-stream-json"
-gates = ["verify", "repo:test", "repo:check"]
+gates = ["repo:check", "repo:test", "verify"]
 timeout = 900
 permissions = ["workspace:write", "network:anthropic"]
 grant = ["read", "message"]
@@ -94,7 +94,7 @@ resume = [
   "resume", "{session}", "-",
 ]
 format = "codex-json"
-gates = ["verify", "repo:test", "repo:check"]
+gates = ["repo:check", "repo:test", "verify"]
 timeout = 900
 permissions = ["workspace:write", "network:openai"]
 grant = ["read", "message"]
@@ -116,7 +116,7 @@ resume = [
   "resume", "{session}", "-",
 ]
 format = "codex-json"
-gates = ["verify", "repo:test", "repo:check"]
+gates = ["repo:check", "repo:test", "verify"]
 timeout = 1800
 permissions = ["workspace:write", "network:local"]
 grant = ["read", "message"]

@@ -312,7 +312,12 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
 
   // Gates run against the agent's copy, by the same executor as everywhere else.
   const gates: { name: string; status: string; failures?: unknown; why?: string }[] = [];
+  // In the order declared (cheapest first), stopping at the first failure: the rest are skipped, not run (NS-176).
   for (const name of profile.gates ?? []) {
+    if (gates.some((g) => g.status !== "passed")) {
+      gates.push({ name, status: "skipped" });
+      continue;
+    }
     const r = await execute({ ...ctx, root: ws, revision: `${ctx.revision}+job-${job.id}` }, { run: `${run}-gate-${name}`, capability: name }, () => {});
     gates.push({ name, status: r.status, failures: (r.outputs as { failures?: unknown }).failures, why: r.status === "passed" ? undefined : whyFailed(r.outputs) });
     say("finding", `gate ${name} ${r.status}`);

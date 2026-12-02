@@ -111,15 +111,17 @@ describe("hs work (NS-133)", () => {
     }
   });
 
-  test("a failed gate's own words reach the attempt's reason, the receipt ledger and the next try", async () => {
+  test("a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped", async () => {
     const ctx = repo();
-    ctx.config.agent!.fake = { ...ctx.config.agent!.fake!, gates: ["repo:test"] };
+    ctx.config.agent!.fake = { ...ctx.config.agent!.fake!, gates: ["repo:test", "repo:slow"] };
+    ctx.config.support!.slow = { command: "true", permissions: ["repository:read"] };
     try {
       const w = await work(ctx, {}, { emit: () => {}, cancelled: () => false });
       expect(w.status).toBe("landed");
       expect(w.attempts[0]!.reason).toContain("repo:test: bad.txt is here");
       const ledger = readFileSync(join(ctx.root, ".git", "haystack", "receipts.ndjson"), "utf8");
       expect(ledger).toContain('"why":"bad.txt is here"');
+      expect(ledger).toContain('{"name":"repo:slow","status":"skipped"}'); // the first failure stops the gates (NS-176)
     } finally {
       rmSync(ctx.root, { recursive: true, force: true });
     }
