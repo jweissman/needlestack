@@ -54,6 +54,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-183 | A room answer takes the sum of every pal's time (43 s for three; the frog alone 37 s on a cold model) and the HTTP call returns only when all are done; replies should arrive as each pal finishes | friction | open | P2 | pals | I-8 |  | agent |
 | NS-184 | A broken harness poisons the plan: 22 items failed overnight on NS-178, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts | defect | open | P1 | agents | I-0 | NS-179 | agent |
 | NS-185 | needle report shows a stale measure as current: open_items reads 26 while the register has 105 open, with no date on the reading | defect | open | P2 | observe | I-3 |  | agent |
+| NS-191 | needle, hs and pals are not on PATH after cloning: package.json declares the bins but nothing links them (bun link) or says how, so a person types 'needle serve' and gets 'command not found' | friction | open | P2 | cli | I-1 |  | agent |
+| NS-192 | 'Failed to start server. Is port 7427 in use?' when needle serve is already running: say who holds the port (the lobby knows: pid, started by whom, since when) and how to stop or reuse it | friction | open | P2 | cli | I-3 |  | agent |
 
 ## Wanted
 

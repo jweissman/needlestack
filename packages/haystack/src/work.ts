@@ -6,7 +6,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentRun, type ActorIO } from "./actor.ts";
-import type { RunContext } from "./execute.ts";
+import { execute, type RunContext } from "./execute.ts";
 import { land } from "./land.ts";
 import { newLane, readLanes, removeLane } from "./lanes.ts";
 import { addNote, readNotes } from "./notes.ts";
@@ -44,7 +44,8 @@ export interface Attempt {
 }
 
 export interface WorkResult {
-  status: "landed" | "ready" | "escalated" | "idle";
+  /** base-red: a gate already fails before any agent starts; no agent ran and nothing was spent (NS-179). */
+  status: "landed" | "ready" | "escalated" | "idle" | "base-red";
   /** status ready: the change, as a patch against trunk, for a person to apply. */
   patch?: string;
   stat?: string;
@@ -124,7 +125,18 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
   const budget = opts.budget ?? ctx.config.work?.budget_usd ?? 5;
   // 3. The brief, and a lane to work in (reused when the item already has one).
   const goal = await workBrief(ctx, id, opts.designDirs);
-  const lane = lanes.find((l) => l.id === id) ?? (await newLane(ctx.root, id, { item: id, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb }));
+  const existing = lanes.find((l) => l.id === id);
+  const lane = existing ?? (await newLane(ctx.root, id, { item: id, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb }));
+  // A fresh lane is the base exactly: if a gate fails here, the harness or trunk is broken, not the agent (NS-179).
+  if (!existing) {
+    const red = await baseCheck(ctx, lane.path, lane.base, ladder);
+    if (red) {
+      const reason = `base is red: gate ${red.gate} fails at ${lane.base.slice(0, 7)} before any agent starts${red.detail ? ` (${red.detail})` : ""}`;
+      await removeLane(ctx.root, lane.id, { force: true, deleteBranch: true });
+      await addNote(ctx.root, ctx.config.register ?? {}, `hs work stopped before ${id}: ${reason}. No agent ran; fix trunk or the harness first.`, "haystack");
+      return { status: "base-red", item: id, ladder, attempts, cost: 0, reason };
+    }
+  }
   let cost = 0;
   let worker = ladder[0]!;
   const escalate = async (reason: string): Promise<WorkResult> => {
@@ -180,6 +192,25 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
     }
   }
   return escalate(`every rung was stuck; last: ${attempts.at(-1)?.reason}`);
+}
+
+/**
+ * The gates an attempt will face (every rung's profile gates, then the landing gate's requirements),
+ * run at the lane's untouched base. Stops at the first failure and returns it; null when all pass.
+ */
+export async function baseCheck(ctx: RunContext, path: string, base: string, ladder: string[]): Promise<{ gate: string; detail?: string } | null> {
+  const names = [...new Set([...ladder.flatMap((p) => ctx.config.agent?.[p]?.gates ?? []), ...(ctx.config.gate?.land?.requires ?? [])])];
+  for (const name of names) {
+    const r = await execute({ ...ctx, root: path, revision: base.slice(0, 7) }, { run: `base-${base.slice(0, 7)}-${name.replace(/[^a-z0-9]+/gi, "-")}`, capability: name }, () => {});
+    if (r.status !== "passed") {
+      // What a person needs to fix it: the command's last lines, the verify failures, or the refusal (NS-180).
+      const out = r.outputs as { failures?: unknown[]; tail?: string[]; reason?: string };
+      const lines = out.tail?.length ? out.tail : Array.isArray(out.failures) ? out.failures.map((f) => (typeof f === "string" ? f : JSON.stringify(f))) : out.reason ? [out.reason] : [];
+      const detail = lines.filter((l) => l.trim()).slice(-3).join(" · ").slice(0, 300);
+      return { gate: name, detail: detail || undefined };
+    }
+  }
+  return null;
 }
 
 /**

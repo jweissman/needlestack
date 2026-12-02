@@ -46,7 +46,7 @@ function repo(): RunContext {
   const fake: AgentProfile = { command: [process.execPath, "-e", AGENT], format: "claude-stream-json" };
   const config: HaystackConfig = {
     register: { sources: ["docs/register.md"] },
-    support: { test: { command: "test ! -f bad.txt", permissions: ["repository:read"] } },
+    support: { test: { command: "test ! -f bad.txt || (echo bad.txt is here >&2; exit 1)", permissions: ["repository:read"] } },
     gate: { land: { requires: ["repo:test"] } },
     agent: { fake },
   } as HaystackConfig;
@@ -71,6 +71,26 @@ describe("hs work (NS-133)", () => {
     expect(sh(ctx.root, "ls-tree", "--name-only", "main")).toContain("widget.ts");
     expect(await readLanes(ctx.root)).toEqual([]);
     rmSync(ctx.root, { recursive: true, force: true });
+  });
+
+  test("a red base stops work before any agent runs: nothing spent, no lane left, a note says why", async () => {
+    const ctx = repo();
+    writeFileSync(join(ctx.root, "bad.txt"), "already broken");
+    sh(ctx.root, "add", "bad.txt");
+    sh(ctx.root, "commit", "--quiet", "-m", "trunk breaks the gate");
+    process.env.FAKE_COST = "3";
+    try {
+      const w = await work(ctx, {}, { emit: () => {}, cancelled: () => false });
+      expect(w).toMatchObject({ status: "base-red", item: "AA-1", cost: 0, attempts: [] });
+      expect(w.reason).toContain("gate repo:test fails");
+      expect(w.reason).toContain("bad.txt is here"); // the gate's own words, not just its name
+      expect(await readLanes(ctx.root)).toEqual([]);
+      expect(sh(ctx.root, "branch", "--list", "lane/*")).toBe("");
+      expect(readFileSync(join(ctx.root, "docs", "notes.md"), "utf8")).toContain("No agent ran");
+    } finally {
+      delete process.env.FAKE_COST;
+      rmSync(ctx.root, { recursive: true, force: true });
+    }
   });
 
   test("escalates with a note when attempts or budget run out", async () => {
