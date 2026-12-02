@@ -198,3 +198,7 @@ dialog h2 { margin: 0 0 14px; font: 500 22px/1.2 var(--display); text-align: cen
 .bubble strong { font-weight: 600; }
 .bubble code { font: 13px/1 ui-monospace, Menlo, monospace; background: rgba(0, 0, 0, .05); padding: 1px 5px; border-radius: 5px; }
 .msg.typing .bubble .clock { margin-left: 10px; color: var(--dim); font-size: 11px; }
+
+/* The playground's one control: let them talk. */
+.play { display: block; margin: 8px auto 18px; padding: 12px 22px; border: 0; border-radius: 999px; background: #fffefb; color: var(--ink); font: 500 14px/1 var(--display); letter-spacing: .03em; box-shadow: 0 10px 30px -14px rgba(20, 30, 60, .35); cursor: pointer; }
+.play:disabled { opacity: .6; cursor: progress; }

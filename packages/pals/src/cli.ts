@@ -29,6 +29,7 @@ const HELP = `pals — small friends that live on your machine
   pals stdio PAL [--for INTENT]          steer a pal from another program (NDJSON on stdin/stdout);
                                          it shows in the lobby as a puppet, with INTENT
   pals wake-up [--voice PAL]             everyone wakes, reads their sheets and huddles; the voice shares any news
+  pals play [--rounds 3]                 the playground: the pals talk among themselves about today's news
   pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking (missed is lost, never replayed)
   pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
   pals doctor                            which model endpoints answer, and whether each pal's model is reachable
@@ -147,6 +148,29 @@ async function main(argv: string[]): Promise<number> {
         const v = m.voice && pals.find(m.voice);
         if (v && m.huddle.length) console.log(m.news ? `\n📣 ${v.emoji} ${v.name} told you: ${m.news}` : i.dim(`\n${v.emoji} ${v.name} judged it was not worth interrupting you.`));
       }
+      return 0;
+    }
+    case "play": {
+      // The playground: the pals talk about today's headlines, a few rounds, while you watch.
+      const { play } = await import("./playground.ts");
+      const { thinking, ink, palColor } = await import("./tui.ts");
+      const i = ink();
+      let stop = json ? () => {} : thinking("reading the paper", [120, 140, 220]);
+      const r = await play(pals, {
+        rounds: Number(o.values.get("rounds") ?? 3),
+        onRound: (k, replies) => {
+          stop();
+          if (!json) {
+            if (k === 1) console.log(i.dim("📰 today's headlines are out\n"));
+            for (const p of replies) console.log(`${i.fg(palColor(pals.find(p.from.name) ?? { name: p.from.name }), p.from.emoji ?? "🤖")}  ${p.body}`);
+            if (!replies.length) console.log(i.dim("  (they ran out of things to say)"));
+          }
+          stop = json ? () => {} : thinking("…", [120, 140, 220]);
+        },
+      });
+      stop();
+      if (json) console.log(JSON.stringify(r, null, 2));
+      else if (!r.headlines.length) console.log(i.dim("No headlines today (offline?), so nothing to talk about."));
       return 0;
     }
     case "rename": {

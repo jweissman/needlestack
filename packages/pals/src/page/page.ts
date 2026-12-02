@@ -211,10 +211,12 @@ async function show(name: string) {
   const room = name.startsWith("room:") ? name.slice(5) : null;
   if (pal) header(pal.display, `${pal.name} · thinks ${pal.mind.label}`, [pal]);
   else if (room === "huddle") header("Morning huddle", "what the pals noticed on their sheets when they woke", pals);
+  else if (room === "playground") header("Playground", "the pals talk among themselves about today's news; you watch", pals);
   else if (room) header("Everyone", "say something to all of them, or @ one", pals);
   else header("Inbox", "what pals and tools have sent you", []);
   // The huddle is theirs: you read it, you talk in the lounge.
-  $<HTMLFormElement>("say").hidden = (!pal && !room) || room === "huddle";
+  $<HTMLFormElement>("say").hidden = (!pal && !room) || room === "huddle" || room === "playground";
+  $("play").hidden = room !== "playground";
   const url = pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : room ? `/api/rooms/${encodeURIComponent(room)}` : "/api/inbox";
   const thread = (await (await fetch(url)).json()) as Post[];
   const atBottom = $("thread").scrollHeight - $("thread").scrollTop - $("thread").clientHeight < 80;
@@ -238,6 +240,20 @@ document.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
   const b = t.closest<HTMLElement>(".pal, .home, .orb");
   if (b?.dataset.name) return void show(b.dataset.name);
+  if (t.closest("#play")) {
+    const b = $("play") as HTMLButtonElement;
+    b.disabled = true;
+    b.textContent = "they're reading the paper…";
+    // Rounds land in the room as they happen; the page's refresh shows them.
+    const poll = setInterval(() => void show(current), 3000);
+    void post("/api/playground", { rounds: 3 }).finally(() => {
+      clearInterval(poll);
+      b.disabled = false;
+      b.textContent = "📰 let them talk about today's news";
+      void show(current);
+    });
+    return;
+  }
   const wake = t.closest<HTMLElement>("[data-wake]");
   if (wake?.dataset.wake) {
     wake.textContent = "waking…";

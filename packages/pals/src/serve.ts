@@ -94,6 +94,18 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
         const view = post.board.startsWith("room:") ? post.board : post.board === "inbox" || post.to === "you" ? "inbox" : names.has(post.from.name) ? post.from.name : (post.to ?? "inbox");
         return json({ post, view });
       }),
+      // The playground: the pals talk among themselves about today's news (playground.ts).
+      "/api/playground": {
+        POST: guarded(async (req: Request) => {
+          try {
+            const { rounds } = ((await req.json().catch(() => ({}))) ?? {}) as { rounds?: number };
+            const { play } = await import("./playground.ts");
+            return json(await play(pals, { rounds: Math.min(Math.max(Number(rounds ?? 3), 1), 5) }));
+          } catch (e) {
+            return fail(e);
+          }
+        }),
+      },
       // A shared room: everyone who lives here, talking together.
       "/api/rooms/:room": {
         GET: guarded((req: Request & { params: { room: string } }) => json(pals.room(req.params.room, 100))),

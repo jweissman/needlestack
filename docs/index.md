@@ -36,6 +36,7 @@ adds reach and continuity without changing the underlying work model.
 | [2026-12-01: direction](decisions/2026-12-01-direction.md) | Who owns what, cost, security, messaging, product calls |
 | [2026-12-01: pals never act](decisions/2026-12-01-pals.md) | The permanent pals boundary, and what makes a pal a character |
 | [2026-12-01: waking up](decisions/2026-12-01-waking.md) | Pals, haystacks and clusters each wake themselves; missed is lost |
+| [The keeper](design/2026-12-02-the-keeper.md) | Accepted: `pals` opens a front desk that sees the household, proposes commands you confirm, and dreams into notebooks |
 | [Workstations](design/2026-12-01-workstations.md) | Accepted: leased, reset-not-recreated working copies replace per-job copies |
 | [Haystack owns the work](design/2026-12-01-haystack-owns-the-work.md) | Accepted: lanes, agents, landing, the escalation ladder |
 | [vibecraft and needle cloud](design/2026-12-01-vibecraft-and-needle-cloud.md) | Proposed: the products around the free tools |
