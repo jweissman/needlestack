@@ -1,0 +1,37 @@
+| task | variant | score | median time | reasoning tokens (median) |
+| --- | --- | --- | --- | --- |
+| kind | plain | 15/24 (63%) | 1.3s | 50 |
+| kind | defs | 15/24 (63%) | 1.5s | 57 |
+| kind | fewshot | 16/24 (67%) | 1.3s | 58 |
+| kind | schema | 11/24 (46%) | 0.7s | 0 |
+| kind | think | 16/24 (67%) | 4.2s | 101 |
+| code | function | 8/12 (67%) | 26.3s | 126 |
+| code | no-tests | 7/12 (58%) | 29.4s | 232 |
+| kind | think-high | 0/1 (0%) | 239.0s | 3996 |
+| kind | persona | 15/24 (63%) | 5.2s | 63 |
+| capability | plain | 9/24 (38%) | 5.2s | 43 |
+| capability | defs | 8/24 (33%) | 4.7s | 61 |
+| capability | fewshot | 11/24 (46%) | 5.3s | 58 |
+| capability | schema | 8/24 (33%) | 0.9s | 0 |
+| code | think-high | 0/9 (0%) | 300.0s | 0 |
+| capability | think | 11/24 (46%) | 3.7s | 97 |
+| capability | persona | 11/24 (46%) | 2.7s | 70 |
+| capability | embed-only | 6/24 (25%) | 0.0s | 0 |
+| dedupe | plain | 9/10 (90%) | 12.3s | 79 |
+| dedupe | question-first | 8/10 (80%) | 14.2s | 117 |
+| dedupe | schema | 5/10 (50%) | 0.9s | 0 |
+| dedupe | think | 7/10 (70%) | 3.4s | 92 |
+| dedupe | narrowed-10 | 10/10 (100%) | 5.9s | 147 |
+| dedupe | embed-only | 6/10 (60%) | 0.0s | 0 |
+| qa | pal-today | 21/24 (88%) | 1.9s | 17 |
+| qa | pal-no-grounding | 16/24 (67%) | 2.2s | 27 |
+| qa | pal-text-shelf | 22/24 (92%) | 2.1s | 27 |
+| qa | cite | 21/24 (88%) | 2.2s | 28 |
+| qa | known-first | 11/24 (46%) | 1.8s | 0 |
+| qa | think-then-reply | 18/24 (75%) | 3.9s | 48 |
+| locate | paths | 18/27 (67%) | 6.5s | 107 |
+| locate | paths+about | 23/27 (85%) | 8.6s | 109 |
+| locate | schema | 21/27 (78%) | 2.6s | 0 |
+| locate | think | 24/27 (89%) | 12.1s | 127 |
+| locate | narrowed-12 | 20/27 (74%) | 13.3s | 116 |
+| locate | embed-only | 18/27 (67%) | 0.0s | 0 |
