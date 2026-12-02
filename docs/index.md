@@ -29,6 +29,7 @@ adds reach and continuity without changing the underlying work model.
 | [Ontology](ontology.md) | **Governing.** Measures, ratchets, pins, gates; workers, agents, pilots, pals |
 | [Configuration](configuration.md) | Early sketch of `.haystack` and `Needlefile` |
 | [Runner protocol](runner-protocol.md) | Implemented over stdio (hello, run, events, receipts, cancel, authority); other transports proposed |
+| [2026-12-02: retro and sprints](decisions/2026-12-02-retro-and-sprints.md) | A smaller toolset, steering paused, pals answer from the shelf, three sprints |
 | [2026-11-30: ontology](decisions/2026-11-30-ontology.md) | Pin and gate formats (NS-19, NS-64) |
 | [2026-12-01: lanes and landing](decisions/2026-12-01-landing.md) | Trunk-based, rebase-ff by default, lanes latch onto existing worktrees (NS-24) |
 | [2026-12-01: direction](decisions/2026-12-01-direction.md) | Who owns what, cost, security, messaging, product calls |

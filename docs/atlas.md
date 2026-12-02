@@ -54,6 +54,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### B. Coordination
 - `plan` Initiatives, next best, steering
+  - pin: held items are parked: never offered, still listed → packages/haystack/src/plan.test.ts › plan > held items, and items in a held initiative, are never offered but stay listed
   - pin: items without an owner are never offered to agents → packages/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
   - pin: a failed agent attempt goes to a person before any retry → packages/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
   - pin: steer holds while an item is worked or awaits review → e2e/agents.e2e.test.ts › steering toward the plan > steer dispatches one item, then holds while it works and while its patch awaits review
@@ -110,7 +111,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → packages/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
   - pin: pals with no pal named is everyone at once → packages/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
   - pin: @mentions pick who answers → packages/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
-  - pin: the house style reaches every model pal → packages/pals/src/tui.test.ts › the house style reaches every model pal's instructions
+  - pin: the house style reaches every model pal, and no style removes the rule against making things up → packages/pals/src/tui.test.ts › the house style reaches every model pal, and the grounding rule stays whatever the style
   - pin: outside tests nothing is canned → packages/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
   - pin: every reply says where it came from, and a failing pal says why without silencing the room → packages/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room
   - pin: a pal's mind is on this Mac or in the cloud → packages/pals/src/tui.test.ts › a pal's mind: on this Mac for a loopback model, in the cloud for Claude

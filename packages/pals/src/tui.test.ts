@@ -87,7 +87,7 @@ test("@mentions pick who answers: by id, a part of it, or display name, and @all
   expect(said.map((x) => x.from.name)).toEqual([frog.name]);
 });
 
-test("the house style reaches every model pal's instructions", async () => {
+test("the house style reaches every model pal, and the grounding rule stays whatever the style", async () => {
   let body: any;
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => ((body = await req.json()), Response.json({ choices: [{ message: { content: "hi" } }] })) });
   try {
@@ -96,6 +96,7 @@ test("the house style reaches every model pal's instructions", async () => {
     pals.setDefaults({ style: "Talk like a pirate." });
     await pals.talk(otter.name, "hello", { name: "joe" });
     expect(body.messages[0].content).toContain("Talk like a pirate.");
+    expect(body.messages[0].content).toContain("never make up items"); // grounding is policy, not style: a custom style keeps it
     expect(JSON.parse(body.messages.at(-1).content).machine).toBeUndefined(); // the machine only when asked
   } finally {
     server.stop(true);

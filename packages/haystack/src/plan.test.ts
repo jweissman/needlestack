@@ -29,6 +29,12 @@ describe("plan", () => {
     ]);
   });
 
+  test("held items, and items in a held initiative, are never offered but stay listed", () => {
+    const p = plan([...ITEMS.filter((i) => i.id !== "C"), item("C", { initiative: "I-1", owner: "agent", pri: "P1", state: "held" }), item("I-3", { kind: "initiative", state: "held" }), item("H", { initiative: "I-3", owner: "agent", pri: "P0" })]);
+    expect(p.next.map((n) => n.item.id)).toEqual(["D", "G"]);
+    expect(p.held.map((i) => i.id)).toEqual(["C", "H"]);
+  });
+
   test("items without an owner are never offered to agents", () => {
     expect(plan(ITEMS).next.find((n) => n.item.id === "G")!.for).toBe("human");
   });

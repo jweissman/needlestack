@@ -27,11 +27,15 @@ run = "verify"
 # than two patches await review, dispatch the next best agent-owned register
 # item. Human-owned items are surfaced by `needle next`, never dispatched.
 # The ladder: the local model tries first; Claude only when it is stuck ([work] in .haystack).
-[schedule.steer]
-cron = "*/15 * * * *"
-steer = "ladder"
-max_in_flight = 1
-max_review = 2
+#
+# Paused 2026-12-02 (docs/decisions/2026-12-02-retro-and-sprints.md): the ladder
+# spent ~$30 overnight on a broken harness. Uncomment once NS-179 (base must be
+# green), NS-173 (gate timeouts) and NS-144 (daily cap) land.
+# [schedule.steer]
+# cron = "*/15 * * * *"
+# steer = "ladder"
+# max_in_flight = 1
+# max_review = 2
 
 # Weekday mornings (local time): a short report posted to the room.
 [schedule.morning-report]

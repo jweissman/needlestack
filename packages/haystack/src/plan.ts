@@ -49,6 +49,8 @@ export interface Plan {
   next: Candidate[];
   inProgress: { item: PlanItem; work: ItemWork }[];
   blocked: { item: PlanItem; on: string[] }[];
+  /** Parked on purpose (state held, or in a held initiative): never offered, still listed. */
+  held: PlanItem[];
   unassigned: string[];
 }
 
@@ -92,10 +94,15 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map())
   const next: Candidate[] = [];
   const inProgress: Plan["inProgress"] = [];
   const blocked: Plan["blocked"] = [];
+  const held: PlanItem[] = [];
   for (const t of tasks) {
     if (isClosed(t)) continue;
     const parent = t.initiative ? byId.get(t.initiative) : undefined;
     if (parent && isClosed(parent)) continue;
+    if (t.state === "held" || parent?.state === "held") {
+      held.push(t);
+      continue;
+    }
     const w = work.get(t.id);
     if (busy(t.id)) {
       inProgress.push({ item: t, work: w! });
@@ -160,6 +167,7 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map())
     next,
     inProgress,
     blocked,
+    held,
     unassigned: tasks.filter((t) => !t.initiative && !isClosed(t)).map((t) => t.id),
   };
 }
