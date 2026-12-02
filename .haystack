@@ -138,6 +138,11 @@ description = "Open register items (not initiatives)"
 command = "bun bin/hs register --json | bun -e 'const r=JSON.parse(await Bun.stdin.text()); console.log(r.items.filter(i=>i.state!==\"closed\"&&i.kind!==\"initiative\").length)'"
 inputs = ["docs/register.md"]
 
+[measure.handoffs]
+description = "Times a person nudged, re-briefed, corrected or rewrote an agent's work (NS-122; hs handoffs breaks it down)"
+command = "bun bin/hs handoffs --count"
+inputs = ["docs/notes.md", "docs/register.md"]
+
 [atlas]
 source = "docs/atlas.md"
 

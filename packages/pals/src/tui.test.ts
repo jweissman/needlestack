@@ -60,13 +60,17 @@ test("a chat session: slash commands rename, re-colour and schedule the pal, whi
 });
 
 test("no pal named: everyone at once, in the shared room", async () => {
-  const pals = createPals({ postbox: new Postbox({ home: dir }) });
-  pals.adopt({ animal: "frog", voice: "jokes" });
-  pals.adopt({ animal: "owl", voice: "jokes" });
+  // Like jokes in a room (quiet unless spoken to), but each pal says its own thing: two canned
+  // jokes share their "You wrote …" boilerplate, so the echo rule dropped one depending on the hour.
+  const lines: Record<string, string> = { frog: "the pond is warm today", owl: "up all night again, hoo" };
+  const quiet = (w: { name: string; addressed?: boolean }) => (w.addressed === false ? null : { body: lines[w.name.split("-").at(-1)!]! });
+  const pals = createPals({ postbox: new Postbox({ home: dir }), voices: { quiet } });
+  pals.adopt({ animal: "frog", voice: "quiet" });
+  pals.adopt({ animal: "owl", voice: "quiet" });
   let out = "";
   await chat(pals, [], { write: (t) => (out += t), lines: script(["hey guys", "hi @all"]), you: { name: "joe", emoji: "🧑" }, tty: false });
   expect(out).toContain("Everyone's here");
-  // Unaddressed, jokes pals let "hey guys" pass; @all speaks to both.
+  // Unaddressed, they let "hey guys" pass; @all speaks to both.
   expect(out).toContain("(nobody had anything to say)");
   expect(pals.room("lounge").filter((x) => x.from.kind === "pal")).toHaveLength(2);
 });

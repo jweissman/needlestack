@@ -20,6 +20,8 @@ const HELP = `hs — repository appliance
   init [--apply]                        propose a .haystack from package scripts, tests and CI
   note -m TEXT [--as NAME]              write down a raw complaint or observation for triage
   notes [--all] [--json]                untriaged notes (--all: every note)
+  handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind
+                                        (from notes "Handoff (AGENT, ITEM): …"), apart from agent friction
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
@@ -392,6 +394,15 @@ async function main(argv: string[]): Promise<number> {
       if (json) console.log(JSON.stringify(shown, null, 2));
       else if (!shown.length) console.log(all.length ? "every note is triaged" : "no notes yet — haystack note -m \"…\"");
       else for (const n of shown) console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
+      return 0;
+    }
+    case "handoffs": {
+      const { readNotes } = await import("./notes.ts");
+      const { frictionReport, renderFriction } = await import("./friction.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const report = frictionReport(await readNotes(ctx.root, ctx.config.register ?? {}), Object.fromEntries(facts.items.map((i) => [i.id, i.kind])));
+      if (o.flags.has("count")) console.log(report.handoffs.length);
+      else console.log(json ? JSON.stringify(report, null, 2) : renderFriction(report));
       return 0;
     }
     case "lint": {
