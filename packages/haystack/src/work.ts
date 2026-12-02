@@ -6,7 +6,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentRun, type ActorIO } from "./actor.ts";
-import { execute, type RunContext } from "./execute.ts";
+import { execute, whyFailed, type RunContext } from "./execute.ts";
 import { land } from "./land.ts";
 import { newLane, readLanes, removeLane } from "./lanes.ts";
 import { addNote, readNotes } from "./notes.ts";
@@ -167,7 +167,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
       const day = spentToday(ctx.root, now());
       if (day >= daily) return escalate(`spent $${day.toFixed(2)} of today's $${daily} cap`);
       const r = await agentRun(ctx, { id: opts.job, lane: lane.id, profile, goal: goal + sendBack }, io);
-      const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; lane?: { commits: number }; gates?: { name: string; status: string }[] };
+      const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; lane?: { commits: number }; gates?: { name: string; status: string; why?: string }[] };
       cost += out.cost_usd ?? 0;
       const attempt: Attempt = { profile, run: r.run, status: r.status, cost: out.cost_usd };
       attempts.push(attempt);
@@ -195,8 +195,9 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
       } else if (nothing) {
         attempt.reason = `no changes${out.summary ? `: ${out.summary.split("\n")[0]!.slice(0, 160)}` : ""}`;
       } else {
-        const gates = (out.gates ?? []).filter((g) => g.status !== "passed").map((g) => g.name);
-        attempt.reason = out.reason ?? `agent run ${r.status}${gates.length ? ` (${gates.join(", ")})` : ""}`;
+        // Each failed gate with its own words, so the next rung (and a person) knows what to fix (NS-180).
+        const gates = (out.gates ?? []).filter((g) => g.status !== "passed").map((g) => (g.why ? `${g.name}: ${g.why}` : g.name));
+        attempt.reason = out.reason ?? `agent run ${r.status}${gates.length ? ` (${gates.join("; ")})` : ""}`;
       }
       recordTrial(ctx.root, { item: id, profile, rung, landed: false, cost: out.cost_usd ?? 0 });
       // 5. Send it back, in the same lane, with what went wrong.
@@ -214,13 +215,7 @@ export async function baseCheck(ctx: RunContext, path: string, base: string, lad
   const names = [...new Set([...ladder.flatMap((p) => ctx.config.agent?.[p]?.gates ?? []), ...(ctx.config.gate?.land?.requires ?? [])])];
   for (const name of names) {
     const r = await execute({ ...ctx, root: path, revision: base.slice(0, 7) }, { run: `base-${base.slice(0, 7)}-${name.replace(/[^a-z0-9]+/gi, "-")}`, capability: name }, () => {});
-    if (r.status !== "passed") {
-      // What a person needs to fix it: the command's last lines, the verify failures, or the refusal (NS-180).
-      const out = r.outputs as { failures?: unknown[]; tail?: string[]; reason?: string };
-      const lines = out.tail?.length ? out.tail : Array.isArray(out.failures) ? out.failures.map((f) => (typeof f === "string" ? f : JSON.stringify(f))) : out.reason ? [out.reason] : [];
-      const detail = lines.filter((l) => l.trim()).slice(-3).join(" · ").slice(0, 300);
-      return { gate: name, detail: detail || undefined };
-    }
+    if (r.status !== "passed") return { gate: name, detail: whyFailed(r.outputs) };
   }
   return null;
 }

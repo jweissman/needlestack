@@ -144,6 +144,17 @@ export async function shell(
   }
 }
 
+/**
+ * Why a run did not pass, in its own words: the command's last lines, verify's failures, or the refusal.
+ * Short enough for a receipt, a ledger line or a note (NS-180).
+ */
+export function whyFailed(outputs: unknown, lines = 3): string | undefined {
+  const o = (outputs ?? {}) as { failures?: unknown[]; tail?: string[]; reason?: string };
+  const text = o.tail?.length ? o.tail : Array.isArray(o.failures) ? o.failures.map((f) => (typeof f === "string" ? f : JSON.stringify(f))) : o.reason ? [o.reason] : [];
+  const why = text.map((l) => l.trim()).filter(Boolean).slice(-lines).join(" · ").slice(0, 300);
+  return why || undefined;
+}
+
 export interface PinResult {
   name: string;
   holds: boolean;

@@ -20,7 +20,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync,
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentProfile, Receipt, RunEvent } from "../../protocol/src/index.ts";
-import { execute, type RunContext } from "./execute.ts";
+import { execute, whyFailed, type RunContext } from "./execute.ts";
 import { readLanes, type Lane } from "./lanes.ts";
 import { record } from "./ledger.ts";
 import { notesPath } from "./notes.ts";
@@ -311,10 +311,10 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
 
   // Gates run against the agent's copy, by the same executor as everywhere else.
-  const gates: { name: string; status: string; failures?: unknown }[] = [];
+  const gates: { name: string; status: string; failures?: unknown; why?: string }[] = [];
   for (const name of profile.gates ?? []) {
     const r = await execute({ ...ctx, root: ws, revision: `${ctx.revision}+job-${job.id}` }, { run: `${run}-gate-${name}`, capability: name }, () => {});
-    gates.push({ name, status: r.status, failures: (r.outputs as { failures?: unknown }).failures });
+    gates.push({ name, status: r.status, failures: (r.outputs as { failures?: unknown }).failures, why: r.status === "passed" ? undefined : whyFailed(r.outputs) });
     say("finding", `gate ${name} ${r.status}`);
   }
   const gatesPass = gates.every((g) => g.status === "passed");

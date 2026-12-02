@@ -522,7 +522,7 @@ async function main(argv: string[]): Promise<number> {
         }
         if (json) console.log(JSON.stringify({ ...r, run: r.run.id }, null, 2));
         else {
-          console.log(`summary: ${r.summary ?? "—"}\ngates: ${r.gates.map((g) => `${g.name} ${g.status}`).join(", ") || "none"}\nworkspace: ${r.workspace}\n\n${r.stat}\n`);
+          console.log(`summary: ${r.summary ?? "—"}\ngates: ${r.gates.map((g) => `${g.name} ${g.status}`).join(", ") || "none"}${r.gates.filter((g) => g.status !== "passed" && (g as { why?: string }).why).map((g) => `\n  ${g.name}: ${(g as { why?: string }).why}`).join("")}\nworkspace: ${r.workspace}\n\n${r.stat}\n`);
           console.log(r.patch ?? "(no patch)");
         }
         return 0;

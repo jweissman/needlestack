@@ -37,6 +37,9 @@ function digest(r: Receipt): Record<string, unknown> {
   if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare }));
   if (Array.isArray(o.measures)) out.measures = o.measures.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
   if (typeof o.reason === "string") out.reason = o.reason;
+  // An agent run's gates, and a ladder's attempts, with why each failed: the receipt explains itself (NS-180).
+  if (Array.isArray(o.gates)) out.gates = o.gates.map((g: any) => ({ name: g.name, status: g.status, ...(g.why ? { why: g.why } : {}) }));
+  if (Array.isArray(o.attempts)) out.attempts = o.attempts.map((a: any) => ({ profile: a.profile, status: a.status, ...(a.reason ? { reason: String(a.reason).slice(0, 400) } : {}) }));
   if (Array.isArray(o.tail)) out.result = o.tail.filter((l: string) => /\b(pass|fail|error)/i.test(l)).slice(-3).map((l: string) => l.trim());
   return out;
 }

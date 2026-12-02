@@ -111,6 +111,20 @@ describe("hs work (NS-133)", () => {
     }
   });
 
+  test("a failed gate's own words reach the attempt's reason, the receipt ledger and the next try", async () => {
+    const ctx = repo();
+    ctx.config.agent!.fake = { ...ctx.config.agent!.fake!, gates: ["repo:test"] };
+    try {
+      const w = await work(ctx, {}, { emit: () => {}, cancelled: () => false });
+      expect(w.status).toBe("landed");
+      expect(w.attempts[0]!.reason).toContain("repo:test: bad.txt is here");
+      const ledger = readFileSync(join(ctx.root, ".git", "haystack", "receipts.ndjson"), "utf8");
+      expect(ledger).toContain('"why":"bad.txt is here"');
+    } finally {
+      rmSync(ctx.root, { recursive: true, force: true });
+    }
+  });
+
   test("escalates with a note when attempts or budget run out", async () => {
     const ctx = repo();
     process.env.FAKE_COST = "3";
