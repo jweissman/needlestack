@@ -10,6 +10,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Gate } from "../../protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
+import { planSetState } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { commonDir, readLanes } from "./lanes.ts";
 
@@ -197,6 +198,13 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const receipt = join(dir, "landings", `${id}.json`);
   const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
+  // Close register items for any lanes that actually landed.
+  const closed = results.filter((c) => c.status === "stacked");
+  for (const c of closed) {
+    // Use planSetState to produce a patch and apply it.
+    const patch = await planSetState(ctx.root, ctx.config.register, c.id, "closed");
+    await Bun.write(`${ctx.root}/${patch.path}`, patch.next);
+  }
   return landing;
 }
 
