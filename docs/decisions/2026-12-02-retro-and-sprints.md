@@ -58,6 +58,8 @@ The register: 169 items opened and 75 closed in a week, with a median open age o
    (all three landed the same day), and NS-184: while capped, steering would
    otherwise mark one item failed every 15 minutes.
    Agents still run when a person dispatches them.
+   **Update, same day:** all four landed; the 13 items they had wrongly held were
+   cleared with `needle clear`, and steering is back on.
 
 3. **Pals answer only from what they were given.** See "Pals and the truth" below.
 
