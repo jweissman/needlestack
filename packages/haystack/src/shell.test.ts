@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { measureRatchets, shell } from "./execute.ts";
@@ -36,4 +36,15 @@ test("a ratchet that times out is an error, not a reading of what it printed so 
   const [r] = await measureRatchets(ctx);
   expect(r?.status).toBe("error");
   expect(r?.detail).toBe("timed out after 0.5s");
+});
+
+test("Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background", async () => {
+  const marker = join(root, "still-running");
+  const script = `import { shell } from ${JSON.stringify(join(import.meta.dir, "execute.ts"))}; await shell(${JSON.stringify(`sleep 2 && touch ${marker}`)}, ${JSON.stringify(root)}, {});`;
+  const child = Bun.spawn([process.execPath, "-e", script], { stdout: "ignore", stderr: "ignore" });
+  await Bun.sleep(500);
+  child.kill("SIGINT");
+  expect(await child.exited).not.toBe(0);
+  await Bun.sleep(2500);
+  expect(existsSync(marker)).toBe(false);
 });

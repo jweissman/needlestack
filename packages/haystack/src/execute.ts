@@ -49,11 +49,34 @@ export interface ShellResult {
 export const DEFAULT_TIMEOUT = 1200;
 
 /** Kills the command's whole process group; children that outlive it would otherwise hold its pipes open. */
-function killGroup(pid: number) {
+function killGroup(pid: number, signal: NodeJS.Signals = "SIGKILL") {
   try {
-    process.kill(-pid, "SIGKILL");
+    process.kill(-pid, signal);
   } catch {
     // The group is already gone.
+  }
+}
+
+/**
+ * Commands run in their own process group, so the terminal's Ctrl-C no longer reaches them. Forward it (and
+ * SIGTERM) to every live group, exit if nobody else handles the signal, and kill what is left on exit.
+ */
+const live = new Set<number>();
+let forwarding = false;
+function track(pid: number) {
+  live.add(pid);
+  if (forwarding) return;
+  forwarding = true;
+  process.on("exit", () => {
+    for (const g of live) killGroup(g);
+  });
+  for (const sig of ["SIGINT", "SIGTERM"] as const) {
+    const forward = () => {
+      for (const g of live) killGroup(g, sig);
+      // Only this handler: keep the default behaviour of a signal, which is to exit.
+      if (process.listenerCount(sig) === 1) process.exit(sig === "SIGINT" ? 130 : 143);
+    };
+    process.on(sig, forward);
   }
 }
 
@@ -76,6 +99,8 @@ export async function shell(
     stderr: "pipe",
     detached: true,
   });
+  track(proc.pid);
+  void proc.exited.then(() => live.delete(proc.pid));
   let timedOut: string | undefined;
   const timer = setTimeout(() => {
     timedOut = `timed out after ${timeout}s`;
