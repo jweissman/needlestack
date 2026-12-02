@@ -3,7 +3,7 @@
 // repositories, a git worktree above the threshold. State lives in
 // <git common dir>/haystack/lanes.json and is never committed.
 
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -162,6 +162,8 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
     git(path, "remote", "remove", "origin");
     git(path, "checkout", "--quiet", "-b", branch, base);
   } else git(root, "worktree", "add", "--quiet", path, branch);
+  // A lane lives outside the repository, so installed dependencies no longer resolve from it: share them (NS-178).
+  if (existsSync(join(root, "node_modules")) && !existsSync(join(path, "node_modules"))) symlinkSync(join(root, "node_modules"), join(path, "node_modules"));
   const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, base, item: opts.item, created: new Date().toISOString() };
   await writeLanes(root, [...lanes, lane]);
   return lane;

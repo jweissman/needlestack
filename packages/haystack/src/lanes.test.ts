@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adoptLane, laneBranch, listLanes, newLane, readLanes, removeLane, repoBytes } from "./lanes.ts";
@@ -105,4 +105,19 @@ test("a lane lives where an agent may write: never under .git, never inside the 
   } finally {
     await removeLane(root, "NS-90", { force: true, deleteBranch: true });
   }
+});
+
+test("a lane shares the repository's installed dependencies, and git does not see them", async () => {
+  const root = repo();
+  writeFileSync(join(root, ".gitignore"), "node_modules\n");
+  sh(root, "add", ".");
+  sh(root, "commit", "--quiet", "-m", "ignore");
+  mkdirSync(join(root, "node_modules", "dep"), { recursive: true });
+  writeFileSync(join(root, "node_modules", "dep", "index.js"), "export {};\n");
+  const lane = await newLane(root, "NS-178");
+  expect(lstatSync(join(lane.path, "node_modules")).isSymbolicLink()).toBe(true);
+  expect(existsSync(join(lane.path, "node_modules", "dep", "index.js"))).toBe(true);
+  expect(sh(lane.path, "status", "--porcelain")).toBe("");
+  await removeLane(root, "NS-178", { force: true });
+  expect(existsSync(join(root, "node_modules", "dep", "index.js"))).toBe(true);
 });
