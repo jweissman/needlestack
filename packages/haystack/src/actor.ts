@@ -78,17 +78,7 @@ function git(cwd: string, ...args: string[]): string {
 export function prepareWorkspace(root: string, job: number): string {
   const ws = mkdtempSync(join(tmpdir(), `needle-job-${job}-`));
   cpSync(root, ws, { recursive: true, filter: (src) => !SKIP.has(basename(src)) || src === root });
-  // Avoid symlinks that would allow the agent to write outside its copy.
-  // Previously we linked node_modules from the original repo, which could
-  // let an agent modify files in the parent repository. The sandbox now
-  // ensures that any write outside the working directory fails, so we
-  // simply copy node_modules into the temporary workspace.
-  if (existsSync(join(root, "node_modules"))) {
-    const src = join(root, "node_modules");
-    const dst = join(ws, "node_modules");
-    // Use a recursive copy to preserve the structure.
-    cpSync(src, dst, { recursive: true });
-  }
+  if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(ws, "node_modules"));
   git(ws, "init", "-q");
   git(ws, "add", "-A");
   git(ws, "commit", "-qm", `needle job ${job} baseline`, "--allow-empty");
