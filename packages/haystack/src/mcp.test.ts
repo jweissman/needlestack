@@ -24,6 +24,11 @@ description = "Say hello"
 command = "echo hello"
 permissions = ["repository:read"]
 
+[support.skips]
+description = "Skip one test early and one late, with many passes between"
+command = "echo '(skip) early test'; seq 1 60; echo '(skip) late test'"
+permissions = ["repository:read"]
+
 [support.deploy]
 description = "Ship it"
 command = "echo shipped"
@@ -80,6 +85,14 @@ test("runs read-only capabilities and refuses ones outside its grants", async ()
   expect(deploy.result.isError).toBe(true);
   expect(deploy.result.content[0].text).toContain("network:prod");
   expect(missing.result.isError).toBe(true);
+});
+
+test("grep returns every matching output line, not only the tail", async () => {
+  const [ran, bad] = await session([call(1, "run_capability", { name: "skips", grep: "\\(skip\\)" }), call(2, "run_capability", { name: "skips", grep: "(" })]);
+  const receipt = body(ran);
+  expect(receipt.output_tail).not.toContain("(skip) early test");
+  expect(receipt.output_matches).toEqual(["(skip) early test", "(skip) late test"]);
+  expect(bad.result.isError).toBe(true);
 });
 
 test("register:write capabilities need the register grant", async () => {
