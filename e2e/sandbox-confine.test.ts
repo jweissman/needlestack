@@ -38,7 +38,7 @@ catch (e) { console.log("OUTSIDE BLOCKED", String(e)); }
   test(
     "a sandboxed write outside the lane fails",
     async () => {
-      const config = Bun.TOML.parse(await Bun.file(join(import.meta.dir, "..", ".haystack").text())) as {
+      const config = Bun.TOML.parse(await Bun.file(join(import.meta.dir, "..", ".haystack")).text()) as {
         agent: Record<string, { command: string[] }>;
       };
       const argv = config.agent.claude!.command.map((a) => a.replace("{mcp_config}", '{"mcpServers":{}}'));
