@@ -163,3 +163,5 @@ requires = [
 ladder = ["local", "claude"]
 attempts = 2
 budget_usd = 5
+# Across every hs work run in a local day; past it, work waits for a person (decision 2026-12-01).
+daily_usd = 5

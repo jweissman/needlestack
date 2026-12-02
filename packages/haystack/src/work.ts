@@ -22,6 +22,10 @@ export interface WorkOptions {
   attempts?: number;
   /** Measured agent cost, in USD, past which work waits for a person (default 5, the frontier budget). */
   budget?: number;
+  /** Measured agent cost per local day, across every hs work run, past which work waits for a person (default 5; NS-144). */
+  daily?: number;
+  /** For tests: the time "today" is measured from. */
+  now?: Date;
   /** The needle job this work is for, so each attempt reports to it. */
   job?: number;
   /** Where design docs live (default docs/design and docs/decisions). */
@@ -45,7 +49,8 @@ export interface Attempt {
 
 export interface WorkResult {
   /** base-red: a gate already fails before any agent starts; no agent ran and nothing was spent (NS-179). */
-  status: "landed" | "ready" | "escalated" | "idle" | "base-red";
+  /** capped: today's spend has reached the daily cap; nothing started (NS-144). */
+  status: "landed" | "ready" | "escalated" | "idle" | "base-red" | "capped";
   /** status ready: the change, as a patch against trunk, for a person to apply. */
   patch?: string;
   stat?: string;
@@ -123,6 +128,11 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
   for (const p of ladder) if (!ctx.config.agent?.[p]) throw new Error(`[work] ladder names "${p}", which is not an [agent.${p}] profile`);
   const perRung = opts.attempts ?? ctx.config.work?.attempts ?? 2;
   const budget = opts.budget ?? ctx.config.work?.budget_usd ?? 5;
+  const daily = opts.daily ?? ctx.config.work?.daily_usd ?? 5;
+  const now = () => opts.now ?? new Date();
+  // The day's cap comes first: past it, nothing starts, not even a lane (the decision of 2026-12-01: work waits for a person).
+  const today = spentToday(ctx.root, now());
+  if (today >= daily) return { status: "capped", item: id, ladder, attempts, cost: 0, reason: `spent $${today.toFixed(2)} of today's $${daily} cap; work waits for a person` };
   // 3. The brief, and a lane to work in (reused when the item already has one).
   const goal = await workBrief(ctx, id, opts.designDirs);
   const existing = lanes.find((l) => l.id === id);
@@ -154,6 +164,8 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
     }
     for (let n = 0; n < perRung; n++) {
       if (cost >= budget) return escalate(`spent $${cost.toFixed(2)} of a $${budget} budget`);
+      const day = spentToday(ctx.root, now());
+      if (day >= daily) return escalate(`spent $${day.toFixed(2)} of today's $${daily} cap`);
       const r = await agentRun(ctx, { id: opts.job, lane: lane.id, profile, goal: goal + sendBack }, io);
       const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; lane?: { commits: number }; gates?: { name: string; status: string }[] };
       cost += out.cost_usd ?? 0;
@@ -166,7 +178,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
         const l = await land(ctx, [lane.id], { dryRun: opts.land === false });
         attempt.landing = l.status;
         if (l.status === "dry-run") {
-          recordTrial(ctx.root, { item: id, profile, rung, landed: true });
+          recordTrial(ctx.root, { item: id, profile, rung, landed: true, cost: out.cost_usd ?? 0 });
           const range = `${l.from}...${lane.branch}`;
           const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: ctx.root }).stdout.toString();
           const ready: WorkResult = { status: "ready", item: id, worker: profile, ladder, attempts, cost, patch: git("diff", "--binary", range), stat: git("diff", "--stat", range).trim(), files: git("diff", "--name-only", range).split("\n").filter(Boolean).length };
@@ -174,7 +186,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
           return ready;
         }
         if (l.status === "landed") {
-          recordTrial(ctx.root, { item: id, profile, rung, landed: true });
+          recordTrial(ctx.root, { item: id, profile, rung, landed: true, cost: out.cost_usd ?? 0 });
           await removeLane(ctx.root, lane.id, { force: true });
           return { status: "landed", item: id, worker: profile, ladder, attempts, cost };
         }
@@ -186,7 +198,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
         const gates = (out.gates ?? []).filter((g) => g.status !== "passed").map((g) => g.name);
         attempt.reason = out.reason ?? `agent run ${r.status}${gates.length ? ` (${gates.join(", ")})` : ""}`;
       }
-      recordTrial(ctx.root, { item: id, profile, rung, landed: false });
+      recordTrial(ctx.root, { item: id, profile, rung, landed: false, cost: out.cost_usd ?? 0 });
       // 5. Send it back, in the same lane, with what went wrong.
       sendBack += `\n\nSent back: attempt ${attempt.run} did not land: ${attempt.reason}. Earlier commits are on this lane; fix what failed.`;
     }
@@ -217,7 +229,7 @@ export async function baseCheck(ctx: RunContext, path: string, base: string, lad
  * Each attempt is a trial: which profile, on which rung, and whether it landed. Trials are what will
  * tell us when a task kind can stay on the local model (NS-98, NS-107). Kept per clone, never committed.
  */
-export function recordTrial(root: string, t: { item: string; profile: string; rung: number; landed: boolean }) {
+export function recordTrial(root: string, t: { item: string; profile: string; rung: number; landed: boolean; cost?: number }) {
   const dir = join(root, ".git", "haystack");
   try {
     mkdirSync(dir, { recursive: true });
@@ -225,6 +237,30 @@ export function recordTrial(root: string, t: { item: string; profile: string; ru
   } catch {
     // history is a convenience; it never fails work
   }
+}
+
+/** What hs work's attempts cost since local midnight, from the trials (NS-144). */
+export function spentToday(root: string, now = new Date()): number {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  let text = "";
+  try {
+    text = readFileSync(join(root, ".git", "haystack", "trials.ndjson"), "utf8");
+  } catch {
+    return 0;
+  }
+  let sum = 0;
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const t = JSON.parse(line) as { at?: string; cost?: number };
+      const at = t.at ? new Date(t.at) : null;
+      if (at && at >= midnight && at <= now) sum += t.cost ?? 0;
+    } catch {
+      // a torn line is skipped, never fatal
+    }
+  }
+  return sum;
 }
 
 export function renderWork(w: WorkResult): string {

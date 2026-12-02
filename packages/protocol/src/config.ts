@@ -101,6 +101,8 @@ export interface HaystackConfig {
     attempts?: number;
     /** Measured agent cost in USD past which work waits for a person (default 5). */
     budget_usd?: number;
+    /** Measured agent cost per local day across hs work runs; past it, work waits for a person (default 5). */
+    daily_usd?: number;
   };
   register?: RegisterConfig;
   atlas?: AtlasConfig;

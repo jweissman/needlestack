@@ -93,6 +93,24 @@ describe("hs work (NS-133)", () => {
     }
   });
 
+  test("the day's cap stops work before it starts; yesterday's spend does not count", async () => {
+    const ctx = repo();
+    const now = new Date(2026, 11, 2, 15, 0);
+    const trial = (at: Date, cost: number) => JSON.stringify({ at: at.toISOString(), item: "X", profile: "fake", rung: 0, landed: false, cost });
+    mkdirSync(join(ctx.root, ".git", "haystack"), { recursive: true });
+    writeFileSync(join(ctx.root, ".git", "haystack", "trials.ndjson"), [trial(new Date(2026, 11, 1, 23, 0), 50), trial(new Date(2026, 11, 2, 9, 0), 3), trial(new Date(2026, 11, 2, 10, 0), 2.5)].join("\n") + "\n");
+    try {
+      const w = await work(ctx, { now, daily: 5 }, { emit: () => {}, cancelled: () => false });
+      expect(w).toMatchObject({ status: "capped", item: "AA-1", cost: 0, attempts: [] });
+      expect(w.reason).toContain("$5.50 of today's $5 cap");
+      expect(await readLanes(ctx.root)).toEqual([]);
+      const ok = await work(ctx, { now, daily: 10 }, { emit: () => {}, cancelled: () => false });
+      expect(ok.status).toBe("landed");
+    } finally {
+      rmSync(ctx.root, { recursive: true, force: true });
+    }
+  });
+
   test("escalates with a note when attempts or budget run out", async () => {
     const ctx = repo();
     process.env.FAKE_COST = "3";

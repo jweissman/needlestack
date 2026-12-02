@@ -142,6 +142,8 @@ async function ladderRun(ctx: RunContext, job: { id: number; goal: string; subje
   const w = await work(ctx, { item, land: false, job: job.id }, io);
   const summary = renderWork(w);
   const gates = [{ name: "land", status: w.status === "ready" ? "passed" : "failed" }];
-  return done(w.status === "ready" ? "passed" : "failed", { summary, files: w.files ?? 0, stat: w.stat ?? "", patch: w.patch ?? null, gates, cost_usd: w.cost, ladder: w.ladder, worker: w.worker, attempts: w.attempts, reason: w.reason });
+  // capped or base-red: the harness declined to start, which is not the agent's failure (NS-144, NS-179).
+  const status: Receipt["status"] = w.status === "ready" ? "passed" : w.status === "capped" || w.status === "base-red" ? "refused" : "failed";
+  return done(status, { summary, files: w.files ?? 0, stat: w.stat ?? "", patch: w.patch ?? null, gates, cost_usd: w.cost, ladder: w.ladder, worker: w.worker, attempts: w.attempts, reason: w.reason });
 }
 

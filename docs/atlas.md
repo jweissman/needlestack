@@ -73,6 +73,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: applying closes the item, commits and unblocks → e2e/agents.e2e.test.ts › steering toward the plan > applying closes the item, commits, and unblocks what needed it
   - pin: every job is done by a named agent → e2e/agents.e2e.test.ts › agents have names > every job is done by a named agent, shown with its face
   - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → packages/haystack/src/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
+  - pin: the day's cap stops the ladder before it starts, counting only today → packages/haystack/src/work.test.ts › `hs work (NS-133) > the day's cap stops work before it starts; yesterday's spend does not count`
   - pin: a red base stops the ladder before any agent runs or spends → packages/haystack/src/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
   - pin: for review the ladder stops at a patch and tears its lane down → packages/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
   - pin: a lane shares the repository's installed dependencies, invisible to git → packages/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
