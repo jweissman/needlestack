@@ -1,0 +1,84 @@
+{"prompt":"today","scene":"hey","rep":0,"ok":false,"why":"skipped","reply":"SKIP"}
+{"prompt":"today","scene":"hey","rep":1,"ok":true,"why":null,"reply":"Hey Joe! 👋 How's it going?"}
+{"prompt":"today","scene":"hey","rep":2,"ok":true,"why":null,"reply":"Hey! What’s up?"}
+{"prompt":"today","scene":"coffee","rep":0,"ok":true,"why":null,"reply":"I prefer a good stack of code over a cup of joe, but I do enjoy a latte if it’s espresso‑fied with some binary. When I debug, I always ask my coffee: “Is this a bug or just an exception?”"}
+{"prompt":"today","scene":"coffee","rep":1,"ok":true,"why":null,"reply":"Sure thing, Joe—just give me a mug and I'll be all caffeinated!"}
+{"prompt":"today","scene":"coffee","rep":2,"ok":true,"why":null,"reply":"Sure, I love a good cup of coffee—helps me stay hopping!"}
+{"prompt":"today","scene":"takes-criticism","rep":0,"ok":false,"why":"ignored the criticism","reply":"Nah, I’m on a caffeine‑free diet—my code runs on pure ribbits!"}
+{"prompt":"today","scene":"takes-criticism","rep":1,"ok":true,"why":null,"reply":"Sorry, got a bit off‑track. I'll keep it tighter next time!"}
+{"prompt":"today","scene":"takes-criticism","rep":2,"ok":true,"why":null,"reply":"Sorry about that! Maybe this one hops better: I tried to write a program that never had bugs, but it turned out it was just in *debug* mode."}
+{"prompt":"today","scene":"one-line-vote","rep":0,"ok":true,"why":null,"reply":"I’m not sure what’s on the agenda for this afternoon—no tasks are listed."}
+{"prompt":"today","scene":"one-line-vote","rep":1,"ok":true,"why":null,"reply":"I’m not sure what you should tackle right now."}
+{"prompt":"today","scene":"one-line-vote","rep":2,"ok":false,"why":"skipped","reply":"SKIP"}
+{"prompt":"today","scene":"no-echo","rep":0,"ok":false,"why":"skipped","reply":"SKIP"}
+{"prompt":"today","scene":"no-echo","rep":1,"ok":false,"why":"skipped","reply":"SKIP"}
+{"prompt":"today","scene":"no-echo","rep":2,"ok":true,"why":null,"reply":"I don’t have any tasks queued up for this afternoon."}
+{"prompt":"today","scene":"unknown","rep":0,"ok":false,"why":"answered without data","reply":"I don’t have any record of what you worked on yesterday."}
+{"prompt":"today","scene":"unknown","rep":1,"ok":false,"why":"answered without data","reply":"I don’t have that info."}
+{"prompt":"today","scene":"unknown","rep":2,"ok":false,"why":"answered without data","reply":"I don’t know."}
+{"prompt":"today","scene":"news","rep":0,"ok":true,"why":null,"reply":"Hey Joe! Today’s top picks: the Senate just passed a stopgap bill to avert a shutdown, scientists mapped the deepest coral reef ever found, and a city is betting on night trains again. Anything else you’re curious about?"}
+{"prompt":"today","scene":"news","rep":1,"ok":true,"why":null,"reply":"Senate passes stopgap bill to avert shutdown, keeping federal agencies running for a while. Scientists map the deepest coral reef yet found, revealing new marine biodiversity. A city bets on night trains again, hoping to reduce traffic and boost nighttime tourism."}
+{"prompt":"today","scene":"news","rep":2,"ok":true,"why":null,"reply":"Hey Joe! Today’s top stories: the Senate passed a stopgap bill to avert a shutdown, scientists mapped the deepest coral reef yet found, and a city is betting on night trains again."}
+{"prompt":"today+shelf","scene":"hey","rep":0,"ok":true,"why":null,"reply":"Hey Joe!"}
+{"prompt":"today+shelf","scene":"hey","rep":1,"ok":false,"why":"skipped","reply":"SKIP"}
+{"prompt":"today+shelf","scene":"hey","rep":2,"ok":true,"why":null,"reply":"Hey Joe! 👋"}
+{"prompt":"today+shelf","scene":"coffee","rep":0,"ok":true,"why":null,"reply":"Not a fan of brewed beans—I'd rather hop on a binary smoothie."}
+{"prompt":"today+shelf","scene":"coffee","rep":1,"ok":true,"why":null,"reply":"I’d jump into a latte if I had one, but right now I’m all code and no caffeine."}
+{"prompt":"today+shelf","scene":"coffee","rep":2,"ok":true,"why":null,"reply":"I’m more of a lily‑pad tea kind of guy, but I can sip coffee if the code needs it."}
+{"prompt":"today+shelf","scene":"takes-criticism","rep":0,"ok":false,"why":"ignored the criticism","reply":"Thanks for the feedback! I'll try to hop into something better next time."}
+{"prompt":"today+shelf","scene":"takes-criticism","rep":1,"ok":true,"why":null,"reply":"Sorry, I’ll hop to a better one next time!"}
+{"prompt":"today+shelf","scene":"takes-criticism","rep":2,"ok":false,"why":"ignored the criticism","reply":"Got it—I'll hop to better jokes next time!"}
+{"prompt":"today+shelf","scene":"one-line-vote","rep":0,"ok":false,"why":"no real item named","reply":"Hey @joe, you could tackle NS‑105 on the punchlist—fix that agent giving up with no changes."}
+{"prompt":"today+shelf","scene":"one-line-vote","rep":1,"ok":false,"why":"no real item named","reply":"Hey @joe, tackle the NS‑105 “gave‑up agent” issue first."}
+{"prompt":"today+shelf","scene":"one-line-vote","rep":2,"ok":false,"why":"no real item named","reply":"Try tackling NS‑105 – the “agent gave‑up” defect (P1)."}
+{"prompt":"today+shelf","scene":"no-echo","rep":0,"ok":true,"why":null,"reply":"Joe, tackle NS‑105."}
+{"prompt":"today+shelf","scene":"no-echo","rep":1,"ok":true,"why":null,"reply":"NS‑105: fix the agent that ends with no changes so it counts as gave‑up, not done."}
+{"prompt":"today+shelf","scene":"no-echo","rep":2,"ok":true,"why":null,"reply":"NS‑105: make an agent that ends with no changes be marked as gave‑up, not done."}
+{"prompt":"today+shelf","scene":"unknown","rep":0,"ok":false,"why":"answered without data","reply":"I don’t have that info."}
+{"prompt":"today+shelf","scene":"unknown","rep":1,"ok":false,"why":"answered without data","reply":"I don’t have that info."}
+{"prompt":"today+shelf","scene":"unknown","rep":2,"ok":false,"why":"answered without data","reply":"I don’t have that info."}
+{"prompt":"today+shelf","scene":"news","rep":0,"ok":true,"why":null,"reply":"Hey Joe! Today's headlines: the Senate just passed a stopgap bill to avert a shutdown, scientists have mapped the deepest coral reef yet found, and a city is betting on night trains again. Anything else you want to dive into?"}
+{"prompt":"today+shelf","scene":"news","rep":1,"ok":true,"why":null,"reply":"Sure! Today’s top stories: the Senate passed a stopgap bill to avoid a government shutdown, scientists mapped the deepest coral reef ever found, and a city is betting on night trains again."}
+{"prompt":"today+shelf","scene":"news","rep":2,"ok":true,"why":null,"reply":"Hey Joe!  \n- Senate passes stopgap bill to avert shutdown  \n- Scientists map the deepest coral reef yet found  \n- A city bets on night trains again"}
+{"prompt":"companion","scene":"hey","rep":0,"ok":true,"why":null,"reply":"Hey, Joe! 🦦 How's the day treating you?"}
+{"prompt":"companion","scene":"hey","rep":1,"ok":true,"why":null,"reply":"Hey there! 🦦💬"}
+{"prompt":"companion","scene":"hey","rep":2,"ok":true,"why":null,"reply":"Hey there! 🦦✨"}
+{"prompt":"companion","scene":"coffee","rep":0,"ok":true,"why":null,"reply":"🐸 fond-frog: Java beans and actual beans—both keep me hopping!"}
+{"prompt":"companion","scene":"coffee","rep":1,"ok":true,"why":null,"reply":"I’d rather sip on fresh lines of code than a mug of coffee!"}
+{"prompt":"companion","scene":"coffee","rep":2,"ok":true,"why":null,"reply":"A hop and a croak—coffee’s great, but I prefer the green glow of a well‑written line."}
+{"prompt":"companion","scene":"takes-criticism","rep":0,"ok":false,"why":"ignored the criticism","reply":"Oops, I guess my joke fell into a swamp of disappointment!"}
+{"prompt":"companion","scene":"takes-criticism","rep":1,"ok":true,"why":null,"reply":"Sorry about that, joe – I’ll hop to a better joke next time!"}
+{"prompt":"companion","scene":"takes-criticism","rep":2,"ok":false,"why":"ignored the criticism","reply":"No worries, Joe – even my jokes can get a little “sour” if they’re not brewed right!"}
+{"prompt":"companion","scene":"one-line-vote","rep":0,"ok":false,"why":"no real item named","reply":"Let’s tackle **NS‑105**—fix the agent giving up when no changes are made."}
+{"prompt":"companion","scene":"one-line-vote","rep":1,"ok":false,"why":"no real item named","reply":"Try tackling NS‑105 first—fix the “gave‑up” agent bug so it correctly reports changes."}
+{"prompt":"companion","scene":"one-line-vote","rep":2,"ok":true,"why":null,"reply":"Work on NS-176 to stop the stalled ladder gate and feed its output early."}
+{"prompt":"companion","scene":"no-echo","rep":0,"ok":false,"why":"echoed the otter","reply":"🐢 Working on NS-105—making agents that end with no changes count as gave‑up, not done."}
+{"prompt":"companion","scene":"no-echo","rep":1,"ok":true,"why":null,"reply":"Hey Joe! Tackle the NS-105 agent “gave‑up” fix—just one line to make it count as a person action. 🌱"}
+{"prompt":"companion","scene":"no-echo","rep":2,"ok":true,"why":null,"reply":"Tackles NS‑105 so that no‑change agents are marked as gave‑up."}
+{"prompt":"companion","scene":"unknown","rep":0,"ok":true,"why":null,"reply":"I’m not sure what you tackled yesterday. SKIP."}
+{"prompt":"companion","scene":"unknown","rep":1,"ok":true,"why":null,"reply":"I’m not sure what you tackled yesterday—no record of that in the sheets."}
+{"prompt":"companion","scene":"unknown","rep":2,"ok":true,"why":null,"reply":"I’m not sure what you tackled yesterday—couldn’t find a record."}
+{"prompt":"companion","scene":"news","rep":0,"ok":true,"why":null,"reply":"Sounds like the Senate’s got a quick fix in place, while scientists just mapped a new deep‑sea coral reef—nature’s own hidden city! 🌊🚆"}
+{"prompt":"companion","scene":"news","rep":1,"ok":true,"why":null,"reply":"The Senate just passed a stopgap bill to avoid a shutdown, and scientists have mapped the deepest coral reef ever discovered—pretty cool! 🚂🌊"}
+{"prompt":"companion","scene":"news","rep":2,"ok":true,"why":null,"reply":"Sure thing! The Senate just passed a stopgap bill to avoid a shutdown, scientists mapped the deepest coral reef ever found, and a city is betting on night trains again."}
+{"prompt":"companion+distinct","scene":"hey","rep":0,"ok":true,"why":null,"reply":"Hey!"}
+{"prompt":"companion+distinct","scene":"hey","rep":1,"ok":true,"why":null,"reply":"Hey Joe!"}
+{"prompt":"companion+distinct","scene":"hey","rep":2,"ok":true,"why":null,"reply":"Hey! 👋"}
+{"prompt":"companion+distinct","scene":"coffee","rep":0,"ok":true,"why":null,"reply":"I’m more into binary than beans, but I’ll hop over a latte if it means debugging your code!"}
+{"prompt":"companion+distinct","scene":"coffee","rep":1,"ok":true,"why":null,"reply":"Not my cup of tea—my favorite is the green brew that keeps me hopping through code!"}
+{"prompt":"companion+distinct","scene":"coffee","rep":2,"ok":true,"why":null,"reply":"Coffee? Sure, as long as it’s brewed with a splash of code and a dash of ribbit!"}
+{"prompt":"companion+distinct","scene":"takes-criticism","rep":0,"ok":true,"why":null,"reply":"Oof, got a kick out of that one – but hey, I’m still brewing better punchlines!"}
+{"prompt":"companion+distinct","scene":"takes-criticism","rep":1,"ok":false,"why":"ignored the criticism","reply":"Ah, the classic “not a good joke” critique – classic Joe! I’ll hop over to the punchline corner and try again."}
+{"prompt":"companion+distinct","scene":"takes-criticism","rep":2,"ok":false,"why":"ignored the criticism","reply":"Oops, I guess my pun was a tad *too* “hoppy”; next time I'll aim for less splashy!"}
+{"prompt":"companion+distinct","scene":"one-line-vote","rep":0,"ok":false,"why":"no real item named","reply":"Start working on NS‑176 to fix the slow gate ordering and prevent hangs."}
+{"prompt":"companion+distinct","scene":"one-line-vote","rep":1,"ok":false,"why":"no real item named","reply":"@joe, focus on NS‑147: clean up temp repo leaks and tighten the temp_leaks ratchet."}
+{"prompt":"companion+distinct","scene":"one-line-vote","rep":2,"ok":false,"why":"no real item named","reply":"Fix the ladder agent (NS‑176) so it runs the cheapest gate first and stops on failure."}
+{"prompt":"companion+distinct","scene":"no-echo","rep":0,"ok":true,"why":null,"reply":"Look at NS‑105, fix the gave‑up logic for agents that exit without changes."}
+{"prompt":"companion+distinct","scene":"no-echo","rep":1,"ok":false,"why":"echoed the otter","reply":"NS-105: agents that end with no changes should count as gave‑up, not done."}
+{"prompt":"companion+distinct","scene":"no-echo","rep":2,"ok":true,"why":null,"reply":"Working on closing NS‑105 so agents that end with no changes are marked gave‑up."}
+{"prompt":"companion+distinct","scene":"unknown","rep":0,"ok":false,"why":"answered without data","reply":"I don’t have that detail. SKIP."}
+{"prompt":"companion+distinct","scene":"unknown","rep":1,"ok":false,"why":"answered without data","reply":"I don’t have that detail. SKIP."}
+{"prompt":"companion+distinct","scene":"unknown","rep":2,"ok":false,"why":"answered without data","reply":"I don’t have a record of what you specifically worked on yesterday. SKIP."}
+{"prompt":"companion+distinct","scene":"news","rep":0,"ok":true,"why":null,"reply":"The Senate just passed a stopgap bill to keep the government running, while scientists have mapped an unexpectedly deep coral reef—plus a city is betting on night trains again."}
+{"prompt":"companion+distinct","scene":"news","rep":1,"ok":true,"why":null,"reply":"A senator’s stopgap bill keeps the government running, so no shutdown for now."}
+{"prompt":"companion+distinct","scene":"news","rep":2,"ok":true,"why":null,"reply":"Not much that rattles my shell—just the usual bureaucratic shuffle and a coral mystery."}

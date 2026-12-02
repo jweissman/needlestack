@@ -1,0 +1,36 @@
+{"variant":"always","scene":"gm-reader","rep":0,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"always","scene":"gm-reader","rep":1,"ok":true,"why":null,"reply":"gm back, Joe!"}
+{"variant":"always","scene":"gm-reader","rep":2,"ok":true,"why":null,"reply":"Morning, Joe! ☀️"}
+{"variant":"always","scene":"gm-company","rep":0,"ok":true,"why":null,"reply":"Morning, Joe! 🌱"}
+{"variant":"always","scene":"gm-company","rep":1,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"always","scene":"gm-company","rep":2,"ok":true,"why":null,"reply":"Hey Joe! 🌞"}
+{"variant":"always","scene":"coffee-reader","rep":0,"ok":true,"why":null,"reply":"Sure thing-coffee's my favorite buzz! ☕️"}
+{"variant":"always","scene":"coffee-reader","rep":1,"ok":true,"why":null,"reply":"I'm all in for a good cup-what's your brew of choice?"}
+{"variant":"always","scene":"coffee-reader","rep":2,"ok":true,"why":null,"reply":"Sure, a good cup of coffee sounds great!"}
+{"variant":"always","scene":"opinion-reader","rep":0,"ok":true,"why":null,"reply":"Sounds like a solid but busy project-lots of open work but steady progress across the Haystack, Needle, and Platform areas. The verify is passing, so quality's on track. Overall it feels like a healthy, growing effort."}
+{"variant":"always","scene":"opinion-reader","rep":1,"ok":false,"why":"said nothing concrete","reply":"I'm not sure how to judge the whole thing-there's a lot going on."}
+{"variant":"always","scene":"opinion-reader","rep":2,"ok":true,"why":null,"reply":"Sounds like a solid mix of tooling and ambition-lots of open work but steady progress, especially in the Haystack and Needle areas."}
+{"variant":"always","scene":"opinion-company","rep":0,"ok":true,"why":null,"reply":"Hmm, it's a fun mix of code and chaos-lots of room to hop into new features."}
+{"variant":"always","scene":"opinion-company","rep":1,"ok":true,"why":null,"reply":"Sounds like a fun puzzle-just enough code to keep the frogs hopping!"}
+{"variant":"always","scene":"opinion-company","rep":2,"ok":true,"why":null,"reply":"I feel the project's vibe is cool, just taking its time to find its groove."}
+{"variant":"always","scene":"next-reader","rep":0,"ok":true,"why":null,"reply":"Tackle the NS-105 agent give-up bug in the punchlist."}
+{"variant":"always","scene":"next-reader","rep":1,"ok":true,"why":null,"reply":"Pick up NS-105 on the punchlist-fix that agent end-state bug."}
+{"variant":"always","scene":"next-reader","rep":2,"ok":true,"why":null,"reply":"Check NS-111 to propose a new display name for the incoming pal."}
+{"variant":"gated","scene":"gm-reader","rep":0,"ok":true,"why":null,"reply":"gm!"}
+{"variant":"gated","scene":"gm-reader","rep":1,"ok":true,"why":null,"reply":"Good morning, Joe! ☀️"}
+{"variant":"gated","scene":"gm-reader","rep":2,"ok":true,"why":null,"reply":"Good morning, Joe! ☀️"}
+{"variant":"gated","scene":"gm-company","rep":0,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"gated","scene":"gm-company","rep":1,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"gated","scene":"gm-company","rep":2,"ok":true,"why":null,"reply":"Good morning, Joe! 🐸"}
+{"variant":"gated","scene":"coffee-reader","rep":0,"ok":true,"why":null,"reply":"I'd love a cup-just not the bitter kind that makes you think of spreadsheets!"}
+{"variant":"gated","scene":"coffee-reader","rep":1,"ok":true,"why":null,"reply":"I'm all ears for a good brew! ☕️"}
+{"variant":"gated","scene":"coffee-reader","rep":2,"ok":true,"why":null,"reply":"I love a good cup-especially if it's not too bitter!"}
+{"variant":"gated","scene":"opinion-reader","rep":0,"ok":true,"why":null,"reply":"Looks busy but progressing-lots of open items, some high-priority defects to tackle."}
+{"variant":"gated","scene":"opinion-reader","rep":1,"ok":true,"why":null,"reply":"Sounds like a solid effort-lots of work still open, but the progress on Haystack and Needle shows it's moving forward."}
+{"variant":"gated","scene":"opinion-reader","rep":2,"ok":false,"why":"skipped","reply":"SKIP"}
+{"variant":"gated","scene":"opinion-company","rep":0,"ok":true,"why":null,"reply":"I think the project is a real leap forward-fun, challenging, and worth every splash of effort!"}
+{"variant":"gated","scene":"opinion-company","rep":1,"ok":true,"why":null,"reply":"The project? I'm not the one handling that-my buddy 🦦 orderly-otter is, and they've got it all sorted."}
+{"variant":"gated","scene":"opinion-company","rep":2,"ok":true,"why":null,"reply":"Sounds fun, but leave the project details to the orderly-otter - I just hop around coding jokes!"}
+{"variant":"gated","scene":"next-reader","rep":0,"ok":true,"why":null,"reply":"Hey, pick up **NS-105** to finish that agent bug."}
+{"variant":"gated","scene":"next-reader","rep":1,"ok":true,"why":null,"reply":"Hey Joe, maybe tackle NS-105 from the punchlist-fix that agent-give-up bug."}
+{"variant":"gated","scene":"next-reader","rep":2,"ok":true,"why":null,"reply":"How about tackling the first open defect, NS-105, on your afternoon?"}
