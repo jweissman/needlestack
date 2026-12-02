@@ -1,0 +1,149 @@
+# Adopting hs in a repository you already have
+
+`hs` reads the planning and procedure your repository already has. It doesn't
+replace them. Your bugs file stays your bugs file, with your columns and your
+words. `script/support land` stays the way you land. `hs` adds:
+
+- a cheap first gate for CI;
+- health and flow reports;
+- a feature map;
+- grooming help;
+- one door that a person, a script or an agent can use the same way.
+
+Everything below runs against [`examples/kestrel`](../examples/kestrel), a small
+repository that has never heard of needlestack.
+[`e2e/adopt.e2e.test.ts`](../e2e/adopt.e2e.test.ts) checks every step.
+
+## 1. Install, then look before configuring anything
+
+```sh
+bun install && bun link              # in a needlestack checkout: puts hs on your PATH
+cd your-repo
+hs stats
+```
+
+`hs` works before there is a `.haystack`. It reads the repository the way
+`hs init` would and says so once, on stderr:
+
+```text
+hs: no .haystack yet; reading this repository as `hs init` would (hs init --apply keeps it)
+kestrel · main @ 108dfa8 · 1 commits in 7d
+
+REGISTER     5 items · 3 open · 0 active · 2 closed   (doc/bugs.md)
+  open by    P1 1 · P2 1 · P0 1
+  oldest     KS-201 (52d) · KS-101 (30d) · KS-103 (7d)
+
+NEXT BEST
+  1. KS-201      Deep recursion overflows without a message
+  2. KS-101 dana Trailing commas crash the tokenizer
+```
+
+Ages come from the dates your register writes (`open (2026-11-02)`), and owners
+are whoever your register names.
+
+## 2. See what hs found, then keep it
+
+```sh
+hs init            # a proposal; nothing is written
+hs init --apply    # writes .haystack, and never overwrites one
+```
+
+`hs init` proposes only what is already there:
+
+| It finds | It proposes |
+| --- | --- |
+| Markdown tables with an `id` column and a status column (or any id table in a file named like a register: bugs, backlog, issues, todo…) | `[register] sources` |
+| The words your register uses for states | `states = { closed = ["fixed", "wontfix"] }`; it lists unknown words for you to place |
+| A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""` |
+| A `land`, `ship` or `merge` command in that wrapper | `[land] support = "land"` |
+| `package.json` scripts that don't just call the wrapper | `[support.NAME]` for each |
+| `*baseline*.json`, `*ratchet*.json`, `*census*.json` | a note on turning one into a ratchet |
+| CI `run:` steps | a note on any step that nothing above covers |
+
+Commands that land, merge, release or push are marked `repository:write`;
+everything else is `repository:read`.
+
+## 3. Your words, as written
+
+`hs` thinks in four states: open, active, held and closed. Your register keeps
+its own words, and common ones are understood without configuration:
+
+| State | Words understood |
+| --- | --- |
+| closed | fixed, done, resolved, shipped, merged, wontfix, duplicate, obsolete… |
+| active | in progress, doing, wip, review… |
+| held | blocked, on hold, parked, deferred, later… |
+| open | new, todo, triage, backlog, ready… |
+
+For anything else, say what it means in `.haystack`. The first word listed for
+a state is the one `hs` writes:
+
+```toml
+[register]
+sources = ["doc/bugs.md"]
+states = { closed = ["fixed", "wontfix"], held = ["icebox"] }
+```
+
+```sh
+hs register --state closed                       # KS-102 fixed, KS-202 wontfix
+hs register set KS-101 --state closed --apply    # writes "fixed (2026-12-02)": your word, with a date if your cells carry one
+```
+
+Columns that `hs` doesn't read (`Source`, `Notes`, `Links`) are yours and are
+left alone. `hs lint` only speaks up about a near miss, such as `stauts` or
+`impcat`. An `Owner` can be anyone.
+
+## 4. The everyday commands
+
+| To | Run |
+| --- | --- |
+| see where things stand | `hs stats` |
+| work the defects in order | `hs punchlist --why` |
+| see the feature map | `hs atlas --items` (until you write one, it uses your register's sections, such as `## 1. Parser`) |
+| groom | `hs tidy` (look-alike items, items nobody owns, items with no capability) |
+| write down friction without opening a ticket | `hs note -m "…"` |
+| gate | `hs verify`, the cheap first gate: the register parses, pins name real tests, ratchets hold |
+| run your own procedure | `hs test`, `hs land feature-x`, `hs release v2`: the words after the name reach your wrapper as `"$@"` |
+
+`hs NAME` runs your support task `NAME` when `hs` has no command of that name;
+`hs repo:NAME` always does. Arguments are passed to the shell as data and are
+never parsed as code. Every run leaves a receipt, and `hs stats` shows the last
+gates.
+
+## 5. Put the gate in CI
+
+The cheapest useful step is to make `hs verify` the first check CI runs:
+
+```sh
+hs ci --workflow            # a GitHub Action: verify, then a PR comment with touched pins, ratchet deltas and items
+hs ci --workflow --apply
+```
+
+Or call it from your own door, for example `check) hs verify && bun test ;;` in
+`script/support`.
+
+## 6. Grow into the rest, one step at a time
+
+None of these is needed on day one:
+
+- **Pins:** claims about the product, each tied to a test that proves it. Write
+  them in an atlas (`[atlas] source = "doc/atlas.md"`). `hs verify` checks that
+  each named test exists, and `hs pins --run` runs them. See the
+  [ontology](ontology.md).
+- **Ratchets:** numbers that may only improve, such as TODO count, bundle size
+  or a p95 from your baseline files:
+  `hs ratchet add p95 --command "…" --compare nonincreasing --apply`.
+- **Gates:** named lists of requirements (`[gate.release]`) for when `verify`
+  isn't the whole story.
+- **needle:** a project front door with orientation, reports, schedules and
+  agents working in lanes. It needs a `Needlefile`, and `hs` never does.
+- **pals:** read-only companions that read what `hs publish` puts on the shelf.
+
+## What hs will not do
+
+- **It won't move your register or rename your words.** Derived views are never
+  written back as a second source of truth.
+- **It won't run anything you didn't declare.** Support tasks are commands your
+  repository already runs, and there is no "run any command" path.
+- **It won't make edits without a dry run.** `register add` and `register set`
+  show the patch, and `--apply` writes it.

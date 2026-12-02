@@ -51,7 +51,11 @@ export interface RegisterConfig {
   intake?: string;
   /** Markdown files whose tables are the register. Authoritative; never a second store. */
   sources?: string[];
-  states?: string[];
+  /**
+   * The repository's words for the four states (open, active, held, closed), e.g. `{ closed = ["fixed", "wontfix"] }`;
+   * the first word is the one Haystack writes. Common words are known without saying. A plain list is the older form.
+   */
+  states?: string[] | Record<string, string[]>;
   kinds?: string[];
 }
 
@@ -196,7 +200,7 @@ export interface NeedleConfig {
 
 async function parseToml<T>(root: string, name: string): Promise<T> {
   const file = Bun.file(`${root}/${name}`);
-  if (!(await file.exists())) throw new Error(`no ${name} in ${root}; run 'needle init' to create one`);
+  if (!(await file.exists())) throw new Error(`no ${name} in ${root}; run '${name === ".haystack" ? "hs init" : "needle init"}' to create one`);
   return Bun.TOML.parse(await file.text()) as T;
 }
 

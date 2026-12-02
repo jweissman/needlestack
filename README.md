@@ -14,16 +14,29 @@ has three tools, each useful alone:
 The early design keeps execution close to the repository. Space Needle should
 coordinate; Haystack should resolve and execute the repository's own procedure.
 
-## Install
+## Start here
 
 ```sh
-bun install && bun link        # puts bin/hs and bin/needle on your PATH
+bun install && bun link        # puts hs, needle and pals on your PATH
+cd your-repo && hs stats       # works before any configuration: hs reads what is already there
+hs init                        # what it found: your register in its own words, script/support, CI (--apply keeps it)
 ```
 
-Both find their repository by walking up to `.haystack` / `Needlefile`, so they work
-from any subdirectory. `hs init` / `needle init` propose configuration for a new repo.
+- **You have a repository with its own bugs file and its own `script/support`:**
+  read [Adopting hs](docs/adopt.md). It's a ten-minute walk through
+  [`examples/kestrel`](examples/kestrel), checked end to end.
+- **You want the whole loop (a register, gates, an agent fixing a defect):** see
+  [Try the loop](#try-the-loop).
+- **You're working on needlestack itself:** start with
+  [`CLAUDE.md`](CLAUDE.md#working-in-needlestack-read-this-first-if-you-arrive-cold),
+  `bun bin/hs stats` and `bun bin/needle next`.
+
+Every tool finds its repository by walking up to `.haystack`, `Needlefile` or
+`.git`, so it works from any subdirectory.
 
 ## hs: the repository appliance (works without needle)
+
+`hs` with no arguments prints the journey; `hs help all` prints every command.
 
 ```sh
 hs stats                      # what is happening: register, flow, initiatives, blockers, gates, metrics
@@ -36,7 +49,8 @@ hs verify                     # register + pins + ratchets: the cheap first gate
 hs measure                    # pins, ratchets and metrics, cached by declared inputs, with trends
 hs trend tests                # one measure by revision
 hs metric add NAME --command "..." --inputs "src/**" --apply      # also: pin add, ratchet add
-hs repo:test                  # run a support task (hs capabilities lists them)
+hs tidy                       # grooming: look-alike items, no owner, no capability
+hs test | hs land feature-x   # your own support tasks by name; words after it reach script/support as "$@"
 ```
 
 ## needle: the project front door

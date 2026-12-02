@@ -1,4 +1,4 @@
-// End-to-end harness: a throwaway git copy of examples/widget-repo, driven only
+// End-to-end harness: a throwaway git copy of examples/widget-repo (or another example), driven only
 // through the real `needle` and `hs` CLIs as subprocesses.
 
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const REPO = new URL("..", import.meta.url).pathname;
-const FIXTURE = join(REPO, "examples/widget-repo");
+const EXAMPLES = join(REPO, "examples");
 const NEEDLE = join(REPO, "apps/space-needle/src/cli.ts");
 const HS = join(REPO, "packages/haystack/src/cli.ts");
 
@@ -46,9 +46,9 @@ async function run(argv: string[], cwd: string, env: Record<string, string | und
   };
 }
 
-export function fixture(env: Record<string, string | undefined> = {}): Fixture {
+export function fixture(env: Record<string, string | undefined> = {}, example = "widget-repo"): Fixture {
   const root = mkdtempSync(join(tmpdir(), "needlestack-e2e-"));
-  cpSync(FIXTURE, root, { recursive: true });
+  cpSync(join(EXAMPLES, example), root, { recursive: true });
   const git = (...args: string[]) => {
     const r = Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", ...args], { cwd: root });
     if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);

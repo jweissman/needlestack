@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Kestrel's support wrapper: one door for the things we do every day.
+set -euo pipefail
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  test)      bun test "$@" ;;
+  check)     bun test && echo "typecheck skipped" ;;
+  land)      echo "landing $*: rebase on main, run check, fast-forward" ;;
+  merge)     echo "merging $*" ;;
+  batch)     echo "batching $*: stack branches, check once" ;;
+  release)   echo "tag and publish" ;;
+  help|*)    echo "usage: script/support {test|check|land|merge|batch|release}" ;;
+esac

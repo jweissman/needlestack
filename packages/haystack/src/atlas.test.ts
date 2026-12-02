@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { atlasView, deriveAtlas, parseAtlas } from "./atlas.ts";
+import { areaOf, atlasView, deriveAtlas, parseAtlas } from "./atlas.ts";
 import { punchlist } from "./punchlist.ts";
 import type { Item } from "./register.ts";
 
@@ -89,3 +89,19 @@ describe("punchlist", () => {
     expect(list.map((p) => [p.item.id, p.impactSource])).toEqual([["B", ["60d old"]]]);
   });
 });
+
+test("without an atlas, flat capabilities sit under the register's own areas, not its kinds", () => {
+  expect([areaOf("1. Parser"), areaOf("II) Runtime"), areaOf("Defects"), areaOf("Open"), areaOf("")]).toEqual(["Parser", "Runtime", undefined, undefined, undefined]);
+  const a = deriveAtlas([
+    { capability: "tokenizer", section: "1. Parser" },
+    { capability: "tokenizer", section: "1. Parser" },
+    { capability: "eval", section: "2. Runtime" },
+    { capability: "slugify", section: "Defects" },
+  ]);
+  expect(a.roots.map((r) => [r.title, r.capabilities.map((c) => c.id)])).toEqual([
+    ["Runtime", ["eval"]],
+    ["ungrouped capabilities", ["slugify"]],
+    ["Parser", ["tokenizer"]],
+  ]);
+});
+

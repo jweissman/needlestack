@@ -2,7 +2,7 @@
 // are always namespaced (`repo:test`). `explain` must make the winner inspectable.
 
 import type { CapabilityAd, HaystackConfig, InputSpec } from "../../protocol/src/index.ts";
-import { DEFAULT_KINDS, DEFAULT_STATES } from "./register.ts";
+import { DEFAULT_KINDS, statesOf } from "./register.ts";
 
 export const INTRINSICS = {
   verify: "Check the register, pins and ratchets; the cheap first gate",
@@ -42,7 +42,7 @@ export interface Capability {
 function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string, InputSpec> {
   if (name === "register")
     return {
-      state: { description: "Only items in this state", values: config.register?.states ?? DEFAULT_STATES },
+      state: { description: "Only items in this state", values: statesOf(config.register) },
       kind: { description: "Only items of this kind", values: config.register?.kinds ?? DEFAULT_KINDS },
       pri: { description: "Only items with this priority, e.g. P1" },
       capability: { description: "Only items about this product capability or area" },
@@ -62,7 +62,7 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
   if (name === "register-set")
     return {
       id: { description: "Existing item id" },
-      state: { description: "New state", values: config.register?.states ?? DEFAULT_STATES },
+      state: { description: "New state", values: statesOf(config.register) },
     };
   if (name === "pins") return { run: { description: "Run the atlas pins' tests and record the results first", values: ["true", "false"] } };
   if (name === "gate") return { name: { description: "The gate to run", values: ["verify", ...Object.keys(config.gate ?? {}).filter((g) => g !== "verify")] } };

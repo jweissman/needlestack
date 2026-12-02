@@ -22,6 +22,11 @@ export interface Request {
   run: string;
   capability: string;
   inputs?: Record<string, string>;
+  /**
+   * Words for a support command from the person at the terminal (`hs land feature-x`, `hs test tokenizer`): the
+   * command sees them as "$@", as a wrapper such as script/support expects. They are data to the shell, never code.
+   */
+  args?: string[];
   origin?: Receipt["origin"];
 }
 
@@ -91,8 +96,10 @@ export async function shell(
   onLine?: (line: string, stream: "stdout" | "stderr") => void,
   signal?: AbortSignal,
   timeout = DEFAULT_TIMEOUT,
+  args: string[] = [],
 ): Promise<ShellResult> {
-  const proc = Bun.spawn(["sh", "-c", command], {
+  // `sh -c CMD hs A B`: A and B are "$1" "$2" ("$@") inside CMD, passed as data, never parsed as shell.
+  const proc = Bun.spawn(["sh", "-c", command, "hs", ...args], {
     cwd: root,
     env: { ...process.env, ...env },
     stdout: "pipe",
@@ -518,6 +525,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           event("output", line, { stream }),
           signal,
           capability.timeout,
+          req.origin === "direct" ? (req.args ?? []) : [],
         );
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
         return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail }, r.exitCode);

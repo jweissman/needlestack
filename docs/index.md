@@ -7,6 +7,8 @@ adds reach and continuity without changing the underlying work model.
 
 ## Start here
 
+0. [Adopting hs](adopt.md): an existing repository, read in its own words. This
+   is the quickest way to see what the tools are for.
 1. [Product](product.md) — problem, promise, boundaries, and design principles.
 2. [Core concepts](core-concepts.md) — the deliberately small shared vocabulary.
 3. [Architecture](architecture.md) — how the CLI, coordinator, runners, pilots,

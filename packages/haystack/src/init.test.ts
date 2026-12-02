@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../protocol/src/index.ts";
-import { discover, propose, workflowRuns } from "./init.ts";
+import { discover, propose, workflowRuns, wrapperCommands } from "./init.ts";
 
 const CI = `name: ci
 on: [push]
@@ -68,5 +68,37 @@ describe("hs init", () => {
     await repo({}, async (root) => {
       expect(propose(await discover(root))).toContain("No package scripts or test files found");
     });
+  });
+
+  test("a support wrapper's commands are its case arms, without help and the catch-all", () => {
+    const script = `#!/usr/bin/env bash\ncase "$1" in\n  test|t) bun test ;;\n  land)\n    git rebase ;;\n  "ship") x ;;\n  help|*) echo usage ;;\nesac\ncase "$x" in\n  inner) ;;\nesac\n`;
+    expect(wrapperCommands(script)).toEqual(["test", "land", "ship", "inner"]);
+  });
+
+  test("a register anywhere, in its own words; a wrapper first; land through it", async () => {
+    await repo(
+      {
+        "doc/bugs.md": "## 1. Parser\n\n| ID | What | Status |\n|---|---|---|\n| K-1 | a | open (2026-11-01) |\n| K-2 | b | fixed |\n| K-3 | c | zapped |\n",
+        "doc/notes.md": "| id | thing |\n|---|---|\n| 1 | not a register: no status |\n",
+        "script/support": "case $1 in\n  test) ;;\n  land) ;;\nesac\n",
+        "package.json": JSON.stringify({ scripts: { check: "script/support test" } }),
+        "test/perf-baseline.json": "{}",
+      },
+      async (root) => {
+        Bun.spawnSync(["chmod", "+x", join(root, "script/support")]);
+        const d = await discover(root);
+        expect(d.registers).toEqual(["doc/bugs.md"]);
+        expect(d.wrapper).toEqual({ path: "script/support", commands: ["test", "land"] });
+        const text = propose(d);
+        expect(text).toContain('states = { closed = ["fixed"] }\n# These words are not known yet; add each under the state it means: "zapped"');
+        expect(text).toContain('command = "script/support land \\"$@\\""\npermissions = ["repository:write"]');
+        expect(text).toContain('[land]\nsupport = "land"');
+        expect(text).not.toContain("[support.check]");
+        await Bun.write(join(root, ".haystack"), text);
+        const config = await readHaystackConfig(root);
+        expect(config.register?.states).toEqual({ closed: ["fixed"] });
+        expect(config.land?.support).toBe("land");
+      },
+    );
   });
 });

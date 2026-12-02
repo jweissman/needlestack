@@ -331,14 +331,14 @@ describe("a repository without configuration", () => {
   beforeAll(() => (f = fixture()));
   afterAll(() => f.cleanup());
 
-  test("needle and hs name the missing file and suggest init", async () => {
+  test("needle names the missing file and suggests init; hs reads the repository as init would", async () => {
     f.git("rm", "-q", "Needlefile", ".haystack");
     const needle = await f.needle();
     expect(needle.code).toBe(2);
     expect(needle.stderr.trim()).toBe(`needle: no Needlefile in ${f.root}; run 'needle init' to create one`);
     const hs = await f.hs("verify");
-    expect(hs.code).toBe(2);
-    expect(hs.stderr.trim()).toBe(`hs: no .haystack in ${f.root}; run 'needle init' to create one`);
+    expect(hs.code).toBe(0);
+    expect(hs.stderr.trim()).toBe("hs: no .haystack yet; reading this repository as `hs init` would (hs init --apply keeps it)");
   });
 
   test("needle init writes a working minimal configuration and never overwrites", async () => {
@@ -429,18 +429,22 @@ describe("hs lint, atlas and punchlist", () => {
     await f.write(
       "docs/register.md",
       text
-        .replace("| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| WG-1", "| id | what | kind | state | pri | capability | owner | colour |\n|---|---|---|---|---|---|---|---|\n| WG-1")
-        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify | robot | red |")
-        .replace("| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | P2 | count |", "| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | high | count | | |"),
+        .replace("| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| WG-1", "| id | what | kind | state | pri | capability | owner | colour | impcat | impact |\n|---|---|---|---|---|---|---|---|---|---|\n| WG-1")
+        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify | dana | red | | enormous |")
+        .replace("| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | P2 | count |", "| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | high | count | | | | |"),
     );
     const r = await f.hs("lint", "--json");
     expect(r.code).toBe(1);
     const { errors, warnings } = r.json();
-    expect(errors.map((e: { rule: string }) => e.rule)).toEqual(["owner"]);
-    expect(warnings.map((w: { rule: string }) => w.rule).sort()).toEqual(["priority-format", "unknown-column"]);
+    // A person may own an item and a repository may keep its own columns ("colour"); a near miss is named.
+    expect(errors.map((e: { rule: string }) => e.rule)).toEqual(["impact"]);
+    expect(warnings.map((w: { rule: string; message: string }) => `${w.rule}: ${w.message}`).sort()).toEqual([
+      "priority-format: WG-2 priority \"high\" is not P0–P3; it is ranked as unknown",
+      'unknown-column: column "impcat" is not read; did you mean "impact"?',
+    ]);
     const v = await f.hs("verify");
     expect(v.code).toBe(1);
-    expect(v.stdout).toContain('owner "robot" is not agent or human');
+    expect(v.stdout).toContain('impact "enormous"');
     await f.write("docs/register.md", text);
   });
 

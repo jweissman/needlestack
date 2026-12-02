@@ -2,16 +2,37 @@
 // hs — the repository appliance. One stable way for people, agents and Space
 // Needle to address repository procedure.
 
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import { userInfo } from "node:os";
-import { findRoot, readHaystackConfig, readNeedleConfig, type Ratchet, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
+import { findRoot, normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../protocol/src/index.ts";
 import { catalog, resolve } from "./capabilities.ts";
 import { execute, revisionOf, tightenRatchets, type RunContext } from "./execute.ts";
 import { itemLine, planAdd, planSetState, readRegister, select, type Item } from "./register.ts";
-import { init } from "./init.ts";
+import { discover, init, propose } from "./init.ts";
 import { listen } from "./listen.ts";
 import { serveStdio } from "./serve.ts";
 import { report } from "./telemetry.ts";
+
+// The short help: the journey in order, for someone who has just arrived. `hs help all` is everything.
+const START = `hs — your repository's register, gates and health, from the files it already has
+
+  start     hs init                 what hs found here: register, support wrapper, CI, baselines (--apply keeps it)
+            hs stats                where things stand: open work, flow, next best, last gates
+  backlog   hs register             the register in its own words (show ID · add · set ID --state S; dry run unless --apply)
+            hs punchlist --why      open defects in work order, with reasons
+            hs atlas --items        the feature map with the register rolled onto it
+            hs tidy                 look-alike items, items nobody owns, items with no place
+            hs note -m "…"          write down friction for triage, outside the register
+  gates     hs verify               the cheap first gate: register, pins, ratchets (CI runs this first)
+            hs gate [NAME]          a named gate; hs measure for pins, ratchets and measures with trends
+  support   hs capabilities         what this repository can do (its own wrapper and scripts)
+            hs NAME                 run one: hs test, hs land CHANGE, …
+  reports   hs recon                a portrait: areas, tests, hotspots, authorship
+            hs ci --base main       the PR comment: touched pins, ratchet deltas, register items
+            hs publish              reports onto the pals' shelf
+
+  hs help all lists every command. Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
 
 const HELP = `hs — repository appliance
 
@@ -26,6 +47,7 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  tidy [--json]                         grooming: look-alike items, items with no owner, items with no capability
   lint [--strict] [--json]              can every downstream tool read the register and atlas?
   wake                                  wake up: put this repository's sheets on the shelf (more to come: due tasks)
   publish [--topics stats,punchlist,verify,atlas]
@@ -125,11 +147,22 @@ function inputs(o: Options): Record<string, string> {
   return out;
 }
 
-async function context(root: string, fresh = false): Promise<RunContext> {
+/**
+ * The repository's .haystack, or, before there is one, what `hs init` would propose: hs reads a repository the
+ * day it arrives (its register in its own words, its own support wrapper), and says once where that came from.
+ */
+async function configOf(root: string, quiet = false): Promise<HaystackConfig> {
+  if (await Bun.file(`${root}/.haystack`).exists()) return readHaystackConfig(root);
+  const proposed = propose(await discover(root));
+  if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
+  return normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig);
+}
+
+async function context(root: string, fresh = false, quiet = false): Promise<RunContext> {
   return {
     fresh: fresh || process.env.HAYSTACK_FRESH === "1",
     root,
-    config: await readHaystackConfig(root),
+    config: await configOf(root, quiet),
     runner: process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`,
     revision: await revisionOf(root),
   };
@@ -146,10 +179,10 @@ function printReceipt(r: Receipt, spooled?: string) {
   if (spooled) console.log(`  receipt → ${spooled}`);
 }
 
-async function runCapability(ctx: RunContext, name: string, o: Options): Promise<number> {
+async function runCapability(ctx: RunContext, name: string, o: Options, args: string[] = []): Promise<number> {
   const json = o.flags.has("json");
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), origin: "direct" }, (e) =>
+  const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), args, origin: "direct" }, (e) =>
     json ? console.log(JSON.stringify(e)) : printEvent(e),
   );
   const spooled = await report(ctx.root, receipt);
@@ -287,8 +320,22 @@ async function projectId(root: string): Promise<string> {
   }
 }
 
+/** `hs COMMAND --help`: the lines of the full help about that command. */
+function helpFor(command: string): string {
+  const lines = HELP.split("\n");
+  const out: string[] = [];
+  lines.forEach((l, n) => {
+    if (new RegExp(`^  (\\S+\\|)*${command}\\b`).test(l)) {
+      out.push(l);
+      for (let k = n + 1; k < lines.length && /^ {6,}/.test(lines[k]!); k++) out.push(lines[k]!);
+    }
+  });
+  return out.length ? `hs ${command}\n\n${out.join("\n")}` : START;
+}
+
 async function main(argv: string[]): Promise<number> {
-  let root = findRoot(process.cwd(), ".haystack");
+  // The nearest .haystack; before there is one, the repository's top (where .git is).
+  let root = existsSync(join(findRoot(process.cwd(), ".haystack"), ".haystack")) ? findRoot(process.cwd(), ".haystack") : findRoot(process.cwd(), ".git");
   if (argv[0] === "--root") {
     root = argv[1] ?? root;
     argv = argv.slice(2);
@@ -296,11 +343,11 @@ async function main(argv: string[]): Promise<number> {
   const o = options(argv);
   const [subject = "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
-    console.log(HELP);
+    console.log(subject === "help" && action === "all" ? HELP : o.words.length && subject !== "help" ? helpFor(subject) : START);
     return 0;
   }
   if (subject === "init") return init(root, o.flags.has("apply"));
-  const ctx = await context(root, o.flags.has("fresh"));
+  const ctx = await context(root, o.flags.has("fresh"), o.flags.has("json"));
   const json = o.flags.has("json");
 
   switch (subject) {
@@ -344,7 +391,7 @@ async function main(argv: string[]): Promise<number> {
         return l.status === "landed" || l.status === "dry-run" ? 0 : 1;
       }
       o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
-      return runCapability(ctx, "land", o);
+      return runCapability(ctx, "land", o, [action!]);
     }
     case "lane": {
       const lanes = await import("./lanes.ts");
@@ -416,6 +463,13 @@ async function main(argv: string[]): Promise<number> {
       const facts = await readRegister(ctx.root, ctx.config.register);
       const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items);
       console.log(json ? JSON.stringify(view, null, 2) : renderAtlas(view, { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined }));
+      return 0;
+    }
+    case "tidy": {
+      const { tidy, renderTidy } = await import("./tidy.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const t = tidy(facts.items);
+      console.log(json ? JSON.stringify(t, null, 2) : renderTidy(t, facts.items));
       return 0;
     }
     case "punchlist": {
@@ -602,9 +656,11 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     default:
       if (resolve(ctx.config, subject) && (subject.includes(":") || subject in { verify: 1, pins: 1 }))
-        return runCapability(ctx, subject, o);
+        return runCapability(ctx, subject, o, o.words.slice(1));
+      // The repository's own support by its own name: `hs test` is repo:test, `hs release v2` is repo:release v2.
+      if (ctx.config.support?.[subject]) return runCapability(ctx, `repo:${subject}`, o, o.words.slice(1));
   }
-  console.error(HELP);
+  console.error(`hs: no command or support task "${subject}"\n\n${START}`);
   return 2;
 }
 

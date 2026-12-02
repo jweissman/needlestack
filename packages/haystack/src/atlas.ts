@@ -144,14 +144,31 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
   return { atlas: { source, roots }, issues };
 }
 
-/** Without an authored atlas: a tree from capability paths ("a/b/c" or "a.b.c"). */
-export function deriveAtlas(items: Pick<Item, "capability">[]): Atlas {
+// Register sections that sort by kind or state, not by area; they say nothing about where a capability lives.
+const NOT_AN_AREA = /^(defects?|bugs?|issues?|wanted|requirements?|directions?|initiatives?|support|open|closed|done|active|held|backlog|archive|todo|tasks?|items?|register|notes?)$/i;
+
+/** A register section as an area name: "2. Runtime" → "Runtime"; undefined when it sorts by kind or state. */
+export function areaOf(section: string | undefined): string | undefined {
+  const name = (section ?? "").replace(/^\s*(?:[0-9]+|[IVX]+|[A-Z])[.)]\s+/, "").trim();
+  return name && !NOT_AN_AREA.test(name) ? name : undefined;
+}
+
+/**
+ * Without an authored atlas: a tree from capability paths ("a/b/c" or "a.b.c"). A flat capability sits under the
+ * register section its items are written in ("## 1. Parser"), when those sections name areas; else one aspect.
+ */
+export function deriveAtlas(items: (Pick<Item, "capability"> & { section?: string })[]): Atlas {
   const roots: AtlasNode[] = [];
   const caps = [...new Set(items.map((i) => i.capability).filter((c): c is string => !!c))].sort();
+  const home = (cap: string) => {
+    const count = new Map<string, number>();
+    for (const i of items) if (i.capability === cap && areaOf(i.section)) count.set(areaOf(i.section)!, (count.get(areaOf(i.section)!) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
   for (const cap of caps) {
     const parts = cap.split(/[/.]/).filter(Boolean);
-    // Flat names share one aspect; paths become the hierarchy.
-    const path = parts.length > 1 ? parts.slice(0, -1) : ["ungrouped capabilities"];
+    // Paths become the hierarchy; flat names sit under their register section, or share one aspect.
+    const path = parts.length > 1 ? parts.slice(0, -1) : [home(cap) ?? "ungrouped capabilities"];
     let level = roots;
     let parent: AtlasNode | undefined;
     path.forEach((name, depth) => {
@@ -261,7 +278,7 @@ function summary(r: Rollup): string {
 export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolean; depth?: number } = {}): string {
   const t = v.totals;
   const out = [
-    `ATLAS  ${v.source ?? "derived from capability paths (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""} · ${t.pinned}/${t.capabilities} pinned (${t.pins} pins)`,
+    `ATLAS  ${v.source ?? "derived from the register (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""} · ${t.pinned}/${t.capabilities} pinned (${t.pins} pins)`,
     "",
   ];
   const walk = (n: AtlasView["nodes"][number]) => {
@@ -295,7 +312,7 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
 }
 
 /** The authored atlas when configured (falling back to derived if it is missing), else one derived from capability paths. */
-export async function loadAtlas(root: string, source: string | undefined, items: Pick<Item, "capability">[]): Promise<Atlas> {
+export async function loadAtlas(root: string, source: string | undefined, items: (Pick<Item, "capability"> & { section?: string })[]): Promise<Atlas> {
   if (source) {
     const file = Bun.file(`${root}/${source}`);
     if (await file.exists()) return parseAtlas(await file.text(), source).atlas;

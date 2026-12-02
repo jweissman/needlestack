@@ -27,6 +27,13 @@ hs acme:refresh-fixtures
 hs ruby:upgrade-dependencies
 ```
 
+At the terminal, a repository's own support task may also be called by its own
+name when no intrinsic has that name: `hs test` runs `repo:test`, and
+`hs land feature-x` lands through `[land] support`. Words after the name reach
+the command as `"$@"`, which is data to the shell. Scripts and agents should
+use the namespaced form, which never changes meaning when an intrinsic is
+added. Adopting an existing repository is described in [adopt.md](adopt.md).
+
 The namespace identifies the provider of a capability. Installation scope is a
 different concern: providers may be available locally, from project config,
 from an organization support repository, or globally.

@@ -36,7 +36,7 @@ export interface Stats {
   initiatives: InitiativeView[];
   blockers: { id: string; what: string; owner: string; pri: string; blocks: number; state: string }[];
   decisions: { waiting: number; unblock: number; ids: string[] };
-  next: { id: string; what: string; for: string; reasons: string[] }[];
+  next: { id: string; what: string; for: string; owner?: string; reasons: string[] }[];
   gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[] }[];
   ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
   measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
@@ -101,7 +101,10 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const openSeries = versions.map((v) => ({ at: v.at, value: v.items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length }));
   // Flow is about work; initiatives are the frame it moves in.
   const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
-  const ages = open.map((i) => days(history.get(i.id)?.firstSeen ?? now.toISOString(), now)).sort((a, b) => a - b);
+  // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
+  // writes one, else when the item first appeared in git; the earlier of the two.
+  const openedOf = (i: Item) => [i.since, history.get(i.id)?.firstSeen].filter((d): d is string => !!d).sort()[0] ?? now.toISOString();
+  const ages = open.map((i) => days(openedOf(i), now)).sort((a, b) => a - b);
   const median = ages.length ? ages[Math.floor(ages.length / 2)]! : null;
 
   // The plan, without any job state (that is needle's).
@@ -189,7 +192,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       reopened: inWindow.filter((e) => e.from === "closed" && e.to !== "closed"),
       median_open_age_days: median,
       oldest_open: open
-        .map((i) => ({ id: i.id, what: i.what, age_days: days(history.get(i.id)?.firstSeen ?? now.toISOString(), now) }))
+        .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i), now) }))
         .sort((a, b) => b.age_days - a.age_days)
         .slice(0, 3),
       stale_open: open
@@ -205,7 +208,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       unblock: new Set(decisions.flatMap((d) => d.unblocks)).size,
       ids: decisions.map((d) => d.item.id),
     },
-    next: p.next.slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons })),
+    next: p.next.slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons })),
     gates,
     ratchets,
     measures,
@@ -247,7 +250,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
 
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0);
-  add(`REGISTER     ${r.total} items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})`);
+  add(`REGISTER     ${r.total} items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
   add(`  kinds      ${tally(r.by_kind)}`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   const f = s.flow;
@@ -279,7 +282,10 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
 
   if (s.next.length) {
     add("NEXT BEST");
-    s.next.forEach((n, k) => add(`  ${k + 1}. ${n.id.padEnd(6)} for ${n.for.padEnd(6)} ${cut(n.what, 80)}`));
+    // "for agent" only means something where agents take work; elsewhere the owner, as the register names them.
+    const agents = s.next.some((n) => n.for === "agent");
+    const width = agents ? 9 : Math.max(0, ...s.next.map((n) => (n.owner ?? "").length));
+    s.next.forEach((n, k) => add(`  ${k + 1}. ${n.id.padEnd(6)} ${width ? `${(agents ? `for ${n.for}` : (n.owner ?? "")).padEnd(width)} ` : ""}${cut(n.what, 80)}`));
     add("");
   }
 

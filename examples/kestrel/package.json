@@ -1,0 +1,1 @@
+{ "name": "kestrel", "type": "module", "scripts": { "test": "bun test", "typecheck": "tsc --noEmit", "lint": "eslint src", "check:fast": "script/support check" } }

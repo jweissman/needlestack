@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { catalog, resolve } from "./capabilities.ts";
 import { invalidInputs, judge } from "./execute.ts";
-import { insertRow, normalize, parseRegister, select, setCell } from "./register.ts";
+import { insertRow, normalize, parseRegister, select, setCell, stateOf, stateWords } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -41,7 +41,7 @@ describe("register", () => {
     expect(items.map((i) => i.id)).toEqual(["X-1", "X-1", "X-2"]);
     expect(faults).toEqual([
       'b.md:4: duplicate id X-1 (first at b.md:3)',
-      'b.md:4: X-1 has unknown state "opne"',
+      'b.md:4: X-1 has unknown state "opne" (did you mean "open"?)',
       "b.md:5: row has no id",
       "b.md:6: row has 4 cells, header has fewer or more",
     ]);
@@ -122,3 +122,26 @@ describe("register history", () => {
     expect(items.get("Y")).toEqual({ firstSeen: "2026-11-05", lastChanged: "2026-11-09" });
   });
 });
+
+describe("the register's own words for states", () => {
+  const TABLE = "| ID | What | Owner | Status |\n|---|---|---|---|\n| KS-1 | a | dana | fixed (2026-11-20) |\n| KS-2 | b | | In Progress |\n| KS-3 | c | | parked |\n| KS-4 | d | | shipped-ish |\n";
+  test("common words mean one of the four states, are shown as written, and keep their date", () => {
+    const { items, faults } = normalize(parseRegister(TABLE, "doc/bugs.md"));
+    expect(items.map((i) => [i.id, i.state, i.said, i.since])).toEqual([
+      ["KS-1", "closed", "fixed", "2026-11-20"],
+      ["KS-2", "active", "in progress", undefined],
+      ["KS-3", "held", "parked", undefined],
+      ["KS-4", "shipped-ish", undefined, undefined],
+    ]);
+    expect(faults).toEqual(['doc/bugs.md:6: KS-4 has unknown state "shipped-ish" (say which state it means in .haystack: [register] states = { closed = ["shipped-ish"] }, or open, active, held)']);
+  });
+  test("[register] states adds the repository's words; the first is the one written", () => {
+    const config = { states: { closed: ["shipped-ish", "fixed"] } };
+    expect(normalize(parseRegister(TABLE, "doc/bugs.md"), config).faults).toEqual([]);
+    expect(stateWords(config).closed!.slice(0, 2)).toEqual(["shipped-ish", "fixed"]);
+    expect(stateOf("WONTFIX", stateWords())).toBe("closed");
+    // The older list form still allows a state of its own.
+    expect(stateOf("triaged", stateWords({ states: ["open", "triaged", "closed"] }))).toBe("triaged");
+  });
+});
+

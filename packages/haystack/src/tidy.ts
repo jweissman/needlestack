@@ -37,3 +37,18 @@ export function tidy(items: Item[], threshold = 0.4): Tidy {
     unplaced: open.filter((i) => !i.capability).map((i) => i.id),
   };
 }
+
+/** hs tidy: grooming to do, in words. Look-alikes are a shortlist by shared words, not duplicates for sure. */
+export function renderTidy(t: Tidy, items: Item[]): string {
+  const what = (id: string) => items.find((i) => i.id === id)?.what ?? "";
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const out = [`TIDY  ${t.lookalikes.length} look-alike pair${t.lookalikes.length === 1 ? "" : "s"} · ${t.ownerless.length} with no owner · ${t.unplaced.length} with no capability`];
+  if (t.lookalikes.length) {
+    out.push("", "  look alike (shared words; check, then merge or reword one)");
+    for (const l of t.lookalikes) out.push(`    ${l.a.padEnd(8)} ${cut(what(l.a), 44).padEnd(44)}  ~ ${l.b.padEnd(8)} ${cut(what(l.b), 44)}`);
+  }
+  if (t.ownerless.length) out.push("", `  no owner      ${t.ownerless.slice(0, 16).join(" ")}${t.ownerless.length > 16 ? ` … ${t.ownerless.length - 16} more` : ""}`);
+  if (t.unplaced.length) out.push(`  no capability ${t.unplaced.slice(0, 16).join(" ")}${t.unplaced.length > 16 ? ` … ${t.unplaced.length - 16} more` : ""}`);
+  if (!t.lookalikes.length && !t.ownerless.length && !t.unplaced.length) out.push("  ✓ nothing to tidy");
+  return out.join("\n");
+}

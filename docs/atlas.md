@@ -30,6 +30,17 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: landing needs granted write authority → e2e/needle.e2e.test.ts › authority > landing needs granted write authority, through needle run or a pilot
   - pin: the repository's own landing procedure runs with its inputs → e2e/needle.e2e.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
 
+### D. Adoption
+- `adopt` An existing repository, read in its own words: its register, its states, its support door (docs/adopt.md)
+  - pin: before init, hs reads the repository as init would and says so once → e2e/adopt.e2e.test.ts › adopting an existing repository > before init, hs reads the repository as init would and says so once
+  - pin: init proposes the register in its own words, the support wrapper, its landing and its baselines → e2e/adopt.e2e.test.ts › adopting an existing repository > init proposes the register in its own words, the support wrapper, its landing and its baselines
+  - pin: the register shows and writes the repository's words → e2e/adopt.e2e.test.ts › adopting an existing repository > the register shows and writes the repository's words
+  - pin: the atlas is the register's own areas until someone authors one → e2e/adopt.e2e.test.ts › adopting an existing repository > the atlas is the register's own areas until someone authors one
+  - pin: support runs through the repository's own door, with its words as data → e2e/adopt.e2e.test.ts › adopting an existing repository > support runs through the repository's own door, with its words as data
+  - pin: with no register yet, verify passes and the first item starts one → e2e/adopt.e2e.test.ts › a repository with no register yet > verify passes, and the first item starts the register (NS-195)
+  - pin: common state words mean one of the four states, shown as written → packages/haystack/src/register.test.ts › the register's own words for states > common words mean one of the four states, are shown as written, and keep their date
+  - pin: a support wrapper's commands are its case arms → packages/haystack/src/init.test.ts › hs init > a support wrapper's commands are its case arms, without help and the catch-all
+
 ## II. Needle — the project front door
 
 ### A. Orientation
@@ -63,7 +74,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a receipt seen twice is recorded once → apps/space-needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
   - pin: messages attach to jobs and read as JSON → e2e/needle.e2e.test.ts › the project room > messages attach to jobs and are readable by agents as JSON
 - `cli` The needle and hs command lines
-  - pin: needle and hs name the missing file and suggest init → e2e/needle.e2e.test.ts › a repository without configuration > needle and hs name the missing file and suggest init (NS-5)
+  - pin: needle names the missing file; hs reads the repository as init would → e2e/needle.e2e.test.ts › `a repository without configuration > needle names the missing file and suggests init; hs reads the repository as init would` (NS-5)
   - pin: haystack mcp reads and orders the register → packages/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
   - pin: haystack note writes raw intake outside the register → e2e/needle.e2e.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
 

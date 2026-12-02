@@ -4,7 +4,7 @@
 
 import type { HaystackConfig } from "../../protocol/src/index.ts";
 import { allCapabilities, parseAtlas, type Atlas } from "./atlas.ts";
-import { DEFAULT_KINDS, DEFAULT_STATES, KNOWN_COLUMNS, normalize, parseRegister, tables, type RegisterRow } from "./register.ts";
+import { DEFAULT_KINDS, distance, KNOWN_COLUMNS, normalize, parseRegister, statesOf, tables, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
   level: "error" | "warning";
@@ -19,7 +19,6 @@ export interface LintResult {
   checked: { sources: string[]; tables: number; rows: number; atlas: string | null };
 }
 
-const OWNERS = ["agent", "human"];
 const SEVERITY = /^(S[0-3]|critical|major|minor|trivial|blocker|high|medium|low|\d+(\.\d+)?)$/i;
 const IMPACT = /^(high|medium|med|low|\d+(\.\d+)?)$/i;
 const PRIORITY = /^P[0-3]$/;
@@ -35,7 +34,8 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
   for (const source of sources) {
     const file = Bun.file(`${root}/${source}`);
     if (!(await file.exists())) {
-      add("error", source, "missing-source", "register source does not exist");
+      // Not there yet is a beginning, not a fault: the first `hs register add` writes it.
+      add("warning", source, "missing-source", `no register here yet; hs register add --id ID --what "…" --apply starts it`);
       continue;
     }
     const text = await file.text();
@@ -44,7 +44,12 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
     if (!found.length) add("error", source, "no-tables", "no Markdown table with an `id` column");
     for (const t of found) {
       const where = `${source}:${t.start + 1}`;
-      for (const col of t.header) if (!KNOWN_COLUMNS.includes(col)) add("warning", where, "unknown-column", `column "${col}" is ignored by hs (known: ${KNOWN_COLUMNS.join(", ")})`);
+      // The repository's own columns (source, notes, links) are its words and stay unread; only a near miss of a
+      // column Haystack reads ("stauts") is worth a word.
+      for (const col of t.header) {
+        const near = KNOWN_COLUMNS.includes(col) ? undefined : KNOWN_COLUMNS.find((k) => k.length > 3 && distance(col, k) <= (k.length >= 6 ? 2 : 1));
+        if (near) add("warning", where, "unknown-column", `column "${col}" is not read; did you mean "${near}"?`);
+      }
       for (const need of ["what", "state", "pri"]) if (!t.header.some((h) => KNOWN_COLUMNS.includes(h) && aliasOf(h) === need)) add("warning", where, "missing-column", `table has no ${need} column`);
     }
     const parsed = parseRegister(text, source);
@@ -67,12 +72,11 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
     add("error", m?.[1] ?? "register", "structure", m?.[2] ?? f);
   }
 
-  const states = config.register?.states ?? DEFAULT_STATES;
+  const states = statesOf(config.register);
   for (const i of items) {
     const where = `${i.source}:${i.line}`;
     if (!i.what.trim()) add("error", where, "empty-what", `${i.id} says nothing about what it is`);
     if (!i.state) add("error", where, "missing-state", `${i.id} has no state (expected ${states.join(", ")})`);
-    if (i.owner && !OWNERS.includes(i.owner)) add("error", where, "owner", `${i.id} owner "${i.owner}" is not agent or human; steer cannot decide`);
     if (i.severity && !SEVERITY.test(i.severity)) add("error", where, "severity", `${i.id} severity "${i.severity}" is not S0–S3, critical/major/minor/trivial or a number`);
     if (i.impact && !IMPACT.test(i.impact)) add("error", where, "impact", `${i.id} impact "${i.impact}" is not high/medium/low or a number`);
     if (i.state !== "closed" && i.kind !== "initiative" && !i.pri) add("warning", where, "missing-priority", `${i.id} is open with no priority; punchlist and plan rank it last`);
