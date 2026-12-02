@@ -376,6 +376,7 @@ test("a pal speaks only for itself: a reply that carries on the room's transcrip
   expect(ownWords("🐢 trusty-turtle: an octopus.\n🦦 orderly-otter: an energetic otter.\n🐸 fond-frog: a chatty frog", otter, all)).toBe("an energetic otter.");
   expect(ownWords("🐢 trusty-turtle: an octopus.\n🐸 fond-frog: a dolphin.", otter, all)).toBe(""); // nothing of its own: nothing posted
   expect(ownWords("Fond Frog: ribbit, hello!", frog, all)).toBe("ribbit, hello!");
+  expect(ownWords("🐢: a gentle sloth", turtle, all)).toBe("a gentle sloth");
   expect(ownWords("Sure: two things.\n- first\n- second", otter, all)).toBe("Sure: two things.\n- first\n- second");
   expect(ownWords("The frog said 🐸 is green", otter, all)).toBe("The frog said 🐸 is green");
 });

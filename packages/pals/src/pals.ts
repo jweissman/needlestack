@@ -158,7 +158,7 @@ export function ownWords(body: string, pal: { name: string; emoji: string; displ
   if (end < 0) end = lines.length;
   const mine = lines.slice(start, end).join("\n").trim();
   // Its own face in front is a doubled face; its own name in front counts only as "name:" (a display name may be a word).
-  const self = new RegExp(`^\\s*(?:${esc(pal.emoji)}\\s*(?:(?:${tags(pal).slice(1).map(esc).join("|")})\\s*[:›]\\s*)?|(?:\\*\\*)?(?:${tags(pal).slice(1).map(esc).join("|")})(?:\\*\\*)?\\s*[:›]\\s*)`, "iu");
+  const self = new RegExp(`^\\s*(?:${esc(pal.emoji)}\\s*(?:(?:${tags(pal).slice(1).map(esc).join("|")})\\s*)?[:›]?\\s*|(?:\\*\\*)?(?:${tags(pal).slice(1).map(esc).join("|")})(?:\\*\\*)?\\s*[:›]\\s*)`, "iu");
   return mine.replace(self, "").trim() || mine;
 }
 
@@ -325,8 +325,10 @@ export function createPals(opts: PalsOptions = {}): Pals {
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
     const started = performance.now();
-    const said = await voice(w, ctx.brief ? { ...pal, brief: ctx.brief } : pal);
+    let said = await voice(w, ctx.brief ? { ...pal, brief: ctx.brief } : pal);
     if (said) said.body = ownWords(said.body, pal, list());
+    // Nothing of its own to say (its whole reply was other pals' lines): silence, not an empty post.
+    if (said && !said.body.trim()) said = null;
     if (said) {
       const m = mindOf(pal);
       said.meta = { mind: m.where, voice: pal.voice, model: m.model, ms: Math.round(performance.now() - started) };
