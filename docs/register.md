@@ -56,6 +56,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-185 | needle report shows a stale measure as current: open_items reads 26 while the register has 105 open, with no date on the reading | defect | open | P2 | observe | I-3 |  | agent |
 | NS-191 | needle, hs and pals are not on PATH after cloning: package.json declares the bins but nothing links them (bun link) or says how, so a person types 'needle serve' and gets 'command not found' | friction | open | P2 | cli | I-1 |  | agent |
 | NS-192 | 'Failed to start server. Is port 7427 in use?' when needle serve is already running: say who holds the port (the lobby knows: pid, started by whom, since when) and how to stop or reuse it | friction | open | P2 | cli | I-3 |  | agent |
+| NS-193 | needle's NEEDS ATTENTION lists items that closed hours ago (NS-184, closed at 15:05, still shown at 15:11) because orient reads the register as last observed by a verify run; it should read the register file, or say how old its view is | defect | open | P2 | orient | I-3 |  | agent |
+| NS-194 | needle schedule list shows a past time as 'next' after a missed occurrence (steer: next 15:00 at 15:11); show the next occurrence still to come, and say the missed one was lost | friction | open | P3 | cli | I-3 |  | agent |
 
 ## Wanted
 
@@ -221,3 +223,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-188 | Two kinds of pal: readers (they read the shelf and answer about the project) and company (no reads; asked about the project, they say so and point to a reader). Adoption asks which; the room sends project questions to readers first | requirement | open | P2 | pals | I-8 |  | agent |
 | NS-189 | Each pal's colour is a hex value written to pals.toml at adoption and shown in pals list and the profile; it is an accent (token, name, card edge, terminal name), never the colour of body text | requirement | open | P3 | pals | I-8 |  | agent |
 | NS-190 | Grooming is hand-editing: the register has no command to change an item's priority or text, no 'duplicate of' or reason for a state change, and held had no effect on next until 2026-12-02 | friction | open | P2 | register | I-1 |  | agent |
+| NS-195 | A fresh hs init leaves a repo whose first hs verify fails ('[register] sources is empty') with no next step. Init should scaffold docs/register.md, docs/notes.md and an atlas stub, a test task that passes with no tests yet (bun test --pass-with-no-tests), a check task and a land gate, so verify passes and says what to do next (found adopting examples/mdlinks) | friction | open | P1 | haystack | I-1 |  | agent |
+| NS-196 | Agent profiles are 25 lines of opaque argv copied by hand from another repo; offer named presets (claude-sandboxed, codex-lmstudio, ...) that hs init can add and .haystack can name, with overrides | friction | open | P2 | agents | I-1 |  | agent |
+| NS-197 | One package (needlestack) installs hs, haystack, needle and pals together, so haystack cannot be installed alone though the product says each tool is useful alone; bun link also prints advice about package.json dependencies that does not apply | friction | open | P2 | cli | I-10 |  | human |
+| NS-198 | README drift: it still documents hs metric add (renamed to measure in NS-81); the README's commands should be checked by a pin that runs each one's --help | defect | open | P3 | cli | I-1 |  | agent |

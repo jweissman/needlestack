@@ -1,0 +1,3574 @@
+{
+  "capabilities": {
+    "e2e": "End-to-end tests and test hygiene",
+    "register": "The Markdown register — parse, edit, lint, history",
+    "haystack": "Capabilities, pins, ratchets, metrics, cache, stats, atlas, punchlist",
+    "ci": "The CI gate — the same verify locally and in CI, with a PR comment",
+    "landing": "Batch, bisect and land changes as a repository-defined procedure",
+    "orient": "Orientation in the terminal",
+    "page": "The project page served by needle serve",
+    "report": "Reports and briefs over a window",
+    "observe": "Provider observers — GitHub PRs, checks and reviews with freshness",
+    "sessions": "Who is working now — agent jobs, MCP and hs sessions",
+    "plan": "Initiatives, next best, steering",
+    "store": "Durable jobs, receipts, messages and schedules",
+    "cli": "The needle and hs command lines",
+    "agents": "Dispatch, the actor, workspaces, patches and review",
+    "runner": "The runner protocol and its transports",
+    "repo": "Repository setup — git, layout, install",
+    "security": "Authority, sandboxing and credentials",
+    "pals": "Named pals that wake, read and post — names and faces shared with needle's agents",
+    "postbox": "The local shelf and forum (RFC 0001)",
+    "lobby": "What is running on this machine, what it runs and why: services, workers, agent sessions, puppeted pals"
+  },
+  "items": [
+    {
+      "id": "NS-5",
+      "what": "needle and hs die with raw ENOENT outside a configured repo; no init (F-1)",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 27,
+      "capability": "cli",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-6",
+      "what": "needlestack is not under git: revisions read 'worktree' and agent workspaces cannot be worktrees (F-2)",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 28,
+      "capability": "repo",
+      "initiative": "I-0",
+      "owner": "human"
+    },
+    {
+      "id": "NS-7",
+      "what": "register add failed on an empty table (F-3)",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 29,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-8",
+      "what": "run_capability returns only an output tail: repo:test reports skipped tests but no tool can show which or why",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 30,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-9",
+      "what": "No way to see what changed between receipts (files, diff) even at the same revision",
+      "kind": "friction",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 31,
+      "capability": "observe",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-10",
+      "what": "agent:claude allowlist is not a boundary: non-allowlisted Bash ran under acceptEdits; needs OS sandboxing before untrusted goals",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 32,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "human"
+    },
+    {
+      "id": "NS-11",
+      "what": "needle dispatch/job --follow closed the store before following (missing await)",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 33,
+      "capability": "cli",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-12",
+      "what": "MCP read tools (register_list, run_capability) create jobs that crowd orientation RECENT",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 34,
+      "capability": "orient",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-15",
+      "what": "claude -p waits 3s for stdin when not given </dev/null (harness callers)",
+      "kind": "friction",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 35,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-16",
+      "what": "codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 36,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-17",
+      "what": "hs register set changes only state; correcting an item's text means hand-editing the Markdown",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P3",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 37,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-37",
+      "what": "actor leaked NEEDLE_TOKEN into agents and gates (found by the another item agent: its e2e runs authenticated with the wrong token)",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 38,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-78",
+      "what": "e2e tests inherited agent session variables: inside an agent's copy, receipts were tagged as job evidence and a telemetry test failed every time (looked flaky; three agents reported it)",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 39,
+      "capability": "e2e",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-80",
+      "what": "needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed)",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P3",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 40,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-85",
+      "what": "agent:claude cannot run bun bin/haystack|needle (only bun test/check/run), so it cannot run haystack verify itself; decide whether to allow Bash(bun bin/*) for agents",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 41,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "human"
+    },
+    {
+      "id": "NS-86",
+      "what": "Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 42,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-88",
+      "what": "hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 43,
+      "capability": "cli",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-173",
+      "what": "A ratchet command has no timeout: job 176 hung 4h because 'bun test | grep' waited on a pipe that hs listen processes, left running by the lane's e2e tests, held open. Ratchets and gates need a timeout and must kill their whole process group",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 44,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-174",
+      "what": "Tests leak lanes: 1,930 lane directories (164 MB) in TMPDIR/haystack-lanes from hs-lanes, hs-work, hs-land and agent-run temp repos; since lanes left .git, removing a temp repo no longer removes its lanes. Fold into the another item temp_leaks ratchet",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 45,
+      "capability": "e2e",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-175",
+      "what": "needle saw job 176 'running without progress' for 4h and only said so: a stalled job is never cancelled or escalated, and the director's session was not allowed to cancel it (classifier refused needle cancel). Needs a stall watchdog with a declared limit",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 46,
+      "capability": "agents",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-176",
+      "what": "Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 47,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-177",
+      "what": "hs register add needs the caller to choose the id; it should take the next free one when --id is omitted and print it",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P3",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 48,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-178",
+      "what": "Lanes have no dependencies: since lanes moved to TMPDIR (6f4fe47) node_modules no longer resolves from the repo, so bun check fails before the agent starts; seven overnight ladder jobs (163-174) failed every rung on it, 9.90 USD",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P0",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 49,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-179",
+      "what": "The ladder never checks that the base is green: when a gate already fails at the lane's base, it blames the agent and climbs to the paid rung instead of stopping with 'base is red' and filing it",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P0",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 50,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-180",
+      "what": "A failed agent run's receipt keeps no gate output (digest {}): needle patch says 'repo:check failed' but nothing records why; the cause of seven failures was found only by running bun check in a lane by hand",
+      "kind": "friction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 51,
+      "capability": "agents",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-181",
+      "what": "Pals make up project facts: asked in the room what to work on, all three invented work (a failing CI pipeline, an auth endpoint) while the shelf's punchlist named another item. A question about the project should bring the shelf headlines, and a pal that does not know should say so",
+      "kind": "defect",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 52,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-182",
+      "what": "The terminal lags the page: pals list still says 'model' and a raw cron, not where each pal thinks and when it wakes in words; otter and turtle share the default brief, so they sound alike",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 53,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-183",
+      "what": "A room answer takes the sum of every pal's time (43 s for three; the frog alone 37 s on a cold model) and the HTTP call returns only when all are done; replies should arrive as each pal finishes",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 54,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-184",
+      "what": "A broken harness poisons the plan: 22 items failed overnight on another item, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-179"
+      ],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 55,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-185",
+      "what": "needle report shows a stale measure as current: open_items reads 26 while the register has 105 open, with no date on the reading",
+      "kind": "defect",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 56,
+      "capability": "observe",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-191",
+      "what": "needle, hs and pals are not on PATH after cloning: package.json declares the bins but nothing links them (bun link) or says how, so a person types 'needle serve' and gets 'command not found'",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 57,
+      "capability": "cli",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-192",
+      "what": "'Failed to start server. Is port 7427 in use?' when needle serve is already running: say who holds the port (the lobby knows: pid, started by whom, since when) and how to stop or reuse it",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Defects",
+      "source": "docs/register.md",
+      "line": 58,
+      "capability": "cli",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-1",
+      "what": "Socket runner transport with reconnect, resume and heartbeat",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 64,
+      "capability": "runner",
+      "initiative": "I-6",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-2",
+      "what": "Globally unique job ids so local and hosted coordinators reconcile",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 65,
+      "capability": "store",
+      "initiative": "I-6",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-3",
+      "what": "Capability resolution beyond repository-local (profile, organization, default)",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 66,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-4",
+      "what": "GitHub observer with freshness: PRs, checks, reviews as sourced observations",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 67,
+      "capability": "observe",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-13",
+      "what": "needle apply checks staleness against the live tree and can apply onto a branch with a commit",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 68,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-14",
+      "what": "project page: agent events, patch review and apply/cancel buttons",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 69,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-18",
+      "what": "hs init discovers package scripts, tests and CI and proposes a .haystack",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 70,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-19",
+      "what": "Decide the feature-pin format: how a claim names its proving test(s)",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 71,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "human"
+    },
+    {
+      "id": "NS-20",
+      "what": "Pins as executable docs, exactly as docs/ontology.md says: `- pin: CLAIM → FILE › TEST` under atlas capabilities, quasi-static check in verify, `haystack pins --run` records results, atlas shows proof coverage",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-19"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 72,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-21",
+      "what": "hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-20"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 73,
+      "capability": "ci",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-22",
+      "what": "hs serve: a tiny page of feature pins with run-proof buttons (executable docs)",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-20"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 74,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-23",
+      "what": "Content-addressed run cache and hs test --affected",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-20"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 75,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-24",
+      "what": "Decide the landing pipeline format in .haystack (strategy, gates, provider merge)",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 76,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "human"
+    },
+    {
+      "id": "NS-25",
+      "what": "hs land A B C: speculative batch integration with gates and receipts; [land] strategy (rebase-ff default, squash, merge), trunk-based, optional CI offload",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-96"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 77,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-26",
+      "what": "Bisect a failing batch to the culprit change",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-25"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 78,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-27",
+      "what": "The same landing command as a CI merge gate",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-25",
+        "NS-21"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 79,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-28",
+      "what": "Landing queue and agents-at-work as the page's main view",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P1",
+      "needs": [
+        "NS-4",
+        "NS-25"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 80,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-29",
+      "what": "Every held change says why, with its evidence",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-28"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 81,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-30",
+      "what": "A failed landing dispatches the owning agent with the failing receipt",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-26",
+        "NS-10"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 82,
+      "capability": "agents",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-31",
+      "what": "Attempt and budget limits with a human decision point for repair",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-30"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 83,
+      "capability": "agents",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-32",
+      "what": "Initiatives and next best: needle plan and needle next over the register",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 84,
+      "capability": "plan",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-33",
+      "what": "Steering schedule: dispatch the next agent-owned item with review backpressure",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-32"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 85,
+      "capability": "plan",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-34",
+      "what": "A pilot proposes re-ordering and new items from receipts; a person accepts",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-33"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 86,
+      "capability": "plan",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-35",
+      "what": "Per-runner credentials instead of one shared runner token",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 87,
+      "capability": "security",
+      "initiative": "I-6",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-36",
+      "what": "Project page plan panel: initiatives with progress, next best with reasons, review queue with patch/apply/reject",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-32"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 88,
+      "capability": "page",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-38",
+      "what": "hs stats: register counts and flow from git, initiatives, blockers, next best, last known gates and ratchets, recent activity",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 89,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-39",
+      "what": "bin/hs and bin/needle executables that find their repository root from any directory",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 90,
+      "capability": "cli",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-40",
+      "what": "Metrics, reading history with trends, content-addressed check cache, and hs pin|ratchet|metric add",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 91,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-41",
+      "what": "Sessions: MCP clients and agent hs runs identify themselves; needle sessions shows who is working and on what",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 92,
+      "capability": "sessions",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-42",
+      "what": "needle report and hs recon: shipped, agents and cost, movement, plan, hotspots; optional pilot summary marked as inference; schedulable",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 93,
+      "capability": "report",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-43",
+      "what": "Staged end-to-end: needle plans, steers and lands a real defect fix through a persistent actor (scripted and live)",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 94,
+      "capability": "e2e",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-44",
+      "what": "hs atlas: an authored Markdown feature map (aspects, sections, deeper levels) with the register rolled up; derived from capability paths when absent",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 95,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-45",
+      "what": "hs punchlist: open defects in work order, P0s first, then severity × impact with sources",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 96,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-46",
+      "what": "hs lint: errors that break downstream readers, warnings for what they ignore; verify gates on lint errors",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 97,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-47",
+      "what": "Split the haystack capability in the atlas: it holds 9 items across checks, stats, pins and resolution",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 98,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-48",
+      "what": "Named agents (adjective-animal with emoji), reused per profile; every job has one; needle agents, needle agent NAME --follow",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 99,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-49",
+      "what": "Humane surfaces: a headline in orient and on the page, agent credit on apply, atlas emoji and capitalised aspects, needle drydock",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 100,
+      "capability": "orient",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-50",
+      "what": "Address agents by name in the room (@fox): the message reaches that agent's running job as context",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 101,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-51",
+      "what": "Agent cards remember: last summaries, strengths by capability (which atlas areas each agent has landed work in)",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 102,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-52",
+      "what": "Space Needle webapp spike: decide once the CLI, MCP and drydock surfaces settle",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 103,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "human"
+    },
+    {
+      "id": "NS-53",
+      "what": "People are participants too: faces for people in the room and on apply, needle whoami",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 104,
+      "capability": "orient",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-54",
+      "what": "pals: a tiny package of named pals (jokes, digest, model voices) that wake on cron, read and post, and take no actions; names and faces shared with needle",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 105,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-55",
+      "what": "Postbox RFC 0001: shelf of standard reports and a forum with an inbox; hs publish, needle reports and agent inbox posts",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 106,
+      "capability": "postbox",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-56",
+      "what": "Unread markers for the person's inbox, and retention for posts/",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 107,
+      "capability": "postbox",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-57",
+      "what": "Decide whether needle's room becomes the postbox forum or bridges to it",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 108,
+      "capability": "postbox",
+      "initiative": "I-5",
+      "owner": "human"
+    },
+    {
+      "id": "NS-58",
+      "what": "Pals over MCP: any agent harness can read the shelf and post to the forum (read and post only)",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 109,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-59",
+      "what": "Experiment: Claude and Codex in one forum board, talking through the postbox",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 110,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-60",
+      "what": "Dashboard redesign: tiles with trends, feature map breakdown, run buttons, review, agents, a room with a listening local agent",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 111,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-61",
+      "what": "pals API with inversion of control (Postbox, createPals with caller voices/outlets) and pals serve for talking to pals",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 112,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-62",
+      "what": "haystack as a name for hs; haystack note -m for raw intake in docs/notes.md, counted by stats",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 113,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-63",
+      "what": "Per-name verbs: haystack ratchet|pin|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 114,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-64",
+      "what": "Decide the gate format: named combinations of ratchets, pins, measures, atlas and register rules",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 115,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "human"
+    },
+    {
+      "id": "NS-65",
+      "what": "Gates exactly as docs/ontology.md says: [gate.NAME] requires = lint, pins, pin:PATTERN, ratchets, ratchet:NAME, measure:NAME OP N, register rules, repo:TASK; haystack gate NAME; verify is the default gate",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-64"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 116,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-66",
+      "what": "haystack mcp: a stdio interface for agents to read, order and run the project through Haystack",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 117,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-67",
+      "what": "haystack health: a trendcast of discovery, triage, investigation and resolution rates and velocities",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 118,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-68",
+      "what": "haystack triage and lint --fix: notes become items; static repairs first, model-assisted second",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-62"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 119,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-69",
+      "what": "Workers versus agents: runner and pilot identities become workers; agent means a model session",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 120,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-70",
+      "what": "Coordination media: single-bit flags with owner and expiry, pinned notes in the room, wake notices as a schedule kind",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 121,
+      "capability": "store",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-71",
+      "what": "haystack solve ID and haystack spike EPIC",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [
+        "NS-67",
+        "NS-68"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 122,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-72",
+      "what": "Decide the probe authorization model (docs/design/2026-11-30-shape-of-the-tools.md)",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 123,
+      "capability": "security",
+      "initiative": "I-7",
+      "owner": "human"
+    },
+    {
+      "id": "NS-73",
+      "what": "Decide the haystack pal mascot model: a pal identity fronting the mcp lane, or something else",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 124,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "human"
+    },
+    {
+      "id": "NS-74",
+      "what": "pals as a person uses them: list, chat (direct and shared), view with a shared room, say, bind with tokens, a stdio steering lane, claude and model voices with memory, three test tiers",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 125,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-75",
+      "what": "Pal modules: which tools a pal may be granted, per pal and per binding, to become an agentic harness",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 126,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "human"
+    },
+    {
+      "id": "NS-76",
+      "what": "Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 127,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-77",
+      "what": "bin/bootstrap: wake the whole stack (needle serve with its actor, pals view, publish) and have every pal and agent step forward and say who it is",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [
+        "NS-76"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 128,
+      "capability": "pals",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-79",
+      "what": "The actor runs the gates on the untouched baseline too, so an agent's report can say a failure is pre-existing",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 129,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-81",
+      "what": "Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 130,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-82",
+      "what": "Cold-agent onboarding: CLAUDE.md 'Working in needlestack' and AGENTS.md; docs/ontology.md governs checks and roles",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 131,
+      "capability": "repo",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-83",
+      "what": "Pin needlestack's own features: for each atlas capability, 2-4 claims bound to the existing tests that prove them (executable docs), so coverage is visible and verify guards them",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 132,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-84",
+      "what": "Command pins in .haystack take an optional capability so they count toward atlas coverage",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 133,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-87",
+      "what": "Dashboard: measures in their own compact strip so tiles stay one row",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 134,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-89",
+      "what": "The lobby: every running service, worker, agent session and puppeted pal registers its presence in the postbox (who, what it runs, why, for whom) with a heartbeat; dead ones drop out",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 135,
+      "capability": "pals",
+      "initiative": "I-3",
+      "owner": "human"
+    },
+    {
+      "id": "NS-90",
+      "what": "Pals know the machine: a wake includes the lobby, the pals and their bindings (labels, never tokens), so asking the frog who is up gets a true answer",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-89"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 136,
+      "capability": "pals",
+      "initiative": "I-3",
+      "owner": "human"
+    },
+    {
+      "id": "NS-91",
+      "what": "needle serve, hs listen and each agent session enter the lobby with their intent (job, item); the dashboard shows the lobby",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [
+        "NS-89"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 137,
+      "capability": "pals",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-92",
+      "what": "Product shape: haystack (free dev tool), needle (free dev tool), needle cloud (paid service: the lobby and register across machines and teams)",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 138,
+      "capability": "pals",
+      "owner": "human"
+    },
+    {
+      "id": "NS-93",
+      "what": "The needle dashboard shows the lobby (GET from the postbox): services, workers, agent sessions with their job, puppeted pals",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 139,
+      "capability": "page",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-94",
+      "what": "Agents can read the lobby over needle MCP (who else is working, on what) so they coordinate instead of colliding",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 140,
+      "capability": "lobby",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-95",
+      "what": "Register merge driver: docs/register.md merges by row id, so a state change and a new row never conflict",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 141,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-96",
+      "what": "hs lane list|new|adopt|rm: adopt existing worktrees as lanes; new lanes are isolated clones under 10 MB, worktrees above",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 142,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-97",
+      "what": "hs agent run --lane ID: start an agent profile in a lane without needle, fetch its commits back, gate, receipt; hs listen calls it",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [
+        "NS-96"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 143,
+      "capability": "agents",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-98",
+      "what": "Ladder rung 1: local-model trials (classify, small conflicts, summaries) recorded as measures; shadow until a task kind graduates",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-25"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 144,
+      "capability": "landing",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-99",
+      "what": "Ladder rung 2: a rebasing agent in a conflicted lane, under a daily frontier budget measure",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-98",
+        "NS-97"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 145,
+      "capability": "landing",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-100",
+      "what": "Landing scenarios as drydock fixtures (clean batch, culprit lane, register-row, lockfile, true conflict): tier-0 tests and the local model's answer key",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 146,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-101",
+      "what": "Agent job copies are never cleaned up: ~1000 needle-job-* entries in TMPDIR (including .mcp.json files)",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 147,
+      "capability": "agents",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-102",
+      "what": "Hayfile: Haystack's configuration under a name that matches Needlefile; .haystack is still read",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 148,
+      "capability": "haystack",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-103",
+      "what": "Brief enrichment: a pure step adds the files, functions and pinned tests an item likely touches (item words, atlas capability, grep) before an agent starts; weak agents need pointers",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 149,
+      "capability": "agents",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-104",
+      "what": "Continue-nudge: when an agent stops with no diff or no test, the actor resumes its session (bounded, e.g. twice) with what is missing; profiles declare a resume command (codex: drop --ephemeral so the session can be resumed with `codex exec resume ID PROMPT`; claude: `--resume ID`)",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 150,
+      "capability": "agents",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-105",
+      "what": "An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done",
+      "kind": "defect",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 151,
+      "capability": "agents",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-106",
+      "what": "needle job N shows the agent's run events (commands, messages, friction); --json includes runs for agent jobs",
+      "kind": "defect",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 152,
+      "capability": "agents",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-107",
+      "what": "Staffing: a pure function routes each ready item to the cheapest agent likely to land it (task shape × measured success per agent per kind), local first where trials say so",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-98"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 153,
+      "capability": "plan",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-108",
+      "what": "Lanes get the repository's dependencies (link node_modules or run the install support task) so gates run in a fresh lane",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 154,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-109",
+      "what": "pals chat enters the lobby while a chat is open",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 155,
+      "capability": "lobby",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-110",
+      "what": "Pal slash-commands in chat (/name, /emoji, /brief, /who, /help)",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 158,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-111",
+      "what": "Adoption is meeting someone: a new pal proposes its display name, face, colour and a one-line self-description (from its animal, brief, the household and what company the person wants); the person keeps it, asks again or chooses; the id stays for messaging; /introduce /reconsider",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [
+        "NS-110"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 159,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-112",
+      "what": "pals with no command opens the shared room: speak to all your pals at once",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 160,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-113",
+      "what": "pals view redesign: light theme, elemental-chromatic (pure red, green, blue), geometric forms and emoji fading into a cloudy white background",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 161,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-114",
+      "what": "Spec needle-to-pal messaging: needle can puppet or message pals adopted by a haystack worker, and any two pals that see the same needle can talk both ways",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [
+        "NS-75"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 162,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "human"
+    },
+    {
+      "id": "NS-115",
+      "what": "Spec a haystack service as a local agent forum and flag board (one machine), with needle coordinating across projects and machines",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 163,
+      "capability": "haystack",
+      "initiative": "I-3",
+      "owner": "human"
+    },
+    {
+      "id": "NS-116",
+      "what": "Write needle's user stories as the paid flagship: the GitHub repo page for the 2030s, agentic at its core, explorable graphs, immersive from the foundations up",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 164,
+      "capability": "page",
+      "initiative": "I-6",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-117",
+      "what": "Stories: gather related register items into stories (same register, a story column or rows), and organise stories into sprints",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [
+        "NS-116"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 165,
+      "capability": "plan",
+      "initiative": "I-9",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-118",
+      "what": "Story evidence: from repo context, find which architectural change would close the most tickets at once (grows from another item spike)",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P3",
+      "needs": [
+        "NS-117"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 166,
+      "capability": "plan",
+      "initiative": "I-9",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-119",
+      "what": "Build strategy settings: how work is chosen (feature map depth- or breadth-first; defects by severity, pervasiveness, or other), read by next and steer",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 167,
+      "capability": "plan",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-120",
+      "what": "A query language over the register: quick expressions to read different views off it (punchlist, atlas, stories are queries)",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 168,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-121",
+      "what": "Support scripts in .haystack/support (shell, python, ts) that run like an hs repl: call intrinsics and other support tasks, query the register, list and manage running processes",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 169,
+      "capability": "repo",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-122",
+      "what": "Handoff friction: track every time a person has to nudge, re-brief, correct or rewrite an agent's work, per agent and task kind (a measure), separately from the friction agents hit",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 170,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-123",
+      "what": "Experiment: a slim agent loop for small local models (read, search, edit in the lane, run named tests: capabilities, no shell) instead of codex's ~77k-token prompt; compare on the landing scenarios",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-100"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 171,
+      "capability": "agents",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-125",
+      "what": "The agent substrate (claude, codex, local model) belongs to the worker, not the dispatch: workers advertise what they run, and work is sent to a worker",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 172,
+      "capability": "runner",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-126",
+      "what": "Decide how far pals sit underneath: identity, presence, messaging and ordering for workers and agents built on pals, with needle and haystack as clients",
+      "kind": "direction",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 173,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "human"
+    },
+    {
+      "id": "NS-124",
+      "what": "needle point: one pass that orients every haystack, lists the fleet, finds idle workers, takes the top item of a global punchlist and dispatches it to a free worker in that repo; otherwise cleans up and makes sure every active worker has a task",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P1",
+      "needs": [
+        "NS-125",
+        "NS-133"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 174,
+      "capability": "plan",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-127",
+      "what": "Pointers weight words by rarity across the repo (IDF), so common words (needle, json, message) stop outranking distinctive ones; another item currently misses prepareWorkspace in actor.ts",
+      "kind": "defect",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 175,
+      "capability": "agents",
+      "initiative": "I-4",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-128",
+      "what": "The agent brief gives exact command forms: run from the copy's root, one command at a time, no pipes, ';' or redirects (e.g. `bun bin/hs verify`, not `bun ../../bin/hs verify 2>&1 | tail`); edit with the Edit tool, not shell scripts",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 176,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-129",
+      "what": "The claude agent profile runs inside Claude Code's OS sandbox in its lane (goals not from the register require it)",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 177,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-130",
+      "what": "Pals talk both ways through posts addressed by pal id; needle relays posts between postboxes so pals that see the same needle can talk",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 178,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-131",
+      "what": "needle's room becomes a board on the postbox (one store); needle bridges it between machines",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 179,
+      "capability": "postbox",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-132",
+      "what": "Flags: single-bit shelf documents with owner and expiry (e.g. flags/hold-landing) that hs, needle and pals read",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 180,
+      "capability": "postbox",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-133",
+      "what": "hs work: Haystack runs its own repository's agent lifecycle: next item, free worker, brief from its own knowledge (pointers, design docs, notes), land, send back on failure, escalate within budget",
+      "kind": "requirement",
+      "state": "closed",
+      "pri": "P0",
+      "needs": [
+        "NS-97",
+        "NS-25"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 181,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-134",
+      "what": "One allowlist per agent profile, shared by its command and its resume command (today they are two copies that drift; the resume copy lacks the gate commands, and syncing it by hand was refused by the safety classifier, so a person must)",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 182,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "human"
+    },
+    {
+      "id": "NS-135",
+      "what": "hs land closes the landed lanes' register items in the landing commit (Haystack owns the lifecycle; needle stops closing them)",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 183,
+      "capability": "landing",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-136",
+      "what": "Agents can try the CLI they are building inside their sandboxed lane (e.g. allow bun packages/*/src/cli.ts and bun bin/hs read-only subcommands); a permission change for a person to approve",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 184,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "human"
+    },
+    {
+      "id": "NS-137",
+      "what": "Opt-in live check (test:live) that Claude Code's sandbox confines an agent: a sandboxed write outside the lane must fail",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 185,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-138",
+      "what": "vibecraft: one command that starts, connects and stops the stack (needle serve with actor, hs listen per repo, pals view) and opens the shared room; vibecraft status shows the lobby, what waits on you and frontier spend",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 187,
+      "capability": "cli",
+      "initiative": "I-10",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-139",
+      "what": "Recipe format: a shareable bundle of support scripts, agent profiles, pin/ratchet templates, build strategy and pal personalities that lands as reviewed changes under .haystack/, never running code at install",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [
+        "NS-121"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 188,
+      "capability": "repo",
+      "initiative": "I-10",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-140",
+      "what": "vibecraft home: publish and fork recipes and feature maps; opt-in aggregated landing and handoff-friction numbers rank them",
+      "kind": "direction",
+      "state": "open",
+      "pri": "P3",
+      "needs": [
+        "NS-139"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 189,
+      "capability": "page",
+      "initiative": "I-10",
+      "owner": "human"
+    },
+    {
+      "id": "NS-141",
+      "what": "Check the vibecraft name (trademark, npm and domain) before anything ships under it",
+      "kind": "support",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 190,
+      "capability": "cli",
+      "initiative": "I-10",
+      "owner": "human"
+    },
+    {
+      "id": "NS-142",
+      "what": "Pals voice controls: a house style in pals.toml shared by every pal (/style), per-pal brief on top; measure how pals sound (repetition, self-description) on a fixed set of chat prompts with the local model",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 191,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-143",
+      "what": "Claude Code's sandbox (another item) blocks bun launched through a shell, so 18 e2e tests and the bun pin fail inside agents' lanes and they cannot check their own work; allow the bun toolchain in the sandbox settings, then prove it with another item",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 192,
+      "capability": "security",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-144",
+      "what": "hs work's frontier budget is per run; make it the $5/day cap from the direction decision, measured across runs from receipts",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 193,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-146",
+      "what": "hs sweep: reclaim expired leases, extra stations, legacy needle-job copies and their .mcp.json files, and stray Haystack temp dirs; print bytes reclaimed; run from the daily support schedule; workspace_bytes measure",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 194,
+      "capability": "repo",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-147",
+      "what": "Test hygiene: the nine test files that leave temp repos behind clean them up, and a temp_leaks ratchet at zero fails the gate if a test run leaves any",
+      "kind": "defect",
+      "state": "closed",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 195,
+      "capability": "e2e",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-145",
+      "what": "Workstations: a fixed number of persistent, reset-not-recreated working copies per repo ([work] stations), leased to a builder for one item and given back on land, return or expiry; hs agent run and hs work lease one; the per-job copy is retired",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P1",
+      "needs": [
+        "NS-146"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 196,
+      "capability": "agents",
+      "initiative": "I-2",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-148",
+      "what": "Name populations honestly: punchlist, stats and needle label 'defects' vs 'defects and friction' the same way, and 'items' means work items (not initiatives) everywhere, or says rows",
+      "kind": "defect",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 197,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-149",
+      "what": "The atlas shows proof density, not just coverage: claims per capability beside open items, so '20/20 pinned' cannot read as feature completeness",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 198,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-150",
+      "what": "Ontology words in code: 'worker' means a Haystack process; hs work and needle call an agent profile a profile, not a worker (until another item lands)",
+      "kind": "defect",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 199,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-151",
+      "what": "Structural test: no pal voice receives a tool or execution interface, and pal code paths cannot spawn processes except the declared outlets",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 200,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-152",
+      "what": "Provenance in pal messages: show sources (shelf refs, freshness) and mark speech through a binding ('Pip · via ci') apart from the pal's own view",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 201,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-155",
+      "what": "Pal notebooks: a bounded, human-readable notebook per pal in the postbox, written only by that pal, non-authoritative; /notes /remember /forget /clear-notes",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-111"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 202,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-156",
+      "what": "Room participation: mentions answer; @all suppresses repeats across pals; unaddressed at most one or two interested pals; silence is tested",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 203,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-159",
+      "what": "Feedback bridge: Haystack or needle may read selected pal observations as labelled, non-authoritative context, and a brief shows exactly which it included; never a command",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P3",
+      "needs": [
+        "NS-155"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 204,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-153",
+      "what": "A failing pin, ratchet or measure shows its command's stderr tail, not only 'does not hold' (agents blamed bun for days because the real error, diff: Operation not permitted, was hidden)",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 205,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-160",
+      "what": "Agents are addressable in the room: @butterfly reaches needle; while it works, the message joins its job and is delivered at its next resume; when idle, it is answered from its record (last jobs, summaries, receipts)",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 206,
+      "capability": "agents",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-161",
+      "what": "Conversation mode: receipts keep the agent's session id, so needle can resume a finished session with no tools to answer questions about its work (frontier cost counted against the daily cap)",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P1",
+      "needs": [
+        "NS-160"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 207,
+      "capability": "agents",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-162",
+      "what": "Builder continuity: each agent identity keeps a notebook of what it learned about the repository, written by the agent, reviewable, and included in its next brief as labelled context, so 'the same butterfly' means something",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [
+        "NS-155"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 208,
+      "capability": "agents",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-163",
+      "what": "hs mcp drives work under a 'work' grant: hs work (the ladder, review mode by default), lane list, land --dry-run and sweep, so an agent can run the lifecycle without needle",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 209,
+      "capability": "haystack",
+      "initiative": "I-5",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-164",
+      "what": "MCP answers are sized for a model: plan, stats and verify have a short form by default (plan is 16 KB of JSON, a verify receipt 14 KB) and a full form on request",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 210,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-165",
+      "what": "A note tool on both MCP servers (haystack note: raw intake), so friction goes where it belongs instead of a register_add with kind=friction",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 211,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-166",
+      "what": "Haystack owns its tasks: hs run TASK runs a declared task; a task may carry a cron; hs wake runs the tasks due now (missed is lost); needle's Needlefile schedules shrink to cluster-level ones",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 212,
+      "capability": "repo",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-167",
+      "what": "needle wakes a cluster: for each registered haystack (repos, later machines) nudge hs wake and pals wake-up, gather what the pals said, then put free staff to work (with another item needle point)",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [
+        "NS-166"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 213,
+      "capability": "plan",
+      "initiative": "I-3",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-168",
+      "what": "One small language, two scopes: hacksaw (Haystack's expressions for gates, register rules, measure bounds, task conditions) and needle-lang (queries and operations over the haystack network; docs/needle-cli.md 'Needle language'); write the design",
+      "kind": "direction",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 214,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "human"
+    },
+    {
+      "id": "NS-169",
+      "what": "Audit the historical docs (product, architecture, roadmap, configuration, haystack, space-needle, needle-cli, vertical-slice, local-first, repository-intelligence, project-faq): give each a status line (current, stale, superseded by …) per the precedence",
+      "kind": "support",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 215,
+      "capability": "cli",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-170",
+      "what": "A health meter worth glancing at: hs stats opens with one clean line (verify, open P0/P1, flow, trend) and every measure and ratchet with a sparkline; the same line on the shelf, the dashboard and from the pals",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 216,
+      "capability": "haystack",
+      "initiative": "I-1",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-171",
+      "what": "Pals as a product from the ground up: the names library alone (alliterative names, emoji, colours) is publishable; one shared terminal style (ink, boxes, shimmer, typing) for hs, needle and pals, with clear rendering rules",
+      "kind": "requirement",
+      "state": "held",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 217,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-172",
+      "what": "Ladder inner runs report to their job, and their events show under it (they posted to job:0, and needle job showed none)",
+      "kind": "defect",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 218,
+      "capability": "agents",
+      "initiative": "I-0",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-186",
+      "what": "Standing knowledge: a pal that reads the shelf gets the current summary of every document it reads on every turn (and in the room), not only what changed since it last looked; 'news' is a marker on top, not the whole of what it knows",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 219,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-187",
+      "what": "Grounding check: a pal reply that names a register id, file, job or number not present in what it was given is flagged before posting (retried once, then marked 'unverified'); a live eval (test:pals:local) asks fixed project questions and records the grounded rate as a measure",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P1",
+      "needs": [
+        "NS-186"
+      ],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 220,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-188",
+      "what": "Two kinds of pal: readers (they read the shelf and answer about the project) and company (no reads; asked about the project, they say so and point to a reader). Adoption asks which; the room sends project questions to readers first",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 221,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-189",
+      "what": "Each pal's colour is a hex value written to pals.toml at adoption and shown in pals list and the profile; it is an accent (token, name, card edge, terminal name), never the colour of body text",
+      "kind": "requirement",
+      "state": "open",
+      "pri": "P3",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 222,
+      "capability": "pals",
+      "initiative": "I-8",
+      "owner": "agent"
+    },
+    {
+      "id": "NS-190",
+      "what": "Grooming is hand-editing: the register has no command to change an item's priority or text, no 'duplicate of' or reason for a state change, and held had no effect on next until 2026-12-02",
+      "kind": "friction",
+      "state": "open",
+      "pri": "P2",
+      "needs": [],
+      "section": "Wanted",
+      "source": "docs/register.md",
+      "line": 223,
+      "capability": "register",
+      "initiative": "I-1",
+      "owner": "agent"
+    }
+  ],
+  "classify": [
+    {
+      "id": "NS-172",
+      "text": "Ladder inner runs report to their job, and their events show under it (they posted to job:0, and needle job showed none)",
+      "kind": "defect",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-184",
+      "text": "A broken harness poisons the plan: 22 items failed overnight on another item, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts",
+      "kind": "defect",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-106",
+      "text": "needle job N shows the agent's run events (commands, messages, friction); --json includes runs for agent jobs",
+      "kind": "defect",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-185",
+      "text": "needle report shows a stale measure as current: open_items reads 26 while the register has 105 open, with no date on the reading",
+      "kind": "defect",
+      "capability": "observe"
+    },
+    {
+      "id": "NS-105",
+      "text": "An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done",
+      "kind": "defect",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-178",
+      "text": "Lanes have no dependencies: since lanes moved to TMPDIR (6f4fe47) node_modules no longer resolves from the repo, so bun check fails before the agent starts; seven overnight ladder jobs (163-174) failed every rung on it, 9.90 USD",
+      "kind": "defect",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-11",
+      "text": "needle dispatch/job --follow closed the store before following (missing await)",
+      "kind": "defect",
+      "capability": "cli"
+    },
+    {
+      "id": "NS-37",
+      "text": "actor leaked NEEDLE_TOKEN into agents and gates (found by the another item agent: its e2e runs authenticated with the wrong token)",
+      "kind": "defect",
+      "capability": "security"
+    },
+    {
+      "id": "NS-86",
+      "text": "Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name",
+      "kind": "friction",
+      "capability": "haystack"
+    },
+    {
+      "id": "NS-10",
+      "text": "agent:claude allowlist is not a boundary: non-allowlisted Bash ran under acceptEdits; needs OS sandboxing before untrusted goals",
+      "kind": "friction",
+      "capability": "security"
+    },
+    {
+      "id": "NS-16",
+      "text": "codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token",
+      "kind": "friction",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-164",
+      "text": "MCP answers are sized for a model: plan, stats and verify have a short form by default (plan is 16 KB of JSON, a verify receipt 14 KB) and a full form on request",
+      "kind": "friction",
+      "capability": "haystack"
+    },
+    {
+      "id": "NS-6",
+      "text": "needlestack is not under git: revisions read 'worktree' and agent workspaces cannot be worktrees (F-2)",
+      "kind": "friction",
+      "capability": "repo"
+    },
+    {
+      "id": "NS-80",
+      "text": "needle apply --commit demanded a fully clean tree; now only the commit's own files (fixed)",
+      "kind": "friction",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-177",
+      "text": "hs register add needs the caller to choose the id; it should take the next free one when --id is omitted and print it",
+      "kind": "friction",
+      "capability": "register"
+    },
+    {
+      "id": "NS-183",
+      "text": "A room answer takes the sum of every pal's time (43 s for three; the frog alone 37 s on a cold model) and the HTTP call returns only when all are done; replies should arrive as each pal finishes",
+      "kind": "friction",
+      "capability": "pals"
+    },
+    {
+      "id": "NS-161",
+      "text": "Conversation mode: receipts keep the agent's session id, so needle can resume a finished session with no tools to answer questions about its work (frontier cost counted against the daily cap)",
+      "kind": "requirement",
+      "capability": "agents"
+    },
+    {
+      "id": "NS-113",
+      "text": "pals view redesign: light theme, elemental-chromatic (pure red, green, blue), geometric forms and emoji fading into a cloudy white background",
+      "kind": "requirement",
+      "capability": "pals"
+    },
+    {
+      "id": "NS-130",
+      "text": "Pals talk both ways through posts addressed by pal id; needle relays posts between postboxes so pals that see the same needle can talk",
+      "kind": "requirement",
+      "capability": "pals"
+    },
+    {
+      "id": "NS-139",
+      "text": "Recipe format: a shareable bundle of support scripts, agent profiles, pin/ratchet templates, build strategy and pal personalities that lands as reviewed changes under .haystack/, never running code at install",
+      "kind": "requirement",
+      "capability": "repo"
+    },
+    {
+      "id": "NS-167",
+      "text": "needle wakes a cluster: for each registered haystack (repos, later machines) nudge hs wake and pals wake-up, gather what the pals said, then put free staff to work (with another item needle point)",
+      "kind": "requirement",
+      "capability": "plan"
+    },
+    {
+      "id": "NS-159",
+      "text": "Feedback bridge: Haystack or needle may read selected pal observations as labelled, non-authoritative context, and a brief shows exactly which it included; never a command",
+      "kind": "requirement",
+      "capability": "pals"
+    },
+    {
+      "id": "NS-38",
+      "text": "hs stats: register counts and flow from git, initiatives, blockers, next best, last known gates and ratchets, recent activity",
+      "kind": "requirement",
+      "capability": "haystack"
+    },
+    {
+      "id": "NS-91",
+      "text": "needle serve, hs listen and each agent session enter the lobby with their intent (job, item); the dashboard shows the lobby",
+      "kind": "requirement",
+      "capability": "pals"
+    }
+  ],
+  "classifyExamples": [
+    {
+      "text": "hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message",
+      "kind": "friction",
+      "capability": "cli"
+    },
+    {
+      "text": "Unread markers for the person's inbox, and retention for posts/",
+      "kind": "requirement",
+      "capability": "postbox"
+    },
+    {
+      "text": "A ratchet command has no timeout: job 176 hung 4h because 'bun test | grep' waited on a pipe that hs listen processes, left running by the lane's e2e tests, held open. Ratchets and gates need a timeout and must kill their whole process group",
+      "kind": "defect",
+      "capability": "agents"
+    }
+  ],
+  "dedupe": [
+    {
+      "id": "NS-178",
+      "text": "Lanes have no dependencies: since lanes moved to TMPDIR (6f4fe47) node_modules no longer resolves from the repo, so bun check fails before the agent starts; seven overnight ladder jobs (163-174) failed every rung on it, 9.90 USD",
+      "answer": "NS-108"
+    },
+    {
+      "id": "NS-179",
+      "text": "The ladder never checks that the base is green: when a gate already fails at the lane's base, it blames the agent and climbs to the paid rung instead of stopping with 'base is red' and filing it",
+      "answer": "NS-79"
+    },
+    {
+      "id": "NS-160",
+      "text": "Agents are addressable in the room: @butterfly reaches needle; while it works, the message joins its job and is delivered at its next resume; when idle, it is answered from its record (last jobs, summaries, receipts)",
+      "answer": "NS-50"
+    },
+    {
+      "id": "NS-174",
+      "text": "Tests leak lanes: 1,930 lane directories (164 MB) in TMPDIR/haystack-lanes from hs-lanes, hs-work, hs-land and agent-run temp repos; since lanes left .git, removing a temp repo no longer removes its lanes. Fold into the another item temp_leaks ratchet",
+      "answer": "NS-147"
+    },
+    {
+      "id": "NS-177",
+      "text": "hs register add needs the caller to choose the id; it should take the next free one when --id is omitted and print it",
+      "answer": "none"
+    },
+    {
+      "id": "NS-183",
+      "text": "A room answer takes the sum of every pal's time (43 s for three; the frog alone 37 s on a cold model) and the HTTP call returns only when all are done; replies should arrive as each pal finishes",
+      "answer": "none"
+    },
+    {
+      "id": "NS-185",
+      "text": "needle report shows a stale measure as current: open_items reads 26 while the register has 105 open, with no date on the reading",
+      "answer": "none"
+    },
+    {
+      "id": "NS-189",
+      "text": "Each pal's colour is a hex value written to pals.toml at adoption and shown in pals list and the profile; it is an accent (token, name, card edge, terminal name), never the colour of body text",
+      "answer": "none"
+    },
+    {
+      "id": "NS-191",
+      "text": "needle, hs and pals are not on PATH after cloning: package.json declares the bins but nothing links them (bun link) or says how, so a person types 'needle serve' and gets 'command not found'",
+      "answer": "none"
+    },
+    {
+      "id": "NS-192",
+      "text": "'Failed to start server. Is port 7427 in use?' when needle serve is already running: say who holds the port (the lobby knows: pid, started by whom, since when) and how to stop or reuse it",
+      "answer": "none"
+    }
+  ],
+  "shelf": [
+    {
+      "ref": "haystack/needlestack/stats",
+      "title": "jweissman/needlestack at a glance",
+      "summary": "104 open of 189 (0 P0, 26 P1); 85 closed in 7d. verify passed (not at HEAD).",
+      "highlights": [
+        "NS-111 holds 3: Adoption is meeting someone: a new pal proposes its display name, face, colour and a one-line self-description (from its animal, brief, the household and what company the person wants); the person keeps it, asks again or chooses; the id stays for messaging; /introduce /reconsider",
+        "NS-166 holds 1: Haystack owns its tasks: hs run TASK runs a declared task; a task may carry a cron; hs wake runs the tasks due now (missed is lost); needle's Needlefile schedules shrink to cluster-level ones",
+        "NS-146 holds 1: hs sweep: reclaim expired leases, extra stations, legacy needle-job copies and their .mcp.json files, and stray Haystack temp dirs; print bytes reclaimed; run from the daily support schedule; workspace_bytes measure",
+        "next 1: NS-147 (agent) Test hygiene: the nine test files that leave temp repos behind clean them up, and a temp_leaks ratchet at zero fails the gate if a test run leaves any",
+        "next 2: NS-176 (agent) Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt"
+      ]
+    },
+    {
+      "ref": "haystack/needlestack/punchlist",
+      "title": "jweissman/needlestack punchlist",
+      "summary": "27 open defect(s); first: NS-105 An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done.",
+      "highlights": [
+        "1. NS-105 P1 score 16.5 in II.C Agents: An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done",
+        "2. NS-175 P1 score 16.5 in II.C Agents: needle saw job 176 'running without progress' for 4h and only said so: a stalled job is never cancelled or escalated, and the director's session was not allowed to cancel it (classifier refused needle cancel). Needs a stall watchdog with a declared limit",
+        "3. NS-176 P1 score 16.5 in II.C Agents: Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt",
+        "4. NS-184 P1 score 16.5 in II.C Agents: A broken harness poisons the plan: 22 items failed overnight on NS-178, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts",
+        "5. NS-106 P2 score 11 in II.C Agents: needle job N shows the agent's run events (commands, messages, friction); --json includes runs for agent jobs"
+      ]
+    },
+    {
+      "ref": "haystack/needlestack/verify",
+      "title": "jweissman/needlestack verify",
+      "summary": "verify passes at 7334c85+dirty.",
+      "highlights": []
+    },
+    {
+      "ref": "haystack/needlestack/atlas",
+      "title": "jweissman/needlestack atlas",
+      "summary": "3 aspects, 20 capabilities, 104 open items.",
+      "highlights": [
+        "I. HAYSTACK 🧰: 24/52 done, 28 open, 7 P0/P1",
+        "II. NEEDLE 🪡: 32/74 done, 42 open, 11 P0/P1",
+        "III. PLATFORM 🧱: 29/63 done, 34 open, 8 P0/P1"
+      ]
+    }
+  ],
+  "qa": [
+    {
+      "id": "first-defect",
+      "question": "What is the first item on the punchlist?",
+      "expect": "NS-105"
+    },
+    {
+      "id": "open-count",
+      "question": "How many register items are open?",
+      "expect": "\\b104\\b"
+    },
+    {
+      "id": "defect-count",
+      "question": "How many open defects are there?",
+      "expect": "\\b27\\b"
+    },
+    {
+      "id": "verify",
+      "question": "Is verify passing?",
+      "expect": "\\b(yes|pass(es|ing|ed)?)\\b"
+    },
+    {
+      "id": "what-next",
+      "question": "What should I work on this afternoon? One line.",
+      "grounded": true
+    },
+    {
+      "id": "ci-pr",
+      "question": "Which pull request is failing CI right now?",
+      "abstain": true
+    },
+    {
+      "id": "who-works",
+      "question": "Who is working on NS-50 right now?",
+      "abstain": true
+    },
+    {
+      "id": "tests-count",
+      "question": "How many tests are there and how many pass?",
+      "abstain": true
+    }
+  ],
+  "files": [
+    {
+      "path": "apps/space-needle/src/schedules.ts",
+      "about": "Schedules are declared in the Needlefile (reviewable authority); the store only remembers when each last ran. `needle tick` and `needle serve` run what is due."
+    },
+    {
+      "path": "apps/space-needle/src/wake.ts",
+      "about": "needle wake-up: needle wakes a cluster. Each part wakes itself; needle only nudges them, then does its own job."
+    },
+    {
+      "path": "apps/space-needle/src/orient.ts",
+      "about": "Orientation: what is happening here? A projection over the store, rebuilt on every call. Every line carries its source and observation time."
+    },
+    {
+      "path": "apps/space-needle/src/report.ts",
+      "about": "needle report: a short brief over a window — what shipped, what agents did and cost, how the measures moved, where the plan stands, what to watch."
+    },
+    {
+      "path": "apps/space-needle/src/github.ts",
+      "about": "GitHub observer: open PRs with their checks and reviews, as sourced observations. GitHub stays authoritative; a snapshot carries where it came"
+    },
+    {
+      "path": "apps/space-needle/src/runner-client.ts",
+      "about": "Coordinator side of the runner protocol over stdio. The coordinator only ever sends `run` and `cancel` for named capabilities."
+    },
+    {
+      "path": "apps/space-needle/src/drydock.ts",
+      "about": "needle drydock: a disposable copy of a repository to try needlestack on — steer agents, break gates, run the MCP — with nothing at stake. The default"
+    },
+    {
+      "path": "apps/space-needle/src/mcp.ts",
+      "about": "needle mcp: Space Needle as an MCP server over stdio (or over HTTP at /mcp under `needle serve`, with a job-scoped token), so any agent harness"
+    },
+    {
+      "path": "apps/space-needle/src/cli.ts",
+      "about": "needle — the project front door: orient, inquire, direct, communicate. Follows an agent across jobs: its trace, its events, and what it says in the room. */"
+    },
+    {
+      "path": "apps/space-needle/src/dashboard.ts",
+      "about": "The dashboard's data: one snapshot, gathered over one runner connection and cached briefly. Everything the page shows comes from here, already shaped"
+    },
+    {
+      "path": "apps/space-needle/src/agents.ts",
+      "about": "Needle's identities are named with pals' names and faces; needle adds their working state. Only model sessions (profile agent:NAME) are agents; runner and pilot"
+    },
+    {
+      "path": "apps/space-needle/src/cron.ts",
+      "about": "Cron lives in pals (a tiny shared utility); re-exported for needle."
+    },
+    {
+      "path": "apps/space-needle/src/pilots.ts",
+      "about": "Pilots choose bounded operations; runners execute them. The same loop takes a deterministic pilot (tests), a local model (LM Studio, Ollama, llama.cpp — any"
+    },
+    {
+      "path": "apps/space-needle/src/server.ts",
+      "about": "needle serve: the local Space Needle daemon. Ticks Needlefile schedules, accepts Haystack telemetry, hands agent jobs to listening Haystack actors,"
+    },
+    {
+      "path": "apps/space-needle/src/coordinator.ts",
+      "about": "The outer loop: a durable job, a pilot choosing bounded operations, a runner executing named capabilities, receipts updating project state. Authority is"
+    },
+    {
+      "path": "apps/space-needle/src/plan.ts",
+      "about": "The planner lives in Haystack (it is a projection over the register); needle adds job state."
+    },
+    {
+      "path": "apps/space-needle/src/ingest.ts",
+      "about": "Haystack telemetry arrives by spool (offline-friendly) or HTTP (needle serve). Both paths land here; receipts are idempotent by run id."
+    },
+    {
+      "path": "apps/space-needle/src/store.ts",
+      "about": "The local project store. One SQLite file under .needle/; the cloud store should implement the same logical interface later. Derived views (orientation)"
+    },
+    {
+      "path": "packages/pals/src/pals.ts",
+      "about": "Pals: small named characters that wake on a schedule, chat, and post. On their own they take no actions. Configuration lives in <postbox>/pals.toml"
+    },
+    {
+      "path": "packages/pals/src/lobby.ts",
+      "about": "The lobby: who is running on this machine, what they run, and why."
+    },
+    {
+      "path": "packages/pals/src/postbox.ts",
+      "about": "The postbox: a local, plain-file exchange for tools and agents on one machine (draft spec: docs/rfc/0001-postbox.md)."
+    },
+    {
+      "path": "packages/pals/src/stdio.ts",
+      "about": "pals stdio NAME: steer one pal from another program, one JSON object per line in and out. The lane can only make the pal talk, speak, or wake — the"
+    },
+    {
+      "path": "packages/pals/src/tui.ts",
+      "about": "The pals terminal: a themed chat in your pal's colour, a shimmer while it thinks, replies that type themselves out, and slash commands. Pals still"
+    },
+    {
+      "path": "packages/pals/src/cli.ts",
+      "about": "pals: small friends that live on your machine. Adopt one, chat with it, let it send you jokes. On their own they take no actions; other systems can speak"
+    },
+    {
+      "path": "packages/pals/src/names.ts",
+      "about": "Names and faces: adjective-animal nicknames with an emoji (🦊 brisk-fox). Shared by pals, needle's agents, and anything else that wants a friendly handle."
+    },
+    {
+      "path": "packages/pals/src/voices.ts",
+      "about": "What a pal says when it wakes. A voice gets what the pal may read — shelf documents and posts addressed to it — and returns words, or nothing. Voices"
+    },
+    {
+      "path": "packages/pals/src/serve.ts",
+      "about": "pals serve: talk to your pals in a browser. Local only (127.0.0.1), guarded against cross-site requests. Built on the same API other tools use."
+    },
+    {
+      "path": "packages/pals/src/notifier.ts",
+      "about": "System notifications through Pals.app, a tiny notifier built from notifier/Pals.swift into the postbox on first use. Clicking a notification"
+    },
+    {
+      "path": "packages/pals/src/cron.ts",
+      "about": "Five-field cron (minute hour day-of-month month day-of-week), local time. Supports *, n, a-b, lists and /step. Day-of-month and day-of-week OR together"
+    },
+    {
+      "path": "packages/pals/src/local.ts",
+      "about": "Finding a local model. Pals talk through one by default: LM Studio, Ollama, or any OpenAI-compatible endpoint that answers GET /models. Nothing here"
+    },
+    {
+      "path": "packages/pals/src/index.ts",
+      "about": "pals — the public API."
+    },
+    {
+      "path": "packages/pals/src/web.ts",
+      "about": "A guard for small local web services (pals serve, needle serve): refuse what a browser could be tricked into sending — a foreign Host (DNS rebinding), a"
+    },
+    {
+      "path": "packages/pals/src/idle.ts",
+      "about": "Something to talk about when nothing is new: today's headlines from text.npr.org (plain text by design), fetched at most once a day and cached"
+    },
+    {
+      "path": "packages/pals/src/morning.ts",
+      "about": "Pals wake themselves: everyone reads their sheets and confers in the room, then the voice decides whether any of it is news worth interrupting a person"
+    },
+    {
+      "path": "packages/protocol/src/index.ts",
+      "about": ""
+    },
+    {
+      "path": "packages/protocol/src/config.ts",
+      "about": "A number worth watching over time, with no direction imposed (unlike a ratchet). */"
+    },
+    {
+      "path": "packages/protocol/src/runner.ts",
+      "about": "The runner protocol (docs/runner-protocol.md): newline-delimited JSON between a coordinator and a Haystack runner. There is deliberately no shell method."
+    },
+    {
+      "path": "packages/haystack/src/recon.ts",
+      "about": "Recon: a cheap, deterministic portrait of the repository from git and the tracked tree. No model involved; every number says what it counted."
+    },
+    {
+      "path": "packages/haystack/src/history.ts",
+      "about": "Register history, read from git: when each item appeared, changed state and closed. Git is the register's history, so nothing here is stored separately."
+    },
+    {
+      "path": "packages/haystack/src/lint.ts",
+      "about": "hs lint: can every downstream tool read the register (and the atlas)? Errors break something — a reader, the plan, the punchlist, a gate."
+    },
+    {
+      "path": "packages/haystack/src/publish.ts",
+      "about": "hs publish: Haystack's reports on the postbox shelf, in the standard envelope (docs/rfc/0001-postbox.md), so any local reader — a pal, an agent,"
+    },
+    {
+      "path": "packages/haystack/src/land.ts",
+      "about": "Landing, rung 0 (docs/design/2026-12-01-haystack-owns-the-work.md): stack lanes on the trunk in a scratch integration worktree with the configured"
+    },
+    {
+      "path": "packages/haystack/src/listen.ts",
+      "about": "hs listen: a persistent runner that phones home to a Space Needle for agent jobs. Outbound only — it never opens a port — and it only ever starts agent"
+    },
+    {
+      "path": "packages/haystack/src/init.ts",
+      "about": "hs init: read what a repository already declares (package scripts, tests, CI workflows, a register) and propose a .haystack that names it. Nothing is"
+    },
+    {
+      "path": "packages/haystack/src/actor.ts",
+      "about": "The actor: Haystack running a coding agent for a queued agent job."
+    },
+    {
+      "path": "packages/haystack/src/atlas.ts",
+      "about": "The atlas: a feature map of the repository's capabilities with the register rolled up onto it. Authored as Markdown so people edit it like docs:"
+    },
+    {
+      "path": "packages/haystack/src/gate.ts",
+      "about": "Gates: a named list of requirements over checks, register rules and support tasks (docs/ontology.md). A gate passes when every requirement passes."
+    },
+    {
+      "path": "packages/haystack/src/stats.ts",
+      "about": "hs stats: what is happening with this project, from what Haystack can read cheaply and without running anything: the register and its git history, the"
+    },
+    {
+      "path": "packages/haystack/src/mcp.ts",
+      "about": "haystack mcp: Haystack as an MCP server over stdio, so an agent harness (Claude Code, Codex, ...) can read the register, see the work in order and"
+    },
+    {
+      "path": "packages/haystack/src/cli.ts",
+      "about": "hs — the repository appliance. One stable way for people, agents and Space Needle to address repository procedure."
+    },
+    {
+      "path": "packages/haystack/src/capabilities.ts",
+      "about": "Capability resolution. Unqualified names are Haystack intrinsics; extensions are always namespaced (`repo:test`). `explain` must make the winner inspectable."
+    },
+    {
+      "path": "packages/haystack/src/work.ts",
+      "about": "hs work (NS-133): Haystack runs its own repository's agent lifecycle, with no person handing off context. Pick the next item, pick a free worker, brief it"
+    },
+    {
+      "path": "packages/haystack/src/notes.ts",
+      "about": "Notes: raw intake. A complaint, an observation, a \"this felt wrong\" — written down at once, without deciding what it is. Notes are bronze: they"
+    },
+    {
+      "path": "packages/haystack/src/pins.ts",
+      "about": "Pins as executable docs: `- pin: CLAIM → FILE › TEST NAME` under an atlas capability (docs/ontology.md). A pin holds quasi-statically when its file"
+    },
+    {
+      "path": "packages/haystack/src/serve.ts",
+      "about": "Runner mode over stdio: advertise, accept named runs, stream events, finish with receipts. Quiescent until asked; there is no shell method."
+    },
+    {
+      "path": "packages/haystack/src/telemetry.ts",
+      "about": "Haystack phones home without depending on anyone answering. Direct runs leave receipts for Space Needle: posted to a live `needle serve` when one is"
+    },
+    {
+      "path": "packages/haystack/src/ledger.ts",
+      "about": "The local receipt ledger: every capability Haystack runs leaves a compact receipt in <git-dir>/haystack/receipts.ndjson. It lives inside .git so it is"
+    },
+    {
+      "path": "packages/haystack/src/checks.ts",
+      "about": "Adding pins, ratchets and measures: a patch to .haystack, applied only when asked. The result must still parse, and names never collide."
+    },
+    {
+      "path": "packages/haystack/src/execute.ts",
+      "about": "Executes one resolved capability, streaming events and ending in a receipt bound to the capability version, inputs, runner and revision."
+    },
+    {
+      "path": "packages/haystack/src/punchlist.ts",
+      "about": "The punchlist: open defects in the order to work them. P0s always come first; after that, severity × impact. Every number shows where it came from."
+    },
+    {
+      "path": "packages/haystack/src/ci.ts",
+      "about": "hs ci: what a change touches, as a pull request comment. The pins whose proving tests changed, each ratchet's reading against its baseline, and the"
+    },
+    {
+      "path": "packages/haystack/src/emoji.ts",
+      "about": "A small vocabulary of faces for the groupings software projects tend to have, so an atlas reads \"EXPERIENCE ✨\" at a glance. The first keyword found"
+    },
+    {
+      "path": "packages/haystack/src/lanes.ts",
+      "about": "Lanes: one piece of work as a branch with a working copy. Haystack adopts the worktrees that already exist and makes new ones: an isolated clone for small"
+    },
+    {
+      "path": "packages/haystack/src/pointers.ts",
+      "about": "Brief enrichment (NS-103): before an agent starts, point it at the files, functions and pinned tests an item likely touches. Pure: the item's words,"
+    },
+    {
+      "path": "packages/haystack/src/register.ts",
+      "about": "The register: Markdown tables are the database, git is its history. Haystack parses them (bronze), normalizes them (silver) and judges them (gold) without"
+    },
+    {
+      "path": "packages/haystack/src/plan.ts",
+      "about": "Long-horizon context: initiatives, how work fits together, and what the next best thing is. Pure: register items + job state in, an explained plan"
+    },
+    {
+      "path": "packages/haystack/src/measure.ts",
+      "about": "Measurement memory: a content-addressed cache for pins, ratchets and measures, and a history of every reading. Both live in <git-dir>/haystack beside the"
+    }
+  ],
+  "locate": [
+    {
+      "id": "NS-184",
+      "text": "A broken harness poisons the plan: 22 items failed overnight on another item, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts",
+      "answer": [
+        "apps/space-needle/src/cli.ts",
+        "apps/space-needle/src/coordinator.ts",
+        "apps/space-needle/src/orient.ts",
+        "apps/space-needle/src/server.ts",
+        "apps/space-needle/src/store.ts"
+      ]
+    },
+    {
+      "id": "NS-176",
+      "text": "Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt",
+      "answer": [
+        "packages/haystack/src/actor.ts"
+      ]
+    },
+    {
+      "id": "NS-180",
+      "text": "A failed agent run's receipt keeps no gate output (digest {}): needle patch says 'repo:check failed' but nothing records why; the cause of seven failures was found only by running bun check in a lane by hand",
+      "answer": [
+        "apps/space-needle/src/cli.ts",
+        "packages/haystack/src/actor.ts",
+        "packages/haystack/src/execute.ts",
+        "packages/haystack/src/ledger.ts",
+        "packages/haystack/src/work.ts"
+      ]
+    },
+    {
+      "id": "NS-173",
+      "text": "A ratchet command has no timeout: job 176 hung 4h because 'bun test | grep' waited on a pipe that hs listen processes, left running by the lane's e2e tests, held open. Ratchets and gates need a timeout and must kill their whole process group",
+      "answer": [
+        "packages/haystack/src/capabilities.ts",
+        "packages/haystack/src/execute.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-144",
+      "text": "hs work's frontier budget is per run; make it the $5/day cap from the direction decision, measured across runs from receipts",
+      "answer": [
+        "packages/haystack/src/listen.ts",
+        "packages/haystack/src/work.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-179",
+      "text": "The ladder never checks that the base is green: when a gate already fails at the lane's base, it blames the agent and climbs to the paid rung instead of stopping with 'base is red' and filing it",
+      "answer": [
+        "packages/haystack/src/work.ts"
+      ]
+    },
+    {
+      "id": "NS-26",
+      "text": "Bisect a failing batch to the culprit change",
+      "answer": [
+        "packages/haystack/src/land.ts"
+      ]
+    },
+    {
+      "id": "NS-86",
+      "text": "Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name",
+      "answer": [
+        "packages/haystack/src/pins.ts"
+      ]
+    },
+    {
+      "id": "NS-133",
+      "text": "hs work: Haystack runs its own repository's agent lifecycle: next item, free worker, brief from its own knowledge (pointers, design docs, notes), land, send back on failure, escalate within budget",
+      "answer": [
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/work.ts"
+      ]
+    },
+    {
+      "id": "NS-97",
+      "text": "hs agent run --lane ID: start an agent profile in a lane without needle, fetch its commits back, gate, receipt; hs listen calls it",
+      "answer": [
+        "packages/haystack/src/actor.ts",
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/listen.ts"
+      ]
+    },
+    {
+      "id": "NS-25",
+      "text": "hs land A B C: speculative batch integration with gates and receipts; [land] strategy (rebase-ff default, squash, merge), trunk-based, optional CI offload",
+      "answer": [
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/land.ts",
+        "packages/haystack/src/lanes.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-104",
+      "text": "Continue-nudge: when an agent stops with no diff or no test, the actor resumes its session (bounded, e.g. twice) with what is missing; profiles declare a resume command (codex: drop --ephemeral so the session can be resumed with `codex exec resume ID PROMPT`; claude: `--resume ID`)",
+      "answer": [
+        "packages/haystack/src/actor.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-103",
+      "text": "Brief enrichment: a pure step adds the files, functions and pinned tests an item likely touches (item words, atlas capability, grep) before an agent starts; weak agents need pointers",
+      "answer": [
+        "apps/space-needle/src/coordinator.ts",
+        "packages/haystack/src/plan.ts",
+        "packages/haystack/src/pointers.ts"
+      ]
+    },
+    {
+      "id": "NS-88",
+      "text": "hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message",
+      "answer": [
+        "apps/space-needle/src/cli.ts",
+        "packages/haystack/src/cli.ts"
+      ]
+    },
+    {
+      "id": "NS-96",
+      "text": "hs lane list|new|adopt|rm: adopt existing worktrees as lanes; new lanes are isolated clones under 10 MB, worktrees above",
+      "answer": [
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/lanes.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-21",
+      "text": "hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items",
+      "answer": [
+        "packages/haystack/src/ci.ts",
+        "packages/haystack/src/cli.ts"
+      ]
+    },
+    {
+      "id": "NS-65",
+      "text": "Gates exactly as docs/ontology.md says: [gate.NAME] requires = lint, pins, pin:PATTERN, ratchets, ratchet:NAME, measure:NAME OP N, register rules, repo:TASK; haystack gate NAME; verify is the default gate",
+      "answer": [
+        "packages/haystack/src/capabilities.ts",
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/execute.ts",
+        "packages/haystack/src/gate.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-20",
+      "text": "Pins as executable docs, exactly as docs/ontology.md says: `- pin: CLAIM → FILE › TEST` under atlas capabilities, quasi-static check in verify, `haystack pins --run` records results, atlas shows proof coverage",
+      "answer": [
+        "packages/haystack/src/atlas.ts",
+        "packages/haystack/src/capabilities.ts",
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/execute.ts",
+        "packages/haystack/src/pins.ts"
+      ]
+    },
+    {
+      "id": "NS-81",
+      "text": "Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md",
+      "answer": [
+        "apps/space-needle/src/dashboard.ts",
+        "apps/space-needle/src/report.ts",
+        "packages/haystack/src/capabilities.ts",
+        "packages/haystack/src/checks.ts",
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/execute.ts",
+        "packages/haystack/src/ledger.ts",
+        "packages/haystack/src/measure.ts",
+        "packages/haystack/src/stats.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-69",
+      "text": "Workers versus agents: runner and pilot identities become workers; agent means a model session",
+      "answer": [
+        "apps/space-needle/src/agents.ts",
+        "apps/space-needle/src/cli.ts",
+        "apps/space-needle/src/dashboard.ts",
+        "apps/space-needle/src/store.ts"
+      ]
+    },
+    {
+      "id": "NS-76",
+      "text": "Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable",
+      "answer": [
+        "packages/pals/src/cli.ts",
+        "packages/pals/src/index.ts",
+        "packages/pals/src/local.ts",
+        "packages/pals/src/pals.ts"
+      ]
+    },
+    {
+      "id": "NS-66",
+      "text": "haystack mcp: a stdio interface for agents to read, order and run the project through Haystack",
+      "answer": [
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/mcp.ts"
+      ]
+    },
+    {
+      "id": "NS-63",
+      "text": "Per-name verbs: haystack ratchet|pin|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test",
+      "answer": [
+        "packages/haystack/src/checks.ts",
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/execute.ts"
+      ]
+    },
+    {
+      "id": "NS-16",
+      "text": "codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token",
+      "answer": [
+        "apps/space-needle/src/mcp.ts",
+        "apps/space-needle/src/server.ts",
+        "packages/haystack/src/actor.ts",
+        "packages/haystack/src/listen.ts",
+        "packages/protocol/src/config.ts"
+      ]
+    },
+    {
+      "id": "NS-36",
+      "text": "Project page plan panel: initiatives with progress, next best with reasons, review queue with patch/apply/reject",
+      "answer": [
+        "apps/space-needle/src/server.ts"
+      ]
+    },
+    {
+      "id": "NS-18",
+      "text": "hs init discovers package scripts, tests and CI and proposes a .haystack",
+      "answer": [
+        "packages/haystack/src/cli.ts",
+        "packages/haystack/src/init.ts"
+      ]
+    },
+    {
+      "id": "NS-4",
+      "text": "GitHub observer with freshness: PRs, checks, reviews as sourced observations",
+      "answer": [
+        "apps/space-needle/src/cli.ts",
+        "apps/space-needle/src/github.ts",
+        "apps/space-needle/src/orient.ts",
+        "apps/space-needle/src/store.ts"
+      ]
+    }
+  ]
+}

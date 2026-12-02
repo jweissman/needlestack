@@ -239,3 +239,19 @@ test("a pal's mind: on this Mac for a loopback model, in the cloud for Claude", 
   expect(pals.mind(frog.name)).toMatchObject({ where: "local", model: "openai/gpt-oss-20b", label: "on this Mac · openai/gpt-oss-20b" });
   expect(pals.mind(fox.name)).toMatchObject({ where: "cloud", label: "in the cloud · Claude (claude-opus-5-5)" });
 });
+
+test("asked about the news, a pal is handed today's headlines as data, and only then", async () => {
+  const bodies: any[] = [];
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => (bodies.push(await req.json()), Response.json({ choices: [{ message: { content: "ok" } }] })) });
+  try {
+    const pals = createPals({ postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-news-")) }), news: async () => [{ title: "Moon found to be cheese" }] });
+    const otter = pals.adopt({ animal: "otter", voice: "model", endpoint: `${server.url}v1`, model: "fake" });
+    await pals.talk(otter.name, "anything interesting in the news today?", { name: "joe" });
+    await pals.talk(otter.name, "how are you?", { name: "joe" });
+    expect(JSON.parse(bodies[0].messages.at(-1).content).headlines).toEqual(["Moon found to be cheese"]);
+    expect(bodies[0].messages[0].content).toContain("never invent headlines");
+    expect(JSON.parse(bodies[1].messages.at(-1).content).headlines).toBeUndefined();
+  } finally {
+    server.stop(true);
+  }
+});

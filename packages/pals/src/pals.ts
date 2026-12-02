@@ -8,13 +8,14 @@
 // extra outlets, a model client — so other tools can use pals without pals
 // knowing them.
 
+import { headlines } from "./idle.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDue, parseCron } from "./cron.ts";
 import { mintName, nameWithAnimal, type Named } from "./names.ts";
 import { describeLobby, lobby } from "./lobby.ts";
 import { Postbox, type Post } from "./postbox.ts";
-import { claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
+import { asksNews, claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
 
 export type Outlet = string;
 
@@ -54,6 +55,8 @@ export interface PalsOptions {
   isAlive?: (pid: number) => boolean;
   /** Allow canned voices (jokes). Tests only: outside them every pal speaks through a real model. Default: PALS_CANNED=1. */
   canned?: boolean;
+  /** Today's headlines, for a pal asked about the news (default: text.npr.org, fetched at most once a day). */
+  news?: () => Promise<{ title: string }[] | null>;
 }
 
 export interface Delivery {
@@ -258,6 +261,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
       name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, mail, lastWoke: mine.last_woke_at ?? null, now,
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
       addressed: ctx.addressed, style: read().defaults?.style,
+      // Asked about the news: today's headlines, as data. Never fetched otherwise.
+      headlines: mail.some((p) => asksNews(p.body)) ? ((await (opts.news ?? (() => headlines(box)))()) ?? undefined) : undefined,
     };
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);

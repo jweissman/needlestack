@@ -1,0 +1,42 @@
+[
+  {
+    "ref": "haystack/needlestack/stats",
+    "title": "jweissman/needlestack at a glance",
+    "summary": "104 open of 189 (0 P0, 26 P1); 85 closed in 7d. verify passed (not at HEAD).",
+    "highlights": [
+      "NS-111 holds 3: Adoption is meeting someone: a new pal proposes its display name, face, colour and a one-line self-description (from its animal, brief, the household and what company the person wants); the person keeps it, asks again or chooses; the id stays for messaging; /introduce /reconsider",
+      "NS-166 holds 1: Haystack owns its tasks: hs run TASK runs a declared task; a task may carry a cron; hs wake runs the tasks due now (missed is lost); needle's Needlefile schedules shrink to cluster-level ones",
+      "NS-146 holds 1: hs sweep: reclaim expired leases, extra stations, legacy needle-job copies and their .mcp.json files, and stray Haystack temp dirs; print bytes reclaimed; run from the daily support schedule; workspace_bytes measure",
+      "next 1: NS-147 (agent) Test hygiene: the nine test files that leave temp repos behind clean them up, and a temp_leaks ratchet at zero fails the gate if a test run leaves any",
+      "next 2: NS-176 (agent) Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt"
+    ]
+  },
+  {
+    "ref": "haystack/needlestack/punchlist",
+    "title": "jweissman/needlestack punchlist",
+    "summary": "27 open defect(s); first: NS-105 An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done.",
+    "highlights": [
+      "1. NS-105 P1 score 16.5 in II.C Agents: An agent that ends with no changes, or claims edits that are not in its diff, is gave-up (to a person), not done",
+      "2. NS-175 P1 score 16.5 in II.C Agents: needle saw job 176 'running without progress' for 4h and only said so: a stalled job is never cancelled or escalated, and the director's session was not allowed to cancel it (classifier refused needle cancel). Needs a stall watchdog with a declared limit",
+      "3. NS-176 P1 score 16.5 in II.C Agents: Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt",
+      "4. NS-184 P1 score 16.5 in II.C Agents: A broken harness poisons the plan: 22 items failed overnight on NS-178, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts",
+      "5. NS-106 P2 score 11 in II.C Agents: needle job N shows the agent's run events (commands, messages, friction); --json includes runs for agent jobs"
+    ]
+  },
+  {
+    "ref": "haystack/needlestack/verify",
+    "title": "jweissman/needlestack verify",
+    "summary": "verify passes at 7334c85+dirty.",
+    "highlights": []
+  },
+  {
+    "ref": "haystack/needlestack/atlas",
+    "title": "jweissman/needlestack atlas",
+    "summary": "3 aspects, 20 capabilities, 104 open items.",
+    "highlights": [
+      "I. HAYSTACK 🧰: 24/52 done, 28 open, 7 P0/P1",
+      "II. NEEDLE 🪡: 32/74 done, 42 open, 11 P0/P1",
+      "III. PLATFORM 🧱: 29/63 done, 34 open, 8 P0/P1"
+    ]
+  }
+]
