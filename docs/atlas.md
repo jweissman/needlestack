@@ -158,6 +158,9 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pal's chosen name is one real word that is not its animal → packages/pals/src/look.test.ts › a pal's chosen name is one real word that is not its animal
   - pin: pals review the backlog in turns and their asks go to the outbox → packages/pals/src/review.test.ts › `pals review the backlog sheet in turns, groomer first; their asks go to Haystack's outbox, nothing else`
   - pin: an ask about an id not on the backlog is not sent → packages/pals/src/review.test.ts › `a pal's asks are split from its words; an ask about an id that is not on the backlog is not sent`
+  - pin: @mentions by chosen name, id or animal, never an email → packages/pals/src/spaces.test.ts › `@mentions: by chosen name, id or animal; never an email`
+  - pin: a pal @mentioned answers at once, to a fixed depth, and nobody holds the floor → packages/pals/src/spaces.test.ts › `a pal @mentioned answers at once; replies chain to a fixed depth and nobody holds the floor`
+  - pin: powers arrange a pal's own space within limits → packages/pals/src/spaces.test.ts › `powers: a pal arranges its space with TOPIC, PIN, SOURCE and SPACE lines, within limits; the room sees its words`
 - `postbox` The local shelf and forum (RFC 0001)
   - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox

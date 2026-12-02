@@ -89,7 +89,7 @@ export async function review(pals: Pals, opts: { members?: string[]; onSpeaker?:
     const before = turns.at(-1);
     const prompt = before ? REVIEW_TURN(sheet.items, shown(before.post.from.name), before.said, role(m)) : REVIEW_OPEN(sheet.items, role(m));
     opts.onSpeaker?.(m);
-    const { replies } = await pals.group(REVIEW_ROOM, [m], "📋 the backlog", { name: "haystack", emoji: "🌾", kind: "tool" }, { addressed: [m], prompts: { [m]: prompt } });
+    const { replies } = await pals.group(REVIEW_ROOM, [m], "📋 the backlog", { name: "haystack", emoji: "🌾", kind: "tool" }, { addressed: [m], prompts: { [m]: prompt }, follow: 0, powers: false });
     const post = replies[0];
     if (!post) continue;
     const { said, asks, dropped } = splitAsks(post.body, known);

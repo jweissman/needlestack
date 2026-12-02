@@ -64,6 +64,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-213 | hs init reads package scripts and a case-style script/support, but not Makefile, justfile or Rakefile targets, nor a bin/ script per task; a repository whose door is 'make test' gets no support tasks | friction | open | P2 | adopt | I-1 |  | agent |
 | NS-216 | hs COMMAND --help is cut out of the long help by a pattern; each command should own its usage text in one place, tested, so the short journey help, help all and per-command help cannot drift | friction | open | P3 | cli | I-1 |  | agent |
 | NS-223 | In /review the critic (donkey) agreed with the groomer's pick twice even with 'say what is wrong with that pick'; measure reviewer stances the way experiments/local-model/pals-voice.ts measures strain, and try a rule that the second reviewer may not nominate the same item | friction | open | P2 | pals | I-8 |  | agent |
+| NS-227 | Old project talk in the lounge's history leaks into casual chat: asked about a book club, two pals brought up NS-105 and NS-175. Strain now retries a reply with ticket ids nobody asked for; a history window per space, or a summary instead of raw history, would stop it at the source | friction | open | P2 | pals | I-8 |  | agent |
 
 ## Wanted
 
@@ -253,3 +254,6 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-221 | Nominations are visible where people look: needle's page and the pals page show who nominated what and why (with the pal's name and face, not its id), and a person can withdraw one | requirement | open | P2 | page | I-8 |  | agent |
 | NS-222 | The pals page gets the terminal's look: a title card ruled in the household's colours, names over words set like a book, the breathing thinking line, and /news and /review on the page | requirement | open | P2 | pals | I-8 |  | agent |
 | NS-224 | A real input for the pals terminal: a framed, multi-line input with history and a footer that says who is here and where they think, like frontier agent harnesses; readline's bare prompt today | requirement | open | P2 | pals | I-8 |  | agent |
+| NS-225 | The pals page shows spaces: each space's topic, pins and shared sources, @-replies threaded under what they answer (posts carry refs), and a way to move between spaces like /go | requirement | open | P2 | page | I-8 |  | agent |
+| NS-226 | A shared SOURCE can be read: when a person asks, a pal reads the link's opening (fetched once and cached, like a news story) so a space's sources become something to talk about; never fetched just because a pal shared it | direction | open | P2 | pals | I-8 |  | agent |
+| NS-228 | Measure how pals use @ (experiments/local-model, like pals-voice): do they @ the right friend, answer the one who @'d them, and keep friends and people in a story apart (Marion answered a question Milo was asked about her as if it were hers) | requirement | open | P3 | pals | I-8 |  | agent |

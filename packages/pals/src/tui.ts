@@ -9,7 +9,8 @@ import { CHARACTERS } from "./characters.ts";
 import { breathe, face, marker, message, newsCard, rule, titleCard, yourWords } from "./look.ts";
 import { describeWorld } from "./voices.ts";
 import { displayWidth, type Named } from "./names.ts";
-import { speakers, type Pal, type Pals } from "./pals.ts";
+import { mentionsIn, speakers, type Pal, type Pals } from "./pals.ts";
+import { Spaces } from "./spaces.ts";
 import type { Post } from "./postbox.ts";
 
 export type RGB = [number, number, number];
@@ -170,6 +171,9 @@ export const COMMANDS: [string, string][] = [
   ["/review", "they look over the backlog and may nominate an item to Haystack (READY: ID — why)"],
   ["/to PAL", "talk to another pal"],
   ["/room", "everyone at once"],
+  ["/spaces", "the spaces pals and you have opened, with their topics"],
+  ["/go NAME", "move the room to another space (/go for the lounge)"],
+  ["/topic TEXT · /pin TEXT", "arrange this space yourself; /pins shows what is kept and shared"],
   ["/history [N]", "the last N messages"],
   ["@pal …", "in a room, only the pals you mention answer (@all for everyone)"],
   ["/brief TEXT", "steer it for this session only (/brief to reset)"],
@@ -208,6 +212,9 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   });
   if (!members.length) throw new Error("nobody lives here yet: pals new --animal frog");
   const room = () => (members.length > 1 ? "everyone" : null);
+  // The space this room talks in: the lounge, or one the pals (or you) opened. /spaces, /go NAME.
+  const spaces = new Spaces(pals.box);
+  let space = "lounge";
   const label = (p: { name: string; emoji?: string; display?: string; color?: string }) => i.fg(palColor(p), `${p.emoji ?? "🤖"} ${i.bold(displayName(p))}`);
   // The room is set like a book: each pal's name in its colour over its words, indented; a pal who goes on does
   // not say its name again. The title card says who is here and what they are (company that can only talk).
@@ -230,7 +237,13 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   const banner = () => {
     const mind = pals.mind(members[0]!.name).label;
     if (room()) {
-      lines(titleCard({ title: "the lounge", members, mind: `they think ${mind}`, width: cols, i }));
+      const sp = spaces.get(space);
+      const card = titleCard({ title: space === "lounge" ? "the lounge" : `#${space}`, members, mind: `they think ${mind}`, width: cols, i });
+      // The topic under the title, and the pinned lines before the rule closes.
+      if (sp.topic) card.splice(3, 0, `  ${i.dim(sp.topic)}`);
+      const pins = sp.pins.slice(-3).map((p) => `  ${i.dim(`📌 ${p.text}`)}`);
+      if (pins.length) card.splice(card.length - 2, 0, ...pins);
+      lines(card);
     } else {
       const p = members[0]!;
       const role = CHARACTERS[p.name.split("-").at(-1) ?? ""]?.role ?? p.brief.split(/(?<=[.!?])\s/)[0]!;
@@ -243,7 +256,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
 
   const show = (p: Post) => {
     // A system cue (wake-up, headlines, a tool) is a quiet marker, not a voice in the conversation.
-    if (p.from.kind === "tool") return (lines([marker(`${p.from.emoji ?? "•"} ${p.body.length < 90 ? p.body : p.from.name}`, i)]), (last = null));
+    if (p.from.kind === "tool") return (lines([marker(`${p.from.emoji ?? "•"} ${p.body.length < 160 ? p.body : `${p.body.slice(0, 157)}…`}`, i)]), (last = null));
     if (p.from.kind === "person") return (io.write(last ? "\n" : ""), lines(yourWords(p.body, cols, i)), (last = "\u0000you"));
     const who = palOf(p);
     if (last !== p.from.name && last !== null) io.write("\n");
@@ -263,19 +276,32 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   };
 
   const speak = async (text: string) => {
+    last = "\u0000you"; // what follows is a new speaker's, with its name
     const named = mentions(text, all());
     const group = room() || named.length > 0;
     const asked = named.length ? named : members.map((m) => m.name);
     // Who will actually think: the named, or in a room with nobody named the one or two the room picks.
-    const thinkers = group && !named.length && members.length > 1 ? speakers(members, text, pals.room("lounge", 40)) : asked;
+    const thinkers = group && !named.length && members.length > 1 ? speakers(members, text, pals.room(space, 40)) : asked;
     const stop = breathe(thinkers.map((n) => all().find((p) => p.name === n) ?? { name: n }), i, io);
     try {
       if (group) {
         // Mentioned pals are spoken to; with no mentions in a room, each may answer or stay quiet.
-        const { replies } = await pals.group("lounge", asked, text, io.you, { addressed: named });
-        stop();
-        if (!replies.length) io.write(`${marker("they let that one pass", i)}\n`);
-        for (const r of replies) await reply(r);
+        // Replies as they come: a pal @mentioned in one answers next, and the thinking line says who was called on.
+        let stopNext = stop;
+        let heard = 0;
+        await pals.group(space, asked, text, io.you, {
+          addressed: named,
+          onReply: async (p) => {
+            heard++;
+            stopNext();
+            if (p.from.kind === "tool") show(p);
+            else await reply(p);
+            const called = mentionsIn(p.body, all()).filter((n) => n !== p.from.name);
+            stopNext = called.length ? breathe(called.map((n) => all().find((x) => x.name === n)!), i, io) : () => {};
+          },
+        });
+        stopNext();
+        if (!heard) io.write(`${marker("they let that one pass", i)}\n`);
       } else {
         const { reply: r } = await pals.talk(members[0]!.name, text, io.you, { brief: session.brief });
         stop();
@@ -326,6 +352,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
           const r = await discuss(pals, about, {
             onSpeaker: (name) => (stop(), (stop = breathe([all().find((p) => p.name === name) ?? { name }], i, io))),
             onTurn: async (_k, p) => (stop(), await reply(p)),
+            onAside: async (p) => (stop(), await reply(p)),
           }).finally(() => stop());
           if (!r.turns.length) io.write(`${marker("nobody had anything to say about that one", i)}\n`);
           io.write("\n");
@@ -345,6 +372,43 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
         }).finally(() => stop());
         if (!r.headlines.length) io.write(`${marker("📰 no headlines today (offline?)", i)}\n`);
         io.write("\n");
+        return true;
+      }
+      case "spaces": {
+        const out = [""];
+        for (const sp of spaces.list()) {
+          const by = sp.created_by ? i.dim(` · opened by ${displayName(all().find((p) => p.name === sp.created_by) ?? { name: sp.created_by })}`) : "";
+          out.push(`  ${sp.name === space ? i.fg([120, 150, 255], "❯") : " "} ${i.bold(sp.name === "lounge" ? "the lounge" : `#${sp.name}`)}${sp.topic ? `  ${i.dim(sp.topic)}` : ""}${by}`);
+          if (sp.pins.length || sp.sources.length) out.push(`      ${i.dim(`${sp.pins.length} pinned · ${sp.sources.length} shared`)}`);
+        }
+        out.push("", `  ${i.dim("/go NAME to move · /topic, /pin to arrange · /pins to see what's kept")}`, "");
+        lines(out);
+        return true;
+      }
+      case "go": {
+        const name = s.arg.replace(/^#/, "").trim().toLowerCase() || "lounge";
+        if (!spaces.list().some((sp) => sp.name === name)) throw new Error(`no space #${name} (/spaces; pals open them with SPACE:, you with /topic in a new one)`);
+        space = name;
+        last = null;
+        banner();
+        for (const p of pals.room(space, 6)) show(p);
+        return true;
+      }
+      case "topic":
+      case "pin": {
+        if (!s.arg) throw new Error(`/${s.name} TEXT`);
+        const r = spaces.use(space, s.name === "topic" ? { kind: "topic", text: s.arg } : { kind: "pin", text: s.arg }, io.you.name);
+        io.write(`${marker(`${s.name === "topic" ? "🏷️" : "📌"} you ${r.said}`, i)}\n`);
+        return true;
+      }
+      case "pins": {
+        const sp = spaces.get(space);
+        const out = ["", `  ${i.bold(space === "lounge" ? "the lounge" : `#${space}`)}${sp.topic ? `  ${i.dim(sp.topic)}` : ""}`];
+        const who = (n: string) => displayName(all().find((p) => p.name === n) ?? { name: n });
+        for (const p of sp.pins) out.push(`  📌 ${p.text}  ${i.dim(who(p.by))}`);
+        for (const x of sp.sources) out.push(`  🔗 ${x.title}  ${i.dim(`${x.url} · ${who(x.by)}`)}`);
+        if (!sp.pins.length && !sp.sources.length) out.push(`  ${i.dim("nothing kept here yet")}`);
+        lines([...out, ""]);
         return true;
       }
       case "review": {
@@ -407,7 +471,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
         return true;
       case "history": {
         const n = Number(s.arg) || 10;
-        for (const p of room() ? pals.room("lounge", n) : pals.conversation(one().name, io.you.name, n)) show(p);
+        for (const p of room() ? pals.room(space, n) : pals.conversation(one().name, io.you.name, n)) show(p);
         return true;
       }
       case "style": {
@@ -470,7 +534,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   };
 
   banner();
-  const past = room() ? pals.room("lounge", 6) : pals.conversation(members[0]!.name, io.you.name, 6);
+  const past = room() ? pals.room(space, 6) : pals.conversation(members[0]!.name, io.you.name, 6);
   for (const p of past) show(p);
   // The prompt sits under a hairline in the room's colours, like the input of a good harness.
   const prompt = () => io.write(tty ? `\n  ${rule(members.map((m) => palColor(m)), cols - 4, i, "─")}\n  ${i.fg([120, 150, 255], "❯")} ` : `${io.you.name} › `);

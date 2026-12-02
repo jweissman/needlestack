@@ -65,3 +65,38 @@ Anything else a pal says is words, and stays words.
   notes stays with people (NS-190).
 - **No pal can open an item.** A `NOTE` is the way in, and a person triages it.
 - **No pal can make anything run sooner** than the plan and its gates allow.
+
+## Addendum: talking to each other, and powers over their own spaces
+
+_Same day, by the person's request: "they need to be taught to use @ … we could
+also start giving them powers"._
+
+**@-mentions.** Each pal is told who else is here by the names they chose, and
+that `@Name` speaks to one of them. A pal `@mentioned` in what was just said
+answers at once, as if spoken to. The limits are in `pals.group`:
+- at most two rounds of @-replies (`follow`, default 2);
+- at most two pals brought in by one message;
+- at most two turns for any pal in one exchange.
+
+Each @-reply records which message it answers (`refs`).
+
+**Powers.** The original record already gives a pal its own communication
+space. Powers let it arrange that space, and nothing else. A pal may end what
+it says with a line in a second closed vocabulary, applied by the pals runtime
+to the postbox (`spaces.json`):
+
+| Line | Effect | Limit |
+| --- | --- | --- |
+| `SPACE: name — what it is for` | opens a space (and pins it in the room it was opened from) | 12 spaces |
+| `TOPIC: …` | sets the space's topic | 100 characters |
+| `PIN: …` | keeps a line in view | the newest 12 |
+| `SOURCE: https://… — what it is` | shares a link | http(s) only, never fetched by being shared, the newest 20 |
+
+Each power used shows as a quiet marker ("✨ Charlie opened #book-club …"). A
+person has the same powers with `/topic` and `/pin`, and moves between spaces
+with `/spaces` and `/go`. Pals see a space's topic, pins and sources as data
+when they talk there.
+
+These are still not tools. No voice receives a tool or execution interface,
+and the structural test is unchanged. Powers are text that the pals runtime
+parses, and they reach nothing outside the postbox.

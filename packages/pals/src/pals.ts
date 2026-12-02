@@ -10,6 +10,7 @@
 
 import { CHARACTERS } from "./characters.ts";
 import { headlines } from "./idle.ts";
+import { Spaces, splitPowers } from "./spaces.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDue, parseCron } from "./cron.ts";
@@ -113,7 +114,7 @@ export interface Pals {
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
   /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
-  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean; onlyWithNews?: boolean; prompts?: Record<string, string> }): Promise<{ sent: Post; replies: Post[]; failures: { pal: string; error: string }[] }>;
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: GroupOptions): Promise<{ sent: Post; replies: Post[]; failures: { pal: string; error: string }[] }>;
   /** A shared room's posts, oldest first. */
   room(room: string, limit?: number): Post[];
   /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
@@ -143,6 +144,38 @@ export interface Pals {
  * and speaks for everyone (2026-12-02): cut at the first line spoken as another pal, and drop a leading copy
  * of this pal's own face or name.
  */
+export interface GroupOptions {
+  addressed?: string[];
+  readShelf?: boolean;
+  onlyWithNews?: boolean;
+  prompts?: Record<string, string>;
+  /** How many rounds of @-replies may follow (a pal @mentioned answers at once); 0: none. Default 2. */
+  follow?: number;
+  /** Pals may arrange the space (TOPIC, PIN, SOURCE, SPACE). Default true. */
+  powers?: boolean;
+  /** Each reply, and each marker of a power used, as it is posted: a terminal shows them as they come. */
+  onReply?: (p: Post) => void | Promise<void>;
+}
+
+/** The name a pal goes by: its display name, else its id in title case. */
+export const displayOf = (p: { name: string; display?: string }) => p.display?.trim() || p.name.split("-").map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
+
+/** Most turns one pal takes in one exchange (its own round plus @-replies): nobody holds the floor. */
+export const MOST_TURNS = 2;
+/** Most pals one message can @mention into answering. */
+export const MOST_MENTIONED = 2;
+
+/** Pals @mentioned in text: by display name without spaces (@Milo), id (@fond-frog) or animal (@frog); not emails. */
+export function mentionsIn(text: string, all: Pick<Pal, "name" | "display">[]): string[] {
+  const found: string[] = [];
+  for (const m of text.matchAll(/(?:^|[^\p{L}\p{N}_.@])@([\p{L}\p{N}_-]+)/gu)) {
+    const t = m[1]!.toLowerCase().replace(/[-_]+$/, "");
+    const p = all.find((x) => (x.display ?? "").toLowerCase().replace(/\s+/g, "") === t || x.name === t || x.name.split("-").at(-1) === t);
+    if (p && !found.includes(p.name)) found.push(p.name);
+  }
+  return found;
+}
+
 export function ownWords(body: string, pal: { name: string; emoji: string; display?: string }, others: { name: string; emoji: string; display?: string }[]): string {
   const tags = (p: { name: string; emoji: string; display?: string }) => [p.emoji, p.name, p.display, p.name.split("-").at(-1)].filter((t): t is string => !!t);
   const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -315,7 +348,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
   }
 
   /** The one place a pal decides what to say. Marks what it read as read. */
-  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean }): Promise<Said | null> {
+  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean; present?: string[]; mentioned?: boolean; space?: Wake["space"]; powers?: boolean }): Promise<Said | null> {
     const now = ctx.now ?? new Date();
     const state = loadState();
     const mine = state[pal.name] ?? {};
@@ -341,6 +374,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
       readers: list().filter((p) => p.reads.length && p.name !== pal.name).map((p) => ({ name: p.name, emoji: p.emoji })), lastWoke: mine.last_woke_at ?? null, now,
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
       addressed: ctx.addressed, style: read().defaults?.style,
+      display: pal.display, names: Object.fromEntries(list().filter((p) => p.display).map((p) => [p.name, p.display!])),
+      present: ctx.present, mentioned: ctx.mentioned, space: ctx.space, powers: ctx.powers,
       // Asked about the news: today's headlines, as data. Never fetched otherwise.
       headlines: mail.some((p) => asksNews(p.body)) ? rotate((await (opts.news ?? (() => headlines(box)))()) ?? undefined, pal.name) : undefined,
     };
@@ -478,6 +513,35 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: from.kind ?? "person" }, board, body: text });
       const replies: Post[] = [];
       const failures: { pal: string; error: string }[] = [];
+      const spaces = new Spaces(box);
+      const powers = o.powers ?? true;
+      // Who is here, by the name to @mention them with; and the space as it stands (topic, pins, sources).
+      const household = list().filter((p) => p.voice !== "digest");
+      const presentFor = (pal: Pal) => household.filter((p) => p.name !== pal.name).map((p) => displayOf(p));
+      const spaceNow = (): Wake["space"] => {
+        const sp = spaces.get(room);
+        return { name: room, topic: sp.topic, pins: sp.pins.map((p) => p.text), sources: sp.sources.map((x) => ({ title: x.title, url: x.url })) };
+      };
+      const turns = new Map<string, number>();
+      // A pal's words go up without its powers; each power used is a quiet marker after them.
+      const post = async (pal: Pal, said: Said, answers?: Post) => {
+        const { said: words, powers: used } = powers ? splitPowers(said.body) : { said: said.body, powers: [] };
+        if (!words && !used.length) return null;
+        // An @-reply says which message it answers, so a page can thread it.
+        const p = words ? box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: words, meta: said.meta, ...(answers ? { refs: [`post:${answers.id}`] } : {}) }) : null;
+        if (p) (replies.push(p), await o.onReply?.(p));
+        for (const power of used) {
+          const r = spaces.use(power.kind === "space" ? power.name : room, power, pal.name);
+          if (power.kind === "space" && r.ok) spaces.use(room, { kind: "pin", text: `#${power.name}: ${power.topic || "a new space"}` }, pal.name);
+          if (!r.ok) continue;
+          const marker = box.post({ from: { name: "spaces", emoji: power.kind === "topic" ? "🏷️" : power.kind === "pin" ? "📌" : power.kind === "source" ? "🔗" : "✨", kind: "tool" }, board, body: `${displayOf(pal)} ${r.said}` });
+          await o.onReply?.(marker);
+        }
+        turns.set(pal.name, (turns.get(pal.name) ?? 0) + 1);
+        return p;
+      };
+      const echoed = (body: string, history: Post[], extra: string) =>
+        [...replies, ...history.filter((p) => p.from.kind === "pal").slice(-12)].some((r) => echoes(body, r.body, `${text} ${extra}`));
       // One round: everyone answers at once, from the room as it was before it. A small model copies whatever it
       // has just read, so a pal never sees this round's replies (it sees them next round), and the wait is the
       // slowest pal's, not the sum (NS-156, NS-183). One pal failing never silences the rest.
@@ -493,20 +557,50 @@ export function createPals(opts: PalsOptions = {}): Pals {
           // A pal may be handed its own prompt (the playground: "answer what 🐸 said"); the room still shows one message.
           const mail = o.prompts?.[pal.name] ? [{ ...sent, body: o.prompts[pal.name]! }] : [sent];
           try {
-            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false }) };
+            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false, present: presentFor(pal), space: spaceNow(), powers }) };
           } catch (e) {
             failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
             return { pal, said: null };
           }
         }),
       );
+      let frontier: Post[] = [];
       for (const { pal, said } of round) {
         // Two pals saying the same thing is one thing said: the later echo is dropped.
         // ...and so is saying again what any pal said lately in this room (a small model copies what it read).
-        const lately = history.filter((p) => p.from.kind === "pal").slice(-12);
         // Words of what this pal was asked (its own prompt quotes the remark it answers) are not echoes.
-        if (!said || [...replies, ...lately].some((r) => echoes(said.body, r.body, `${text} ${o.prompts?.[pal.name] ?? ""}`))) continue;
-        replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
+        if (!said || echoed(said.body, history, o.prompts?.[pal.name] ?? "")) continue;
+        const p = await post(pal, said);
+        if (p) frontier.push(p);
+      }
+      // @-replies: a pal @mentioned in what was just said answers at once, a round at a time, up to `follow` rounds
+      // deep; one message brings in at most two, and nobody takes more than two turns in one exchange.
+      for (let depth = 0; depth < (o.follow ?? 2) && frontier.length; depth++) {
+        const cues: { pal: Pal; cue: Post }[] = [];
+        for (const cue of frontier)
+          for (const name of mentionsIn(cue.body, household).filter((n) => n !== cue.from.name).slice(0, MOST_MENTIONED)) {
+            const pal = household.find((p) => p.name === name)!;
+            if ((turns.get(name) ?? 0) >= MOST_TURNS || cues.some((c) => c.pal.name === name)) continue;
+            cues.push({ pal, cue });
+          }
+        if (!cues.length) break;
+        const now = box.posts({ board, limit: 40 });
+        const answered = await Promise.all(
+          cues.map(async ({ pal, cue }) => {
+            try {
+              return { pal, cue, said: await think(pal, { mail: [cue], history: now.filter((p) => p.id !== cue.id), addressed: true, mentioned: true, present: presentFor(pal), space: spaceNow(), powers }) };
+            } catch (e) {
+              failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
+              return { pal, cue, said: null };
+            }
+          }),
+        );
+        frontier = [];
+        for (const { pal, cue, said } of answered) {
+          if (!said || echoed(said.body, now, cue.body)) continue;
+          const p = await post(pal, said, cue);
+          if (p) frontier.push(p);
+        }
       }
       return { sent, replies, failures };
     },

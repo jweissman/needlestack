@@ -91,6 +91,8 @@ export interface TalkOptions {
   /** The story's opening (default: fetched from the headline's page, cached). */
   text?: string | null;
   onTurn?: (turn: number, reply: Post) => void | Promise<void>;
+  /** A pal answering an @mention between turns. */
+  onAside?: (reply: Post) => void | Promise<void>;
   /** Before each turn: who is about to speak. */
   onSpeaker?: (name: string) => void;
 }
@@ -113,7 +115,8 @@ export async function discuss(pals: Pals, about: Headline, opts: TalkOptions = {
       ? TALK_TURN(about.title, text, shown(before.from.name), before.body, TALK_STANCES[k % TALK_STANCES.length]!)
       : TALK_OPEN(about.title, text, members.filter((x) => x !== m).map(shown));
     opts.onSpeaker?.(m);
-    const { replies } = await pals.group(PLAYGROUND, [m], `📰 ${about.title}`, FROM, { addressed: [m], prompts: { [m]: prompt } });
+    // A pal @mentioned mid-talk may answer at once (one round), then the turns go on.
+    const { replies } = await pals.group(PLAYGROUND, [m], `📰 ${about.title}`, FROM, { addressed: [m], prompts: { [m]: prompt }, follow: 1, onReply: (p) => (p.from.name === m || p.from.kind === "tool" ? undefined : opts.onAside?.(p)) });
     const r = replies[0];
     if (!r) {
       quiet++;
