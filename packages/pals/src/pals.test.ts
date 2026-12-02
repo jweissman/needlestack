@@ -238,17 +238,25 @@ describe("talking with pals (no network)", () => {
     }
   });
 
-  test("a shared room: each pal answers in turn and sees what the others said", async () => {
+  test("a shared room: everyone answers the same moment, sees this round's replies only next round, and an echo is dropped", async () => {
     const { createPals, Postbox } = await import("./index.ts");
     const pals = createPals({
       postbox: new Postbox({ home: dir }),
-      voices: { echo: (w) => ({ body: `${w.emoji} after ${w.history.filter((p) => p.from.kind === "pal").length} pal(s)` }) },
+      voices: {
+        count: (w) => ({ body: `${w.brief}: ${w.history.filter((p) => p.from.kind === "pal").length}` }),
+        parrot: () => ({ body: "NS‑105 first, I think" }),
+      },
     });
-    const a = pals.adopt({ animal: "frog", voice: "echo" });
-    const b = pals.adopt({ animal: "otter", voice: "echo" });
-    const { replies } = await pals.group("lounge", [a.name, b.name], "hello both", { name: "joe" });
-    expect(replies.map((r) => r.body)).toEqual(["🐸 after 0 pal(s)", "🦦 after 1 pal(s)"]);
-    expect(pals.room("lounge").map((p) => p.from.name)).toEqual(["joe", a.name, b.name]);
+    const a = pals.adopt({ animal: "frog", voice: "count", brief: "pond lilies and flies" });
+    const b = pals.adopt({ animal: "otter", voice: "count", brief: "river stones and shells" });
+    const first = await pals.group("lounge", [a.name, b.name], "hello both", { name: "joe" });
+    expect(first.replies.map((r) => r.body)).toEqual(["pond lilies and flies: 0", "river stones and shells: 0"]);
+    const second = await pals.group("lounge", [a.name, b.name], "again", { name: "joe" });
+    expect(second.replies.map((r) => r.body)).toEqual(["pond lilies and flies: 2", "river stones and shells: 2"]);
+    const c = pals.adopt({ animal: "owl", voice: "parrot" });
+    const d = pals.adopt({ animal: "hare", voice: "parrot" });
+    const vote = await pals.group("lounge", [c.name, d.name], "@all one thing each", { name: "joe" });
+    expect(vote.replies.map((r) => r.from.name)).toEqual([c.name]); // the second said the same thing: dropped
   });
 
   test("a binding lets another system speak through a pal, and only that pal", async () => {

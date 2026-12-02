@@ -119,6 +119,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: pals with no pal named is everyone at once → packages/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
   - pin: @mentions pick who answers → packages/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
   - pin: the house style reaches every model pal, and no style removes the rule against making things up → packages/pals/src/tui.test.ts › the house style reaches every model pal, and the grounding rule stays whatever the style
+  - pin: a room round is one moment: everyone answers at once, nobody copies this round, an echo is dropped → packages/pals/src/pals.test.ts › talking with pals (no network) > a shared room: everyone answers the same moment, sees this round's replies only next round, and an echo is dropped
+  - pin: a reading pal knows the shelf as it stands, in a room too, and is company not an assistant → packages/pals/src/tui.test.ts › `in a room, a pal that reads the shelf knows it as it stands, with nothing marked new; a pal that reads nothing gets none`
   - pin: asked about the news, a pal gets today's headlines as data, and only then → packages/pals/src/tui.test.ts › asked about the news, a pal is handed today's headlines as data, and only then
   - pin: outside tests nothing is canned → packages/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
   - pin: every reply says where it came from, and a failing pal says why without silencing the room → packages/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room

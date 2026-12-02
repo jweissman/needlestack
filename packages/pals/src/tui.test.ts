@@ -249,8 +249,35 @@ test("asked about the news, a pal is handed today's headlines as data, and only 
     await pals.talk(otter.name, "anything interesting in the news today?", { name: "joe" });
     await pals.talk(otter.name, "how are you?", { name: "joe" });
     expect(JSON.parse(bodies[0].messages.at(-1).content).headlines).toEqual(["Moon found to be cheese"]);
+    const { rotate } = await import("./pals.ts");
+    expect(rotate(["a", "b", "c"], otter.name)).toHaveLength(3); // each pal starts the list somewhere of its own
+    expect(new Set(["fond-frog", "orderly-otter", "trusty-turtle", "quick-quail"].map((id) => rotate(["a", "b", "c", "d"], id)![0])).size).toBeGreaterThan(1);
     expect(bodies[0].messages[0].content).toContain("never invent headlines");
     expect(JSON.parse(bodies[1].messages.at(-1).content).headlines).toBeUndefined();
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("in a room, a pal that reads the shelf knows it as it stands, with nothing marked new; a pal that reads nothing gets none", async () => {
+  const bodies: any[] = [];
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => (bodies.push(await req.json()), Response.json({ choices: [{ message: { content: "NS-105, I'd say. SKIP." } }] })) });
+  try {
+    const box = new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-known-")) });
+    box.publish({ publisher: "haystack", topic: "demo/punchlist", title: "demo punchlist", summary: "first: NS-105", highlights: ["1. NS-105 agents that change nothing gave up"] });
+    const pals = createPals({ postbox: box });
+    const otter = pals.adopt({ animal: "otter", voice: "model", endpoint: `${server.url}v1`, model: "fake", reads: ["haystack/*"] });
+    const frog = pals.adopt({ animal: "frog", voice: "model", endpoint: `${server.url}v1`, model: "fake", reads: [] });
+    const r = await pals.group("lounge", [otter.name, frog.name], "@all what should I work on? one line max", { name: "joe", kind: "person" }, { addressed: [otter.name, frog.name] });
+    const shelfOf = (b: any) => JSON.parse(b.messages.at(-1).content).shelf;
+    // The pals think at once, so find each request by whose instructions it carries.
+    const of = (name: string) => bodies.find((b) => b.messages[0].content.includes(name));
+    expect(shelfOf(of(otter.name))).toEqual([expect.objectContaining({ ref: "haystack/demo/punchlist", summary: "first: NS-105" })]);
+    expect(shelfOf(of(otter.name))[0].new).toBeUndefined(); // the room never announces the sheets
+    expect(shelfOf(of(frog.name))).toEqual([]);
+    expect(of(otter.name).messages[0].content).toContain("company, not an assistant");
+    // A stray SKIP after a real answer is dropped; the frog's identical answer is an echo, so it is dropped too.
+    expect(r.replies.map((p) => p.body)).toEqual(["NS-105, I'd say."]);
   } finally {
     server.stop(true);
   }

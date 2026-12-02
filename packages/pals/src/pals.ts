@@ -131,6 +131,21 @@ export interface Pals {
   update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets" | "voice">>): Pal;
 }
 
+/** The same list, starting at a place fixed by the pal's id: pals asked together do not all pick the first headline. */
+export function rotate<T>(list: T[] | undefined, id: string): T[] | undefined {
+  if (!list?.length) return list;
+  const k = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % list.length;
+  return [...list.slice(k), ...list.slice(0, k)];
+}
+
+/** Does `a` mostly repeat `b`? Word overlap against the shorter of the two, on plain hyphens and apostrophes. */
+export function echoes(a: string, b: string): boolean {
+  const words = (t: string) => new Set(t.toLowerCase().replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u2018\u2019]/g, "'").match(/[\p{L}\p{N}'-]+/gu) ?? []);
+  const x = words(a), y = words(b);
+  if (!x.size || !y.size) return false;
+  return [...x].filter((w) => y.has(w)).length / Math.min(x.size, y.size) > 0.6;
+}
+
 /** A model failure in words a person can act on. */
 export function explain(e: Error, mind: Mind): string {
   const msg = e.message || String(e);
@@ -251,18 +266,21 @@ export function createPals(opts: PalsOptions = {}): Pals {
     // What is new is what this pal has not read, by document version and post id — not by comparing clocks.
     const seenDocs = mine.seen_docs ?? {};
     const seenPosts = new Set(mine.seen_posts ?? []);
-    const news = ctx.readShelf === false ? [] : pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i && seenDocs[ref(d)] !== d.generated_at);
+    // What it knows: every document it reads, as it stands (NS-186). What is news: the ones it has not seen yet,
+    // except in a room, where nobody should announce the sheets unprompted (readShelf: false).
+    const known = pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i);
+    const news = ctx.readShelf === false ? [] : known.filter((d) => seenDocs[ref(d)] !== d.generated_at);
     // A huddle is about the sheets: a pal with nothing new on them is not asked at all.
     if (ctx.onlyWithNews && !news.length) return null;
     const mail = ctx.mail ?? box.posts({ to: pal.name, limit: 200 }).filter((p) => !seenPosts.has(p.id)).slice(-20);
     const last = mail.at(-1);
     const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
     const w: Wake = {
-      name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, mail, lastWoke: mine.last_woke_at ?? null, now,
+      name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, known, mail, lastWoke: mine.last_woke_at ?? null, now,
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
       addressed: ctx.addressed, style: read().defaults?.style,
       // Asked about the news: today's headlines, as data. Never fetched otherwise.
-      headlines: mail.some((p) => asksNews(p.body)) ? ((await (opts.news ?? (() => headlines(box)))()) ?? undefined) : undefined,
+      headlines: mail.some((p) => asksNews(p.body)) ? rotate((await (opts.news ?? (() => headlines(box)))()) ?? undefined, pal.name) : undefined,
     };
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
@@ -273,8 +291,10 @@ export function createPals(opts: PalsOptions = {}): Pals {
       said.meta = { mind: m.where, voice: pal.voice, model: m.model, ms: Math.round(performance.now() - started) };
     }
     for (const d of news) seenDocs[ref(d)] = d.generated_at;
-    state[pal.name] = { last_woke_at: now.toISOString(), seen_docs: seenDocs, seen_posts: [...seenPosts, ...mail.map((p) => p.id)].slice(-500) };
-    saveState(state);
+    // Pals in a room think at once: reload and write only this pal's entry (load and save never yield in between).
+    const fresh = loadState();
+    fresh[pal.name] = { last_woke_at: now.toISOString(), seen_docs: seenDocs, seen_posts: [...seenPosts, ...mail.map((p) => p.id)].slice(-500) };
+    saveState(fresh);
     return said;
   }
 
@@ -390,15 +410,25 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: from.kind ?? "person" }, board, body: text });
       const replies: Post[] = [];
       const failures: { pal: string; error: string }[] = [];
-      for (const m of members) {
-        const pal = must(m);
-        // Each pal sees the room so far, including what the others just said. One pal failing never silences the rest.
-        try {
-          const said = await think(pal, { mail: [sent], history: box.posts({ board, limit: 40 }), readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: o.addressed ? o.addressed.includes(pal.name) : false });
-          if (said) replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
-        } catch (e) {
-          failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
-        }
+      // One round: everyone answers at once, from the room as it was before it. A small model copies whatever it
+      // has just read, so a pal never sees this round's replies (it sees them next round), and the wait is the
+      // slowest pal's, not the sum (NS-156, NS-183). One pal failing never silences the rest.
+      const history = box.posts({ board, limit: 40 });
+      const round = await Promise.all(
+        members.map(async (m) => {
+          const pal = must(m);
+          try {
+            return { pal, said: await think(pal, { mail: [sent], history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: o.addressed ? o.addressed.includes(pal.name) : false }) };
+          } catch (e) {
+            failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
+            return { pal, said: null };
+          }
+        }),
+      );
+      for (const { pal, said } of round) {
+        // Two pals saying the same thing is one thing said: the later echo is dropped.
+        if (!said || replies.some((r) => echoes(said.body, r.body))) continue;
+        replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
       }
       return { sent, replies, failures };
     },
