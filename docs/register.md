@@ -59,6 +59,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-193 | needle's NEEDS ATTENTION lists items that closed hours ago (NS-184, closed at 15:05, still shown at 15:11) because orient reads the register as last observed by a verify run; it should read the register file, or say how old its view is | defect | open | P2 | orient | I-3 |  | agent |
 | NS-194 | needle schedule list shows a past time as 'next' after a missed occurrence (steer: next 15:00 at 15:11); show the next occurrence still to come, and say the missed one was lost | friction | open | P3 | cli | I-3 |  | agent |
 | NS-201 | A pin whose test name contains ';' fails verify unless the name is in backticks; the director hit it three times on 2026-12-02. The parser could take everything after ' › ' verbatim, or hs pin add could quote for you | friction | open | P2 | haystack | I-1 |  | agent |
+| NS-202 | A patch for a requirement or defect that adds or changes no test is not ready: hs work sends it back once ('add a test that fails without your change'), then hands it to a person. The first local-model patch to pass every gate (job 192, NS-122) added none and did not meet the item | requirement | open | P1 | agents | I-0 |  | agent |
 
 ## Wanted
 
