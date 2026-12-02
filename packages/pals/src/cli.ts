@@ -3,6 +3,7 @@
 // send you jokes. On their own they take no actions; other systems can speak
 // through them.
 
+import { face } from "./look.ts";
 import { ANIMALS, gap, paint, type Named } from "./names.ts";
 import { discover, doctor } from "./local.ts";
 import { createPals, type Outlet, type Pal } from "./pals.ts";
@@ -13,6 +14,8 @@ const HELP = `pals — small friends that live on your machine
 
   pals list                              who lives here
   pals menagerie [--fresh]               everyone, pretty: colours, characters, and a hello from each
+  pals names [--apply] [--all]           each pal without a name picks its own (--apply keeps them)
+  pals review                            they look over the backlog and may nominate one to Haystack (hs intake)
   pals lobby                             what is running on this machine, and why (services, workers, agents, puppets)
   pals new [--animal frog] [--voice model|claude|digest] [--cron "0 * * * *"]
            [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
@@ -46,7 +49,7 @@ function options(args: string[]) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (!a.startsWith("--")) words.push(a);
-    else if (["json", "help", "fresh"].includes(a.slice(2))) flags.add(a.slice(2));
+    else if (["json", "help", "fresh", "apply", "all"].includes(a.slice(2))) flags.add(a.slice(2));
     else values.set(a.slice(2), args[++i] ?? "");
   }
   return { values, flags, words };
@@ -140,15 +143,47 @@ async function main(argv: string[]): Promise<number> {
       if (json) console.log(JSON.stringify(m, null, 2));
       else {
         if (!m.huddle.length && !m.chat?.length) console.log(i.dim("Nothing new on anyone's sheets, and nothing to chat about."));
-        for (const r of m.huddle) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${r.from.emoji} ${r.from.name}`)} › ${r.body}`);
+        for (const r of m.huddle) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${face(r.from)} ${r.from.name}`)} › ${r.body}`);
         if (m.chat?.length) {
           console.log(i.dim("\nNothing new on anyone's sheets, so they talked about the headlines:"));
-          for (const r of m.chat) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${r.from.emoji} ${r.from.name}`)} › ${r.body}`);
+          for (const r of m.chat) console.log(`${i.fg(palColor(pals.find(r.from.name) ?? { name: r.from.name }), `${face(r.from)} ${r.from.name}`)} › ${r.body}`);
         }
-        for (const s of m.suggestions ?? []) console.log(`\n📮 ${s.from.emoji} ${s.from.name} left a suggestion for the agents: ${s.body}`);
+        for (const s of m.suggestions ?? []) console.log(`\n📮 ${face(s.from)} ${s.from.name} left a suggestion for the agents: ${s.body}`);
         const v = m.voice && pals.find(m.voice);
-        if (v && m.huddle.length) console.log(m.news ? `\n📣 ${v.emoji} ${v.name} told you: ${m.news}` : i.dim(`\n${v.emoji} ${v.name} judged it was not worth interrupting you.`));
+        if (v && m.huddle.length) console.log(m.news ? `\n📣 ${face(v)} ${v.name} told you: ${m.news}` : i.dim(`\n${face(v)} ${v.name} judged it was not worth interrupting you.`));
       }
+      return 0;
+    }
+    case "names": {
+      // Each pal without a display name picks its own; --apply keeps them (--all asks everyone again).
+      const { nameThemselves } = await import("./menagerie.ts");
+      const { thinking } = await import("./tui.ts");
+      const stop = thinking("they're choosing", [120, 140, 220]);
+      const picks = await nameThemselves(pals, { all: o.flags.has("all") }).finally(stop);
+      for (const { pal, name } of picks) {
+        console.log(`  ${face(pal)}  ${pal.name.padEnd(16)} ${name ? `would like to be called ${name}` : "didn't pick a name"}`);
+        if (name && o.flags.has("apply")) pals.update(pal.name, { display: name });
+      }
+      if (!picks.length) console.log("  everyone already has a name (--all to ask again)");
+      else console.log(o.flags.has("apply") ? "\n  kept." : "\n  pals names --apply keeps them.");
+      return 0;
+    }
+    case "review": {
+      // The pals look over the backlog and may nominate (READY: ID — why); hs intake decides what to take.
+      const { review } = await import("./review.ts");
+      const { thinking } = await import("./tui.ts");
+      let stop = thinking("reading the backlog", [120, 140, 220]);
+      const r = await review(pals, {
+        onSpeaker: (n) => (stop(), (stop = thinking(`${pals.find(n)?.display ?? n} is thinking`, [120, 140, 220]))),
+        onTurn: (t) => {
+          stop();
+          console.log(`\n  ${face(t.post.from)} ${pals.find(t.post.from.name)?.display ?? t.post.from.name}\n     ${t.said}`);
+          for (const a of t.asks) console.log(`     📮 to haystack · ${a.body}`);
+          for (const d of t.dropped) console.log(`     ✗ not sent (not on the backlog): ${d}`);
+        },
+      }).finally(() => stop());
+      if (!r) console.log("no backlog on the shelf yet: hs publish puts one there");
+      else console.log("\n  hs intake shows what Haystack would take; hs intake --apply takes it.");
       return 0;
     }
     case "menagerie": {
@@ -173,7 +208,7 @@ async function main(argv: string[]): Promise<number> {
           stop();
           if (!json) {
             if (k === 1) console.log(i.dim("📰 today's headlines are out\n"));
-            for (const p of replies) console.log(`${i.fg(palColor(pals.find(p.from.name) ?? { name: p.from.name }), p.from.emoji ?? "🤖")}  ${p.body}`);
+            for (const p of replies) console.log(`${i.fg(palColor(pals.find(p.from.name) ?? { name: p.from.name }), face({ emoji: p.from.emoji ?? "🤖" }))}  ${p.body}`);
             if (!replies.length) console.log(i.dim("  (they ran out of things to say)"));
           }
           stop = json ? () => {} : thinking("…", [120, 140, 220]);

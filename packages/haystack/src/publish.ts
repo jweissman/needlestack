@@ -17,8 +17,10 @@ import { punchlist, renderPunchlist } from "./punchlist.ts";
 import { readRegister } from "./register.ts";
 import { render as renderStats, stats } from "./stats.ts";
 import { tidy } from "./tidy.ts";
+import { plan } from "./plan.ts";
+import { readNominations } from "./intake.ts";
 
-export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy"] as const;
+export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy", "backlog"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const fence = (text: string) => `\`\`\`text\n${text}\n\`\`\`\n`;
@@ -74,6 +76,18 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
         v.failures.slice(0, 6),
         { revision: ctx.revision, dimensions: v.dimensions, failures: v.failures, stats: v.stats },
         v.failures.length ? `verify fails at ${ctx.revision}:\n\n${v.failures.map((f) => `- ${f}`).join("\n")}\n` : `verify passes at ${ctx.revision}.\n`,
+      );
+    } else if (topic === "backlog") {
+      // What could be worked next, for pals reviewing the backlog: they nominate with READY: ID — why (hs intake).
+      const p = plan(facts.items, undefined, readNominations(ctx.root));
+      const next = p.next.slice(0, 10).map((c) => ({ id: c.item.id, pri: c.item.pri, kind: c.item.kind, what: c.item.what, for: c.for, reasons: c.reasons, needs: c.item.needs }));
+      emit(
+        "backlog",
+        `${project} backlog`,
+        next.length ? `${p.next.length} item(s) ready to work, ${p.blocked.length} blocked, ${p.inProgress.length} in progress; first: ${next[0]!.id} ${next[0]!.what.slice(0, 80)}.` : "Nothing is ready to work.",
+        next.slice(0, 5).map((n) => `${n.id} ${n.pri}: ${n.what.slice(0, 90)}`),
+        { next, blocked: p.blocked.slice(0, 10).map((b) => ({ id: b.item.id, on: b.on })) },
+        next.map((n) => `- **${n.id}** ${n.pri} ${n.kind}: ${n.what}\n  - ${n.reasons.join(" · ")}`).join("\n") + "\n",
       );
     } else if (topic === "tidy") {
       const t = tidy(facts.items);

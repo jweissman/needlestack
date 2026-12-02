@@ -7,6 +7,7 @@ import { makePilot, type Pilot, type Turn } from "./pilots.ts";
 import { connectStdio, type Runner } from "./runner-client.ts";
 import { brief, plan, type PlanItem } from "./plan.ts";
 import { gatherPointers, renderPointers } from "../../../packages/haystack/src/pointers.ts";
+import { readNominations } from "../../../packages/haystack/src/intake.ts";
 import type { Job, JobKind, Store } from "./store.ts";
 
 export const READ_ONLY = ["repository:read"];
@@ -342,7 +343,7 @@ export async function currentPlan(c: Coordinator) {
   const receipt = await observe(c, "register");
   const outputs = receipt.outputs as { items?: PlanItem[]; faults?: string[] };
   const items = outputs.items ?? [];
-  return { items, faults: outputs.faults ?? [], plan: plan(items, c.store.workBySubject()), observed_at: receipt.finished_at };
+  return { items, faults: outputs.faults ?? [], plan: plan(items, c.store.workBySubject(), readNominations(c.root)), observed_at: receipt.finished_at };
 }
 
 export async function dispatchItem(c: Coordinator, id: string, opts: { agent: string; origin: string }): Promise<Job> {

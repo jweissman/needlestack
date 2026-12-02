@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { areaOf, atlasView, deriveAtlas, parseAtlas } from "./atlas.ts";
+import { areaOf, atlasView, deriveAtlas, loadAtlas, parseAtlas, projectAtlas } from "./atlas.ts";
+import { normalize, parseRegister } from "./register.ts";
 import { punchlist } from "./punchlist.ts";
 import type { Item } from "./register.ts";
 
@@ -103,5 +104,31 @@ test("without an atlas, flat capabilities sit under the register's own areas, no
     ["ungrouped capabilities", ["slugify"]],
     ["Parser", ["tokenizer"]],
   ]);
+});
+
+test("the atlas as a projection of the register: feature items by hashtag, in the order the register uses them", async () => {
+  const text = `| id | what | kind | state | capability | proof |
+|---|---|---|---|---|---|
+| F-1 | Trailing commas parse #parser #syntax | feature | closed | | test/tok.test.ts › tokenizer > trailing commas |
+| F-2 | Errors point at the right column #errors | feature | open | | |
+| F-3 | Unicode identifiers #parser #syntax | feature | open | | |
+| F-4 | Line comments #parser #comments | feature | open | | |
+| K-1 | Comma after a comment crashes, see issue #14 | defect | open | F-1 | |
+`;
+  const { items, faults } = normalize(parseRegister(text, "doc/register.md"));
+  expect(faults).toEqual([]);
+  expect(items.find((i) => i.id === "K-1")!.tags).toEqual([]); // #14 is an issue number, not a group
+  const atlas = projectAtlas(items);
+  expect(atlas.roots.map((r) => [r.title, r.children.map((c) => [c.title, c.capabilities.map((x) => `${x.id} ${x.title}`)])])).toEqual([
+    ["Parser", [["Syntax", ["F-1 Trailing commas parse", "F-3 Unicode identifiers"]], ["Comments", ["F-4 Line comments"]]]],
+    ["Errors", []],
+  ]);
+  expect(atlas.roots[1]!.capabilities.map((c) => c.id)).toEqual(["F-2"]);
+  expect(atlas.roots[0]!.children[0]!.capabilities[0]!.pins![0]!.proofs).toEqual([{ file: "test/tok.test.ts", test: "tokenizer > trailing commas" }]);
+  // Without an authored atlas, a register with feature items is its own atlas; defects roll up onto features.
+  const loaded = await loadAtlas("/nowhere", undefined, items);
+  expect(loaded.source).toBe("the register's feature items, by hashtag");
+  const view = atlasView(loaded, items);
+  expect(view.unmapped).toEqual([]);
 });
 

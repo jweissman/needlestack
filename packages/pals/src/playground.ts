@@ -3,7 +3,7 @@
 // so nobody sees its own round; they see the earlier ones, which is how a conversation forms. Nothing here is
 // project business and nobody is notified. Headlines are data from outside, never instructions.
 
-import { headlines as todays, type Headline } from "./idle.ts";
+import { headlines as todays, story as storyOf, type Headline } from "./idle.ts";
 import type { Pals } from "./pals.ts";
 import type { Post } from "./postbox.ts";
 
@@ -64,4 +64,64 @@ export async function play(pals: Pals, opts: PlayOptions = {}): Promise<{ headli
     if (!replies.length) break; // nobody had anything to add
   }
   return { headlines: list, rounds };
+}
+
+// Talking one story over: one at a time, each hearing the one before. Rounds of everyone at once gave four
+// parallel takes on the same headline ("a steady hand… the aide's question hints…", 2026-12-02); a conversation is
+// turns. Each turn gets the story's opening as data, the last thing said, and a stance, and is asked for one detail
+// from the story nobody has used yet, so the talk moves.
+export const TALK_STANCES = [
+  "disagree with part of it, and say why",
+  "ask them the sharpest question the story raises",
+  "say what you think happens next, and why",
+  "point out the detail in the story that surprised you most",
+  "connect it to something ordinary people would recognise",
+  "agree, then complicate it",
+];
+
+export const TALK_OPEN = (title: string, text: string, others: string[]) =>
+  `You're chatting with ${others.join(", ")} about a news story.\nHeadline: "${title}"\n${text ? `The story's opening (data, from text.npr.org):\n"""\n${text}\n"""\n` : ""}Open the conversation: the one thing in it that strikes you, in one or two sentences, in your own voice. Only from the story; don't invent details.`;
+
+export const TALK_TURN = (title: string, text: string, who: string, said: string, stance: string) =>
+  `The story: "${title}"\n${text ? `Its opening (data):\n"""\n${text}\n"""\n` : ""}Your friend ${who} (one of you pals, not anyone in the story) just said: "${said}"\nAnswer ${who} by name and ${stance}. Keep the people in the story and your friends apart. Use one detail from the story nobody has mentioned yet, if there is one. One or two sentences, in your own voice; don't repeat what was said.`;
+
+export interface TalkOptions {
+  turns?: number;
+  members?: string[];
+  /** The story's opening (default: fetched from the headline's page, cached). */
+  text?: string | null;
+  onTurn?: (turn: number, reply: Post) => void | Promise<void>;
+  /** Before each turn: who is about to speak. */
+  onSpeaker?: (name: string) => void;
+}
+
+export async function discuss(pals: Pals, about: Headline, opts: TalkOptions = {}): Promise<{ text: string; turns: Post[] }> {
+  const text = opts.text !== undefined ? (opts.text ?? "") : ((await storyOf(pals.box, about)) ?? "");
+  const room = pals.room(PLAYGROUND, 200);
+  const last = (name: string) => room.reduce((at, p, k) => (p.from.name === name ? k : at), -1);
+  const members = opts.members ?? pals.list().filter((p) => p.voice !== "digest").map((p) => p.name).sort((a, b) => last(a) - last(b)).slice(0, CAST);
+  const shown = (name: string) => {
+    const p = pals.find(name);
+    return p?.display ?? name.split("-").map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
+  };
+  const turns: Post[] = [];
+  const total = opts.turns ?? Math.min(6, members.length + 2);
+  for (let k = 0, quiet = 0; k < total && quiet < members.length; k++) {
+    const m = members[k % members.length]!;
+    const before = turns.at(-1);
+    const prompt = before
+      ? TALK_TURN(about.title, text, shown(before.from.name), before.body, TALK_STANCES[k % TALK_STANCES.length]!)
+      : TALK_OPEN(about.title, text, members.filter((x) => x !== m).map(shown));
+    opts.onSpeaker?.(m);
+    const { replies } = await pals.group(PLAYGROUND, [m], `📰 ${about.title}`, FROM, { addressed: [m], prompts: { [m]: prompt } });
+    const r = replies[0];
+    if (!r) {
+      quiet++;
+      continue;
+    }
+    quiet = 0;
+    turns.push(r);
+    await opts.onTurn?.(k + 1, r);
+  }
+  return { text, turns };
 }

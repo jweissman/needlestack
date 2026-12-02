@@ -10,6 +10,7 @@ import { CHARACTERS } from "./characters.ts";
 import type { Pal, Pals } from "./pals.ts";
 import { displayName, ink, palColor, toHex, type Ink } from "./tui.ts";
 import { ANIMALS } from "./names.ts";
+import { face } from "./look.ts";
 
 interface Cache { [pal: string]: { brief: string; hello: string; at: string } }
 const tag = (p: Pal) => createHash("sha256").update(`${p.emoji}|${p.brief}`).digest("hex").slice(0, 12);
@@ -61,7 +62,7 @@ export function renderMenagerie(members: Member[], open: ReturnType<typeof vacan
   const lines: string[] = ["", `  ${i.bold("the menagerie")}  ${i.dim(`· ${members.length} pal${members.length === 1 ? "" : "s"} live here`)}`, ""];
   for (const m of members) {
     const c = palColor(m.pal);
-    lines.push(`  ${i.fg(c, "██")} ${m.pal.emoji}  ${i.fg(c, i.bold(displayName(m.pal)))}  ${i.dim(`${m.color} · ${m.pal.name}`)}`);
+    lines.push(`  ${i.fg(c, "██")} ${face(m.pal)}  ${i.fg(c, i.bold(displayName(m.pal)))}  ${i.dim(`${m.color} · ${m.pal.name}`)}`);
     // The character, without the sample lines that show its voice to the model.
     for (const l of wrap(m.pal.brief.split(/\s*The voice, on other subjects:/)[0]!, 72)) lines.push(`      ${l}`);
     lines.push(`      ${i.dim(`${m.follows ? "follows the project" : "company: doesn't follow the project"} · thinks ${m.mind}${m.pal.cron ? ` · wakes ${m.pal.cron}` : ""}`)}`);
@@ -70,8 +71,32 @@ export function renderMenagerie(members: Member[], open: ReturnType<typeof vacan
   }
   if (open.length) {
     lines.push(`  ${i.dim("could move in")}`);
-    for (const v of open) lines.push(`  ${i.fg(palColor({ name: v.animal, color: v.color }), "▪")} ${v.emoji} ${v.animal.padEnd(7)} ${i.dim(v.role)}   ${i.dim(`pals new --animal ${v.animal}`)}`);
+    for (const v of open) lines.push(`  ${i.fg(palColor({ name: v.animal, color: v.color }), "▪")} ${face(v)} ${v.animal.padEnd(7)} ${i.dim(v.role)}   ${i.dim(`pals new --animal ${v.animal}`)}`);
     lines.push("");
   }
   return lines.join("\n");
+}
+
+/** A name a pal chose: one word, a name and not its animal; anything else is no choice. */
+export function chosenName(said: string | null, animal: string): string | null {
+  const w = (said ?? "").replace(/[*_"'“”‘’.!?,:;()]/g, " ").trim().split(/\s+/).find((x) => /^[A-Z][a-z]{1,13}$/.test(x)) ?? null;
+  return w && !w.toLowerCase().includes(animal) && !/^(I|My|Name|Call|Hello|Hi|Sure|Okay)$/.test(w) ? w : null;
+}
+
+/**
+ * Each pal without a display name picks one for itself (NS-111: adoption is meeting someone). Proposals only: the
+ * person keeps them with --apply. A pal whose answer is not a name is asked nothing more and keeps its id.
+ */
+export async function nameThemselves(pals: Pals, opts: { all?: boolean } = {}): Promise<{ pal: Pal; name: string | null }[]> {
+  const taken = new Set(pals.list().map((p) => p.display).filter(Boolean));
+  const who = pals.list().filter((p) => opts.all || !p.display);
+  const out = await Promise.all(
+    who.map(async (pal) => {
+      const animal = pal.name.split("-").at(-1)!;
+      const said = await pals.ask(pal.name, `You're new in the household and get to pick your own first name. One word, a real name that suits you, not the word ${animal}. Reply with only the name.`).catch(() => null);
+      return { pal, name: chosenName(said, animal) };
+    }),
+  );
+  for (const o of out) if (o.name && taken.has(o.name)) o.name = null;
+  return out;
 }

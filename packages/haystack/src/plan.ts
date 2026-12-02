@@ -58,7 +58,14 @@ const PRI: Record<string, number> = { P0: 100, P1: 60, P2: 30, P3: 10 };
 const priWeight = (p: string) => PRI[p.toUpperCase()] ?? 20;
 const isClosed = (i: PlanItem | undefined) => i?.state === "closed";
 
-export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map()): Plan {
+/** A pal's nomination (hs intake): the item looks ready to it, and why. Lifts the item; never changes its state. */
+export interface PlanNomination {
+  by: string;
+  face?: string;
+  why: string;
+}
+
+export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(), nominations: Map<string, PlanNomination[]> = new Map()): Plan {
   const byId = new Map(items.map((i) => [i.id, i]));
   const initiatives = items.filter((i) => i.kind === "initiative");
   const tasks = items.filter((i) => i.kind !== "initiative");
@@ -140,6 +147,12 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map())
     if (t.owner === "human" && opens.some((o) => byId.get(o)?.owner === "agent")) {
       score += 10;
       reasons.push("decision unblocks agent work");
+    }
+    // The pals' nominations: each pal who thinks it is ready lifts it a little (at most two count), and says why.
+    const noms = nominations.get(t.id) ?? [];
+    if (noms.length) {
+      score += 20 * Math.min(2, noms.length);
+      reasons.push(`nominated by ${noms.map((n) => `${n.face ? `${n.face} ` : ""}${n.by}`).join(", ")}${noms[0]!.why ? `: ${noms[0]!.why}` : ""}`);
     }
     next.push({ item: t, score, reasons, unblocks: opens, for: t.owner === "agent" && !lastAttempt ? "agent" : "human" });
   }

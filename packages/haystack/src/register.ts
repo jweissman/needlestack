@@ -55,7 +55,7 @@ export function distance(a: string, b: string): number {
 
 /** The states this register can hold: the four, plus any the older list form declared. */
 export const statesOf = (config: RegisterConfig = {}) => Object.keys(stateWords(config));
-export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support"];
+export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support", "feature"];
 
 /** Bronze: one authored row, exactly as written, with its source location. */
 export interface RegisterRow {
@@ -88,9 +88,18 @@ export interface Item {
   severity?: string;
   /** Optional: high/medium/low or a number. Defaults to what the item blocks and touches. */
   impact?: string;
+  /** Hashtags written in the item (`#parser #syntax`), in the order written: its place in a projected atlas. */
+  tags?: string[];
+  /** `FILE › TEST` that proves it, from a proof, test or spec column. */
+  proof?: string;
   section: string;
   source: string;
   line: number;
+}
+
+/** Hashtags in text, in order: `#parser`, `#error-messages`; never `#14` (an issue number) or a URL fragment. */
+export function hashtags(text: string): string[] {
+  return [...text.matchAll(/(?:^|[\s(])#([A-Za-z][\w-]*)/g)].map((m) => m[1]!.toLowerCase());
 }
 
 export interface RegisterFacts {
@@ -118,6 +127,11 @@ const ALIASES: Record<string, keyof Item> = {
   severity: "severity",
   sev: "severity",
   impact: "impact",
+  tags: "tags",
+  labels: "tags",
+  proof: "proof",
+  test: "proof",
+  spec: "proof",
 };
 
 /** Column names the register understands (any alias). */
@@ -182,6 +196,7 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
       state: "",
       pri: "",
       needs: [],
+      tags: [],
       section: row.section,
       source: row.source,
       line: row.line,
@@ -189,9 +204,11 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     for (const [name, value] of Object.entries(row.cells)) {
       const field = ALIASES[name];
       if (field === "needs") item.needs = value.split(/[\s,]+/).filter(Boolean);
+      else if (field === "tags") (item.tags ??= []).push(...value.split(/[\s,]+/).map((t) => t.replace(/^#/, "").toLowerCase()).filter(Boolean));
       else if (field && value) (item as unknown as Record<string, unknown>)[field] = value;
     }
     // A state may carry a date, as in "open (2026-11-30)".
+    item.tags = [...new Set([...hashtags(item.what), ...(item.tags ?? [])])];
     const dated = /\((\d{4}-\d{2}-\d{2})\)\s*$/.exec(item.state);
     if (dated) item.since = dated[1];
     const word = item.state.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();

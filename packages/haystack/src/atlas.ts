@@ -230,7 +230,8 @@ export interface AtlasView {
 }
 
 export function atlasView(atlas: Atlas, items: Item[]): AtlasView {
-  const work = items.filter((i) => i.kind !== "initiative");
+  // A feature item with no capability of its own is its own capability (the projected atlas's leaves).
+  const work = items.filter((i) => i.kind !== "initiative").map((i) => (i.capability || i.kind !== "feature" ? i : { ...i, capability: i.id }));
   const view = (n: AtlasNode): AtlasView["nodes"][number] => ({
     label: n.label,
     path: n.path,
@@ -311,11 +312,45 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
   return out.join("\n").trimEnd();
 }
 
-/** The authored atlas when configured (falling back to derived if it is missing), else one derived from capability paths. */
-export async function loadAtlas(root: string, source: string | undefined, items: (Pick<Item, "capability"> & { section?: string })[]): Promise<Atlas> {
+/**
+ * The atlas as a projection of the register (the Kyrie shape): each feature item is a capability, its hashtags in
+ * the order written are its place (`#parser #syntax` → Parser › Syntax), groups appear in the order the register
+ * first uses them, and a `proof` column (`FILE › TEST`) is its pin. Other items roll up onto a feature by naming
+ * its id as their capability. Nothing is authored twice: the register is the atlas.
+ */
+export function projectAtlas(items: Pick<Item, "id" | "what" | "kind" | "tags" | "proof">[], kinds = ["feature"]): Atlas {
+  const roots: AtlasNode[] = [];
+  const title = (t: string) => t.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  for (const item of items.filter((i) => kinds.includes(i.kind))) {
+    const path = item.tags?.length ? item.tags : ["ungrouped"];
+    let level = roots;
+    let parent: AtlasNode | undefined;
+    path.forEach((tag, depth) => {
+      let node = level.find((n) => n.title === title(tag));
+      if (!node) {
+        const label = labelFor(depth, level.length);
+        node = { label, path: parent ? `${parent.path}.${label}` : label, title: title(tag), emoji: emojiFor(tag), depth, children: [], capabilities: [] };
+        level.push(node);
+      }
+      parent = node;
+      level = node.children;
+    });
+    const name = item.what.replace(/(?:^|\s)#[A-Za-z][\w-]*/g, "").replace(/\s+/g, " ").trim();
+    const pin = item.proof ? parsePin(`${name} → ${item.proof}`, item.id) : undefined;
+    parent!.capabilities.push({ id: item.id, title: name, ...(pin && typeof pin !== "string" ? { pins: [pin] } : {}) });
+  }
+  return { source: "the register's feature items, by hashtag", roots };
+}
+
+type AtlasItems = (Pick<Item, "capability"> & Partial<Pick<Item, "id" | "what" | "kind" | "tags" | "proof" | "section">>)[];
+
+/** The authored atlas when configured (falling back if it is missing); else the register's feature items, projected; else one derived from capability paths. */
+export async function loadAtlas(root: string, source: string | undefined, items: AtlasItems): Promise<Atlas> {
   if (source) {
     const file = Bun.file(`${root}/${source}`);
     if (await file.exists()) return parseAtlas(await file.text(), source).atlas;
   }
+  const features = items.filter((i): i is Item => i.kind === "feature" && !!i.id);
+  if (features.length) return projectAtlas(features);
   return deriveAtlas(items);
 }

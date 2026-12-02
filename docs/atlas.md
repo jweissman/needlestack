@@ -18,6 +18,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: atlas pins are checked quasi-statically → packages/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
   - pin: ratchets move only in their permitted direction → packages/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
   - pin: a check runs again only when its inputs change → packages/haystack/src/measure.test.ts › a check runs again only when its inputs change, or when fresh
+  - pin: the atlas as a projection of the register's feature items, by hashtag → packages/haystack/src/atlas.test.ts › the atlas as a projection of the register: feature items by hashtag, in the order the register uses them
   - pin: without an authored atlas, capability paths become the hierarchy → packages/haystack/src/atlas.test.ts › atlas > without an authored atlas, capability paths become the hierarchy (NS-44)
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
   - pin: verify is the default gate, run requirement by requirement → packages/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
@@ -73,6 +74,9 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a task records the job, plan, run and receipt → apps/space-needle/src/coordinator.test.ts › coordinator > a task records the job, the pilot's plan, the run and its receipt
   - pin: a receipt seen twice is recorded once → apps/space-needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
   - pin: messages attach to jobs and read as JSON → e2e/needle.e2e.test.ts › the project room > messages attach to jobs and are readable by agents as JSON
+- `intake` What the pals propose, taken within Haystack's bounds: nominations that lift the plan, notes for triage (decisions/2026-12-02-pals-propose.md)
+  - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → packages/haystack/src/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
+  - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → packages/haystack/src/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
 - `cli` The needle and hs command lines
   - pin: needle names the missing file; hs reads the repository as init would → e2e/needle.e2e.test.ts › `a repository without configuration > needle names the missing file and suggests init; hs reads the repository as init would` (NS-5)
   - pin: haystack mcp reads and orders the register → packages/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
@@ -148,6 +152,12 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pal's mind is on this Mac or in the cloud → packages/pals/src/tui.test.ts › a pal's mind: on this Mac for a loopback model, in the cloud for Claude
   - pin: a notification's link opens the page at its message → packages/pals/src/tui.test.ts › a notification's link finds its message: the page opens the view it lives in
   - pin: needle's news comes from its voice pal, through the pal's outlets → apps/space-needle/src/announce.test.ts › with a voice, needle's news comes from that pal, through the pal's outlets
+  - pin: a joined emoji face (the raven) is drawn as its first picture in a terminal → packages/pals/src/look.test.ts › a face a terminal can draw: a joined emoji (the raven) is its first picture, unless asked
+  - pin: the room is set like a book → packages/pals/src/look.test.ts › the room is set like a book: a title card, names over indented words, a pal going on keeps quiet about its name
+  - pin: the news is a numbered card and a story is its opening paragraphs → packages/pals/src/look.test.ts › `the news is a numbered card; a story is its opening paragraphs without byline`
+  - pin: a pal's chosen name is one real word that is not its animal → packages/pals/src/look.test.ts › a pal's chosen name is one real word that is not its animal
+  - pin: pals review the backlog in turns and their asks go to the outbox → packages/pals/src/review.test.ts › `pals review the backlog sheet in turns, groomer first; their asks go to Haystack's outbox, nothing else`
+  - pin: an ask about an id not on the backlog is not sent → packages/pals/src/review.test.ts › `a pal's asks are split from its words; an ask about an id that is not on the backlog is not sent`
 - `postbox` The local shelf and forum (RFC 0001)
   - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox

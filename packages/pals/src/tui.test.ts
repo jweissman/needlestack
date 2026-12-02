@@ -52,7 +52,7 @@ test("a chat session: slash commands rename, re-colour and schedule the pal, whi
   const p = pals.find(frog.name)!;
   expect(p).toMatchObject({ display: "Ribbit", color: "#22cc66", cron: "0 * * * *" });
   expect(p.outlets).toEqual(["postbox", "notify"]);
-  expect(out).toContain("🐸  Ribbit."); // the joke, in the frog's voice: its face, then its words
+  expect(out).toContain("  🐸 Ribbit\n     Ribbit."); // the joke, in the frog's voice: its face and name, then its words set under the name
   expect(out).toContain("(/emoji 🐸)");
   expect(out).toContain("(no command /nope (/help))");
   expect(out).not.toContain("\x1b[");

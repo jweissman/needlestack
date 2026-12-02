@@ -77,6 +77,9 @@ pals new --animal frog --voice jokes --cron "0 * * * *"         # a cute frog th
 pals new --animal owl --voice digest --reads "haystack/*"       # summarises what Haystack published
 pals new --animal otter --voice model --endpoint http://127.0.0.1:1234/v1 \
   --model openai/gpt-oss-20b --reads "*" --brief "Say the one thing that deserves my attention."
+pals room                     # everyone at once: /news, /news 3 (they talk that story over), /review, /help
+pals review                   # they look over the backlog; READY: ID — why goes to Haystack (hs intake --apply)
+pals names --apply            # each pal picks its own name
 pals daemon &                 # wake whoever is due
 pals                          # who lives here, and your inbox
 pals post --to jolly-frog "hello"

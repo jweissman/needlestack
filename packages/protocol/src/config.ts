@@ -137,6 +137,11 @@ export interface HaystackConfig {
     offload?: string;
   };
   agent?: Record<string, AgentProfile>;
+  /**
+   * What Haystack takes from the pals' outbox (hs intake): "ready" (a nomination that lifts an item in the plan),
+   * "note" (a raw note for triage), "lookalike" (a note about two items). Default: all three; [] takes nothing.
+   */
+  pals?: { intake?: string[] };
 }
 
 export type Posture = "observe" | "recommend" | "dispatch";

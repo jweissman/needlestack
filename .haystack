@@ -170,3 +170,8 @@ attempts = 2
 budget_usd = 5
 # Across every hs work run in a local day; past it, work waits for a person (decision 2026-12-01).
 daily_usd = 5
+
+[pals]
+# What Haystack takes from the pals' outbox on hs wake (docs/decisions/2026-12-02-pals-propose.md):
+# nominations that lift the plan, and notes for triage. [] takes nothing.
+intake = ["ready", "note", "lookalike"]

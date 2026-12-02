@@ -24,6 +24,7 @@ const START = `hs — your repository's register, gates and health, from the fil
             hs atlas --items        the feature map with the register rolled onto it
             hs tidy                 look-alike items, items nobody owns, items with no place
             hs note -m "…"          write down friction for triage, outside the register
+            hs intake               what the pals proposed: nominations and notes (--apply takes them)
   gates     hs verify               the cheap first gate: register, pins, ratchets (CI runs this first)
             hs gate [NAME]          a named gate; hs measure for pins, ratchets and measures with trends
   support   hs capabilities         what this repository can do (its own wrapper and scripts)
@@ -48,6 +49,8 @@ const HELP = `hs — repository appliance
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
   tidy [--json]                         grooming: look-alike items, items with no owner, items with no capability
+  intake [--apply] [--json]             what the pals proposed in the outbox (READY, NOTE, LOOKALIKE), taken within bounds
+  nominations [--json]                  items the pals think are ready this week (they lift the plan; never change state)
   lint [--strict] [--json]              can every downstream tool read the register and atlas?
   wake                                  wake up: put this repository's sheets on the shelf (more to come: due tasks)
   publish [--topics stats,punchlist,verify,atlas]
@@ -420,9 +423,16 @@ async function main(argv: string[]): Promise<number> {
     }
     case "register":
       return register(ctx, o);
-    case "wake":
-      // The haystack wakes itself: its sheets go on the shelf. (Its own scheduled tasks, due now, join here: NS-166.)
+    case "wake": {
+      // The haystack wakes itself: it takes what the pals asked for (when [pals] intake says it may), then puts its
+      // sheets on the shelf, so the backlog they read next shows their nominations. (Due tasks join here: NS-166.)
+      if (ctx.config.pals?.intake?.length) {
+        const { intake, renderIntake } = await import("./intake.ts");
+        const r = await intake(ctx.root, ctx.config, { apply: true });
+        if (r.read && !json) console.log(renderIntake(r, true));
+      }
       return runCapability(ctx, "publish", o);
+    }
     case "publish": {
       if (one(o, "topics")) o.values.set("input", [`topics=${one(o, "topics")}`]);
       return runCapability(ctx, "publish", o);
@@ -463,6 +473,21 @@ async function main(argv: string[]): Promise<number> {
       const facts = await readRegister(ctx.root, ctx.config.register);
       const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items);
       console.log(json ? JSON.stringify(view, null, 2) : renderAtlas(view, { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined }));
+      return 0;
+    }
+    case "intake": {
+      // What the pals proposed (READY / NOTE / LOOKALIKE in the outbox), taken within Haystack's bounds.
+      const { intake, renderIntake } = await import("./intake.ts");
+      const r = await intake(ctx.root, ctx.config, { apply: o.flags.has("apply") });
+      console.log(json ? JSON.stringify(r, null, 2) : renderIntake(r, o.flags.has("apply")));
+      return 0;
+    }
+    case "nominations": {
+      const { readNominations } = await import("./intake.ts");
+      const all = [...readNominations(ctx.root)];
+      if (json) console.log(JSON.stringify(Object.fromEntries(all), null, 2));
+      else if (!all.length) console.log("no nominations this week (pals nominate with READY: ID — why; hs intake --apply takes them)");
+      else for (const [id, ns] of all) console.log(`${id.padEnd(8)} ${ns.map((n) => `${n.face ?? ""} ${n.by}`.trim()).join(", ")}${ns[0]!.why ? `: ${ns[0]!.why}` : ""}`);
       return 0;
     }
     case "tidy": {

@@ -53,3 +53,38 @@ export async function headlines(box: Postbox, opts: { fetcher?: (url: string) =>
     return null;
   }
 }
+
+/** The opening of a story's text (text.npr.org/ID): its first paragraphs, without byline or dateline. */
+export function parseStory(html: string, max = 1200): string {
+  const body = html.slice(Math.max(0, html.indexOf("<article")));
+  const paras = [...body.matchAll(/<p>([\s\S]*?)<\/p>/g)]
+    .map((m) => unescape(m[1]!.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()))
+    .filter((t) => t.length > 60 && !/^(By |Updated |Heard on)/.test(t));
+  let out = "";
+  for (const t of paras) {
+    if (out.length + t.length > max) break;
+    out += (out ? "\n\n" : "") + t;
+  }
+  return out || (paras[0]?.slice(0, max) ?? "");
+}
+
+/** A story's opening, for pals talking one headline over: cached beside the headlines. Null if offline. */
+export async function story(box: Postbox, h: Headline, opts: { fetcher?: (url: string) => Promise<string> } = {}): Promise<string | null> {
+  const dir = join(box.home, "idle", "stories");
+  const file = join(dir, `${h.url.replace(/[^a-z0-9]+/gi, "-").slice(-60)}.txt`);
+  if (existsSync(file)) return readFileSync(file, "utf8");
+  try {
+    const html = await (opts.fetcher ?? (async (url: string) => {
+      const res = await fetch(url, { headers: { "user-agent": "pals/0.1 (a story a person picked)" }, signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`${url} ${res.status}`);
+      return res.text();
+    }))(h.url);
+    const text = parseStory(html);
+    if (!text) return null;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, text);
+    return text;
+  } catch {
+    return null;
+  }
+}

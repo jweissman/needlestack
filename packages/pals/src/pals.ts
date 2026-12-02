@@ -132,6 +132,8 @@ export interface Pals {
   mind(name: string): Mind;
   /** A one-line hello in the pal's own voice, for the menagerie. Nothing is posted or delivered. */
   introduce(name: string, to?: string): Promise<string | null>;
+  /** One question, answered in character with nothing else in view (no shelf, no history). Nothing is posted. */
+  ask(name: string, question: string): Promise<string | null>;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
   update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "habit" | "cron" | "outlets" | "voice">>): Pal;
 }
@@ -568,6 +570,12 @@ export function createPals(opts: PalsOptions = {}): Pals {
     },
 
     mind: (name) => mindOf(must(name)),
+
+    async ask(name, question) {
+      const pal = must(name);
+      const q: Post = { id: `ask-${pal.name}-${Date.now()}`, at: new Date().toISOString(), board: "menagerie", from: { name: "you", kind: "person" }, body: question };
+      return (await think(pal, { mail: [q], history: [], readShelf: false, addressed: true }))?.body ?? null;
+    },
 
     async introduce(name, to = "you") {
       const pal = must(name);

@@ -11,6 +11,7 @@
 import { catalog, resolve } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
 import { plan } from "./plan.ts";
+import { readNominations } from "./intake.ts";
 import { readRegister, select } from "./register.ts";
 
 export const GRANTS = ["read", "register"] as const;
@@ -63,7 +64,7 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
       inputSchema: obj({}),
       call: async () => {
         const facts = await items();
-        const p = plan(facts.items);
+        const p = plan(facts.items, undefined, readNominations(ctx.root));
         const slim = (x: { item: { id: string; what: string } }) => ({ ...x, item: { id: x.item.id, what: x.item.what } });
         return { faults: facts.faults, initiatives: p.initiatives, next: p.next.slice(0, 8).map(slim), blocked: p.blocked.map(slim) };
       },
