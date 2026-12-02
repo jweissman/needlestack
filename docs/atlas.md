@@ -79,6 +79,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: Ctrl-C reaches the command haystack is running → packages/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
   - pin: a failed gate says why, in its own words, in the attempt, the receipt and the next brief → packages/haystack/src/work.test.ts › hs work (NS-133) > a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped
   - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
+  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → packages/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
   - pin: a red base stops the ladder before any agent runs or spends → packages/haystack/src/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
   - pin: for review the ladder stops at a patch and tears its lane down → packages/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
   - pin: a lane shares the repository's installed dependencies, invisible to git → packages/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
@@ -126,6 +127,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pal speaks only for itself, never carrying on the room's transcript → packages/pals/src/tui.test.ts › a pal speaks only for itself: a reply that carries on the room's transcript is cut to its own words
   - pin: each animal comes with a character (mouse, dragon, donkey, …) → packages/pals/src/tui.test.ts › each animal comes with a character: a mouse who keeps things moving, a dragon who dreams big, a donkey who critiques
   - pin: the menagerie: colours, characters and a cached hello from each pal → packages/pals/src/tui.test.ts › `the menagerie: everyone with a colour, a character and a hello, cached until the character changes; and who could move in`
+  - pin: nobody named, one pal answers a greeting and two anything else → packages/pals/src/tui.test.ts › nobody named: one pal answers a greeting and two anything else, the one whose character fits first
+  - pin: in the playground pals answer each other's remarks, four at a time → packages/pals/src/tui.test.ts › in the playground, from round two each pal answers one remark from another pal, and four play at a time
   - pin: asked about the news, a pal gets today's headlines as data, and only then → packages/pals/src/tui.test.ts › asked about the news, a pal is handed today's headlines as data, and only then
   - pin: outside tests nothing is canned → packages/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
   - pin: every reply says where it came from, and a failing pal says why without silencing the room → packages/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room

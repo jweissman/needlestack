@@ -16,7 +16,7 @@ import { isDue, parseCron } from "./cron.ts";
 import { mintName, nameWithAnimal, type Named } from "./names.ts";
 import { describeLobby, lobby } from "./lobby.ts";
 import { Postbox, type Post } from "./postbox.ts";
-import { asksProject, asksNews, claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
+import { asksProject, wantsSheets, asksNews, claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
 
 export type Outlet = string;
 
@@ -26,6 +26,8 @@ export interface Pal extends Named {
   /** The pal's colour in terminals and pages, as #rrggbb; defaults from its animal. */
   color?: string;
   brief: string;
+  /** How it talks about the project, shown only when it has its sheets ("sum up, then Next: one step"). */
+  habit?: string;
   /** A built-in voice (jokes, digest, model, claude) or one the caller registered. */
   voice: string;
   cron?: string;
@@ -111,7 +113,7 @@ export interface Pals {
   /** The conversation between a pal and someone, oldest first. */
   conversation(name: string, withWhom: string, limit?: number): Post[];
   /** A shared chat: `from` speaks in a room, then each member pal may answer, seeing the room so far. */
-  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean; onlyWithNews?: boolean }): Promise<{ sent: Post; replies: Post[]; failures: { pal: string; error: string }[] }>;
+  group(room: string, members: string[], text: string, from: { name: string; emoji?: string; kind?: Post["from"]["kind"] }, opts?: { addressed?: string[]; readShelf?: boolean; onlyWithNews?: boolean; prompts?: Record<string, string> }): Promise<{ sent: Post; replies: Post[]; failures: { pal: string; error: string }[] }>;
   /** A shared room's posts, oldest first. */
   room(room: string, limit?: number): Post[];
   /** Another system speaks through a pal: the words are delivered as-is through its outlets. */
@@ -131,7 +133,7 @@ export interface Pals {
   /** A one-line hello in the pal's own voice, for the menagerie. Nothing is posted or delivered. */
   introduce(name: string, to?: string): Promise<string | null>;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
-  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets" | "voice">>): Pal;
+  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "habit" | "cron" | "outlets" | "voice">>): Pal;
 }
 
 /**
@@ -160,6 +162,22 @@ export function ownWords(body: string, pal: { name: string; emoji: string; displ
   // Its own face in front is a doubled face; its own name in front counts only as "name:" (a display name may be a word).
   const self = new RegExp(`^\\s*(?:${esc(pal.emoji)}\\s*(?:(?:${tags(pal).slice(1).map(esc).join("|")})\\s*)?[:›]?\\s*|(?:\\*\\*)?(?:${tags(pal).slice(1).map(esc).join("|")})(?:\\*\\*)?\\s*[:›]\\s*)`, "iu");
   return mine.replace(self, "").trim() || mine;
+}
+
+/**
+ * Who answers a message nobody was named in: one pal for a greeting (three words or fewer), two otherwise.
+ * Pals whose character shares words with the message come first, then whoever has spoken least lately.
+ */
+export function speakers(members: Pal[], text: string, history: Post[]): string[] {
+  const words = (t: string) => new Set((t.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).filter((w) => !["that", "this", "with", "what", "have", "your", "about", "from", "they", "them", "just", "like"].includes(w)));
+  const said = words(text);
+  const n = (text.match(/[\p{L}\p{N}']+/gu) ?? []).length <= 3 ? 1 : 2;
+  const lastSpoke = (p: Pal) => history.reduce((at, x, k) => (x.from.name === p.name ? k : at), -1);
+  const touch = (p: Pal) => [...words(p.brief)].filter((w) => said.has(w) || [...said].some((s) => s.startsWith(w.slice(0, 5)) && w.length > 5)).length;
+  return [...members]
+    .sort((a, b) => touch(b) - touch(a) || lastSpoke(a) - lastSpoke(b))
+    .slice(0, n)
+    .map((p) => p.name);
 }
 
 /** The same list, starting at a place fixed by the pal's id: pals asked together do not all pick the first headline. */
@@ -311,11 +329,13 @@ export function createPals(opts: PalsOptions = {}): Pals {
     const mail = ctx.mail ?? box.posts({ to: pal.name, limit: 200 }).filter((p) => !seenPosts.has(p.id)).slice(-20);
     // The project comes into a conversation only when someone asks about it: "gm" gets a greeting, not the punchlist.
     // Woken on schedule with no mail, a pal reads its sheets as before.
-    const onTopic = !mail.length || mail.some((p) => asksProject(p.body));
+    // Only a person's words count as asking: a tool's prompt (the playground, the huddle) says what it wants itself.
+    const onTopic = !mail.length || mail.some((p) => (p.from.kind === "person" ? wantsSheets(p.body, ctx.addressed) : asksProject(p.body)));
     const last = mail.at(-1);
     const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
     const w: Wake = {
       name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news: onTopic ? news : [], known: onTopic ? known : [], mail,
+      habit: pal.habit,
       readers: list().filter((p) => p.reads.length && p.name !== pal.name).map((p) => ({ name: p.name, emoji: p.emoji })), lastWoke: mine.last_woke_at ?? null, now,
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
       addressed: ctx.addressed, style: read().defaults?.style,
@@ -390,10 +410,10 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const pal: Pal = {
         ...named,
         emoji: o.emoji ?? named.emoji,
-        ...(character && !o.brief ? { color: character.color } : {}),
+        ...(character && !o.brief ? { color: character.color, ...(character.habit ? { habit: character.habit } : {}) } : {}),
         brief: o.brief ?? character?.brief ?? (o.voice === "jokes" ? "Tell one short, kind programming joke." : o.voice === "digest" ? "Summarise what changed on the shelf." : "Be good company: brief, warm, a little playful."),
         voice: o.voice,
-        cron: o.cron,
+        cron: o.cron ?? character?.cron,
         reads: o.reads ?? character?.reads ?? (o.voice === "jokes" ? [] : ["*"]),
         board: o.board ?? "inbox",
         outlets: o.outlets ?? ["postbox"],
@@ -459,12 +479,19 @@ export function createPals(opts: PalsOptions = {}): Pals {
       // One round: everyone answers at once, from the room as it was before it. A small model copies whatever it
       // has just read, so a pal never sees this round's replies (it sees them next round), and the wait is the
       // slowest pal's, not the sum (NS-156, NS-183). One pal failing never silences the rest.
-      const history = box.posts({ board, limit: 40 });
+      const history = box.posts({ board, limit: 40 }).filter((p) => p.id !== sent.id);
+      // Nobody named: not a chorus. One pal answers a greeting, two anything else, chosen by system one (whose
+      // character the message touches, then who has spoken least lately); the rest stay quiet and do not think.
+      const unnamed = !!o.addressed && !o.addressed.length && members.length > 1;
+      const asked = unnamed ? speakers(members.map(must), text, history) : members;
+      const addressed = unnamed ? asked : o.addressed;
       const round = await Promise.all(
-        members.map(async (m) => {
+        asked.map(async (m) => {
           const pal = must(m);
+          // A pal may be handed its own prompt (the playground: "answer what 🐸 said"); the room still shows one message.
+          const mail = o.prompts?.[pal.name] ? [{ ...sent, body: o.prompts[pal.name]! }] : [sent];
           try {
-            return { pal, said: await think(pal, { mail: [sent], history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: o.addressed ? o.addressed.includes(pal.name) : false }) };
+            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false }) };
           } catch (e) {
             failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
             return { pal, said: null };

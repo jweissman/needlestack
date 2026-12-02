@@ -12,7 +12,7 @@ export type RGB = [number, number, number];
 
 /** Elemental colours by animal: pure-ish reds, greens and blues first, the rest by kind. */
 const ANIMAL_COLORS: Record<string, RGB> = {
-  mouse: [138, 143, 152], dragon: [224, 64, 42], donkey: [154, 123, 92],
+  mouse: [138, 143, 152], dragon: [224, 64, 42], donkey: [154, 123, 92], raven: [60, 63, 88],
   frog: [40, 200, 90], turtle: [30, 170, 110], beetle: [20, 160, 140], snail: [120, 190, 70], bee: [250, 200, 20],
   fox: [255, 110, 30], tiger: [255, 140, 0], crab: [235, 60, 50], flamingo: [255, 90, 150], parrot: [230, 40, 60],
   whale: [40, 110, 240], dolphin: [40, 160, 255], seal: [90, 140, 220], shark: [70, 120, 200], penguin: [60, 90, 200],

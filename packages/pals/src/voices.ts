@@ -29,6 +29,8 @@ export interface Wake {
   style?: string;
   /** Today's headlines, only when someone asked about the news. */
   headlines?: { title: string }[];
+  /** How this pal talks about the project; shown only when it has its sheets. */
+  habit?: string;
   /** Pals here who read the project's sheets, so a pal that does not can point to one that does. */
   readers?: { name: string; emoji: string }[];
 }
@@ -49,16 +51,21 @@ export function companion(w: Wake, brief: string): string {
   const person = w.mail.at(-1)?.from.kind === "person" ? w.mail.at(-1)!.from.name : "the person who lives here";
   const room = w.history.some((p) => p.from.kind === "pal" && p.from.name !== w.name) || w.addressed === false;
   return [
-    `You are ${w.emoji} ${w.name}, one of a few small pals who live on this computer and chat with ${person}${room ? " and each other in a shared room" : ""}. You cannot take any action; you only talk. ${brief}`,
+    `You are ${w.emoji} ${w.name}, one of a few small pals who live on this computer and chat with ${person}${room ? " and each other in a shared room" : ""}. You cannot take any action; you only talk.`,
     "You are company, not an assistant: never offer help and never ask how you can help.",
     "Speak only as yourself: one message, your own words. Never write lines for other pals or put names or faces in front of what you say.",
     "Reply to what was just said, in your own voice. If someone teases or criticises you, take it with good humour first.",
     "Keep it short: one or two sentences. When everyone is asked something, give your own single answer in one line, and do not repeat what another pal already said.",
-    "Talk about the project only when someone asks about it; a greeting gets a greeting.",
+    // In conversation the project waits to be asked; woken on schedule, the regular note is the point.
+    w.mail.length ? "Talk about the project only when someone asks about it; a greeting gets a greeting." : "",
     GROUNDING,
     w.known?.length || w.news.length
       ? ""
       : `You don't follow the project's work${w.readers?.length ? `; ${w.readers.map((r) => `${r.emoji} ${r.name}`).join(" and ")} ${w.readers.length === 1 ? "does" : "do"}` : ""}. If asked about it, say so lightly in your own voice${w.readers?.length ? " and point to them" : ""}; you may share a feeling, never a fact.`,
+    // A habit for the project, only with the sheets in hand: shown always, the mouse said "Next:" about the news.
+    w.habit && (w.known?.length || w.news.length) ? `When you talk about the project: ${w.habit}` : "",
+    // Last, so a small model weighs it most: who this pal is.
+    `Above all, stay in character: ${brief}`,
   ].filter(Boolean).join("\n");
 }
 
@@ -67,7 +74,7 @@ export const unskip = (text: string) => text.replace(/\s*\bSKIP\.?\s*$/, "").tri
 
 /** Not style but policy: every model-backed pal gets it, whatever the house style says (NS-181). */
 export const GROUNDING =
-  "You know this project only through the shelf data and this conversation. If asked about the project, its work or its state and the answer is not there, say plainly that you don't know; never make up items, files, numbers or tasks.";
+  "You know this project only through the shelf data and this conversation. If asked about the project, its work or its state and the answer is not there, say plainly that you don't know; never make up items, files, commands, numbers or tasks.";
 
 export const DEFAULT_STYLE =
   "Write like a person in a group chat: plain, natural words. Answer what was said. No stage directions, no describing yourself or your role, no sign-offs, no emoji unless it truly fits. Never repeat or rephrase something you already said in this conversation. Mention what is running on this machine only if asked.";
@@ -96,6 +103,11 @@ export const asksWho = (text: string) => ASKS_WHO.test(text);
 const ASKS_PROJECT = /\b(project|working on|work on|backlog|register|punchlist|items?|NS[-\u2011]\d+|bugs?|defects?|tests?|builds?|ship(ping)?|release|priorit\w*|status|health|progress|blockers?|next|todo|tasks?|sprints?|stats|verify|ci|code ?base|repo(sitory)?|features?|atlas|agents?|landing|what'?s (new|changed|happening here))\b/i;
 /** Is this about the project? Only then does a pal bring what it knows of the shelf into the conversation. */
 export const asksProject = (text: string) => ASKS_PROJECT.test(text);
+/**
+ * Does a pal bring its sheets into this? A question about the project, or anything more than a greeting said to it
+ * by name (a dragon asked "give me something to get excited about" has nothing to dream from without them).
+ */
+export const wantsSheets = (text: string, addressed?: boolean) => asksProject(text) || (!!addressed && (text.match(/[\p{L}\p{N}']+/gu) ?? []).length > 3);
 
 const ASKS_NEWS = /\b(news|headlines?|current events|going on in the world|happening in the world)\b/i;
 /** Does this message ask about the news? Then the pal is handed today's headlines (never otherwise). */
@@ -185,7 +197,9 @@ export async function model(w: Wake, m: ModelVoice): Promise<Said | null> {
     last_woke: w.lastWoke,
     now: w.now.toISOString(),
     // Nobody wrote: say why the pal is awake, so a brief like "when you wake, tell a joke" can apply.
-    ...(w.mail.length ? {} : { occasion: "You woke up on your schedule. Nobody wrote to you." }),
+    ...(w.mail.length
+      ? {}
+      : { occasion: w.habit && sheets.length ? `You woke up on your schedule for your regular note. Write it now, from the shelf: ${w.habit}` : "You woke up on your schedule. Nobody wrote to you." }),
     ...(w.world && w.mail.some((p) => asksWho(p.body)) ? { machine: describeWorld(w.world) } : {}),
     ...(w.headlines?.length ? { headlines: w.headlines.map((h) => h.title) } : {}),
   };

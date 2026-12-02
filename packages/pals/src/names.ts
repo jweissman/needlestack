@@ -13,7 +13,7 @@ export const ANIMALS: [string, string][] = [
   ["butterfly", "🦋"], ["beaver", "🦫"], ["hedgehog", "🦔"], ["raccoon", "🦝"], ["sloth", "🦥"], ["llama", "🦙"], ["bison", "🦬"],
   ["ox", "🐂"], ["ram", "🐏"], ["goat", "🐐"], ["camel", "🐫"], ["parrot", "🦜"], ["swan", "🦢"], ["flamingo", "🦩"],
   ["peacock", "🦚"], ["penguin", "🐧"], ["shark", "🦈"], ["squid", "🦑"], ["snail", "🐌"], ["ant", "🐜"], ["beetle", "🪲"],
-  ["mouse", "🐭"], ["dragon", "🐉"], ["donkey", "🫏"],
+  ["mouse", "🐭"], ["dragon", "🐉"], ["donkey", "🫏"], ["raven", "🐦‍⬛"],
 ];
 
 /** Adjectives by first letter: every name alliterates (🦊 frisky-fox, 🦋 breezy-butterfly). */

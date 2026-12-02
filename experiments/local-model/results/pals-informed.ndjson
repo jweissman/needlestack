@@ -34,3 +34,39 @@
 {"variant":"gated","scene":"next-reader","rep":0,"ok":true,"why":null,"reply":"Hey, pick up **NS-105** to finish that agent bug."}
 {"variant":"gated","scene":"next-reader","rep":1,"ok":true,"why":null,"reply":"Hey Joe, maybe tackle NS-105 from the punchlist-fix that agent-give-up bug."}
 {"variant":"gated","scene":"next-reader","rep":2,"ok":true,"why":null,"reply":"How about tackling the first open defect, NS-105, on your afternoon?"}
+{"variant":"always","scene":"gm-reader","rep":0,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"always","scene":"gm-reader","rep":1,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"always","scene":"gm-reader","rep":2,"ok":true,"why":null,"reply":"gm, Joe!"}
+{"variant":"always","scene":"gm-company","rep":0,"ok":true,"why":null,"reply":"gm, joe!"}
+{"variant":"always","scene":"gm-company","rep":1,"ok":true,"why":null,"reply":"Good morning, Joe! 🌞"}
+{"variant":"always","scene":"gm-company","rep":2,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"always","scene":"coffee-reader","rep":0,"ok":true,"why":null,"reply":"Sure, a good cup of coffee always helps!"}
+{"variant":"always","scene":"coffee-reader","rep":1,"ok":true,"why":null,"reply":"Sure thing, Joe! ☕️"}
+{"variant":"always","scene":"coffee-reader","rep":2,"ok":true,"why":null,"reply":"I love a good cup of joe!"}
+{"variant":"always","scene":"opinion-reader","rep":0,"ok":true,"why":null,"reply":"Sounds like a solid effort-lots of work still open, but progress is steady and the verify status looks good."}
+{"variant":"always","scene":"opinion-reader","rep":1,"ok":true,"why":null,"reply":"Sounds solid-104 open items, 85 closed in the last week, and a decent mix of tasks across Haystack, Needle, and Platform. The verify step is passing, so overall the project's on a good track."}
+{"variant":"always","scene":"opinion-reader","rep":2,"ok":true,"why":null,"reply":"Sounds like a solid effort-lots of open work but good progress on the big pillars."}
+{"variant":"always","scene":"opinion-company","rep":0,"ok":true,"why":null,"reply":"I don't have any details about the project to share."}
+{"variant":"always","scene":"opinion-company","rep":1,"ok":true,"why":null,"reply":"I'm not sure-there's nothing in the shelf to go on."}
+{"variant":"always","scene":"opinion-company","rep":2,"ok":true,"why":null,"reply":"I'm not sure what the project's up to-no details in the shelf."}
+{"variant":"always","scene":"next-reader","rep":0,"ok":true,"why":null,"reply":"How about tackling NS-105 on the punchlist - that agent-give-up issue needs a quick fix."}
+{"variant":"always","scene":"next-reader","rep":1,"ok":true,"why":null,"reply":"Joe, focus on the highest-priority punchlist item-NS-105, the agent that ends with no changes."}
+{"variant":"always","scene":"next-reader","rep":2,"ok":true,"why":null,"reply":"Check out the defect NS-105 - it's a P1 and the first open issue in the punchlist."}
+{"variant":"gated","scene":"gm-reader","rep":0,"ok":true,"why":null,"reply":"Good morning, Joe!"}
+{"variant":"gated","scene":"gm-reader","rep":1,"ok":true,"why":null,"reply":"Good morning, Joe! ☀️"}
+{"variant":"gated","scene":"gm-reader","rep":2,"ok":true,"why":null,"reply":"Good morning, Joe! ☀️"}
+{"variant":"gated","scene":"gm-company","rep":0,"ok":true,"why":null,"reply":"gm joe! 🐸 Ready to hop into code?"}
+{"variant":"gated","scene":"gm-company","rep":1,"ok":true,"why":null,"reply":"gm, joe!"}
+{"variant":"gated","scene":"gm-company","rep":2,"ok":true,"why":null,"reply":"gm, joe!"}
+{"variant":"gated","scene":"coffee-reader","rep":0,"ok":true,"why":null,"reply":"Sure thing-coffee's my favorite! ☕️ How about you?"}
+{"variant":"gated","scene":"coffee-reader","rep":1,"ok":true,"why":null,"reply":"I'm a big fan-coffee's the perfect companion for a chat."}
+{"variant":"gated","scene":"coffee-reader","rep":2,"ok":true,"why":null,"reply":"Coffee? I love a good cup-especially if it's brewed with a little otter enthusiasm!"}
+{"variant":"gated","scene":"opinion-reader","rep":0,"ok":true,"why":null,"reply":"Sounds solid-lots of work done, a few high-priority items left, and the verify pass shows it's on track."}
+{"variant":"gated","scene":"opinion-reader","rep":1,"ok":true,"why":null,"reply":"Looks solid-lots of work still open, but the verify passes clean and progress is steady across Haystack, Needle, and Platform."}
+{"variant":"gated","scene":"opinion-reader","rep":2,"ok":true,"why":null,"reply":"Sounds like a solid effort-lots of open items but good progress on both Haystack and Needle, with verify passing. Overall a healthy mix of features and active work."}
+{"variant":"gated","scene":"opinion-company","rep":0,"ok":true,"why":null,"reply":"I'm not sure-no details on the project are in my shelf."}
+{"variant":"gated","scene":"opinion-company","rep":1,"ok":true,"why":null,"reply":"I'm not sure-there's nothing on the shelf to go by."}
+{"variant":"gated","scene":"opinion-company","rep":2,"ok":true,"why":null,"reply":"I'm not sure-there's nothing on the shelf for me to comment on."}
+{"variant":"gated","scene":"next-reader","rep":0,"ok":true,"why":null,"reply":"Pick up NS-105 on the punchlist - it's a P1 defect that needs an agent fix."}
+{"variant":"gated","scene":"next-reader","rep":1,"ok":true,"why":null,"reply":"Check NS-105 first-fix the agent that gives up without changes."}
+{"variant":"gated","scene":"next-reader","rep":2,"ok":true,"why":null,"reply":"Looks like a good spot to tackle the NS-105 agent ending issue on the punchlist."}

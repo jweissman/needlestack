@@ -6,6 +6,7 @@
 //   haystack/<project>/punchlist  open defects in work order
 //   haystack/<project>/verify     the gate, with its failures
 //   haystack/<project>/atlas      the feature map's aspects with progress
+//   haystack/<project>/tidy       tidying to do: look-alike items, no owner, no capability (for the mouse)
 
 import { basename } from "node:path";
 import { publish as put } from "../../pals/src/postbox.ts";
@@ -15,8 +16,9 @@ import { registerVersions, transitions } from "./history.ts";
 import { punchlist, renderPunchlist } from "./punchlist.ts";
 import { readRegister } from "./register.ts";
 import { render as renderStats, stats } from "./stats.ts";
+import { tidy } from "./tidy.ts";
 
-export const TOPICS = ["stats", "punchlist", "verify", "atlas"] as const;
+export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const fence = (text: string) => `\`\`\`text\n${text}\n\`\`\`\n`;
@@ -72,6 +74,22 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
         v.failures.slice(0, 6),
         { revision: ctx.revision, dimensions: v.dimensions, failures: v.failures, stats: v.stats },
         v.failures.length ? `verify fails at ${ctx.revision}:\n\n${v.failures.map((f) => `- ${f}`).join("\n")}\n` : `verify passes at ${ctx.revision}.\n`,
+      );
+    } else if (topic === "tidy") {
+      const t = tidy(facts.items);
+      const what = (id: string) => facts.items.find((i) => i.id === id)?.what.slice(0, 70) ?? "";
+      const parts = [t.lookalikes.length && `${t.lookalikes.length} pair(s) of open items that read alike`, t.ownerless.length && `${t.ownerless.length} with no owner`, t.unplaced.length && `${t.unplaced.length} with no capability`].filter(Boolean);
+      emit(
+        "tidy",
+        `${project} tidying`,
+        parts.length ? `Tidying to do: ${parts.join(", ")}. Look-alikes are by shared words: a shortlist to check, not duplicates for sure.` : "Nothing to tidy.",
+        [
+          ...t.lookalikes.slice(0, 4).map((l) => `${l.a} and ${l.b} read alike (${Math.round(l.overlap * 100)}% shared words): "${what(l.a)}" / "${what(l.b)}"`),
+          ...(t.ownerless.length ? [`no owner: ${t.ownerless.slice(0, 8).join(", ")}`] : []),
+          ...(t.unplaced.length ? [`no capability: ${t.unplaced.slice(0, 8).join(", ")}`] : []),
+        ],
+        t,
+        `${parts.length ? parts.join("; ") : "Nothing to tidy."}\n\n${t.lookalikes.map((l) => `- ${l.a} ~ ${l.b} (${l.overlap})`).join("\n")}\n`,
       );
     } else if (topic === "atlas") {
       const view = atlasView(atlas, facts.items);

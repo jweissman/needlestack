@@ -22,7 +22,7 @@ describe("the shelf and a pal that reads it", () => {
     expect((await f.hs("publish")).code).toBe(0);
     const shelf = pals(f, "shelf", "--json");
     const docs = JSON.parse(shelf.stdout) as { publisher: string; topic: string; summary: string; spec: string }[];
-    expect(docs.map((d) => d.topic).sort()).toEqual(["example/widget-repo/atlas", "example/widget-repo/punchlist", "example/widget-repo/stats", "example/widget-repo/verify"]);
+    expect(docs.map((d) => d.topic).sort()).toEqual(["example/widget-repo/atlas", "example/widget-repo/punchlist", "example/widget-repo/stats", "example/widget-repo/tidy", "example/widget-repo/verify"]);
     expect(docs.every((d) => d.spec === "postbox/0.1" && d.publisher === "haystack")).toBe(true);
     expect(pals(f, "read", "haystack/example/widget-repo/punchlist").stdout).toContain("1 open defect(s); first: WG-1 slugify drops unicode letters.");
   });

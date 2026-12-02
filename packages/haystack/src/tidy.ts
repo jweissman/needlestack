@@ -1,0 +1,39 @@
+// Tidying to do in the register, by plain arithmetic (no model): open items that read alike, open items with no
+// owner, open items in no capability. Published as haystack/<project>/tidy for the mouse (and anyone) to read.
+// Look-alikes are a shortlist to look at, not a verdict: embeddings or a person decide (NS-199).
+
+import type { Item } from "./register.ts";
+
+const STOP = new Set(
+  "a an the and or but so of to in on at for with by from as is are was be been it its it's this that these those there what when which who how not no yes do does did have has had can could should would will may might must one each every any all more most other into than then them they their our we you your i".split(" "),
+);
+const words = (t: string) => new Set((t.toLowerCase().replace(/[‐-―]/g, "-").match(/[a-z][a-z0-9'-]{2,}/g) ?? []).filter((w) => !STOP.has(w)));
+
+/** How much two texts share: common meaningful words over the smaller set's size. */
+export function overlap(a: string, b: string): number {
+  const x = words(a), y = words(b);
+  if (x.size < 3 || y.size < 3) return 0;
+  return [...x].filter((w) => y.has(w)).length / Math.min(x.size, y.size);
+}
+
+export interface Tidy {
+  lookalikes: { a: string; b: string; overlap: number }[];
+  ownerless: string[];
+  unplaced: string[];
+}
+
+export function tidy(items: Item[], threshold = 0.4): Tidy {
+  const open = items.filter((i) => i.state !== "closed" && !i.id.startsWith("I-") && i.kind !== "initiative");
+  const lookalikes: Tidy["lookalikes"] = [];
+  for (let x = 0; x < open.length; x++)
+    for (let y = x + 1; y < open.length; y++) {
+      const o = overlap(open[x]!.what, open[y]!.what);
+      if (o >= threshold) lookalikes.push({ a: open[x]!.id, b: open[y]!.id, overlap: Math.round(o * 100) / 100 });
+    }
+  lookalikes.sort((p, q) => q.overlap - p.overlap);
+  return {
+    lookalikes: lookalikes.slice(0, 10),
+    ownerless: open.filter((i) => !i.owner).map((i) => i.id),
+    unplaced: open.filter((i) => !i.capability).map((i) => i.id),
+  };
+}

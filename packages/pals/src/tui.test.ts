@@ -62,17 +62,18 @@ test("a chat session: slash commands rename, re-colour and schedule the pal, whi
 test("no pal named: everyone at once, in the shared room", async () => {
   // Like jokes in a room (quiet unless spoken to), but each pal says its own thing: two canned
   // jokes share their "You wrote …" boilerplate, so the echo rule dropped one depending on the hour.
-  const lines: Record<string, string> = { frog: "the pond is warm today", owl: "up all night again, hoo" };
-  const quiet = (w: { name: string; addressed?: boolean }) => (w.addressed === false ? null : { body: lines[w.name.split("-").at(-1)!]! });
+  const lines: Record<string, string[]> = { frog: ["the pond is warm today", "lily pads drifting slowly"], owl: ["up all night again, hoo", "moonlight over barns"] };
+  const quiet = (w: { name: string; addressed?: boolean; recent: string[] }) => (w.addressed === false ? null : { body: lines[w.name.split("-").at(-1)!]![w.recent.length]! });
   const pals = createPals({ postbox: new Postbox({ home: dir }), voices: { quiet } });
   pals.adopt({ animal: "frog", voice: "quiet" });
   pals.adopt({ animal: "owl", voice: "quiet" });
   let out = "";
   await chat(pals, [], { write: (t) => (out += t), lines: script(["hey guys", "hi @all"]), you: { name: "joe", emoji: "🧑" }, tty: false });
   expect(out).toContain("Everyone's here");
-  // Unaddressed, they let "hey guys" pass; @all speaks to both.
-  expect(out).toContain("(nobody had anything to say)");
-  expect(pals.room("lounge").filter((x) => x.from.kind === "pal")).toHaveLength(2);
+  // Nobody named: one pal answers a greeting (not a chorus); @all speaks to both.
+  const said = pals.room("lounge").filter((x) => x.from.kind === "pal");
+  expect(said).toHaveLength(3);
+  expect(new Set(said.slice(1).map((x) => x.from.name)).size).toBe(2);
 });
 
 test("@mentions pick who answers: by id, a part of it, or display name, and @all is everyone", async () => {
@@ -342,9 +343,10 @@ test("each animal comes with a character: a mouse who keeps things moving, a dra
     const donkey = pals.adopt({ animal: "donkey", ...at });
     expect(mouse.name).toMatch(/^m\w+-mouse$/); // alliterative
     expect(mouse.brief).toContain("keeps things moving");
-    expect(dragon.brief).toContain("what if");
+    expect(dragon.habit).toContain("what if"); // how it talks about the project, shown only with its sheets
     expect(donkey.brief).toContain("critiques");
     expect([mouse.color, dragon.color, donkey.color]).toEqual(["#8a8f98", "#e0402a", "#9a7b5c"]);
+    expect([mouse.cron, dragon.cron, donkey.cron]).toEqual(["30 9 * * 1-5", "0 10 * * 1", undefined]); // the mouse wakes every weekday morning
     expect(pals.adopt({ animal: "turtle", ...at, brief: "my own turtle" }).brief).toBe("my own turtle"); // a given brief wins
   } finally {
     server.stop(true);
@@ -385,4 +387,38 @@ test("a pal speaks only for itself: a reply that carries on the room's transcrip
   expect(ownWords("🐢: a gentle sloth", turtle, all)).toBe("a gentle sloth");
   expect(ownWords("Sure: two things.\n- first\n- second", otter, all)).toBe("Sure: two things.\n- first\n- second");
   expect(ownWords("The frog said 🐸 is green", otter, all)).toBe("The frog said 🐸 is green");
+});
+
+test("nobody named: one pal answers a greeting and two anything else, the one whose character fits first", async () => {
+  const { speakers } = await import("./pals.ts");
+  const pals = createPals({ postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-speakers-")) }) });
+  const frog = pals.adopt({ animal: "frog", voice: "jokes", brief: "tells programming jokes" });
+  const owl = pals.adopt({ animal: "owl", voice: "jokes", brief: "explains how things work" });
+  const fox = pals.adopt({ animal: "fox", voice: "jokes", brief: "sniffs out bugs" });
+  expect(speakers([frog, owl, fox], "hi", [])).toHaveLength(1);
+  expect(speakers([frog, owl, fox], "can someone tell me a joke about programming", [])[0]).toBe(frog.name);
+  expect(speakers([frog, owl, fox], "there are bugs everywhere today, what now", [])[0]).toBe(fox.name);
+  // With nothing to go on, whoever spoke least lately answers.
+  const at = "2026-12-02T10:00:00Z";
+  const post = (name: string) => ({ id: name, at, board: "room:lounge", from: { name, kind: "pal" as const }, body: "x" });
+  expect(speakers([frog, owl, fox], "hello there you lot", [post(frog.name), post(fox.name)])).toEqual([owl.name, frog.name]);
+});
+
+test("in the playground, from round two each pal answers one remark from another pal, and four play at a time", async () => {
+  const seen: Record<string, string[]> = {};
+  let calls = 0;
+  const words = ["amber birch cedar", "dune ember fjord", "glade heron inlet", "juniper kelp lagoon", "maple nectar orchid", "pebble quartz reed", "sorrel thistle umber", "violet willow yarrow"];
+  const pals = createPals({
+    postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-pairs-")) }),
+    news: async () => [{ title: "Moon found to be cheese" }],
+    voices: { v: (w) => ((seen[w.name] ??= []).push(w.mail.at(-1)!.body), { body: words[calls++]! }) },
+  });
+  for (const a of ["frog", "owl", "fox", "hare", "wren"]) pals.adopt({ animal: a, voice: "v", reads: [] });
+  const { play, CAST } = await import("./playground.ts");
+  const r = await play(pals, { rounds: 2 });
+  expect(r.rounds[0]).toHaveLength(CAST); // five live here; four play
+  for (const [name, asked] of Object.entries(seen)) {
+    expect(asked[1]).toContain("just said"); // round two: a remark to answer
+    expect(asked[1]).not.toContain(name); // never its own
+  }
 });
