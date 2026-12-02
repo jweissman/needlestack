@@ -244,16 +244,17 @@ describe("talking with pals (no network)", () => {
     const pals = createPals({
       postbox: new Postbox({ home: dir }),
       voices: {
-        count: (w) => ({ body: `${w.brief}: ${w.history.filter((p) => p.from.kind === "pal").length}` }),
+        // Each round says something new (the room drops a pal repeating itself): its brief, then words for this round.
+        count: (w) => { const n = w.history.filter((p) => p.from.kind === "pal").length; return { body: `${w.brief}: ${n} ${["amber birch cedar", "dune ember fjord", "glade heron inlet"][n / 2]}` }; },
         parrot: () => ({ body: "NS‑105 first, I think" }),
       },
     });
     const a = pals.adopt({ animal: "frog", voice: "count", brief: "pond lilies and flies" });
     const b = pals.adopt({ animal: "otter", voice: "count", brief: "river stones and shells" });
     const first = await pals.group("lounge", [a.name, b.name], "hello both", { name: "joe" });
-    expect(first.replies.map((r) => r.body)).toEqual(["pond lilies and flies: 0", "river stones and shells: 0"]);
+    expect(first.replies.map((r) => r.body)).toEqual(["pond lilies and flies: 0 amber birch cedar", "river stones and shells: 0 amber birch cedar"]);
     const second = await pals.group("lounge", [a.name, b.name], "again", { name: "joe" });
-    expect(second.replies.map((r) => r.body)).toEqual(["pond lilies and flies: 2", "river stones and shells: 2"]);
+    expect(second.replies.map((r) => r.body)).toEqual(["pond lilies and flies: 2 dune ember fjord", "river stones and shells: 2 dune ember fjord"]);
     const c = pals.adopt({ animal: "owl", voice: "parrot" });
     const d = pals.adopt({ animal: "hare", voice: "parrot" });
     const vote = await pals.group("lounge", [c.name, d.name], "@all one thing each", { name: "joe" });

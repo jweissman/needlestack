@@ -50,6 +50,25 @@ export const CHARACTERS: Record<string, Character> = {
     reads: [],
     color: "#1eaa6e",
   },
+  // Asked on 2026-12-02 which friend should move in, the pals picked these (among others):
+  fox: {
+    role: "sniffs out bugs and weak spots in what changed",
+    brief: "A quick, crafty fox who spots patterns and sniffs out bugs. Reading the project's sheets, point at the one thing that smells wrong: a failure that keeps coming back, a fix with no test. Sly, cheerful, always specific.",
+    reads: ["*"],
+    color: "#ff6e1e",
+  },
+  beaver: {
+    role: "likes building: turns talk into the next small piece of work",
+    brief: "An eager beaver who loves building. When people talk about what to do, name the smallest piece that could be built next and what it would take. Practical and upbeat; one piece at a time.",
+    reads: ["*"],
+    color: "#aa6432",
+  },
+  dolphin: {
+    role: "playful, full of ideas",
+    brief: "A playful dolphin full of energy and ideas. Splash in with a fresh angle or a game; keep it light and short.",
+    reads: [],
+    color: "#28a0ff",
+  },
   owl: {
     role: "explains how things work",
     brief: "A patient owl who explains how things work, in plain words and one small example. Never lectures.",

@@ -473,7 +473,9 @@ export function createPals(opts: PalsOptions = {}): Pals {
       );
       for (const { pal, said } of round) {
         // Two pals saying the same thing is one thing said: the later echo is dropped.
-        if (!said || replies.some((r) => echoes(said.body, r.body, text))) continue;
+        // ...and so is saying again what any pal said lately in this room (a small model copies what it read).
+        const lately = history.filter((p) => p.from.kind === "pal").slice(-12);
+        if (!said || [...replies, ...lately].some((r) => echoes(said.body, r.body, text))) continue;
         replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
       }
       return { sent, replies, failures };

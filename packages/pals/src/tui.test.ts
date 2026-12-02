@@ -307,11 +307,13 @@ test("the project comes up only when asked: 'gm' carries no shelf, a project que
 
 test("the playground: the pals talk about today's headlines for a few rounds, answering each other, and nobody is notified", async () => {
   const seen: number[] = [];
+  let calls = 0;
   const news = async () => [{ title: "Moon found to be cheese", url: "https://text.npr.org/x" }];
   const pals = createPals({
     postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-play-")) }),
     news, // each pal is handed the headlines as its own data
-    voices: { chatty: (w) => ({ body: `${w.brief} (round ${w.history.filter((p) => p.from.kind === "pal").length / 2 + 1}${w.headlines?.[0]?.title.includes("Moon") ? ", the moon story" : ""})` }) },
+    // Every line says something new (the room drops echoes): fresh words per call, plus what it saw.
+    voices: { chatty: (w) => ({ body: `${["amber birch cedar", "dune ember fjord", "glade heron inlet", "juniper kelp lagoon", "maple nectar orchid", "pebble quartz reed"][calls++]} saw ${w.history.filter((p) => p.from.kind === "pal").length}${w.headlines?.[0]?.title.includes("Moon") ? " moon" : ""}` }) },
   });
   pals.adopt({ animal: "frog", voice: "chatty", outlets: ["postbox", "notify"], brief: "ponds lilies flies" });
   pals.adopt({ animal: "owl", voice: "chatty", brief: "barns moonlight mice" });
@@ -319,8 +321,8 @@ test("the playground: the pals talk about today's headlines for a few rounds, an
   const r = await play(pals, { rounds: 2, news, onRound: (k) => seen.push(k) });
   expect(seen).toEqual([1, 2]);
   expect(r.rounds.map((x) => x.length)).toEqual([2, 2]);
-  expect(r.rounds[0]![0]!.body).toContain("the moon story");
-  expect(r.rounds[1]![0]!.body).toContain("round 2"); // the second round sees the first
+  expect(r.rounds[0]![0]!.body).toContain("moon"); // each pal was handed the headlines
+  expect(r.rounds[1]![0]!.body).toContain("saw 2"); // the second round sees the first
   expect(pals.room(PLAYGROUND).filter((p) => p.from.kind === "tool")).toHaveLength(2);
   expect(pals.box.posts({ board: "inbox" })).toEqual([]); // talk, not news for you
   expect(await play(pals, { news: async () => null })).toEqual({ headlines: [], rounds: [] });
