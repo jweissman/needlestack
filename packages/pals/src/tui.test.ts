@@ -325,3 +325,57 @@ test("the playground: the pals talk about today's headlines for a few rounds, an
   expect(pals.box.posts({ board: "inbox" })).toEqual([]); // talk, not news for you
   expect(await play(pals, { news: async () => null })).toEqual({ headlines: [], rounds: [] });
 });
+
+test("each animal comes with a character: a mouse who keeps things moving, a dragon who dreams big, a donkey who critiques", async () => {
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ choices: [{ message: { content: "hi" } }] }) });
+  try {
+    const pals = createPals({ postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-chars-")) }) });
+    const at = { voice: "model" as const, endpoint: `${server.url}v1`, model: "fake" };
+    const mouse = pals.adopt({ animal: "mouse", ...at });
+    const dragon = pals.adopt({ animal: "dragon", ...at });
+    const donkey = pals.adopt({ animal: "donkey", ...at });
+    expect(mouse.name).toMatch(/^m\w+-mouse$/); // alliterative
+    expect(mouse.brief).toContain("keeps things moving");
+    expect(dragon.brief).toContain("what if");
+    expect(donkey.brief).toContain("critiques");
+    expect([mouse.color, dragon.color, donkey.color]).toEqual(["#8a8f98", "#e0402a", "#9a7b5c"]);
+    expect(pals.adopt({ animal: "turtle", ...at, brief: "my own turtle" }).brief).toBe("my own turtle"); // a given brief wins
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("the menagerie: everyone with a colour, a character and a hello, cached until the character changes; and who could move in", async () => {
+  let asked = 0;
+  const pals = createPals({ postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-menagerie-")) }), voices: { hi: (w) => (asked++, { body: `hello from ${w.name}` }) } });
+  const frog = pals.adopt({ animal: "frog", voice: "hi", brief: "a frog", reads: [] });
+  const { menagerie, vacancies, renderMenagerie } = await import("./menagerie.ts");
+  const first = await menagerie(pals);
+  expect(first[0]).toMatchObject({ hello: `hello from ${frog.name}`, follows: false });
+  expect(first[0]!.color).toMatch(/^#[0-9a-f]{6}$/);
+  await menagerie(pals);
+  expect(asked).toBe(1); // cached
+  pals.update(frog.name, { brief: "a frog who sings" });
+  await menagerie(pals);
+  expect(asked).toBe(2); // a new character says hello again
+  expect(pals.box.posts({ limit: 100 })).toEqual([]); // nothing posted
+  expect(vacancies(pals).map((v) => v.animal)).toContain("dragon");
+  expect(vacancies(pals).map((v) => v.animal)).not.toContain("frog");
+  const out = renderMenagerie(await menagerie(pals), vacancies(pals), ink(false));
+  expect(out).toContain("hello from");
+  expect(out).toContain("could move in");
+  expect(out).toContain("pals new --animal dragon");
+});
+
+test("a pal speaks only for itself: a reply that carries on the room's transcript is cut to its own words", async () => {
+  const { ownWords } = await import("./pals.ts");
+  const frog = { name: "fond-frog", emoji: "🐸", display: "Fond Frog" }, otter = { name: "orderly-otter", emoji: "🦦" }, turtle = { name: "trusty-turtle", emoji: "🐢" };
+  const all = [frog, otter, turtle];
+  // From the room on 2026-12-02: each pal answered as all three.
+  expect(ownWords("🐸 I’d invite a sparrow.\n🐢 I’d welcome a hedgehog.\n🦦 I’d bring in a dolphin.", frog, all)).toBe("I’d invite a sparrow.");
+  expect(ownWords("🐢 trusty-turtle: an octopus.\n🦦 orderly-otter: an energetic otter.\n🐸 fond-frog: a chatty frog", otter, all)).toBe("an energetic otter.");
+  expect(ownWords("🐢 trusty-turtle: an octopus.\n🐸 fond-frog: a dolphin.", otter, all)).toBe(""); // nothing of its own: nothing posted
+  expect(ownWords("Fond Frog: ribbit, hello!", frog, all)).toBe("ribbit, hello!");
+  expect(ownWords("Sure: two things.\n- first\n- second", otter, all)).toBe("Sure: two things.\n- first\n- second");
+  expect(ownWords("The frog said 🐸 is green", otter, all)).toBe("The frog said 🐸 is green");
+});

@@ -8,6 +8,7 @@
 // extra outlets, a model client — so other tools can use pals without pals
 // knowing them.
 
+import { CHARACTERS } from "./characters.ts";
 import { headlines } from "./idle.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -127,8 +128,38 @@ export interface Pals {
   world(now?: Date): World;
   /** Where a pal thinks: on this machine, in the cloud, or built in; and with which model. */
   mind(name: string): Mind;
+  /** A one-line hello in the pal's own voice, for the menagerie. Nothing is posted or delivered. */
+  introduce(name: string, to?: string): Promise<string | null>;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
   update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "cron" | "outlets" | "voice">>): Pal;
+}
+
+/**
+ * Only this pal's words. A small model that reads a room as "🐸 fond-frog: …" lines carries on the transcript
+ * and speaks for everyone (2026-12-02): cut at the first line spoken as another pal, and drop a leading copy
+ * of this pal's own face or name.
+ */
+export function ownWords(body: string, pal: { name: string; emoji: string; display?: string }, others: { name: string; emoji: string; display?: string }[]): string {
+  const tags = (p: { name: string; emoji: string; display?: string }) => [p.emoji, p.name, p.display, p.name.split("-").at(-1)].filter((t): t is string => !!t);
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const speaker = (tagsOf: string[]) => new RegExp(`^\\s*(?:\\*\\*)?(?:${tagsOf.map(esc).join("|")})(?:\\*\\*)?(?:\\s*(?:${tagsOf.map(esc).join("|")}))?\\s*[:›>-]?\\s*`, "iu");
+  const others_ = others.filter((o) => o.name !== pal.name);
+  // A line spoken as someone: it starts with their face, or with their name followed by ":" or "›".
+  const as = (l: string, p: { name: string; emoji: string; display?: string }) => l.trimStart().startsWith(p.emoji) || (speaker(tags(p)).test(l) && /^[^:›\n]{0,40}[:›]/.test(l));
+  const lines = body.split("\n");
+  const byOther = (l: string) => others_.some((o) => as(l, o));
+  // Where this pal starts: the first line, unless that is someone else's, then its own first line (or nothing).
+  let start = 0;
+  if (byOther(lines[0] ?? "")) {
+    start = lines.findIndex((l) => as(l, pal));
+    if (start < 0) return "";
+  }
+  let end = lines.findIndex((l, k) => k > start && byOther(l));
+  if (end < 0) end = lines.length;
+  const mine = lines.slice(start, end).join("\n").trim();
+  // Its own face in front is a doubled face; its own name in front counts only as "name:" (a display name may be a word).
+  const self = new RegExp(`^\\s*(?:${esc(pal.emoji)}\\s*(?:(?:${tags(pal).slice(1).map(esc).join("|")})\\s*[:›]\\s*)?|(?:\\*\\*)?(?:${tags(pal).slice(1).map(esc).join("|")})(?:\\*\\*)?\\s*[:›]\\s*)`, "iu");
+  return mine.replace(self, "").trim() || mine;
 }
 
 /** The same list, starting at a place fixed by the pal's id: pals asked together do not all pick the first headline. */
@@ -295,6 +326,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
     const started = performance.now();
     const said = await voice(w, ctx.brief ? { ...pal, brief: ctx.brief } : pal);
+    if (said) said.body = ownWords(said.body, pal, list());
     if (said) {
       const m = mindOf(pal);
       said.meta = { mind: m.where, voice: pal.voice, model: m.model, ms: Math.round(performance.now() - started) };
@@ -351,13 +383,16 @@ export function createPals(opts: PalsOptions = {}): Pals {
       if (o.cron) parseCron(o.cron);
       for (const out of o.outlets ?? []) if (!outlets[out]) throw new Error(`no outlet "${out}" (have: ${Object.keys(outlets).join(", ")})`);
       if (o.voice === "model" && (!(o.endpoint ?? d.endpoint) || !(o.model ?? d.model))) throw new Error("a model voice needs an endpoint and a model (pass them, or set [defaults] in pals.toml)");
+      // Each animal comes with a character (characters.ts); anything given at adoption wins.
+      const character = o.animal && o.voice === "model" ? CHARACTERS[o.animal] : undefined;
       const pal: Pal = {
         ...named,
         emoji: o.emoji ?? named.emoji,
-        brief: o.brief ?? (o.voice === "jokes" ? "Tell one short, kind programming joke." : o.voice === "digest" ? "Summarise what changed on the shelf." : "Be good company: brief, warm, a little playful."),
+        ...(character && !o.brief ? { color: character.color } : {}),
+        brief: o.brief ?? character?.brief ?? (o.voice === "jokes" ? "Tell one short, kind programming joke." : o.voice === "digest" ? "Summarise what changed on the shelf." : "Be good company: brief, warm, a little playful."),
         voice: o.voice,
         cron: o.cron,
-        reads: o.reads ?? (o.voice === "jokes" ? [] : ["*"]),
+        reads: o.reads ?? character?.reads ?? (o.voice === "jokes" ? [] : ["*"]),
         board: o.board ?? "inbox",
         outlets: o.outlets ?? ["postbox"],
         endpoint: o.endpoint,
@@ -501,6 +536,13 @@ export function createPals(opts: PalsOptions = {}): Pals {
     },
 
     mind: (name) => mindOf(must(name)),
+
+    async introduce(name, to = "you") {
+      const pal = must(name);
+      const ask: Post = { id: `intro-${pal.name}`, at: new Date().toISOString(), board: "menagerie", from: { name: to, kind: "person" }, body: "Say hello in one short line, in your own voice: who you are and what you're like. No questions back." };
+      const said = await think(pal, { mail: [ask], history: [], readShelf: false, addressed: true });
+      return said?.body ?? null;
+    },
 
     update(name, patch) {
       const pal = must(name);

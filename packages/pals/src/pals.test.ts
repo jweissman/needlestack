@@ -115,9 +115,10 @@ describe("the API: callers supply the world", () => {
     const parrot = pals.adopt({ animal: "parrot", voice: "echo", outlets: ["record", "postbox"] });
     const { sent, reply } = await pals.talk(parrot.name, "polly?", { name: "joe" });
     expect(sent.at).toBe("2026-12-01T09:00:00.000Z");
-    expect(reply).toMatchObject({ from: { name: parrot.name, emoji: "🦜", kind: "pal" }, to: "joe", body: "🦜 heard: polly?" });
+    // A pal's own face in front of its words is dropped: the room already shows its face.
+    expect(reply).toMatchObject({ from: { name: parrot.name, emoji: "🦜", kind: "pal" }, to: "joe", body: "heard: polly?" });
     expect(seen).toEqual([]); // a chat reply stays in the conversation
-    expect(pals.conversation(parrot.name, "joe").map((p) => p.body)).toEqual(["polly?", "🦜 heard: polly?"]);
+    expect(pals.conversation(parrot.name, "joe").map((p) => p.body)).toEqual(["polly?", "heard: polly?"]);
     await pals.say(parrot.name, "build is green", { to: "joe" });
     expect(seen).toEqual([`${parrot.name}: build is green`]); // another system speaking through the pal uses its outlets
     expect(() => pals.adopt({ voice: "nonsense" })).toThrow('no voice "nonsense"');

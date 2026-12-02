@@ -12,6 +12,7 @@ import { home, type Post } from "./postbox.ts";
 const HELP = `pals — small friends that live on your machine
 
   pals list                              who lives here
+  pals menagerie [--fresh]               everyone, pretty: colours, characters, and a hello from each
   pals lobby                             what is running on this machine, and why (services, workers, agents, puppets)
   pals new [--animal frog] [--voice model|claude|digest] [--cron "0 * * * *"]
            [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
@@ -45,7 +46,7 @@ function options(args: string[]) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (!a.startsWith("--")) words.push(a);
-    else if (["json", "help"].includes(a.slice(2))) flags.add(a.slice(2));
+    else if (["json", "help", "fresh"].includes(a.slice(2))) flags.add(a.slice(2));
     else values.set(a.slice(2), args[++i] ?? "");
   }
   return { values, flags, words };
@@ -148,6 +149,16 @@ async function main(argv: string[]): Promise<number> {
         const v = m.voice && pals.find(m.voice);
         if (v && m.huddle.length) console.log(m.news ? `\n📣 ${v.emoji} ${v.name} told you: ${m.news}` : i.dim(`\n${v.emoji} ${v.name} judged it was not worth interrupting you.`));
       }
+      return 0;
+    }
+    case "menagerie": {
+      const { menagerie, vacancies, renderMenagerie } = await import("./menagerie.ts");
+      const { thinking } = await import("./tui.ts");
+      const stop = json ? () => {} : thinking("saying hello", [120, 140, 220]);
+      const members = await menagerie(pals, { fresh: o.flags.has("fresh"), you: me().name });
+      stop();
+      if (json) console.log(JSON.stringify({ members: members.map((m) => ({ ...m, pal: m.pal.name })), vacancies: vacancies(pals) }, null, 2));
+      else console.log(renderMenagerie(members, vacancies(pals)));
       return 0;
     }
     case "play": {

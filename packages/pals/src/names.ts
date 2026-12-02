@@ -13,6 +13,7 @@ export const ANIMALS: [string, string][] = [
   ["butterfly", "🦋"], ["beaver", "🦫"], ["hedgehog", "🦔"], ["raccoon", "🦝"], ["sloth", "🦥"], ["llama", "🦙"], ["bison", "🦬"],
   ["ox", "🐂"], ["ram", "🐏"], ["goat", "🐐"], ["camel", "🐫"], ["parrot", "🦜"], ["swan", "🦢"], ["flamingo", "🦩"],
   ["peacock", "🦚"], ["penguin", "🐧"], ["shark", "🦈"], ["squid", "🦑"], ["snail", "🐌"], ["ant", "🐜"], ["beetle", "🪲"],
+  ["mouse", "🐭"], ["dragon", "🐉"], ["donkey", "🫏"],
 ];
 
 /** Adjectives by first letter: every name alliterates (🦊 frisky-fox, 🦋 breezy-butterfly). */
@@ -26,6 +27,7 @@ export const ALLITERATIONS: Record<string, string[]> = {
   h: ["happy", "hardy", "hearty", "honest", "hopeful", "humble"],
   k: ["keen", "kind", "kindly", "knowing", "kooky"],
   l: ["lithe", "lively", "loyal", "lucid", "lucky", "lyrical"],
+  m: ["merry", "mellow", "mindful", "modest", "mighty", "measured"],
   o: ["obliging", "observant", "open", "orderly", "outgoing"],
   p: ["patient", "peppy", "perky", "playful", "plucky", "polite", "prudent"],
   r: ["radiant", "ready", "restful", "robust", "rosy"],
