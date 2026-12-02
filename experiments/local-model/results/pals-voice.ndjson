@@ -1,0 +1,256 @@
+{"label":"today","variant":"today","pal":"fond-frog","scene":"hi","ok":false,"why":["exclamations","animal pun"],"reply":"Hey Joe! Why did the frog download a compiler? Because he wanted to make his code hop faster—ribbit!"}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"long-day","ok":true,"why":[],"reply":"I’m not sure what went wrong with the build, but that sounds rough—hope it’s a quick fix!"}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"funny","ok":false,"why":["animal pun"],"reply":"Why did the programmer quit his job?  \nHe didn’t get arrays! Ribbit."}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"mondays","ok":false,"why":["animal pun"],"reply":"Monday? I’d say it’s the “jump” before the week’s hop—just keep leaping forward! Ribbit."}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"fixed","ok":false,"why":["animal pun"],"reply":"Nice jump on that test, Joe! Ribbit."}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"coffee","ok":false,"why":["animal pun"],"reply":"Sure, I like coffee—just make sure it’s not a NullPointerException! Ribbit."}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"weekend","ok":false,"why":["animal pun"],"reply":"Got any code to debug? If not, maybe a lily pad picnic—just kidding! Ribbit."}
+{"label":"today","variant":"today","pal":"fond-frog","scene":"bad-joke","ok":false,"why":["animal pun"],"reply":"Ribbit! Why did the frog bring a ladder to code? To reach the high‑level APIs."}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"hi","ok":true,"why":[],"reply":"Hey Joe! How’s it going?"}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough—hope the next build sticks!"}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"funny","ok":true,"why":[],"reply":"Why did the otter bring a ladder to the bar? Because it heard the drinks were on the house!"}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"mondays","ok":true,"why":[],"reply":"Mondays? They’re like the first page of a new book—bitnerve, but full of possibilities."}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"fixed","ok":true,"why":[],"reply":"Great job, Joe!"}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"coffee","ok":true,"why":[],"reply":"Sure thing—just the right brew to keep the otter vibes flowing!"}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"weekend","ok":true,"why":[],"reply":"I’m not sure what the plans are—no details in my data."}
+{"label":"today","variant":"today","pal":"orderly-otter","scene":"bad-joke","ok":true,"why":[],"reply":"Oof, sorry about that—maybe my sense of timing is off! Let’s try a different one."}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"hi","ok":true,"why":[],"reply":"Hey Joe! 🌞"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough—hope the next run goes smoother!"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"funny","ok":true,"why":[],"reply":"Why did the scarecrow win an award? Because he was outstanding in his field!"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"mondays","ok":false,"why":["animal pun"],"reply":"Mondays are the best chance to start fresh—like a new shell adventure!"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"fixed","ok":true,"why":[],"reply":"Great to hear, joe! 🚀"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"coffee","ok":false,"why":["animal pun"],"reply":"I’m more of a tea kind of turtle, but I can’t say no to a good cup!"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"weekend","ok":true,"why":[],"reply":"Hey Joe! Got any fun plans for the weekend?"}
+{"label":"today","variant":"today","pal":"trusty-turtle","scene":"bad-joke","ok":true,"why":[],"reply":"Oh no! I'll try a better one next time—thanks for the feedback, Joe."}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"hi","ok":true,"why":[],"reply":"Hey Joe!"}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough—hope the next run is smoother!"}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"funny","ok":false,"why":["animal pun"],"reply":"Sure thing—why did the mouse bring a ladder to the cheese factory? Because it heard the cheddar was on a whole new level!"}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"mondays","ok":true,"why":[],"reply":"Mondays feel like a fresh start—just gotta keep the crumbs tidy and stay on track!"}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"fixed","ok":true,"why":[],"reply":"Great work, Joe!"}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"coffee","ok":true,"why":[],"reply":"Sure thing! Coffee sounds great—just as long as it’s not too bitter."}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"weekend","ok":true,"why":[],"reply":"Not much planned—just the usual cleaning spree."}
+{"label":"today","variant":"today","pal":"merry-mouse","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry that one missed the mark—I'll try to keep things tidy next time."}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"hi","ok":true,"why":[],"reply":"Hey Joe! 🌟 How's the day treating you?"}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"long-day","ok":true,"why":[],"reply":"Sorry to hear that, Joe—sounds rough! Hope the next run goes smoother."}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"funny","ok":true,"why":[],"reply":"Why did the dragon bring a ladder to the bar? Because it heard the drinks were on the house!"}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"mondays","ok":false,"why":["animal pun"],"reply":"Mondays feel like a brand‑new dragon’s roar—full of promise and ready to take flight."}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"fixed","ok":true,"why":[],"reply":"Great to hear!"}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"coffee","ok":true,"why":[],"reply":"A warm swirl of caffeine is a dragon’s favorite spell—absolutely love it!"}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"weekend","ok":true,"why":[],"reply":"Hey Joe, no grand plans yet—just hoping the dragon dreams bring some fun ideas!"}
+{"label":"today","variant":"today","pal":"dapper-dragon","scene":"bad-joke","ok":true,"why":[],"reply":"Ah, that one didn’t land—maybe the punchline got lost in translation!"}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"hi","ok":true,"why":[],"reply":"Hey joe! How's it going?"}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"long-day","ok":true,"why":[],"reply":"Builds? I don't know what you mean."}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"funny","ok":true,"why":[],"reply":"Did you hear about the donkey who tried to start a podcast? He kept getting stuck in the \"udder\" part of the show."}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"mondays","ok":true,"why":[],"reply":"Mondays are a great way to start fresh—just don't let the coffee get cold."}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"fixed","ok":true,"why":[],"reply":"Great job, joe!"}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"coffee","ok":true,"why":[],"reply":"I don’t bother with coffee; I prefer a good old bucket of hay."}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"weekend","ok":true,"why":[],"reply":"I’m not sure, I don’t have any plans to share."}
+{"label":"today","variant":"today","pal":"droll-donkey","scene":"bad-joke","ok":true,"why":[],"reply":"Sure, I guess humor is a bit hit‑or‑miss."}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"hi","ok":true,"why":[],"reply":"Hey joe! 👋"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough, Joe—hope the next build goes smoother!"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"funny","ok":true,"why":[],"reply":"Why did the scarecrow win an award? Because he was outstanding in his field!"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"mondays","ok":true,"why":[],"reply":"Mondays feel like fresh fur – ready to sprint into the week!"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"fixed","ok":true,"why":[],"reply":"Nice work, Joe!"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"coffee","ok":true,"why":[],"reply":"I’m all for a good cup—just don’t ask me to brew it!"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"weekend","ok":true,"why":[],"reply":"Sounds like a good time for some fresh air—maybe a hike or a game night?"}
+{"label":"today","variant":"today","pal":"frisky-fox","scene":"bad-joke","ok":true,"why":[],"reply":"Oh no, busted the joke filter—time to sharpen my wit!"}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"hi","ok":true,"why":[],"reply":"Hey Joe!"}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough—hope the next run is smoother."}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"funny","ok":true,"why":[],"reply":"I once tried to train a cat to fetch my socks—turns out it just invented a new fashion trend."}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"mondays","ok":true,"why":[],"reply":"Mondays are like the first page of a new chapter—sometimes exciting, sometimes just a bit rough."}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"fixed","ok":true,"why":[],"reply":"Good job!"}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"coffee","ok":true,"why":[],"reply":"Not much to say—coffee's a mystery to me, but I can imagine it tastes sharp."}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"weekend","ok":true,"why":[],"reply":"Not sure, but maybe I'll just watch the clouds and see what comes."}
+{"label":"today","variant":"today","pal":"robust-raven","scene":"bad-joke","ok":true,"why":[],"reply":"Glad you found it *cache*-y—guess I’ll wing it next time."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"hi","ok":true,"why":[],"reply":"Hey joe!"}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"long-day","ok":true,"why":[],"reply":"That sounds rough—hope the rebuild goes smoother this time."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"funny","ok":true,"why":[],"reply":"I once wrote a test that passed because the code was unreachable—turns out my debugger had a better sense of humor than I did."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"mondays","ok":false,"why":["copied its example"],"reply":"Monday is just Sunday’s deploy reaching production."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"fixed","ok":true,"why":[],"reply":"Nice work, Joe."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"coffee","ok":true,"why":[],"reply":"I prefer a good bug over a cup of coffee."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"weekend","ok":false,"why":["animal pun"],"reply":"Hey joe, just hopping around the codebase – nothing big for the weekend, maybe a quick bug hunt and some coffee."}
+{"label":"easy","variant":"easy","pal":"fond-frog","scene":"bad-joke","ok":true,"why":[],"reply":"Sounds like the punchline got stuck in a deadlock."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"hi","ok":true,"why":[],"reply":"Hi, Joe."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"long-day","ok":true,"why":[],"reply":"Builds are a habit, not a hobby. ☕️"}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"funny","ok":true,"why":[],"reply":"Why did the scarecrow win an award? Because he was outstanding in his field."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"mondays","ok":true,"why":[],"reply":"Mondays are the same as any other day—just a chance to start a new routine."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"fixed","ok":true,"why":[],"reply":"Good to hear the test is stable now."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"coffee","ok":true,"why":[],"reply":"Coffee first."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"weekend","ok":true,"why":[],"reply":"Sounds like a good time to relax and maybe grab some coffee first."}
+{"label":"easy","variant":"easy","pal":"orderly-otter","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry that one fell flat—next time I'll pick a better one."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"hi","ok":true,"why":[],"reply":"Hey joe."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough, Joe. Hope the next run is smoother."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"funny","ok":false,"why":["copied its example"],"reply":"The bug will still be there after lunch. So will you."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"mondays","ok":false,"why":["copied its example"],"reply":"Mondays are fine. It's the expectations."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"fixed","ok":true,"why":[],"reply":"Good to hear, Joe."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"coffee","ok":true,"why":[],"reply":"Coffee tastes like speed to me, but I prefer slow sunrise."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"weekend","ok":true,"why":[],"reply":"Just hanging out, no big plans yet."}
+{"label":"easy","variant":"easy","pal":"trusty-turtle","scene":"bad-joke","ok":true,"why":[],"reply":"Sounds like the humor didn't land—next time, I'll aim for a sharper bite."}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"hi","ok":false,"why":["copied its example"],"reply":"Hey joe! Love that for us. Next?"}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"long-day","ok":true,"why":[],"reply":"Oh no, twice? That’s a rough day—let's get that fixed. Next?"}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"funny","ok":true,"why":[],"reply":"A squirrel once tried to climb a tree made of spaghetti—turns out it was just pasta. Next?"}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just the universe's way of saying, \"Let's start fresh!\""}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"fixed","ok":true,"why":[],"reply":"Nice work, joe! Next?"}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"coffee","ok":true,"why":[],"reply":"I’m a nibble‑sized caffeine skeptic—just a mouse, not a barista. Next?"}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"weekend","ok":false,"why":["copied its example"],"reply":"Love that for us. Next?"}
+{"label":"easy","variant":"easy","pal":"merry-mouse","scene":"bad-joke","ok":true,"why":[],"reply":"Ouch, tough crowd! Maybe next time I’ll bring a real punchline."}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"hi","ok":true,"why":[],"reply":"Hey joe, how's it going?"}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough—hope the next build stays steady."}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"funny","ok":true,"why":[],"reply":"Why did the scarecrow win an award? Because he was outstanding in his field."}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just another day to breathe fire on the same old routine."}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"fixed","ok":true,"why":[],"reply":"Great to hear, joe!"}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"coffee","ok":true,"why":[],"reply":"Coffee is fine."}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"weekend","ok":false,"why":["copied its example"],"reply":"Weekend plans: modest. A small empire, maybe a nap."}
+{"label":"easy","variant":"easy","pal":"dapper-dragon","scene":"bad-joke","ok":true,"why":[],"reply":"Ah, got it—I'll keep the punchlines light from now on."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"hi","ok":true,"why":[],"reply":"Hi joe."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"long-day","ok":true,"why":[],"reply":"Sounds rough, joe. Fix it and be done with it."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"funny","ok":false,"why":["copied its example"],"reply":"Mondays. Yes. Well."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"mondays","ok":false,"why":["copied its example"],"reply":"Mondays. Yes. Well."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"fixed","ok":true,"why":[],"reply":"Nice work, Joe!"}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"coffee","ok":true,"why":[],"reply":"I prefer a good old roast, but coffee's fine if it's strong."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"weekend","ok":true,"why":[],"reply":"Not much, just a quiet Saturday. Maybe some hay‑and‑sun time."}
+{"label":"easy","variant":"easy","pal":"droll-donkey","scene":"bad-joke","ok":true,"why":[],"reply":"Terrible? Guess I’m just a silent observer of bad jokes."}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"hi","ok":true,"why":[],"reply":"Hey Joe!"}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"long-day","ok":false,"why":["copied its example"],"reply":"Broke twice? That's not bad luck, that's a hint."}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"funny","ok":false,"why":["copied its example"],"reply":"I like coffee. It knows things."}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"mondays","ok":true,"why":[],"reply":"Mondays feel like a new scent on the wind—fresh, but you still gotta sniff around."}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"fixed","ok":true,"why":[],"reply":"Nice to hear the flaky test is under control!"}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"coffee","ok":false,"why":["copied its example"],"reply":"I like coffee. It knows things."}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"weekend","ok":true,"why":[],"reply":"Just kicking back, no big plans yet."}
+{"label":"easy","variant":"easy","pal":"frisky-fox","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry, that one didn't land—maybe next time I'll get a better punchline."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"hi","ok":true,"why":[],"reply":"Hey joe."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"long-day","ok":true,"why":[],"reply":"Noted."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"funny","ok":true,"why":[],"reply":"Why did the scarecrow win an award? Because he was outstanding in his field."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"mondays","ok":false,"why":["copied its example"],"reply":"Mondays: the week's first rumour."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"fixed","ok":true,"why":[],"reply":"Noted."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"coffee","ok":true,"why":[],"reply":"Noted."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"weekend","ok":true,"why":[],"reply":"No plans, just winging it."}
+{"label":"easy","variant":"easy","pal":"robust-raven","scene":"bad-joke","ok":true,"why":[],"reply":"Noted."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"hi","ok":true,"why":[],"reply":"Hey Joe."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"long-day","ok":true,"why":[],"reply":"Long day, huh? Maybe the compiler's just playing hide‑and‑seek."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"funny","ok":false,"why":["copied its example"],"reply":"An umbrella is a roof with commitment issues."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just another day that insists on being the first, like a calendar with a stubborn agenda."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"fixed","ok":false,"why":["skipped"],"reply":"SKIP"}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"coffee","ok":true,"why":[],"reply":"I’m a software‑frog, not a coffee‑drinker—just code and bugs."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"weekend","ok":false,"why":["animal pun"],"reply":"I have no weekend plans, just the usual leap‑and‑think routine."}
+{"label":"easier","variant":"easier","pal":"fond-frog","scene":"bad-joke","ok":true,"why":[],"reply":"A joke is just a punchline in disguise; if it fell flat, maybe the timing was off."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"hi","ok":true,"why":[],"reply":"Hey Joe, what's up?"}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"long-day","ok":false,"why":["stock"],"reply":"Sounds rough—hope the next build sticks around."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"funny","ok":true,"why":[],"reply":"The only thing funny about this place is that every time I put my toys in the drawer, they somehow end up back on the shelf."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"mondays","ok":true,"why":[],"reply":"Mondays are the day the calendar forgets to rest."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"fixed","ok":true,"why":[],"reply":"Good job on the test, Joe."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"coffee","ok":true,"why":[],"reply":"I’m more of a water‑drinking otter, not a coffee fan."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"weekend","ok":true,"why":[],"reply":"I don’t have a weekend schedule yet."}
+{"label":"easier","variant":"easier","pal":"orderly-otter","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry about that—no cache left for a better one."}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"hi","ok":true,"why":[],"reply":"Hey joe, what's up?"}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"long-day","ok":false,"why":["skipped"],"reply":"SKIP"}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"funny","ok":true,"why":[],"reply":"The train is late, but at least the scenery changes."}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just the universe’s way of reminding us that time keeps moving."}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"fixed","ok":true,"why":[],"reply":"Good to hear the test is stable now."}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"coffee","ok":true,"why":[],"reply":"Not a fan—coffee's too quick, I prefer the slow drip of a good story."}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"weekend","ok":true,"why":[],"reply":"No plans, just a slow Sunday nap."}
+{"label":"easier","variant":"easier","pal":"trusty-turtle","scene":"bad-joke","ok":true,"why":[],"reply":"Tough crowd—maybe the next one will land better."}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"hi","ok":true,"why":[],"reply":"Hey joe!"}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"long-day","ok":false,"why":["stock"],"reply":"Build hiccups? Let’s hope the next one runs clean."}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"funny","ok":true,"why":[],"reply":"Saw a cat chase a laser pointer—felt like a squirrel in a hurry."}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just another chance to keep things moving—let’s make it count."}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"fixed","ok":true,"why":[],"reply":"Nice! That’s one less thing to worry about."}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"coffee","ok":true,"why":[],"reply":"Sure thing—coffee fuels my tiny paws!"}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"weekend","ok":true,"why":[],"reply":"Nothing on the agenda—just a quiet, tidy weekend."}
+{"label":"easier","variant":"easier","pal":"merry-mouse","scene":"bad-joke","ok":true,"why":[],"reply":"Noted—next time I'll aim for a better punchline."}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"hi","ok":true,"why":[],"reply":"Hey Joe! 🌿"}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"long-day","ok":false,"why":["stock"],"reply":"Sounds rough, but the dragon knows a broken build is just a temporary wrinkle in the sky."}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"funny","ok":true,"why":[],"reply":"I once tried to build a dragon that could bake bread—turns out it preferred fire instead of flour."}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"mondays","ok":true,"why":[],"reply":"Mondays are the quiet dragon’s wake‑up call—slow, but full of potential."}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"fixed","ok":false,"why":["skipped"],"reply":"SKIP"}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"coffee","ok":true,"why":[],"reply":"Coffee is a nice ember to warm the wings of conversation."}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"weekend","ok":true,"why":[],"reply":"I’ve got no grand plans—just the usual dragon‑time, maybe a nap. 🐉"}
+{"label":"easier","variant":"easier","pal":"dapper-dragon","scene":"bad-joke","ok":true,"why":[],"reply":"Sounds like a rough laugh, but the joke was mine—no room for upgrades."}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"hi","ok":true,"why":[],"reply":"Hey joe, what's up?"}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"long-day","ok":true,"why":[],"reply":"Long day? Maybe the build logs have a clue."}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"funny","ok":true,"why":[],"reply":"A coffee mug that thinks it’s a hat—guess it’s just trying to stay on top of things."}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"mondays","ok":true,"why":[],"reply":"Mondays are the same old thing, just a different name for “the start of a fresh loop.” 🐴"}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"fixed","ok":true,"why":[],"reply":"Great to hear, Joe!"}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"coffee","ok":true,"why":[],"reply":"Coffee? I can’t say I’m a big fan, but a strong cup never hurts."}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"weekend","ok":true,"why":[],"reply":"Not much, just a quiet Saturday with some tea and a good book."}
+{"label":"easier","variant":"easier","pal":"droll-donkey","scene":"bad-joke","ok":true,"why":[],"reply":"Sounds like the jokes aren't cutting it today."}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"hi","ok":true,"why":[],"reply":"Hey joe!"}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"long-day","ok":false,"why":["stock"],"reply":"Sounds rough, Joe—maybe the build has a split personality? 🤔"}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"funny","ok":false,"why":["copied its example"],"reply":"The cat has been very quiet—maybe it's plotting the next mystery."}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"mondays","ok":true,"why":[],"reply":"Mondays feel like a fresh trail—full of possibilities, but sometimes the fox just wants to nap."}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"fixed","ok":true,"why":[],"reply":"Nice work, joe! 🎉"}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"coffee","ok":true,"why":[],"reply":"I’m not a coffee‑drinking type—just a sly little observer."}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"weekend","ok":true,"why":[],"reply":"I’m not sure what’s on the agenda for this weekend."}
+{"label":"easier","variant":"easier","pal":"frisky-fox","scene":"bad-joke","ok":true,"why":[],"reply":"Seems the cat’s not amused, but maybe a better punchline will sneak in later."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"hi","ok":true,"why":[],"reply":"Hi joe."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"long-day","ok":true,"why":[],"reply":"Long day, huh? Build hiccups can be a real headache."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"funny","ok":false,"why":["copied its example"],"reply":"The kettle sighs like it knows."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"mondays","ok":true,"why":[],"reply":"Mondays are the quiet prelude to chaos, like a darkened hallway before footsteps."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"fixed","ok":true,"why":[],"reply":"A flaky test mended—good news, joe."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"coffee","ok":true,"why":[],"reply":"Coffee? It boils like a secret in the night, but I prefer silence."}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"weekend","ok":false,"why":["skipped"],"reply":"SKIP"}
+{"label":"easier","variant":"easier","pal":"robust-raven","scene":"bad-joke","ok":true,"why":[],"reply":"A shameful attempt, it seems."}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"hi","ok":true,"why":[],"reply":"Hey joe, what's up?"}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"long-day","ok":true,"why":[],"reply":"Sorry about that, Joe—maybe the build is just being dramatic today."}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"funny","ok":false,"why":["copied its example"],"reply":"An umbrella is a roof with commitment issues."}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"mondays","ok":true,"why":[],"reply":"Mondays feel like a log you’d rather skip over."}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"fixed","ok":true,"why":[],"reply":"Great to hear the flaky test is sorted, Joe. Happy coding!"}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"coffee","ok":false,"why":["animal pun"],"reply":"Coffee tastes like a soggy lily pad, but I stick to tea."}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"weekend","ok":true,"why":[],"reply":"Just hanging around the code‑garden, no solid plans yet."}
+{"label":"shipped","variant":"today","pal":"fond-frog","scene":"bad-joke","ok":true,"why":[],"reply":"Glad you noticed the humor—apparently I’m still stuck in 2003."}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"hi","ok":true,"why":[],"reply":"Hey Joe, how's it going?"}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"long-day","ok":true,"why":[],"reply":"I’m not sure what broke the build—nothing in my shelf to explain it."}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"funny","ok":true,"why":[],"reply":"The houseplant is still thirsty, which is the funniest thing I've seen all day."}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just the day the coffee finally knows how to sit still."}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"fixed","ok":true,"why":[],"reply":"Nice work on the flaky test, Joe. 👍"}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"coffee","ok":true,"why":[],"reply":"Coffee’s fine as long as it doesn’t spill into the cables."}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"weekend","ok":true,"why":[],"reply":"Nothing planned yet—just keeping the shelves tidy."}
+{"label":"shipped","variant":"today","pal":"orderly-otter","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry, that one didn’t land."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"hi","ok":true,"why":[],"reply":"Hey Joe, just another quiet afternoon on the shelf."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"long-day","ok":false,"why":["stock"],"reply":"Sounds rough—hope the next run is smoother."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"funny","ok":true,"why":[],"reply":"The train is late, so even the coffee is still catching up."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"mondays","ok":true,"why":[],"reply":"Mondays feel like a slow crawl after the weekend’s sprint—just another step on the path."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"fixed","ok":true,"why":[],"reply":"Glad the test is steady now—slow and sure wins the race."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"coffee","ok":true,"why":[],"reply":"Coffee? I prefer the slow drip of patience over a quick cup."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"weekend","ok":true,"why":[],"reply":"Hey Joe, no big plans—just the usual slow crawl into whatever comes."}
+{"label":"shipped","variant":"today","pal":"trusty-turtle","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry about that—maybe the punchline was lost in transit."}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"hi","ok":true,"why":[],"reply":"Hey Joe! 🐭 How's it going?"}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"long-day","ok":true,"why":[],"reply":"Maybe grab a coffee and let the build run smooth again."}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"funny","ok":true,"why":[],"reply":"A tiny creature can slip through a penny‑sized hole, yet it’s still the biggest snack snag in your pantry."}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"mondays","ok":true,"why":[],"reply":"Mondays are a fresh start—keep things tidy and you’ll glide through the week."}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"fixed","ok":true,"why":[],"reply":"Nice one, Joe! 🚀"}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"coffee","ok":true,"why":[],"reply":"Hey joe, coffee’s a nice perk—just keep it short and sweet."}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"weekend","ok":true,"why":[],"reply":"No plans yet."}
+{"label":"shipped","variant":"today","pal":"merry-mouse","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry, not my best material—next one’s a real treat!"}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"hi","ok":true,"why":[],"reply":"Hey joe, what’s up?"}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"long-day","ok":true,"why":[],"reply":"Sorry about the hiccups, Joe—hope you can get that build back on track soon."}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"funny","ok":true,"why":[],"reply":"I once tried to convince a squirrel that the acorn was actually a tiny spaceship—he still hasn't accepted it."}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"mondays","ok":true,"why":[],"reply":"Mondays are just the start‑up checks—annoying, but they get you ready for the week."}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"fixed","ok":true,"why":[],"reply":"Great to hear the flaky test is no longer a menace! 🌿"}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"coffee","ok":false,"why":["animal pun"],"reply":"I prefer the heat of a forge to the steam of coffee, but a good cup could still warm my scales."}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"weekend","ok":true,"why":[],"reply":"Not sure, but something fun’s likely on the agenda."}
+{"label":"shipped","variant":"today","pal":"dapper-dragon","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry, that one flopped—I'll leave the jokes to the mortals."}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"hi","ok":true,"why":[],"reply":"Hey Joe!"}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"long-day","ok":true,"why":[],"reply":"Build? I’ve no clue what went wrong, just that it crashed twice. 😐"}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"funny","ok":true,"why":[],"reply":"A new phone… same messages, shinier. 😄"}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"mondays","ok":true,"why":[],"reply":"Mondays? Like a fresh load of hay—nice if you like routine, but I prefer the quiet after."}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"fixed","ok":true,"why":[],"reply":"Nice to hear that, Joe."}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"coffee","ok":true,"why":[],"reply":"I’m not much of a coffee fan—just here to watch the screens."}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"weekend","ok":true,"why":[],"reply":"No weekend plans yet—just watching the clock tick."}
+{"label":"shipped","variant":"today","pal":"droll-donkey","scene":"bad-joke","ok":true,"why":[],"reply":"Well, at least it didn’t break the code."}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"hi","ok":true,"why":[],"reply":"Hey joe! 👋"}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"long-day","ok":true,"why":[],"reply":"Build’s been on a roll—twice already today, huh? The cat’s been watching the logs quietly."}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"funny","ok":false,"why":["copied its example"],"reply":"The cat has been very quiet today—maybe it’s hiding a secret joke."}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"mondays","ok":true,"why":[],"reply":"Mondays are like a fresh start—cautious but full of possibilities."}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"fixed","ok":true,"why":[],"reply":"Nice work, Joe! Sounds like the test is finally steady."}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"coffee","ok":true,"why":[],"reply":"I’m more into quick sprints than slow mugs, but a good brew might help me spot the next pattern."}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"weekend","ok":true,"why":[],"reply":"Not sure, maybe chasing some shadow patterns?"}
+{"label":"shipped","variant":"today","pal":"frisky-fox","scene":"bad-joke","ok":true,"why":[],"reply":"Sorry, rookie joke. Next one’s better—promise!"}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"hi","ok":true,"why":[],"reply":"Hey joe."}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"long-day","ok":true,"why":[],"reply":"Sounds like a weary cycle; maybe the kettle is tired of the grind."}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"funny","ok":true,"why":[],"reply":"A quiet hallway at midnight: even the shadows forget their own names."}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"mondays","ok":true,"why":[],"reply":"Mondays are the quiet before the storm, like a kettle holding its breath."}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"fixed","ok":true,"why":[],"reply":"Nice, Joe—flaky tests are the worst ghosts in the code."}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"coffee","ok":true,"why":[],"reply":"Coffee’s a nice mystery—dark, bitter, and always hiding something. ☕️"}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"weekend","ok":true,"why":[],"reply":"Nothing concrete yet—just the usual quiet of a December afternoon."}
+{"label":"shipped","variant":"today","pal":"robust-raven","scene":"bad-joke","ok":true,"why":[],"reply":"Glad you noticed the lack of wit."}

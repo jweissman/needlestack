@@ -344,7 +344,7 @@ test("each animal comes with a character: a mouse who keeps things moving, a dra
     expect(mouse.name).toMatch(/^m\w+-mouse$/); // alliterative
     expect(mouse.brief).toContain("keeps things moving");
     expect(dragon.habit).toContain("what if"); // how it talks about the project, shown only with its sheets
-    expect(donkey.brief).toContain("critiques");
+    expect(donkey.habit).toContain("weak spot"); // its critiques are how it talks about the project
     expect([mouse.color, dragon.color, donkey.color]).toEqual(["#8a8f98", "#e0402a", "#9a7b5c"]);
     expect([mouse.cron, dragon.cron, donkey.cron]).toEqual(["30 9 * * 1-5", "0 10 * * 1", undefined]); // the mouse wakes every weekday morning
     expect(pals.adopt({ animal: "turtle", ...at, brief: "my own turtle" }).brief).toBe("my own turtle"); // a given brief wins
@@ -420,5 +420,28 @@ test("in the playground, from round two each pal answers one remark from another
   for (const [name, asked] of Object.entries(seen)) {
     expect(asked[1]).toContain("just said"); // round two: a remark to answer
     expect(asked[1]).not.toContain(name); // never its own
+  }
+});
+
+test("strain: a stock joke or a pun on its own animal is asked for once more, plainly; a pal spoken to always answers", async () => {
+  const { strain } = await import("./voices.ts");
+  expect(strain("Ribbit! I'm just hopping around the codebase!", "frog")).toEqual(["puns about being a frog", "exclamation marks"]);
+  expect(strain("Why did the scarecrow win an award?", "otter")).toEqual(["stock jokes or stock phrases"]);
+  expect(strain("I'm a software-frog, not a coffee drinker.", "frog")).toEqual(["mentioning being a frog"]);
+  expect(strain("Every quick fix I've met had a sequel.", "frog")).toEqual([]);
+  expect(strain("Frogs? Love them.", "frog", "do you like frogs?")).toEqual([]); // asked about it: fair game
+  const bodies: any[] = [];
+  const replies = ["Ribbit! Hop hop, coffee is great!", "Coffee is fine. It's the meetings after."];
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => (bodies.push(await req.json()), Response.json({ choices: [{ message: { content: replies[bodies.length - 1] ?? "ok" } }] })) });
+  try {
+    const pals = createPals({ postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-strain-")) }) });
+    const frog = pals.adopt({ animal: "frog", voice: "model", endpoint: `${server.url}v1`, model: "fake", reads: [] });
+    const { reply } = await pals.talk(frog.name, "do you like coffee?", { name: "joe" });
+    expect(reply?.body).toBe("Coffee is fine. It's the meetings after.");
+    expect(bodies).toHaveLength(2); // one nudge, no more
+    expect(bodies[1].messages.at(-1).content).toContain("without puns about being a frog");
+    expect(bodies[0].messages[0].content).toContain("You were spoken to: always answer");
+  } finally {
+    server.stop(true);
   }
 });
