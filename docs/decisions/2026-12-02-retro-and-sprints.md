@@ -54,7 +54,9 @@ The register: 169 items opened and 75 closed in a week, with a median open age o
    55 items are now **held**: still listed, never offered (`plan.held`).
    Six duplicates or finished items are closed, each with a pointer.
 
-2. **Steering is paused** (Needlefile) until NS-179, NS-173 and NS-144 land.
+2. **Steering is paused** (Needlefile) until NS-179, NS-173 and NS-144 land
+   (all three landed the same day), and NS-184: while capped, steering would
+   otherwise mark one item failed every 15 minutes.
    Agents still run when a person dispatches them.
 
 3. **Pals answer only from what they were given.** See "Pals and the truth" below.

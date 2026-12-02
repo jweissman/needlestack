@@ -30,7 +30,9 @@ run = "verify"
 #
 # Paused 2026-12-02 (docs/decisions/2026-12-02-retro-and-sprints.md): the ladder
 # spent ~$30 overnight on a broken harness. Uncomment once NS-179 (base must be
-# green), NS-173 (gate timeouts) and NS-144 (daily cap) land.
+# green), NS-173 (gate timeouts) and NS-144 (daily cap) land. All three landed
+# 2026-12-02; it also waits on NS-184, or a capped day would mark one item
+# 'failed' every 15 minutes.
 # [schedule.steer]
 # cron = "*/15 * * * *"
 # steer = "ladder"
