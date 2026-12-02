@@ -62,7 +62,8 @@ export function renderMenagerie(members: Member[], open: ReturnType<typeof vacan
   for (const m of members) {
     const c = palColor(m.pal);
     lines.push(`  ${i.fg(c, "██")} ${m.pal.emoji}  ${i.fg(c, i.bold(displayName(m.pal)))}  ${i.dim(`${m.color} · ${m.pal.name}`)}`);
-    for (const l of wrap(m.pal.brief, 72)) lines.push(`      ${l}`);
+    // The character, without the sample lines that show its voice to the model.
+    for (const l of wrap(m.pal.brief.split(/\s*The voice, on other subjects:/)[0]!, 72)) lines.push(`      ${l}`);
     lines.push(`      ${i.dim(`${m.follows ? "follows the project" : "company: doesn't follow the project"} · thinks ${m.mind}${m.pal.cron ? ` · wakes ${m.pal.cron}` : ""}`)}`);
     lines.push(m.hello ? `      ${i.fg(c, "“")}${m.hello}${i.fg(c, "”")}` : `      ${i.dim("(no hello yet: is its mind answering? pals doctor)")}`);
     lines.push("");

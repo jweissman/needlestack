@@ -149,13 +149,23 @@ function stage(members: Pal[]) {
   const key = `${current}:${members.map((p) => p.name).join(",")}`;
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.innerHTML = members
-    .map((p, k) => {
-      const seed = [...p.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-      const dur = 6 + (seed % 40) / 10;
-      return `<button class="orb${p.name === current ? " on" : ""}" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="Talk with ${esc(p.display)}">${face(p)}<span class="name">${esc(p.display)}</span>${mindLine(p)}</button>`;
-    })
-    .join("");
+  // A crowd (more than four) is smaller faces that wrap; where they think is said once when they all share a mind.
+  const crowd = members.length > 4;
+  el.classList.toggle("crowd", crowd);
+  // Balanced rows: eight is four and four, seven is four and three; never one alone on a row.
+  el.style.setProperty("--per-row", String(Math.ceil(members.length / Math.ceil(members.length / 5))));
+  const minds = new Set(members.map((p) => p.mind.label));
+  const shared = crowd && minds.size === 1;
+  const dot = (p: Pal) => `<i class="live ${p.status.ok === true ? "up" : p.status.ok === false ? "down" : "unknown"}"></i>`;
+  el.innerHTML =
+    members
+      .map((p, k) => {
+        const seed = [...p.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+        const dur = 6 + (seed % 40) / 10;
+        const tip = `Talk with ${p.display} · thinks ${p.mind.label}${p.status.note ? ` · ${p.status.note}` : ""}`;
+        return `<button class="orb${p.name === current ? " on" : ""}" data-name="${esc(p.name)}" style="--c:${esc(p.color)};--dur:${dur}s;--delay:${-(k * 1.7 + (seed % 10) / 3)}s" title="${esc(tip)}">${face(p)}<span class="name">${crowd ? dot(p) : ""}${esc(p.display)}</span>${crowd ? "" : mindLine(p)}</button>`;
+      })
+      .join("") + (shared ? `<p class="minds">everyone thinks ${esc([...minds][0]!)}</p>` : "");
 }
 
 /** One pal: what it is like, where it thinks, when it wakes, what it reads, whether it can reach you. */
@@ -204,6 +214,8 @@ function showLobby() {
 
 async function show(name: string) {
   current = name;
+  // The address follows the view, so a reload (or a shared link) comes back here.
+  if (decodeURIComponent(location.hash.slice(1)) !== name && !location.hash.includes("post=")) history.replaceState(null, "", `#${encodeURIComponent(name)}`);
   mark();
   chips();
   if (name === "lobby") return showLobby();
@@ -335,7 +347,13 @@ $<HTMLDialogElement>("adoption").addEventListener("close", async () => {
 
 /** Opened from a notification (#post=ID): show the message where it lives, and light it up. */
 async function arrive() {
-  const id = new URLSearchParams(location.hash.slice(1)).get("post");
+  const hash = decodeURIComponent(location.hash.slice(1));
+  // A view by name (#room:playground, #fond-frog, #inbox, #lobby) opens it; #post=ID lands on a message.
+  if (hash && !hash.includes("=")) {
+    if (hash !== current && (hash.startsWith("room:") || hash === "inbox" || hash === "lobby" || palOf(hash))) await show(hash);
+    return true;
+  }
+  const id = new URLSearchParams(hash).get("post");
   if (!id) return false;
   arrivedId = id;
   const r = await fetch(`/api/posts/${encodeURIComponent(id)}`);

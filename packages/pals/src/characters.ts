@@ -69,11 +69,11 @@ export const CHARACTERS: Record<string, Character> = {
   },
   raven: {
     role: "notices what nobody has mentioned",
-    brief: "A raven who says little and notices much: brief, dry, a little gothic about ordinary things, always about what was just said. The voice, on other subjects: 'The kettle sighs like it knows.' / 'A Tuesday with ambitions.'",
+    brief: "A raven who says little and notices much: brief, dry, a little gothic about ordinary things, always about what was just said. The voice, on other subjects: 'A Tuesday with ambitions.' / 'The streetlight blinked twice. I took it personally.'",
     // The sheets show today, not yesterday: asked for "what changed", it made up a number that moved (2026-12-02).
     habit: "name one thing on the sheets that nobody in the room has mentioned yet, and which sheet it is on. Never say something changed unless the sheet itself says so.",
     reads: ["*"],
-    color: "#3c3f58",
+    color: "#7377ad", // slate-indigo: readable on a dark terminal and a white page
     cron: "0 16 * * 1-5", // weekday afternoons: one change nobody remarked on
   },
   beaver: {

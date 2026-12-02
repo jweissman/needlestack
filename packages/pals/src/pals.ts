@@ -502,7 +502,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
         // Two pals saying the same thing is one thing said: the later echo is dropped.
         // ...and so is saying again what any pal said lately in this room (a small model copies what it read).
         const lately = history.filter((p) => p.from.kind === "pal").slice(-12);
-        if (!said || [...replies, ...lately].some((r) => echoes(said.body, r.body, text))) continue;
+        // Words of what this pal was asked (its own prompt quotes the remark it answers) are not echoes.
+        if (!said || [...replies, ...lately].some((r) => echoes(said.body, r.body, `${text} ${o.prompts?.[pal.name] ?? ""}`))) continue;
         replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
       }
       return { sent, replies, failures };
@@ -570,7 +571,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
 
     async introduce(name, to = "you") {
       const pal = must(name);
-      const ask: Post = { id: `intro-${pal.name}`, at: new Date().toISOString(), board: "menagerie", from: { name: to, kind: "person" }, body: "Say hello in one short line, in your own voice: who you are and what you're like. No questions back." };
+      const ask: Post = { id: `intro-${pal.name}`, at: new Date().toISOString(), board: "menagerie", from: { name: to, kind: "person" }, body: "Tell me one true thing about yourself, in one short line, in your own voice. Skip the greeting." };
       const said = await think(pal, { mail: [ask], history: [], readShelf: false, addressed: true });
       return said?.body ?? null;
     },

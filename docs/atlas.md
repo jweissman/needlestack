@@ -130,6 +130,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: nobody named, one pal answers a greeting and two anything else → packages/pals/src/tui.test.ts › nobody named: one pal answers a greeting and two anything else, the one whose character fits first
   - pin: in the playground pals answer each other's remarks, four at a time → packages/pals/src/tui.test.ts › in the playground, from round two each pal answers one remark from another pal, and four play at a time
   - pin: a strained line (stock joke, a pun on its own animal) is asked for once more; a pal spoken to always answers → packages/pals/src/tui.test.ts › `strain: a stock joke or a pun on its own animal is asked for once more, plainly; a pal spoken to always answers`
+  - pin: answering a remark in the playground is not an echo of it → packages/pals/src/tui.test.ts › answering a remark in the playground is not an echo of it, even when it picks up its words
   - pin: asked about the news, a pal gets today's headlines as data, and only then → packages/pals/src/tui.test.ts › asked about the news, a pal is handed today's headlines as data, and only then
   - pin: outside tests nothing is canned → packages/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
   - pin: every reply says where it came from, and a failing pal says why without silencing the room → packages/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room

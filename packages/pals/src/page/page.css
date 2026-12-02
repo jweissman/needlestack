@@ -202,3 +202,17 @@ dialog h2 { margin: 0 0 14px; font: 500 22px/1.2 var(--display); text-align: cen
 /* The playground's one control: let them talk. */
 .play { display: block; margin: 8px auto 18px; padding: 12px 22px; border: 0; border-radius: 999px; background: #fffefb; color: var(--ink); font: 500 14px/1 var(--display); letter-spacing: .03em; box-shadow: 0 10px 30px -14px rgba(20, 30, 60, .35); cursor: pointer; }
 .play:disabled { opacity: .6; cursor: progress; }
+
+/* A crowd: more than four pals wrap into a smaller, calmer row. */
+#stage { flex-wrap: wrap; row-gap: 16px; }
+#stage.crowd { gap: 18px 22px; padding-top: 14px; max-width: calc(var(--per-row, 4) * 118px); margin: 0 auto; }
+#stage.crowd .orb { gap: 6px; }
+#stage.crowd .orb .face { width: 50px; height: 50px; font-size: 25px; }
+#stage.crowd .orb .face.triangle { width: 56px; height: 50px; font-size: 20px; }
+#stage.crowd .orb .name { font-size: 11.5px; display: inline-flex; align-items: center; gap: 5px; }
+#stage .live { width: 6px; height: 6px; border-radius: 50%; background: #c9c9c9; display: inline-block; }
+#stage .live.up { background: #22b35e; box-shadow: 0 0 0 3px rgba(34, 179, 94, .14); }
+#stage .live.down { background: #e5432a; }
+#stage .minds { flex-basis: 100%; text-align: center; margin: 2px 0 0; font: 400 11px/1 var(--sans); color: var(--dim); letter-spacing: .02em; }
+.play[hidden] { display: none; }
+.chips { max-width: 760px; margin-left: auto; margin-right: auto; }

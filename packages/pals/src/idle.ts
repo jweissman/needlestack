@@ -20,7 +20,9 @@ const unescape = (s: string) => s.replace(/&(#?\w+);/g, (m, e: string) => ENTITI
 
 /** The headlines on text.npr.org's front page, in order. */
 export function parseNpr(html: string): Headline[] {
-  return [...html.matchAll(/<a class="topic-title" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ title: unescape(m[2]!.trim()), url: new URL(m[1]!, NPR).toString() }));
+  return [...html.matchAll(/<a class="topic-title" href="([^"]+)">([^<]+)<\/a>/g)]
+    .map((m) => ({ title: unescape(m[2]!.trim()), url: new URL(m[1]!, NPR).toString() }))
+    .filter((h) => !/\bNPR\b/.test(h.title)); // NPR's stories about NPR itself make dull talk
 }
 
 /** Today's headlines: the cached ones if fetched in the last day, else fetched now (and cached). Null if offline. */
@@ -31,7 +33,7 @@ export async function headlines(box: Postbox, opts: { fetcher?: (url: string) =>
   if (existsSync(cache)) {
     try {
       const c = JSON.parse(readFileSync(cache, "utf8")) as { at: string; headlines: Headline[] };
-      if (now.getTime() - Date.parse(c.at) < DAY_MS && c.headlines.length) return c.headlines;
+      if (now.getTime() - Date.parse(c.at) < DAY_MS && c.headlines.length) return c.headlines.filter((h) => !/\bNPR\b/.test(h.title));
     } catch {}
   }
   const fetcher =

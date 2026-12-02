@@ -51,7 +51,11 @@ export async function play(pals: Pals, opts: PlayOptions = {}): Promise<{ headli
         if (k === 0) return [[m, OPEN_ONE(list[i % list.length]!.title)]];
         const others = before.filter((p) => p.from.name !== m);
         const target = others[i % Math.max(1, others.length)];
-        return target ? [[m, ANSWER(`${target.from.emoji ?? ""} ${target.from.name}`.trim(), target.body, STANCES[(i + k) % STANCES.length]!)]] : [];
+        if (!target) return [];
+        // By the name a person sees ("Frisky Fox"), not the id: pals were calling each other "frisky-fox".
+        const who = pals.find(target.from.name);
+        const name = who?.display ?? target.from.name.split("-").map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
+        return [[m, ANSWER(name, target.body, STANCES[(i + k) % STANCES.length]!)]];
       }),
     );
     const { replies } = await pals.group(PLAYGROUND, members, k === 0 ? PLAY_OPEN(list) : PLAY_ON, FROM, { addressed: members, prompts });

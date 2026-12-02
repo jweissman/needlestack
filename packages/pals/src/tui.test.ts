@@ -69,7 +69,7 @@ test("no pal named: everyone at once, in the shared room", async () => {
   pals.adopt({ animal: "owl", voice: "quiet" });
   let out = "";
   await chat(pals, [], { write: (t) => (out += t), lines: script(["hey guys", "hi @all"]), you: { name: "joe", emoji: "🧑" }, tty: false });
-  expect(out).toContain("Everyone's here");
+  expect(out).toContain("say something · @ one of them");
   // Nobody named: one pal answers a greeting (not a chorus); @all speaks to both.
   const said = pals.room("lounge").filter((x) => x.from.kind === "pal");
   expect(said).toHaveLength(3);
@@ -444,4 +444,18 @@ test("strain: a stock joke or a pun on its own animal is asked for once more, pl
   } finally {
     server.stop(true);
   }
+});
+
+test("answering a remark in the playground is not an echo of it, even when it picks up its words", async () => {
+  let calls = 0;
+  const pals = createPals({
+    postbox: new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-answer-")) }),
+    news: async () => [{ title: "Senate picks a majority leader" }, { title: "Coral reef mapped" }],
+    // Round two quotes the remark it was handed, as real answers do.
+    voices: { v: (w) => { calls++; const m = /just said: "([^"]+)"/.exec(w.mail.at(-1)!.body); return { body: m ? `${m[1]} Really? I doubt it.` : ["senate majority leader steady hands", "coral reef mapped deep blue"][calls % 2]! }; } },
+  });
+  for (const a of ["frog", "owl"]) pals.adopt({ animal: a, voice: "v", reads: [] });
+  const { play } = await import("./playground.ts");
+  const r = await play(pals, { rounds: 2 });
+  expect(r.rounds[1]!.length).toBeGreaterThan(0);
 });
