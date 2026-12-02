@@ -35,3 +35,5 @@
 | locate | think | 24/27 (89%) | 12.1s | 127 |
 | locate | narrowed-12 | 20/27 (74%) | 13.3s | 116 |
 | locate | embed-only | 18/27 (67%) | 0.0s | 0 |
+| code | senior | 4/11 (36%) | 28.4s | 146 |
+| code | best-of-3 | 10/11 (91%) | 35.1s | 326 |
