@@ -60,6 +60,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-194 | needle schedule list shows a past time as 'next' after a missed occurrence (steer: next 15:00 at 15:11); show the next occurrence still to come, and say the missed one was lost | friction | open | P3 | cli | I-3 |  | agent |
 | NS-201 | A pin whose test name contains ';' fails verify unless the name is in backticks; the director hit it three times on 2026-12-02. The parser could take everything after ' › ' verbatim, or hs pin add could quote for you | friction | open | P2 | haystack | I-1 |  | agent |
 | NS-202 | A patch for a requirement or defect that adds or changes no test is not ready: hs work sends it back once ('add a test that fails without your change'), then hands it to a person. The first local-model patch to pass every gate (job 192, NS-122) added none and did not meet the item | requirement | open | P1 | agents | I-0 |  | agent |
+| NS-203 | A rejected patch's item goes straight back to agents without the reason: NS-122 was rejected at 10:40 (job 192) and steering re-dispatched it 25 minutes later (job 194) with no mention of the rejection; the local agent then answered NO CHANGE NEEDED. A rejection should reach the next brief verbatim, and hold the item for a person like a failed attempt does | defect | open | P1 | plan | I-0 |  | agent |
 
 ## Wanted
 

@@ -186,6 +186,8 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
   if (!members.length) throw new Error("nobody lives here yet: pals new --animal frog");
   const room = () => (members.length > 1 ? "everyone" : null);
   const label = (p: { name: string; emoji?: string; display?: string; color?: string }) => i.fg(palColor(p), `${p.emoji ?? "🤖"} ${i.bold(displayName(p))}`);
+  // In the conversation a pal is its face and its words; the banner and /pals say which face is whom.
+  const head = (p: { name: string; emoji?: string; color?: string }, known: boolean) => (known ? `${i.fg(palColor(p), p.emoji ?? "🤖")} ` : `${label(p)} ${i.dim("›")}`);
 
   const banner = () => {
     if (room()) {
@@ -204,13 +206,12 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
     // A system cue (wake-up, a tool) is a quiet marker, not a voice in the conversation.
     if (p.from.kind === "tool") return io.write(`${i.dim(`  · ${p.from.emoji ?? "•"} ${p.from.name} ·`)}\n`);
     const pal = all().find((x) => x.name === p.from.name);
-    const head = p.from.kind === "person" ? i.dim("you") : label(pal ?? { name: p.from.name, emoji: p.from.emoji });
-    io.write(`${head} ${i.dim("›")} ${p.body}\n`);
+    io.write(`${p.from.kind === "person" ? `${i.dim("you")} ${i.dim("›")}` : head(pal ?? { name: p.from.name, emoji: p.from.emoji }, !!pal)} ${p.body}\n`);
   };
 
   const reply = async (p: Post) => {
-    const pal = all().find((x) => x.name === p.from.name) ?? { name: p.from.name, emoji: p.from.emoji };
-    io.write(`${label(pal)} ${i.dim("›")} `);
+    const known = all().find((x) => x.name === p.from.name);
+    io.write(`${head(known ?? { name: p.from.name, emoji: p.from.emoji }, !!known)} `);
     if (tty) await typeOut(p.body);
     else io.write(`${p.body}\n`);
   };

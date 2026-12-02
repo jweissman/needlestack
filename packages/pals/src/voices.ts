@@ -29,6 +29,14 @@ export interface Wake {
   style?: string;
   /** Today's headlines, only when someone asked about the news. */
   headlines?: { title: string }[];
+  /** Pals here who read the project's sheets, so a pal that does not can point to one that does. */
+  readers?: { name: string; emoji: string }[];
+}
+
+/** What a pal is told about a sheet: its summary and a few short highlights, not the raw document. */
+export function synopsis(d: ShelfDoc): { ref: string; title: string; summary: string; highlights?: string[] } {
+  const hl = (d.highlights ?? []).slice(0, 3).map((h) => (h.length > 100 ? `${h.slice(0, 97).trimEnd()}…` : h));
+  return { ref: `${d.publisher}/${d.topic}`, title: d.title, summary: d.summary, ...(hl.length ? { highlights: hl } : {}) };
 }
 
 /** How pals talk unless pals.toml [defaults] style says otherwise. */
@@ -45,8 +53,12 @@ export function companion(w: Wake, brief: string): string {
     "You are company, not an assistant: never offer help and never ask how you can help.",
     "Reply to what was just said, in your own voice. If someone teases or criticises you, take it with good humour first.",
     "Keep it short: one or two sentences. When everyone is asked something, give your own single answer in one line, and do not repeat what another pal already said.",
+    "Talk about the project only when someone asks about it; a greeting gets a greeting.",
     GROUNDING,
-  ].join("\n");
+    w.known?.length || w.news.length
+      ? ""
+      : `You don't follow the project's work${w.readers?.length ? `; ${w.readers.map((r) => `${r.emoji} ${r.name}`).join(" and ")} ${w.readers.length === 1 ? "does" : "do"}` : ""}. If asked about it, say so lightly in your own voice${w.readers?.length ? " and point to them" : ""}; you may share a feeling, never a fact.`,
+  ].filter(Boolean).join("\n");
 }
 
 /** A model that echoes the SKIP rule after a real answer did not mean to skip. */
@@ -79,6 +91,10 @@ export function describeWorld(world: World): string[] {
 const ASKS_WHO = /\b(what'?s|what is|what are|who'?s|who is|who are|anything|anyone|anybody|how many)\b.*\b(running|online|awake|bound|lobby|working|busy)\b|\bwho'?s (up|here|around)\b|\bwho is (up|here|around)\b|\blobby\b/i;
 /** Does this message ask about what is running here? */
 export const asksWho = (text: string) => ASKS_WHO.test(text);
+
+const ASKS_PROJECT = /\b(project|working on|work on|backlog|register|punchlist|items?|NS[-\u2011]\d+|bugs?|defects?|tests?|builds?|ship(ping)?|release|priorit\w*|status|health|progress|blockers?|next|todo|tasks?|sprints?|stats|verify|ci|code ?base|repo(sitory)?|features?|atlas|agents?|landing|what'?s (new|changed|happening here))\b/i;
+/** Is this about the project? Only then does a pal bring what it knows of the shelf into the conversation. */
+export const asksProject = (text: string) => ASKS_PROJECT.test(text);
 
 const ASKS_NEWS = /\b(news|headlines?|current events|going on in the world|happening in the world)\b/i;
 /** Does this message ask about the news? Then the pal is handed today's headlines (never otherwise). */
@@ -163,7 +179,7 @@ export async function model(w: Wake, m: ModelVoice): Promise<Said | null> {
   const sheets = [...(w.known ?? []), ...w.news.filter((d) => !(w.known ?? []).some((k) => k.publisher === d.publisher && k.topic === d.topic))];
   const data = {
     // Everything it reads, as it stands; "new" marks what changed since it last looked (NS-186).
-    shelf: sheets.map((d) => ({ ref: `${d.publisher}/${d.topic}`, title: d.title, summary: d.summary, highlights: d.highlights?.slice(0, 5), generated_at: d.generated_at, ...(changed.has(`${d.publisher}/${d.topic}`) ? { new: true } : {}) })),
+    shelf: sheets.map((d) => ({ ...synopsis(d), ...(changed.has(`${d.publisher}/${d.topic}`) ? { new: true } : {}) })),
     mail: w.mail.map((p) => ({ from: `${p.from.emoji ?? ""} ${p.from.name}`.trim(), body: p.body })),
     last_woke: w.lastWoke,
     now: w.now.toISOString(),
@@ -230,7 +246,7 @@ export async function claude(w: Wake, pal: { model?: string; brief: string }, op
   const client: ClaudeClient = opts.client ?? new (await import("@anthropic-ai/sdk")).default();
   const changed = new Set(w.news.map((d) => `${d.publisher}/${d.topic}`));
   const sheets = [...(w.known ?? []), ...w.news.filter((d) => !(w.known ?? []).some((k) => k.publisher === d.publisher && k.topic === d.topic))];
-  const shelf = sheets.map((d) => ({ ref: `${d.publisher}/${d.topic}`, title: d.title, summary: d.summary, highlights: d.highlights?.slice(0, 5), ...(changed.has(`${d.publisher}/${d.topic}`) ? { new: true } : {}) }));
+  const shelf = sheets.map((d) => ({ ...synopsis(d), ...(changed.has(`${d.publisher}/${d.topic}`) ? { new: true } : {}) }));
   const history = turns(w);
   const latest = w.mail.at(-1);
   const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [

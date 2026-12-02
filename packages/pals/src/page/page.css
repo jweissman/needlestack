@@ -191,3 +191,10 @@ dialog h2 { margin: 0 0 14px; font: 500 22px/1.2 var(--display); text-align: cen
 .who-line .meta .clock { font-weight: 600; color: var(--ink); }
 .msg.failure .bubble { border-top-color: var(--red); background: #fff7f5; color: color-mix(in srgb, var(--red) 55%, var(--ink)); }
 .msg.failure .who-line { color: color-mix(in srgb, var(--red) 70%, var(--ink)); }
+
+/* A pal's message: its face and its words (who, when and where it thinks are in the tooltip). */
+.msg.bare .face { margin-top: 4px; }
+.bubble .subject { display: block; font: 500 11px/1.4 var(--display); letter-spacing: .05em; color: var(--dim); margin-bottom: 4px; }
+.bubble strong { font-weight: 600; }
+.bubble code { font: 13px/1 ui-monospace, Menlo, monospace; background: rgba(0, 0, 0, .05); padding: 1px 5px; border-radius: 5px; }
+.msg.typing .bubble .clock { margin-left: 10px; color: var(--dim); font-size: 11px; }

@@ -15,7 +15,7 @@ import { isDue, parseCron } from "./cron.ts";
 import { mintName, nameWithAnimal, type Named } from "./names.ts";
 import { describeLobby, lobby } from "./lobby.ts";
 import { Postbox, type Post } from "./postbox.ts";
-import { asksNews, claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
+import { asksProject, asksNews, claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
 
 export type Outlet = string;
 
@@ -139,10 +139,15 @@ export function rotate<T>(list: T[] | undefined, id: string): T[] | undefined {
 }
 
 /** Does `a` mostly repeat `b`? Word overlap against the shorter of the two, on plain hyphens and apostrophes. */
-export function echoes(a: string, b: string): boolean {
-  const words = (t: string) => new Set(t.toLowerCase().replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u2018\u2019]/g, "'").match(/[\p{L}\p{N}'-]+/gu) ?? []);
+const STOP = new Set("a an the and or but so of to in on at for with is are was be it its it's i i'm you your we my me this that there what how just not no yes do does did have has had".split(" "));
+export function echoes(a: string, b: string, question = ""): boolean {
+  const plain = (t: string) => t.toLowerCase().replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u2018\u2019]/g, "'");
+  // Words of the question both are answering do not count: echoing means repeating each other, not the question.
+  const asked = new Set(plain(question).match(/[\p{L}\p{N}'-]+/gu) ?? []);
+  const words = (t: string) => new Set((plain(t).match(/[\p{L}\p{N}'-]+/gu) ?? []).filter((w) => !STOP.has(w) && !asked.has(w)));
   const x = words(a), y = words(b);
-  if (!x.size || !y.size) return false;
+  // Short lines ("Good morning, Joe!") are echoes only when they say exactly the same words.
+  if (Math.min(x.size, y.size) < 3) return x.size === y.size && [...x].every((w) => y.has(w));
   return [...x].filter((w) => y.has(w)).length / Math.min(x.size, y.size) > 0.6;
 }
 
@@ -273,10 +278,14 @@ export function createPals(opts: PalsOptions = {}): Pals {
     // A huddle is about the sheets: a pal with nothing new on them is not asked at all.
     if (ctx.onlyWithNews && !news.length) return null;
     const mail = ctx.mail ?? box.posts({ to: pal.name, limit: 200 }).filter((p) => !seenPosts.has(p.id)).slice(-20);
+    // The project comes into a conversation only when someone asks about it: "gm" gets a greeting, not the punchlist.
+    // Woken on schedule with no mail, a pal reads its sheets as before.
+    const onTopic = !mail.length || mail.some((p) => asksProject(p.body));
     const last = mail.at(-1);
     const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
     const w: Wake = {
-      name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news, known, mail, lastWoke: mine.last_woke_at ?? null, now,
+      name: pal.name, emoji: pal.emoji, brief: ctx.brief ?? pal.brief, news: onTopic ? news : [], known: onTopic ? known : [], mail,
+      readers: list().filter((p) => p.reads.length && p.name !== pal.name).map((p) => ({ name: p.name, emoji: p.emoji })), lastWoke: mine.last_woke_at ?? null, now,
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
       addressed: ctx.addressed, style: read().defaults?.style,
       // Asked about the news: today's headlines, as data. Never fetched otherwise.
@@ -290,7 +299,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const m = mindOf(pal);
       said.meta = { mind: m.where, voice: pal.voice, model: m.model, ms: Math.round(performance.now() - started) };
     }
-    for (const d of news) seenDocs[ref(d)] = d.generated_at;
+    if (onTopic) for (const d of news) seenDocs[ref(d)] = d.generated_at;
     // Pals in a room think at once: reload and write only this pal's entry (load and save never yield in between).
     const fresh = loadState();
     fresh[pal.name] = { last_woke_at: now.toISOString(), seen_docs: seenDocs, seen_posts: [...seenPosts, ...mail.map((p) => p.id)].slice(-500) };
@@ -427,7 +436,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
       );
       for (const { pal, said } of round) {
         // Two pals saying the same thing is one thing said: the later echo is dropped.
-        if (!said || replies.some((r) => echoes(said.body, r.body))) continue;
+        if (!said || replies.some((r) => echoes(said.body, r.body, text))) continue;
         replies.push(box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: said.body, meta: said.meta }));
       }
       return { sent, replies, failures };

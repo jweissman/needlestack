@@ -52,7 +52,7 @@ test("a chat session: slash commands rename, re-colour and schedule the pal, whi
   const p = pals.find(frog.name)!;
   expect(p).toMatchObject({ display: "Ribbit", color: "#22cc66", cron: "0 * * * *" });
   expect(p.outlets).toEqual(["postbox", "notify"]);
-  expect(out).toContain("Ribbit › Ribbit."); // the joke, in the frog's voice
+  expect(out).toContain("🐸  Ribbit."); // the joke, in the frog's voice: its face, then its words
   expect(out).toContain("(/emoji 🐸)");
   expect(out).toContain("(no command /nope (/help))");
   expect(out).not.toContain("\x1b[");
@@ -278,6 +278,28 @@ test("in a room, a pal that reads the shelf knows it as it stands, with nothing 
     expect(of(otter.name).messages[0].content).toContain("company, not an assistant");
     // A stray SKIP after a real answer is dropped; the frog's identical answer is an echo, so it is dropped too.
     expect(r.replies.map((p) => p.body)).toEqual(["NS-105, I'd say."]);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("the project comes up only when asked: 'gm' carries no shelf, a project question does, and a pal that reads nothing knows who does", async () => {
+  const bodies: any[] = [];
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => (bodies.push(await req.json()), Response.json({ choices: [{ message: { content: "hi" } }] })) });
+  try {
+    const box = new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-gate-")) });
+    box.publish({ publisher: "haystack", topic: "demo/stats", title: "demo at a glance", summary: "9 open", highlights: ["x".repeat(300)] });
+    const pals = createPals({ postbox: box });
+    const otter = pals.adopt({ animal: "otter", voice: "model", endpoint: `${server.url}v1`, model: "fake", reads: ["haystack/*"] });
+    const frog = pals.adopt({ animal: "frog", voice: "model", endpoint: `${server.url}v1`, model: "fake", reads: [] });
+    const shelfOf = (b: any) => JSON.parse(b.messages.at(-1).content).shelf;
+    await pals.talk(otter.name, "gm", { name: "joe" });
+    expect(shelfOf(bodies[0])).toEqual([]);
+    await pals.talk(otter.name, "how is the project doing?", { name: "joe" });
+    expect(shelfOf(bodies[1])[0].summary).toBe("9 open");
+    expect(shelfOf(bodies[1])[0].highlights[0].length).toBeLessThanOrEqual(100); // a synopsis, not the raw sheet
+    await pals.talk(frog.name, "what do you think of the project?", { name: "joe" });
+    expect(bodies[2].messages[0].content).toContain(`You don't follow the project's work; 🦦 ${otter.name} does`);
   } finally {
     server.stop(true);
   }

@@ -62,8 +62,11 @@ const face = (p: { name?: string; emoji?: string; color?: string } | undefined, 
   `<span class="face ${p?.color ? formOf(p?.name) : "plain"}" style="--c:${esc(p?.color ?? "")}">${esc(p?.emoji ?? fallback)}</span>`;
 
 /** Text with @mentions picked out in the mentioned pal's colour. */
+/** Escaped text with **bold** and `code`, the only markdown pals use. */
+const inline = (s: string) => s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`\n]+)`/g, "<code>$1</code>");
+
 function withMentions(text: string): string {
-  return esc(text).replace(/(^|\s)@([\p{L}\p{N}_-]+)/gu, (m, pre: string, tag: string) => {
+  return inline(esc(text)).replace(/(^|\s)@([\p{L}\p{N}_-]+)/gu, (m, pre: string, tag: string) => {
     const t = tag.toLowerCase();
     const p = t === "all" || t === "everyone" ? null : pals.find((x) => x.name === t || x.name.split("-").includes(t) || x.display.toLowerCase().replace(/\s+/g, "") === t);
     return p || t === "all" || t === "everyone" ? `${pre}<span class="mention" style="--c:${esc(p?.color ?? "")}">@${esc(tag)}</span>` : m;
@@ -119,6 +122,11 @@ function bubble(p: Post): string {
   const who = pal ? pal.display : p.from.name;
   const subject = p.subject ? `<small>${esc(p.subject)}</small>` : "";
   const from = !mine && p.meta ? `<small class="meta">${esc(source(p.meta))}</small>` : "";
+  // A pal is its face and its words; who, when and where it thinks are a hover away.
+  if (pal && !mine) {
+    const tip = [pal.display, when(p.at), p.meta ? source(p.meta) : ""].filter(Boolean).join(" · ");
+    return `<li class="${cls} bare" data-id="${esc(p.id)}" style="--c:${esc(pal.color)}" title="${esc(tip)}">${face(pal)}<div><div class="bubble">${p.subject ? `<small class="subject">${esc(p.subject)}</small>` : ""}${withMentions(p.body)}</div></div></li>`;
+  }
   return `<li class="${cls}" data-id="${esc(p.id)}" style="--c:${esc(pal?.color ?? "")}">${face(pal ?? { name: p.from.name, emoji: p.from.emoji })}<div><div class="who-line">${esc(who)}<small>${when(p.at)}</small>${subject}${from}</div><div class="bubble">${withMentions(p.body)}</div></div></li>`;
 }
 
@@ -216,7 +224,7 @@ async function show(name: string) {
   // After layout (fonts, emoji), land on the latest message unless a notification pointed elsewhere.
   for (const f of failures) {
     const pal = palOf(f.pal);
-    $("thread").insertAdjacentHTML("beforeend", `<li class="msg failure" style="--c:${esc(pal?.color ?? "")}">${face(pal)}<div><div class="who-line">${esc(pal?.display ?? f.pal)} couldn't answer</div><div class="bubble">${esc(f.error)}</div></div></li>`);
+    $("thread").insertAdjacentHTML("beforeend", `<li class="msg failure bare" style="--c:${esc(pal?.color ?? "")}" title="${esc(pal?.display ?? f.pal)}">${face(pal)}<div><div class="bubble"><small class="subject">couldn't answer</small>${esc(f.error)}</div></div></li>`);
   }
   firstPaint = false;
   if (atBottom || !arrivedId) {
@@ -272,7 +280,7 @@ $<HTMLFormElement>("say").onsubmit = async (e) => {
   failures = [];
   const started = Date.now();
   for (const p of answering(text))
-    thread.insertAdjacentHTML("beforeend", `<li class="msg typing" style="--c:${esc(p.color)}">${face(p)}<div><div class="who-line">${esc(p.display)}<small class="meta">thinking ${esc(p.mind.label)} · <b class="clock">0s</b></small></div><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div></li>`);
+    thread.insertAdjacentHTML("beforeend", `<li class="msg typing bare" style="--c:${esc(p.color)}" title="${esc(p.display)} is thinking ${esc(p.mind.label)}">${face(p)}<div><div class="bubble"><span class="dots"><i></i><i></i><i></i></span><small class="meta clock">0s</small></div></div></li>`);
   const tick = setInterval(() => document.querySelectorAll(".typing .clock").forEach((c) => (c.textContent = `${Math.round((Date.now() - started) / 1000)}s`)), 500);
   thread.scrollTop = thread.scrollHeight;
   const thinking = answering(text).map((p) => p.name);

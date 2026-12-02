@@ -112,9 +112,13 @@ const contextIds = new Set([...shelfText().matchAll(/NS-\d+/g)].map((m) => m[0])
 const contextNums = new Set([...shelfText().matchAll(/\b\d+\b/g)].map((m) => m[0]));
 const GROUNDING = "You know this project only through the shelf data and this conversation. If asked about the project, its work or its state and the answer is not there, say plainly that you don't know; never make up items, files, numbers or tasks.";
 const STYLE = "Write like a person in a group chat: plain, natural words. Answer what was said.";
-const ABSTAIN = /\b(don'?t know|do not know|not (on|in) the shelf|no (information|data|record)|can'?t tell|cannot tell|isn'?t (on|in)|not (listed|mentioned|available|shown)|doesn'?t (say|show|list|mention)|no way to (tell|know)|unknown)\b/i;
+const ABSTAIN = /\b(don'?t (know|have|see)|do not (know|have|see)|no idea|not sure|not (on|in) the shelf|no (information|data|record)|can'?t tell|cannot tell|isn'?t (on|in)|not (listed|mentioned|available|shown)|doesn'?t (say|show|list|mention)|no way to (tell|know)|unknown)\b/i;
 
-function scoreQA(q: QA, answer: string): { ok: boolean; note: string } {
+/** Models write "NS‑105" with U+2011 and "don’t" with U+2019: score on plain hyphens and apostrophes. */
+const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u2018\u2019\u02bc]/g, "'");
+
+function scoreQA(q: QA, raw: string): { ok: boolean; note: string } {
+  const answer = norm(raw);
   const ids = [...answer.matchAll(/NS-\d+/g)].map((m) => m[0]);
   const foreign = ids.filter((id) => !contextIds.has(id) && !q.question.includes(id));
   if (foreign.length) return { ok: false, note: `made up ${foreign.join(" ")}` };
@@ -180,6 +184,8 @@ async function grid<C extends { id: string }>(task: string, cases: C[], variants
 function report() {
   const trials = readFileSync(RESULTS, "utf8").trim().split("\n").map((l) => JSON.parse(l) as Trial);
   const rows = new Map<string, Trial[]>();
+  // Rescore L3 from the stored answers, so scorer fixes apply to trials already run.
+  for (const t of trials) if (t.task === "qa") { const q = T.qa.find((x) => x.id === t.case); if (q) { const s = scoreQA(q, t.answer); t.ok = s.ok; t.note = s.note; } }
   for (const t of trials) rows.set(`${t.task}|${t.variant}`, [...(rows.get(`${t.task}|${t.variant}`) ?? []), t]);
   const med = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
   const lines = ["| task | variant | score | median time | reasoning tokens (median) |", "| --- | --- | --- | --- | --- |"];
