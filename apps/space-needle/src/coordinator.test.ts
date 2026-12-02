@@ -3,10 +3,11 @@
 
 import { describe, expect, test } from "bun:test";
 import type { CapabilityAd, NeedleConfig, Receipt } from "../../../packages/protocol/src/index.ts";
-import { runCapability, runTask, type Coordinator } from "./coordinator.ts";
+import { plan, type PlanItem } from "../../../packages/haystack/src/plan.ts";
+import { clearAttempts, runCapability, runTask, type Coordinator } from "./coordinator.ts";
 import { DeterministicPilot, score, type Decision, type Pilot } from "./pilots.ts";
 import type { Runner } from "./runner-client.ts";
-import { Store } from "./store.ts";
+import { Store, type JobStatus } from "./store.ts";
 
 const CAPS: CapabilityAd[] = [
   { name: "verify", description: "Check the register, pins and ratchets", permissions: ["repository:read"], intrinsic: true },
@@ -122,6 +123,21 @@ describe("coordinator", () => {
     const c = coordinator(connect);
     expect((await runCapability(c, "repo:test", {})).status).toBe("failed");
     expect((await runTask(c, "run the tests", { pilot: new DeterministicPilot() })).status).toBe("failed");
+  });
+
+  test("a refused attempt, or a failed one a person cleared, does not hold the item for review (NS-184)", () => {
+    const c = coordinator(fakeRunner().connect);
+    const items: PlanItem[] = ["AA-1", "AA-2", "AA-3"].map((id) => ({ id, what: id, kind: "task", state: "open", pri: "P1", needs: [], owner: "agent" }));
+    const attempt = (subject: string, status: JobStatus) => c.store.updateJob(c.store.createJob({ goal: subject, kind: "agent", origin: "test", subject, agentProfile: "agent:claude" }).id, { status });
+    attempt("AA-1", "refused");
+    attempt("AA-2", "failed");
+    attempt("AA-3", "failed");
+    const forOf = () => Object.fromEntries(plan(items, c.store.workBySubject()).next.map((n) => [n.item.id, n.for]));
+    expect(forOf()).toEqual({ "AA-1": "agent", "AA-2": "human", "AA-3": "human" });
+    expect(() => clearAttempts(c, ["AA-1"], { by: "joe" })).toThrow("no failed attempt");
+    expect(clearAttempts(c, [], { by: "joe" })).toEqual([{ item: "AA-2", job: 2 }, { item: "AA-3", job: 3 }]);
+    expect(forOf()).toEqual({ "AA-1": "agent", "AA-2": "agent", "AA-3": "agent" });
+    expect(clearAttempts(c, [], { by: "joe" })).toEqual([]);
   });
 
   test("a receipt seen twice is recorded once", () => {

@@ -270,6 +270,26 @@ export function rejectAgentPatch(c: Coordinator, id: number, opts: { by: string;
   if (c.store.job(id)!.subject) c.store.postMessage(`job ${id} rejected: ${opts.reason}`, opts.by, `job:${id}`);
 }
 
+/**
+ * Clears failed or cancelled agent attempts so the plan offers their items to agents again (NS-184):
+ * the named items, or with none named every item whose newest attempt failed. Returns what was cleared.
+ */
+export function clearAttempts(c: Coordinator, items: string[], opts: { by: string; reason?: string }): { item: string; job: number }[] {
+  const work = c.store.workBySubject();
+  const ids = items.length ? items : [...work.keys()];
+  const cleared: { item: string; job: number }[] = [];
+  for (const item of ids) {
+    const w = work.get(item);
+    if (!w || (w.status !== "failed" && w.status !== "cancelled")) {
+      if (items.length) throw new Error(`${item} has no failed attempt to clear${w ? ` (job ${w.job} is ${w.status})` : ""}`);
+      continue;
+    }
+    c.store.trace(w.job, opts.by, "clear", opts.reason ?? "attempt cleared: not held against the item");
+    cleared.push({ item, job: w.job });
+  }
+  return cleared;
+}
+
 async function registerSources(root: string): Promise<string[]> {
   try {
     return (await readHaystackConfig(root)).register?.sources ?? [];

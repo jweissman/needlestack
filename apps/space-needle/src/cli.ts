@@ -5,7 +5,7 @@ import { userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { findRoot, readHaystackConfig, readNeedleConfig } from "../../../packages/protocol/src/index.ts";
 import {
-  agentResult, applyAgentPatch, cancelJob, currentPlan, dispatchAgent, dispatchItem, rejectAgentPatch, runCapability, runTask, steer,
+  agentResult, applyAgentPatch, cancelJob, clearAttempts, currentPlan, dispatchAgent, dispatchItem, rejectAgentPatch, runCapability, runTask, steer,
   type Coordinator, type Progress,
 } from "./coordinator.ts";
 import { GRANTS, serveMcp, type Grant } from "./mcp.ts";
@@ -44,6 +44,8 @@ const HELP = `needle — project front door
                                              apply it; close its register item; commit it
   needle reject ID --reason TEXT
   needle cancel ID
+  needle clear ITEM... | --all [--reason TEXT]
+                                             clear failed attempts (e.g. a broken harness) so agents may retry
   needle mcp [--grant read,message,...]      Space Needle as an MCP server (stdio)
   needle message TEXT [--to job:N] [--as NAME] | messages [--to job:N] [--follow]
   needle schedule list | schedule run NAME   Needlefile schedules
@@ -66,7 +68,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post", "until-idle", "publish"]);
+const BOOLEAN = new Set(["json", "help", "no-schedules", "quiet", "actor", "follow", "force", "close", "commit", "dry-run", "post", "until-idle", "publish", "all"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -512,6 +514,13 @@ async function main(argv: string[]): Promise<number> {
       case "cancel": {
         const job = cancelJob(c, Number(rest[0]), userInfo().username);
         console.log(`job ${job.id} cancelled`);
+        return 0;
+      }
+      case "clear": {
+        if (!rest.length && !o.flags.has("all")) break;
+        const cleared = clearAttempts(c, rest, { by: userInfo().username, reason: one(o, "reason") });
+        if (json) console.log(JSON.stringify(cleared, null, 2));
+        else console.log(cleared.length ? `cleared ${cleared.map((x) => `${x.item} (job ${x.job})`).join(", ")}` : "no failed attempts to clear");
         return 0;
       }
       case "patch": {

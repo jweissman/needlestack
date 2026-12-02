@@ -277,7 +277,8 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         const o = receipt.outputs as { summary?: string | null; files?: number; reason?: string };
         const current = c.store.job(job);
         if (current && current.status !== "cancelled") {
-          const status = receipt.status === "passed" ? "done" : "failed";
+          // refused: the harness declined to start (red base, day's cap); that is not the item's failure (NS-184).
+          const status = receipt.status === "passed" ? "done" : receipt.status === "refused" ? "refused" : "failed";
           const summary = [o.summary?.trim().split("\n").at(-1), o.files ? `${o.files} files changed — review with \`needle patch ${job}\`` : "no changes", o.reason]
             .filter(Boolean)
             .join(" · ");

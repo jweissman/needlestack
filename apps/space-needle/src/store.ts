@@ -11,7 +11,8 @@ import { alliterates, nameWithAnimal } from "../../../packages/pals/src/names.ts
 type AgentRow = Omit<Agent, "role">;
 const withRole = (a: AgentRow): Agent => ({ ...a, role: roleOf(a.profile) });
 
-export type JobStatus = "queued" | "running" | "done" | "failed" | "needs-decision" | "cancelled";
+/** refused: the harness declined to start (red base, day's cap), which says nothing about the item (NS-184). */
+export type JobStatus = "queued" | "running" | "done" | "failed" | "needs-decision" | "cancelled" | "refused";
 export type JobKind = "task" | "ask" | "run" | "agent";
 
 export interface Job {
@@ -37,7 +38,7 @@ export interface TraceEntry {
   job_id: number;
   at: string;
   actor: string;
-  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply" | "reject" | "steer" | "friction";
+  kind: "plan" | "call" | "receipt" | "held" | "finish" | "ask" | "error" | "dispatch" | "claim" | "apply" | "reject" | "steer" | "friction" | "clear";
   body: string;
   data: unknown;
 }
@@ -227,10 +228,15 @@ export class Store {
     });
   }
 
-  /** The newest job per register item. */
+  /** The newest job per register item. A failed attempt a person cleared reads as "cleared", so it no longer holds the item for review. */
   workBySubject(): Map<string, { job: number; status: string; awaitingReview: boolean }> {
     const review = new Set(this.awaitingReview().map((j) => j.id));
-    const rows = this.db.query("select id, subject, status from jobs where subject is not null order by id").all() as { id: number; subject: string; status: string }[];
+    const rows = this.db
+      .query(
+        `select id, subject, case when exists (select 1 from trace t where t.job_id = j.id and t.kind = 'clear') then 'cleared' else status end as status
+         from jobs j where subject is not null order by id`,
+      )
+      .all() as { id: number; subject: string; status: string }[];
     return new Map(rows.map((r) => [r.subject, { job: r.id, status: r.status, awaitingReview: review.has(r.id) }]));
   }
 

@@ -115,7 +115,7 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
       ref: `run:${r.id}`,
     })),
     ...jobs
-      .filter((j) => !hiddenRecentJobIds.has(j.id) && (j.status === "done" || j.status === "failed" || j.status === "cancelled"))
+      .filter((j) => !hiddenRecentJobIds.has(j.id) && (j.status === "done" || j.status === "failed" || j.status === "cancelled" || j.status === "refused"))
       .slice(0, 5)
       .map((j) => ({ text: `job ${j.id} ${j.status}: ${j.summary ?? j.goal}`, source: `${j.pilot ?? "no pilot"} · ${j.origin}`, at: j.updated_at, ref: `job:${j.id}` })),
   ]
