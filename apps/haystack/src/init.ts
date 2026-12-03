@@ -6,6 +6,7 @@
 import { Glob } from "bun";
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import { workflow } from "./ci.ts";
 import { parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
 export interface Discovery {
@@ -135,7 +136,8 @@ export async function discover(root: string): Promise<Discovery> {
     wrapper = { path, commands: wrapperCommands(await Bun.file(join(root, path)).text()) };
     break;
   }
-  const baselines = (await count(root, "**/*{baseline,ratchet,census}*.json", 200)).filter((p) => !p.startsWith("ratchets/") || true);
+  // Held numbers: files named for it anywhere, and anything in a ratchets/ or baselines/ folder.
+  const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200))])].sort();
   return { manager, scripts, testFiles, ci, register: registers[0], registers, states, wrapper, baselines };
 }
 
@@ -193,19 +195,78 @@ export function propose(d: Discovery): string {
   return out.join("\n").trimEnd() + "\n";
 }
 
+/** The script names a repository runs as its fast check, best first: hs verify goes in front of the first one found. */
+const CHECKS = ["check:fast", "check", "verify", "ci", "test:ci", "precommit", "test"];
+
+/** The CI workflow hs init proposes: the same one hs ci --workflow writes (verify, then a PR comment). */
+export const WORKFLOW = workflow("hs");
+
+export interface Wiring {
+  /** package.json with a haystack script, and hs verify first in the fast check. */
+  packageJson?: { path: string; next: string; says: string[] };
+  /** A CI workflow that runs hs verify, when no workflow does yet. */
+  workflow?: { path: string; text: string };
+}
+
+/**
+ * How to wire Haystack into what the repository already runs (the gists' integration: one script, first in the fast
+ * check): a `haystack` script, `hs verify &&` in front of the check script, and a CI step. Nothing that is there already.
+ */
+export async function wiring(root: string, d: Discovery): Promise<Wiring> {
+  const out: Wiring = {};
+  const pkg = Bun.file(join(root, "package.json"));
+  if (await pkg.exists()) {
+    const text = await pkg.text();
+    const json = JSON.parse(text) as { scripts?: Record<string, string> };
+    const scripts = (json.scripts ??= {});
+    const says: string[] = [];
+    if (!Object.values(scripts).some((c) => /\bhs verify\b|\bhaystack verify\b/.test(c))) {
+      scripts.haystack = "hs verify";
+      says.push('add "haystack": "hs verify"');
+      const check = CHECKS.find((n) => scripts[n]);
+      if (check) {
+        scripts[check] = `hs verify && ${scripts[check]}`;
+        says.push(`put hs verify first in "${check}": hs verify && …`);
+      }
+    }
+    if (says.length) {
+      const indent = /\n( +)"/.exec(text)?.[1]?.length ?? 2;
+      out.packageJson = { path: "package.json", next: `${JSON.stringify(json, null, indent)}\n`, says };
+    }
+  }
+  const covered = d.ci.some(({ runs }) => runs.some((r) => /\bhs verify\b|\bhaystack verify\b|run haystack\b/.test(r)));
+  if (!covered && !(await Bun.file(join(root, ".github/workflows/haystack.yml")).exists())) out.workflow = { path: ".github/workflows/haystack.yml", text: WORKFLOW };
+  return out;
+}
+
 export async function init(root: string, apply: boolean): Promise<number> {
-  const text = propose(await discover(root));
+  const d = await discover(root);
+  const text = propose(d);
+  const wire = await wiring(root, d);
   const target = Bun.file(join(root, ".haystack"));
+  const exists = await target.exists();
   if (!apply) {
     console.log(text);
-    console.log((await target.exists()) ? "dry run: .haystack exists; --apply will not overwrite it" : "dry run: re-run with --apply to write .haystack");
+    if (wire.packageJson || wire.workflow) {
+      console.log("# Wire it into what this repository already runs:");
+      for (const s of wire.packageJson?.says ?? []) console.log(`#   package.json: ${s}`);
+      if (wire.workflow) console.log(`#   ${wire.workflow.path}: on each pull request, install hs, run hs verify, comment touched pins and ratchet deltas`);
+      console.log("");
+    }
+    console.log(`${exists ? "dry run: .haystack exists and will be left alone" : "dry run: --apply writes .haystack"}${wire.packageJson || wire.workflow ? ", and the wiring above" : ""}`);
     return 0;
   }
-  if (await target.exists()) {
-    console.error(".haystack exists; left alone (hs init without --apply shows the proposal)");
-    return 1;
+  if (!exists) {
+    await Bun.write(target, text);
+    console.log("wrote .haystack");
+  } else console.log(".haystack exists; left alone");
+  if (wire.packageJson) {
+    await Bun.write(join(root, wire.packageJson.path), wire.packageJson.next);
+    console.log(`package.json: ${wire.packageJson.says.join("; ")}`);
   }
-  await Bun.write(target, text);
-  console.log("wrote .haystack");
+  if (wire.workflow) {
+    await Bun.write(join(root, wire.workflow.path), wire.workflow.text);
+    console.log(`wrote ${wire.workflow.path}: hs verify on every push and pull request`);
+  }
   return 0;
 }

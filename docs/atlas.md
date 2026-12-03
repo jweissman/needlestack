@@ -55,6 +55,11 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → apps/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
   - pin: the fleet is read-only and a P0 anywhere comes first → apps/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
 
+- `integration` Fitting into a repository the way Haystack first fit Kyrie: one script first in the fast check, evidence read where it lives
+  - pin: literal it.each tables are pins too → apps/haystack/src/integration.test.ts › literal it.each tables are pins too: each row is a test named as the runner names it
+  - pin: a quarantined spec's proofs do not hold, and validate picks what a target claims → apps/haystack/src/integration.test.ts › `a quarantined spec's proofs do not hold, and say why; validate picks the pins an item, capability or aspect claims`
+  - pin: hs init wires hs verify first into the fast check and CI → apps/haystack/src/integration.test.ts › `hs init wires hs verify into what the repository already runs: a script, first in the fast check, and CI`
+
 ### G. Ceremonies and the people in the tool
 - `ceremonies` The board, the sprint cycle, and three people in the tool: the doctor (health manager), the guru (project lead) and the tutor
   - pin: the board shows columns by state with icons, urgent first → apps/haystack/src/ceremonies.test.ts › `the board: columns by state with icons, urgent first; by owner when asked`

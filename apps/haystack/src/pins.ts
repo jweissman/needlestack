@@ -64,6 +64,23 @@ function splitUnquoted(text: string, seps: string): string[] {
 
 const CALL = /\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
 const DISABLED = /\.(skip|todo|failing)\b/;
+const EACH = /\b(it|test)((?:\.\w+)*)\.each\(\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?\)\(\s*(["'`])((?:\\.|(?!\4).)*)\4/g;
+
+/** The describe blocks enclosing an offset, outermost first (for an it.each case's full name). */
+function describesAt(source: string, depth: Int32Array, at: number): string[] {
+  const out: { name: string; depth: number }[] = [];
+  for (const m of source.matchAll(CALL)) {
+    if (m.index! >= at) break;
+    if (m[1] !== "describe" || depth[m.index!]! < 0) continue;
+    // A describe encloses the offset when its body's depth is still open there.
+    const open = source.indexOf("{", m.index!);
+    if (open < 0 || open > at) continue;
+    while (out.length && out.at(-1)!.depth >= depth[m.index!]!) out.pop();
+    out.push({ name: m[4]!.replace(/\\(.)/g, "$1"), depth: depth[m.index!]! });
+  }
+  const here = depth[at]!;
+  return out.filter((d) => d.depth < here).map((d) => d.name);
+}
 
 /** Test names a file declares, with describe blocks joined by " > ", and whether each is disabled. */
 export function declaredTests(source: string): Map<string, { disabled: boolean }> {
@@ -89,6 +106,24 @@ export function declaredTests(source: string): Map<string, { disabled: boolean }
     else if (c === "}") d--;
   }
   const out = new Map<string, { disabled: boolean }>();
+  // A literal parameterised test (the gists' it.each pins) is one test per row, named as the runner names it:
+  // it.each([[1280, 800], [390, 844]] as const)("at %i by %i it holds", …) declares "at 1280 by 800 it holds" and
+  // "at 390 by 844 it holds". Only literal JSON tables count: a dynamic table is not a quasi-static declaration.
+  for (const m of source.matchAll(EACH)) {
+    if (depth[m.index!]! < 0) continue;
+    let rows: unknown[][];
+    try {
+      rows = (JSON.parse(m[3]!.replace(/'/g, '"')) as unknown[]).map((r) => (Array.isArray(r) ? r : [r]));
+    } catch {
+      continue;
+    }
+    const prefix = describesAt(source, depth, m.index!);
+    for (const row of rows) {
+      let k = 0;
+      const name = m[5]!.replace(/\\(.)/g, "$1").replace(/%[idsfpj#]/g, () => String(row[k++]));
+      out.set([...prefix, name].join(" > "), { disabled: DISABLED.test(m[2] ?? "") });
+    }
+  }
   const stack: { name: string; depth: number; disabled: boolean }[] = [];
   for (const m of source.matchAll(CALL)) {
     const at = depth[m.index!]!;
@@ -117,8 +152,9 @@ export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[]
 const runName = (p: PinProof) => `${p.file} › ${p.test}`;
 
 /** The quasi-static check: cheap, no tests run. Recorded results are read back. */
-export async function checkAtlasPins(root: string, atlas: Atlas): Promise<AtlasPinResult[]> {
+export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?: string): Promise<AtlasPinResult[]> {
   const files = new Map<string, Map<string, { disabled: boolean }> | undefined>();
+  const held = await quarantined(root, quarantineFile);
   const last = new Map<string, boolean>();
   for (const r of readings(root, { kind: "pin" })) if (typeof r.holds === "boolean") last.set(r.name, r.holds);
   const out: AtlasPinResult[] = [];
@@ -131,7 +167,8 @@ export async function checkAtlasPins(root: string, atlas: Atlas): Promise<AtlasP
       }
       const tests = files.get(proof.file);
       const t = tests?.get(proof.test);
-      if (!tests) detail.push(`${proof.file} does not exist`);
+      if (held.has(proof.file)) detail.push(`${proof.file} is quarantined${held.get(proof.file) ? `: ${held.get(proof.file)}` : ""}`);
+      else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
       else if (last.get(runName(proof)) === false) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
@@ -139,6 +176,23 @@ export async function checkAtlasPins(root: string, atlas: Atlas): Promise<AtlasP
     out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail });
   }
   return out;
+}
+
+/**
+ * Spec files held out of the suite on purpose (the gists' test/quarantine.json): a proof in one does not hold, and
+ * says why. Accepts { "files": { path: reason } }, { path: reason } or [path, …]. Default: test/quarantine.json.
+ */
+export async function quarantined(root: string, file = "test/quarantine.json"): Promise<Map<string, string>> {
+  const f = Bun.file(join(root, file));
+  if (!(await f.exists())) return new Map();
+  try {
+    const raw = (await f.json()) as unknown;
+    const body = raw && typeof raw === "object" && !Array.isArray(raw) && "files" in raw ? (raw as { files: unknown }).files : raw;
+    if (Array.isArray(body)) return new Map(body.map((p) => [String(p), ""]));
+    return new Map(Object.entries(body as Record<string, unknown>).map(([p, why]) => [p, typeof why === "string" ? why : ""]));
+  } catch {
+    return new Map();
+  }
 }
 
 /** Bun's JUnit report: full test name (describes joined by " > ") → passed. Skipped tests are left out. */
@@ -170,8 +224,9 @@ export function junitResults(xml: string): Map<string, boolean> {
 }
 
 /** Runs every pinned test file once and records each pinned test's result. */
-export async function runAtlasPins(root: string, atlas: Atlas, revision: string): Promise<AtlasPinResult[]> {
-  const proofs = atlasPins(atlas).flatMap(({ pin }) => pin.proofs);
+export async function runAtlasPins(root: string, atlas: Atlas, revision: string, only?: (capability: string, pin: AtlasPin) => boolean, quarantineFile?: string): Promise<AtlasPinResult[]> {
+  const chosen = atlasPins(atlas).filter(({ capability, pin }) => !only || only(capability, pin));
+  const proofs = chosen.flatMap(({ pin }) => pin.proofs);
   const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Date.now()}.xml`);
   for (const file of new Set(proofs.map((p) => p.file))) {
     if (!(await Bun.file(join(root, file)).exists())) continue;
@@ -184,5 +239,24 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string)
     for (const p of proofs.filter((p) => p.file === file))
       recordReading(root, { kind: "pin", name: runName(p), at, revision, holds: results.get(p.test) ?? false, cached: false });
   }
-  return checkAtlasPins(root, atlas);
+  const ids = new Set(chosen.map(({ pin }) => pin.id));
+  return (await checkAtlasPins(root, atlas, quarantineFile)).filter((r) => !only || ids.has(r.name));
+}
+
+/**
+ * The pins a validate target names (the gists' dynamic truth): an item (the pins of its capability, and any pin
+ * that names it), a capability, an aspect (its label "I" or its title), or "all".
+ */
+export function pinsFor(atlas: Atlas, target: string, items: { id: string; capability?: string }[]): ((capability: string, pin: AtlasPin) => boolean) | string {
+  if (target === "all") return () => true;
+  const item = items.find((i) => i.id === target);
+  if (item) return (cap, pin) => pin.item === item.id || (!!item.capability && cap === item.capability);
+  const caps = allCapabilities(atlas);
+  if (caps.has(target)) return (cap) => cap === target;
+  const aspect = atlas.roots.find((n) => n.label === target || n.title.toLowerCase() === target.toLowerCase());
+  if (aspect) {
+    const inside = new Set([...caps.values()].filter(({ trail }) => trail[0] === aspect).map(({ cap }) => cap.id));
+    return (cap) => inside.has(cap);
+  }
+  return `no item, capability or aspect "${target}" (an id like NS-12, a capability like pins, an aspect like I, or all)`;
 }

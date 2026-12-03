@@ -11,7 +11,10 @@ capability they belong to, and point each claim at the test that proves it:
 
 From then on the claim can't quietly stop being true:
 - rename or delete that test, mark it `skip`, `todo` or `failing`, or let its last run fail: `hs verify` says which claim no longer holds;
-- `hs pins --run` runs the proofs;
+- `hs validate NS-12` runs the proofs one item claims (or a capability, an
+  aspect, `all`), and records the results for the next `hs verify`: is it
+  still true?
+- `hs pins --run` runs every proof;
 - the atlas page shows each capability with its claims and their state.
 
 **Why it matters alone.** A feature list in a README goes stale the day it is
@@ -36,13 +39,18 @@ hs pins --run                        # run every pin's proof and record the resu
 - the burnzone: an item in a pinned capability is checkable;
 - `hs ci`'s PR comment: which pins a change touches.
 
+**Where proofs live.** Any `test`, `it` or `describe` in a spec file, with
+describe blocks joined by ` > `. A literal `it.each` table is one test per row,
+named as the runner names it: `at 1280 by 800 it holds`. A spec listed in
+`test/quarantine.json` (or `[pins] quarantine`) is held out on purpose: its
+proofs don't hold, and say so.
+
 **Rules.**
 - One claim per line: `- pin: CLAIM → FILE › TEST`.
 - Several proofs are separated by `;`.
 - A test name in backticks is taken literally, so it may contain `;` or `›`. NS-201 will make the backticks unnecessary.
 
 **Owed** (from the gists):
-- **`hs validate ITEM|capability`:** run one claim's proofs (NS-208).
 - **Kinds of pin:** presence, absence, causality, contrast, continuity, parity,
   invariants, budgets, editorial acceptance (NS-210). The atlas could then say
   which capabilities have only shallow presence pins.

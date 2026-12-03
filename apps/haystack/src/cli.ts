@@ -38,6 +38,7 @@ const START = `hs — your repository's register, gates and health, from the fil
   gates     hs verify               the cheap first gate: register, pins, ratchets (CI runs this first)
             hs gate [NAME]          a named gate; hs measure for pins, ratchets and measures with trends
             hs boundaries           the architecture as a check: imports that cross a line, files that knot
+            hs validate NS-12       run the proofs one item (or capability, or aspect) claims: is it still true?
   support   hs capabilities         what this repository can do (its own wrapper and scripts)
             hs NAME                 run one: hs test, hs land CHANGE, …
   reports   hs recon                a portrait: areas, tests, hotspots, authorship
@@ -84,6 +85,11 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  baselines [--json]                    held numbers already checked in (JSON baseline, ratchet and census files),
+                                        whether a ratchet gates each; not valid JSON exits 1
+  validate ITEM|CAPABILITY|ASPECT|all [--json]
+                                        run the proofs those pins claim (dynamic truth) and record the results,
+                                        which the next hs verify reads; a quarantined spec's proofs do not hold
   burnzone [--where S] [--all] [--json] the tranche an agent may work with nobody watching (agent-owned, ready,
                                         not P0, not protected, checkable), and near items with what keeps each out
   warden [--per N] [--profile P] [--apply [--max N]] [--json]
@@ -935,6 +941,51 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(json ? JSON.stringify(w, null, 2) : renderWork(w));
       return w.status === "escalated" ? 1 : 0;
+    }
+    case "baselines": {
+      // Held numbers the repository already checks in (the gists: every JSON baseline, ratchet and census file is
+      // bronze evidence), read whether or not hs gates on them; each says whether a [ratchet.*] names it.
+      const { discover } = await import("./init.ts");
+      const d = await discover(ctx.root);
+      const named = new Set([...Object.values(ctx.config.ratchet ?? {}), ...Object.values(ctx.config.boundary ?? {})].map((r) => r.baseline).filter(Boolean));
+      const numbers = (v: unknown, at = ""): [string, number][] =>
+        typeof v === "number" ? [[at || "value", v]] : v && typeof v === "object" ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => numbers(x, at ? `${at}.${k}` : k)) : [];
+      const rows = [];
+      for (const path of d.baselines) {
+        let held: [string, number][] = [];
+        let valid = true;
+        try {
+          held = numbers(await Bun.file(join(ctx.root, path)).json());
+        } catch {
+          valid = false;
+        }
+        rows.push({ path, valid, gated: named.has(path), held });
+      }
+      if (json) return console.log(JSON.stringify(rows, null, 2)), 0;
+      if (!rows.length) return console.log("no baseline, ratchet or census files found (**/*{baseline,ratchet,census}*.json)"), 0;
+      for (const r of rows)
+        console.log(`${r.valid ? (r.gated ? "✓" : "·") : "✗"} ${r.path}${r.valid ? `  ${r.held.slice(0, 4).map(([k, v]) => `${k} ${v}`).join(" · ")}${r.held.length > 4 ? ` · +${r.held.length - 4} more` : ""}` : "  not valid JSON"}${r.gated ? "  (a ratchet gates it)" : ""}`);
+      console.log("\n✓ gated by a [ratchet.*] · held but not gated: hs ratchet add NAME --command CMD --apply adopts one");
+      return rows.every((r) => r.valid) ? 0 : 1;
+    }
+    case "validate": {
+      // Dynamic truth (the gists): run the proofs one item, capability or aspect claims, and record the results,
+      // which the next quasi-static hs verify reads back. hs validate NS-12 · hs validate pins · hs validate I · all.
+      if (!action) throw new Error("hs validate ITEM|CAPABILITY|ASPECT|all");
+      const { loadAtlas } = await import("./atlas.ts");
+      const { pinsFor, runAtlasPins } = await import("./pins.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const atlas = await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items);
+      const only = pinsFor(atlas, action, facts.items);
+      if (typeof only === "string") throw new Error(only);
+      const results = await runAtlasPins(ctx.root, atlas, ctx.revision, only, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine);
+      if (json) console.log(JSON.stringify(results, null, 2));
+      else {
+        if (!results.length) console.log(`no pins claim anything about ${action}: write one under its capability in the atlas`);
+        for (const r of results) console.log(`${r.holds ? "✓" : "✗"} ${r.name}${r.holds ? "" : `  ${r.detail.join("; ")}`}`);
+        if (results.length) console.log(`\n${results.filter((r) => r.holds).length} of ${results.length} claim(s) about ${action} hold · recorded for hs verify`);
+      }
+      return results.every((r) => r.holds) ? 0 : 1;
     }
     case "burnzone": {
       // What an agent may work with nobody watching, and what keeps the rest out (warden.ts).

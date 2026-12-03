@@ -187,7 +187,8 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first).
   // A projected atlas keeps its pins in the register, so the register is read for them.
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas?.source, ctx.config.atlas?.source ? [] : (await readRegister(ctx.root, ctx.config.register)).items);
-  const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision) : await checkAtlasPins(ctx.root, atlas);
+  const quarantine = (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine;
+  const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
   for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
   return out;
 }

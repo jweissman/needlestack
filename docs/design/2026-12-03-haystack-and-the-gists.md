@@ -33,10 +33,13 @@ centre, and everything added reads them. The risk is surface: the README and
 
 ## Owed: in the gists, not yet here
 
-1. **Dynamic truth: `validate ITEM|capability|all`** (NS-208). This runs the
-   proofs a pin names and keeps receipts, which the next quasi-static verify
-   reads. `hs pins --run` runs every pin; selecting by item or capability is
-   what's missing.
+1. ~~Dynamic truth~~ **paid, same day:** `hs validate ITEM|capability|aspect|all`
+   runs the proofs those pins claim, and records the results the next verify
+   reads. The integration gist's other two readers came with it: literal
+   `it.each` tables and `test/quarantine.json`. So did its integration itself:
+   - `hs init --apply` puts `hs verify` first in the fast check, and adds the CI
+     job;
+   - `hs baselines` reads every held number already checked in.
 2. **Kinds of pin** (NS-210). The gists name the questions pins ask: presence,
    absence and restraint, causality, contrast, continuity, parity, invariants,
    budgets, and **editorial acceptance**. A pin could carry its kind

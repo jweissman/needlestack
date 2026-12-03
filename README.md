@@ -94,8 +94,8 @@ repository.
 | Rung | Do | You get |
 | --- | --- | --- |
 | 0 | `hs stats` in any repository, with no configuration | your register read in its own words, flow from git, what hs would set up (`hs init`) |
-| 1 | `hs init --apply` | a `.haystack` that names your register, your support script and your CI |
-| 2 | `hs verify` as the first step in CI | the register can't rot: duplicate ids, unknown states and broken references fail fast |
+| 1 | `hs init --apply` | a `.haystack` that names your register and support script, and `hs verify` wired first into your fast check and CI |
+| 2 | `hs verify` on every push | the register can't rot: duplicate ids, unknown states and broken references fail fast; every pin still names a real test |
 | 3 | one `[ratchet.*]`, adopted at today's value | one thing that can only get better from today |
 | 4 | an atlas with a few `- pin:` lines | your feature list checks itself: a renamed or deleted test fails verify |
 | 5 | a `[boundary.*]`, adopted with `hs boundaries --adopt` | the architecture you mean, held: known crossings may only shrink |
@@ -110,6 +110,8 @@ hs verify             # register + pins + ratchets + boundaries: the cheap first
 hs register --where "facet = defects and pri <= P1"    # the register, by a selector
 hs atlas --items      # the feature map with the register rolled up onto it
 hs boundaries         # imports that cross a line, files that knot together
+hs validate NS-12     # run the proofs one item claims: is it still true?
+hs baselines          # every held number already checked in, and whether a ratchet gates it
 hs doctor             # what to fix now, and what to look at
 hs test · hs land X   # your own support tasks by name
 ```

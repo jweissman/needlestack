@@ -45,8 +45,20 @@ are whoever your register names.
 
 ```sh
 hs init            # a proposal; nothing is written
-hs init --apply    # writes .haystack, and never overwrites one
+hs init --apply    # writes .haystack (never over one), and wires hs into what you already run
 ```
+
+The wiring is the integration in one step, the way Haystack first entered
+Kyrie (one script, first in the fast check):
+- **package.json** gains `"haystack": "hs verify"`, and your fast check (the
+  first of `check:fast`, `check`, `verify`, `ci`, `test:ci`, `precommit`,
+  `test`) becomes `hs verify && …`;
+- **CI** gets `.github/workflows/haystack.yml`, unless a workflow already runs
+  `hs verify`. On each pull request it installs hs
+  (`bun install --global github:jweissman/needlestack`), runs `hs verify`, and
+  comments the touched pins, ratchet deltas and items.
+
+Nothing that is already there is added again.
 
 `hs init` proposes only what is already there:
 
@@ -57,7 +69,7 @@ hs init --apply    # writes .haystack, and never overwrites one
 | A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""` |
 | A `land`, `ship` or `merge` command in that wrapper | `[land] support = "land"` |
 | `package.json` scripts that don't just call the wrapper | `[support.NAME]` for each |
-| `*baseline*.json`, `*ratchet*.json`, `*census*.json` | a note on turning one into a ratchet |
+| `*baseline*.json`, `*ratchet*.json`, `*census*.json`, and `ratchets/` or `baselines/` folders | a note; `hs baselines` shows every held number and whether a ratchet gates it |
 | CI `run:` steps | a note on any step that nothing above covers |
 
 Commands that land, merge, release or push are marked `repository:write`;
@@ -112,7 +124,7 @@ gates.
 
 ## 5. Put the gate in CI
 
-The cheapest useful step is to make `hs verify` the first check CI runs:
+`hs init --apply` already did this. To write or refresh the workflow alone:
 
 ```sh
 hs ci --workflow            # a GitHub Action: verify, then a PR comment with touched pins, ratchet deltas and items

@@ -135,7 +135,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - name: verify
+${hs === "hs" ? "      - run: bun install --global github:jweissman/needlestack   # hs, needle and pals\n" : ""}      - name: verify
         run: ${hs} verify
       - name: report
         if: always()
