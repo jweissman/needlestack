@@ -66,6 +66,10 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  evolve ITEM [--n 10] [--parallel 3] [--profile local] [--timeout S] [--genes a,b] [--keep-all]
+                                        an evolutionary cycle for the agent brief: N variants (genes) work ITEM in
+                                        their own lanes; gates, a hidden judge (.git/haystack/judges/ITEM.test.ts)
+                                        and the diff score them; the next cycle mutates the winner. evolve history
   kanban [--by state|owner|initiative|stream|kind] [--sprint] [--json]
                                         the register as a board, cards with state and priority icons
   doctor [QUESTION] [--json]            the health manager: checks on this hs and the project (exit 1 on a failure);
@@ -141,7 +145,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+const BOOLEAN = new Set(["keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -900,6 +904,26 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(json ? JSON.stringify(w, null, 2) : renderWork(w));
       return w.status === "escalated" ? 1 : 0;
+    }
+    case "evolve": {
+      // An evolutionary cycle for the brief (evolve.ts): N variants on one item, each in its own lane, scored.
+      const E = await import("./evolve.ts");
+      if (!action || action === "history") {
+        const rows = E.readEvolution(ctx.root);
+        if (json) return console.log(JSON.stringify(rows, null, 2)), 0;
+        const cycles = [...new Set(rows.map((r) => r.cycle))];
+        for (const c of cycles) console.log(`${E.renderEvolution(c, rows.filter((r) => r.cycle === c).sort((a, b) => b.score - a.score))}\n`);
+        if (!cycles.length) console.log("no cycles yet: hs evolve ITEM (a judge in .git/haystack/judges/ITEM.test.ts scores them best)");
+        return 0;
+      }
+      const num = (k: string) => (one(o, k) === undefined ? undefined : Number(one(o, k)));
+      const parent = one(o, "genes")?.split(",").map((g) => g.trim()).filter(Boolean);
+      const r = await E.evolve(ctx, { item: action, n: num("n"), parallel: num("parallel"), profile: one(o, "profile"), timeoutSec: num("timeout"), judgeDir: one(o, "judge-dir"), parent, keepAll: o.flags.has("keep-all") }, {
+        emit: (e) => console.error(`${e.kind} ${e.message ?? ""}`),
+        cancelled: () => false,
+      });
+      console.log(json ? JSON.stringify(r, null, 2) : E.renderEvolution(r.cycle, r.ranked));
+      return 0;
     }
     case "listen": {
       const { enterLobby } = await import("../../../packages/postbox/src/lobby.ts");

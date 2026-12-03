@@ -14,6 +14,7 @@ import { brief, plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 import { sprintLift } from "./sprint.ts";
 import { gatherPointers, renderPointers } from "./pointers.ts";
+import { goalWith } from "./genes.ts";
 import { readRegister } from "./register.ts";
 
 export interface WorkOptions {
@@ -136,7 +137,8 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
   const today = spentToday(ctx.root, now());
   if (today >= daily) return { status: "capped", item: id, ladder, attempts, cost: 0, reason: `spent $${today.toFixed(2)} of today's $${daily} cap; work waits for a person` };
   // 3. The brief, and a lane to work in (reused when the item already has one).
-  const goal = await workBrief(ctx, id, opts.designDirs);
+  // Promoted genes ([work] genes, bred by hs evolve) come first: how to work, then what to do.
+  const goal = goalWith((ctx.config.work as { genes?: string[] } | undefined)?.genes ?? [], await workBrief(ctx, id, opts.designDirs));
   const existing = lanes.find((l) => l.id === id);
   const lane = existing ?? (await newLane(ctx.root, id, { item: id, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb }));
   // A fresh lane is the base exactly: if a gate fails here, the harness or trunk is broken, not the agent (NS-179).
