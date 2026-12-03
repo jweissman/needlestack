@@ -106,6 +106,12 @@ export function servePals(opts: { port: number; pals?: Pals; you?: string }) {
           }
         }),
       },
+      // The room as the terminal draws it: messages, the tray, the theme, the topic (view.ts).
+      "/api/view/:room": guarded(async (req: Request & { params: { room: string } }) => {
+        const { roomView } = await import("./view.ts");
+        const { peopleHere } = await import("./ambient.ts");
+        return json(roomView(pals, req.params.room, { limit: 100, people: peopleHere(pals) }));
+      }),
       // A shared room: everyone who lives here, talking together.
       "/api/rooms/:room": {
         GET: guarded((req: Request & { params: { room: string } }) => json(pals.room(req.params.room, 100))),

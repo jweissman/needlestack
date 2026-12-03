@@ -140,7 +140,7 @@ describe("needle mcp", () => {
       { name: "message_post", arguments: { body: "hello from mcp", to: "job:1" } },
       { name: "register_add", arguments: { id: "WG-99", what: "x" } },
     ]);
-    expect(tools).toEqual(["orient", "plan", "stats", "report", "sessions", "register_list", "run_capability", "ask", "jobs", "job", "messages", "message_post"]);
+    expect(tools).toEqual(["orient", "plan", "stats", "report", "sessions", "health", "fleet", "register_list", "run_capability", "ask", "jobs", "job", "messages", "message_post"]);
     expect(JSON.parse(results[0]!.content[0]!.text).outputs.items.map((i: { id: string }) => i.id)).toEqual(["WG-1"]);
     expect(JSON.parse(results[1]!.content[0]!.text)).toMatchObject({ author: "agent:e2e", subject: "job:1" });
     expect(results[2]!.isError).toBe(true);

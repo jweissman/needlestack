@@ -7,6 +7,7 @@ import { makePilot, type Pilot, type Turn } from "./pilots.ts";
 import { connectStdio, type Runner } from "./runner-client.ts";
 import { brief, plan, type PlanItem } from "./plan.ts";
 import { gatherPointers, renderPointers } from "../../../packages/haystack/src/pointers.ts";
+import { facetOf, type Facet } from "../../../packages/haystack/src/health.ts";
 import { readNominations } from "../../../packages/haystack/src/intake.ts";
 import type { Job, JobKind, Store } from "./store.ts";
 
@@ -359,6 +360,8 @@ export async function dispatchItem(c: Coordinator, id: string, opts: { agent: st
 }
 
 export interface SteerPolicy {
+  /** Only items of this facet: defects, features or debt. */
+  focus?: Facet;
   agent: string;
   maxInFlight?: number;
   maxReview?: number;
@@ -380,8 +383,10 @@ export async function steer(c: Coordinator, policy: SteerPolicy): Promise<{ disp
   if (review.length >= maxReview) return { held: `${review.length} patch(es) awaiting review (limit ${maxReview}): ${review.map((j) => `job ${j.id}`).join(", ")}` };
   const { plan: p, faults } = await currentPlan(c);
   if (faults.length) return { held: `the register has ${faults.length} fault(s); fix them before steering (hs verify)` };
-  const pick = p.next.find((x) => x.for === "agent");
-  if (!pick) return { held: "no agent-owned item is ready; the next steps need a person", candidate: p.next[0]?.item.id };
+  // A focus keeps one facet of the register: defects, features or debt (haystack/health.ts).
+  const focused = policy.focus ? p.next.filter((x) => facetOf(x.item as Parameters<typeof facetOf>[0]) === policy.focus) : p.next;
+  const pick = focused.find((x) => x.for === "agent");
+  if (!pick) return { held: `no agent-owned ${policy.focus ? `${policy.focus} item` : "item"} is ready; the next steps need a person`, candidate: focused[0]?.item.id };
   if (policy.dryRun) return { candidate: pick.item.id };
   const job = await dispatchItem(c, pick.item.id, { agent: policy.agent, origin: "steer" });
   c.store.trace(job.id, "steer", "steer", `next best: ${pick.item.id} (score ${pick.score}; ${pick.reasons.join("; ")})`);

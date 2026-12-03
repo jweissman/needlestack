@@ -45,6 +45,8 @@ export interface Wake {
   space?: { name: string; topic?: string; pins?: string[]; sources?: { title: string; url: string }[] };
   /** It may arrange the space: TOPIC, PIN, SOURCE, SPACE lines (spaces.ts). */
   powers?: boolean;
+  /** What it keeps by powers given to it alone: the household's to-do list; the themes it may set. */
+  keeps?: { todo?: string[]; themes?: string[]; theme?: string };
 }
 
 /** Who said something, by the name people use. */
@@ -77,6 +79,12 @@ export function companion(w: Wake, brief: string): string {
       : "",
     w.powers
       ? `You can arrange the spaces you talk in. When someone asks to set something up, keep something, or share a link, do it: say a few words, then one line on its own: "SPACE: name — what it is for" opens a new space, "TOPIC: …" sets what this one is about, "PIN: …" keeps a line in view, "SOURCE: https://… — what it is" shares a link you were given (never invent one). Otherwise use none.`
+      : "",
+    w.keeps?.todo
+      ? `You keep the household's to-do list (${w.keeps.todo.length ? `now: ${w.keeps.todo.map((t) => `"${t}"`).join("; ")}` : "empty now"}). When someone mentions something to do, or it gets done, add a line on its own: "TODO: …" writes it down, "DONE: …" ticks it off. Mention the list only when it helps.`
+      : "",
+    w.keeps?.themes
+      ? `You choose how this space looks (now ${w.keeps.theme ?? "daylight"}; the choices: ${w.keeps.themes.join(", ")}). When the mood changes or someone asks, add a line on its own: "THEME: name".`
       : "",
     // In conversation the project waits to be asked; woken on schedule, the regular note is the point.
     w.mail.length ? "Talk about the project only when someone asks about it; a greeting gets a greeting." : "",

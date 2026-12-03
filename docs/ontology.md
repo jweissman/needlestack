@@ -95,6 +95,28 @@ requires = [
 - **`verify` is a gate:** if `[gate.verify]` is not defined, it means
   `["lint", "pins", "ratchets"]`.
 
+## Facets and health
+
+_Added 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md))._
+
+There is one register. Each item belongs to at most one **facet**:
+
+| Facet | Kinds (default) | Or a hashtag |
+| --- | --- | --- |
+| **defects** | defect, friction | #bug, #defect, #friction |
+| **features** | feature, requirement | #feature |
+| **debt** | debt | #debt, #refactor, #cleanup |
+
+`[health]` in `.haystack` remaps kinds to facets. **Health** is a measure (watched,
+not judged) built from the facets. It is 0–100 for each facet, and overall with
+weights 0.4, 0.35 and 0.25:
+- **Defects:** open items weighted by priority.
+- **Features:** delivered of promised, and the share of pins that hold.
+- **Debt:** open debt items, ratchets that regressed, and untriaged notes past ten.
+
+A facet with nothing to judge it by does not count, and a repository with no
+register is **unknown**.
+
 ## Procedures
 
 | Term | What it is |

@@ -94,7 +94,7 @@ describe("capabilities", () => {
   test("undeclared inputs and values outside a declared set are refused", () => {
     const register = resolve(config, "register")!;
     expect(invalidInputs(register, { state: "open", pri: "P1" })).toEqual([]);
-    expect(invalidInputs(register, { kind: "P1" })).toEqual(['register input kind="P1" is not one of initiative, defect, requirement, direction, support, feature']);
+    expect(invalidInputs(register, { kind: "P1" })).toEqual(['register input kind="P1" is not one of initiative, defect, requirement, direction, support, feature, debt']);
     expect(invalidInputs(register, { colour: "red" })[0]).toContain('has no input "colour"');
   });
 

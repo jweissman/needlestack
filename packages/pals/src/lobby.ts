@@ -14,7 +14,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { Postbox } from "./postbox.ts";
 
-export type PresenceKind = "service" | "worker" | "agent" | "puppet" | "pal";
+export type PresenceKind = "service" | "worker" | "agent" | "puppet" | "pal" | "person";
 
 export interface Presence {
   id: string;
@@ -153,7 +153,7 @@ export function enterLobby(
   return entered;
 }
 
-const KIND_ORDER: PresenceKind[] = ["service", "worker", "agent", "puppet", "pal"];
+const KIND_ORDER: PresenceKind[] = ["person", "service", "worker", "agent", "puppet", "pal"];
 
 /** One line per presence, grouped by kind: for a terminal, or for a pal to read. */
 export function describeLobby(ps: Presence[], now = new Date()): string[] {

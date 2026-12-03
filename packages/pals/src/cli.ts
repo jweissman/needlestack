@@ -23,6 +23,7 @@ const HELP = `pals — small friends that live on your machine
                                           the default when one answers (found, then kept in pals.toml [defaults])
            [--model claude-opus-5-5]      claude: the Anthropic API (credentials from your environment)
   pals                                   the shared room: talk to all your pals at once
+  pals room [--plain]                    everyone, full screen: the room, a box to type in, every pal in the tray
   pals chat PAL                          talk with one pal (/help inside for slash commands)
   pals chat PAL PAL…                     a shared chat with several pals
   pals view [--port 7428]                chat with your pals in a browser (also wakes them on schedule)
@@ -49,7 +50,7 @@ function options(args: string[]) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (!a.startsWith("--")) words.push(a);
-    else if (["json", "help", "fresh", "apply", "all"].includes(a.slice(2))) flags.add(a.slice(2));
+    else if (["json", "help", "fresh", "apply", "all", "plain"].includes(a.slice(2))) flags.add(a.slice(2));
     else values.set(a.slice(2), args[++i] ?? "");
   }
   return { values, flags, words };
@@ -251,7 +252,25 @@ async function main(argv: string[]): Promise<number> {
     case "chat": {
       // pals chat PAL talks to one; pals chat (or pals room) is everyone at once.
       const { chat } = await import("./tui.ts");
-      await chat(pals, command === "room" ? [] : rest, { write: (t) => process.stdout.write(t), lines: console, you: me() });
+      const names = command === "room" ? [] : rest;
+      // A terminal gets the full screen (screen.ts): the room, a box to type in, every pal in the tray.
+      // --plain (or a pipe, or PALS_PLAIN=1) keeps the line-by-line chat.
+      if (process.stdout.isTTY && process.stdin.isTTY && !o.flags.has("plain") && !process.env.PALS_PLAIN && !process.env.NO_COLOR) {
+        const { openScreen } = await import("./screen.ts");
+        const { roomView } = await import("./view.ts");
+        const you = me();
+        // While the room is open you are here: the pals know, and talk more often (ambient.ts).
+        const here = enterLobby(pals.box, { kind: "person", name: you.name, emoji: you.emoji, what: "pals room", intent: "in the room with the pals" });
+        const screen = openScreen({ you, view: roomView(pals, "lounge") });
+        try {
+          await chat(pals, names, screen);
+        } finally {
+          screen.close();
+          here.leave();
+        }
+        return 0;
+      }
+      await chat(pals, names, { write: (t) => process.stdout.write(t), lines: console, you: me() });
       return 0;
     }
     case "view":
@@ -262,6 +281,8 @@ async function main(argv: string[]): Promise<number> {
       enterLobby(pals.box, { kind: "service", name: "pals view", emoji: "🪟", what: "pals view", intent: "chat with your pals in a browser; wakes them on schedule", url: server.url.toString() });
       for (;;) {
         await pals.tick().catch((e) => console.error(`tick: ${(e as Error).message}`));
+        // A quiet lounge gets a turn now and then: often while someone is here, hourly otherwise (ambient.ts).
+        await import("./ambient.ts").then(({ ambient }) => ambient(pals)).catch(() => {});
         await Bun.sleep(30_000);
       }
     }
@@ -334,6 +355,8 @@ async function main(argv: string[]): Promise<number> {
       enterLobby(pals.box, { kind: "service", name: "pals daemon", emoji: "⏰", what: "pals daemon", intent: "wake pals on their schedules" });
       for (;;) {
         for (const d of await pals.tick()) if (d.said) console.log(`${new Date().toISOString().slice(11, 19)} ${d.pal}: ${d.said.body.split("\n")[0]}`);
+        const a = await import("./ambient.ts").then(({ ambient }) => ambient(pals)).catch(() => null);
+        for (const p of a?.replies ?? []) console.log(`${new Date().toISOString().slice(11, 19)} ${p.from.name} (in the ${a!.space}): ${p.body.split("\n")[0]}`);
         await Bun.sleep(30_000);
       }
     }

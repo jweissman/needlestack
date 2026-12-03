@@ -3,13 +3,25 @@
 Needlestack is an experimental engineering air-traffic-control platform. It
 has three tools, each useful alone:
 
-- **Haystack (`hs`)** — a local repository appliance. It holds the register,
-  atlas, pins, ratchets and gates; it runs support tasks; it runs agents in
-  lanes and lands their work.
-- **Space Needle (`needle`)** — orchestration: jobs, schedules, agents, the
-  room, reports, and (later) coordination across machines.
-- **Pals (`pals`)** — small companions that read what you let them, remember
-  your conversations, and send you messages. They never operate anything.
+- **Haystack (`hs`)** knows. It is one repository's record and gates:
+  - the register, atlas, pins, ratchets and gates;
+  - a health meter over defects, features and debt;
+  - the repository's own support tasks;
+  - a read-only view of neighbouring repositories (`hs fleet`).
+- **Needle (`needle`)** acts. It is the operator:
+  - it puts agents to work on register items, and reviews and applies what they produce;
+  - it runs schedules;
+  - it works across a fleet of repositories, where each one's posture allows.
+- **Pals (`pals`)** talk. They are small companions in a shared room (full screen in a terminal, or a page). They:
+  - read what tools publish;
+  - remember your conversations;
+  - keep their own spaces.
+  They never operate anything.
+
+Each has its own README: [packages/haystack](packages/haystack/README.md),
+[apps/space-needle](apps/space-needle/README.md) and
+[packages/pals](packages/pals/README.md). Why the split is drawn this way:
+[docs/decisions/2026-12-03-each-tool-alone.md](docs/decisions/2026-12-03-each-tool-alone.md).
 
 The early design keeps execution close to the repository. Space Needle should
 coordinate; Haystack should resolve and execute the repository's own procedure.

@@ -55,7 +55,7 @@ export function distance(a: string, b: string): number {
 
 /** The states this register can hold: the four, plus any the older list form declared. */
 export const statesOf = (config: RegisterConfig = {}) => Object.keys(stateWords(config));
-export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support", "feature"];
+export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support", "feature", "debt"];
 
 /** Bronze: one authored row, exactly as written, with its source location. */
 export interface RegisterRow {

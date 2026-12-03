@@ -10,7 +10,8 @@
 
 import { CHARACTERS } from "./characters.ts";
 import { headlines } from "./idle.ts";
-import { Spaces, splitPowers } from "./spaces.ts";
+import { COMMON_POWERS, OWN_POWERS, POWER_FACES, Spaces, splitPowers, Todos } from "./spaces.ts";
+import { THEMES } from "./themes.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDue, parseCron } from "./cron.ts";
@@ -41,6 +42,8 @@ export interface Pal extends Named {
   model?: string;
   /** Name of an environment variable holding a Slack incoming-webhook URL. */
   slack_webhook_env?: string;
+  /** Powers given to this pal alone, beyond arranging rooms: "todo" (it keeps the household's list), "theme". */
+  powers?: string[];
   created_at: string;
 }
 
@@ -136,7 +139,7 @@ export interface Pals {
   /** One question, answered in character with nothing else in view (no shelf, no history). Nothing is posted. */
   ask(name: string, question: string): Promise<string | null>;
   /** Changes how a pal looks and when and where it speaks; checked like adopt. Undefined clears a key. */
-  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "habit" | "cron" | "outlets" | "voice">>): Pal;
+  update(name: string, patch: Partial<Pick<Pal, "display" | "emoji" | "color" | "brief" | "habit" | "cron" | "outlets" | "voice" | "powers">>): Pal;
 }
 
 /**
@@ -153,6 +156,8 @@ export interface GroupOptions {
   follow?: number;
   /** Pals may arrange the space (TOPIC, PIN, SOURCE, SPACE). Default true. */
   powers?: boolean;
+  /** The cue is not said in the room (an ambient turn: the clock nudges, nobody spoke). */
+  quietCue?: boolean;
   /** Each reply, and each marker of a power used, as it is posted: a terminal shows them as they come. */
   onReply?: (p: Post) => void | Promise<void>;
 }
@@ -348,7 +353,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
   }
 
   /** The one place a pal decides what to say. Marks what it read as read. */
-  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean; present?: string[]; mentioned?: boolean; space?: Wake["space"]; powers?: boolean }): Promise<Said | null> {
+  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean; present?: string[]; mentioned?: boolean; space?: Wake["space"]; powers?: boolean; keeps?: Wake["keeps"] }): Promise<Said | null> {
     const now = ctx.now ?? new Date();
     const state = loadState();
     const mine = state[pal.name] ?? {};
@@ -375,7 +380,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
       recent: box.posts({ from: pal.name, limit: 10 }).map((p) => p.body), history, world: pals.world(now),
       addressed: ctx.addressed, style: read().defaults?.style,
       display: pal.display, names: Object.fromEntries(list().filter((p) => p.display).map((p) => [p.name, p.display!])),
-      present: ctx.present, mentioned: ctx.mentioned, space: ctx.space, powers: ctx.powers,
+      present: ctx.present, mentioned: ctx.mentioned, space: ctx.space, powers: ctx.powers, keeps: ctx.keeps,
       // Asked about the news: today's headlines, as data. Never fetched otherwise.
       headlines: mail.some((p) => asksNews(p.body)) ? rotate((await (opts.news ?? (() => headlines(box)))()) ?? undefined, pal.name) : undefined,
     };
@@ -510,7 +515,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
 
     async group(room, members, text, from, o = {}) {
       const board = `room:${room}`;
-      const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: from.kind ?? "person" }, board, body: text });
+      const sent = box.post({ from: { name: from.name, emoji: from.emoji ?? "🧑", kind: from.kind ?? "person" }, board: o.quietCue ? "cues" : board, body: text, ...(o.quietCue ? { to: room } : {}) });
       const replies: Post[] = [];
       const failures: { pal: string; error: string }[] = [];
       const spaces = new Spaces(box);
@@ -522,10 +527,21 @@ export function createPals(opts: PalsOptions = {}): Pals {
         const sp = spaces.get(room);
         return { name: room, topic: sp.topic, pins: sp.pins.map((p) => p.text), sources: sp.sources.map((x) => ({ title: x.title, url: x.url })) };
       };
+      // What a pal keeps by its own powers: the household's to-do list, the theme.
+      const keepsOf = (pal: Pal): Wake["keeps"] =>
+        pal.powers?.length && powers
+          ? {
+              ...(pal.powers.includes("todo") ? { todo: Todos.of(box).of(pal.name).map((t) => `${t.done_at ? "(done) " : ""}${t.text}`) } : {}),
+              ...(pal.powers.includes("theme") ? { themes: Object.keys(THEMES), theme: spaces.get(room).theme ?? spaces.get("lounge").theme } : {}),
+            }
+          : undefined;
       const turns = new Map<string, number>();
       // A pal's words go up without its powers; each power used is a quiet marker after them.
       const post = async (pal: Pal, said: Said, answers?: Post) => {
-        const { said: words, powers: used } = powers ? splitPowers(said.body) : { said: said.body, powers: [] };
+        const split = powers ? splitPowers(said.body) : { said: said.body, powers: [] };
+        // Arranging rooms is everyone's; the to-do list and the theme belong to the pal they were given to.
+        const words = split.said;
+        const used = split.powers.filter((x) => (COMMON_POWERS as readonly string[]).includes(x.kind) || pal.powers?.includes(x.kind === "done" ? "todo" : x.kind));
         if (!words && !used.length) return null;
         // An @-reply says which message it answers, so a page can thread it.
         const p = words ? box.post({ from: { name: pal.name, emoji: pal.emoji, kind: "pal" }, board, body: words, meta: said.meta, ...(answers ? { refs: [`post:${answers.id}`] } : {}) }) : null;
@@ -533,8 +549,13 @@ export function createPals(opts: PalsOptions = {}): Pals {
         for (const power of used) {
           const r = spaces.use(power.kind === "space" ? power.name : room, power, pal.name);
           if (power.kind === "space" && r.ok) spaces.use(room, { kind: "pin", text: `#${power.name}: ${power.topic || "a new space"}` }, pal.name);
-          if (!r.ok) continue;
-          const marker = box.post({ from: { name: "spaces", emoji: power.kind === "topic" ? "🏷️" : power.kind === "pin" ? "📌" : power.kind === "source" ? "🔗" : "✨", kind: "tool" }, board, body: `${displayOf(pal)} ${r.said}` });
+          // A power that did not take is said quietly too, so the pal (and you) can see why: "no theme warm".
+          if (!r.ok) {
+            const why = box.post({ from: { name: "spaces", emoji: "·", kind: "tool" }, board, body: `${displayOf(pal)} couldn't: ${r.said}` });
+            await o.onReply?.(why);
+            continue;
+          }
+          const marker = box.post({ from: { name: "spaces", emoji: POWER_FACES[power.kind], kind: "tool" }, board, body: `${displayOf(pal)} ${r.said}` });
           await o.onReply?.(marker);
         }
         turns.set(pal.name, (turns.get(pal.name) ?? 0) + 1);
@@ -557,7 +578,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
           // A pal may be handed its own prompt (the playground: "answer what 🐸 said"); the room still shows one message.
           const mail = o.prompts?.[pal.name] ? [{ ...sent, body: o.prompts[pal.name]! }] : [sent];
           try {
-            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false, present: presentFor(pal), space: spaceNow(), powers }) };
+            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false, present: presentFor(pal), space: spaceNow(), powers, keeps: keepsOf(pal) }) };
           } catch (e) {
             failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
             return { pal, said: null };
@@ -588,7 +609,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
         const answered = await Promise.all(
           cues.map(async ({ pal, cue }) => {
             try {
-              return { pal, cue, said: await think(pal, { mail: [cue], history: now.filter((p) => p.id !== cue.id), addressed: true, mentioned: true, present: presentFor(pal), space: spaceNow(), powers }) };
+              return { pal, cue, said: await think(pal, { mail: [cue], history: now.filter((p) => p.id !== cue.id), addressed: true, mentioned: true, present: presentFor(pal), space: spaceNow(), powers, keeps: keepsOf(pal) }) };
             } catch (e) {
               failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
               return { pal, cue, said: null };
@@ -688,6 +709,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
         const d = read().defaults ?? {};
         if (patch.voice === "model" && !(pal.endpoint ?? d.endpoint) && !(pal.model ?? d.model)) throw new Error("a model voice needs an endpoint and a model (pals doctor, or [defaults] in pals.toml)");
       }
+      for (const k of patch.powers ?? []) if (!(OWN_POWERS as readonly string[]).includes(k)) throw new Error(`no power "${k}" (have: ${OWN_POWERS.join(", ")})`);
       if (patch.display !== undefined && patch.display.length > 40) throw new Error("a display name is at most 40 characters");
       const next: Pal = { ...pal };
       for (const [k, v] of Object.entries(patch)) (next as unknown as Record<string, unknown>)[k] = v === "" ? undefined : v;

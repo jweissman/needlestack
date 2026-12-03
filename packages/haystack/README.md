@@ -1,0 +1,26 @@
+# Haystack (`hs`)
+
+**One repository's record and gates.** Haystack reads the files a repository
+already has (its register of bugs and features, its tests, its own support
+script) and answers: what is wrong, what is next, what holds, how healthy is it.
+It needs no server and no other tool.
+
+```sh
+hs stats            # where things stand; the first line is the health meter
+hs health           # defects, features, debt: 0–100 each, and why
+hs punchlist --why  # open defects in work order
+hs verify           # the cheap first gate: register, pins, ratchets
+hs fleet            # your other repositories side by side, read-only
+```
+
+- **Reads:** the register (Markdown tables, with your own state words and
+  hashtags), the atlas (feature map with pins), `.haystack` (optional), and git.
+- **Writes:**
+  - its register, dry run until `--apply`;
+  - a ledger of readings in `.git/haystack`;
+  - sheets on the pals' shelf (`hs publish`).
+- **Never:** acts in another repository, or runs anything a repository didn't
+  name. Support tasks are named; there is no "run any command".
+
+Start with [docs/adopt.md](../../docs/adopt.md) for an existing repository, and
+[docs/haystack.md](../../docs/haystack.md) for the command model.

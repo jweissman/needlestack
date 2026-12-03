@@ -20,7 +20,7 @@ import { tidy } from "./tidy.ts";
 import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 
-export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy", "backlog"] as const;
+export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const fence = (text: string) => `\`\`\`text\n${text}\n\`\`\`\n`;
@@ -104,6 +104,19 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
         ],
         t,
         `${parts.length ? parts.join("; ") : "Nothing to tidy."}\n\n${t.lookalikes.map((l) => `- ${l.a} ~ ${l.b} (${l.overlap})`).join("\n")}\n`,
+      );
+    } else if (topic === "health") {
+      // The meter, for the pals to read (they cannot change it): defects, features, debt.
+      const { projectHealth, renderHealth } = await import("./health.ts");
+      const h = await projectHealth(ctx.root, ctx.config);
+      const f = h.facets;
+      emit(
+        "health",
+        `${project} health`,
+        `Health ${h.score}/100, ${h.word}. Defects ${f.defects.score} (${f.defects.says}); features ${f.features.score} (${f.features.says}); debt ${f.debt.score} (${f.debt.says}).`,
+        (["defects", "features", "debt"] as const).filter((k) => f[k].top.length).map((k) => `${k}: weighs most ${f[k].top.join(", ")}`),
+        { score: h.score, word: h.word, facets: f },
+        fence(renderHealth(h, project)),
       );
     } else if (topic === "atlas") {
       const view = atlasView(atlas, facts.items);

@@ -142,6 +142,10 @@ export interface HaystackConfig {
    * "note" (a raw note for triage), "lookalike" (a note about two items). Default: all three; [] takes nothing.
    */
   pals?: { intake?: string[] };
+  /** Which register kinds count toward each facet of `hs health` (defaults: defect/friction, feature/requirement, debt). */
+  health?: { defects?: string[]; features?: string[]; debt?: string[] };
+  /** Other repositories this one keeps an eye on, read-only (`hs fleet`); paths relative to this root. */
+  fleet?: { projects?: string[] };
 }
 
 export type Posture = "observe" | "recommend" | "dispatch";

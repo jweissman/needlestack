@@ -42,6 +42,12 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: common state words mean one of the four states, shown as written → packages/haystack/src/register.test.ts › the register's own words for states > common words mean one of the four states, are shown as written, and keep their date
   - pin: a support wrapper's commands are its case arms → packages/haystack/src/init.test.ts › hs init > a support wrapper's commands are its case arms, without help and the catch-all
 
+### E. Health and the fleet
+- `health` One meter from three facets of the register (defects, features, debt), and repositories side by side, read-only (docs/decisions/2026-12-03-each-tool-alone.md)
+  - pin: an item's kind or hashtag puts it in one facet → packages/haystack/src/health.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
+  - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → packages/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
+  - pin: the fleet is read-only and a P0 anywhere comes first → packages/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
+
 ## II. Needle — the project front door
 
 ### A. Orientation
@@ -70,6 +76,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: items without an owner are never offered to agents → packages/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
   - pin: a failed agent attempt goes to a person before any retry → packages/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
   - pin: steer holds while an item is worked or awaits review → e2e/agents.e2e.test.ts › steering toward the plan > steer dispatches one item, then holds while it works and while its patch awaits review
+  - pin: needle acts across the fleet only where a repository's posture says dispatch → apps/space-needle/src/fleet.test.ts › `needle acts across the fleet only where a repository's posture says dispatch; elsewhere it says what it would do`
 - `store` Durable jobs, receipts, messages and schedules
   - pin: a task records the job, plan, run and receipt → apps/space-needle/src/coordinator.test.ts › coordinator > a task records the job, the pilot's plan, the run and its receipt
   - pin: a receipt seen twice is recorded once → apps/space-needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
@@ -161,6 +168,10 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: @mentions by chosen name, id or animal, never an email → packages/pals/src/spaces.test.ts › `@mentions: by chosen name, id or animal; never an email`
   - pin: a pal @mentioned answers at once, to a fixed depth, and nobody holds the floor → packages/pals/src/spaces.test.ts › `a pal @mentioned answers at once; replies chain to a fixed depth and nobody holds the floor`
   - pin: powers arrange a pal's own space within limits → packages/pals/src/spaces.test.ts › `powers: a pal arranges its space with TOPIC, PIN, SOURCE and SPACE lines, within limits; the room sees its words`
+  - pin: styled lines are cut by columns, never through a wide face → packages/pals/src/screen.test.ts › `styled lines are cut by columns: escape codes kept, wide faces counted as two`
+  - pin: one view model for the terminal and the page; the frame fills the window with a framed input and every pal in the tray → packages/pals/src/screen.test.ts › `one view model: the tray says who is here and how, messages say who answered whom; the frame fills the window`
+  - pin: the to-do list and the theme are powers of one pal each → packages/pals/src/screen.test.ts › `powers of their own: only the keeper writes the to-do list; a theme needs the theme power`
+  - pin: a quiet room gives the quietest pal a turn, more often with people about → packages/pals/src/screen.test.ts › `ambient: a quiet room gives the quietest pal a turn, more often with people about; the cue is not said in the room`
 - `postbox` The local shelf and forum (RFC 0001)
   - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox

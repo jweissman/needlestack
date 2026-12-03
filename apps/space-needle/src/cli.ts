@@ -36,7 +36,12 @@ const HELP = `needle — project front door
   needle next [--json]                       the next best items, with reasons
   needle wake-up [--no-start] [--no-work]   the morning: services up, sheets published, the pals huddle and
                                              share any news, then needle puts free staff to work
-  needle steer [--agent claude] [--dry-run]  dispatch the next best agent-owned item, if there is room
+  needle steer [--agent claude] [--dry-run] [--focus defects|features|debt]
+                                             dispatch the next best agent-owned item, if there is room
+  needle fleet [--focus F] [--json]          your repositories side by side: health, next work, posture, agents at work
+  needle fleet work [--focus F] [--dry-run] [--max N]
+                                             put agents on the most urgent items across the fleet, where each
+                                             repository's posture is dispatch (elsewhere: what it would do)
   needle dispatch GOAL | --item ID [--agent claude]
                                              queue a coding agent (needs a listening actor)
   needle patch ID                            review an agent job's patch
@@ -435,8 +440,30 @@ async function main(argv: string[]): Promise<number> {
         if (json) console.log(JSON.stringify(steps, null, 2));
         return steps.every((s) => s.ok) ? 0 : 1;
       }
+      case "fleet": {
+        // Across repositories: hs fleet reads them; needle acts, where each one's posture allows (fleet.ts).
+        const { fleet, fleetWork, renderFleetWork } = await import("./fleet.ts");
+        const { renderFleet } = await import("../../../packages/haystack/src/fleet.ts");
+        const focus = one(o, "focus") as "defects" | "features" | "debt" | undefined;
+        if (focus && !["defects", "features", "debt"].includes(focus)) throw new Error("--focus is defects, features or debt");
+        if (rest[0] === "work") {
+          const r = await fleetWork(root, { focus, agent: one(o, "agent"), dryRun: o.flags.has("dry-run"), max: one(o, "max") ? Number(one(o, "max")) : undefined });
+          console.log(json ? JSON.stringify(r, null, 2) : renderFleetWork(r));
+          return 0;
+        }
+        const view = await fleet(root, { focus });
+        if (json) console.log(JSON.stringify(view, null, 2));
+        else {
+          console.log(renderFleet(view, { focus }).replace(/\n\n {2}hs fleet add[^\n]*$/, ""));
+          console.log("\nOPERATOR");
+          for (const p of view) console.log(`  ${p.name.padEnd(14)} posture ${p.posture.padEnd(10)} ${p.working} agent${p.working === 1 ? "" : "s"} working · ${p.review} awaiting review`);
+          console.log("\n  needle fleet work [--focus defects|features|debt] [--dry-run] puts agents on the most urgent, where posture allows");
+        }
+        return 0;
+      }
       case "steer": {
-        const r = await steer(c, { agent: one(o, "agent") ?? "claude", maxInFlight: Number(one(o, "max-in-flight") ?? 1), maxReview: Number(one(o, "max-review") ?? 2), dryRun: o.flags.has("dry-run") });
+        const focus = one(o, "focus") as "defects" | "features" | "debt" | undefined;
+        const r = await steer(c, { focus, agent: one(o, "agent") ?? "claude", maxInFlight: Number(one(o, "max-in-flight") ?? 1), maxReview: Number(one(o, "max-review") ?? 2), dryRun: o.flags.has("dry-run") });
         if (json) console.log(JSON.stringify(r, null, 2));
         else if (r.dispatched) console.log(`dispatched ${r.candidate} as job ${r.dispatched.id} → ${r.dispatched.pilot}`);
         else if (r.held) console.log(`held: ${r.held}${r.candidate ? ` (next: ${r.candidate})` : ""}`);

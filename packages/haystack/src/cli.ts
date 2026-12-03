@@ -19,6 +19,8 @@ const START = `hs — your repository's register, gates and health, from the fil
 
   start     hs init                 what hs found here: register, support wrapper, CI, baselines (--apply keeps it)
             hs stats                where things stand: open work, flow, next best, last gates
+            hs health               the meter: defects, features, debt (read-only; the pals read it too)
+            hs fleet                your repositories side by side, read-only (hs fleet add PATH)
   backlog   hs register             the register in its own words (show ID · add · set ID --state S; dry run unless --apply)
             hs punchlist --why      open defects in work order, with reasons
             hs atlas --items        the feature map with the register rolled onto it
@@ -45,6 +47,12 @@ const HELP = `hs — repository appliance
   handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind
                                         (from notes "Handoff (AGENT, ITEM): …"), apart from agent friction
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
+  health [--json]                       the meter: defects, features and debt, from the register, pins, ratchets, notes
+  fleet [--focus F] [--json]            several repositories side by side, read-only: health and next work
+  fleet next [--focus defects|features|debt] [--limit N] [--json]
+                                        the next work across the fleet, best first
+  fleet add PATH [--name N] | fleet remove NAME
+                                        your own list (~/.haystack/fleet.toml); [fleet] projects in .haystack too
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
@@ -526,8 +534,46 @@ async function main(argv: string[]): Promise<number> {
     }
     case "stats": {
       const { stats, render } = await import("./stats.ts");
+      const { projectHealth, healthLine } = await import("./health.ts");
       const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
-      console.log(json ? JSON.stringify(s, null, 2) : render(s));
+      const { items: _, ...health } = await projectHealth(ctx.root, ctx.config);
+      if (json) console.log(JSON.stringify({ ...s, health }, null, 2));
+      else {
+        const lines = render(s).split("\n");
+        // The meter goes under the title: the first thing to know is how the project is.
+        lines.splice(1, 0, `  health     ${healthLine(health)} — hs health`);
+        console.log(lines.join("\n"));
+      }
+      return 0;
+    }
+    case "health": {
+      const { projectHealth, renderHealth } = await import("./health.ts");
+      const { items: _, ...h } = await projectHealth(ctx.root, ctx.config);
+      console.log(json ? JSON.stringify(h, null, 2) : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes`);
+      return 0;
+    }
+    case "fleet": {
+      // The repositories you look after, side by side, read-only: health and what is next (fleet.ts).
+      const { addToFleet, fleetNext, fleetOf, fleetView, removeFromFleet, renderFleet } = await import("./fleet.ts");
+      const focus = one(o, "focus") as import("./health.ts").Facet | undefined;
+      if (focus && !["defects", "features", "debt"].includes(focus)) throw new Error("--focus is defects, features or debt");
+      if (action === "add") {
+        const e = addToFleet(name ?? need(o, "path"), one(o, "name"));
+        console.log(`added ${e.name} (${e.path}) to your fleet`);
+        return 0;
+      }
+      if (action === "remove") {
+        console.log(removeFromFleet(name ?? need(o, "name")) ? `removed ${name}` : `no ${name} in your fleet`);
+        return 0;
+      }
+      const view = await fleetView(fleetOf(ctx.root, ctx.config), { focus, per: action === "next" ? 10 : 3 });
+      if (action === "next") {
+        const next = fleetNext(view, Number(one(o, "limit") ?? 10));
+        if (json) console.log(JSON.stringify(next, null, 2));
+        else for (const n of next) console.log(`${n.project.padEnd(14)} ${n.id.padEnd(8)} ${n.pri.padEnd(3)} ${(n.facet ?? "-").padEnd(8)} ${n.for.padEnd(5)} ${n.what.slice(0, 80)}`);
+        return 0;
+      }
+      console.log(json ? JSON.stringify(view, null, 2) : renderFleet(view, { focus }));
       return 0;
     }
     case "measure": {

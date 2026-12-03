@@ -5,10 +5,10 @@
 // starts (--grant), not negotiated by the client.
 //
 // Grants:
-//   read      orient, register_list, jobs, job, messages, run_capability (read-only), ask
+//   read      orient, register_list, jobs, job, messages, run_capability (read-only), ask, health, fleet
 //   message   message_post
 //   register  register_add, register_set (Haystack's register:write capabilities)
-//   dispatch  dispatch_agent, cancel_job
+//   dispatch  dispatch_agent, cancel_job, fleet_work (only where a repository's posture is dispatch)
 
 import { agentResult, cancelJob, currentPlan, dispatchAgent, dispatchItem, observe, runCapability, runTask, type Coordinator } from "./coordinator.ts";
 import { orient } from "./orient.ts";
@@ -79,6 +79,38 @@ function tools(c: Coordinator, author: string): Tool[] {
         agents: c.store.jobs(200).filter((j) => j.kind === "agent" && (j.status === "queued" || j.status === "running")).map((j) => ({ ...j, doing: c.store.latestEvent(j.id) })),
         sessions: c.store.sessions(),
       }),
+    },
+    {
+      name: "health",
+      grant: "read",
+      description: "The project's health meter: defects (open, by priority), features (delivered, proven by pins), debt (debt items, slipped ratchets, untriaged notes); 0–100 each and overall.",
+      inputSchema: obj({}),
+      call: async () => {
+        const { projectHealth } = await import("../../../packages/haystack/src/health.ts");
+        const { configFor } = await import("../../../packages/haystack/src/fleet.ts");
+        const { items: _, ...h } = await projectHealth(c.root, await configFor(c.root));
+        return h;
+      },
+    },
+    {
+      name: "fleet",
+      grant: "read",
+      description: "Every repository in the fleet side by side (hs fleet): health, next work (optionally one facet: defects, features or debt), each one's needle posture and agents at work.",
+      inputSchema: obj({ focus: str("defects, features or debt", { enum: ["defects", "features", "debt"] }) }),
+      call: async (a) => {
+        const { fleet } = await import("./fleet.ts");
+        return fleet(c.root, { focus: a.focus });
+      },
+    },
+    {
+      name: "fleet_work",
+      grant: "dispatch",
+      description: "Put agents on the most urgent items across the fleet, one per repository, where its Needlefile posture is dispatch; elsewhere says what it would do. dry_run to see first.",
+      inputSchema: obj({ focus: str("defects, features or debt", { enum: ["defects", "features", "debt"] }), dry_run: { type: "boolean" }, max: { type: "number" } }),
+      call: async (a) => {
+        const { fleetWork } = await import("./fleet.ts");
+        return fleetWork(c.root, { focus: a.focus, dryRun: !!a.dry_run, max: a.max, connect: c.connect });
+      },
     },
     {
       name: "register_list",

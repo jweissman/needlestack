@@ -3,6 +3,15 @@ type Post = { id: string; at: string; from: { name: string; emoji?: string; kind
 type Mind = { where: "local" | "cloud" | "built-in"; voice: string; model?: string; endpoint?: string; label: string };
 type Pal = { name: string; display: string; color: string; emoji: string; voice: string; brief: string; cron?: string; reads: string[]; outlets: string[]; mind: Mind; status: { ok: boolean | null; note: string }; last: Post | null };
 type Presence = { id: string; kind: string; name: string; emoji?: string; what: string; intent: string; pid: number; url?: string; pal?: string; parent?: string; detail?: Record<string, string | number>; since: string };
+// The room's view model, the same one the terminal draws (view.ts, /api/view/:space).
+type View = {
+  space: { name: string; title: string; topic?: string; pins: string[]; sources: { title: string; url: string }[] };
+  theme: { name: string; mood: string; hex: Record<"accent" | "frame" | "quiet" | "ground" | "glow", string> };
+  tray: { name: string; display: string; emoji: string; color: string; mood: string; sign: string; note?: string }[];
+  messages: { id: string; at: string; kind: string; from: string; display: string; emoji: string; color: string; body: string; continues: boolean; replyTo?: { id: string; display: string } }[];
+  todo?: { display: string; emoji: string; items: { text: string; done: boolean }[] };
+  people: string[];
+};
 type Lobby = { lobby: Presence[]; bindings: { pal: string; label: string }[]; pals: number };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -229,8 +238,15 @@ async function show(name: string) {
   // The huddle is theirs: you read it, you talk in the lounge.
   $<HTMLFormElement>("say").hidden = (!pal && !room) || room === "huddle" || room === "playground";
   $("play").hidden = room !== "playground";
-  const url = pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : room ? `/api/rooms/${encodeURIComponent(room)}` : "/api/inbox";
-  const thread = (await (await fetch(url)).json()) as Post[];
+  const url = pal ? `/api/pals/${encodeURIComponent(name)}/conversation` : room ? `/api/view/${encodeURIComponent(room)}` : "/api/inbox";
+  const got = await (await fetch(url)).json();
+  // A room comes as its view model: the messages, the tray, the theme, the topic.
+  const view = room ? (got as View) : null;
+  const thread: Post[] = view
+    ? view.messages.map((m) => ({ id: m.id, at: m.at, from: { name: m.from, emoji: m.emoji, kind: m.kind }, board: `room:${room}`, body: m.body, ...(m.replyTo ? { subject: `↩ ${m.replyTo.display}` } : {}) }))
+    : (got as Post[]);
+  dress(view);
+  if (view && room !== "huddle" && room !== "playground") $("about").textContent = view.space.topic ?? "say something to all of them, or @ one";
   const atBottom = $("thread").scrollHeight - $("thread").scrollTop - $("thread").clientHeight < 80;
   $("thread").innerHTML = thread.length
     ? thread.map(bubble).join("")
@@ -246,6 +262,21 @@ async function show(name: string) {
     bottom();
     requestAnimationFrame(bottom);
   }
+}
+
+/** The theme and the tray, from the room's view model; a pal's own page keeps the house look. */
+function dress(v: View | null) {
+  const root = document.documentElement.style;
+  for (const k of ["accent", "frame", "quiet", "ground", "glow"] as const) v ? root.setProperty(`--${k}`, v.theme.hex[k]) : root.removeProperty(`--${k}`);
+  const tray = $("tray");
+  tray.hidden = !v;
+  if (!v) return;
+  tray.innerHTML =
+    v.tray
+      .map((p) => `<button class="pal-dot ${esc(p.mood)}" data-name="${esc(p.name)}" style="--c:${esc(p.color)}" title="${esc(p.display)} · ${esc(p.mood)}${p.note ? ` · ${esc(p.note)}` : ""}"><span class="face">${esc(p.emoji)}</span><span class="who">${esc(p.display)}</span><i>${esc(p.sign)}</i></button>`)
+      .join("") +
+    (v.todo?.items.length ? `<span class="todo" title="${esc(v.todo.items.map((t) => `${t.done ? "✓" : "•"} ${t.text}`).join("\n"))}">${esc(v.todo.emoji)} ${v.todo.items.filter((t) => !t.done).length} to do</span>` : "") +
+    `<span class="theme">${esc(v.theme.name)}${v.people.length ? ` · ${esc(v.people.join(", "))} here` : ""}</span>`;
 }
 
 document.addEventListener("click", (e) => {

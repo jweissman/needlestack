@@ -95,7 +95,11 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     setInterval(async () => {
       try {
         const { createPals } = await import("../../../packages/pals/src/pals.ts");
-        for (const d of await createPals().tick()) if (d.said) console.log(`pal ${d.pal}: ${d.said.body.split("\n")[0]!.slice(0, 80)}`);
+        const household = createPals();
+        for (const d of await household.tick()) if (d.said) console.log(`pal ${d.pal}: ${d.said.body.split("\n")[0]!.slice(0, 80)}`);
+        // The lounge is not silent until spoken to: an ambient turn when it has been quiet (pals/ambient.ts).
+        const { ambient } = await import("../../../packages/pals/src/ambient.ts");
+        await ambient(household).catch(() => null);
       } catch (e) {
         console.error(`pals tick failed: ${(e as Error).message}`);
       }

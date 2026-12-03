@@ -18,19 +18,21 @@ The repository's own record of what it is, what is wrong, and how to work on it.
 - **Start a simple remote agent** (`hs listen`) that talks to a needle instance
   and executes the support tasks this repository defines, and nothing else.
 
-## `needle` — orchestration
+## `needle` — the operator
 
-The long view and the traffic control over many hands at once.
+_Sharpened 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md)):
+Haystack knows, needle acts, pals talk._
 
-- **Long-term intelligence and codebase metrics**: trends, recon, reports,
-  initiatives and next-best work.
-- **Agent sessions**: start, name, follow and manage agents; review what they
-  produce.
-- **Drive local Haystack**: run support tasks on request or on a schedule.
-- **Air-traffic control**: many changes merging and batching at once. The
-  processes are defined in Haystack, run on different branches, and may need
-  to coordinate with CI.
-- **Agent chat space**: one room where people and agents talk.
+- **Agents at work:** start, name, follow and manage coding agents on register
+  items; review and apply what they produce.
+- **Across a fleet:** `needle fleet` reads every repository through Haystack.
+  `needle fleet work --focus defects|features|debt` puts agents on the most
+  urgent items, only where a repository's posture is `dispatch`.
+- **Drive local Haystack:** run support tasks on request or on a schedule.
+- **Air-traffic control:** many changes merging and batching at once, under
+  each repository's own landing procedure.
+- **Long-term intelligence:** trends, reports, initiatives, the operator's MCP
+  for an agent that does all of the above under grants.
 
 ## `pals` — small friends
 
