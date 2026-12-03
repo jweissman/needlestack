@@ -68,6 +68,8 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-229 | needle steer dispatches where the Needlefile posture is recommend or observe; only needle fleet work honours posture (2026-12-03-each-tool-alone) | defect | open | P2 | cli | I-3 |  | agent |
 | NS-253 | Local codex edits fail on real files: with LM Studio's id (openai/gpt-oss-20b) codex runs on fallback metadata and gpt-oss calls exec_command {cmd: apply_patch, patch: …}; codex drops patch and the model retries blind (13 bare calls in one run; 9 of 10 evolve variants changed nothing). Tiny files work. Teaching a heredoc breaks LM Studio's tool-call JSON. Fix the edit path: a tool shape we control (NS-123), or a model name codex knows (gpt-oss:20b resolves in LM Studio; untested end to end) | defect | open | P1 | agents | I-0 |  | agent |
 | NS-254 | A local agent repeats an identical failing tool call a dozen times: the harness should notice the same command and output three times running and nudge with the failure's own words (or stop the run), not wait out the timeout | defect | open | P2 | agents | I-0 |  | agent |
+| NS-258 | hs land leaves the lanes it landed (apps/haystack/src/land.ts): after a rebase-ff landing the lane still shows +1 (new commits on trunk), so hs warden proposes landing it again; landing should remove the lane, as hs work does, or mark it landed | defect | open | P2 | landing | I-2 |  | agent |
+| NS-259 | hs lane list shows a worktree twice on macOS: once as the lane (/var/folders/…) and once unclaimed (/private/var/folders/…); listLanes in apps/haystack/src/lanes.ts should compare realpaths | defect | open | P3 | landing | I-2 |  | agent |
 
 ## Wanted
 
