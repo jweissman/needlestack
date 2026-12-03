@@ -38,6 +38,8 @@ adds reach and continuity without changing the underlying work model.
 | [Haystack and the gists](design/2026-12-03-haystack-and-the-gists.md) | Review: what we kept from the three Haystack gists, what we added, and what we owe (validate, pin kinds, human acceptance, a warm server) |
 | [`.hs` and needle-lang](design/2026-12-03-hs-script-and-needle-lang.md) | Design: the repository as objects (queries, task composition, a REPL); plays and policies for the operator |
 | [UI concepts](design/2026-12-03-ui-concepts.md) | Sketch: haystack-web (the ideas first), needle (the fleet, review, evolution, plays), the console |
+| [Pals clusters](design/2026-12-03-pals-clusters.md) | Design: one invitation to a room; lend a spare machine for named runs; test shards first (the deeptest idea), work orders are register items |
+| [Register review](design/2026-12-03-register-review.md) | Review: the register against pals-first, DX-first, user-first, simplicity-first, measured with hs; proposals for S-5 |
 | [hs academy](design/2026-12-03-academy.md) | Design, speculative: the same system pointed at teaching; tasks stay with robots, exercises go to the learner |
 | [The needle language](design/2026-12-03-needle-language.md) | Design: a closed language of the project's own nouns; selectors built, measures next |
 | [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Pals review the backlog and nominate (`READY: ID — why`); `hs intake` takes nominations and notes within bounds; the plan follows |
