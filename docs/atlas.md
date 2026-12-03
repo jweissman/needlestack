@@ -211,3 +211,4 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pin is an executable claim → e2e/journey.e2e.test.ts › journeys > a pin is an executable claim: rename the test that proves it and verify fails
   - pin: a sprint goes from plan to cycle → e2e/journey.e2e.test.ts › journeys > a sprint from plan to cycle: ranked by stream, progress from the register, frozen with a review, tagged, carried over
   - pin: one selector picks items and defines streams → e2e/journey.e2e.test.ts › journeys > selectors: one sentence picks items on the command line and defines the streams
+  - pin: the fire warden lands in priority order and keeps a lane per stream from the burnzone → e2e/journey.e2e.test.ts › journeys > the fire warden: a burnzone says what may run unattended, landings go in priority order, a lane per stream

@@ -1,0 +1,51 @@
+# Ratchets: one thing that can only get better from today
+
+**The experience.** You pick a number you would like to see fall (TODOs, type
+errors, the longest file) or rise (passing tests, coverage). You adopt it at
+**today's value**, whatever that is. From then on, a change that moves it the
+wrong way fails `hs verify`. A change that moves it the right way lets you
+tighten the baseline with `--update`, which never loosens it.
+
+There's no cleanup sprint, and nobody has to agree a target first. The codebase
+improves by refusing to get worse.
+
+```toml
+[ratchet.todos]
+command = "grep -rho TODO src | wc -l"   # the last number printed is the reading
+baseline = "ratchets/todos.json"         # { "value": 1 }
+compare = "nonincreasing"
+inputs = ["src/**"]                      # cached by these files' content
+```
+
+**Kinds** (all in examples/orchard):
+
+| Kind | Example | Direction |
+| --- | --- | --- |
+| **count** | TODO markers, lint warnings, `any` casts | down |
+| **floor** | passing tests, coverage | up |
+| **size** | the longest file, bundle bytes, p95 latency from a baseline file | down |
+| **existence** | `console.log` in `src` | held at zero: a rule, not a trend |
+| **boundary** | imports that cross a line | a set, not a number ([boundaries](boundaries.md)) |
+
+**Why it matters alone.** It gives you a direction to hold instead of a target
+to argue about. It is also cheap to adopt in a repository with years of debt:
+the baseline is the debt, and it is allowed to exist, just not to grow.
+
+**Try it:**
+
+```sh
+hs ratchet add any_casts --command "grep -rho ' as any' src | wc -l" --compare nonincreasing --apply
+hs verify                       # passes at today's value
+hs ratchet any_casts --update   # after a cleanup: the baseline only tightens
+```
+
+**How it composes:**
+- a slipped ratchet weighs on the **debt** facet of `hs health`;
+- the doctor names it;
+- gates can require `ratchets`;
+- a [measure](measures.md) is the same number without the judgement.
+
+**Owed.** The gists asked for every held value to be one normalised record (id,
+direction or band, reading, baseline, slack, collector, freshness), so stale
+collectors can be scheduled. Measures in the needle language (NS-238) would
+let a ratchet be a count over the register with no shell at all.

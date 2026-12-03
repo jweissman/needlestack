@@ -74,11 +74,16 @@ Ratchets come in kinds:
 [`examples/orchard`](examples/orchard) has one of each, and its journeys
 ([`e2e/journey.e2e.test.ts`](e2e/journey.e2e.test.ts)) walk through them.
 
+Each idea has a page of its own in [docs/haystack/](docs/haystack/README.md):
+the experience, why it's worth having alone, and how it composes.
+
 On top of these sit the views that use them:
 - `hs health` meters defects, features and debt;
 - `hs kanban` is a board;
 - `hs sprint plan` and `hs sprint cycle` organise the work in streams;
-- `hs doctor`, `hs guru` and `hs tutor` are people in the tool.
+- `hs doctor`, `hs guru` and `hs tutor` are people in the tool;
+- `hs burnzone` and `hs warden` keep work moving unattended, with no flags
+  ([work](docs/haystack/work.md)).
 
 ## Adopt it one rung at a time
 

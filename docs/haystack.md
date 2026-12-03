@@ -1,5 +1,7 @@
 # Haystack
 
+_The constructs, one page each, are in [docs/haystack/](haystack/README.md): register, pins, ratchets, boundaries, maps, measures and gates, and work (streams, sprints, the burnzone, the warden). This page is the command model underneath them._
+
 _Status: component contract under design._
 
 Haystack is the local execution appliance. It makes repository procedure

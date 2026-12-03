@@ -28,6 +28,8 @@ const START = `hs — your repository's register, gates and health, from the fil
             hs tidy                 look-alike items, items nobody owns, items with no place
             hs sprint               the running sprint by stream; hs sprint plan ranks by severity × prevalence
             hs kanban               the register as a board (--by owner|initiative|stream, --sprint)
+            hs burnzone             what an agent may work unattended, and what keeps the rest out
+            hs warden [--apply]     the fire warden: base, sprint, landings in order, a lane per stream
   people    hs doctor [QUESTION]    the health manager: checks on hs and the project; ask it why
             hs guru [--sketch]      the project lead: critical paths; --sketch asks a frontier model for a plan
             hs tutor                the next Haystack widget worth adopting here, with a snippet
@@ -82,6 +84,11 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  burnzone [--where S] [--all] [--json] the tranche an agent may work with nobody watching (agent-owned, ready,
+                                        not P0, not protected, checkable), and near items with what keeps each out
+  warden [--per N] [--profile P] [--apply [--max N]] [--json]
+                                        one round of the fire warden: a green base, a running sprint, lanes landed
+                                        in order, a lane per stream from the burnzone; --apply runs the safe steps
   steward [once] [--every S] [--no-mind]
                                         Haystack's agent with a pal's face (🧭): answers @steward in the rooms by
                                         running hs's named commands under [steward] grant (read by default)
@@ -928,6 +935,41 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(json ? JSON.stringify(w, null, 2) : renderWork(w));
       return w.status === "escalated" ? 1 : 0;
+    }
+    case "burnzone": {
+      // What an agent may work with nobody watching, and what keeps the rest out (warden.ts).
+      const W = await import("./warden.ts");
+      const z = await W.burnzone(ctx);
+      const where = one(o, "where");
+      if (where) {
+        const { selector } = await import("../../../packages/lang/src/select.ts");
+        const { itemFields } = await import("./sprint.ts");
+        const pick = selector(where);
+        const { items } = await readRegister(ctx.root, ctx.config.register);
+        const ok = new Set(items.filter((i) => pick(itemFields(i, ctx.config.health))).map((i) => i.id));
+        z.in = z.in.filter((b) => ok.has(b.id));
+        z.near = z.near.filter((n) => ok.has(n.id));
+      }
+      console.log(json ? JSON.stringify(z, null, 2) : W.renderBurnzone(z, o.flags.has("all")));
+      return 0;
+    }
+    case "warden": {
+      // The fire warden (warden.ts): one round of what to do next; --apply runs the first safe steps with hs itself.
+      const W = await import("./warden.ts");
+      const r = await W.round(ctx, { per: one(o, "per") ? Number(one(o, "per")) : undefined, profile: one(o, "profile") });
+      if (json) console.log(JSON.stringify(r, null, 2));
+      else console.log(W.renderRound(r));
+      if (!o.flags.has("apply")) return 0;
+      const hs = [process.execPath, join(import.meta.dir, "cli.ts"), "--root", ctx.root];
+      let n = 0;
+      for (const s of r.steps.filter((x) => x.auto).slice(0, Number(one(o, "max") ?? 1))) {
+        console.log(`\n▶ hs ${s.argv.join(" ")}`);
+        const p = Bun.spawnSync([...hs, ...s.argv], { cwd: ctx.root, stdout: "inherit", stderr: "inherit" });
+        n++;
+        if (p.exitCode) return console.log(`  stopped: hs ${s.argv[0]} exited ${p.exitCode}`), 1;
+      }
+      console.log(`\nwarden: ran ${n} step(s)`);
+      return 0;
     }
     case "steward": {
       // Haystack's own agent wearing a pal's face (steward.ts): it answers @steward in the rooms by running Haystack's

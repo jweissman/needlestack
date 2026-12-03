@@ -113,4 +113,30 @@ describe("journeys", () => {
     expect(bad.code).not.toBe(0);
     expect(bad.stderr).toContain("ends too soon");
   });
+  test("the fire warden: a burnzone says what may run unattended, landings go in priority order, a lane per stream", async () => {
+    // As written, the P1 defect says how to tell but not where: it is near, and the burnzone says why.
+    let z = await f.hs("burnzone", "--json");
+    const zone = () => JSON.parse(z.stdout) as { in: { id: string }[]; near: { id: string; out: string }[] };
+    expect(zone().near.find((n) => n.id === "OR-5")?.out).toContain("says not where");
+    expect(zone().near.find((n) => n.id === "OR-3")?.out).toBe("a decision, not work");
+    // Grooming names the file: now an agent may take it with nobody watching.
+    await f.write("docs/register.md", (await f.read("docs/register.md")).replace('Loading "apple:x" makes a basket with NaN apples', 'load in src/store/save.ts turns "apple:x" into a basket with NaN apples; it should refuse it'));
+    z = await f.hs("burnzone", "--json");
+    expect(zone().in.map((b) => b.id)).toContain("OR-5");
+    f.git("commit", "-qam", "groom OR-5");
+    // Two lanes carry work: the P1 lands before the P2, and each holds its stream's slot.
+    for (const id of ["OR-6", "OR-5"]) {
+      const lane = await f.hs("lane", "new", id);
+      const path = lane.stdout.trim().split("\n").at(-1)!;
+      await Bun.write(`${path}/NOTES-${id}.md`, `${id}\n`);
+      Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", "add", "-A"], { cwd: path });
+      Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", "commit", "-qm", id], { cwd: path });
+    }
+    const r = JSON.parse((await f.hs("warden", "--json")).stdout) as { base: string; steps: { argv: string[] }[] };
+    expect(r.base).toBe("green");
+    const lands = r.steps.filter((s) => s.argv[0] === "land").map((s) => s.argv[1]);
+    expect(lands).toEqual(["OR-5", "OR-6"]);
+    // quality has its lane, so the warden starts nothing new there.
+    expect(r.steps.some((s) => s.argv[0] === "work" && ["OR-5", "OR-6", "OR-7"].includes(s.argv[1]!))).toBe(false);
+  });
 });

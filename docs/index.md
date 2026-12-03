@@ -34,6 +34,7 @@ adds reach and continuity without changing the underlying work model.
 | [2026-12-03: each tool alone](decisions/2026-12-03-each-tool-alone.md) | Haystack knows, needle acts, pals talk; federation is read-only in hs; needle acts across a fleet where posture allows; debt is a facet |
 | [2026-12-03: apps, packages and streams](decisions/2026-12-03-layout-and-streams.md) | Apps never import apps (a boundary in `hs verify`); three work streams; sprints from `hs sprint plan` |
 | [2026-12-03: the steward](decisions/2026-12-03-the-steward.md) | 🧭 Haystack's agent with a pal's face: answers @steward by running hs's named commands under `[steward] grant`; speaks for the household (digest, Slack) |
+| [Haystack, one idea at a time](haystack/README.md) | **Start here for hs.** A page per construct: register, pins, ratchets, boundaries, maps, measures and gates, work |
 | [Haystack and the gists](design/2026-12-03-haystack-and-the-gists.md) | Review: what we kept from the three Haystack gists, what we added, and what we owe (validate, pin kinds, human acceptance, a warm server) |
 | [`.hs` and needle-lang](design/2026-12-03-hs-script-and-needle-lang.md) | Design: the repository as objects (queries, task composition, a REPL); plays and policies for the operator |
 | [UI concepts](design/2026-12-03-ui-concepts.md) | Sketch: haystack-web (the ideas first), needle (the fleet, review, evolution, plays), the console |
