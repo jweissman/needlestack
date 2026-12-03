@@ -76,6 +76,7 @@ These are pleasant, but not the front door.
    ratchet.
 2. Make the six first-hour DX items the development stream's sprint S-5.
 3. Make the four legibility items the experience stream's S-5.
-4. Hold P3 items older than a week unless someone speaks for them. That's 14
-   today (`hs register --where "pri = P3 and state = open"`).
+4. Hold P3 items older than a week unless someone speaks for them. There are
+   29 open P3s (`hs register --where "pri = P3 and state = open"`); none is a
+   week old yet, so the rule starts to bite next week.
 5. Groom for the burnzone (NS-255): one pass naming the file for each of the 59.
