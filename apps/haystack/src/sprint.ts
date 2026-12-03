@@ -123,6 +123,8 @@ export interface Sprint {
   path: string;
   start: string;
   end: string;
+  /** Cycled: frozen as a record, no longer running. */
+  closed?: string;
   streams: { name: string; about?: string; ids: string[] }[];
 }
 
@@ -135,11 +137,14 @@ export function parseSprint(text: string, path: string): Sprint | null {
   const streams: Sprint["streams"] = [];
   for (const line of text.split("\n")) {
     const h = /^## (\S+)(?:\s+[—-]\s+(.*))?$/.exec(line);
+    // The review a cycle appends is not a stream.
+    if (h && h[1] === "Review") break;
     if (h) streams.push({ name: h[1]!, about: h[2], ids: [] });
     const item = /^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)/.exec(line);
     if (item && streams.length) streams.at(-1)!.ids.push(item[1]!);
   }
-  return { id: head[1]!, path, start: head[2]!, end: head[3]!, streams };
+  const closed = /^_Closed on (\d{4}-\d{2}-\d{2})/m.exec(text)?.[1];
+  return { id: head[1]!, path, start: head[2]!, end: head[3]!, ...(closed ? { closed } : {}), streams };
 }
 
 /** All sprints, oldest first. */
@@ -156,7 +161,7 @@ export function readSprints(root: string, config: HaystackConfig): Sprint[] {
 /** The sprint running today, if any. */
 export function currentSprint(root: string, config: HaystackConfig, now = new Date()): Sprint | undefined {
   const today = now.toISOString().slice(0, 10);
-  return readSprints(root, config).filter((s) => s.start <= today && today <= s.end).at(-1);
+  return readSprints(root, config).filter((s) => !s.closed && s.start <= today && today <= s.end).at(-1);
 }
 
 export function renderSprintFile(id: string, start: Date, config: HaystackConfig, streams: Stream[], sprint: Map<string, Pick[]>, exits: Record<string, string> = {}): string {
@@ -195,4 +200,64 @@ export function progress(s: Sprint, items: Item[]) {
 export function sprintLift(root: string, config: HaystackConfig, now = new Date()): { id: string; ids: Set<string> } | undefined {
   const s = currentSprint(root, config, now);
   return s ? { id: s.id, ids: new Set(s.streams.flatMap((x) => x.ids)) } : undefined;
+}
+
+// ---- The ceremony: hs sprint cycle ----
+
+export interface Cycle {
+  closing: Sprint;
+  done: string[];
+  /** Unfinished and still open: carried into the next sprint, in their streams. */
+  carried: string[];
+  /** Unfinished but held or gone: left behind, said why. */
+  dropped: { id: string; why: string }[];
+  next: { id: string; text: string; sprint: Map<string, Pick[]> };
+  review: string;
+}
+
+/**
+ * Closes a sprint and plans the next: what got done, what carries over (first in each stream), then each stream
+ * filled to `size` with the best new picks. Nothing is written here; the CLI writes, tags and freezes.
+ */
+export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: Stream[], config: HaystackConfig, o: { now?: Date; size?: number } = {}): Cycle {
+  const now = o.now ?? new Date();
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const ids = closing.streams.flatMap((x) => x.ids);
+  const done = ids.filter((id) => byId.get(id)?.state === "closed");
+  const dropped = ids
+    .filter((id) => !done.includes(id))
+    .flatMap((id) => {
+      const i = byId.get(id);
+      return !i ? [{ id, why: "no longer in the register" }] : i.state === "held" ? [{ id, why: "held on purpose" }] : [];
+    });
+  const carried = ids.filter((id) => !done.includes(id) && !dropped.some((d) => d.id === id));
+  // Carried items keep their place at the top of their stream; the rest is filled from the ranking.
+  const size = o.size ?? 6;
+  const which = streamOf(streams, (config as { health?: HealthConfig }).health);
+  const sprint = new Map<string, Pick[]>();
+  const pickOf = (id: string): Pick => {
+    const p = picks.find((x) => x.id === id);
+    if (p) return { ...p, why: ["carried over", ...p.why] };
+    const i = byId.get(id)!;
+    return { id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: i.owner === "agent" ? "agent" : "human", severity: 0, prevalence: 0, score: 0, why: ["carried over (blocked or in progress now)"] };
+  };
+  for (const s of [...streams.map((x) => x.name), UNSORTED]) {
+    const carry = carried.map(pickOf).filter((p) => p.stream === s);
+    const fresh = picks.filter((p) => p.stream === s && !carried.includes(p.id) && !done.includes(p.id)).slice(0, Math.max(0, size - carry.length));
+    if (carry.length || fresh.length) sprint.set(s, [...carry, ...fresh]);
+  }
+  const n = Number(closing.id.slice(2)) + 1;
+  const day = now.toISOString().slice(0, 10);
+  const review = [
+    "",
+    `## Review`,
+    "",
+    `_Closed on ${day} by \`hs sprint cycle\` (tagged sprint/${closing.id}). Frozen: a record, no longer running._`,
+    "",
+    `- **Done (${done.length} of ${ids.length}):** ${done.join(", ") || "nothing"}`,
+    `- **Carried into S-${n} (${carried.length}):** ${carried.join(", ") || "nothing"}`,
+    ...(dropped.length ? [`- **Left behind:** ${dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`] : []),
+    "",
+  ].join("\n");
+  return { closing, done, carried, dropped, review, next: { id: `S-${n}`, text: renderSprintFile(`S-${n}`, now, config, streams, sprint), sprint } };
 }

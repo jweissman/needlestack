@@ -55,6 +55,13 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → apps/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
   - pin: the fleet is read-only and a P0 anywhere comes first → apps/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
 
+### G. Ceremonies and the people in the tool
+- `ceremonies` The board, the sprint cycle, and three people in the tool: the doctor (health manager), the guru (project lead) and the tutor
+  - pin: the board shows columns by state with icons, urgent first → apps/haystack/src/ceremonies.test.ts › `the board: columns by state with icons, urgent first; by owner when asked`
+  - pin: the doctor answers only from its findings → apps/haystack/src/ceremonies.test.ts › the doctor answers from its findings through a local model, and only says what they say
+  - pin: the guru finds critical paths and labels a sketch as inference → apps/haystack/src/ceremonies.test.ts › `the guru: the longest chain of open needs per initiative, first step first, with a person's decisions; a sketch is labelled inference`
+  - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
+
 ## II. Needle — the project front door
 
 ### A. Orientation
@@ -187,3 +194,13 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: dead or silent processes drop out → packages/postbox/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
   - pin: an agent session is in the lobby while it works, with its job's intent → e2e/agents.e2e.test.ts › while an agent works, the lobby says who is running what, for what, and it leaves when done
   - pin: a pal answers who is up from the lobby, never leaking a token → packages/postbox/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
+
+## IV. Journeys — what a person does with hs over a morning (examples/orchard)
+
+### A. Every widget, end to end
+- `journeys` A small project that uses every Haystack widget, walked through by the real executable
+  - pin: a new maintainer reads the project through the meter, the board, the doctor, the guru and the tutor → e2e/journey.e2e.test.ts › journeys > a new maintainer reads the project: the meter, the board, the doctor, the guru and the tutor
+  - pin: the gates catch a count, an existence test and a boundary regressing → e2e/journey.e2e.test.ts › journeys > the gates hold, then catch regressions: a count, an existence test at zero, and a boundary
+  - pin: a pin is an executable claim → e2e/journey.e2e.test.ts › journeys > a pin is an executable claim: rename the test that proves it and verify fails
+  - pin: a sprint goes from plan to cycle → e2e/journey.e2e.test.ts › journeys > a sprint from plan to cycle: ranked by stream, progress from the register, frozen with a review, tagged, carried over
+  - pin: one selector picks items and defines streams → e2e/journey.e2e.test.ts › journeys > selectors: one sentence picks items on the command line and defines the streams

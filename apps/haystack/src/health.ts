@@ -171,3 +171,53 @@ export async function projectHealth(root: string, config: import("../../../packa
     .catch(() => 0);
   return { ...health(items, { pins, ratchets, untriaged }, (config as { health?: HealthConfig }).health), items };
 }
+
+// ---- The meter in colour: the health manager's face ----
+
+type RGB = [number, number, number];
+const fg = (c: RGB, s: string) => `\x1b[38;2;${c[0]};${c[1]};${c[2]}m${s}\x1b[39m`;
+const bold = (s: string) => `\x1b[1m${s}\x1b[22m`;
+const dim = (s: string) => `\x1b[2m${s}\x1b[22m`;
+/** Red at 0, amber at 50, green at 100. */
+export function scoreColor(score: number): RGB {
+  const t = Math.max(0, Math.min(1, score / 100));
+  const stops: RGB[] = [[235, 70, 70], [245, 180, 60], [90, 210, 120]];
+  const x = t * 2;
+  const k = Math.min(1, Math.floor(x));
+  const f = x - k;
+  return stops[k]!.map((v, n) => Math.round(v + (stops[k + 1]![n]! - v) * f)) as RGB;
+}
+const FACET_LOOK: Record<Facet, { icon: string; label: string; color: RGB; counts: string }> = {
+  defects: { icon: "🐞", label: "DEFECTS", color: [255, 120, 110], counts: "open defects and friction, weighted by priority" },
+  features: { icon: "✨", label: "FEATURES", color: [130, 170, 255], counts: "promised items delivered, and pins that hold" },
+  debt: { icon: "🧱", label: "DEBT", color: [210, 160, 255], counts: "debt items, slipped ratchets, untriaged notes" },
+};
+
+/** A bar that fills in the score's colour, shaded from dark to bright. */
+function bar(score: number, width: number, known = true): string {
+  if (!known) return dim("┄".repeat(width));
+  const full = Math.round((score / 100) * width);
+  const c = scoreColor(score);
+  return [...Array(width)].map((_, k) => (k < full ? fg(c.map((v) => Math.round(v * (0.55 + (0.45 * k) / width))) as RGB, "█") : dim("░"))).join("");
+}
+
+/** The meter for a terminal: bright, coloured, every component labelled with what it counts. */
+export function renderHealthColor(h: Health, name?: string): string {
+  if (h.word === "unknown") return `${bold("HEALTH")}${name ? `  ${name}` : ""}  ${dim("┄".repeat(24))}  ${dim("no register to read yet · hs init finds or starts one")}`;
+  const c = scoreColor(h.score);
+  const out = [
+    "",
+    `  ${bold(fg(c, "◉ HEALTH"))}${name ? `  ${bold(name)}` : ""}`,
+    `  ${bar(h.score, 32)}  ${bold(fg(c, String(h.score)))}${dim("/100")}  ${bold(fg(c, h.word.toUpperCase()))}`,
+    "",
+  ];
+  for (const f of FACETS) {
+    const x = h.facets[f];
+    const look = FACET_LOOK[f];
+    const score = x.known ? fg(scoreColor(x.score), bold(String(x.score).padStart(3))) : dim("  ?");
+    out.push(`  ${look.icon} ${bold(fg(look.color, look.label.padEnd(9)))} ${bar(x.score, 20, x.known)} ${score}  ${x.says}`);
+    out.push(`     ${dim(`${look.counts}${x.top.length ? ` · weighs most: ${x.top.join(" ")}` : ""}`)}`);
+  }
+  out.push("", `  ${dim("weights: defects 40% · features 35% · debt 25% (a part with nothing to judge does not count)")}`);
+  return out.join("\n");
+}

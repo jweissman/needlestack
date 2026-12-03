@@ -22,11 +22,15 @@ const START = `hs — your repository's register, gates and health, from the fil
             hs health               the meter: defects, features, debt (read-only; the pals read it too)
             hs fleet                your repositories side by side, read-only (hs fleet add PATH)
   backlog   hs register             the register in its own words (show ID · add · set ID --state S; dry run unless --apply)
+            hs register --where S   a selector: "facet = defects and pri <= P1", "capability in (pals, page)"
             hs punchlist --why      open defects in work order, with reasons
             hs atlas --items        the feature map with the register rolled onto it
             hs tidy                 look-alike items, items nobody owns, items with no place
             hs sprint               the running sprint by stream; hs sprint plan ranks by severity × prevalence
-            hs register --where S   a selector: "facet = defects and pri <= P1", "capability in (pals, page)"
+            hs kanban               the register as a board (--by owner|initiative|stream, --sprint)
+  people    hs doctor [QUESTION]    the health manager: checks on hs and the project; ask it why
+            hs guru [--sketch]      the project lead: critical paths; --sketch asks a frontier model for a plan
+            hs tutor                the next Haystack widget worth adopting here, with a snippet
             hs note -m "…"          write down friction for triage, outside the register
             hs intake               what the pals proposed: nominations and notes (--apply takes them)
   gates     hs verify               the cheap first gate: register, pins, ratchets (CI runs this first)
@@ -62,8 +66,19 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  kanban [--by state|owner|initiative|stream|kind] [--sprint] [--json]
+                                        the register as a board, cards with state and priority icons
+  doctor [QUESTION] [--json]            the health manager: checks on this hs and the project (exit 1 on a failure);
+                                        a question is answered from the findings by a local model ([doctor] endpoint)
+  guru [--sketch [QUESTION]] [--model M] [--json]
+                                        critical paths through the register; --sketch: a frontier model's plan (inference)
+  tutor [all] [--json]                  which widgets this repository uses, and the next to adopt, with a snippet
   streams [--json]                      the work streams ([stream.NAME] where = SELECTOR) and how many items each holds
   sprint [--json]                       the running sprint: each stream's items and how many are closed
+  sprint cycle [--size N] [--apply] [--force]
+                                        the ceremony: verify must pass, the running sprint is frozen with a review
+                                        (done, carried, left), tagged sprint/S-N, and the next is planned with what
+                                        carries over first
   sprint plan [--stream S] [--size N] [--apply]
                                         a sprint from each stream's ready items by severity × prevalence; --apply writes
                                         docs/sprints/S-N.md (edit it freely); while it runs its items rise in the plan
@@ -126,7 +141,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["adopt", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+const BOOLEAN = new Set(["adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -631,6 +646,35 @@ async function main(argv: string[]): Promise<number> {
         } else console.log(`${text}\n(dry run: --apply writes it to ${S.sprintDir(ctx.config)}/)`);
         return 0;
       }
+      if (action === "cycle") {
+        // The ceremony: get to stable, close and freeze the running sprint with a review, tag it, plan the next
+        // with what carries over first. A dry run unless --apply.
+        const closing = S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1);
+        if (!closing) throw new Error("no sprint to cycle: hs sprint plan --apply starts one");
+        const { verify } = await import("./execute.ts");
+        const v = await verify(ctx);
+        const stable = !v.failures.length;
+        const lookalikes = new Map<string, number>();
+        for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
+        const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
+        const picks = S.rank(facts.items, streams, { lookalikes, notes, nominations: readNominations(ctx.root) }, ctx.config.health);
+        const c = S.cycle(closing, facts.items, picks, streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
+        if (json) return console.log(JSON.stringify({ stable, failures: v.failures, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+        console.log(`CYCLE ${closing.id} → ${c.next.id}`);
+        console.log(`  stable     ${stable ? "✓ verify passes" : `✗ verify fails (${v.failures.length}): ${v.failures[0]}`}`);
+        console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
+        console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
+        if (c.dropped.length) console.log(`  left       ${c.dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`);
+        console.log(`  next       ${c.next.id}: ${[...c.next.sprint.entries()].map(([k, v]) => `${k} ${v.length}`).join(" · ")}`);
+        if (!o.flags.has("apply")) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
+        if (!stable && !o.flags.has("force")) throw new Error("get to stable first: verify must pass before a sprint closes (--force closes it anyway)");
+        const { appendFileSync } = await import("node:fs");
+        appendFileSync(join(ctx.root, closing.path), c.review);
+        const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
+        const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
+        console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);
+        return 0;
+      }
       const sp = S.currentSprint(ctx.root, ctx.config);
       if (!sp) {
         console.log("no sprint running: hs sprint plan shows one, --apply starts it");
@@ -645,10 +689,80 @@ async function main(argv: string[]): Promise<number> {
       }
       return 0;
     }
+    case "kanban":
+    case "board": {
+      // The register as a board (kanban.ts): columns by state, or --by owner|initiative|stream|kind; --sprint for the sprint's.
+      const { board, renderBoard } = await import("./kanban.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const by = (one(o, "by") ?? "state") as import("./kanban.ts").By;
+      if (!["state", "owner", "initiative", "stream", "kind"].includes(by)) throw new Error("--by is state, owner, initiative, stream or kind");
+      const S = await import("./sprint.ts");
+      const streams = S.streamsOf(ctx.config);
+      const sp = o.flags.has("sprint") ? S.currentSprint(ctx.root, ctx.config) : undefined;
+      if (o.flags.has("sprint") && !sp) throw new Error("no sprint running (hs sprint plan --apply)");
+      const cols = board(facts.items, { by, streamOf: streams.length ? S.streamOf(streams, ctx.config.health) : undefined, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined });
+      if (json) console.log(JSON.stringify(cols.map((c) => ({ title: c.title, cards: c.cards.map((i) => ({ id: i.id, what: i.what, state: i.state, pri: i.pri })) })), null, 2));
+      else console.log(`${sp ? `SPRINT ${sp.id}\n\n` : ""}${renderBoard(cols, { width: Math.min(process.stdout.columns || 110, 140), by, color: !!process.stdout.isTTY && !process.env.NO_COLOR, limit: Number(one(o, "limit") ?? 12) })}`);
+      return 0;
+    }
+    case "doctor": {
+      // The health manager (doctor.ts): checks on this Haystack and the project; a question gets an answer from them.
+      const { consult, examine, mindOf, renderFindings } = await import("./doctor.ts");
+      const { renderHealthColor, renderHealth } = await import("./health.ts");
+      const { findings, health } = await examine(ctx);
+      const question = o.words.slice(1).join(" ").trim();
+      if (json) return console.log(JSON.stringify({ findings, health }, null, 2)), findings.some((f) => f.verdict === "fail") ? 1 : 0;
+      const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
+      if (!question) console.log(color ? renderHealthColor(health, basename(ctx.root)) : renderHealth(health, basename(ctx.root)));
+      console.log(`\n${renderFindings(findings, color)}`);
+      if (question) {
+        const mind = mindOf(ctx.config);
+        try {
+          console.log(`\n  🩺 ${(await consult(question, findings, health, mind)).split("\n").join("\n     ")}`);
+        } catch (e) {
+          console.log(`\n  🩺 I can't think just now (${(e as Error).message}); the findings above are what I know. [doctor] endpoint and model in .haystack choose my mind.`);
+        }
+      }
+      return findings.some((f) => f.verdict === "fail") ? 1 : 0;
+    }
+    case "tutor": {
+      const { lessons, renderLessons } = await import("./tutor.ts");
+      const ls = await lessons(ctx);
+      console.log(json ? JSON.stringify(ls, null, 2) : renderLessons(ls, action === "all"));
+      return 0;
+    }
+    case "guru": {
+      // The project lead (guru.ts): critical paths for free; --sketch asks a frontier model for a plan over them.
+      const { criticalPaths, renderPaths, sketch } = await import("./guru.ts");
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const paths = criticalPaths(facts.items, Number(one(o, "limit") ?? 5));
+      if (json && !o.flags.has("sketch")) return console.log(JSON.stringify(paths, null, 2)), 0;
+      if (!o.flags.has("sketch")) return console.log(renderPaths(paths)), 0;
+      const { projectHealth } = await import("./health.ts");
+      const { plan } = await import("./plan.ts");
+      const { readNominations } = await import("./intake.ts");
+      const S = await import("./sprint.ts");
+      const { items: _, ...health } = await projectHealth(ctx.root, ctx.config);
+      const sp = S.currentSprint(ctx.root, ctx.config);
+      const next = plan(facts.items, undefined, readNominations(ctx.root), S.sprintLift(ctx.root, ctx.config)).next.slice(0, 8).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons }));
+      console.log(renderPaths(paths));
+      let text: string;
+      try {
+        text = await sketch({ project: basename(ctx.root), paths, health, sprint: sp && { id: sp.id, progress: S.progress(sp, facts.items) }, next, ask: o.words.slice(1).join(" ") || undefined }, { model: one(o, "model") });
+      } catch (e) {
+        const m = (e as Error).message;
+        console.log(`\nSKETCH  not available: ${/authentication|api key|credentials/i.test(m) ? "no Claude credentials here (ANTHROPIC_API_KEY, or ant auth login)" : m}. The paths above need no model.`);
+        return 0;
+      }
+      console.log(`\nSKETCH  inference by ${one(o, "model") ?? "claude-opus-5-5"}: read it, then file what you agree with\n\n${text}`);
+      return 0;
+    }
     case "health": {
       const { projectHealth, renderHealth } = await import("./health.ts");
       const { items: _, ...h } = await projectHealth(ctx.root, ctx.config);
-      console.log(json ? JSON.stringify(h, null, 2) : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes`);
+      const { renderHealthColor } = await import("./health.ts");
+      const color = process.stdout.isTTY && !process.env.NO_COLOR;
+      console.log(json ? JSON.stringify(h, null, 2) : color ? renderHealthColor(h, basename(ctx.root)) : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes`);
       return 0;
     }
     case "fleet": {

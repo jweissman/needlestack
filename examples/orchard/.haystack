@@ -1,0 +1,77 @@
+# orchard: every Haystack widget, small enough to read in one sitting.
+
+[register]
+sources = ["docs/register.md"]
+states = ["open", "active", "held", "closed"]
+kinds = ["initiative", "defect", "requirement", "direction", "debt"]
+intake = "docs/notes.md"
+
+[atlas]
+source = "docs/atlas.md"
+
+[support.test]
+description = "The tests"
+command = "bun test"
+permissions = ["repository:read"]
+
+# Measures: watched, not judged.
+[measure.source_lines]
+command = "cat src/*/*.ts | wc -l"
+unit = "lines"
+inputs = ["src/**/*.ts"]
+
+[measure.test_files]
+command = "ls test/*.test.ts | wc -l"
+inputs = ["test/**"]
+
+# Ratchets, five kinds.
+# A count: TODO markers may not increase.
+[ratchet.todos]
+command = "grep -rho TODO src | wc -l"
+baseline = "ratchets/todos.json"
+compare = "nonincreasing"
+inputs = ["src/**"]
+
+# A floor: passing tests may not decrease.
+[ratchet.tests]
+command = "bun test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
+baseline = "ratchets/tests.json"
+compare = "nondecreasing"
+inputs = ["src/**", "test/**"]
+
+# A size: the longest source file may not grow.
+[ratchet.largest_file]
+command = "wc -l src/*/*.ts | grep -v total | sort -n | tail -1 | grep -oE '^ *[0-9]+'"
+baseline = "ratchets/largest_file.json"
+compare = "nonincreasing"
+inputs = ["src/**"]
+
+# An existence test: at zero, it must stay at zero.
+[ratchet.console_logs]
+command = "grep -rho 'console.log' src | wc -l"
+baseline = "ratchets/console_logs.json"
+compare = "nonincreasing"
+inputs = ["src/**"]
+
+# A boundary: core imports nothing of ours; ui and store read core and not each other.
+[boundary.layers]
+modules = { core = "src/core/**", ui = "src/ui/**", store = "src/store/**" }
+allow = { core = [], ui = ["core"], store = ["core"] }
+ignore = ["**/*.test.ts"]
+baseline = "ratchets/layers.json"
+
+[gate.land]
+description = "Ready to land: the register reads, pins and ratchets hold, no open P0, the tests pass"
+requires = ["lint", "pins", "ratchets", "register: no open P0", "repo:test"]
+
+[stream.quality]
+about = "what is wrong, and what slows us down"
+where = "facet = defects or facet = debt"
+
+[stream.product]
+about = "what the stand should do next"
+where = "facet = features or kind = direction"
+
+[sprint]
+dir = "docs/sprints"
+days = 7
