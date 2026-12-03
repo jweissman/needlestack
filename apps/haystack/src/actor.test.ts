@@ -31,7 +31,7 @@ async function run(profile: Partial<AgentProfile>) {
 describe("continue-nudge (NS-104)", () => {
   test("what is missing: a diff, then a test", () => {
     expect(missingWork([])).toContain("without changing any files");
-    expect(missingWork(["src/a.ts"])).toContain("no test");
+    expect(missingWork(["src/a.ts"])).toContain("src/a.ts, and no *.test.ts file is among the changes");
     expect(missingWork([], "NO CHANGE NEEDED: the parser already rejects it")).toBeUndefined();
     expect(missingWork([], "every Write in the lane is refused as a sensitive file")).toBeUndefined();
     expect(missingWork(["src/a.ts", "src/a.test.ts"])).toBeUndefined();
@@ -42,7 +42,7 @@ describe("continue-nudge (NS-104)", () => {
     const { outputs, events } = await run({ resume: [process.execPath, "-e", FAKE, "{session}"] });
     expect(outputs.nudges).toHaveLength(2);
     expect(outputs.nudges[0]).toContain("without changing any files");
-    expect(outputs.nudges[1]).toContain("no test");
+    expect(outputs.nudges[1]).toContain("no *.test.ts file is among the changes");
     expect(outputs.files).toBe(2);
     expect(events.some((m) => m.endsWith(" s1"))).toBe(true); // the resume command named the session
   });

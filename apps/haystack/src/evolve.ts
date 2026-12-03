@@ -149,7 +149,11 @@ export async function evolve(ctx: RunContext, o: EvolveOptions, io: ActorIO): Pr
     const lane = await newLane(ctx.root, id, { item: o.item, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb });
     const started = Date.now();
     io.emit({ type: "event", run: id, seq: 0, kind: "notice", at: new Date().toISOString(), message: `${v.id} [${v.genes.join(", ") || "baseline"}] starts in ${lane.path}` });
-    const r = await agentRun({ ...ctx, config }, { lane: lane.id, profile, goal: goalWith(v.genes, brief) }, { ...io, emit: () => {} });
+    // Every event the agent makes goes to a log beside the evolution record, to read what it did and why.
+    const log = join(dirname(evolutionLog(ctx.root)), "evolution", `${id}.log`);
+    mkdirSync(dirname(log), { recursive: true });
+    appendFileSync(log, `# ${id} [${v.genes.join(", ") || "baseline"}]\n\n${goalWith(v.genes, brief)}\n\n# events\n`);
+    const r = await agentRun({ ...ctx, config }, { lane: lane.id, profile, goal: goalWith(v.genes, brief) }, { ...io, emit: (e) => appendFileSync(log, `${e.at.slice(11, 19)} ${e.kind} ${e.message ?? ""}\n`) });
     const out = r.outputs as { gates?: { name: string; status: string }[] };
     git(lane.path, "add", "-A");
     const numstat = git(lane.path, "diff", "--cached", "--numstat", lane.base).trim().split("\n").filter(Boolean);
@@ -158,6 +162,7 @@ export async function evolve(ctx: RunContext, o: EvolveOptions, io: ActorIO): Pr
     const j = existsSync(judgeFile) && files.length ? judge(lane.path, judgeFile, judgeDir) : existsSync(judgeFile) ? { pass: 0, fail: 1 } : undefined;
     const parts = { gates: out.gates ?? [], judge: j, files: files.length, lines, testTouched: files.some((f) => /\.test\.ts$/.test(f)) };
     const { score: n, why } = score(parts);
+    appendFileSync(log, `\n# result\n${JSON.stringify({ status: r.status, ...parts, reason: (r.outputs as { reason?: string }).reason, summary: String((r.outputs as { summary?: string }).summary ?? "").slice(0, 2000) })}\n`);
     const s: Scored = { ...v, lane: lane.id, path: lane.path, status: r.status, ...parts, minutes: Math.round((Date.now() - started) / 6000) / 10, score: n, why };
     mkdirSync(dirname(evolutionLog(ctx.root)), { recursive: true });
     appendFileSync(evolutionLog(ctx.root), `${JSON.stringify({ at: new Date().toISOString(), cycle, item: o.item, profile, ...s })}\n`);

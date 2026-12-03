@@ -10,6 +10,7 @@ export const GENES: Record<string, string> = {
   "done-when": "You are done only when: a test covers the change, the tests you touched pass, and `bun check` passes. Then stop and summarize in two lines.",
   examples: "Write at least two test cases: the case from the item, and one existing behaviour that must not change.",
   terse: "Do not explain at length. Make the change, run the checks, and summarize in at most three lines.",
+  restate: "Before changing anything, write one sentence saying what behaviour must change and one saying what must stay the same, from the item's own words. Do exactly that, and not the opposite.",
   "read-pointers": "The brief lists files to look at. Open each of them first; they were chosen for this item.",
 };
 

@@ -143,7 +143,9 @@ export function missingWork(changed: string[], summary?: string): string | undef
   // An agent that reports it is blocked (a refused edit, a permission) is not nudged into the same wall again.
   if (summary && /\b(blocked|refused|not permitted|permission (?:denied|check)|sensitive file)\b/i.test(summary)) return undefined;
   if (!changed.length) return `You stopped without changing any files. If the goal needs a change, make it now with tests, run the tests and typecheck, then summarize. If it truly needs none, reply "${"NO CHANGE NEEDED"}: <why>".`;
-  if (!changed.some((f) => TEST_FILE.test(f))) return `You changed ${changed.length} file(s) but no test. Add or update a test that covers the change, run the tests and typecheck, then summarize.`;
+  // Name the files: a small model told only "no test" answers "I added a test" without writing one.
+  if (!changed.some((f) => TEST_FILE.test(f)))
+    return `You changed ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? " and more" : ""}, and no *.test.ts file is among the changes on disk. Saying you added a test does not add one: open the nearest *.test.ts, add a test case that fails without your change, run it with bun test, then summarize.`;
   return undefined;
 }
 
