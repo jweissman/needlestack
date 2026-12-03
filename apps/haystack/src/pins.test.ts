@@ -42,6 +42,9 @@ describe("pins", () => {
       item: "WG-3",
     });
     expect(parsePin("x → a.test.ts › `unclosed; y", "c")).toBeString();
+    // A ';' inside a test name stays in the name; one before another file still separates proofs (NS-201).
+    expect(parsePin("x → a.test.ts › first part; second part", "c")).toMatchObject({ proofs: [{ file: "a.test.ts", test: "first part; second part" }] });
+    expect(parsePin("x → a.test.ts › word; more; b.test.ts › z (WG-9)", "c")).toMatchObject({ item: "WG-9", proofs: [{ test: "word; more" }, { file: "b.test.ts", test: "z" }] });
     expect(parsePin("no arrow here", "c")).toBeString();
     expect(parsePin("claim → a.test.ts", "c")).toBeString();
   });

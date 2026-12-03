@@ -37,7 +37,7 @@ export function parsePin(text: string, capability: string): Omit<AtlasPin, "line
   if (ref) rest = rest.slice(0, ref.index);
   const proofs: PinProof[] = [];
   if ((rest.match(/`/g)?.length ?? 0) % 2) return "pin has an unclosed ` in its proof";
-  for (const part of splitUnquoted(rest, ";").map((p) => p.trim()).filter(Boolean)) {
+  for (const part of splitProofs(rest).map((p) => p.trim()).filter(Boolean)) {
     // The first › or > separates the file; later ones join describe blocks.
     // A name in backticks is taken literally, so it may hold ;, ›, > or end in (ID).
     const [file, ...names] = splitUnquoted(part, "›>").map((s) => s.trim());
@@ -48,6 +48,20 @@ export function parsePin(text: string, capability: string): Omit<AtlasPin, "line
   }
   if (!proofs.length) return "pin has no proof";
   return { id: `${capability}/${slug(claim)}`, claim, proofs, item: ref?.[1] };
+}
+
+/**
+ * Proofs, split on a ';' only where another proof starts after it (a file, then › or >); any other ';' belongs to
+ * the test name, so `a.test.ts › first; second` is one proof (NS-201). Backticks still quote.
+ */
+function splitProofs(text: string): string[] {
+  const parts = splitUnquoted(text, ";");
+  const out: string[] = [parts[0]!];
+  for (const p of parts.slice(1)) {
+    if (/^\s*[^\s›>`;]+\.[A-Za-z0-9]+\s*[›>]/.test(p)) out.push(p);
+    else out[out.length - 1] += `;${p}`;
+  }
+  return out;
 }
 
 /** Split on any of the characters in `seps` that fall outside backticks. */
