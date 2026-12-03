@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { catalog, resolve } from "./capabilities.ts";
 import { invalidInputs, judge } from "./execute.ts";
-import { insertRow, normalize, parseRegister, select, setCell, stateOf, stateWords } from "./register.ts";
+import { insertRow, leadingState, normalize, parseRegister, select, setCell, stateOf, stateWords } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -142,6 +142,23 @@ describe("the register's own words for states", () => {
     expect(stateOf("WONTFIX", stateWords())).toBe("closed");
     // The older list form still allows a state of its own.
     expect(stateOf("triaged", stateWords({ states: ["open", "triaged", "closed"] }))).toBe("triaged");
+  });
+  test("a narrative cell is read by its deliberate leading state", () => {
+    const words = stateWords();
+    expect(leadingState("open (2026-12-03): acceptance: the exact test", words)).toEqual({ state: "open", said: "open" });
+    expect(leadingState("**fixed**: proved by test/widget.test.ts", words)).toEqual({ state: "closed", said: "fixed" });
+    expect(leadingState("open · progress: one half remains", words)).toEqual({ state: "open", said: "open" });
+    expect(leadingState("open risk", words)).toBeUndefined();
+
+    const facts = normalize(parseRegister(`| id | what | status | pri |
+|---|---|---|---|
+| KS-1 | It works | open (2026-12-03): acceptance: one proof | P1 |
+| KS-2 | It worked | fixed: test/widget.test.ts | P2 |`, "doc/bugs.md"));
+    expect(facts.faults).toEqual([]);
+    expect(facts.items.map((i) => [i.id, i.state, i.said, i.since])).toEqual([
+      ["KS-1", "open", undefined, "2026-12-03"],
+      ["KS-2", "closed", "fixed", undefined],
+    ]);
   });
 });
 

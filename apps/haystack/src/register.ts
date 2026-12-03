@@ -44,6 +44,26 @@ export function stateOf(word: string, words: Record<string, string[]>): string |
   return undefined;
 }
 
+/**
+ * The state at the front of a narrative status cell. Existing registers often keep evidence and history in the same
+ * cell: `open (2026-12-03): acceptance: …`, `fixed: proved by …`, or `open · progress: …`. Bronze stays whole;
+ * silver takes the leading word only when punctuation makes the boundary unambiguous.
+ */
+export function leadingState(text: string, words: Record<string, string[]>): { state: string; said: string } | undefined {
+  const normalized = text.trim().toLowerCase().replace(/^\*+/, "");
+  const candidates = Object.entries(words).flatMap(([state, list]) => [state, ...list].map((said) => ({ state, said })))
+    .sort((a, b) => b.said.length - a.said.length);
+  for (const candidate of candidates) {
+    if (normalized === candidate.said) return candidate;
+    if (!normalized.startsWith(candidate.said)) continue;
+    const rest = normalized.slice(candidate.said.length);
+    // Markdown emphasis may close after the word. Mere whitespace does not count: `open risk` is still an unknown
+    // repository word rather than silently becoming open.
+    if (/^(?:\*+)?\s*(?:\(|:|·|—|–)/.test(rest)) return candidate;
+  }
+  return undefined;
+}
+
 /** Edit distance, for near misses ("opne", "stauts"). */
 export function distance(a: string, b: string): number {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
@@ -209,12 +229,14 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     }
     // A state may carry a date, as in "open (2026-11-30)".
     item.tags = [...new Set([...hashtags(item.what), ...(item.tags ?? [])])];
-    const dated = /\((\d{4}-\d{2}-\d{2})\)\s*$/.exec(item.state);
+    const rawState = item.state;
+    const dated = /\((\d{4}-\d{2}-\d{2})\)/.exec(rawState);
     if (dated) item.since = dated[1];
-    const word = item.state.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
-    const state = stateOf(word, words);
+    const word = rawState.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
+    const read = leadingState(rawState, words);
+    const state = read?.state ?? stateOf(word, words);
     item.state = state ?? word;
-    if (state && state !== word) item.said = word;
+    if (state && (read?.said ?? word) !== state) item.said = read?.said ?? word;
     item.kind = (item.kind || "defect").toLowerCase();
     if (row.cells.__width) faults.push(`${where}: row has ${row.cells.__width} cells, header has fewer or more`);
     if (!item.id) {
