@@ -62,6 +62,13 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the guru finds critical paths and labels a sketch as inference → apps/haystack/src/ceremonies.test.ts › `the guru: the longest chain of open needs per initiative, first step first, with a person's decisions; a sketch is labelled inference`
   - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
 
+- `steward` 🧭 Haystack's agent with a pal's face (docs/decisions/2026-12-03-the-steward.md)
+  - pin: the steward routes a request only to Haystack's named commands → apps/haystack/src/steward.test.ts › the steward routes a request to one of Haystack's named commands, never anything else
+  - pin: the steward runs only what it is granted → apps/haystack/src/steward.test.ts › `the steward runs only what it is granted; anything else it describes for a person`
+  - pin: the steward answers where it was asked, once, and speaks for the household → apps/haystack/src/steward.test.ts › the steward answers @steward in the room where it was asked, once, and speaks for the household
+- `evolve` An evolutionary cycle for the agent brief: variants of genes on one item, judged
+  - pin: variants are the parent and its mutations, scored by judge, gates, a test and a small diff → apps/haystack/src/steward.test.ts › `evolve: variants are the parent and its mutations; a worktree scores by the judge, gates, a test and a small diff`
+
 ## II. Needle — the project front door
 
 ### A. Orientation

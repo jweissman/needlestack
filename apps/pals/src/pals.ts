@@ -269,6 +269,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
       return model(w, { endpoint, model: name, key: process.env.PALS_MODEL_KEY });
     },
     claude: (w, pal) => claude(w, pal, { client: opts.claudeClient }),
+    // A puppet has no mind here: it speaks only when the program that wears it (the steward: hs steward) does.
+    puppet: () => null,
     ...opts.voices,
   };
   const outlets: Record<string, OutletFn> = {

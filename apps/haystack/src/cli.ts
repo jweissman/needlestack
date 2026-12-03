@@ -42,7 +42,23 @@ const START = `hs — your repository's register, gates and health, from the fil
             hs ci --base main       the PR comment: touched pins, ratchet deltas, register items
             hs publish              reports onto the pals' shelf
 
+  hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
   hs help all lists every command. Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
+
+const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)
+
+  register   one list of what is wrong and wanted, a Markdown table in your words     hs register · hs lint
+  pin        a claim bound to the test that proves it, under a capability in the atlas hs verify · hs pins --run
+               - pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off
+  ratchet    a number that may only move one way from its baseline; at zero, a rule   hs verify · hs ratchet NAME --update
+               kinds: count (TODOs) · floor (passing tests) · size (longest file) · existence (0 console.log)
+  boundary   which modules may import which; no cycles; known crossings only shrink   hs boundaries [--adopt]
+  measure    a number with history, watched and not judged                            hs measure · hs trend NAME
+  gate       a named policy over all of these, the same locally and in CI             hs gate NAME
+  task       your own commands by name, run alike by people, CI and agents            hs test · hs land X
+
+  Built on them: hs health (defects, features, debt) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
+  Adopt one rung at a time: hs init → verify in CI → a ratchet → pins → a boundary → a gate → sprints (hs tutor says which)`;
 
 const HELP = `hs — repository appliance
 
@@ -66,6 +82,10 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  steward [once] [--every S] [--no-mind]
+                                        Haystack's agent with a pal's face (🧭): answers @steward in the rooms by
+                                        running hs's named commands under [steward] grant (read by default)
+  steward digest [--apply]              the day in the household and the meter; --apply posts it (and to Slack)
   evolve ITEM [--n 10] [--parallel 3] [--profile local] [--timeout S] [--genes a,b] [--keep-all]
                                         an evolutionary cycle for the agent brief: N variants (genes) work ITEM in
                                         their own lanes; gates, a hidden judge (.git/haystack/judges/ITEM.test.ts)
@@ -145,7 +165,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+const BOOLEAN = new Set(["no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -388,7 +408,7 @@ async function main(argv: string[]): Promise<number> {
   const o = options(argv);
   const [subject = "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
-    console.log(subject === "help" && action === "all" ? HELP : o.words.length && subject !== "help" ? helpFor(subject) : START);
+    console.log(subject === "help" && action === "all" ? HELP : subject === "help" && action === "ideas" ? IDEAS : o.words.length && subject !== "help" ? helpFor(subject) : START);
     return 0;
   }
   if (subject === "init") return init(root, o.flags.has("apply"));
@@ -761,6 +781,10 @@ async function main(argv: string[]): Promise<number> {
       console.log(`\nSKETCH  inference by ${one(o, "model") ?? "claude-opus-5-5"}: read it, then file what you agree with\n\n${text}`);
       return 0;
     }
+    case "ideas":
+    case "concepts":
+      console.log(IDEAS);
+      return 0;
     case "health": {
       const { projectHealth, renderHealth } = await import("./health.ts");
       const { items: _, ...h } = await projectHealth(ctx.root, ctx.config);
@@ -904,6 +928,42 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(json ? JSON.stringify(w, null, 2) : renderWork(w));
       return w.status === "escalated" ? 1 : 0;
+    }
+    case "steward": {
+      // Haystack's own agent wearing a pal's face (steward.ts): it answers @steward in the rooms by running Haystack's
+      // named commands under [steward] grant, and speaks for the household in a daily digest.
+      const St = await import("./steward.ts");
+      const { Postbox } = await import("../../../packages/postbox/src/postbox.ts");
+      const { mindOf } = await import("./doctor.ts");
+      const box = new Postbox();
+      if (action === "digest") {
+        const { projectHealth, healthLine } = await import("./health.ts");
+        const S = await import("./sprint.ts");
+        const { items: _, ...h } = await projectHealth(ctx.root, ctx.config);
+        const sp = S.currentSprint(ctx.root, ctx.config);
+        const facts = await readRegister(ctx.root, ctx.config.register);
+        const text = St.digest(box, { health: healthLine(h), sprint: sp ? `${sp.id} · ${S.progress(sp, facts.items).map((p) => `${p.stream} ${p.done}/${p.total}`).join(" · ")}` : undefined });
+        console.log(text);
+        if (o.flags.has("apply")) {
+          box.post({ from: { name: St.STEWARD.name, emoji: St.STEWARD.emoji, kind: "pal" }, board: "room:lounge", body: text });
+          const env = (ctx.config as { steward?: { slack_env?: string } }).steward?.slack_env ?? "STEWARD_SLACK_WEBHOOK";
+          const slack = await St.toSlack(text, process.env[env]).catch(() => false);
+          console.log(`\nposted in the lounge${slack ? " and to Slack" : ` (Slack: set ${env} to a webhook URL)`}`);
+        } else console.log("\n(dry run: --apply posts it in the lounge, and to Slack when configured)");
+        return 0;
+      }
+      const hs = [process.execPath, join(import.meta.dir, "cli.ts")];
+      const mind = o.flags.has("no-mind") ? undefined : mindOf(ctx.config);
+      const round = async () => {
+        const r = await St.steward(ctx, { box, hs, mind });
+        for (const a of r.answered) console.log(`${new Date().toISOString().slice(11, 19)} answered ${a.post}: ${a.command ?? "none"}${a.ran ? "" : " (not run)"}`);
+      };
+      if (o.flags.has("once") || action === "once") return await round(), 0;
+      console.log(`🧭 the steward is listening for @steward in the rooms (grants: ${St.grantsOf(ctx.config).join(", ")}) — Ctrl-C to stop`);
+      for (;;) {
+        await round().catch((e) => console.error(`steward: ${(e as Error).message}`));
+        await Bun.sleep(Number(one(o, "every") ?? 10) * 1000);
+      }
     }
     case "evolve": {
       // An evolutionary cycle for the brief (evolve.ts): N variants on one item, each in its own lane, scored.

@@ -46,24 +46,71 @@ hs init                        # what it found: your register in its own words, 
 Every tool finds its repository by walking up to `.haystack`, `Needlefile` or
 `.git`, so it works from any subdirectory.
 
-## hs: the repository appliance (works without needle)
+## The ideas haystack is built on
 
-`hs` with no arguments prints the journey; `hs help all` prints every command.
+A repository already knows a lot about itself, scattered across a bugs file,
+its tests, its CI and its baseline files. Haystack reads those files and makes
+the knowledge **checkable**. Markdown stays the database and git stays its
+history; every verdict cites the rows and files it came from, and nothing
+Haystack derives is written back as a second source of truth.
+
+| Idea | What it is | Looks like | Checked by |
+| --- | --- | --- | --- |
+| **register** | one list of what is wrong and what is wanted, in your own words and states | a Markdown table: `\| OR-5 \| loading "apple:x" gives NaN \| defect \| open \| P1 \|` | `hs lint`, `hs verify` |
+| **pin** | a **claim** about the product, bound to the **proof** that it holds | under a capability in the atlas: `- pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off` | `hs verify` (does that test still exist, and was it passing?) and `hs pins --run` |
+| **ratchet** | a number that may only move one way, from a saved baseline; at zero it is an existence test | `[ratchet.todos] command = "grep -rho TODO src \| wc -l"` with `compare = "nonincreasing"` | `hs verify`; `--update` only tightens |
+| **boundary** | the architecture as a ratchet over a *set*: which modules may import which, no cycles, no growing knots | `[boundary.layers] modules = { core = "src/core/**", ui = "src/ui/**" }` and `allow = { ui = ["core"], core = [] }` | `hs boundaries`, `hs verify` |
+| **measure** | a number with history, watched and not judged | `[measure.source_lines] command = "…"` | `hs measure`, `hs trend NAME` |
+| **gate** | a named policy over all of the above, the same locally and in CI | `[gate.land] requires = ["pins", "ratchets", "register: no open P0", "repo:test"]` | `hs gate land` |
+| **support task** | your own commands, by name, run the same way by people, CI and agents | `[support.test] command = "bun test"` | `hs test` |
+
+Ratchets come in kinds:
+- a **count** (TODOs, lint warnings);
+- a **floor** (passing tests, coverage);
+- a **size** (the longest file, bundle bytes);
+- an **existence** test at zero (no `console.log` in `src`);
+- a **boundary** (imports between modules).
+
+[`examples/orchard`](examples/orchard) has one of each, and its journeys
+([`e2e/journey.e2e.test.ts`](e2e/journey.e2e.test.ts)) walk through them.
+
+On top of these sit the views that use them:
+- `hs health` meters defects, features and debt;
+- `hs kanban` is a board;
+- `hs sprint plan` and `hs sprint cycle` organise the work in streams;
+- `hs doctor`, `hs guru` and `hs tutor` are people in the tool.
+
+## Adopt it one rung at a time
+
+Each rung is one command or one block of `.haystack`, and is useful without the
+next. `hs tutor` tells you which rung you are on, with a snippet made from your
+repository.
+
+| Rung | Do | You get |
+| --- | --- | --- |
+| 0 | `hs stats` in any repository, with no configuration | your register read in its own words, flow from git, what hs would set up (`hs init`) |
+| 1 | `hs init --apply` | a `.haystack` that names your register, your support script and your CI |
+| 2 | `hs verify` as the first step in CI | the register can't rot: duplicate ids, unknown states and broken references fail fast |
+| 3 | one `[ratchet.*]`, adopted at today's value | one thing that can only get better from today |
+| 4 | an atlas with a few `- pin:` lines | your feature list checks itself: a renamed or deleted test fails verify |
+| 5 | a `[boundary.*]`, adopted with `hs boundaries --adopt` | the architecture you mean, held: known crossings may only shrink |
+| 6 | a `[gate.*]`, `[stream.*]` and `hs sprint plan --apply` | one policy for landing, and a sprint planned by severity × prevalence |
+| 7 | needle and pals | agents working items in lanes, and company that reads your sheets |
+
+The everyday commands:
 
 ```sh
-hs stats                      # what is happening: register, flow, initiatives, blockers, gates, metrics
-hs recon                      # repository portrait: areas, tests, hotspots, largest files, agent authorship
-hs atlas --open --items       # the feature map (docs/atlas.md) with the register rolled up onto it
-hs punchlist --why            # open defects in work order: P0s first, then severity × impact
-hs lint                       # can every downstream tool read the register and atlas? (verify gates on it)
-hs register --state open      # the Markdown register; add/set edit it (dry run unless --apply)
-hs verify                     # register + pins + ratchets: the cheap first gate
-hs measure                    # pins, ratchets and metrics, cached by declared inputs, with trends
-hs trend tests                # one measure by revision
-hs metric add NAME --command "..." --inputs "src/**" --apply      # also: pin add, ratchet add
-hs tidy                       # grooming: look-alike items, no owner, no capability
-hs test | hs land feature-x   # your own support tasks by name; words after it reach script/support as "$@"
+hs stats              # where things stand: the meter, the sprint, flow, next best, last gates
+hs verify             # register + pins + ratchets + boundaries: the cheap first gate
+hs register --where "facet = defects and pri <= P1"    # the register, by a selector
+hs atlas --items      # the feature map with the register rolled up onto it
+hs boundaries         # imports that cross a line, files that knot together
+hs doctor             # what to fix now, and what to look at
+hs test · hs land X   # your own support tasks by name
 ```
+
+`hs` with no arguments prints the journey, `hs ideas` prints the ideas, and
+`hs help all` prints every command.
 
 ## needle: the project front door
 
@@ -152,10 +199,13 @@ execution.
 ## Repository shape
 
 ```text
-apps/needle/   `needle`: store, coordinator, pilots, schedules, serve, page
-apps/haystack/   `hs`: register, capabilities, pins, ratchets, runner mode
+apps/haystack/       `hs`: register, pins, ratchets, boundaries, gates, health, sprints, the steward
+apps/needle/         `needle`: the operator (jobs, agents, lanes, schedules, the fleet, the page)
+apps/pals/           `pals`: the household, the room, the page
+packages/postbox/    the shared runtime: postbox, lobby, names, cron
 packages/protocol/   configuration and runner-protocol types
-examples/            the widget-repo fixture
+packages/lang/       the needle language (selectors today)
+examples/            orchard (every widget), kestrel (adoption), widget-repo (the agent loop)
 e2e/                 end-to-end tests over the real CLIs
 docs/                product and protocol notes
 ```

@@ -33,6 +33,10 @@ adds reach and continuity without changing the underlying work model.
 | [Runner protocol](runner-protocol.md) | Implemented over stdio (hello, run, events, receipts, cancel, authority); other transports proposed |
 | [2026-12-03: each tool alone](decisions/2026-12-03-each-tool-alone.md) | Haystack knows, needle acts, pals talk; federation is read-only in hs; needle acts across a fleet where posture allows; debt is a facet |
 | [2026-12-03: apps, packages and streams](decisions/2026-12-03-layout-and-streams.md) | Apps never import apps (a boundary in `hs verify`); three work streams; sprints from `hs sprint plan` |
+| [2026-12-03: the steward](decisions/2026-12-03-the-steward.md) | 🧭 Haystack's agent with a pal's face: answers @steward by running hs's named commands under `[steward] grant`; speaks for the household (digest, Slack) |
+| [Haystack and the gists](design/2026-12-03-haystack-and-the-gists.md) | Review: what we kept from the three Haystack gists, what we added, and what we owe (validate, pin kinds, human acceptance, a warm server) |
+| [`.hs` and needle-lang](design/2026-12-03-hs-script-and-needle-lang.md) | Design: the repository as objects (queries, task composition, a REPL); plays and policies for the operator |
+| [UI concepts](design/2026-12-03-ui-concepts.md) | Sketch: haystack-web (the ideas first), needle (the fleet, review, evolution, plays), the console |
 | [hs academy](design/2026-12-03-academy.md) | Design, speculative: the same system pointed at teaching; tasks stay with robots, exercises go to the learner |
 | [The needle language](design/2026-12-03-needle-language.md) | Design: a closed language of the project's own nouns; selectors built, measures next |
 | [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Pals review the backlog and nominate (`READY: ID — why`); `hs intake` takes nominations and notes within bounds; the plan follows |
