@@ -95,6 +95,41 @@ requires = [
 - **`verify` is a gate:** if `[gate.verify]` is not defined, it means
   `["lint", "pins", "ratchets"]`.
 
+### Boundaries
+
+_Added 2026-12-03._ A **boundary** is a check over the architecture: named
+**modules** (by path), which may import which (**allow**), and the imports the
+code actually makes. It is a ratchet over a *set*, not a number:
+- **The baseline** lists today's known violations, one import at a time.
+- **A violation not in the baseline fails `hs verify`,** even if another one was fixed the same day.
+- **`hs boundaries --update`** drops the fixed violations and never adds one.
+  `--adopt` writes the first baseline.
+- **Cycles:**
+  - a cycle between modules is always a violation;
+  - the largest **knot** (files that import each other) may not grow past its baseline.
+
+```toml
+[boundary.architecture]
+modules = { haystack = "apps/haystack/**", postbox = "packages/postbox/**" }
+allow = { haystack = ["postbox"], postbox = [] }    # a module not listed may import anything
+ignore = ["**/*.test.ts"]
+baseline = "ratchets/architecture.json"
+```
+
+### Streams and sprints
+
+_Added 2026-12-03._ A **stream** is a selector over the register
+([the needle language](design/2026-12-03-needle-language.md), layer 2). An item
+belongs to the first stream that picks it.
+
+A **sprint** is a Markdown file (`docs/sprints/S-N.md`) planned by
+`hs sprint plan` from each stream's ready items, by **severity × prevalence**:
+- **Severity:** priority, with defects weighed half again.
+- **Prevalence:** how widespread the problem is. That is the pressure on its
+  area, look-alikes, what it unblocks, nominations, and notes that mention it.
+
+People edit the file freely. While a sprint runs, its items rise in the plan.
+
 ## Facets and health
 
 _Added 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md))._

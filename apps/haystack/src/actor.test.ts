@@ -1,0 +1,100 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentProfile } from "../../../packages/protocol/src/index.ts";
+import { agentRun, missingWork, runAgent } from "./actor.ts";
+import type { RunContext } from "./execute.ts";
+import { newLane } from "./lanes.ts";
+import { read as readLedger } from "./ledger.ts";
+
+// A fake Claude Code: states session s1; resumed (s1 in argv) it writes code, then, resumed again, a test.
+const FAKE = `const fs = require("fs");
+console.log(JSON.stringify({ type: "system", session_id: "s1" }));
+if (process.argv.includes("s1") && process.env.FAKE_LAZY !== "1") fs.writeFileSync(fs.existsSync("a.ts") ? "a.test.ts" : "a.ts", "1");
+console.log(JSON.stringify({ type: "result", result: "done", session_id: "s1" }));`;
+
+const root = mkdtempSync(join(tmpdir(), "actor-test-"));
+writeFileSync(join(root, "README.md"), "x\n");
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+async function run(profile: Partial<AgentProfile>) {
+  const base: AgentProfile = { command: [process.execPath, "-e", FAKE], format: "claude-stream-json", ...profile };
+  const ctx: RunContext = { root, config: { agent: { fake: base } } as RunContext["config"], runner: "test", revision: "test" };
+  const events: string[] = [];
+  const r = await runAgent(ctx, { id: 1, goal: "g", agent: "fake" }, root, { emit: (e) => events.push(e.message ?? ""), cancelled: () => false });
+  const outputs = r.outputs as { workspace: string; files: number; nudges: string[] };
+  rmSync(outputs.workspace, { recursive: true, force: true });
+  return { outputs, events };
+}
+
+describe("continue-nudge (NS-104)", () => {
+  test("what is missing: a diff, then a test", () => {
+    expect(missingWork([])).toContain("without changing any files");
+    expect(missingWork(["src/a.ts"])).toContain("no test");
+    expect(missingWork([], "NO CHANGE NEEDED: the parser already rejects it")).toBeUndefined();
+    expect(missingWork([], "every Write in the lane is refused as a sensitive file")).toBeUndefined();
+    expect(missingWork(["src/a.ts", "src/a.test.ts"])).toBeUndefined();
+    expect(missingWork(["e2e/x.ts"])).toBeUndefined();
+  });
+
+  test("an agent that stops short is resumed with what is missing until it is not", async () => {
+    const { outputs, events } = await run({ resume: [process.execPath, "-e", FAKE, "{session}"] });
+    expect(outputs.nudges).toHaveLength(2);
+    expect(outputs.nudges[0]).toContain("without changing any files");
+    expect(outputs.nudges[1]).toContain("no test");
+    expect(outputs.files).toBe(2);
+    expect(events.some((m) => m.endsWith(" s1"))).toBe(true); // the resume command named the session
+  });
+
+  test("resuming is bounded", async () => {
+    process.env.FAKE_LAZY = "1";
+    try {
+      const { outputs } = await run({ resume: [process.execPath, "-e", FAKE, "{session}"], nudges: 1 });
+      expect(outputs.nudges).toHaveLength(1);
+      expect(outputs.files).toBe(0);
+    } finally {
+      delete process.env.FAKE_LAZY;
+    }
+  });
+
+  test("a profile without a resume command is not nudged", async () => {
+    const { outputs } = await run({});
+    expect(outputs.nudges).toEqual([]);
+  });
+});
+
+describe("hs agent run --lane (NS-97)", () => {
+  // A fake agent that commits one file and leaves another uncommitted.
+  const WORKER = `const fs = require("fs"); const { execSync } = require("child_process");
+fs.writeFileSync("b.ts", "1"); execSync("git add b.ts && git -c user.name=a -c user.email=a@a commit -qm b");
+fs.writeFileSync("b.test.ts", "1");
+console.log(JSON.stringify({ type: "result", result: "done", session_id: "s" }));`;
+  const sh = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd }).stdout.toString().trim();
+
+  test("runs the profile in the lane, commits what is left, fetches the branch home, and records a receipt", async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), "agent-run-")));
+    sh(repo, "init", "-q", "-b", "main");
+    writeFileSync(join(repo, "a.ts"), "0");
+    sh(repo, "add", ".");
+    sh(repo, "commit", "-qm", "a");
+    const lane = await newLane(repo, "NS-1");
+    expect(lane.kind).toBe("clone");
+    const fake: AgentProfile = { command: [process.execPath, "-e", WORKER], format: "claude-stream-json" };
+    const ctx: RunContext = { root: repo, config: { agent: { fake } } as RunContext["config"], runner: "test", revision: "test" };
+    const io = { emit: () => {}, cancelled: () => false };
+    const r = await agentRun(ctx, { lane: "NS-1", goal: "add b" }, io);
+    const out = r.outputs as { workspace: string; files: number; lane: { branch: string; head: string; commits: number } };
+    expect(r.status).toBe("passed");
+    expect(out.workspace).toBe(lane.path);
+    expect(out.files).toBe(2);
+    expect(out.lane).toMatchObject({ branch: "lane/ns-1", commits: 2 });
+    // The clone's commits are on the repository's branch; the repository's own checkout is untouched.
+    expect(sh(repo, "rev-parse", "lane/ns-1")).toBe(out.lane.head);
+    expect(sh(repo, "ls-tree", "--name-only", "lane/ns-1").split("\n")).toEqual(["a.ts", "b.test.ts", "b.ts"]);
+    expect(sh(repo, "status", "--porcelain")).toBe("");
+    expect(readLedger(repo).at(-1)).toMatchObject({ capability: "agent:fake", status: "passed" });
+    await expect(agentRun(ctx, { lane: "NS-2", goal: "x" }, io)).rejects.toThrow("no lane NS-2");
+    rmSync(repo, { recursive: true, force: true });
+  });
+});

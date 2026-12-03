@@ -73,11 +73,11 @@ The register stays one list of items. Each item belongs to one facet:
 
 ## What else changed in pals, same day
 
-- **One view model** ([view.ts](../../packages/pals/src/view.ts)) for the terminal and the page. It holds:
+- **One view model** ([view.ts](../../apps/pals/src/view.ts)) for the terminal and the page. It holds:
   - the tray (every pal, how each one is);
   - messages, with whom each @-reply answers;
   - the space, the theme and the keeper's list.
-- **The terminal takes the window** (`pals room`, [screen.ts](../../packages/pals/src/screen.ts)):
+- **The terminal takes the window** (`pals room`, [screen.ts](../../apps/pals/src/screen.ts)):
   - a header;
   - the room;
   - a framed input box;
@@ -88,7 +88,7 @@ The register stays one list of items. Each item belongs to one facet:
   - `TODO:` and `DONE:` keep the household's to-do list (`powers = ["todo"]`, Charlie);
   - `THEME:` sets how a space looks (`powers = ["theme"]`, Ariadne).
   Like the other powers, they are text the pals runtime parses, and they reach only the postbox.
-- **Ambient turns** ([ambient.ts](../../packages/pals/src/ambient.ts)). When a space has been quiet:
+- **Ambient turns** ([ambient.ts](../../apps/pals/src/ambient.ts)). When a space has been quiet:
   - with a person in the room, the quietest pal gets a turn every six minutes;
   - alone, about hourly;
   - never at night with nobody about.

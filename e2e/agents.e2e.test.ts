@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { cleanEnv, fixture, startServe, type Fixture } from "./harness.ts";
 
 const REPO = new URL("..", import.meta.url).pathname;
-const NEEDLE = join(REPO, "apps/space-needle/src/cli.ts");
-const HS = join(REPO, "packages/haystack/src/cli.ts");
+const NEEDLE = join(REPO, "apps/needle/src/cli.ts");
+const HS = join(REPO, "apps/haystack/src/cli.ts");
 
 // Reads the brief on stdin, writes NOTES.md, prints a summary line.
 const FAKE_AGENT = `const brief = await Bun.stdin.text(); const goal = brief.split("\\n").find((l) => l.startsWith("Goal: ")); await Bun.write("NOTES.md", goal + "\\n"); console.log("wrote NOTES.md");`;
@@ -219,7 +219,7 @@ describe("steering toward the plan", () => {
 });
 
 test("agents never inherit the runner token", async () => {
-  const { agentEnv } = await import("../packages/haystack/src/actor.ts");
+  const { agentEnv } = await import("../apps/haystack/src/actor.ts");
   process.env.NEEDLE_TOKEN = "secret";
   try {
     expect(agentEnv(1).NEEDLE_TOKEN).toBeUndefined();
@@ -261,7 +261,7 @@ describe("agents have names", () => {
     const agent = (await f.needle("job", String(dispatched.id), "--json")).json().agent;
     expect((await f.needle()).stdout).toContain(`${agent.emoji} ${agent.name} is waiting for a runner`);
 
-    const tail = Bun.spawn([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "agent", agent.name.split("-")[1], "--follow", "--until-idle"], {
+    const tail = Bun.spawn([process.execPath, new URL("../apps/needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "agent", agent.name.split("-")[1], "--follow", "--until-idle"], {
       stdout: "pipe",
       env: { ...cleanEnv(), NO_COLOR: "1" },
     });
@@ -281,12 +281,12 @@ describe("agents have names", () => {
 });
 
 test("needle drydock launches a disposable, configured git copy", async () => {
-  const r = Bun.spawnSync([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "drydock", "--json"], { cwd: "/tmp" });
+  const r = Bun.spawnSync([process.execPath, new URL("../apps/needle/src/cli.ts", import.meta.url).pathname, "drydock", "--json"], { cwd: "/tmp" });
   const { dock, configured } = JSON.parse(r.stdout.toString());
   try {
     expect(configured).toBe(true);
     expect(Bun.spawnSync(["git", "log", "--format=%s"], { cwd: dock }).stdout.toString().trim()).toBe("drydock: widget-repo");
-    const orient = Bun.spawnSync([process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname], { cwd: dock });
+    const orient = Bun.spawnSync([process.execPath, new URL("../apps/needle/src/cli.ts", import.meta.url).pathname], { cwd: dock });
     expect(orient.stdout.toString()).toContain("example/widget-repo");
   } finally {
     Bun.spawnSync(["rm", "-r", "-f", dock]);
@@ -314,7 +314,7 @@ test("while an agent works, the lobby says who is running what, for what, and it
       expect(seen.find((l) => l.startsWith("worker "))).toContain("hs listen | running job 1 with");
       expect(seen.find((l) => l.startsWith("service "))).toContain("needle serve | orchestrating");
       // Afterwards only needle serve is still here.
-      const left = await Bun.$`${process.execPath} ${join(REPO, "packages/pals/src/cli.ts")} lobby --json`.env({ ...cleanEnv(), POSTBOX_HOME: f.postbox } as Record<string, string>).json();
+      const left = await Bun.$`${process.execPath} ${join(REPO, "apps/pals/src/cli.ts")} lobby --json`.env({ ...cleanEnv(), POSTBOX_HOME: f.postbox } as Record<string, string>).json();
       expect(left.map((p: { name: string }) => p.name)).toEqual(["needle serve"]);
     } finally {
       serve.proc.kill();

@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPals, Postbox } from "../packages/pals/src/index.ts";
+import { createPals, Postbox } from "../apps/pals/src/index.ts";
 
 const LOCAL = process.env.PALS_LIVE_LOCAL === "1";
 const FRONTIER = process.env.PALS_LIVE_FRONTIER === "1";

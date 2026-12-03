@@ -1,6 +1,6 @@
 # RFC 0001: the postbox — a local exchange for tools, agents and pals
 
-_Status: draft, implemented as `postbox/0.1` in `packages/pals/src/postbox.ts`._
+_Status: draft, implemented as `postbox/0.1` in `packages/postbox/src/postbox.ts`._
 
 ## Problem
 

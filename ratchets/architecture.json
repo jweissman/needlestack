@@ -1,0 +1,28 @@
+{
+  "violations": [
+    "apps/needle/src/cli.ts -> apps/haystack/src/fleet.ts",
+    "apps/needle/src/cli.ts -> apps/pals/src/pals.ts",
+    "apps/needle/src/cli.ts -> apps/pals/src/serve.ts",
+    "apps/needle/src/cli.ts -> apps/pals/src/tui.ts",
+    "apps/needle/src/coordinator.ts -> apps/haystack/src/health.ts",
+    "apps/needle/src/coordinator.ts -> apps/haystack/src/intake.ts",
+    "apps/needle/src/coordinator.ts -> apps/haystack/src/pointers.ts",
+    "apps/needle/src/dashboard.ts -> apps/haystack/src/atlas.ts",
+    "apps/needle/src/dashboard.ts -> apps/haystack/src/punchlist.ts",
+    "apps/needle/src/dashboard.ts -> apps/haystack/src/stats.ts",
+    "apps/needle/src/fleet.ts -> apps/haystack/src/fleet.ts",
+    "apps/needle/src/fleet.ts -> apps/haystack/src/health.ts",
+    "apps/needle/src/mcp.ts -> apps/haystack/src/fleet.ts",
+    "apps/needle/src/mcp.ts -> apps/haystack/src/health.ts",
+    "apps/needle/src/plan.ts -> apps/haystack/src/plan.ts",
+    "apps/needle/src/report.ts -> apps/haystack/src/recon.ts",
+    "apps/needle/src/report.ts -> apps/haystack/src/stats.ts",
+    "apps/needle/src/server.ts -> apps/haystack/src/notes.ts",
+    "apps/needle/src/server.ts -> apps/pals/src/ambient.ts",
+    "apps/needle/src/server.ts -> apps/pals/src/pals.ts",
+    "apps/needle/src/server.ts -> apps/pals/src/pals.ts",
+    "apps/needle/src/wake.ts -> apps/pals/src/morning.ts",
+    "apps/needle/src/wake.ts -> apps/pals/src/pals.ts"
+  ],
+  "knot": 4
+}

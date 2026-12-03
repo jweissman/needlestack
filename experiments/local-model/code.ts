@@ -14,18 +14,18 @@ const RESULTS = join(import.meta.dir, "results", `${MODEL.replace(/\W+/g, "-")}.
 mkdirSync(join(import.meta.dir, "results"), { recursive: true });
 
 const CANDIDATES: { file: string; fn: string; test: string }[] = [
-  { file: "packages/pals/src/cron.ts", fn: "parseCron", test: "packages/pals/src/cron.test.ts" },
-  { file: "packages/pals/src/cron.ts", fn: "matches", test: "packages/pals/src/cron.test.ts" },
-  { file: "packages/pals/src/cron.ts", fn: "nextAfter", test: "packages/pals/src/cron.test.ts" },
-  { file: "packages/pals/src/cron.ts", fn: "isDue", test: "packages/pals/src/cron.test.ts" },
-  { file: "packages/pals/src/tui.ts", fn: "mentions", test: "packages/pals/src/tui.test.ts" },
-  { file: "packages/haystack/src/pointers.ts", fn: "keywords", test: "packages/haystack/src/pointers.test.ts" },
-  { file: "packages/haystack/src/register.ts", fn: "tables", test: "packages/haystack/src/register.test.ts" },
-  { file: "packages/haystack/src/register.ts", fn: "setCell", test: "packages/haystack/src/register.test.ts" },
-  { file: "packages/haystack/src/register.ts", fn: "insertRow", test: "packages/haystack/src/register.test.ts" },
-  { file: "packages/haystack/src/execute.ts", fn: "judge", test: "packages/haystack/src/checks.test.ts" },
-  { file: "packages/haystack/src/execute.ts", fn: "whyFailed", test: "packages/haystack/src/work.test.ts" },
-  { file: "packages/haystack/src/plan.ts", fn: "plan", test: "packages/haystack/src/plan.test.ts" },
+  { file: "packages/postbox/src/cron.ts", fn: "parseCron", test: "packages/postbox/src/cron.test.ts" },
+  { file: "packages/postbox/src/cron.ts", fn: "matches", test: "packages/postbox/src/cron.test.ts" },
+  { file: "packages/postbox/src/cron.ts", fn: "nextAfter", test: "packages/postbox/src/cron.test.ts" },
+  { file: "packages/postbox/src/cron.ts", fn: "isDue", test: "packages/postbox/src/cron.test.ts" },
+  { file: "apps/pals/src/tui.ts", fn: "mentions", test: "apps/pals/src/tui.test.ts" },
+  { file: "apps/haystack/src/pointers.ts", fn: "keywords", test: "apps/haystack/src/pointers.test.ts" },
+  { file: "apps/haystack/src/register.ts", fn: "tables", test: "apps/haystack/src/register.test.ts" },
+  { file: "apps/haystack/src/register.ts", fn: "setCell", test: "apps/haystack/src/register.test.ts" },
+  { file: "apps/haystack/src/register.ts", fn: "insertRow", test: "apps/haystack/src/register.test.ts" },
+  { file: "apps/haystack/src/execute.ts", fn: "judge", test: "apps/haystack/src/checks.test.ts" },
+  { file: "apps/haystack/src/execute.ts", fn: "whyFailed", test: "apps/haystack/src/work.test.ts" },
+  { file: "apps/haystack/src/plan.ts", fn: "plan", test: "apps/haystack/src/plan.test.ts" },
 ];
 
 /** [start, end) of `export function NAME(...) {...}`: a brace scanner that skips strings, templates, comments and regex literals. */

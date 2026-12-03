@@ -8,23 +8,23 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### A. Register
 - `register` The Markdown register — parse, edit, lint, history
-  - pin: structural faults are reported, not repaired → packages/haystack/src/register.test.ts › register > structural faults are reported, not repaired
-  - pin: initiatives and needs resolve and never loop → packages/haystack/src/register.test.ts › register > initiatives and needs must resolve and must not loop
-  - pin: mutations patch the Markdown in place → packages/haystack/src/register.test.ts › register > mutations patch the Markdown in place
-  - pin: history turns versions into opened, changed and closed events → packages/haystack/src/register.test.ts › register history > transitions turn versions into opened, changed and closed events
+  - pin: structural faults are reported, not repaired → apps/haystack/src/register.test.ts › register > structural faults are reported, not repaired
+  - pin: initiatives and needs resolve and never loop → apps/haystack/src/register.test.ts › register > initiatives and needs must resolve and must not loop
+  - pin: mutations patch the Markdown in place → apps/haystack/src/register.test.ts › register > mutations patch the Markdown in place
+  - pin: history turns versions into opened, changed and closed events → apps/haystack/src/register.test.ts › register history > transitions turn versions into opened, changed and closed events
 
 ### B. Checks and measures
 - `haystack` Capabilities, pins, ratchets, metrics, cache, stats, atlas, punchlist
-  - pin: atlas pins are checked quasi-statically → packages/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
-  - pin: ratchets move only in their permitted direction → packages/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
-  - pin: a check runs again only when its inputs change → packages/haystack/src/measure.test.ts › a check runs again only when its inputs change, or when fresh
-  - pin: the atlas as a projection of the register's feature items, by hashtag → packages/haystack/src/atlas.test.ts › the atlas as a projection of the register: feature items by hashtag, in the order the register uses them
-  - pin: without an authored atlas, capability paths become the hierarchy → packages/haystack/src/atlas.test.ts › atlas > without an authored atlas, capability paths become the hierarchy (NS-44)
+  - pin: atlas pins are checked quasi-statically → apps/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
+  - pin: ratchets move only in their permitted direction → apps/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
+  - pin: a check runs again only when its inputs change → apps/haystack/src/measure.test.ts › a check runs again only when its inputs change, or when fresh
+  - pin: the atlas as a projection of the register's feature items, by hashtag → apps/haystack/src/atlas.test.ts › the atlas as a projection of the register: feature items by hashtag, in the order the register uses them
+  - pin: without an authored atlas, capability paths become the hierarchy → apps/haystack/src/atlas.test.ts › atlas > without an authored atlas, capability paths become the hierarchy (NS-44)
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
-  - pin: verify is the default gate, run requirement by requirement → packages/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
+  - pin: verify is the default gate, run requirement by requirement → apps/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
   - pin: verify gates on lint errors → e2e/needle.e2e.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
-  - pin: the PR comment shows touched pins, ratchet deltas and register items → packages/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
-  - pin: the GitHub Action gates on verify and keeps one comment per PR → packages/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)
+  - pin: the PR comment shows touched pins, ratchet deltas and register items → apps/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
+  - pin: the GitHub Action gates on verify and keeps one comment per PR → apps/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)
 
 ### C. Landing
 - `landing` Batch, bisect and land changes as a repository-defined procedure
@@ -39,14 +39,21 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the atlas is the register's own areas until someone authors one → e2e/adopt.e2e.test.ts › adopting an existing repository > the atlas is the register's own areas until someone authors one
   - pin: support runs through the repository's own door, with its words as data → e2e/adopt.e2e.test.ts › adopting an existing repository > support runs through the repository's own door, with its words as data
   - pin: with no register yet, verify passes and the first item starts one → e2e/adopt.e2e.test.ts › a repository with no register yet > verify passes, and the first item starts the register (NS-195)
-  - pin: common state words mean one of the four states, shown as written → packages/haystack/src/register.test.ts › the register's own words for states > common words mean one of the four states, are shown as written, and keep their date
-  - pin: a support wrapper's commands are its case arms → packages/haystack/src/init.test.ts › hs init > a support wrapper's commands are its case arms, without help and the catch-all
+  - pin: common state words mean one of the four states, shown as written → apps/haystack/src/register.test.ts › the register's own words for states > common words mean one of the four states, are shown as written, and keep their date
+  - pin: a support wrapper's commands are its case arms → apps/haystack/src/init.test.ts › hs init > a support wrapper's commands are its case arms, without help and the catch-all
+
+### F. Architecture and sprints
+- `boundaries` The architecture as a check, streams as selectors, sprints by severity × prevalence (docs/design/2026-12-03-needle-language.md)
+  - pin: imports are read from source, and cycles are found → apps/haystack/src/boundaries.test.ts › `imports are read from source: static, re-exports, dynamic and type-only; comments and packages are not ours`
+  - pin: a boundary is a ratchet over the set of violations → apps/haystack/src/boundaries.test.ts › `a boundary is a ratchet over the set of violations: known ones hold, a new one fails, fixed ones tighten, cycles count`
+  - pin: selectors pick items by their fields and are never run → apps/haystack/src/sprint.test.ts › `selectors: fields, priorities by urgency, lists, tags, not and brackets; a selector is parsed, never run`
+  - pin: a sprint ranks each stream by severity × prevalence and lifts the plan while it runs → apps/haystack/src/sprint.test.ts › `streams and sprints: each stream ranked by severity × prevalence; the sprint file is read back and lifts the plan`
 
 ### E. Health and the fleet
 - `health` One meter from three facets of the register (defects, features, debt), and repositories side by side, read-only (docs/decisions/2026-12-03-each-tool-alone.md)
-  - pin: an item's kind or hashtag puts it in one facet → packages/haystack/src/health.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
-  - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → packages/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
-  - pin: the fleet is read-only and a P0 anywhere comes first → packages/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
+  - pin: an item's kind or hashtag puts it in one facet → apps/haystack/src/health.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
+  - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → apps/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
+  - pin: the fleet is read-only and a P0 anywhere comes first → apps/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
 
 ## II. Needle — the project front door
 
@@ -54,7 +61,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 #### 1. Views
 - `orient` Orientation in the terminal
   - pin: a fresh repository is oriented honestly → e2e/needle.e2e.test.ts › a fresh repository > orientation is honest about knowing nothing yet
-  - pin: RECENT omits MCP read-tool jobs → apps/space-needle/src/orient.test.ts › RECENT omits MCP read-tool run jobs and their receipts
+  - pin: RECENT omits MCP read-tool jobs → apps/needle/src/orient.test.ts › RECENT omits MCP read-tool run jobs and their receipts
   - pin: a failing change surfaces at a dirty revision → e2e/needle.e2e.test.ts › the capability loop > a breaking change fails the job and surfaces in orientation at a dirty revision
 - `page` The project page served by needle serve
   - pin: the dashboard page and its snapshot are served → e2e/needle.e2e.test.ts › needle serve > the dashboard page and its snapshot are served
@@ -64,29 +71,29 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hs publish shelves Haystack's reports in the standard envelope → e2e/pals.e2e.test.ts › the shelf and a pal that reads it > hs publish puts Haystack's reports on the shelf in the standard envelope
 #### 2. Observation
 - `observe` Provider observers — GitHub PRs, checks and reviews with freshness
-  - pin: GitHub PRs, checks and reviews are a sourced snapshot that goes stale → apps/space-needle/src/github.test.ts › GitHub observer records PRs, checks and reviews as a sourced snapshot that goes stale
-  - pin: provider errors surface instead of a partial snapshot → apps/space-needle/src/github.test.ts › GitHub observer surfaces provider errors instead of recording a partial snapshot
+  - pin: GitHub PRs, checks and reviews are a sourced snapshot that goes stale → apps/needle/src/github.test.ts › GitHub observer records PRs, checks and reviews as a sourced snapshot that goes stale
+  - pin: provider errors surface instead of a partial snapshot → apps/needle/src/github.test.ts › GitHub observer surfaces provider errors instead of recording a partial snapshot
 - `sessions` Who is working now — agent jobs, MCP and hs sessions
   - pin: an agent can be followed across its work by any part of its name → e2e/agents.e2e.test.ts › agents have names > follow an agent across its work, by any part of its name
   - pin: Haystack telemetry over HTTP shows up in orientation → e2e/needle.e2e.test.ts › needle serve > Haystack telemetry posted over HTTP shows up in orientation
 
 ### B. Coordination
 - `plan` Initiatives, next best, steering
-  - pin: held items are parked: never offered, still listed → packages/haystack/src/plan.test.ts › plan > held items, and items in a held initiative, are never offered but stay listed
-  - pin: items without an owner are never offered to agents → packages/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
-  - pin: a failed agent attempt goes to a person before any retry → packages/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
+  - pin: held items are parked: never offered, still listed → apps/haystack/src/plan.test.ts › plan > held items, and items in a held initiative, are never offered but stay listed
+  - pin: items without an owner are never offered to agents → apps/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
+  - pin: a failed agent attempt goes to a person before any retry → apps/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
   - pin: steer holds while an item is worked or awaits review → e2e/agents.e2e.test.ts › steering toward the plan > steer dispatches one item, then holds while it works and while its patch awaits review
-  - pin: needle acts across the fleet only where a repository's posture says dispatch → apps/space-needle/src/fleet.test.ts › `needle acts across the fleet only where a repository's posture says dispatch; elsewhere it says what it would do`
+  - pin: needle acts across the fleet only where a repository's posture says dispatch → apps/needle/src/fleet.test.ts › `needle acts across the fleet only where a repository's posture says dispatch; elsewhere it says what it would do`
 - `store` Durable jobs, receipts, messages and schedules
-  - pin: a task records the job, plan, run and receipt → apps/space-needle/src/coordinator.test.ts › coordinator > a task records the job, the pilot's plan, the run and its receipt
-  - pin: a receipt seen twice is recorded once → apps/space-needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
+  - pin: a task records the job, plan, run and receipt → apps/needle/src/coordinator.test.ts › coordinator > a task records the job, the pilot's plan, the run and its receipt
+  - pin: a receipt seen twice is recorded once → apps/needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
   - pin: messages attach to jobs and read as JSON → e2e/needle.e2e.test.ts › the project room > messages attach to jobs and are readable by agents as JSON
 - `intake` What the pals propose, taken within Haystack's bounds: nominations that lift the plan, notes for triage (decisions/2026-12-02-pals-propose.md)
-  - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → packages/haystack/src/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
-  - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → packages/haystack/src/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
+  - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → apps/haystack/src/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
+  - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → apps/haystack/src/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
 - `cli` The needle and hs command lines
   - pin: needle names the missing file; hs reads the repository as init would → e2e/needle.e2e.test.ts › `a repository without configuration > needle names the missing file and suggests init; hs reads the repository as init would` (NS-5)
-  - pin: haystack mcp reads and orders the register → packages/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
+  - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
   - pin: haystack note writes raw intake outside the register → e2e/needle.e2e.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
 
 ### C. Agents
@@ -94,17 +101,17 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a person applies the patch → e2e/agents.e2e.test.ts › agent jobs > a person applies the patch
   - pin: applying closes the item, commits and unblocks → e2e/agents.e2e.test.ts › steering toward the plan > applying closes the item, commits, and unblocks what needed it
   - pin: every job is done by a named agent → e2e/agents.e2e.test.ts › agents have names > every job is done by a named agent, shown with its face
-  - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → packages/haystack/src/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
-  - pin: the day's cap stops the ladder before it starts, counting only today → packages/haystack/src/work.test.ts › `hs work (NS-133) > the day's cap stops work before it starts; yesterday's spend does not count`
-  - pin: a gate or check can't hang on a child that outlives it → packages/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
-  - pin: every repository command has a timeout that kills its whole pipeline → packages/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
-  - pin: Ctrl-C reaches the command haystack is running → packages/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
-  - pin: a failed gate says why, in its own words, in the attempt, the receipt and the next brief → packages/haystack/src/work.test.ts › hs work (NS-133) > a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped
+  - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → apps/haystack/src/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
+  - pin: the day's cap stops the ladder before it starts, counting only today → apps/haystack/src/work.test.ts › `hs work (NS-133) > the day's cap stops work before it starts; yesterday's spend does not count`
+  - pin: a gate or check can't hang on a child that outlives it → apps/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
+  - pin: every repository command has a timeout that kills its whole pipeline → apps/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
+  - pin: Ctrl-C reaches the command haystack is running → apps/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
+  - pin: a failed gate says why, in its own words, in the attempt, the receipt and the next brief → apps/haystack/src/work.test.ts › hs work (NS-133) > a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped
   - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
-  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → packages/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
-  - pin: a red base stops the ladder before any agent runs or spends → packages/haystack/src/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
-  - pin: for review the ladder stops at a patch and tears its lane down → packages/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
-  - pin: a lane shares the repository's installed dependencies, invisible to git → packages/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
+  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
+  - pin: a red base stops the ladder before any agent runs or spends → apps/haystack/src/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
+  - pin: for review the ladder stops at a patch and tears its lane down → apps/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
+  - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
 
 ## III. Platform
 
@@ -119,9 +126,9 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### B. Trust
 - `security` Authority, sandboxing and credentials
-  - pin: a pilot cannot talk its way past authority → apps/space-needle/src/coordinator.test.ts › coordinator > a pilot cannot talk its way past authority
+  - pin: a pilot cannot talk its way past authority → apps/needle/src/coordinator.test.ts › coordinator > a pilot cannot talk its way past authority
   - pin: agents never inherit the runner token → e2e/agents.e2e.test.ts › agents never inherit the runner token
-  - pin: an ask is read-only whatever was allowed → apps/space-needle/src/coordinator.test.ts › coordinator > an ask is read-only whatever was allowed
+  - pin: an ask is read-only whatever was allowed → apps/needle/src/coordinator.test.ts › coordinator > an ask is read-only whatever was allowed
   - pin: Haystack refuses undeclared inputs → e2e/needle.e2e.test.ts › authority > Haystack refuses inputs a capability did not declare
 
 ### C. Proof
@@ -131,52 +138,52 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### D. Pals and the postbox
 - `pals` Named pals that wake, read and post — names and faces shared with needle's agents
-  - pin: pals can only post → packages/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
-  - pin: tick wakes pals whose cron has come round, once → packages/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
-  - pin: missed is lost: occurrences slept through are not replayed → packages/pals/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
-  - pin: pals wake themselves, huddle, and the voice decides about news → packages/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
-  - pin: with nothing new, pals chat about the day's headlines and nobody is notified → packages/pals/src/tui.test.ts › nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified
-  - pin: a pal's suggestion goes to the outbox as words only → packages/pals/src/tui.test.ts › `a pal can leave a suggestion in the outbox for the repository's agents; it is only words`
+  - pin: pals can only post → apps/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
+  - pin: tick wakes pals whose cron has come round, once → apps/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
+  - pin: missed is lost: occurrences slept through are not replayed → packages/postbox/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
+  - pin: pals wake themselves, huddle, and the voice decides about news → apps/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
+  - pin: with nothing new, pals chat about the day's headlines and nobody is notified → apps/pals/src/tui.test.ts › nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified
+  - pin: a pal's suggestion goes to the outbox as words only → apps/pals/src/tui.test.ts › `a pal can leave a suggestion in the outbox for the repository's agents; it is only words`
   - pin: needle wakes a cluster, and holds off work when told → e2e/pals.e2e.test.ts › wake-up: the sheets go out, the pals huddle, the voice decides, and needle holds off when told
-  - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → packages/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
-  - pin: pals with no pal named is everyone at once → packages/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
-  - pin: @mentions pick who answers → packages/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
-  - pin: the house style reaches every model pal, and no style removes the rule against making things up → packages/pals/src/tui.test.ts › the house style reaches every model pal, and the grounding rule stays whatever the style
-  - pin: a room round is one moment: everyone answers at once, nobody copies this round, an echo is dropped → packages/pals/src/pals.test.ts › talking with pals (no network) > a shared room: everyone answers the same moment, sees this round's replies only next round, and an echo is dropped
-  - pin: a reading pal knows the shelf as it stands, in a room too, and is company not an assistant → packages/pals/src/tui.test.ts › `in a room, a pal that reads the shelf knows it as it stands, with nothing marked new; a pal that reads nothing gets none`
-  - pin: the project comes up only when asked, as a synopsis, and a pal that reads nothing knows who does → packages/pals/src/tui.test.ts › the project comes up only when asked: 'gm' carries no shelf, a project question does, and a pal that reads nothing knows who does
-  - pin: the playground: pals talk about today's news for a few rounds, answering each other, nobody notified → packages/pals/src/tui.test.ts › the playground: the pals talk about today's headlines for a few rounds, answering each other, and nobody is notified
-  - pin: a pal speaks only for itself, never carrying on the room's transcript → packages/pals/src/tui.test.ts › a pal speaks only for itself: a reply that carries on the room's transcript is cut to its own words
-  - pin: each animal comes with a character (mouse, dragon, donkey, …) → packages/pals/src/tui.test.ts › each animal comes with a character: a mouse who keeps things moving, a dragon who dreams big, a donkey who critiques
-  - pin: the menagerie: colours, characters and a cached hello from each pal → packages/pals/src/tui.test.ts › `the menagerie: everyone with a colour, a character and a hello, cached until the character changes; and who could move in`
-  - pin: nobody named, one pal answers a greeting and two anything else → packages/pals/src/tui.test.ts › nobody named: one pal answers a greeting and two anything else, the one whose character fits first
-  - pin: in the playground pals answer each other's remarks, four at a time → packages/pals/src/tui.test.ts › in the playground, from round two each pal answers one remark from another pal, and four play at a time
-  - pin: a strained line (stock joke, a pun on its own animal) is asked for once more; a pal spoken to always answers → packages/pals/src/tui.test.ts › `strain: a stock joke or a pun on its own animal is asked for once more, plainly; a pal spoken to always answers`
-  - pin: answering a remark in the playground is not an echo of it → packages/pals/src/tui.test.ts › answering a remark in the playground is not an echo of it, even when it picks up its words
-  - pin: asked about the news, a pal gets today's headlines as data, and only then → packages/pals/src/tui.test.ts › asked about the news, a pal is handed today's headlines as data, and only then
-  - pin: outside tests nothing is canned → packages/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
-  - pin: every reply says where it came from, and a failing pal says why without silencing the room → packages/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room
-  - pin: a pal's mind is on this Mac or in the cloud → packages/pals/src/tui.test.ts › a pal's mind: on this Mac for a loopback model, in the cloud for Claude
-  - pin: a notification's link opens the page at its message → packages/pals/src/tui.test.ts › a notification's link finds its message: the page opens the view it lives in
-  - pin: needle's news comes from its voice pal, through the pal's outlets → apps/space-needle/src/announce.test.ts › with a voice, needle's news comes from that pal, through the pal's outlets
-  - pin: a joined emoji face (the raven) is drawn as its first picture in a terminal → packages/pals/src/look.test.ts › a face a terminal can draw: a joined emoji (the raven) is its first picture, unless asked
-  - pin: the room is set like a book → packages/pals/src/look.test.ts › the room is set like a book: a title card, names over indented words, a pal going on keeps quiet about its name
-  - pin: the news is a numbered card and a story is its opening paragraphs → packages/pals/src/look.test.ts › `the news is a numbered card; a story is its opening paragraphs without byline`
-  - pin: a pal's chosen name is one real word that is not its animal → packages/pals/src/look.test.ts › a pal's chosen name is one real word that is not its animal
-  - pin: pals review the backlog in turns and their asks go to the outbox → packages/pals/src/review.test.ts › `pals review the backlog sheet in turns, groomer first; their asks go to Haystack's outbox, nothing else`
-  - pin: an ask about an id not on the backlog is not sent → packages/pals/src/review.test.ts › `a pal's asks are split from its words; an ask about an id that is not on the backlog is not sent`
-  - pin: @mentions by chosen name, id or animal, never an email → packages/pals/src/spaces.test.ts › `@mentions: by chosen name, id or animal; never an email`
-  - pin: a pal @mentioned answers at once, to a fixed depth, and nobody holds the floor → packages/pals/src/spaces.test.ts › `a pal @mentioned answers at once; replies chain to a fixed depth and nobody holds the floor`
-  - pin: powers arrange a pal's own space within limits → packages/pals/src/spaces.test.ts › `powers: a pal arranges its space with TOPIC, PIN, SOURCE and SPACE lines, within limits; the room sees its words`
-  - pin: styled lines are cut by columns, never through a wide face → packages/pals/src/screen.test.ts › `styled lines are cut by columns: escape codes kept, wide faces counted as two`
-  - pin: one view model for the terminal and the page; the frame fills the window with a framed input and every pal in the tray → packages/pals/src/screen.test.ts › `one view model: the tray says who is here and how, messages say who answered whom; the frame fills the window`
-  - pin: the to-do list and the theme are powers of one pal each → packages/pals/src/screen.test.ts › `powers of their own: only the keeper writes the to-do list; a theme needs the theme power`
-  - pin: a quiet room gives the quietest pal a turn, more often with people about → packages/pals/src/screen.test.ts › `ambient: a quiet room gives the quietest pal a turn, more often with people about; the cue is not said in the room`
+  - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → apps/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
+  - pin: pals with no pal named is everyone at once → apps/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
+  - pin: @mentions pick who answers → apps/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
+  - pin: the house style reaches every model pal, and no style removes the rule against making things up → apps/pals/src/tui.test.ts › the house style reaches every model pal, and the grounding rule stays whatever the style
+  - pin: a room round is one moment: everyone answers at once, nobody copies this round, an echo is dropped → apps/pals/src/pals.test.ts › talking with pals (no network) > a shared room: everyone answers the same moment, sees this round's replies only next round, and an echo is dropped
+  - pin: a reading pal knows the shelf as it stands, in a room too, and is company not an assistant → apps/pals/src/tui.test.ts › `in a room, a pal that reads the shelf knows it as it stands, with nothing marked new; a pal that reads nothing gets none`
+  - pin: the project comes up only when asked, as a synopsis, and a pal that reads nothing knows who does → apps/pals/src/tui.test.ts › the project comes up only when asked: 'gm' carries no shelf, a project question does, and a pal that reads nothing knows who does
+  - pin: the playground: pals talk about today's news for a few rounds, answering each other, nobody notified → apps/pals/src/tui.test.ts › the playground: the pals talk about today's headlines for a few rounds, answering each other, and nobody is notified
+  - pin: a pal speaks only for itself, never carrying on the room's transcript → apps/pals/src/tui.test.ts › a pal speaks only for itself: a reply that carries on the room's transcript is cut to its own words
+  - pin: each animal comes with a character (mouse, dragon, donkey, …) → apps/pals/src/tui.test.ts › each animal comes with a character: a mouse who keeps things moving, a dragon who dreams big, a donkey who critiques
+  - pin: the menagerie: colours, characters and a cached hello from each pal → apps/pals/src/tui.test.ts › `the menagerie: everyone with a colour, a character and a hello, cached until the character changes; and who could move in`
+  - pin: nobody named, one pal answers a greeting and two anything else → apps/pals/src/tui.test.ts › nobody named: one pal answers a greeting and two anything else, the one whose character fits first
+  - pin: in the playground pals answer each other's remarks, four at a time → apps/pals/src/tui.test.ts › in the playground, from round two each pal answers one remark from another pal, and four play at a time
+  - pin: a strained line (stock joke, a pun on its own animal) is asked for once more; a pal spoken to always answers → apps/pals/src/tui.test.ts › `strain: a stock joke or a pun on its own animal is asked for once more, plainly; a pal spoken to always answers`
+  - pin: answering a remark in the playground is not an echo of it → apps/pals/src/tui.test.ts › answering a remark in the playground is not an echo of it, even when it picks up its words
+  - pin: asked about the news, a pal gets today's headlines as data, and only then → apps/pals/src/tui.test.ts › asked about the news, a pal is handed today's headlines as data, and only then
+  - pin: outside tests nothing is canned → apps/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
+  - pin: every reply says where it came from, and a failing pal says why without silencing the room → apps/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room
+  - pin: a pal's mind is on this Mac or in the cloud → apps/pals/src/tui.test.ts › a pal's mind: on this Mac for a loopback model, in the cloud for Claude
+  - pin: a notification's link opens the page at its message → apps/pals/src/tui.test.ts › a notification's link finds its message: the page opens the view it lives in
+  - pin: needle's news comes from its voice pal, through the pal's outlets → apps/needle/src/announce.test.ts › with a voice, needle's news comes from that pal, through the pal's outlets
+  - pin: a joined emoji face (the raven) is drawn as its first picture in a terminal → apps/pals/src/look.test.ts › a face a terminal can draw: a joined emoji (the raven) is its first picture, unless asked
+  - pin: the room is set like a book → apps/pals/src/look.test.ts › the room is set like a book: a title card, names over indented words, a pal going on keeps quiet about its name
+  - pin: the news is a numbered card and a story is its opening paragraphs → apps/pals/src/look.test.ts › `the news is a numbered card; a story is its opening paragraphs without byline`
+  - pin: a pal's chosen name is one real word that is not its animal → apps/pals/src/look.test.ts › a pal's chosen name is one real word that is not its animal
+  - pin: pals review the backlog in turns and their asks go to the outbox → apps/pals/src/review.test.ts › `pals review the backlog sheet in turns, groomer first; their asks go to Haystack's outbox, nothing else`
+  - pin: an ask about an id not on the backlog is not sent → apps/pals/src/review.test.ts › `a pal's asks are split from its words; an ask about an id that is not on the backlog is not sent`
+  - pin: @mentions by chosen name, id or animal, never an email → apps/pals/src/spaces.test.ts › `@mentions: by chosen name, id or animal; never an email`
+  - pin: a pal @mentioned answers at once, to a fixed depth, and nobody holds the floor → apps/pals/src/spaces.test.ts › `a pal @mentioned answers at once; replies chain to a fixed depth and nobody holds the floor`
+  - pin: powers arrange a pal's own space within limits → apps/pals/src/spaces.test.ts › `powers: a pal arranges its space with TOPIC, PIN, SOURCE and SPACE lines, within limits; the room sees its words`
+  - pin: styled lines are cut by columns, never through a wide face → apps/pals/src/screen.test.ts › `styled lines are cut by columns: escape codes kept, wide faces counted as two`
+  - pin: one view model for the terminal and the page; the frame fills the window with a framed input and every pal in the tray → apps/pals/src/screen.test.ts › `one view model: the tray says who is here and how, messages say who answered whom; the frame fills the window`
+  - pin: the to-do list and the theme are powers of one pal each → apps/pals/src/screen.test.ts › `powers of their own: only the keeper writes the to-do list; a theme needs the theme power`
+  - pin: a quiet room gives the quietest pal a turn, more often with people about → apps/pals/src/screen.test.ts › `ambient: a quiet room gives the quietest pal a turn, more often with people about; the cue is not said in the room`
 - `postbox` The local shelf and forum (RFC 0001)
-  - pin: the shelf keeps the latest document per publisher/topic → packages/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
+  - pin: the shelf keeps the latest document per publisher/topic → apps/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox
 - `lobby` What is running on this machine, what it runs and why: services, workers, agent sessions, puppeted pals
-  - pin: a process enters with who, what and why, and leaves → packages/pals/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
-  - pin: dead or silent processes drop out → packages/pals/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
+  - pin: a process enters with who, what and why, and leaves → packages/postbox/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
+  - pin: dead or silent processes drop out → packages/postbox/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
   - pin: an agent session is in the lobby while it works, with its job's intent → e2e/agents.e2e.test.ts › while an agent works, the lobby says who is running what, for what, and it leaves when done
-  - pin: a pal answers who is up from the lobby, never leaking a token → packages/pals/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
+  - pin: a pal answers who is up from the lobby, never leaking a token → packages/postbox/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token

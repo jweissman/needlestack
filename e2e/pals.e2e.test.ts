@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cleanEnv, fixture, startServe, type Fixture } from "./harness.ts";
 
 const PALS = new URL("../bin/pals", import.meta.url).pathname;
-const HS = new URL("../packages/haystack/src/cli.ts", import.meta.url).pathname;
+const HS = new URL("../apps/haystack/src/cli.ts", import.meta.url).pathname;
 
 function pals(f: Fixture, ...args: string[]) {
   const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, NO_COLOR: "1" } });

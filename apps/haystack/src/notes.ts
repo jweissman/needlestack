@@ -1,0 +1,53 @@
+// Notes: raw intake. A complaint, an observation, a "this felt wrong" —
+// written down at once, without deciding what it is. Notes are bronze: they
+// live in their own Markdown file (default docs/notes.md) so the register
+// stays clean until triage turns a note into an item.
+
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { mkdirSync } from "node:fs";
+import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
+
+export interface Note {
+  line: number;
+  at: string;
+  author: string;
+  text: string;
+  /** Set once triage has turned the note into a register item: "→ NS-62". */
+  triaged?: string;
+}
+
+export const notesPath = (config: RegisterConfig = {}) => (config as { intake?: string }).intake ?? "docs/notes.md";
+
+const HEADER = `# Notes
+
+Raw intake, waiting for triage. \`haystack note -m "…"\` adds one; triage turns
+a note into a register item and marks it \`→ ID\`.
+
+`;
+
+const LINE = /^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?) ([^:]+): (.*?)(?: → (\S+))?$/;
+
+export async function readNotes(root: string, config: RegisterConfig = {}): Promise<Note[]> {
+  const file = Bun.file(`${root}/${notesPath(config)}`);
+  if (!(await file.exists())) return [];
+  return (await file.text()).split("\n").flatMap((l, i) => {
+    const m = LINE.exec(l);
+    return m ? [{ line: i + 1, at: m[1]!, author: m[2]!.trim(), text: m[3]!.trim(), triaged: m[4] }] : [];
+  });
+}
+
+/** Appends a note. Intake is immediate: writing it down should never wait on a decision. */
+export async function addNote(root: string, config: RegisterConfig, text: string, author: string, now = new Date()): Promise<{ path: string; note: Note }> {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) throw new Error("a note needs some text (-m \"…\")");
+  const path = notesPath(config);
+  const full = `${root}/${path}`;
+  if (!existsSync(dirname(full))) mkdirSync(dirname(full), { recursive: true });
+  const prior = existsSync(full) ? await Bun.file(full).text() : HEADER;
+  const at = now.toISOString().slice(0, 19) + "Z";
+  const line = `- ${at} ${author.replace(/:/g, "")}: ${clean}`;
+  await Bun.write(full, `${prior.trimEnd()}\n${line}\n`);
+  const notes = await readNotes(root, config);
+  return { path, note: notes.at(-1)! };
+}

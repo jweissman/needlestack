@@ -231,7 +231,7 @@ describe("needle serve", () => {
   beforeAll(async () => {
     f = fixture();
     proc = Bun.spawn(
-      [process.execPath, new URL("../apps/space-needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "serve", "--port", "0", "--no-schedules"],
+      [process.execPath, new URL("../apps/needle/src/cli.ts", import.meta.url).pathname, "--root", f.root, "serve", "--port", "0", "--no-schedules"],
       { stdout: "pipe", stderr: "inherit", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } },
     );
     const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
@@ -253,7 +253,7 @@ describe("needle serve", () => {
     const r = await f.hs("repo:test");
     expect(r.code).toBe(0); // spool path: .needle exists because serve created the store
     const direct = await Bun.spawn(
-      [process.execPath, new URL("../packages/haystack/src/cli.ts", import.meta.url).pathname, "--root", f.root, "verify"],
+      [process.execPath, new URL("../apps/haystack/src/cli.ts", import.meta.url).pathname, "--root", f.root, "verify"],
       { env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: `${url}/api/telemetry` }, stdout: "pipe" },
     );
     const out = await new Response(direct.stdout).text();

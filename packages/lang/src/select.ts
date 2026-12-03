@@ -1,0 +1,137 @@
+// Selectors: the first sentence of the needle language. A selector picks things (register items, today) by their
+// fields, and reads the same in a .haystack file, on the command line and in an agent's tool call:
+//
+//   facet = defects and pri <= P1
+//   capability in (pals, page) or tag = ux
+//   not state = held and what ~ "input"
+//
+// Grammar:
+//   expr  := and ("or" and)*
+//   and   := unary ("and" unary)*
+//   unary := "not" unary | "(" expr ")" | field op value | field "in" "(" value ("," value)* ")"
+//   op    := = | != | < | <= | > | >= | ~        (~ contains, ignoring case)
+//   value := word | "quoted words"
+//
+// Priorities order as urgency: P0 < P1 < P2 < P3, so `pri <= P1` is P0 or P1. A field with several values (tags,
+// needs) matches when any of them does. A selector is data: it is parsed, never evaluated as code.
+
+export type Value = string | string[] | undefined;
+export type Fields = (field: string) => Value;
+
+type Node =
+  | { op: "or" | "and"; left: Node; right: Node }
+  | { op: "not"; of: Node }
+  | { op: "cmp"; field: string; cmp: string; value: string }
+  | { op: "in"; field: string; values: string[] };
+
+const TOKEN = /\s*(?:(\(|\)|,)|(<=|>=|!=|=|<|>|~)|"([^"]*)"|([^\s(),=<>!~"]+))/y;
+
+function tokens(src: string): string[] {
+  const out: string[] = [];
+  TOKEN.lastIndex = 0;
+  let at = 0;
+  while (at < src.length) {
+    if (!src.slice(at).trim()) break;
+    TOKEN.lastIndex = at;
+    const m = TOKEN.exec(src);
+    if (!m) throw new Error(`selector: cannot read "${src.slice(at).trim().slice(0, 20)}"`);
+    // Quoted words keep a marker so "and" in quotes is a value, not a keyword.
+    out.push(m[1] ?? m[2] ?? (m[3] !== undefined ? `\u0000${m[3]}` : m[4]!));
+    at = TOKEN.lastIndex;
+  }
+  return out;
+}
+
+export function parseSelector(src: string): Node {
+  const t = tokens(src);
+  let k = 0;
+  const peek = () => t[k];
+  const next = () => {
+    if (k >= t.length) throw new Error(`selector: "${src}" ends too soon`);
+    return t[k++]!;
+  };
+  const word = (s: string | undefined) => s?.toLowerCase();
+  const value = () => {
+    const v = next();
+    if (["(", ")", ","].includes(v)) throw new Error(`selector: expected a value, found "${v}"`);
+    return v.replace(/^\u0000/, "");
+  };
+  const or = (): Node => {
+    let left = and();
+    while (word(peek()) === "or") (next(), (left = { op: "or", left, right: and() }));
+    return left;
+  };
+  const and = (): Node => {
+    let left = unary();
+    while (word(peek()) === "and") (next(), (left = { op: "and", left, right: unary() }));
+    return left;
+  };
+  const unary = (): Node => {
+    if (word(peek()) === "not") return next(), { op: "not", of: unary() };
+    if (peek() === "(") {
+      next();
+      const e = or();
+      if (next() !== ")") throw new Error(`selector: a "(" is not closed in "${src}"`);
+      return e;
+    }
+    const field = value().toLowerCase();
+    const op = next();
+    if (word(op) === "in") {
+      if (next() !== "(") throw new Error(`selector: "${field} in" needs a list: ${field} in (a, b)`);
+      const values = [value()];
+      while (peek() === ",") (next(), values.push(value()));
+      if (next() !== ")") throw new Error(`selector: the list after "${field} in" is not closed`);
+      return { op: "in", field, values };
+    }
+    if (!["=", "!=", "<", "<=", ">", ">=", "~"].includes(op)) throw new Error(`selector: "${op}" is not a comparison (= != < <= > >= ~ in)`);
+    return { op: "cmp", field, cmp: op, value: value() };
+  };
+  const tree = or();
+  if (k < t.length) throw new Error(`selector: unexpected "${t[k]!.replace(/^\u0000/, "")}" in "${src}"`);
+  return tree;
+}
+
+const PRI = /^p(\d)$/i;
+const norm = (s: string) => s.toLowerCase().replace(/^#/, "");
+
+function compare(have: string, cmp: string, want: string): boolean {
+  const h = norm(have);
+  const w = norm(want);
+  if (cmp === "~") return h.includes(w);
+  if (cmp === "=") return h === w || (h.includes("/") && h.split("/").pop() === w);
+  if (cmp === "!=") return !(h === w || (h.includes("/") && h.split("/").pop() === w));
+  // Ordered: priorities by number, numbers as numbers, else words.
+  const num = (s: string) => (PRI.test(s) ? Number(PRI.exec(s)![1]) : Number(s));
+  const [a, b] = [num(h), num(w)];
+  const d = Number.isFinite(a) && Number.isFinite(b) ? a - b : h.localeCompare(w);
+  return cmp === "<" ? d < 0 : cmp === "<=" ? d <= 0 : cmp === ">" ? d > 0 : d >= 0;
+}
+
+export function matches(node: Node, get: Fields): boolean {
+  switch (node.op) {
+    case "or":
+      return matches(node.left, get) || matches(node.right, get);
+    case "and":
+      return matches(node.left, get) && matches(node.right, get);
+    case "not":
+      return !matches(node.of, get);
+    case "in": {
+      const v = get(node.field);
+      const have = (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(norm);
+      return node.values.some((x) => have.some((h) => compare(h, "=", x)));
+    }
+    case "cmp": {
+      const v = get(node.field);
+      const have = Array.isArray(v) ? v : v === undefined ? [] : [v];
+      // "!=" on a missing field is true; on a list it means none of them is the value.
+      if (node.cmp === "!=") return have.every((h) => compare(h, "!=", node.value));
+      return have.some((h) => compare(h, node.cmp, node.value));
+    }
+  }
+}
+
+/** A selector, parsed once, as a predicate. */
+export function selector(src: string): (get: Fields) => boolean {
+  const tree = parseSelector(src);
+  return (get) => matches(tree, get);
+}

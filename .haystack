@@ -175,3 +175,30 @@ daily_usd = 5
 # What Haystack takes from the pals' outbox on hs wake (docs/decisions/2026-12-02-pals-propose.md):
 # nominations that lift the plan, and notes for triage. [] takes nothing.
 intake = ["ready", "note", "lookalike"]
+
+
+# The architecture as a check (hs boundaries): apps are products that stand alone; they share only packages.
+# Known crossings are in the baseline and may only go down; a new one fails verify.
+[boundary.architecture]
+modules = { haystack = "apps/haystack/**", needle = "apps/needle/**", pals = ["apps/pals/src/*.ts", "apps/pals/src/page/**"], postbox = "packages/postbox/**", protocol = "packages/protocol/**", lang = "packages/lang/**" }
+allow = { haystack = ["protocol", "postbox", "lang"], needle = ["protocol", "postbox", "lang"], pals = ["postbox"], postbox = [], protocol = [], lang = [] }
+ignore = ["**/*.test.ts"]
+baseline = "ratchets/architecture.json"
+
+# Work streams (hs streams, hs sprint): an item is in the first stream whose selector picks it. Debt goes to
+# architecture wherever it lives; the rest by capability (docs/atlas.md).
+[stream.architecture]
+about = "maturity, performance, reliability and trust; the code pulled apart along its boundaries"
+where = "facet = debt or capability in (runner, security, store, repo, e2e, agents, observe, postbox)"
+
+[stream.experience]
+about = "pals, the page and the terminals: how it all feels"
+where = "capability in (pals, page, lobby, orient, report, sessions) or tag = ux"
+
+[stream.development]
+about = "hs building itself: the register, gates, sprints, landing"
+where = "capability in (register, haystack, ci, landing, adopt, health, plan, intake, cli)"
+
+[sprint]
+dir = "docs/sprints"
+days = 14

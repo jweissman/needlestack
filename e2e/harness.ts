@@ -7,8 +7,8 @@ import { join } from "node:path";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const EXAMPLES = join(REPO, "examples");
-const NEEDLE = join(REPO, "apps/space-needle/src/cli.ts");
-const HS = join(REPO, "packages/haystack/src/cli.ts");
+const NEEDLE = join(REPO, "apps/needle/src/cli.ts");
+const HS = join(REPO, "apps/haystack/src/cli.ts");
 
 export interface Result {
   code: number;

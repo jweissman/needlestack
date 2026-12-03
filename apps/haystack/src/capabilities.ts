@@ -1,0 +1,139 @@
+// Capability resolution. Unqualified names are Haystack intrinsics; extensions
+// are always namespaced (`repo:test`). `explain` must make the winner inspectable.
+
+import type { CapabilityAd, HaystackConfig, InputSpec } from "../../../packages/protocol/src/index.ts";
+import { DEFAULT_KINDS, statesOf } from "./register.ts";
+
+export const INTRINSICS = {
+  verify: "Check the register, pins and ratchets; the cheap first gate",
+  gate: "Run a named gate ([gate.NAME] requires) and report each requirement; without a name, list the gates",
+  pins: "Check every pinned value",
+  ratchets: "Measure every ratchet against its baseline",
+  measure: "Check pins, measure ratchets and measures (cached by declared inputs) and record the readings",
+  register: "Read the register's items, optionally filtered",
+  lint: "Check that every downstream tool can read the register and the atlas",
+  atlas: "The feature map: aspects, sections and capabilities with the register rolled up onto them",
+  punchlist: "Open defects in work order: P0s first, then severity × impact",
+  publish: "Put stats, punchlist, verify and atlas on the local postbox shelf for pals and other readers",
+  recon: "A portrait of the repository: areas, tests, churn hotspots, largest files, markers, agent authorship",
+  stats: "What is happening: register counts and flow, initiatives, blockers, next best, last known gates",
+  "register-add": "Add an item to the register (Markdown is edited in place)",
+  "register-set": "Change a register item's state",
+  land: "Run the repository's configured landing procedure",
+} as const;
+
+export type Intrinsic = keyof typeof INTRINSICS;
+
+export interface Capability {
+  name: string;
+  description: string;
+  intrinsic: boolean;
+  permissions: string[];
+  /** Where the definition came from and why it won. */
+  source: string;
+  resolution: string;
+  command?: string;
+  /** Seconds before the command's process group is killed. */
+  timeout?: number;
+  inputs: Record<string, InputSpec>;
+  version: string;
+}
+
+function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string, InputSpec> {
+  if (name === "register")
+    return {
+      state: { description: "Only items in this state", values: statesOf(config.register) },
+      kind: { description: "Only items of this kind", values: config.register?.kinds ?? DEFAULT_KINDS },
+      pri: { description: "Only items with this priority, e.g. P1" },
+      capability: { description: "Only items about this product capability or area" },
+    };
+  if (name === "register-add")
+    return {
+      id: { description: "New unique id, following the register's prefix" },
+      what: { description: "One line: what is wrong or wanted" },
+      kind: { description: "Item kind", values: config.register?.kinds ?? DEFAULT_KINDS },
+      pri: { description: "Priority, e.g. P1" },
+      capability: { description: "Product capability or area" },
+      section: { description: "Register section heading to add under" },
+      initiative: { description: "Initiative id this item serves" },
+      needs: { description: "Space-separated ids that must close first" },
+      owner: { description: "agent (may be taken unattended) or human (needs a decision)", values: ["agent", "human"] },
+    };
+  if (name === "register-set")
+    return {
+      id: { description: "Existing item id" },
+      state: { description: "New state", values: statesOf(config.register) },
+    };
+  if (name === "pins") return { run: { description: "Run the atlas pins' tests and record the results first", values: ["true", "false"] } };
+  if (name === "gate") return { name: { description: "The gate to run", values: ["verify", ...Object.keys(config.gate ?? {}).filter((g) => g !== "verify")] } };
+  if (name === "punchlist") return { kind: { description: "Only this kind (default: the configured defect kinds)" } };
+  if (name === "publish") return { topics: { description: "Comma-separated: stats, punchlist, verify, atlas (default all)" } };
+  if (name === "recon") return { days: { description: "Window for churn and authorship, in days (default 30)" } };
+  if (name === "stats") return { days: { description: "Window for flow and activity, in days (default 7)" } };
+  if (name === "land") return { change: { description: "The change to land, e.g. pr:184 or a branch name" } };
+  return {};
+}
+
+function version(definition: unknown): string {
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(JSON.stringify(definition));
+  return `sha256:${hasher.digest("hex").slice(0, 12)}`;
+}
+
+export function catalog(config: HaystackConfig): Capability[] {
+  const out: Capability[] = [];
+  for (const [name, description] of Object.entries(INTRINSICS) as [Intrinsic, string][]) {
+    if (name === "land") {
+      const support = config.land?.support;
+      const task = support ? config.support?.[support] : undefined;
+      if (!task) continue; // landing is only advertised where the repository says how
+      out.push({
+        name,
+        description,
+        intrinsic: true,
+        permissions: task.permissions ?? [],
+        source: ".haystack [land]",
+        resolution: `intrinsic land → repo:${support} (repository-local definition)`,
+        command: task.command,
+        timeout: task.timeout,
+        inputs: intrinsicInputs(name, config),
+        version: version({ land: support, task }),
+      });
+      continue;
+    }
+    out.push({
+      name,
+      description,
+      intrinsic: true,
+      permissions: name.startsWith("register-") ? ["register:write"] : ["repository:read"],
+      source: "haystack",
+      resolution: "intrinsic",
+      inputs: intrinsicInputs(name, config),
+      version: version({ intrinsic: name, pin: config.pin, ratchet: config.ratchet, register: config.register, gate: config.gate }),
+    });
+  }
+  for (const [name, task] of Object.entries(config.support ?? {})) {
+    out.push({
+      name: `repo:${name}`,
+      description: task.description ?? "",
+      intrinsic: false,
+      permissions: task.permissions ?? [],
+      source: `.haystack [support.${name}]`,
+      resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
+      command: task.command,
+      timeout: task.timeout,
+      inputs: Object.fromEntries(Object.entries(task.inputs ?? {}).map(([k, d]) => [k, { description: d }])),
+      version: version(task),
+    });
+  }
+  return out;
+}
+
+export function resolve(config: HaystackConfig, name: string): Capability | undefined {
+  // Accept the bare support name for compatibility with `hs support explain land`.
+  return catalog(config).find((c) => c.name === name) ?? catalog(config).find((c) => c.name === `repo:${name}`);
+}
+
+export function advertise(c: Capability): CapabilityAd {
+  return { name: c.name, description: c.description, permissions: c.permissions, intrinsic: c.intrinsic, inputs: c.inputs };
+}

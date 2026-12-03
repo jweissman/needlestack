@@ -6,9 +6,9 @@
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createPals } from "../../packages/pals/src/pals.ts";
-import type { Post } from "../../packages/pals/src/postbox.ts";
-import { model, type Wake } from "../../packages/pals/src/voices.ts";
+import { createPals } from "../../apps/pals/src/pals.ts";
+import type { Post } from "../../packages/postbox/src/postbox.ts";
+import { model, type Wake } from "../../apps/pals/src/voices.ts";
 import { ENDPOINT, MODEL } from "./lm.ts";
 
 const label = process.argv[2] ?? "run";

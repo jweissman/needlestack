@@ -3053,139 +3053,139 @@
   ],
   "files": [
     {
-      "path": "apps/space-needle/src/schedules.ts",
+      "path": "apps/needle/src/schedules.ts",
       "about": "Schedules are declared in the Needlefile (reviewable authority); the store only remembers when each last ran. `needle tick` and `needle serve` run what is due."
     },
     {
-      "path": "apps/space-needle/src/wake.ts",
+      "path": "apps/needle/src/wake.ts",
       "about": "needle wake-up: needle wakes a cluster. Each part wakes itself; needle only nudges them, then does its own job."
     },
     {
-      "path": "apps/space-needle/src/orient.ts",
+      "path": "apps/needle/src/orient.ts",
       "about": "Orientation: what is happening here? A projection over the store, rebuilt on every call. Every line carries its source and observation time."
     },
     {
-      "path": "apps/space-needle/src/report.ts",
+      "path": "apps/needle/src/report.ts",
       "about": "needle report: a short brief over a window — what shipped, what agents did and cost, how the measures moved, where the plan stands, what to watch."
     },
     {
-      "path": "apps/space-needle/src/github.ts",
+      "path": "apps/needle/src/github.ts",
       "about": "GitHub observer: open PRs with their checks and reviews, as sourced observations. GitHub stays authoritative; a snapshot carries where it came"
     },
     {
-      "path": "apps/space-needle/src/runner-client.ts",
+      "path": "apps/needle/src/runner-client.ts",
       "about": "Coordinator side of the runner protocol over stdio. The coordinator only ever sends `run` and `cancel` for named capabilities."
     },
     {
-      "path": "apps/space-needle/src/drydock.ts",
+      "path": "apps/needle/src/drydock.ts",
       "about": "needle drydock: a disposable copy of a repository to try needlestack on — steer agents, break gates, run the MCP — with nothing at stake. The default"
     },
     {
-      "path": "apps/space-needle/src/mcp.ts",
+      "path": "apps/needle/src/mcp.ts",
       "about": "needle mcp: Space Needle as an MCP server over stdio (or over HTTP at /mcp under `needle serve`, with a job-scoped token), so any agent harness"
     },
     {
-      "path": "apps/space-needle/src/cli.ts",
+      "path": "apps/needle/src/cli.ts",
       "about": "needle — the project front door: orient, inquire, direct, communicate. Follows an agent across jobs: its trace, its events, and what it says in the room. */"
     },
     {
-      "path": "apps/space-needle/src/dashboard.ts",
+      "path": "apps/needle/src/dashboard.ts",
       "about": "The dashboard's data: one snapshot, gathered over one runner connection and cached briefly. Everything the page shows comes from here, already shaped"
     },
     {
-      "path": "apps/space-needle/src/agents.ts",
+      "path": "apps/needle/src/agents.ts",
       "about": "Needle's identities are named with pals' names and faces; needle adds their working state. Only model sessions (profile agent:NAME) are agents; runner and pilot"
     },
     {
-      "path": "apps/space-needle/src/cron.ts",
+      "path": "apps/needle/src/cron.ts",
       "about": "Cron lives in pals (a tiny shared utility); re-exported for needle."
     },
     {
-      "path": "apps/space-needle/src/pilots.ts",
+      "path": "apps/needle/src/pilots.ts",
       "about": "Pilots choose bounded operations; runners execute them. The same loop takes a deterministic pilot (tests), a local model (LM Studio, Ollama, llama.cpp — any"
     },
     {
-      "path": "apps/space-needle/src/server.ts",
+      "path": "apps/needle/src/server.ts",
       "about": "needle serve: the local Space Needle daemon. Ticks Needlefile schedules, accepts Haystack telemetry, hands agent jobs to listening Haystack actors,"
     },
     {
-      "path": "apps/space-needle/src/coordinator.ts",
+      "path": "apps/needle/src/coordinator.ts",
       "about": "The outer loop: a durable job, a pilot choosing bounded operations, a runner executing named capabilities, receipts updating project state. Authority is"
     },
     {
-      "path": "apps/space-needle/src/plan.ts",
+      "path": "apps/needle/src/plan.ts",
       "about": "The planner lives in Haystack (it is a projection over the register); needle adds job state."
     },
     {
-      "path": "apps/space-needle/src/ingest.ts",
+      "path": "apps/needle/src/ingest.ts",
       "about": "Haystack telemetry arrives by spool (offline-friendly) or HTTP (needle serve). Both paths land here; receipts are idempotent by run id."
     },
     {
-      "path": "apps/space-needle/src/store.ts",
+      "path": "apps/needle/src/store.ts",
       "about": "The local project store. One SQLite file under .needle/; the cloud store should implement the same logical interface later. Derived views (orientation)"
     },
     {
-      "path": "packages/pals/src/pals.ts",
+      "path": "apps/pals/src/pals.ts",
       "about": "Pals: small named characters that wake on a schedule, chat, and post. On their own they take no actions. Configuration lives in <postbox>/pals.toml"
     },
     {
-      "path": "packages/pals/src/lobby.ts",
+      "path": "packages/postbox/src/lobby.ts",
       "about": "The lobby: who is running on this machine, what they run, and why."
     },
     {
-      "path": "packages/pals/src/postbox.ts",
+      "path": "packages/postbox/src/postbox.ts",
       "about": "The postbox: a local, plain-file exchange for tools and agents on one machine (draft spec: docs/rfc/0001-postbox.md)."
     },
     {
-      "path": "packages/pals/src/stdio.ts",
+      "path": "apps/pals/src/stdio.ts",
       "about": "pals stdio NAME: steer one pal from another program, one JSON object per line in and out. The lane can only make the pal talk, speak, or wake — the"
     },
     {
-      "path": "packages/pals/src/tui.ts",
+      "path": "apps/pals/src/tui.ts",
       "about": "The pals terminal: a themed chat in your pal's colour, a shimmer while it thinks, replies that type themselves out, and slash commands. Pals still"
     },
     {
-      "path": "packages/pals/src/cli.ts",
+      "path": "apps/pals/src/cli.ts",
       "about": "pals: small friends that live on your machine. Adopt one, chat with it, let it send you jokes. On their own they take no actions; other systems can speak"
     },
     {
-      "path": "packages/pals/src/names.ts",
+      "path": "packages/postbox/src/names.ts",
       "about": "Names and faces: adjective-animal nicknames with an emoji (🦊 brisk-fox). Shared by pals, needle's agents, and anything else that wants a friendly handle."
     },
     {
-      "path": "packages/pals/src/voices.ts",
+      "path": "apps/pals/src/voices.ts",
       "about": "What a pal says when it wakes. A voice gets what the pal may read — shelf documents and posts addressed to it — and returns words, or nothing. Voices"
     },
     {
-      "path": "packages/pals/src/serve.ts",
+      "path": "apps/pals/src/serve.ts",
       "about": "pals serve: talk to your pals in a browser. Local only (127.0.0.1), guarded against cross-site requests. Built on the same API other tools use."
     },
     {
-      "path": "packages/pals/src/notifier.ts",
+      "path": "apps/pals/src/notifier.ts",
       "about": "System notifications through Pals.app, a tiny notifier built from notifier/Pals.swift into the postbox on first use. Clicking a notification"
     },
     {
-      "path": "packages/pals/src/cron.ts",
+      "path": "packages/postbox/src/cron.ts",
       "about": "Five-field cron (minute hour day-of-month month day-of-week), local time. Supports *, n, a-b, lists and /step. Day-of-month and day-of-week OR together"
     },
     {
-      "path": "packages/pals/src/local.ts",
+      "path": "apps/pals/src/local.ts",
       "about": "Finding a local model. Pals talk through one by default: LM Studio, Ollama, or any OpenAI-compatible endpoint that answers GET /models. Nothing here"
     },
     {
-      "path": "packages/pals/src/index.ts",
+      "path": "apps/pals/src/index.ts",
       "about": "pals — the public API."
     },
     {
-      "path": "packages/pals/src/web.ts",
+      "path": "apps/pals/src/web.ts",
       "about": "A guard for small local web services (pals serve, needle serve): refuse what a browser could be tricked into sending — a foreign Host (DNS rebinding), a"
     },
     {
-      "path": "packages/pals/src/idle.ts",
+      "path": "apps/pals/src/idle.ts",
       "about": "Something to talk about when nothing is new: today's headlines from text.npr.org (plain text by design), fetched at most once a day and cached"
     },
     {
-      "path": "packages/pals/src/morning.ts",
+      "path": "apps/pals/src/morning.ts",
       "about": "Pals wake themselves: everyone reads their sheets and confers in the room, then the voice decides whether any of it is news worth interrupting a person"
     },
     {
@@ -3201,123 +3201,123 @@
       "about": "The runner protocol (docs/runner-protocol.md): newline-delimited JSON between a coordinator and a Haystack runner. There is deliberately no shell method."
     },
     {
-      "path": "packages/haystack/src/recon.ts",
+      "path": "apps/haystack/src/recon.ts",
       "about": "Recon: a cheap, deterministic portrait of the repository from git and the tracked tree. No model involved; every number says what it counted."
     },
     {
-      "path": "packages/haystack/src/history.ts",
+      "path": "apps/haystack/src/history.ts",
       "about": "Register history, read from git: when each item appeared, changed state and closed. Git is the register's history, so nothing here is stored separately."
     },
     {
-      "path": "packages/haystack/src/lint.ts",
+      "path": "apps/haystack/src/lint.ts",
       "about": "hs lint: can every downstream tool read the register (and the atlas)? Errors break something — a reader, the plan, the punchlist, a gate."
     },
     {
-      "path": "packages/haystack/src/publish.ts",
+      "path": "apps/haystack/src/publish.ts",
       "about": "hs publish: Haystack's reports on the postbox shelf, in the standard envelope (docs/rfc/0001-postbox.md), so any local reader — a pal, an agent,"
     },
     {
-      "path": "packages/haystack/src/land.ts",
+      "path": "apps/haystack/src/land.ts",
       "about": "Landing, rung 0 (docs/design/2026-12-01-haystack-owns-the-work.md): stack lanes on the trunk in a scratch integration worktree with the configured"
     },
     {
-      "path": "packages/haystack/src/listen.ts",
+      "path": "apps/haystack/src/listen.ts",
       "about": "hs listen: a persistent runner that phones home to a Space Needle for agent jobs. Outbound only — it never opens a port — and it only ever starts agent"
     },
     {
-      "path": "packages/haystack/src/init.ts",
+      "path": "apps/haystack/src/init.ts",
       "about": "hs init: read what a repository already declares (package scripts, tests, CI workflows, a register) and propose a .haystack that names it. Nothing is"
     },
     {
-      "path": "packages/haystack/src/actor.ts",
+      "path": "apps/haystack/src/actor.ts",
       "about": "The actor: Haystack running a coding agent for a queued agent job."
     },
     {
-      "path": "packages/haystack/src/atlas.ts",
+      "path": "apps/haystack/src/atlas.ts",
       "about": "The atlas: a feature map of the repository's capabilities with the register rolled up onto it. Authored as Markdown so people edit it like docs:"
     },
     {
-      "path": "packages/haystack/src/gate.ts",
+      "path": "apps/haystack/src/gate.ts",
       "about": "Gates: a named list of requirements over checks, register rules and support tasks (docs/ontology.md). A gate passes when every requirement passes."
     },
     {
-      "path": "packages/haystack/src/stats.ts",
+      "path": "apps/haystack/src/stats.ts",
       "about": "hs stats: what is happening with this project, from what Haystack can read cheaply and without running anything: the register and its git history, the"
     },
     {
-      "path": "packages/haystack/src/mcp.ts",
+      "path": "apps/haystack/src/mcp.ts",
       "about": "haystack mcp: Haystack as an MCP server over stdio, so an agent harness (Claude Code, Codex, ...) can read the register, see the work in order and"
     },
     {
-      "path": "packages/haystack/src/cli.ts",
+      "path": "apps/haystack/src/cli.ts",
       "about": "hs — the repository appliance. One stable way for people, agents and Space Needle to address repository procedure."
     },
     {
-      "path": "packages/haystack/src/capabilities.ts",
+      "path": "apps/haystack/src/capabilities.ts",
       "about": "Capability resolution. Unqualified names are Haystack intrinsics; extensions are always namespaced (`repo:test`). `explain` must make the winner inspectable."
     },
     {
-      "path": "packages/haystack/src/work.ts",
+      "path": "apps/haystack/src/work.ts",
       "about": "hs work (NS-133): Haystack runs its own repository's agent lifecycle, with no person handing off context. Pick the next item, pick a free worker, brief it"
     },
     {
-      "path": "packages/haystack/src/notes.ts",
+      "path": "apps/haystack/src/notes.ts",
       "about": "Notes: raw intake. A complaint, an observation, a \"this felt wrong\" — written down at once, without deciding what it is. Notes are bronze: they"
     },
     {
-      "path": "packages/haystack/src/pins.ts",
+      "path": "apps/haystack/src/pins.ts",
       "about": "Pins as executable docs: `- pin: CLAIM → FILE › TEST NAME` under an atlas capability (docs/ontology.md). A pin holds quasi-statically when its file"
     },
     {
-      "path": "packages/haystack/src/serve.ts",
+      "path": "apps/haystack/src/serve.ts",
       "about": "Runner mode over stdio: advertise, accept named runs, stream events, finish with receipts. Quiescent until asked; there is no shell method."
     },
     {
-      "path": "packages/haystack/src/telemetry.ts",
+      "path": "apps/haystack/src/telemetry.ts",
       "about": "Haystack phones home without depending on anyone answering. Direct runs leave receipts for Space Needle: posted to a live `needle serve` when one is"
     },
     {
-      "path": "packages/haystack/src/ledger.ts",
+      "path": "apps/haystack/src/ledger.ts",
       "about": "The local receipt ledger: every capability Haystack runs leaves a compact receipt in <git-dir>/haystack/receipts.ndjson. It lives inside .git so it is"
     },
     {
-      "path": "packages/haystack/src/checks.ts",
+      "path": "apps/haystack/src/checks.ts",
       "about": "Adding pins, ratchets and measures: a patch to .haystack, applied only when asked. The result must still parse, and names never collide."
     },
     {
-      "path": "packages/haystack/src/execute.ts",
+      "path": "apps/haystack/src/execute.ts",
       "about": "Executes one resolved capability, streaming events and ending in a receipt bound to the capability version, inputs, runner and revision."
     },
     {
-      "path": "packages/haystack/src/punchlist.ts",
+      "path": "apps/haystack/src/punchlist.ts",
       "about": "The punchlist: open defects in the order to work them. P0s always come first; after that, severity × impact. Every number shows where it came from."
     },
     {
-      "path": "packages/haystack/src/ci.ts",
+      "path": "apps/haystack/src/ci.ts",
       "about": "hs ci: what a change touches, as a pull request comment. The pins whose proving tests changed, each ratchet's reading against its baseline, and the"
     },
     {
-      "path": "packages/haystack/src/emoji.ts",
+      "path": "apps/haystack/src/emoji.ts",
       "about": "A small vocabulary of faces for the groupings software projects tend to have, so an atlas reads \"EXPERIENCE ✨\" at a glance. The first keyword found"
     },
     {
-      "path": "packages/haystack/src/lanes.ts",
+      "path": "apps/haystack/src/lanes.ts",
       "about": "Lanes: one piece of work as a branch with a working copy. Haystack adopts the worktrees that already exist and makes new ones: an isolated clone for small"
     },
     {
-      "path": "packages/haystack/src/pointers.ts",
+      "path": "apps/haystack/src/pointers.ts",
       "about": "Brief enrichment (NS-103): before an agent starts, point it at the files, functions and pinned tests an item likely touches. Pure: the item's words,"
     },
     {
-      "path": "packages/haystack/src/register.ts",
+      "path": "apps/haystack/src/register.ts",
       "about": "The register: Markdown tables are the database, git is its history. Haystack parses them (bronze), normalizes them (silver) and judges them (gold) without"
     },
     {
-      "path": "packages/haystack/src/plan.ts",
+      "path": "apps/haystack/src/plan.ts",
       "about": "Long-horizon context: initiatives, how work fits together, and what the next best thing is. Pure: register items + job state in, an explained plan"
     },
     {
-      "path": "packages/haystack/src/measure.ts",
+      "path": "apps/haystack/src/measure.ts",
       "about": "Measurement memory: a content-addressed cache for pins, ratchets and measures, and a history of every reading. Both live in <git-dir>/haystack beside the"
     }
   ],
@@ -3326,37 +3326,37 @@
       "id": "NS-184",
       "text": "A broken harness poisons the plan: 22 items failed overnight on another item, not on their own merits, and each now reads 'last agent attempt failed: review before retrying', so needle next hands them to a person. A failure at a red base should not count against the item, and a person needs one command to clear such attempts",
       "answer": [
-        "apps/space-needle/src/cli.ts",
-        "apps/space-needle/src/coordinator.ts",
-        "apps/space-needle/src/orient.ts",
-        "apps/space-needle/src/server.ts",
-        "apps/space-needle/src/store.ts"
+        "apps/needle/src/cli.ts",
+        "apps/needle/src/coordinator.ts",
+        "apps/needle/src/orient.ts",
+        "apps/needle/src/server.ts",
+        "apps/needle/src/store.ts"
       ]
     },
     {
       "id": "NS-176",
       "text": "Ladder runs the slow gate first: the local rung used ctx.store, which RunContext lacks; bun check would fail in seconds, but the tests ratchet ran first (and hung). Run the cheapest gate first and stop at the first failure, feeding its output to the next attempt",
       "answer": [
-        "packages/haystack/src/actor.ts"
+        "apps/haystack/src/actor.ts"
       ]
     },
     {
       "id": "NS-180",
       "text": "A failed agent run's receipt keeps no gate output (digest {}): needle patch says 'repo:check failed' but nothing records why; the cause of seven failures was found only by running bun check in a lane by hand",
       "answer": [
-        "apps/space-needle/src/cli.ts",
-        "packages/haystack/src/actor.ts",
-        "packages/haystack/src/execute.ts",
-        "packages/haystack/src/ledger.ts",
-        "packages/haystack/src/work.ts"
+        "apps/needle/src/cli.ts",
+        "apps/haystack/src/actor.ts",
+        "apps/haystack/src/execute.ts",
+        "apps/haystack/src/ledger.ts",
+        "apps/haystack/src/work.ts"
       ]
     },
     {
       "id": "NS-173",
       "text": "A ratchet command has no timeout: job 176 hung 4h because 'bun test | grep' waited on a pipe that hs listen processes, left running by the lane's e2e tests, held open. Ratchets and gates need a timeout and must kill their whole process group",
       "answer": [
-        "packages/haystack/src/capabilities.ts",
-        "packages/haystack/src/execute.ts",
+        "apps/haystack/src/capabilities.ts",
+        "apps/haystack/src/execute.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3364,8 +3364,8 @@
       "id": "NS-144",
       "text": "hs work's frontier budget is per run; make it the $5/day cap from the direction decision, measured across runs from receipts",
       "answer": [
-        "packages/haystack/src/listen.ts",
-        "packages/haystack/src/work.ts",
+        "apps/haystack/src/listen.ts",
+        "apps/haystack/src/work.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3373,47 +3373,47 @@
       "id": "NS-179",
       "text": "The ladder never checks that the base is green: when a gate already fails at the lane's base, it blames the agent and climbs to the paid rung instead of stopping with 'base is red' and filing it",
       "answer": [
-        "packages/haystack/src/work.ts"
+        "apps/haystack/src/work.ts"
       ]
     },
     {
       "id": "NS-26",
       "text": "Bisect a failing batch to the culprit change",
       "answer": [
-        "packages/haystack/src/land.ts"
+        "apps/haystack/src/land.ts"
       ]
     },
     {
       "id": "NS-86",
       "text": "Pin syntax cannot name tests containing ';' or ending in '(ID)': add quoting, e.g. backticks around the test name",
       "answer": [
-        "packages/haystack/src/pins.ts"
+        "apps/haystack/src/pins.ts"
       ]
     },
     {
       "id": "NS-133",
       "text": "hs work: Haystack runs its own repository's agent lifecycle: next item, free worker, brief from its own knowledge (pointers, design docs, notes), land, send back on failure, escalate within budget",
       "answer": [
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/work.ts"
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/work.ts"
       ]
     },
     {
       "id": "NS-97",
       "text": "hs agent run --lane ID: start an agent profile in a lane without needle, fetch its commits back, gate, receipt; hs listen calls it",
       "answer": [
-        "packages/haystack/src/actor.ts",
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/listen.ts"
+        "apps/haystack/src/actor.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/listen.ts"
       ]
     },
     {
       "id": "NS-25",
       "text": "hs land A B C: speculative batch integration with gates and receipts; [land] strategy (rebase-ff default, squash, merge), trunk-based, optional CI offload",
       "answer": [
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/land.ts",
-        "packages/haystack/src/lanes.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/land.ts",
+        "apps/haystack/src/lanes.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3421,7 +3421,7 @@
       "id": "NS-104",
       "text": "Continue-nudge: when an agent stops with no diff or no test, the actor resumes its session (bounded, e.g. twice) with what is missing; profiles declare a resume command (codex: drop --ephemeral so the session can be resumed with `codex exec resume ID PROMPT`; claude: `--resume ID`)",
       "answer": [
-        "packages/haystack/src/actor.ts",
+        "apps/haystack/src/actor.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3429,25 +3429,25 @@
       "id": "NS-103",
       "text": "Brief enrichment: a pure step adds the files, functions and pinned tests an item likely touches (item words, atlas capability, grep) before an agent starts; weak agents need pointers",
       "answer": [
-        "apps/space-needle/src/coordinator.ts",
-        "packages/haystack/src/plan.ts",
-        "packages/haystack/src/pointers.ts"
+        "apps/needle/src/coordinator.ts",
+        "apps/haystack/src/plan.ts",
+        "apps/haystack/src/pointers.ts"
       ]
     },
     {
       "id": "NS-88",
       "text": "hs and needle ignore unknown or mangled options (zsh passed '--needs X' as one word, silently dropped); reject them with a message",
       "answer": [
-        "apps/space-needle/src/cli.ts",
-        "packages/haystack/src/cli.ts"
+        "apps/needle/src/cli.ts",
+        "apps/haystack/src/cli.ts"
       ]
     },
     {
       "id": "NS-96",
       "text": "hs lane list|new|adopt|rm: adopt existing worktrees as lanes; new lanes are isolated clones under 10 MB, worktrees above",
       "answer": [
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/lanes.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/lanes.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3455,18 +3455,18 @@
       "id": "NS-21",
       "text": "hs ci: GitHub Action and PR comment with touched pins, ratchet deltas, register items",
       "answer": [
-        "packages/haystack/src/ci.ts",
-        "packages/haystack/src/cli.ts"
+        "apps/haystack/src/ci.ts",
+        "apps/haystack/src/cli.ts"
       ]
     },
     {
       "id": "NS-65",
       "text": "Gates exactly as docs/ontology.md says: [gate.NAME] requires = lint, pins, pin:PATTERN, ratchets, ratchet:NAME, measure:NAME OP N, register rules, repo:TASK; haystack gate NAME; verify is the default gate",
       "answer": [
-        "packages/haystack/src/capabilities.ts",
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/execute.ts",
-        "packages/haystack/src/gate.ts",
+        "apps/haystack/src/capabilities.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/execute.ts",
+        "apps/haystack/src/gate.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3474,26 +3474,26 @@
       "id": "NS-20",
       "text": "Pins as executable docs, exactly as docs/ontology.md says: `- pin: CLAIM → FILE › TEST` under atlas capabilities, quasi-static check in verify, `haystack pins --run` records results, atlas shows proof coverage",
       "answer": [
-        "packages/haystack/src/atlas.ts",
-        "packages/haystack/src/capabilities.ts",
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/execute.ts",
-        "packages/haystack/src/pins.ts"
+        "apps/haystack/src/atlas.ts",
+        "apps/haystack/src/capabilities.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/execute.ts",
+        "apps/haystack/src/pins.ts"
       ]
     },
     {
       "id": "NS-81",
       "text": "Rename metric to measure everywhere (config [measure.NAME], hs measure add, stats, dashboard), keeping [metric.NAME] and 'metric add' as accepted aliases, per docs/ontology.md",
       "answer": [
-        "apps/space-needle/src/dashboard.ts",
-        "apps/space-needle/src/report.ts",
-        "packages/haystack/src/capabilities.ts",
-        "packages/haystack/src/checks.ts",
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/execute.ts",
-        "packages/haystack/src/ledger.ts",
-        "packages/haystack/src/measure.ts",
-        "packages/haystack/src/stats.ts",
+        "apps/needle/src/dashboard.ts",
+        "apps/needle/src/report.ts",
+        "apps/haystack/src/capabilities.ts",
+        "apps/haystack/src/checks.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/execute.ts",
+        "apps/haystack/src/ledger.ts",
+        "apps/haystack/src/measure.ts",
+        "apps/haystack/src/stats.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3501,47 +3501,47 @@
       "id": "NS-69",
       "text": "Workers versus agents: runner and pilot identities become workers; agent means a model session",
       "answer": [
-        "apps/space-needle/src/agents.ts",
-        "apps/space-needle/src/cli.ts",
-        "apps/space-needle/src/dashboard.ts",
-        "apps/space-needle/src/store.ts"
+        "apps/needle/src/agents.ts",
+        "apps/needle/src/cli.ts",
+        "apps/needle/src/dashboard.ts",
+        "apps/needle/src/store.ts"
       ]
     },
     {
       "id": "NS-76",
       "text": "Pals talk through a local model by default: find LM Studio (or another OpenAI-compatible endpoint) and use it for new pals; pals.toml defaults; a pals doctor that says which models are reachable",
       "answer": [
-        "packages/pals/src/cli.ts",
-        "packages/pals/src/index.ts",
-        "packages/pals/src/local.ts",
-        "packages/pals/src/pals.ts"
+        "apps/pals/src/cli.ts",
+        "apps/pals/src/index.ts",
+        "apps/pals/src/local.ts",
+        "apps/pals/src/pals.ts"
       ]
     },
     {
       "id": "NS-66",
       "text": "haystack mcp: a stdio interface for agents to read, order and run the project through Haystack",
       "answer": [
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/mcp.ts"
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/mcp.ts"
       ]
     },
     {
       "id": "NS-63",
       "text": "Per-name verbs: haystack ratchet|pin|measure NAME to define, show, re-run, tighten; a ratchet at zero becomes an existence test",
       "answer": [
-        "packages/haystack/src/checks.ts",
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/execute.ts"
+        "apps/haystack/src/checks.ts",
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/execute.ts"
       ]
     },
     {
       "id": "NS-16",
       "text": "codex exec blocks MCP tool calls by approval policy in non-interactive mode; route agent MCP over HTTP to needle serve with a job-scoped token",
       "answer": [
-        "apps/space-needle/src/mcp.ts",
-        "apps/space-needle/src/server.ts",
-        "packages/haystack/src/actor.ts",
-        "packages/haystack/src/listen.ts",
+        "apps/needle/src/mcp.ts",
+        "apps/needle/src/server.ts",
+        "apps/haystack/src/actor.ts",
+        "apps/haystack/src/listen.ts",
         "packages/protocol/src/config.ts"
       ]
     },
@@ -3549,25 +3549,25 @@
       "id": "NS-36",
       "text": "Project page plan panel: initiatives with progress, next best with reasons, review queue with patch/apply/reject",
       "answer": [
-        "apps/space-needle/src/server.ts"
+        "apps/needle/src/server.ts"
       ]
     },
     {
       "id": "NS-18",
       "text": "hs init discovers package scripts, tests and CI and proposes a .haystack",
       "answer": [
-        "packages/haystack/src/cli.ts",
-        "packages/haystack/src/init.ts"
+        "apps/haystack/src/cli.ts",
+        "apps/haystack/src/init.ts"
       ]
     },
     {
       "id": "NS-4",
       "text": "GitHub observer with freshness: PRs, checks, reviews as sourced observations",
       "answer": [
-        "apps/space-needle/src/cli.ts",
-        "apps/space-needle/src/github.ts",
-        "apps/space-needle/src/orient.ts",
-        "apps/space-needle/src/store.ts"
+        "apps/needle/src/cli.ts",
+        "apps/needle/src/github.ts",
+        "apps/needle/src/orient.ts",
+        "apps/needle/src/store.ts"
       ]
     }
   ]

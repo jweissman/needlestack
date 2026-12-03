@@ -1,3 +1,3 @@
 #!/usr/bin/env bun
 // needle: the project front door. Works from any directory; finds the repository root itself.
-import "../apps/space-needle/src/cli.ts";
+import "../apps/needle/src/cli.ts";

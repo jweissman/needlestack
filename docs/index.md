@@ -31,6 +31,9 @@ adds reach and continuity without changing the underlying work model.
 | [Ontology](ontology.md) | **Governing.** Measures, ratchets, pins, gates; workers, agents, pilots, pals |
 | [Configuration](configuration.md) | Early sketch of `.haystack` and `Needlefile` |
 | [Runner protocol](runner-protocol.md) | Implemented over stdio (hello, run, events, receipts, cancel, authority); other transports proposed |
+| [2026-12-03: each tool alone](decisions/2026-12-03-each-tool-alone.md) | Haystack knows, needle acts, pals talk; federation is read-only in hs; needle acts across a fleet where posture allows; debt is a facet |
+| [2026-12-03: apps, packages and streams](decisions/2026-12-03-layout-and-streams.md) | Apps never import apps (a boundary in `hs verify`); three work streams; sprints from `hs sprint plan` |
+| [The needle language](design/2026-12-03-needle-language.md) | Design: a closed language of the project's own nouns; selectors built, measures next |
 | [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Pals review the backlog and nominate (`READY: ID — why`); `hs intake` takes nominations and notes within bounds; the plan follows |
 | [2026-12-02: what runs where](decisions/2026-12-02-local-models.md) | Embeddings shortlist, the local model decides and writes code against tests, the frontier reviews; measured |
 | [2026-12-02: retro and sprints](decisions/2026-12-02-retro-and-sprints.md) | A smaller toolset, steering paused, pals answer from the shelf, three sprints |

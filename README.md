@@ -18,9 +18,9 @@ has three tools, each useful alone:
   - keep their own spaces.
   They never operate anything.
 
-Each has its own README: [packages/haystack](packages/haystack/README.md),
-[apps/space-needle](apps/space-needle/README.md) and
-[packages/pals](packages/pals/README.md). Why the split is drawn this way:
+Each has its own README: [apps/haystack](apps/haystack/README.md),
+[apps/needle](apps/needle/README.md) and
+[apps/pals](apps/pals/README.md). Why the split is drawn this way:
 [docs/decisions/2026-12-03-each-tool-alone.md](docs/decisions/2026-12-03-each-tool-alone.md).
 
 The early design keeps execution close to the repository. Space Needle should
@@ -152,8 +152,8 @@ execution.
 ## Repository shape
 
 ```text
-apps/space-needle/   `needle`: store, coordinator, pilots, schedules, serve, page
-packages/haystack/   `hs`: register, capabilities, pins, ratchets, runner mode
+apps/needle/   `needle`: store, coordinator, pilots, schedules, serve, page
+apps/haystack/   `hs`: register, capabilities, pins, ratchets, runner mode
 packages/protocol/   configuration and runner-protocol types
 examples/            the widget-repo fixture
 e2e/                 end-to-end tests over the real CLIs

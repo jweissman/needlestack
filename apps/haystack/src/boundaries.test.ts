@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { checkBoundary, importsOf, knots, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
+
+let root: string;
+beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-bounds-"))));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+const put = (path: string, text: string) => (mkdirSync(dirname(join(root, path)), { recursive: true }), writeFileSync(join(root, path), text));
+
+test("imports are read from source: static, re-exports, dynamic and type-only; comments and packages are not ours", () => {
+  const src = `import { a } from "./a.ts";\nimport type { B } from "../b";\nexport * from "./c.ts";\nconst d = await import("./d.ts");\n// import "./commented.ts";\nimport x from "react";\nimport "./side.ts";`;
+  expect(importsOf(src)).toEqual([
+    { spec: "./a.ts", typeOnly: false },
+    { spec: "../b", typeOnly: true },
+    { spec: "./c.ts", typeOnly: false },
+    { spec: "./d.ts", typeOnly: false },
+    { spec: "./side.ts", typeOnly: false },
+  ]);
+  const g = new Map([["a", new Set(["b"])], ["b", new Set(["c"])], ["c", new Set(["a"])], ["d", new Set(["a"])]]);
+  expect(knots(g)).toEqual([["a", "b", "c"]]);
+});
+
+test("a boundary is a ratchet over the set of violations: known ones hold, a new one fails, fixed ones tighten, cycles count", async () => {
+  const b: BoundaryConfig = {
+    modules: { app: "apps/app/**", lib: "packages/lib/**", other: "apps/other/**" },
+    allow: { app: ["lib"], lib: [], other: ["lib"] },
+    baseline: "ratchets/arch.json",
+  };
+  put("packages/lib/index.ts", `export const one = 1;`);
+  put("apps/app/main.ts", `import { one } from "../../packages/lib/index.ts";\nimport { two } from "../other/two.ts";`);
+  put("apps/other/two.ts", `export const two = 2;`);
+  const first = await checkBoundary(root, "arch", b);
+  expect(first.violations).toEqual(["apps/app/main.ts -> apps/other/two.ts"]);
+  expect(first.crossing).toEqual(["app>other"]);
+  updateBaseline(root, b, first, true);
+  expect((await checkBoundary(root, "arch", b)).status).toBe("held");
+  // A new crossing fails even though the old one is still known; a baseline is never loosened by --update.
+  put("packages/lib/back.ts", `import { two } from "../../apps/other/two.ts";`);
+  const worse = await checkBoundary(root, "arch", b);
+  expect(worse.status).toBe("regressed");
+  expect(worse.fresh).toEqual(["packages/lib/back.ts -> apps/other/two.ts"]);
+  expect(() => updateBaseline(root, b, worse)).toThrow(/a baseline only tightens/);
+  // A module cycle is a violation even where the allow list says nothing.
+  rmSync(join(root, "packages/lib/back.ts"));
+  put("apps/other/three.ts", `import { one } from "../../packages/lib/index.ts";`);
+  put("packages/lib/loop.ts", `import "../../apps/other/three.ts";`);
+  const loop = await checkBoundary(root, "arch", { ...b, allow: { app: ["lib", "other"] } });
+  expect(loop.moduleCycles.map((c) => c.join(">"))).toContain("lib>other>lib");
+  // Fixed: the crossing goes away and --update tightens the baseline.
+  rmSync(join(root, "packages/lib/loop.ts"));
+  put("apps/app/main.ts", `import { one } from "../../packages/lib/index.ts";`);
+  const better = await checkBoundary(root, "arch", b);
+  expect(better.status).toBe("improved");
+  expect(better.fixed).toEqual(["apps/app/main.ts -> apps/other/two.ts"]);
+  expect(updateBaseline(root, b, better).violations).toEqual([]);
+  // A knot of files that import each other may not grow.
+  put("apps/app/x.ts", `import "./y.ts";`);
+  put("apps/app/y.ts", `import "./x.ts";`);
+  const knotted = await checkBoundary(root, "arch", b);
+  expect(knotted.knot.size).toBe(2);
+  expect(knotted.status).toBe("regressed");
+});

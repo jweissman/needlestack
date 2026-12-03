@@ -24,7 +24,7 @@ keep pals names and faces, but only model-backed sessions are called agents.
 
 | The brief | Where it stands |
 | --- | --- |
-| Peel the naming/emoji system into a tiny utility | Done: `packages/pals` (`names.ts`). needle uses it, and pals imports nothing from needle or Haystack. |
+| Peel the naming/emoji system into a tiny utility | Done: `apps/pals` (`names.ts`). needle uses it, and pals imports nothing from needle or Haystack. |
 | Adjective-animal pals that wake on a cron | Done: `pals new --cron`, `pals tick`, `pals daemon`. |
 | Messages through system notes, Slack, or the CLI | Done: outlets `notify` (macOS), `slack` (webhook you set), `stdout`, `postbox`. |
 | They take no actions | Done. Nothing in the package can run a command, and a model voice has no tools. |

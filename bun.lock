@@ -11,20 +11,23 @@
         "@types/bun": "^1.4.5",
       },
     },
-    "apps/space-needle": {
-      "name": "@needlestack/space-needle",
-    },
-    "packages/haystack": {
+    "apps/haystack": {
       "name": "@needlestack/haystack",
       "bin": {
         "hs": "src/cli.ts",
       },
     },
-    "packages/pals": {
+    "apps/needle": {
+      "name": "@needlestack/needle",
+    },
+    "apps/pals": {
       "name": "@needlestack/pals",
       "bin": {
         "pals": "../../bin/pals",
       },
+    },
+    "packages/postbox": {
+      "name": "@needlestack/postbox",
     },
     "packages/protocol": {
       "name": "@needlestack/protocol",
@@ -35,13 +38,15 @@
 
     "@babel/runtime": ["@babel/runtime@7.29.16", "", {}, "sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ=="],
 
-    "@needlestack/haystack": ["@needlestack/haystack@workspace:packages/haystack"],
+    "@needlestack/haystack": ["@needlestack/haystack@workspace:apps/haystack"],
 
-    "@needlestack/pals": ["@needlestack/pals@workspace:packages/pals"],
+    "@needlestack/needle": ["@needlestack/needle@workspace:apps/needle"],
+
+    "@needlestack/pals": ["@needlestack/pals@workspace:apps/pals"],
+
+    "@needlestack/postbox": ["@needlestack/postbox@workspace:packages/postbox"],
 
     "@needlestack/protocol": ["@needlestack/protocol@workspace:packages/protocol"],
-
-    "@needlestack/space-needle": ["@needlestack/space-needle@workspace:apps/space-needle"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 

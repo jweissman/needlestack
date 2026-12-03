@@ -1,0 +1,173 @@
+// Project health: one meter from three facets of the one register.
+//
+//   defects   what is wrong: open defects and friction, weighted by priority (P0 hurts most)
+//   features  what was promised: how much of it is delivered, and how much of that is proven by pins
+//   debt      what slows the work down: open debt items, ratchets that slipped, notes nobody triaged
+//
+// Every item is in one register; its facet comes from its kind (defect, friction → defects; feature,
+// requirement → features; debt → debt) or, for registers that tag rather than kind, a hashtag (#bug, #feature,
+// #debt). A repository may say otherwise in .haystack: [health] defects = [...], features = [...], debt = [...].
+//
+// The meter is read-only and cheap (no tests are run): `hs health`, a line in `hs stats`, a sheet on the shelf
+// for the pals (`hs publish`), and a column in `hs fleet`.
+
+import type { Item } from "./register.ts";
+
+export type Facet = "defects" | "features" | "debt";
+export const FACETS: Facet[] = ["defects", "features", "debt"];
+
+export interface HealthConfig {
+  defects?: string[];
+  features?: string[];
+  debt?: string[];
+}
+
+const KINDS: Record<Facet, string[]> = { defects: ["defect", "friction", "bug"], features: ["feature", "requirement"], debt: ["debt"] };
+const TAGS: Record<Facet, string[]> = { defects: ["bug", "defect", "friction"], features: ["feature"], debt: ["debt", "techdebt", "tech-debt", "refactor", "cleanup"] };
+
+/** The facet an item belongs to, if any: by kind first, then by hashtag. */
+export function facetOf(i: Pick<Item, "kind"> & { tags?: string[] }, config: HealthConfig = {}): Facet | undefined {
+  for (const f of FACETS) if ((config[f] ?? KINDS[f]).includes(i.kind)) return f;
+  const tags = (i.tags ?? []).map((t) => t.toLowerCase().replace(/^#/, "").split("/").pop()!);
+  for (const f of FACETS) if (tags.some((t) => TAGS[f].includes(t))) return f;
+  return undefined;
+}
+
+const WEIGHT: Record<string, number> = { P0: 40, P1: 15, P2: 5, P3: 2 };
+const weightOf = (pri: string) => WEIGHT[pri?.toUpperCase()] ?? 4;
+/** A load turned into 0–100: no load is 100; `half` of it halves the score. */
+const ease = (load: number, half: number) => Math.round(100 / (1 + load / half));
+
+export interface FacetHealth {
+  score: number;
+  /** False when there is nothing to judge it by (no register, nothing promised): it does not count. */
+  known: boolean;
+  /** One line on why, in words. */
+  says: string;
+  open: number;
+  /** The open items that weigh most, ids first. */
+  top: string[];
+}
+
+export interface Health {
+  score: number;
+  word: "thriving" | "healthy" | "fair" | "strained" | "ailing" | "unknown";
+  facets: Record<Facet, FacetHealth>;
+}
+
+export interface HealthSignals {
+  /** Pins in the atlas, and how many of them hold. */
+  pins?: { total: number; holding: number };
+  /** Ratchets by status: regressed ones are debt. */
+  ratchets?: { status?: string }[];
+  /** Raw notes waiting for triage. */
+  untriaged?: number;
+}
+
+const wordOf = (n: number): Health["word"] => (n >= 85 ? "thriving" : n >= 70 ? "healthy" : n >= 55 ? "fair" : n >= 40 ? "strained" : "ailing");
+const heaviest = (items: Item[]) => [...items].sort((a, b) => weightOf(b.pri) - weightOf(a.pri) || a.id.localeCompare(b.id, undefined, { numeric: true })).slice(0, 3).map((i) => i.id);
+
+export function health(items: Item[], signals: HealthSignals = {}, config: HealthConfig = {}): Health {
+  const live = items.filter((i) => i.kind !== "initiative");
+  const of = (f: Facet) => live.filter((i) => facetOf(i, config) === f);
+  const open = (xs: Item[]) => xs.filter((i) => i.state !== "closed" && i.state !== "held");
+
+  // Defects: priority-weighted load of what is open. One P1 is 15; ten P2s are 50.
+  const defects = open(of("defects"));
+  const dLoad = defects.reduce((n, i) => n + weightOf(i.pri), 0);
+  const p01 = defects.filter((i) => /^P[01]$/i.test(i.pri)).length;
+  const d: FacetHealth = {
+    score: ease(dLoad, 40),
+    known: live.length > 0,
+    says: defects.length ? `${defects.length} open${p01 ? ` (${p01} P0/P1)` : ""}` : "nothing open",
+    open: defects.length,
+    top: heaviest(defects),
+  };
+
+  // Features: delivered of what is promised (held items are not promised yet), and proven by pins where there are any.
+  const promised = of("features").filter((i) => i.state !== "held");
+  const delivered = promised.filter((i) => i.state === "closed").length;
+  const share = promised.length ? delivered / promised.length : 1;
+  const proven = signals.pins && signals.pins.total ? signals.pins.holding / signals.pins.total : undefined;
+  const fOpen = open(of("features"));
+  const f: FacetHealth = {
+    score: Math.round(100 * (proven === undefined ? share : 0.6 * share + 0.4 * proven)),
+    known: promised.length > 0,
+    says: promised.length
+      ? `${delivered} of ${promised.length} delivered${signals.pins?.total ? ` · ${signals.pins.holding}/${signals.pins.total} pins hold` : ""}`
+      : "nothing promised yet",
+    open: fOpen.length,
+    top: heaviest(fOpen),
+  };
+
+  // Debt: open debt items, ratchets that slipped, and a pile of untriaged notes.
+  const debt = open(of("debt"));
+  const slipped = (signals.ratchets ?? []).filter((r) => r.status === "regressed").length;
+  const pile = Math.max(0, (signals.untriaged ?? 0) - 10);
+  const tLoad = debt.reduce((n, i) => n + weightOf(i.pri), 0) + slipped * 10 + pile;
+  const t: FacetHealth = {
+    score: ease(tLoad, 30),
+    known: live.length > 0,
+    says: [debt.length ? `${debt.length} open` : "no debt items", slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
+    open: debt.length,
+    top: heaviest(debt),
+  };
+
+  // What cannot be judged does not count: weights are shared among the facets that can.
+  const parts = ([[d, 0.4], [f, 0.35], [t, 0.25]] as const).filter(([x]) => x.known);
+  const total = parts.reduce((n, [, w]) => n + w, 0);
+  const score = total ? Math.round(parts.reduce((n, [x, w]) => n + x.score * w, 0) / total) : 0;
+  return { score, word: total ? wordOf(score) : "unknown", facets: { defects: d, features: f, debt: t } };
+}
+
+/** A meter: ten cells, filled to the score. */
+export function meter(score: number, width = 10, known = true): string {
+  if (!known) return "·".repeat(width);
+  const full = Math.round((score / 100) * width);
+  return `${"█".repeat(full)}${"░".repeat(width - full)}`;
+}
+
+export function renderHealth(h: Health, name?: string): string {
+  if (h.word === "unknown") return `HEALTH${name ? `  ${name}` : ""}  ${meter(0, 10, false)}   ?  no register to read yet (hs init finds or starts one)`;
+  const out = [`HEALTH${name ? `  ${name}` : ""}  ${meter(h.score)} ${String(h.score).padStart(3)}  ${h.word}`];
+  for (const f of FACETS) {
+    const x = h.facets[f];
+    out.push(`  ${f.padEnd(9)} ${meter(x.score, 10, x.known)} ${x.known ? String(x.score).padStart(3) : "  ?"}  ${x.says}${x.top.length ? `  · ${x.top.join(" ")}` : ""}`);
+  }
+  return out.join("\n");
+}
+
+/** One line, for stats and the fleet. */
+export const healthLine = (h: Health) =>
+  h.word === "unknown"
+    ? "no register to read yet"
+    : `${meter(h.score)} ${h.score} ${h.word} · ${FACETS.map((f) => `${f} ${h.facets[f].known ? h.facets[f].score : "?"}`).join(" · ")}`;
+
+/** A repository's health, gathered cheaply from what is on disk: the register, the atlas's pins, ratchets, notes. */
+export async function projectHealth(root: string, config: import("../../../packages/protocol/src/index.ts").HaystackConfig): Promise<Health & { items: Item[] }> {
+  const { readRegister } = await import("./register.ts");
+  const { loadAtlas } = await import("./atlas.ts");
+  const { checkAtlasPins } = await import("./pins.ts");
+  const { readNotes } = await import("./notes.ts");
+  const { readings, series } = await import("./measure.ts");
+  const { existsSync, readFileSync } = await import("node:fs");
+  const { items } = await readRegister(root, config.register);
+  const pins = await loadAtlas(root, config.atlas?.source, items)
+    .then((a) => checkAtlasPins(root, a))
+    .then((rs) => ({ total: rs.length, holding: rs.filter((r) => r.holds).length }))
+    .catch(() => undefined);
+  // A ratchet has slipped when its latest reading is past its baseline the wrong way.
+  const ratchets = Object.entries(config.ratchet ?? {}).map(([name, r]) => {
+    const last = series(readings(root, { kind: "ratchet", name })).at(-1)?.value;
+    let base: number | undefined;
+    try {
+      if (r.baseline && existsSync(`${root}/${r.baseline}`)) base = (JSON.parse(readFileSync(`${root}/${r.baseline}`, "utf8")) as { value?: number }).value;
+    } catch {}
+    const up = (r.compare ?? "nonincreasing") === "nondecreasing";
+    return { status: last === undefined || base === undefined ? undefined : (up ? last < base : last > base) ? "regressed" : "held" };
+  });
+  const untriaged = await readNotes(root, config.register ?? {})
+    .then((ns) => ns.filter((n) => !n.triaged).length)
+    .catch(() => 0);
+  return { ...health(items, { pins, ratchets, untriaged }, (config as { health?: HealthConfig }).health), items };
+}

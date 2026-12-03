@@ -1,0 +1,198 @@
+// Streams and sprints: the register organised into work streams, and a sprint planned from each by
+// severity × prevalence. A stream is a selector (packages/lang) in .haystack:
+//
+//   [stream.experience]
+//   about = "pals, the pages and terminals, the overall feel"
+//   where = "capability in (pals, page) or tag = ux"
+//
+// An item belongs to the first stream whose selector picks it. A sprint is a Markdown file (docs/sprints/S-4.md)
+// that `hs sprint plan --apply` writes and people may edit: hs reads its ids back. While a sprint runs, its items
+// rise in the plan (+15, "in sprint S-4"), and `hs sprint` shows how far each stream has got.
+//
+// Severity: how much it hurts. Priority (P0 8, P1 4, P2 2, P3 1), half again for a defect.
+// Prevalence: how widespread it is.
+//   - the open items in the same capability (pressure on that area);
+//   - look-alikes (the same thing filed again);
+//   - what it unblocks;
+//   - the pals' nominations;
+//   - untriaged notes that mention it.
+//   prevalence = 1 + log2(1 + area/3 + 2·lookalikes + unblocks + nominations + notes).
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { selector, type Fields } from "../../../packages/lang/src/select.ts";
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { facetOf, type HealthConfig } from "./health.ts";
+import { plan, type Candidate, type PlanNomination } from "./plan.ts";
+import type { Item } from "./register.ts";
+
+export interface Stream {
+  name: string;
+  about?: string;
+  where: string;
+}
+
+export const UNSORTED = "unsorted";
+
+export function streamsOf(config: HaystackConfig): Stream[] {
+  return Object.entries((config as { stream?: Record<string, { about?: string; where: string }> }).stream ?? {}).map(([name, s]) => ({ name, about: s.about, where: s.where }));
+}
+
+/** An item's fields as a selector reads them. */
+export function itemFields(i: Item, health?: HealthConfig): Fields {
+  return (f) => {
+    if (f === "facet") return facetOf(i, health);
+    if (f === "tag" || f === "tags") return i.tags ?? [];
+    if (f === "needs") return i.needs;
+    const v = (i as unknown as Record<string, unknown>)[f];
+    return typeof v === "string" ? v : undefined;
+  };
+}
+
+/** Which stream each item is in: the first whose selector picks it, else unsorted. */
+export function streamOf(streams: Stream[], health?: HealthConfig): (i: Item) => string {
+  const preds = streams.map((s) => ({ name: s.name, pick: selector(s.where) }));
+  return (i) => preds.find((p) => p.pick(itemFields(i, health)))?.name ?? UNSORTED;
+}
+
+const SEV: Record<string, number> = { P0: 8, P1: 4, P2: 2, P3: 1 };
+
+export interface Pick {
+  id: string;
+  what: string;
+  pri: string;
+  kind: string;
+  stream: string;
+  for: "agent" | "human";
+  severity: number;
+  prevalence: number;
+  score: number;
+  why: string[];
+}
+
+export interface SprintSignals {
+  lookalikes?: Map<string, number>;
+  notes?: string[];
+  nominations?: Map<string, PlanNomination[]>;
+}
+
+/** Ranks every ready item in each stream by severity × prevalence. */
+export function rank(items: Item[], streams: Stream[], s: SprintSignals = {}, health?: HealthConfig): Pick[] {
+  const which = streamOf(streams, health);
+  const p = plan(items, undefined, s.nominations ?? new Map());
+  const openIn = new Map<string, number>();
+  for (const i of items) if (i.state !== "closed" && i.state !== "held" && i.kind !== "initiative" && i.capability) openIn.set(i.capability, (openIn.get(i.capability) ?? 0) + 1);
+  const notes = (s.notes ?? []).map((n) => n.toLowerCase());
+  return p.next
+    .map((c: Candidate) => {
+      const i = c.item as Item;
+      const facet = facetOf(i, health);
+      const severity = (SEV[i.pri?.toUpperCase()] ?? 1.5) * (facet === "defects" ? 1.5 : 1);
+      const area = i.capability ? (openIn.get(i.capability) ?? 1) - 1 : 0;
+      const alike = s.lookalikes?.get(i.id) ?? 0;
+      const noms = s.nominations?.get(i.id)?.length ?? 0;
+      const mentioned = notes.filter((n) => n.includes(i.id.toLowerCase())).length;
+      const prevalence = 1 + Math.log2(1 + area / 3 + 2 * alike + c.unblocks.length + noms + mentioned);
+      const why = [
+        `${i.pri || "no priority"}${facet === "defects" ? " defect" : facet ? ` ${facet === "features" ? "feature" : "debt"}` : ""}`,
+        area ? `${area} more open in ${i.capability}` : "",
+        alike ? `${alike} look-alike${alike === 1 ? "" : "s"}` : "",
+        c.unblocks.length ? `unblocks ${c.unblocks.length}` : "",
+        noms ? `nominated ×${noms}` : "",
+        mentioned ? `in ${mentioned} note${mentioned === 1 ? "" : "s"}` : "",
+      ].filter(Boolean);
+      return { id: i.id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: c.for, severity, prevalence: Math.round(prevalence * 100) / 100, score: Math.round(severity * prevalence * 100) / 100, why };
+    })
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+
+/** A sprint: the top `size` of each stream. Work a person must do stays in, marked; it is often what unblocks the rest. */
+export function planSprint(picks: Pick[], streams: Stream[], size = 6): Map<string, Pick[]> {
+  const out = new Map<string, Pick[]>();
+  for (const s of [...streams.map((x) => x.name), UNSORTED]) {
+    const mine = picks.filter((p) => p.stream === s).slice(0, size);
+    if (mine.length) out.set(s, mine);
+  }
+  return out;
+}
+
+// ---- The sprint file ----
+
+export interface Sprint {
+  id: string;
+  path: string;
+  start: string;
+  end: string;
+  streams: { name: string; about?: string; ids: string[] }[];
+}
+
+export const sprintDir = (config: HaystackConfig) => (config as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints";
+const sprintDays = (config: HaystackConfig) => (config as { sprint?: { days?: number } }).sprint?.days ?? 14;
+
+export function parseSprint(text: string, path: string): Sprint | null {
+  const head = /^# Sprint (S-\d+)\b.*?(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})/m.exec(text);
+  if (!head) return null;
+  const streams: Sprint["streams"] = [];
+  for (const line of text.split("\n")) {
+    const h = /^## (\S+)(?:\s+[—-]\s+(.*))?$/.exec(line);
+    if (h) streams.push({ name: h[1]!, about: h[2], ids: [] });
+    const item = /^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)/.exec(line);
+    if (item && streams.length) streams.at(-1)!.ids.push(item[1]!);
+  }
+  return { id: head[1]!, path, start: head[2]!, end: head[3]!, streams };
+}
+
+/** All sprints, oldest first. */
+export function readSprints(root: string, config: HaystackConfig): Sprint[] {
+  const dir = join(root, sprintDir(config));
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => /^S-\d+\.md$/.test(f))
+    .map((f) => parseSprint(readFileSync(join(dir, f), "utf8"), join(sprintDir(config), f)))
+    .filter((s): s is Sprint => !!s)
+    .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)));
+}
+
+/** The sprint running today, if any. */
+export function currentSprint(root: string, config: HaystackConfig, now = new Date()): Sprint | undefined {
+  const today = now.toISOString().slice(0, 10);
+  return readSprints(root, config).filter((s) => s.start <= today && today <= s.end).at(-1);
+}
+
+export function renderSprintFile(id: string, start: Date, config: HaystackConfig, streams: Stream[], sprint: Map<string, Pick[]>, exits: Record<string, string> = {}): string {
+  const end = new Date(start.getTime() + (sprintDays(config) - 1) * 86_400_000);
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const out = [`# Sprint ${id}: ${day(start)} → ${day(end)}`, "", "_Planned by `hs sprint plan`: each stream's ready items by severity × prevalence. Edit freely; hs reads the ids back. Closing an item in the register is what counts._", ""];
+  for (const [name, picks] of sprint) {
+    const about = streams.find((s) => s.name === name)?.about;
+    out.push(`## ${name}${about ? ` — ${about}` : ""}`, "");
+    if (exits[name]) out.push(`**Exit:** ${exits[name]}`, "");
+    for (const p of picks) out.push(`- [ ] **${p.id}** ${p.pri} ${p.kind}${p.for === "human" ? " · a person's" : ""}: ${p.what}  `, `  _${p.severity} × ${p.prevalence} = ${p.score}: ${p.why.join(", ")}_`);
+    out.push("");
+  }
+  return out.join("\n");
+}
+
+export function writeSprint(root: string, config: HaystackConfig, text: string): string {
+  const dir = join(root, sprintDir(config));
+  mkdirSync(dir, { recursive: true });
+  const n = readSprints(root, config).reduce((m, s) => Math.max(m, Number(s.id.slice(2))), 0) + 1;
+  const path = join(sprintDir(config), `S-${n}.md`);
+  writeFileSync(join(root, path), text.replace(/^# Sprint S-[\d?]+/m, `# Sprint S-${n}`));
+  return path;
+}
+
+/** How far a sprint has got, per stream, from the register (closed is done). */
+export function progress(s: Sprint, items: Item[]) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return s.streams.map((st) => {
+    const done = st.ids.filter((id) => byId.get(id)?.state === "closed");
+    return { stream: st.name, done: done.length, total: st.ids.length, open: st.ids.filter((id) => !done.includes(id)) };
+  });
+}
+
+/** What the plan lifts: the running sprint's ids, if a sprint is running. */
+export function sprintLift(root: string, config: HaystackConfig, now = new Date()): { id: string; ids: Set<string> } | undefined {
+  const s = currentSprint(root, config, now);
+  return s ? { id: s.id, ids: new Set(s.streams.flatMap((x) => x.ids)) } : undefined;
+}

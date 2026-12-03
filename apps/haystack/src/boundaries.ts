@@ -1,0 +1,236 @@
+// Boundaries: the architecture as a check. A repository names its modules (by path) and which may import which;
+// Haystack reads every import and says which ones cross a line, and which cycles the imports make.
+//
+//   [boundary.architecture]
+//   modules = { haystack = "apps/haystack/**", postbox = "packages/postbox/**", protocol = "packages/protocol/**" }
+//   allow = { haystack = ["postbox", "protocol"], postbox = [], protocol = [] }   # a module not listed may import anything
+//   ignore = ["**/*.test.ts"]
+//   baseline = "ratchets/architecture.json"
+//
+// It is a ratchet, but over a set rather than a number. The baseline lists the violations known today, by edge
+// ("apps/a.ts -> packages/b.ts"). A violation not in the baseline fails, even if another was fixed the same day.
+// Fixed ones tighten the baseline with `hs boundaries --update`, which never adds one. With an empty baseline it is
+// an existence test, like a ratchet at zero. Cycles are watched too:
+//   - between modules: always a violation (a module that imports its importer is not a module);
+//   - between files: the largest knot (strongly connected set of files) may not grow past its baseline.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, normalize, relative, resolve } from "node:path";
+
+export interface BoundaryConfig {
+  modules: Record<string, string | string[]>;
+  allow?: Record<string, string[]>;
+  /** Files scanned (default: every .ts, .tsx, .js, .mjs under the modules). */
+  files?: string[];
+  ignore?: string[];
+  /** Count `import type` as a dependency (default true: a type is still a dependency). */
+  types?: boolean;
+  baseline?: string;
+}
+
+export interface Edge {
+  from: string;
+  to: string;
+  /** The module each end belongs to (undefined: no module claims the file). */
+  a?: string;
+  b?: string;
+}
+
+export interface BoundaryResult {
+  name: string;
+  files: number;
+  edges: number;
+  /** Module → module → how many file imports. */
+  graph: Record<string, Record<string, number>>;
+  violations: string[];
+  /** Violations not in the baseline: these fail. */
+  fresh: string[];
+  /** Baseline violations that are gone: --update tightens. */
+  fixed: string[];
+  /** Module cycles, each as a path. */
+  moduleCycles: string[][];
+  /** Module pairs ("a>b") with at least one violation. */
+  crossing: string[];
+  /** The largest knot of files that import each other, and its baseline. */
+  knot: { size: number; files: string[]; baseline?: number };
+  status: "held" | "improved" | "regressed";
+}
+
+const IMPORT = /(?:^|[\s;])(?:import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|require\(\s*["']([^"']+)["']\s*\)/g;
+const EXTS = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
+
+/** The relative imports in a source file: [specifier, type-only]. Comments are skipped; bare packages are not ours. */
+export function importsOf(source: string): { spec: string; typeOnly: boolean }[] {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  const out: { spec: string; typeOnly: boolean }[] = [];
+  for (const m of code.matchAll(IMPORT)) {
+    const spec = m[2] ?? m[3] ?? m[4];
+    if (spec?.startsWith(".")) out.push({ spec, typeOnly: !!m[1] });
+  }
+  return out;
+}
+
+const globs = (p: string | string[]) => (Array.isArray(p) ? p : [p]).map((g) => new Bun.Glob(g));
+
+/** Which module a file belongs to: the first whose pattern matches. */
+export function moduleOf(file: string, modules: Record<string, string | string[]>): string | undefined {
+  for (const [name, p] of Object.entries(modules)) if (globs(p).some((g) => g.match(file))) return name;
+  return undefined;
+}
+
+/** Strongly connected sets of a graph (Tarjan), largest first; only knots of two or more. */
+export function knots(graph: Map<string, Set<string>>): string[][] {
+  let index = 0;
+  const idx = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const on = new Set<string>();
+  const out: string[][] = [];
+  const visit = (v: string) => {
+    idx.set(v, index);
+    low.set(v, index++);
+    stack.push(v);
+    on.add(v);
+    for (const w of graph.get(v) ?? []) {
+      if (!idx.has(w)) (visit(w), low.set(v, Math.min(low.get(v)!, low.get(w)!)));
+      else if (on.has(w)) low.set(v, Math.min(low.get(v)!, idx.get(w)!));
+    }
+    if (low.get(v) === idx.get(v)) {
+      const scc: string[] = [];
+      let w: string;
+      do (w = stack.pop()!), on.delete(w), scc.push(w);
+      while (w !== v);
+      if (scc.length > 1) out.push(scc.sort());
+    }
+  };
+  for (const v of graph.keys()) if (!idx.has(v)) visit(v);
+  return out.sort((a, b) => b.length - a.length);
+}
+
+/** A cycle through a knot, as a path (for saying which modules import each other). */
+function cycleIn(knot: string[], graph: Map<string, Set<string>>): string[] {
+  const set = new Set(knot);
+  const start = knot[0]!;
+  const prev = new Map<string, string>();
+  const queue = [start];
+  while (queue.length) {
+    const v = queue.shift()!;
+    for (const w of graph.get(v) ?? []) {
+      if (!set.has(w)) continue;
+      if (w === start) {
+        const path = [v];
+        while (path[0] !== start) path.unshift(prev.get(path[0]!)!);
+        return [...path, start];
+      }
+      if (!prev.has(w)) (prev.set(w, v), queue.push(w));
+    }
+  }
+  return [...knot, start];
+}
+
+/** Every file the boundary covers, and its imports resolved to files. */
+export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge[]> {
+  const patterns = b.files ?? Object.values(b.modules).flat().map((g) => (g.endsWith("**") ? `${g}/*.{ts,tsx,js,mjs}` : g));
+  const ignore = (b.ignore ?? []).map((g) => new Bun.Glob(g));
+  const files = new Set<string>();
+  for (const p of patterns)
+    for await (const f of new Bun.Glob(p).scan({ cwd: root, onlyFiles: true }))
+      if (!f.includes("node_modules/") && !ignore.some((g) => g.match(f))) files.add(normalize(f));
+  const edges: Edge[] = [];
+  for (const from of files) {
+    const text = readFileSync(join(root, from), "utf8");
+    for (const { spec, typeOnly } of importsOf(text)) {
+      if (typeOnly && b.types === false) continue;
+      const base = resolve(root, dirname(from), spec);
+      const hit = EXTS.map((e) => base + e).find((p) => existsSync(p) && !p.endsWith("/"));
+      const to = relative(root, hit ?? base);
+      edges.push({ from, to, a: moduleOf(from, b.modules), b: moduleOf(to, b.modules) });
+    }
+  }
+  return edges;
+}
+
+const edgeName = (e: Edge) => `${e.from} -> ${e.to}`;
+
+export interface BoundaryBaseline {
+  violations: string[];
+  knot: number;
+}
+
+export function readBaseline(root: string, b: BoundaryConfig): BoundaryBaseline | undefined {
+  if (!b.baseline || !existsSync(join(root, b.baseline))) return undefined;
+  return JSON.parse(readFileSync(join(root, b.baseline), "utf8")) as BoundaryBaseline;
+}
+
+export async function checkBoundary(root: string, name: string, b: BoundaryConfig): Promise<BoundaryResult> {
+  const edges = await importGraph(root, b);
+  const graph: BoundaryResult["graph"] = {};
+  const modGraph = new Map<string, Set<string>>();
+  const fileGraph = new Map<string, Set<string>>();
+  const violations: string[] = [];
+  for (const e of edges) {
+    if (!fileGraph.has(e.from)) fileGraph.set(e.from, new Set());
+    fileGraph.get(e.from)!.add(e.to);
+    if (!e.a || !e.b || e.a === e.b) continue;
+    (graph[e.a] ??= {})[e.b] = (graph[e.a]![e.b] ?? 0) + 1;
+    if (!modGraph.has(e.a)) modGraph.set(e.a, new Set());
+    modGraph.get(e.a)!.add(e.b);
+    const allowed = b.allow?.[e.a];
+    if (allowed && !allowed.includes(e.b)) violations.push(edgeName(e));
+  }
+  const moduleCycles = knots(modGraph).map((k) => cycleIn(k, modGraph));
+  // An edge inside a module cycle that the allow list did not already refuse is a violation too.
+  for (const cycle of moduleCycles)
+    for (let k = 0; k + 1 < cycle.length; k++)
+      for (const e of edges) if (e.a === cycle[k] && e.b === cycle[k + 1] && !violations.includes(edgeName(e))) violations.push(edgeName(e));
+  const fileKnots = knots(fileGraph);
+  const byName = new Map(edges.map((e) => [edgeName(e), e]));
+  const crossing = [...new Set(violations.map((v) => byName.get(v)).filter((e): e is Edge => !!e).map((e) => `${e.a}>${e.b}`))].sort();
+  const base = readBaseline(root, b);
+  const known = new Set(base?.violations ?? []);
+  const fresh = violations.filter((v) => !known.has(v)).sort();
+  const fixed = [...known].filter((v) => !violations.includes(v)).sort();
+  const knot = { size: fileKnots[0]?.length ?? 0, files: fileKnots[0] ?? [], ...(base ? { baseline: base.knot } : {}) };
+  const grew = base !== undefined && knot.size > base.knot;
+  return {
+    name,
+    files: fileGraph.size,
+    edges: edges.length,
+    graph,
+    violations: violations.sort(),
+    fresh,
+    fixed,
+    moduleCycles,
+    crossing,
+    knot,
+    status: fresh.length || grew ? "regressed" : fixed.length || (base && knot.size < base.knot) ? "improved" : "held",
+  };
+}
+
+/** Tightens the baseline: drops fixed violations and lowers the knot. Never adds a violation unless `adopt` (the first time). */
+export function updateBaseline(root: string, b: BoundaryConfig, r: BoundaryResult, adopt = false): BoundaryBaseline {
+  if (!b.baseline) throw new Error(`boundary ${r.name} has no baseline file to write`);
+  const base = readBaseline(root, b);
+  if (base && r.fresh.length && !adopt) throw new Error(`${r.fresh.length} new violation(s) in ${r.name}: fix them; a baseline only tightens`);
+  const next: BoundaryBaseline = {
+    violations: base && !adopt ? base.violations.filter((v) => r.violations.includes(v)).sort() : r.violations,
+    knot: base && !adopt ? Math.min(base.knot, r.knot.size) : r.knot.size,
+  };
+  mkdirSync(dirname(join(root, b.baseline)), { recursive: true });
+  writeFileSync(join(root, b.baseline), `${JSON.stringify(next, null, 2)}\n`);
+  return next;
+}
+
+export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): string {
+  const mark = r.status === "regressed" ? "✗" : r.status === "improved" ? "↓" : "✓";
+  const out = [`${mark} boundary ${r.name}: ${r.violations.length} violation${r.violations.length === 1 ? "" : "s"} (${r.fresh.length} new, ${r.fixed.length} fixed) · largest knot ${r.knot.size} file${r.knot.size === 1 ? "" : "s"}${r.knot.baseline !== undefined ? ` (baseline ${r.knot.baseline})` : ""} · ${r.files} files, ${r.edges} imports`];
+  out.push("", "  modules (→ imports, with counts; ✗ crosses a line):");
+  for (const [a, tos] of Object.entries(r.graph).sort())
+    out.push(`    ${a.padEnd(12)} → ${Object.entries(tos).sort().map(([b, n]) => `${r.crossing.includes(`${a}>${b}`) ? "✗ " : ""}${b} ${n}`).join(" · ")}`);
+  for (const c of r.moduleCycles) out.push(`  cycle: ${c.join(" → ")}`);
+  if (r.fresh.length) out.push("", "  new (fail):", ...r.fresh.map((v) => `    ${v}`));
+  if (r.fixed.length) out.push("", "  fixed (hs boundaries --update tightens the baseline):", ...r.fixed.map((v) => `    ${v}`));
+  if (o.all && r.violations.length) out.push("", "  known:", ...r.violations.map((v) => `    ${v}`));
+  if (o.all && r.knot.size) out.push("", `  largest knot: ${r.knot.files.join(", ")}`);
+  return out.join("\n");
+}
