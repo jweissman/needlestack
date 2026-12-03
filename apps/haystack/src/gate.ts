@@ -97,6 +97,20 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
       return { passed: false, detail: [(e as Error).message] };
     }
   }
+  // Cold tests (cold.ts): `cold >= 0.8` or `cold: NAME >= 0.8`: at least two of each regime's last three runs at the
+  // bar, and all three current. And the meter itself: `health >= 70`, which counts cold tests as a fifth.
+  if (/^cold\b/.test(req)) {
+    const { coldRule } = await import("./cold.ts");
+    const r = coldRule(req, ctx.root, ctx.config);
+    if (!r) return { passed: false, detail: [`cannot read "${req}" (cold >= 0.8, or cold: NAME >= 0.8)`] };
+    return { passed: r.ok, detail: [r.detail] };
+  }
+  const hm = /^health\s*>=\s*(\d+)$/.exec(req);
+  if (hm) {
+    const { projectHealth } = await import("./health.ts");
+    const h = await projectHealth(ctx.root, ctx.config);
+    return { passed: h.word !== "unknown" && h.score >= Number(hm[1]), detail: [`health ${h.score} (${h.word})`] };
+  }
   if (head === "repo") {
     if (!ctx.config.support?.[arg]) return { passed: false, detail: [`no support task named ${arg}`] };
     const r = await execute(ctx, { run: `gate-${gateName}-${arg}-${Date.now().toString(36)}`, capability: req, origin: "requested" }, () => {});

@@ -60,6 +60,11 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a quarantined spec's proofs do not hold, and validate picks what a target claims → apps/haystack/src/integration.test.ts › `a quarantined spec's proofs do not hold, and say why; validate picks the pins an item, capability or aspect claims`
   - pin: hs init wires hs verify first into the fast check and CI → apps/haystack/src/integration.test.ts › `hs init wires hs verify into what the repository already runs: a script, first in the fast check, and CI`
 
+- `cold` Cold tests: would a newcomer get anywhere? A fifth of health, and a gate (docs/haystack/cold.md)
+  - pin: a regime passes when two of its last three runs reach the bar and all three are current → apps/haystack/src/cold.test.ts › a regime passes when two of its last three runs reach the bar and all three are current
+  - pin: cold reports feed a gate and a fifth of the health meter → apps/haystack/src/cold.test.ts › `cold reports feed a gate (cold >= 0.8) and a fifth of the health meter`
+  - pin: criteria are a closed vocabulary, and a run writes a report → apps/haystack/src/cold.test.ts › `criteria are a closed vocabulary checked in the newcomer's workspace; a run writes a report`
+
 ### G. Ceremonies and the people in the tool
 - `ceremonies` The board, the sprint cycle, and three people in the tool: the doctor (health manager), the guru (project lead) and the tutor
   - pin: the board shows columns by state with icons, urgent first → apps/haystack/src/ceremonies.test.ts › `the board: columns by state with icons, urgent first; by owner when asked`

@@ -230,6 +230,15 @@ async function show(name: string) {
   if (name === "lobby") return showLobby();
   const pal = palOf(name);
   const room = name.startsWith("room:") ? name.slice(5) : null;
+  // One pal: the portrait takes the left third (a huge face in an aura of its colour), the talk the right two.
+  document.body.classList.toggle("oneone", !!pal);
+  const portrait = $("portrait");
+  portrait.hidden = !pal;
+  if (pal) {
+    document.documentElement.style.setProperty("--aura", pal.color);
+    const said = pal.last ? `said something ${since(pal.last.at)} ago` : "hasn't said anything yet";
+    portrait.innerHTML = `<div class="aura"><i></i><i></i><i></i></div><div class="big-face">${esc(pal.emoji)}</div><p class="who">${esc(pal.display)}</p><p class="mood">${esc(likeness(pal.brief))}</p><p class="meta">${esc(said)} · thinks ${esc(pal.mind.label)}</p>`;
+  }
   if (pal) header(pal.display, `${pal.name} · thinks ${pal.mind.label}`, [pal]);
   else if (room === "huddle") header("Morning huddle", "what the pals noticed on their sheets when they woke", pals);
   else if (room === "playground") header("Playground", "the pals talk among themselves about today's news; you watch", pals);

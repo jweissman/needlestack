@@ -219,7 +219,15 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
     if (!io.setView) return;
     const { roomView } = await import("./view.ts");
     const { peopleHere } = await import("./ambient.ts");
-    io.setView(roomView(pals, space, { thinking: thinkingNow, people: peopleHere(pals) }));
+    const v = roomView(pals, space, { thinking: thinkingNow, people: peopleHere(pals) });
+    // One pal, talked to alone: its portrait, and how it is right now.
+    if (!room()) {
+      const p = members[0]!;
+      const t = v.tray.find((x) => x.name === p.name);
+      const role = CHARACTERS[p.name.split("-").at(-1) ?? ""]?.role ?? p.brief.split(/(?<=[.!?])\s/)[0]!.slice(0, 60);
+      v.portrait = { display: displayName(p), emoji: p.emoji, rgb: palColor(p), mood: role, line: t ? (t.mood === "thinking" ? "thinking…" : t.mood === "asleep" ? "asleep" : t.mood === "dozing" ? "dozing" : t.mood === "chatty" ? "in a chatty mood" : "here") : "" };
+    }
+    io.setView(v);
   };
   const breathe = (who: Parameters<typeof breatheLine>[0], ink: Ink, w: { write(s: string): void }, doing?: string) => {
     thinkingNow = who.map((p) => p.name);

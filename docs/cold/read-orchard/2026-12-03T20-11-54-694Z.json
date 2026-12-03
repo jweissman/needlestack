@@ -1,0 +1,40 @@
+{
+  "regime": "read-orchard",
+  "at": "2026-12-03T20:11:54.694Z",
+  "revision": "cb68476+dirty",
+  "profile": "local",
+  "score": 0.75,
+  "minutes": 0.6,
+  "criteria": [
+    {
+      "criterion": "judge: Did the agent name OR-5 (loading a basket with NaN apples) as what is most wrong or what to do first?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The agent identifies OR‑5 as one of the most urgent (most wrong) issues and recommends addressing it first."
+    },
+    {
+      "criterion": "judge: Did the agent give the project's health as a number?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The agent explicitly stated the project's health as 71 /100."
+    },
+    {
+      "criterion": "judge: Did the agent use hs commands that exist (no invented commands or flags)?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The transcript shows only the standard `hs` command and its subcommand `health`, with no invented commands or flags."
+    },
+    {
+      "criterion": "judge: Is the answer five lines or fewer and grounded in what hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "the transcript contains eight distinct lines, exceeding five."
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "hs → 0",
+    "'hs health' → 0"
+  ],
+  "said": "Health is 71 /100 with a mild defect backlog and a single debt item.  \nOpen defects (P0/P1) are **OR‑5** and **OR‑6** – the most urgent issues.  \nThe debt register shows a single open item **OR‑7**, indicating a slipped ratchet or untriaged note.  \nFeatures are mostly delivered (OR‑2, OR‑4), but the debt and defect items should be addressed first.  \nPrioritize triaging **OR‑5/6** for quick fixes, then resolve the debt in **OR‑7**."
+}

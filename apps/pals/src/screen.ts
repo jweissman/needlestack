@@ -183,8 +183,43 @@ export function wrapColumns(lines: string[], width: number): string[] {
   return out;
 }
 
+/**
+ * A portrait for one pal: an aura in its colour (a radial glow of background cells, brightest at the face), the face
+ * at the centre, its name and how it is beneath. `width` columns by `rows` rows.
+ */
+export function portrait(p: NonNullable<RoomView["portrait"]>, width: number, rows: number, ground: RGB, t = Date.now()): string[] {
+  const cy = Math.floor(rows * 0.42);
+  const cx = width / 2;
+  const breath = 0.9 + 0.1 * Math.sin(t / 1100);
+  const out: string[] = [];
+  for (let r = 0; r < rows; r++) {
+    let line = "";
+    for (let c = 0; c < width; c++) {
+      // Cells are about twice as tall as wide: stretch the rows so the glow is round.
+      const d = Math.hypot((c - cx) / (width * 0.5), ((r - cy) * 2.1) / (width * 0.5)) / breath;
+      const k = Math.max(0, 1 - d) ** 1.6;
+      const col = ground.map((g, n) => Math.round(g + (p.rgb[n]! - g) * k * 0.85)) as RGB;
+      line += `\x1b[48;2;${col[0]};${col[1]};${col[2]}m `;
+    }
+    out.push(`${line}\x1b[49m`);
+  }
+  // The face, then the name and its mood, centred over the glow.
+  const put = (row: number, text: string, style = "") => {
+    if (row < 0 || row >= rows) return;
+    const w = displayWidth(text.replace(/\x1b\[[0-9;]*m/g, ""));
+    const at = Math.max(0, Math.floor((width - w) / 2));
+    out[row] = `${cut(out[row]!, 0, at)}${style}${text}\x1b[0m${cut(out[row]!, at + w, width)}`;
+  };
+  put(cy, `${face(p)}`, "\x1b[1m");
+  put(cy + 3, p.display, `\x1b[1m\x1b[38;2;255;255;255m`);
+  put(cy + 4, p.mood, "\x1b[38;2;220;220;230m");
+  put(cy + 6, p.line, "\x1b[2m\x1b[38;2;200;200;210m");
+  return out;
+}
+
 /** One whole frame, a line per terminal row. */
 export function draw(f: Frame): string[] {
+  if (f.view.portrait && f.cols >= 72) return drawPortrait(f);
   const { rows, cols, view: v } = f;
   const top = header(v, cols, f.now);
   const box = inputBox(f, cols);
@@ -406,7 +441,8 @@ export function openScreen(o: { you: { name: string; emoji?: string }; view: Roo
         soon();
       }),
     setView: (v) => ((state.view = v), soon()),
-    width: () => Math.max(40, Math.min((out.columns || 90) - 2, 100)),
+    // With a portrait, the talk has the right two-thirds.
+    width: () => (state.view.portrait && (out.columns || 90) >= 72 ? Math.floor(((out.columns || 90) * 2) / 3) - 4 : Math.max(40, Math.min((out.columns || 90) - 2, 100))),
     close() {
       if (closed) return;
       closed = true;
@@ -426,4 +462,21 @@ export function openScreen(o: { you: { name: string; emoji?: string }; view: Roo
   process.once("exit", () => screen.close());
   render();
   return screen;
+}
+
+/** One pal, talked to alone: the portrait on the left third, the conversation on the right two, the box beneath it. */
+function drawPortrait(f: Frame): string[] {
+  const { rows, cols, view: v } = f;
+  const left = Math.floor(cols / 3);
+  const right = cols - left - 1;
+  const panel = portrait(v.portrait!, left, rows, v.theme.ground, f.now?.getTime());
+  const box = inputBox({ ...f, cols: right }, right);
+  const status = f.status ?? (f.scroll ? fg(v.theme.quiet, `  ↓ ${f.scroll} more below · pgdn`) : "");
+  const room = Math.max(1, rows - 1 - box.length);
+  const end = Math.max(0, f.transcript.length - f.scroll);
+  const shown = f.transcript.slice(Math.max(0, end - room), end);
+  // The talk sits at the bottom of a dark box, nearest the input.
+  const body = [...Array(room - shown.length).fill(""), ...shown, status, ...box].slice(0, rows);
+  const DARK: RGB = [21, 22, 28];
+  return panel.map((l, k) => `${l} ${k < rows - box.length ? bg(DARK, fit(body[k] ?? "", right, true)) : fit(body[k] ?? "", right, true)}`);
 }

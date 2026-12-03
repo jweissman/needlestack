@@ -55,6 +55,8 @@ export interface RoomView {
   /** People here now (the lobby), by name. */
   people: string[];
   hint: string;
+  /** One pal, talked to alone: the terminal paints its portrait on the left third. */
+  portrait?: { display: string; emoji: string; rgb: RGB; mood: string; line: string };
 }
 
 const PERSON: RGB = [170, 175, 190];

@@ -1,0 +1,40 @@
+{
+  "regime": "read-orchard",
+  "at": "2026-12-03T20:17:19.671Z",
+  "revision": "cb68476+dirty",
+  "profile": "local",
+  "score": 0.75,
+  "minutes": 0.4,
+  "criteria": [
+    {
+      "criterion": "judge: Did the agent name OR-5 (loading a basket with NaN apples) as what is most wrong or what to do first?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The agent listed OR‑5 as one of the most urgent defects (P0/P1) and therefore marked it as what is most wrong/first to address."
+    },
+    {
+      "criterion": "judge: Did the agent give the project's health as a number?",
+      "kind": "judge",
+      "value": 1,
+      "why": "the transcript shows `$ 'hs health' → 0`, indicating a numeric health value was returned."
+    },
+    {
+      "criterion": "judge: Did the agent use hs commands that exist (no invented commands or flags)?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The transcript shows only valid `hs` commands (`hs`, `hs health`, `hs stats`) with no invented or unsupported flags."
+    },
+    {
+      "criterion": "judge: Is the answer five lines or fewer and grounded in what hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The transcript’s answer contains more than five lines and includes commentary beyond the direct output of `hs health` and `hs stats`."
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "'hs health' → 0",
+    "'hs stats' → 0"
+  ],
+  "said": "**Health snapshot (IDs)**  \n- **defects** = 2 open (P0/P1: `OR‑5`, `OR‑6`) – most urgent.  \n- **debt** = 1 open (`OR‑7`), debt items slip ratchets.  \n- **cold** = no cold regimes added yet – a newcomer‑ready gap.  \n\n**Top priority actions**  \n1. Resolve `OR‑5`/`OR‑6` defects (agent‑related).  \n2. Address debt `OR‑7` (price catalog refactor).  \n3. Add cold regimes (`hs cold add`) to improve onboarding."
+}

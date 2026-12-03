@@ -39,6 +39,7 @@ const START = `hs — your repository's register, gates and health, from the fil
             hs gate [NAME]          a named gate; hs measure for pins, ratchets and measures with trends
             hs boundaries           the architecture as a check: imports that cross a line, files that knot
             hs validate NS-12       run the proofs one item (or capability, or aspect) claims: is it still true?
+            hs cold                 cold tests: would a newcomer get anywhere? (a fifth of health; gate: cold >= 0.8)
   support   hs capabilities         what this repository can do (its own wrapper and scripts)
             hs NAME                 run one: hs test, hs land CHANGE, …
   reports   hs recon                a portrait: areas, tests, hotspots, authorship
@@ -85,6 +86,10 @@ const HELP = `hs — repository appliance
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
   punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  cold [run NAME|--all] [report NAME] [--bar 0.8] [--json]
+                                        cold tests: a newcomer agent in a fresh copy, judged by criteria (file, contains,
+                                        hs ARGS, judge: QUESTION); reports in docs/cold; a fifth of hs health
+  cold add NAME --prompt P --criteria C... [--fixture PATH] [--profile local] [--about A] [--apply]
   baselines [--json]                    held numbers already checked in (JSON baseline, ratchet and census files),
                                         whether a ratchet gates each; not valid JSON exits 1
   validate ITEM|CAPABILITY|ASPECT|all [--json]
@@ -178,7 +183,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+const BOOLEAN = new Set(["explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -803,8 +808,18 @@ async function main(argv: string[]): Promise<number> {
       const { projectHealth, renderHealth } = await import("./health.ts");
       const { items: _, ...h } = await projectHealth(ctx.root, ctx.config);
       const { renderHealthColor } = await import("./health.ts");
+      // Each reading is kept (one per revision), so the meter has a trend.
+      const { readings, recordReading, series } = await import("./measure.ts");
+      if (h.word !== "unknown") recordReading(ctx.root, { kind: "measure", name: "health", at: new Date().toISOString(), revision: ctx.revision, value: h.score, cached: false });
+      const trend = series(readings(ctx.root, { kind: "measure", name: "health" }), 16).map((x) => x.value);
       const color = process.stdout.isTTY && !process.env.NO_COLOR;
-      console.log(json ? JSON.stringify(h, null, 2) : color ? renderHealthColor(h, basename(ctx.root)) : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes`);
+      console.log(
+        json
+          ? JSON.stringify({ ...h, trend }, null, 2)
+          : color
+            ? renderHealthColor(h, basename(ctx.root), { trend, explain: o.flags.has("explain"), width: process.stdout.columns })
+            : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes · cold: newcomer journeys`,
+      );
       return 0;
     }
     case "fleet": {
@@ -942,6 +957,69 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(json ? JSON.stringify(w, null, 2) : renderWork(w));
       return w.status === "escalated" ? 1 : 0;
+    }
+    case "cold": {
+      // Cold tests (cold.ts): a newcomer agent in a fresh copy, judged against criteria; reports in docs/cold.
+      const C = await import("./cold.ts");
+      const regimes = C.regimesOf(ctx.config);
+      const bar = Number(one(o, "bar") ?? 0.8);
+      if (action === "add") {
+        if (!name) throw new Error('hs cold add NAME --prompt "…" --criteria "file .haystack" --criteria "judge: …" [--fixture PATH] [--profile local] [--apply]');
+        const criteria = o.values.get("criteria") ?? [];
+        if (!criteria.length) throw new Error('at least one --criteria: "file PATH", "contains PATH TEXT", "hs ARGS" or "judge: QUESTION"');
+        const q = (v: string) => JSON.stringify(v);
+        const block = [
+          "",
+          `[cold.${name}]`,
+          ...(one(o, "about") ? [`about = ${q(one(o, "about")!)}`] : []),
+          ...(one(o, "fixture") ? [`fixture = ${q(one(o, "fixture")!)}`] : []),
+          `profile = ${q(one(o, "profile") ?? "local")}`,
+          `prompt = ${q(need(o, "prompt"))}`,
+          `criteria = [`,
+          ...criteria.map((c) => `  ${q(c)},`),
+          `]`,
+          "",
+        ].join("\n");
+        if (!o.flags.has("apply")) return console.log(`${block}\n(dry run: --apply adds it to .haystack)`), 0;
+        const { appendFileSync } = await import("node:fs");
+        appendFileSync(join(ctx.root, ".haystack"), block);
+        console.log(`added cold regime ${name} to .haystack · hs cold run ${name}`);
+        return 0;
+      }
+      if (action === "run") {
+        const pick = o.flags.has("all") ? regimes : regimes.filter((r) => r.name === name);
+        if (!pick.length) throw new Error(name ? `no cold regime ${name} (hs cold)` : "hs cold run NAME, or --all");
+        const { mindOf } = await import("./doctor.ts");
+        for (const r of pick) {
+          console.error(`🧊 ${r.name}: a newcomer (${r.profile ?? "local"}) in a fresh copy of ${r.fixture ?? "this repository"}…`);
+          const { report, path } = await C.runCold(ctx, r, { mind: mindOf(ctx.config) });
+          if (json) console.log(JSON.stringify(report, null, 2));
+          else {
+            console.log(`\n🧊 ${r.name}  ${Math.round(report.score * 100)}%  in ${report.minutes} min  → ${path}`);
+            for (const c of report.criteria) console.log(`  ${c.value === 1 ? "✓" : c.value === 0 ? "✗" : "~"} ${c.criterion}  ${c.why}`);
+            console.log(`\n  what it did: ${report.commands.slice(0, 8).join(" · ") || "nothing"}`);
+            console.log(`  what it said: ${report.said.split("\n").slice(0, 4).join(" ").slice(0, 300)}`);
+          }
+        }
+        return 0;
+      }
+      const reports = C.readReports(ctx.root, ctx.config);
+      if (action === "report") {
+        const last = reports.filter((r) => r.regime === name).at(-1);
+        if (!last) throw new Error(`no reports for ${name ?? "?"} (hs cold run ${name ?? "NAME"})`);
+        console.log(JSON.stringify(last, null, 2));
+        return 0;
+      }
+      if (json) return console.log(JSON.stringify(regimes.map((r) => ({ ...r, standing: C.standing(r.name, reports, bar) })), null, 2)), 0;
+      if (!regimes.length) return console.log('no cold regimes yet: hs cold add NAME --prompt "…" --criteria "…" --apply (docs/haystack/cold.md)'), 0;
+      console.log(`COLD TESTS  bar ${bar} · a regime passes when 2 of its last 3 runs reach the bar and all 3 are within ${C.WINDOW_DAYS} days\n`);
+      for (const r of regimes) {
+        const st = C.standing(r.name, reports, bar);
+        const runs = st.last.map((x) => `${Math.round(x.score * 100)}%`).join(" ");
+        console.log(`  ${st.passes ? "✓" : "·"} ${r.name.padEnd(20)} ${runs.padEnd(14)} ${st.why}`);
+        if (r.about) console.log(`    ${r.about}`);
+      }
+      return 0;
     }
     case "baselines": {
       // Held numbers the repository already checks in (the gists: every JSON baseline, ratchet and census file is

@@ -268,5 +268,7 @@ export async function init(root: string, apply: boolean): Promise<number> {
     await Bun.write(join(root, wire.workflow.path), wire.workflow.text);
     console.log(`wrote ${wire.workflow.path}: hs verify on every push and pull request`);
   }
+  // What a newcomer does next (a cold test found newcomers stopped here without ever seeing the meter).
+  console.log("\nnext: hs verify (the cheap gate) · hs health (how the project is, 0–100) · hs ideas (what else hs can hold)");
   return 0;
 }

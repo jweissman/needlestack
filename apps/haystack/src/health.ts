@@ -15,6 +15,11 @@ import type { Item } from "./register.ts";
 
 export type Facet = "defects" | "features" | "debt";
 export const FACETS: Facet[] = ["defects", "features", "debt"];
+/** The meter's parts: the register's three facets, and cold tests (would a newcomer get anywhere?). */
+export type Part = Facet | "cold";
+export const PARTS: Part[] = [...FACETS, "cold"];
+/** Each part's weight; parts with nothing to judge do not count, and the rest share their weight. */
+export const WEIGHTS: Record<Part, number> = { defects: 0.32, features: 0.28, debt: 0.2, cold: 0.2 };
 
 export interface HealthConfig {
   defects?: string[];
@@ -52,7 +57,7 @@ export interface FacetHealth {
 export interface Health {
   score: number;
   word: "thriving" | "healthy" | "fair" | "strained" | "ailing" | "unknown";
-  facets: Record<Facet, FacetHealth>;
+  facets: Record<Part, FacetHealth>;
 }
 
 export interface HealthSignals {
@@ -62,6 +67,8 @@ export interface HealthSignals {
   ratchets?: { status?: string }[];
   /** Raw notes waiting for triage. */
   untriaged?: number;
+  /** Cold tests (cold.ts): 0–100 from each regime's current median, or unknown. */
+  cold?: { score: number; known: boolean; says: string; top: string[] };
 }
 
 const wordOf = (n: number): Health["word"] => (n >= 85 ? "thriving" : n >= 70 ? "healthy" : n >= 55 ? "fair" : n >= 40 ? "strained" : "ailing");
@@ -113,11 +120,17 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
     top: heaviest(debt),
   };
 
-  // What cannot be judged does not count: weights are shared among the facets that can.
-  const parts = ([[d, 0.4], [f, 0.35], [t, 0.25]] as const).filter(([x]) => x.known);
-  const total = parts.reduce((n, [, w]) => n + w, 0);
-  const score = total ? Math.round(parts.reduce((n, [x, w]) => n + x.score * w, 0) / total) : 0;
-  return { score, word: total ? wordOf(score) : "unknown", facets: { defects: d, features: f, debt: t } };
+  const c: FacetHealth = signals.cold
+    ? { score: signals.cold.score, known: signals.cold.known, says: signals.cold.says, open: 0, top: signals.cold.top }
+    : { score: 0, known: false, says: "no cold regimes (hs cold add)", open: 0, top: [] };
+  // What cannot be judged does not count: weights are shared among the parts that can.
+  const all: Record<Part, FacetHealth> = { defects: d, features: f, debt: t, cold: c };
+  const parts = PARTS.filter((p) => all[p].known);
+  const total = parts.reduce((n, p) => n + WEIGHTS[p], 0);
+  const score = total ? Math.round(parts.reduce((n, p) => n + all[p].score * WEIGHTS[p], 0) / total) : 0;
+  // A repository with no register is unknown, whatever its cold tests say.
+  const word = live.length ? wordOf(score) : "unknown";
+  return { score, word, facets: all };
 }
 
 /** A meter: ten cells, filled to the score. */
@@ -130,7 +143,7 @@ export function meter(score: number, width = 10, known = true): string {
 export function renderHealth(h: Health, name?: string): string {
   if (h.word === "unknown") return `HEALTH${name ? `  ${name}` : ""}  ${meter(0, 10, false)}   ?  no register to read yet (hs init finds or starts one)`;
   const out = [`HEALTH${name ? `  ${name}` : ""}  ${meter(h.score)} ${String(h.score).padStart(3)}  ${h.word}`];
-  for (const f of FACETS) {
+  for (const f of PARTS) {
     const x = h.facets[f];
     out.push(`  ${f.padEnd(9)} ${meter(x.score, 10, x.known)} ${x.known ? String(x.score).padStart(3) : "  ?"}  ${x.says}${x.top.length ? `  · ${x.top.join(" ")}` : ""}`);
   }
@@ -141,7 +154,7 @@ export function renderHealth(h: Health, name?: string): string {
 export const healthLine = (h: Health) =>
   h.word === "unknown"
     ? "no register to read yet"
-    : `${meter(h.score)} ${h.score} ${h.word} · ${FACETS.map((f) => `${f} ${h.facets[f].known ? h.facets[f].score : "?"}`).join(" · ")}`;
+    : `${meter(h.score)} ${h.score} ${h.word} · ${PARTS.map((f) => `${f} ${h.facets[f].known ? h.facets[f].score : "?"}`).join(" · ")}`;
 
 /** A repository's health, gathered cheaply from what is on disk: the register, the atlas's pins, ratchets, notes. */
 export async function projectHealth(root: string, config: import("../../../packages/protocol/src/index.ts").HaystackConfig): Promise<Health & { items: Item[] }> {
@@ -169,13 +182,16 @@ export async function projectHealth(root: string, config: import("../../../packa
   const untriaged = await readNotes(root, config.register ?? {})
     .then((ns) => ns.filter((n) => !n.triaged).length)
     .catch(() => 0);
-  return { ...health(items, { pins, ratchets, untriaged }, (config as { health?: HealthConfig }).health), items };
+  const { coldFacet } = await import("./cold.ts");
+  const cold = coldFacet(root, config);
+  return { ...health(items, { pins, ratchets, untriaged, cold }, (config as { health?: HealthConfig }).health), items };
 }
 
 // ---- The meter in colour: the health manager's face ----
 
 type RGB = [number, number, number];
 const fg = (c: RGB, s: string) => `\x1b[38;2;${c[0]};${c[1]};${c[2]}m${s}\x1b[39m`;
+const plainWidth = (s: string) => [...s.replace(/\x1b\[[0-9;]*m/g, "")].reduce((n, ch) => n + (/\p{Extended_Pictographic}/u.test(ch) ? 2 : 1), 0);
 const bold = (s: string) => `\x1b[1m${s}\x1b[22m`;
 const dim = (s: string) => `\x1b[2m${s}\x1b[22m`;
 /** Red at 0, amber at 50, green at 100. */
@@ -187,37 +203,64 @@ export function scoreColor(score: number): RGB {
   const f = x - k;
   return stops[k]!.map((v, n) => Math.round(v + (stops[k + 1]![n]! - v) * f)) as RGB;
 }
-const FACET_LOOK: Record<Facet, { icon: string; label: string; color: RGB; counts: string }> = {
-  defects: { icon: "🐞", label: "DEFECTS", color: [255, 120, 110], counts: "open defects and friction, weighted by priority" },
-  features: { icon: "✨", label: "FEATURES", color: [130, 170, 255], counts: "promised items delivered, and pins that hold" },
-  debt: { icon: "🧱", label: "DEBT", color: [210, 160, 255], counts: "debt items, slipped ratchets, untriaged notes" },
+const FACET_LOOK: Record<Part, { icon: string; label: string; color: RGB; counts: string }> = {
+  defects: { icon: "🐞", label: "Defects", color: [255, 128, 118], counts: "open defects and friction, weighted by priority" },
+  features: { icon: "✨", label: "Features", color: [138, 176, 255], counts: "promised items delivered, and pins that hold" },
+  debt: { icon: "🧱", label: "Debt", color: [206, 160, 255], counts: "debt items, slipped ratchets, untriaged notes" },
+  cold: { icon: "🧊", label: "Cold tests", color: [128, 220, 240], counts: "would a newcomer get anywhere? the median of each regime's last 3 runs" },
 };
 
-/** A bar that fills in the score's colour, shaded from dark to bright. */
-function bar(score: number, width: number, known = true): string {
-  if (!known) return dim("┄".repeat(width));
-  const full = Math.round((score / 100) * width);
-  const c = scoreColor(score);
-  return [...Array(width)].map((_, k) => (k < full ? fg(c.map((v) => Math.round(v * (0.55 + (0.45 * k) / width))) as RGB, "█") : dim("░"))).join("");
+/** Digits three rows tall, for the score. */
+const BIG: Record<string, [string, string, string]> = {
+  "0": ["█▀█", "█ █", "▀▀▀"], "1": ["▀█ ", " █ ", "▀▀▀"], "2": ["▀▀█", "█▀▀", "▀▀▀"], "3": ["▀▀█", " ▀█", "▀▀▀"], "4": ["█ █", "▀▀█", "  ▀"],
+  "5": ["█▀▀", "▀▀█", "▀▀▀"], "6": ["█▀▀", "█▀█", "▀▀▀"], "7": ["▀▀█", "  █", "  ▀"], "8": ["█▀█", "█▀█", "▀▀▀"], "9": ["█▀█", "▀▀█", "▀▀▀"], "?": ["▀▀█", " ▀ ", " ▀ "],
+};
+export function bigNumber(n: string): [string, string, string] {
+  const rows: [string, string, string] = ["", "", ""];
+  for (const ch of n) for (let r = 0; r < 3; r++) rows[r] += `${(BIG[ch] ?? BIG["?"]!)[r]} `;
+  return rows;
 }
 
-/** The meter for a terminal: bright, coloured, every component labelled with what it counts. */
-export function renderHealthColor(h: Health, name?: string): string {
-  if (h.word === "unknown") return `${bold("HEALTH")}${name ? `  ${name}` : ""}  ${dim("┄".repeat(24))}  ${dim("no register to read yet · hs init finds or starts one")}`;
+/** A bar that fills in the score's colour, shaded dark to bright; half cells for precision. */
+function bar(score: number, width: number, known = true): string {
+  if (!known) return dim("·".repeat(width));
+  const cells = (score / 100) * width;
+  const full = Math.floor(cells);
+  const half = cells - full >= 0.5;
+  const c = scoreColor(score);
+  const lit = [...Array(full)].map((_, k) => fg(c.map((v) => Math.round(v * (0.5 + (0.5 * k) / width))) as RGB, "█")).join("");
+  return lit + (half ? fg(c, "▌") : "") + dim("─".repeat(Math.max(0, width - full - (half ? 1 : 0))));
+}
+
+const SPARK = "▁▂▃▄▅▆▇█";
+export function spark(values: number[]): string {
+  if (values.length < 2) return "";
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  return values.map((v) => SPARK[hi === lo ? 3 : Math.round(((v - lo) / (hi - lo)) * 7)]).join("");
+}
+
+/** The meter for a terminal: the score large and in its colour, every part labelled with what it counts. */
+export function renderHealthColor(h: Health, name?: string, o: { trend?: number[]; explain?: boolean; width?: number; now?: Date } = {}): string {
+  const W = Math.max(60, Math.min(o.width ?? 78, 96));
+  const when = (o.now ?? new Date()).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toLowerCase();
+  const pad = (s: string, w: number) => s + " ".repeat(Math.max(0, w - plainWidth(s)));
+  if (h.word === "unknown") return `\n  ${bold(name ?? "")}  ${dim("no register to read yet · hs init finds or starts one")}\n`;
   const c = scoreColor(h.score);
-  const out = [
-    "",
-    `  ${bold(fg(c, "◉ HEALTH"))}${name ? `  ${bold(name)}` : ""}`,
-    `  ${bar(h.score, 32)}  ${bold(fg(c, String(h.score)))}${dim("/100")}  ${bold(fg(c, h.word.toUpperCase()))}`,
-    "",
-  ];
-  for (const f of FACETS) {
-    const x = h.facets[f];
-    const look = FACET_LOOK[f];
-    const score = x.known ? fg(scoreColor(x.score), bold(String(x.score).padStart(3))) : dim("  ?");
-    out.push(`  ${look.icon} ${bold(fg(look.color, look.label.padEnd(9)))} ${bar(x.score, 20, x.known)} ${score}  ${x.says}`);
-    out.push(`     ${dim(`${look.counts}${x.top.length ? ` · weighs most: ${x.top.join(" ")}` : ""}`)}`);
+  const digits = bigNumber(String(h.score));
+  const right = [`${bold(fg(c, h.word.toUpperCase()))}`, dim(`${name ?? ""} · ${when}`), o.trend && o.trend.length > 1 ? `${fg(c, spark(o.trend))} ${dim(`last ${o.trend.length}`)}` : dim("trend: one reading so far")];
+  const out = ["", ...digits.map((r, k) => `   ${bold(fg(c, r))}   ${right[k]}`), "", `   ${bar(h.score, W - 6)}`, ""];
+  for (const p of PARTS) {
+    const x = h.facets[p];
+    const look = FACET_LOOK[p];
+    const n = x.known ? fg(scoreColor(x.score), bold(String(x.score).padStart(3))) : dim("  ·");
+    out.push(`   ${look.icon} ${pad(bold(fg(look.color, look.label)), 11)} ${bar(x.score, 24, x.known)} ${n}  ${x.known ? x.says : dim(x.says)}`);
+    if (x.top.length) out.push(`      ${dim(`${p === "cold" ? "below the bar" : "weighs most"}: ${x.top.join(" ")}`)}`);
   }
-  out.push("", `  ${dim("weights: defects 40% · features 35% · debt 25% (a part with nothing to judge does not count)")}`);
-  return out.join("\n");
+  if (o.explain) {
+    out.push("", `   ${bold("How it is made")}`);
+    for (const p of PARTS) out.push(`   ${pad(FACET_LOOK[p].label, 11)} ${dim(`${Math.round(WEIGHTS[p] * 100)}%`)}  ${dim(FACET_LOOK[p].counts)}`);
+    out.push(`   ${dim("A part with nothing to judge does not count; the others share its weight. Formula v2 (2026-12-03).")}`);
+  } else out.push("", `   ${dim("hs health --explain · how each part is made")}`);
+  return `${out.join("\n")}\n`;
 }

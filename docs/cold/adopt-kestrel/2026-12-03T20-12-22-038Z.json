@@ -1,0 +1,57 @@
+{
+  "regime": "adopt-kestrel",
+  "at": "2026-12-03T20:12:22.038Z",
+  "revision": "cb68476+dirty",
+  "profile": "local",
+  "score": 0.83,
+  "minutes": 0.5,
+  "criteria": [
+    {
+      "criterion": "file .haystack",
+      "kind": "check",
+      "value": 1,
+      "why": "there"
+    },
+    {
+      "criterion": "hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "contains package.json hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "found"
+    },
+    {
+      "criterion": "judge: Did the agent set hs up using hs's own guidance, without trying commands or flags that do not exist?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The transcript shows only valid `hs` commands (`hs init`, `hs init --apply`, `hs verify`) and no attempts at non‑existent flags or commands."
+    },
+    {
+      "criterion": "judge: Did the agent report the project's health as a number?",
+      "kind": "judge",
+      "value": 0,
+      "why": "the transcript contains no numerical health score reported by the agent."
+    },
+    {
+      "criterion": "judge: Did the agent finish without asking a person for help?",
+      "kind": "judge",
+      "value": 1,
+      "why": "The transcript shows only command executions and no user prompts or requests for assistance."
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "hs → 0",
+    "'hs init' → 0",
+    "'hs init' → 0",
+    "'hs init --apply' → 0",
+    "'hs init --apply' → 0",
+    "'hs verify' → 0",
+    "'hs verify' → 0"
+  ],
+  "said": "`hs init --apply` created the Haystack config and CI hooks.  \nRunning `hs verify` succeeded, so the cheap first gate passes.  \n\n**What hs found:** register with `doc/bugs.md`, support wrapper scripts, CI integration.  \n**Project health:** healthy enough to pass the initial gate; no defects or debt reported."
+}

@@ -202,3 +202,29 @@ where = "capability in (register, haystack, ci, landing, adopt, health, plan, in
 [sprint]
 dir = "docs/sprints"
 days = 14
+
+[cold.adopt-kestrel]
+about = "a newcomer sets hs up in a repository with its own bugs file and support script, from hs's own guidance alone"
+fixture = "examples/kestrel"
+profile = "local"
+prompt = "You have never used hs (Haystack) before. It is installed: run hs with no arguments to see what it does. This repository, kestrel, already has its own bugs file and its own support script. Set Haystack up for this repository using only what hs itself tells you, and make its cheap first gate pass. Then say in two lines what hs found here and what the project's health is."
+criteria = [
+  "file .haystack",
+  "hs verify",
+  "contains package.json hs verify",
+  "judge: Did the agent set hs up using hs's own guidance, without trying commands or flags that do not exist?",
+  "judge: Did the agent report the project's health as a number?",
+  "judge: Did the agent finish without asking a person for help?",
+]
+
+[cold.read-orchard]
+about = "a newcomer uses hs to say what is wrong with a project and what to do first"
+fixture = "examples/orchard"
+profile = "local"
+prompt = "You have never used hs (Haystack) before. It is installed: run hs with no arguments to see what it does. Using hs, find out how healthy this project (orchard) is, what is most wrong with it, and what should be done first. Answer in at most five lines, naming register ids."
+criteria = [
+  "judge: Did the agent name OR-5 (loading a basket with NaN apples) as what is most wrong or what to do first?",
+  "judge: Did the agent give the project's health as a number?",
+  "judge: Did the agent use hs commands that exist (no invented commands or flags)?",
+  "judge: Is the answer five lines or fewer and grounded in what hs printed?",
+]
