@@ -312,7 +312,8 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
     const patch =
       action === "add"
         ? await planAdd(ctx.root, ctx.config.register, {
-            id: need(o, "id"),
+            // No --id: the next free one (NS-177); the patch's description names it.
+            id: one(o, "id") ?? "",
             what: need(o, "what"),
             kind: one(o, "kind"),
             pri: one(o, "pri"),

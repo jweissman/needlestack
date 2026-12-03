@@ -371,12 +371,32 @@ export interface FilePatch {
 }
 
 /** Plans adding an item. Refuses duplicate ids. Nothing is written here. */
+/**
+ * The next free id: the most common prefix among the register's items (initiatives aside), one past its highest
+ * number. AB-3, AB-12, AB-7 → AB-13. An empty register starts at ITEM-1.
+ */
+export function nextId(items: Pick<Item, "id" | "kind">[]): string {
+  const counts = new Map<string, number>();
+  const highest = new Map<string, number>();
+  for (const i of items) {
+    if (i.kind === "initiative") continue;
+    const m = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(i.id);
+    if (!m) continue;
+    counts.set(m[1]!, (counts.get(m[1]!) ?? 0) + 1);
+    highest.set(m[1]!, Math.max(highest.get(m[1]!) ?? 0, Number(m[2])));
+  }
+  const prefix = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return prefix ? `${prefix}-${highest.get(prefix)! + 1}` : "ITEM-1";
+}
+
 export async function planAdd(
   root: string,
   config: RegisterConfig = {},
   values: { id: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string },
 ): Promise<FilePatch> {
   const facts = await readRegister(root, config);
+  // No id given: the next free one, in the register's usual prefix (NS-177).
+  if (!values.id && values.what) values = { ...values, id: nextId(facts.items) };
   if (!values.id || !values.what) throw new Error("id and what are required");
   if (facts.items.some((i) => i.id === values.id)) throw new Error(`${values.id} already exists`);
   const kind = values.kind ?? "defect";

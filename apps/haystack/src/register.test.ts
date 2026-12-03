@@ -145,3 +145,18 @@ describe("the register's own words for states", () => {
   });
 });
 
+
+test("hs register add takes the next free id when none is given (NS-177)", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { nextId, planAdd } = await import("./register.ts");
+  const root = mkdtempSync(join(tmpdir(), "next-id-"));
+  writeFileSync(join(root, "reg.md"), "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| I-1 | goal | initiative | open | P1 |\n| AB-3 | a | defect | open | P2 |\n| AB-12 | b | defect | closed | P2 |\n| CD-40 | c | defect | open | P2 |\n");
+  expect(nextId([{ id: "AB-3", kind: "defect" }, { id: "AB-12", kind: "defect" }, { id: "CD-40", kind: "defect" }])).toBe("AB-13");
+  expect(nextId([])).toBe("ITEM-1");
+  const p = await planAdd(root, { sources: ["reg.md"] }, { id: "", what: "new thing" });
+  expect(p.next).toContain("| AB-13 | new thing |");
+  expect(p.description).toContain("AB-13");
+  expect((await planAdd(root, { sources: ["reg.md"] }, { id: "AB-99", what: "x" })).next).toContain("| AB-99 | x |");
+});
