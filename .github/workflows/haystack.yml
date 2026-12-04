@@ -22,6 +22,8 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      # Tests and hs land commit in temporary repositories; a fresh runner has no git identity.
+      - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
       - name: verify
         run: bun bin/hs verify
       # A ratchet reports a count; when it falls, name what failed (the count alone hides it).
