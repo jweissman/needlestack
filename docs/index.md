@@ -40,6 +40,7 @@ adds reach and continuity without changing the underlying work model.
 | [UI concepts](design/2026-12-03-ui-concepts.md) | Sketch: haystack-web (the ideas first), needle (the fleet, review, evolution, plays), the console |
 | [Blind spots and pull](design/2026-12-03-blind-spots.md) | Would we use it? What we are not asking; the first-minute pull; a reply to the strategic review |
 | [Pals, end to end](pals/README.md) | Pals at four depths (a name, a voice, a role, a council); the 1:1 portrait; a life (hours, temperament, care), the menu bar, palscript |
+| [What Kyrie taught us](design/2026-12-04-kyrie-adoption.md) | The first outside adoption (PR #1): bronze/silver/gold, pin providers as the one new noun, our path reordered for the first five minutes |
 | [Pals clusters](design/2026-12-03-pals-clusters.md) | Design: one invitation to a room; lend a spare machine for named runs; test shards first (the deeptest idea), work orders are register items |
 | [Register review](design/2026-12-03-register-review.md) | Review: the register against pals-first, DX-first, user-first, simplicity-first, measured with hs; proposals for S-5 |
 | [hs academy](design/2026-12-03-academy.md) | Design, speculative: the same system pointed at teaching; tasks stay with robots, exercises go to the learner |

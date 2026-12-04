@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { catalog, resolve } from "./capabilities.ts";
 import { invalidInputs, judge } from "./execute.ts";
-import { insertRow, leadingState, normalize, parseRegister, select, setCell, stateOf, stateWords } from "./register.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { insertRow, leadingState, normalize, parseRegister, planSetState, select, setCell, stateOf, stateWords } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -159,6 +162,27 @@ describe("the register's own words for states", () => {
       ["KS-1", "open", undefined, "2026-12-03"],
       ["KS-2", "closed", "fixed", undefined],
     ]);
+  });
+  test("closing a narrative cell changes only its leading word and keeps the evidence", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hs-narrative-"));
+    try {
+      writeFileSync(join(root, "bugs.md"), `| id | what | status | pri |
+|---|---|---|---|
+| KS-1 | It works | open (2026-12-03): acceptance: one proof | P1 |
+| KS-2 | It holds | **open** · progress: half | P2 |
+| KS-3 | Plain | open | P2 |`);
+      const config = { sources: ["bugs.md"] };
+      const today = new Date().toISOString().slice(0, 10);
+      const cell = async (id: string) => {
+        const { next } = await planSetState(root, config, id, "closed");
+        return parseRegister(next, "bugs.md").find((r) => r.cells.id === id)!.cells.status;
+      };
+      expect(await cell("KS-1")).toBe(`closed (${today}): acceptance: one proof`);
+      expect(await cell("KS-2")).toBe("**closed** · progress: half");
+      expect(await cell("KS-3")).toBe("closed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

@@ -11,6 +11,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: structural faults are reported, not repaired → apps/haystack/src/register.test.ts › register > structural faults are reported, not repaired
   - pin: initiatives and needs resolve and never loop → apps/haystack/src/register.test.ts › register > initiatives and needs must resolve and must not loop
   - pin: mutations patch the Markdown in place → apps/haystack/src/register.test.ts › register > mutations patch the Markdown in place
+  - pin: a narrative status cell is read by its leading state → apps/haystack/src/register.test.ts › the register's own words for states > a narrative cell is read by its deliberate leading state
+  - pin: closing a narrative cell keeps its evidence → apps/haystack/src/register.test.ts › the register's own words for states > closing a narrative cell changes only its leading word and keeps the evidence
   - pin: history turns versions into opened, changed and closed events → apps/haystack/src/register.test.ts › register history > transitions turn versions into opened, changed and closed events
 
 ### B. Checks and measures

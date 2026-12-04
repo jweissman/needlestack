@@ -453,6 +453,15 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   const text = await Bun.file(`${root}/${item.source}`).text();
   const before = rawCell(text, item, "state");
   const word = state.toLowerCase() === meant && !(Array.isArray(config.states) || !config.states) ? words[meant]![0]! : state;
-  const dated = /\(\d{4}-\d{2}-\d{2}\)\s*$/.test(before) ? `${word} (${new Date().toISOString().slice(0, 10)})` : word;
+  const today = new Date().toISOString().slice(0, 10);
+  // A narrative cell ("open (2026-12-03): acceptance: …") keeps its evidence: only the leading word changes, and its
+  // date, if it has one, becomes today's.
+  const lead = leadingState(before, words);
+  const narrative = lead && before.trim().toLowerCase().replace(/^\*+/, "").replace(/\*+$/, "") !== lead.said
+    ? new RegExp(`^(\\s*\\**)(${lead.said.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(\\**\\s*)(\\(\\d{4}-\\d{2}-\\d{2}\\))?`, "i").exec(before)
+    : null;
+  const dated = narrative
+    ? `${narrative[1]}${word}${narrative[3]}${narrative[4] ? `(${today})` : ""}${before.slice(narrative[0].length)}`.trim()
+    : /\(\d{4}-\d{2}-\d{2}\)\s*$/.test(before) ? `${word} (${today})` : word;
   return { path: item.source, next: setCell(text, item, "state", dated), description: `set ${id} state ${item.said ?? item.state} → ${word}${meant !== word ? ` (${meant})` : ""}` };
 }
