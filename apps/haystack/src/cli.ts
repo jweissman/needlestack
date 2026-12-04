@@ -15,39 +15,20 @@ import { serveStdio } from "./serve.ts";
 import { report } from "./telemetry.ts";
 
 // The short help: the journey in order, for someone who has just arrived. `hs help all` is everything.
-const START = `hs — your repository's register, gates and health, from the files it already has
+const START = `hs — the evidence for what your repository claims, from the files it already has
 
-  start     hs init                 what hs found here: register, support wrapper, CI, baselines (--apply keeps it)
-            hs stats                where things stand: open work, flow, next best, last gates
-            hs health               the meter: defects, features, debt (read-only; the pals read it too)
-            hs fleet                your repositories side by side, read-only (hs fleet add PATH)
-  backlog   hs register             the register in its own words (show ID · add · set ID --state S; dry run unless --apply)
-            hs register --where S   a selector: "facet = defects and pri <= P1", "capability in (pals, page)"
-            hs punchlist --why      open defects in work order, with reasons
-            hs atlas --items        the feature map with the register rolled onto it
-            hs tidy                 look-alike items, items nobody owns, items with no place
-            hs sprint               the running sprint by stream; hs sprint plan ranks by severity × prevalence
-            hs kanban               the register as a board (--by owner|initiative|stream, --sprint)
-            hs burnzone             what an agent may work unattended, and what keeps the rest out
-            hs warden [--apply]     the fire warden: base, sprint, landings in order, a lane per stream
-  people    hs doctor [QUESTION]    the health manager: checks on hs and the project; ask it why
-            hs guru [--sketch]      the project lead: critical paths; --sketch asks a frontier model for a plan
-            hs tutor                the next Haystack widget worth adopting here, with a snippet
-            hs note -m "…"          write down friction for triage, outside the register
-            hs intake               what the pals proposed: nominations and notes (--apply takes them)
-  gates     hs verify               the cheap first gate: register, pins, ratchets (CI runs this first)
-            hs gate [NAME]          a named gate; hs measure for pins, ratchets and measures with trends
-            hs boundaries           the architecture as a check: imports that cross a line, files that knot
-            hs validate NS-12       run the proofs one item (or capability, or aspect) claims: is it still true?
-            hs cold                 cold tests: would a newcomer get anywhere? (a fifth of health; gate: cold >= 0.8)
-  support   hs capabilities         what this repository can do (its own wrapper and scripts)
-            hs NAME                 run one: hs test, hs land CHANGE, …
-  reports   hs recon                a portrait: areas, tests, hotspots, authorship
-            hs ci --base main       the PR comment: touched pins, ratchet deltas, register items
-            hs publish              reports onto the pals' shelf
+  first     hs stats                where things stand: open work, flow, the last gates (reads only)
+            hs init                 what hs found here: one register, your tasks, CI (--apply keeps it, wires hs verify in)
+            hs verify               the cheap first gate: register, pins, ratchets, boundaries (CI runs this first)
+  then      hs register             the register in its own words (show · add · set; dry run unless --apply)
+            hs atlas --items        the feature map, and the claims that prove it (pins)
+            hs ratchets             numbers that may only get better (hs ratchet add NAME --command CMD)
+            hs health               where things stand, by part: defects, features, debt, newcomers
+            hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
 
   hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
-  hs help all lists every command; hs --version names the hs a repository pins. Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
+  hs help all lists every command by layer (core, workflow, people, experimental); hs --version names your hs.
+  Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
 
 const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)
 
@@ -67,6 +48,12 @@ const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontolog
 const HELP = `hs — repository appliance
 
   hs [--root PATH] <command>
+
+  Layers (docs/decisions/2026-12-04-retro-and-the-waist.md):
+    core          init stats verify register lint atlas pins validate ratchets measure gate boundaries ci providers
+    workflow      notes triage punchlist plan sprint streams kanban tidy burnzone work lane land listen
+    people        health doctor tutor recon publish fleet intake handoffs cold
+    experimental  guru --sketch, steward, evolve, warden: may change or go; not for a required gate
 
   init [--apply] [--register PATH]      propose a .haystack from package scripts, tests, CI and one register first
   note -m TEXT [--as NAME]              write down a raw complaint or observation for triage

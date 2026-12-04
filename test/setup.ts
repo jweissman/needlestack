@@ -13,3 +13,11 @@ const own = mkdtempSync(join(tmpdir(), "needlestack-test-"));
 process.env.TMPDIR = own;
 // A global afterAll in the preload runs once, after every file (process exit hooks do not fire under bun test).
 afterAll(() => rmSync(own, { recursive: true, force: true }));
+
+// Tests commit in their own temp repositories. A fresh machine (a CI runner, a newcomer's laptop) has no git identity,
+// and every commit failed there with "Author identity unknown" (found by CI on 2026-12-04). Give tests one when the
+// machine has none; a real identity is never overridden.
+const { spawnSync } = await import("node:child_process");
+const has = (key: string) => spawnSync("git", ["config", "--get", key]).stdout?.toString().trim();
+if (!process.env.GIT_AUTHOR_NAME && !has("user.name")) process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = "needlestack tests";
+if (!process.env.GIT_AUTHOR_EMAIL && !has("user.email")) process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = "tests@needlestack.invalid";
