@@ -2,6 +2,7 @@
 # ratchet deltas and register items. Written by `bun bin/hs ci --workflow --apply`.
 name: haystack
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -23,6 +24,10 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: verify
         run: bun bin/hs verify
+      # A ratchet reports a count; when it falls, name what failed (the count alone hides it).
+      - name: what failed
+        if: failure()
+        run: bun test 2>&1 | grep -E '^\(fail\)|error:' | head -80 || true
       - name: report
         if: always() && github.event_name == 'pull_request'
         run: bun bin/hs ci --base origin/${{ github.base_ref }} > haystack-ci.md || true
