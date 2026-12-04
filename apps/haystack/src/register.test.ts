@@ -151,6 +151,7 @@ describe("the register's own words for states", () => {
     expect(leadingState("open (2026-12-03): acceptance: the exact test", words)).toEqual({ state: "open", said: "open" });
     expect(leadingState("**fixed**: proved by test/widget.test.ts", words)).toEqual({ state: "closed", said: "fixed" });
     expect(leadingState("open · progress: one half remains", words)).toEqual({ state: "open", said: "open" });
+    expect(leadingState("_open_: being looked at", words)).toEqual({ state: "open", said: "open" });
     expect(leadingState("open risk", words)).toBeUndefined();
 
     const facts = normalize(parseRegister(`| id | what | status | pri |

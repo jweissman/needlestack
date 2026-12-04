@@ -20,7 +20,7 @@ export const STATE_WORDS: Record<string, string[]> = {
   open: ["open", "new", "todo", "to do", "triage", "backlog", "reopened", "ready", "wanted", "proposed"],
   active: ["active", "in progress", "in-progress", "doing", "wip", "started", "review", "in review"],
   held: ["held", "blocked", "on hold", "parked", "deferred", "later", "waiting", "paused", "someday"],
-  closed: ["closed", "fixed", "done", "resolved", "shipped", "merged", "wontfix", "won't fix", "wont fix", "duplicate", "invalid", "obsolete", "cancelled", "canceled", "met", "released"],
+  closed: ["closed", "fixed", "done", "resolved", "shipped", "merged", "wontfix", "won't fix", "wont fix", "duplicate", "invalid", "obsolete", "cancelled", "canceled", "met", "released", "migrated", "moved", "superseded"],
 };
 
 /** The repository's own words for each state, from [register] states plus the common ones. */
@@ -50,7 +50,7 @@ export function stateOf(word: string, words: Record<string, string[]>): string |
  * silver takes the leading word only when punctuation makes the boundary unambiguous.
  */
 export function leadingState(text: string, words: Record<string, string[]>): { state: string; said: string } | undefined {
-  const normalized = text.trim().toLowerCase().replace(/^\*+/, "");
+  const normalized = text.trim().toLowerCase().replace(/^[*_]+/, "");
   const candidates = Object.entries(words).flatMap(([state, list]) => [state, ...list].map((said) => ({ state, said })))
     .sort((a, b) => b.said.length - a.said.length);
   for (const candidate of candidates) {
@@ -59,7 +59,7 @@ export function leadingState(text: string, words: Record<string, string[]>): { s
     const rest = normalized.slice(candidate.said.length);
     // Markdown emphasis may close after the word. Mere whitespace does not count: `open risk` is still an unknown
     // repository word rather than silently becoming open.
-    if (/^(?:\*+)?\s*(?:\(|:|·|—|–)/.test(rest)) return candidate;
+    if (/^[*_]*\s*(?:\(|:|·|—|–)/.test(rest)) return candidate;
   }
   return undefined;
 }
@@ -457,8 +457,8 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   // A narrative cell ("open (2026-12-03): acceptance: …") keeps its evidence: only the leading word changes, and its
   // date, if it has one, becomes today's.
   const lead = leadingState(before, words);
-  const narrative = lead && before.trim().toLowerCase().replace(/^\*+/, "").replace(/\*+$/, "") !== lead.said
-    ? new RegExp(`^(\\s*\\**)(${lead.said.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(\\**\\s*)(\\(\\d{4}-\\d{2}-\\d{2}\\))?`, "i").exec(before)
+  const narrative = lead && before.trim().toLowerCase().replace(/^[*_]+/, "").replace(/[*_]+$/, "") !== lead.said
+    ? new RegExp(`^(\\s*[*_]*)(${lead.said.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})([*_]*\\s*)(\\(\\d{4}-\\d{2}-\\d{2}\\))?`, "i").exec(before)
     : null;
   const dated = narrative
     ? `${narrative[1]}${word}${narrative[3]}${narrative[4] ? `(${today})` : ""}${before.slice(narrative[0].length)}`.trim()

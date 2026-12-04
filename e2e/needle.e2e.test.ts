@@ -430,7 +430,7 @@ describe("hs lint, atlas and punchlist", () => {
       "docs/register.md",
       text
         .replace("| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| WG-1", "| id | what | kind | state | pri | capability | owner | colour | impcat | impact |\n|---|---|---|---|---|---|---|---|---|---|\n| WG-1")
-        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify | dana | red | | enormous |")
+        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | high | slugify | dana | red | | enormous |")
         .replace("| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | P2 | count |", "| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | high | count | | | | |"),
     );
     const r = await f.hs("lint", "--json");
@@ -439,7 +439,8 @@ describe("hs lint, atlas and punchlist", () => {
     // A person may own an item and a repository may keep its own columns ("colour"); a near miss is named.
     expect(errors.map((e: { rule: string }) => e.rule)).toEqual(["impact"]);
     expect(warnings.map((w: { rule: string; message: string }) => `${w.rule}: ${w.message}`).sort()).toEqual([
-      "priority-format: WG-2 priority \"high\" is not P0–P3; it is ranked as unknown",
+      // WG-2 is closed: history keeps the priorities of its day, so only the open WG-1 is named.
+      "priority-format: WG-1 priority \"high\" is not P0–P3; it is ranked as unknown",
       'unknown-column: column "impcat" is not read; did you mean "impact"?',
     ]);
     const v = await f.hs("verify");
@@ -452,7 +453,7 @@ describe("hs lint, atlas and punchlist", () => {
     await f.write("docs/atlas.md", "# Atlas\n\n## I. Text\n### A. Slugs\n- `slugify` Slugs from titles\n## II. Counting\n### A. Widgets\n- `count` Counting widgets\n");
     await f.write(".haystack", `${await f.read(".haystack")}\n[atlas]\nsource = "docs/atlas.md"\n`);
     const lint = (await f.hs("lint", "--json")).json();
-    expect(lint.warnings.map((w: { message: string }) => w.message)).toEqual(['capability "support" (WG-11) is not in the atlas']);
+    expect(lint.warnings.map((w: { message: string }) => w.message.split(";")[0])).toEqual(['capability "support" (WG-11) is not in the atlas']);
     expect((await f.hs("lint", "--strict")).code).toBe(1);
 
     const atlas = (await f.hs("atlas", "--json")).json();

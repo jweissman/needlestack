@@ -49,6 +49,7 @@ proofs don't hold, and say so.
 - One claim per line: `- pin: CLAIM → FILE › TEST`.
 - Several proofs are separated by `;`.
 - A test name in backticks is taken literally, so it may contain `;` or `›`. NS-201 will make the backticks unnecessary.
+- A pin's id is its capability and its claim (`price/a-dozen-is-a-tenth-off`). Give it a name only when you need one: `- pin \`shard-2\`: CLAIM → …`. Then the same claim can appear twice (sharded proofs), and rewording the claim keeps its recorded runs. When two pins collide, `hs verify` suggests this.
 
 **Owed** (from the gists):
 - **Kinds of pin:** presence, absence, causality, contrast, continuity, parity,

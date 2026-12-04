@@ -18,6 +18,14 @@ The atlas can be **authored**, or **projected**. In a projection, items of kind
 `feature`, grouped by their hashtags in the order applied, *are* the map. That's
 how Kyrie works, and Haystack reads it the same way.
 
+**Broad families.** A mature register often files history against a family
+(`travel`), not a leaf (`travel.road`). Give the heading that family's name,
+`### A. Travel \`travel\``, and those items belong to the section itself. The
+atlas shows them as "filed here", apart from everything rolled up below, and
+counts each item once. A name that matches nothing in the atlas can be pointed
+somewhere in `.haystack`: `[atlas] aliases = { "page-ui" = "page.render" }`.
+Nothing is guessed from titles, and the register keeps its own word.
+
 **Why it matters alone.** It answers "what does this thing do, and is it true?"
 on one page. It is also the join the gists called central: issue, capability
 and proof.

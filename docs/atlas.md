@@ -21,6 +21,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: ratchets move only in their permitted direction → apps/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
   - pin: a check runs again only when its inputs change → apps/haystack/src/measure.test.ts › a check runs again only when its inputs change, or when fresh
   - pin: the atlas as a projection of the register's feature items, by hashtag → apps/haystack/src/atlas.test.ts › the atlas as a projection of the register: feature items by hashtag, in the order the register uses them
+  - pin: a pin may name its own id → apps/haystack/src/pins.test.ts › pins > a pin may name its own id, so a claim can repeat and rewording keeps its history
+  - pin: a broad family files against a node itself → apps/haystack/src/atlas.test.ts › atlas > a broad family files against a node itself: by a heading's key or an alias, counted once, never guessed
   - pin: without an authored atlas, capability paths become the hierarchy → apps/haystack/src/atlas.test.ts › atlas > without an authored atlas, capability paths become the hierarchy (NS-44)
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
   - pin: verify is the default gate, run requirement by requirement → apps/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
@@ -43,6 +45,11 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: with no register yet, verify passes and the first item starts one → e2e/adopt.e2e.test.ts › a repository with no register yet > verify passes, and the first item starts the register (NS-195)
   - pin: common state words mean one of the four states, shown as written → apps/haystack/src/register.test.ts › the register's own words for states > common words mean one of the four states, are shown as written, and keep their date
   - pin: a support wrapper's commands are its case arms → apps/haystack/src/init.test.ts › hs init > a support wrapper's commands are its case arms, without help and the catch-all
+  - pin: init observes one authority first; history and generated files are listed with reasons, not read → apps/haystack/src/init.test.ts › hs init > one authority first: current registers chosen with reasons; history and generated files listed, not read
+  - pin: a repository with history is adopted without rewriting it (magpie) → e2e/magpie.e2e.test.ts › adopting a repository with history > init observes one authority first, says why, and finds the feature map; e2e/magpie.e2e.test.ts › adopting a repository with history > lint is quiet about history and names what a person must decide; e2e/magpie.e2e.test.ts › adopting a repository with history > the atlas keeps broad families on their section, and shared claims as two pins; e2e/magpie.e2e.test.ts › adopting a repository with history > closing a narrative item changes its state word and keeps its evidence
+  - pin: lint is quiet about history and groups repeated warnings → apps/haystack/src/lint.test.ts › lint on history: priority is checked only where it still ranks; legal prefixes are not typos; apps/haystack/src/lint.test.ts › the human view groups a repeated warning; JSON keeps every one
+  - pin: a slow step says so, a quick one says nothing → apps/haystack/src/phase.test.ts › a phase speaks only when it runs long, and then says how long; a quick one says nothing
+  - pin: a receipt tells a sandbox refusal and a signal from a failing test → apps/haystack/src/shell.test.ts › a receipt tells a sandbox refusal and a signal from a failing test
 
 ### F. Architecture and sprints
 - `boundaries` The architecture as a check, streams as selectors, sprints by severity × prevalence (docs/design/2026-12-03-needle-language.md)

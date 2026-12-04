@@ -58,6 +58,33 @@ describe("atlas", () => {
     expect(v.unmapped.map((i) => i.id)).toEqual(["X1"]);
   });
 
+  test("a broad family files against a node itself: by a heading's key or an alias, counted once, never guessed", () => {
+    const text = "## I. World\n### A. Travel `travel`\n- `travel.road` Roads\n- `travel.sea` Sea\n### B. Page\n- `page.render` Render\n";
+    const { atlas, issues } = parseAtlas(text, "a.md");
+    expect(issues).toEqual([]);
+    const items = [
+      item("T-1", { capability: "travel", state: "closed" }),
+      item("T-2", { capability: "travel.road" }),
+      item("P-1", { capability: "page-ui", kind: "requirement" }),
+      item("P-2", { capability: "pages" }),
+      item("W-1", { capability: "world" }),
+    ];
+    const v = atlasView(atlas, items, { "page-ui": "page.render", world: "I" });
+    const [world] = v.nodes;
+    const travel = world!.children[0]!;
+    // The family's own items stand apart from the rollup, which still counts them, once.
+    expect(travel.direct.map((i) => i.id)).toEqual(["T-1"]);
+    expect([travel.rollup.items, travel.rollup.open]).toEqual([2, 1]);
+    expect(world!.direct.map((i) => i.id)).toEqual(["W-1"]);
+    expect(world!.rollup.items).toBe(4);
+    // An alias to a capability lands there; the item keeps the register's word.
+    const render = world!.children[1]!.capabilities[0]!;
+    expect(render.items.map((i) => [i.id, i.capability])).toEqual([["P-1", "page-ui"]]);
+    // "pages" looks like "Page" but nothing says so: unmapped, not guessed.
+    expect(v.unmapped.map((i) => i.id)).toEqual(["P-2"]);
+    expect(v.totals.items).toBe(4);
+  });
+
   test("without an authored atlas, capability paths become the hierarchy", () => {
     const a = deriveAtlas([{ capability: "experience/viewport/zoom" }, { capability: "experience/panels" }, { capability: "flat" }]);
     expect(a.roots.map((r) => r.title)).toEqual(["experience", "ungrouped capabilities"]);

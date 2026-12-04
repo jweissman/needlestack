@@ -14,7 +14,7 @@ export interface PinProof {
 }
 
 export interface AtlasPin {
-  /** `CAPABILITY/claim-slug`. */
+  /** `CAPABILITY/claim-slug`, or `CAPABILITY/ID` when the pin names its own id. */
   id: string;
   claim: string;
   proofs: PinProof[];
@@ -26,8 +26,12 @@ export interface AtlasPin {
 export const slug = (s: string) =>
   s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
 
-/** The text after `pin:`, or an error message. */
-export function parsePin(text: string, capability: string): Omit<AtlasPin, "line"> | string {
+/**
+ * The text after `pin:`, or an error message. An authored id (`- pin \`census-2\`: …`) names the pin instead of its
+ * claim, so claims may repeat and rewording keeps the pin's history (NS-269).
+ */
+export function parsePin(text: string, capability: string, named?: string): Omit<AtlasPin, "line"> | string {
+  if (named !== undefined && !slug(named)) return `pin id \`${named}\` has no letters or digits`;
   const arrow = /\s*(?:→|->)\s*/.exec(text);
   if (!arrow) return "pin has no → between its claim and its proof";
   const claim = text.slice(0, arrow.index).trim();
@@ -47,7 +51,7 @@ export function parsePin(text: string, capability: string): Omit<AtlasPin, "line
     proofs.push({ file, test });
   }
   if (!proofs.length) return "pin has no proof";
-  return { id: `${capability}/${slug(claim)}`, claim, proofs, item: ref?.[1] };
+  return { id: `${capability}/${slug(named ?? claim)}`, claim, proofs, item: ref?.[1] };
 }
 
 /**

@@ -57,6 +57,8 @@ export interface RegisterConfig {
    */
   states?: string[] | Record<string, string[]>;
   kinds?: string[];
+  /** Id prefixes that may share a table (`["OR", "PG"]`): a consolidated history table is not a typo. */
+  prefixes?: string[];
 }
 
 /**
@@ -86,6 +88,11 @@ export interface AgentProfile {
 export interface AtlasConfig {
   /** A Markdown feature map: ## aspects, ### sections, deeper headings, and `- \`capability\` title` lines. */
   source?: string;
+  /**
+   * Register names that match no capability, and where they belong: a node's key or path ("I.B"), or a capability.
+   * `{ travel = "I.A", "page-ui" = "page.render" }`. Explicit, never guessed from titles (NS-271).
+   */
+  aliases?: Record<string, string>;
 }
 
 export interface PunchlistConfig {

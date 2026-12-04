@@ -7,7 +7,7 @@ import { Glob } from "bun";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { workflow } from "./ci.ts";
-import { parseRegister, STATE_WORDS, stateOf } from "./register.ts";
+import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
 export interface Discovery {
   manager: "bun" | "npm" | "pnpm" | "yarn" | undefined;
@@ -16,21 +16,40 @@ export interface Discovery {
   ci: { file: string; runs: string[] }[];
   /** The first register found (kept for callers that want one). */
   register: string | undefined;
-  /** Markdown files with a table that has an `id` and a status column, most register-like first. */
+  /** The registers chosen to read: current ones, most register-like first, a few at most (observe one authority first). */
   registers: string[];
+  /** Every register-like file found, chosen or not, and why (NS-268). */
+  candidates?: Candidate[];
   /** Every state word the registers use, and which state it means (undefined: nobody knows yet). */
   states: { word: string; state: string | undefined; count: number }[];
+  /** A feature map: a Markdown file of `- \`capability\`` lines under headings, pinned ones first. */
+  atlas?: { file: string; capabilities: number; pins: number };
   /** A support wrapper the repository already uses (script/support, bin/dev …) and its commands. */
   wrapper: { path: string; commands: string[] } | undefined;
   /** Held numbers: JSON baselines, ratchets and censuses already checked in. */
   baselines: string[];
 }
 
+export interface Candidate {
+  file: string;
+  rows: number;
+  open: number;
+  /** current: a live register; history: an archive or record; generated: a file that says not to edit it. */
+  kind: "current" | "history" | "generated";
+  chosen: boolean;
+  why: string;
+}
+
+/** At most this many registers are proposed; the rest are listed, for a person to add. */
+const MOST = 3;
+const HISTORY = /(^|[/._-])(archive[sd]?|history|historical|old|legacy|records?|done|closed|retired|attic)([/._-]|$)/i;
+const GENERATED = /\b(generated|do not edit|don't edit|auto-?generated|cache only)\b/i;
+
 // Where a repository keeps its own door: a script that takes a command word (script/support land, bin/dev test).
 const WRAPPERS = ["script/support", "scripts/support", "bin/support", "script/dev", "scripts/dev", "bin/dev", "script/run", "scripts/run", "bin/run", "script/task", "scripts/task"];
 // Commands that are the wrapper talking about itself.
 const SELF = new Set(["help", "usage", "-h", "--help", "*"]);
-const REGISTER_NAMES = /(register|backlog|bugs|issues|defects|todo|tasks|tickets|punchlist|roadmap)/i;
+const REGISTER_NAMES = /(register|backlog|bugs?|issues|defects|todo|tasks|tickets|punchlist|roadmap)/i;
 
 /** The command words of a wrapper script: shell `case` arms (`land)`, `test|t)`), else none. */
 export function wrapperCommands(text: string): string[] {
@@ -64,10 +83,33 @@ const LIFECYCLE = /^(pre|post)|^(install|prepare|prepublishOnly|prepack|postpack
 
 const exists = (root: string, path: string) => Bun.file(join(root, path)).exists();
 
-async function count(root: string, pattern: string, limit = 1000): Promise<string[]> {
+// Never worth walking: dependencies, builds and caches.
+const HEAVY = /(^|\/)(node_modules|vendor|dist|build|target|coverage|\.venv|venv|__pycache__)\//;
+
+/**
+ * The repository's files. In a git repository, git's own list (tracked and untracked, minus what .gitignore leaves
+ * out), which never walks node_modules or a build directory; elsewhere, a scan that skips them.
+ */
+async function filesOf(root: string): Promise<string[] | undefined> {
+  if (!(await Bun.file(join(root, ".git")).exists()) && !(await exists(root, ".git/HEAD"))) return undefined;
+  const proc = Bun.spawn(["git", "ls-files", "-co", "--exclude-standard", "-z"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  // A listing that takes past 20s is not worth waiting for: fall back to the scan, which skips dependencies.
+  const timer = setTimeout(() => proc.kill(), 20_000);
+  const text = await new Response(proc.stdout).text();
+  clearTimeout(timer);
+  if ((await proc.exited) !== 0) return undefined;
+  return text.split("\0").filter((p) => p && !HEAVY.test(p));
+}
+
+async function count(root: string, pattern: string, limit = 1000, listed?: string[]): Promise<string[]> {
+  const glob = new Glob(pattern);
   const out: string[] = [];
-  for await (const p of new Glob(pattern).scan({ cwd: root, dot: false })) {
-    if (p.includes("node_modules/")) continue;
+  if (listed) {
+    for (const p of listed) if (glob.match(p) && !/(^|\/)\./.test(p)) out.push(p);
+    return out.sort().slice(0, limit);
+  }
+  for await (const p of glob.scan({ cwd: root, dot: false })) {
+    if (HEAVY.test(p)) continue;
     out.push(p);
     if (out.length >= limit) break;
   }
@@ -108,26 +150,59 @@ export async function discover(root: string): Promise<Discovery> {
     scripts = ((await pkg.json()) as { scripts?: Record<string, string> }).scripts ?? {};
     manager ??= "npm";
   }
-  const testFiles = (await count(root, "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}")).length;
+  const listed = await filesOf(root);
+  const testFiles = (await count(root, "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}", 100_000, listed)).length;
   const ci: Discovery["ci"] = [];
-  for (const file of await count(root, ".github/workflows/*.{yml,yaml}"))
+  for (const file of await count(root, ".github/workflows/*.{yml,yaml}", 1000, listed?.filter((p) => p.startsWith(".github/"))))
     ci.push({ file, runs: workflowRuns(await Bun.file(join(root, file)).text()) });
-  // Registers: any Markdown table with an id column and a status column, the register-like names first.
-  const registers: string[] = [];
-  const said = new Map<string, number>();
-  for (const file of await count(root, "**/*.md", 2000)) {
+  // Registers: any Markdown table with an id column and a status column, or any id table in a file named like one.
+  const candidates: Candidate[] = [];
+  let atlas: Discovery["atlas"];
+  const cells = new Map<string, string[]>();
+  for (const file of await count(root, "**/*.md", 2000, listed)) {
     if (/(^|\/)(CHANGELOG|LICENSE)/i.test(file)) continue;
-    const all = parseRegister(await Bun.file(join(root, file)).text(), file);
+    const text = await Bun.file(join(root, file)).text();
+    // A feature map: capabilities under headings, the more pinned the likelier.
+    const caps = (text.match(/^\s*[-*]\s+`[^`]+`/gm) ?? []).length;
+    const pins = (text.match(/^\s+[-*]\s+pin\b/gm) ?? []).length;
+    if (caps >= 2 && /^##\s/m.test(text) && (pins || /(atlas|features?|capabilit)/i.test(file)) && !GENERATED.test(text.split("\n").slice(0, 12).join("\n")) && !HISTORY.test(file))
+      if (!atlas || pins > atlas.pins) atlas = { file, capabilities: caps, pins };
+    const all = parseRegister(text, file);
     const rows = all.filter((r) => "status" in r.cells || "state" in r.cells);
-    // A table of ids with a status column is a register; so is any id table in a file named like one.
-    if (!rows.length && !(REGISTER_NAMES.test(file) && (all.length || /^\|.*\bid\b/im.test(await Bun.file(join(root, file)).text())))) continue;
-    registers.push(file);
-    for (const r of rows) {
-      const word = (r.cells.status ?? r.cells.state ?? "").replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
-      if (word) said.set(word, (said.get(word) ?? 0) + 1);
+    if (!rows.length && !(REGISTER_NAMES.test(file) && (all.length || /^\|.*\bid\b/im.test(text)))) continue;
+    const states = rows.map((r) => r.cells.status ?? r.cells.state ?? "");
+    const open = states.filter((c) => (leadingState(c, STATE_WORDS)?.state ?? stateOf(c.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase(), STATE_WORDS)) !== "closed").length;
+    const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : HISTORY.test(file) ? "history" : "current";
+    candidates.push({ file, rows: rows.length || all.length, open, kind, chosen: false, why: "" });
+    cells.set(file, states);
+  }
+  // Observe one authority first: current registers, named like one, with the most still open, a few at most.
+  const rank = (c: Candidate) => [Number(REGISTER_NAMES.test(c.file)), c.open, c.rows];
+  candidates.sort((a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    return y[0]! - x[0]! || y[1]! - x[1]! || y[2]! - x[2]! || a.file.localeCompare(b.file);
+  });
+  let taken = 0;
+  for (const c of candidates) {
+    const facts = `${c.rows} row${c.rows === 1 ? "" : "s"}, ${c.open} open`;
+    if (c.kind === "generated") c.why = `generated: it says not to edit it (${facts})`;
+    else if (c.kind === "history") c.why = `history: its path says archive or record (${facts})`;
+    else if (taken >= MOST) c.why = `another current register; hs reads ${MOST} at first (${facts})`;
+    else {
+      c.chosen = true;
+      taken++;
+      c.why = `${REGISTER_NAMES.test(c.file) ? "named like a register" : "a table of ids with a status"} (${facts})`;
     }
   }
-  registers.sort((a, b) => Number(REGISTER_NAMES.test(b)) - Number(REGISTER_NAMES.test(a)) || a.localeCompare(b));
+  const registers = candidates.filter((c) => c.chosen).map((c) => c.file);
+  // The words the chosen registers use for their states: a narrative cell ("open (2026-12-03): acceptance: …") by
+  // its leading word.
+  const said = new Map<string, number>();
+  for (const file of registers)
+    for (const cell of cells.get(file) ?? []) {
+      const word = leadingState(cell, STATE_WORDS)?.said ?? cell.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
+      if (word) said.set(word, (said.get(word) ?? 0) + 1);
+    }
   const states = [...said].map(([word, n]) => ({ word, state: stateOf(word, STATE_WORDS), count: n })).sort((a, b) => b.count - a.count);
   let wrapper: Discovery["wrapper"];
   for (const path of WRAPPERS) {
@@ -137,8 +212,20 @@ export async function discover(root: string): Promise<Discovery> {
     break;
   }
   // Held numbers: files named for it anywhere, and anything in a ratchets/ or baselines/ folder.
-  const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200))])].sort();
-  return { manager, scripts, testFiles, ci, register: registers[0], registers, states, wrapper, baselines };
+  const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200, listed)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200, listed))])].sort();
+  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas, wrapper, baselines };
+}
+
+/** `hs init --register PATH`: the person names the authority; hs reads only that. */
+export function choose(d: Discovery, only: string[]): Discovery {
+  const found = new Map((d.candidates ?? []).map((c) => [c.file, c]));
+  d.candidates = [
+    ...only.map((file) => ({ ...(found.get(file) ?? { file, rows: 0, open: 0, kind: "current" as const }), chosen: true, why: "named with --register" })),
+    ...(d.candidates ?? []).filter((c) => !only.includes(c.file)).map((c) => ({ ...c, chosen: false, why: c.chosen ? c.why.replace(/^[^(]*/, "not named with --register ") : c.why })),
+  ];
+  d.registers = [...only];
+  d.register = only[0];
+  return d;
 }
 
 // TOML bare keys allow [A-Za-z0-9_-]; `test:e2e` becomes `test-e2e`.
@@ -150,6 +237,8 @@ export function propose(d: Discovery): string {
   const registers = d.registers ?? (d.register ? [d.register] : []);
   if (!registers.length) out.push("[register]", 'sources = ["docs/register.md"]   # not there yet: hs register add --id ID --what "…" --apply starts it', "");
   if (registers.length) {
+    // Why each register was chosen, and what was left for a person to add (NS-268).
+    for (const c of (d.candidates ?? []).filter((c) => c.chosen)) out.push(`# reading ${c.file}: ${c.why}`);
     out.push("[register]", `sources = [${registers.map(str).join(", ")}]`);
     // The register's own words for its states, so they stay as written and `hs register set --state closed` writes
     // the repository's word. Common words are known without saying; these are the ones this register uses.
@@ -160,10 +249,20 @@ export function propose(d: Discovery): string {
       for (const s of own) (by[s.state!] ??= []).push(s.word);
       const parts = Object.keys(STATE_WORDS).filter((k) => by[k]).map((k) => `${k} = [${by[k]!.map(str).join(", ")}]`);
       out.push(`states = { ${parts.join(", ")} }`);
-      if (unknown.length) out.push(`# These words are not known yet; add each under the state it means: ${unknown.map((s) => str(s.word)).join(", ")}`);
+      const shown = unknown.slice(0, 12).map((s) => str(s.word)).join(", ");
+      if (unknown.length) out.push(`# These words are not known yet; add each under the state it means: ${shown}${unknown.length > 12 ? `, and ${unknown.length - 12} more` : ""}`);
     }
     out.push("");
+    const left = (d.candidates ?? []).filter((c) => !c.chosen);
+    if (left.length) {
+      out.push("# Also found, not read yet (add to sources once the first are right):");
+      for (const c of left.slice(0, 20)) out.push(`#   ${c.file}: ${c.why}`);
+      if (left.length > 20) out.push(`#   and ${left.length - 20} more`);
+      out.push("");
+    }
   }
+  if (d.atlas)
+    out.push(`# ${d.atlas.file}: a feature map, ${d.atlas.capabilities} capabilities and ${d.atlas.pins} pins`, "[atlas]", `source = ${str(d.atlas.file)}`, "");
   const run = (name: string) => (d.manager === "npm" && name === "test" ? "npm test" : `${d.manager ?? "npm"} run ${name}`);
   // The repository's own door comes first: script/support land stays the way this repository lands.
   const wrapped = d.wrapper?.commands ?? [];
@@ -239,8 +338,9 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
   return out;
 }
 
-export async function init(root: string, apply: boolean): Promise<number> {
+export async function init(root: string, apply: boolean, only: string[] = []): Promise<number> {
   const d = await discover(root);
+  if (only.length) choose(d, only);
   const text = propose(d);
   const wire = await wiring(root, d);
   const target = Bun.file(join(root, ".haystack"));

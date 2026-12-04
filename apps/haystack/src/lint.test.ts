@@ -1,0 +1,53 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { lint, renderLint } from "./lint.ts";
+
+let root: string;
+beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-lint-"))));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+// A mature register: history with the priorities of its day, a consolidated table, narrative states.
+const HISTORY = `| id | what | status | pri |
+|---|---|---|---|
+| OR-1 | Open and unranked | open | someday |
+${Array.from({ length: 6 }, (_, k) => `| OR-${k + 2} | Old ${k} | fixed: proved long ago | high |`).join("\n")}
+| PG-1 | Page bug, kept here since the merge | _open_: being looked at | P2 |
+| SS-1 | Sound bug, kept here too | closed | P3 |
+| OR-9 | Open and ranked | open (2026-12-01): acceptance: one test | P1 |
+| OR-10 | Open and ranked | open | P1 |
+| OR-11 | Open and ranked | open | P1 |
+| OR-12 | Open and ranked | open | P1 |
+| OR-13 | Open and ranked | open | P1 |
+`;
+
+test("lint on history: priority is checked only where it still ranks; legal prefixes are not typos", async () => {
+  writeFileSync(join(root, "bugs.md"), HISTORY);
+  const plain = await lint(root, { register: { sources: ["bugs.md"] } });
+  expect(plain.errors).toEqual([]);
+  expect(plain.warnings.map((w) => `${w.rule} ${w.message.split(" ")[0]}`)).toEqual(["id-prefix PG-1", "id-prefix SS-1", "priority-format OR-1"]);
+  // A consolidated table says which prefixes belong; only the open, unranked item is left.
+  const legal = await lint(root, { register: { sources: ["bugs.md"], prefixes: ["PG", "SS"] } });
+  expect(legal.warnings.map((w) => w.rule)).toEqual(["priority-format"]);
+});
+
+test("the human view groups a repeated warning; JSON keeps every one", async () => {
+  const rows = Array.from({ length: 8 }, (_, k) => `| A-${k} | Open ${k} | open | soon |`).join("\n");
+  writeFileSync(join(root, "r.md"), `| id | what | status | pri |\n|---|---|---|---|\n${rows}\n`);
+  const r = await lint(root, { register: { sources: ["r.md"] } });
+  expect(r.warnings).toHaveLength(8);
+  const text = renderLint(r);
+  expect(text.split("\n").filter((l) => l.includes("priority-format"))).toHaveLength(3);
+  expect(text).toContain("8 in all; hs lint --json lists every one");
+});
+
+test("a family named by a heading's key or an alias is placed; a bad alias and an unplaced name are named", async () => {
+  writeFileSync(join(root, "r.md"), "| id | what | status | pri | capability |\n|---|---|---|---|---|\n| A-1 | x | open | P1 | travel |\n| A-2 | y | open | P1 | page-ui |\n| A-3 | z | open | P1 | pages |\n");
+  writeFileSync(join(root, "atlas.md"), "## I. World\n### A. Travel `travel`\n- `travel.road` Roads\n### B. Page\n- `page.render` Render\n");
+  const r = await lint(root, { register: { sources: ["r.md"] }, atlas: { source: "atlas.md", aliases: { "page-ui": "page.render", sound: "I.Z" } } });
+  expect(r.warnings.map((w) => `${w.rule}: ${w.message.split(";")[0]}`)).toEqual([
+    'alias: [atlas] aliases: sound points at "I.Z", which is no capability, node key or path in the atlas',
+    'unmapped-capability: capability "pages" (A-3) is not in the atlas',
+  ]);
+});

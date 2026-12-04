@@ -98,7 +98,7 @@ silver in memory (`facts(root)`, NS-252).
    - Put low-confidence candidates in a commented appendix. → **NS-268**
 7. **Silence on a cold cache.** Say each phase as it starts (discovery,
    history, pins, ratchets, external commands), give discovery a timeout, and
-   offer `hs stats --static`, which never runs a gate. Receipts should tell a
+   offer `hs stats --static`, which never runs a gate. (Done differently: `hs stats` never ran a gate. Its cost was register history, one `git show` per source per commit, now one `git cat-file --batch` for all of it.) Receipts should tell a
    sandbox refusal apart from a timeout or a failing test. This is P1, because
    it is the pull factor's first minute. → **NS-267**
 8. **Release posture.** There is no licence, no tag, and every package is
@@ -117,9 +117,9 @@ The report's stages are written from Kyrie's side. Ours, in order:
 | Order | What | Why now |
 | --- | --- | --- |
 | **0. Done** | narrative cells: read (PR #1), and write (today) | observe without rewriting |
-| **1. First minute** | NS-267 phases and `--static`; NS-268 one authority first; NS-272 grouped lint | the pull factor; small, independent, testable on fixtures |
-| **2. Identity** | NS-269 explicit pin IDs; NS-271 non-leaf attachment | cheap, and the provider work depends on them |
-| **3. The seam** | NS-270 pin providers (design page, then build); NS-275 the magpie fixture | closes blind spot 3; the parity target |
+| **1. First minute** ✓ | NS-267 phase lines when slow, history read in one git process, receipts that tell a sandbox refusal from a failing test; NS-268 one authority first, with reasons, and the feature map found; NS-272 lint quiet on history, grouped | the pull factor; small, independent, testable on fixtures |
+| **2. Identity** ✓ | NS-269 `- pin \`ID\`: …`; NS-271 a heading's key and `[atlas] aliases` | cheap, and the provider work depends on them |
+| **3. The seam** | NS-270 pin providers (design page, then build); NS-275 the magpie fixture ✓ (journey test, and `adopt-magpie` at 100% on its first cold run) | closes blind spot 3; the parity target |
 | **4. Releasable** | NS-273 licence, tag, version in receipts | lets Kyrie make hs a required gate |
 | **5. Writing** | NS-274 mutation adapters | only after round-trip parity |
 

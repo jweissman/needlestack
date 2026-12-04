@@ -68,12 +68,13 @@ const HELP = `hs — repository appliance
 
   hs [--root PATH] <command>
 
-  init [--apply]                        propose a .haystack from package scripts, tests and CI
+  init [--apply] [--register PATH]      propose a .haystack from package scripts, tests, CI and one register first
   note -m TEXT [--as NAME]              write down a raw complaint or observation for triage
   notes [--all] [--json]                untriaged notes (--all: every note)
   handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind
                                         (from notes "Handoff (AGENT, ITEM): …"), apart from agent friction
-  stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates
+  stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates (reads only: never runs a gate;
+                                        a slow step says so on stderr, HS_PHASES=all shows every step)
   boundaries [NAME] [--all] [--update|--adopt] [--json]
                                         module boundaries: imports crossing a line, module cycles, the largest knot
                                         of files; a ratchet over the set of violations (--adopt writes the first baseline)
@@ -232,7 +233,8 @@ function inputs(o: Options): Record<string, string> {
  */
 async function configOf(root: string, quiet = false): Promise<HaystackConfig> {
   if (await Bun.file(`${root}/.haystack`).exists()) return readHaystackConfig(root);
-  const proposed = propose(await discover(root));
+  const { phase } = await import("./phase.ts");
+  const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)));
   if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
   return normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig);
 }
@@ -430,7 +432,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(subject === "help" && action === "all" ? HELP : subject === "help" && action === "ideas" ? IDEAS : o.words.length && subject !== "help" ? helpFor(subject) : START);
     return 0;
   }
-  if (subject === "init") return init(root, o.flags.has("apply"));
+  if (subject === "init") return init(root, o.flags.has("apply"), o.values.get("register") ?? []);
   const ctx = await context(root, o.flags.has("fresh"), o.flags.has("json"));
   const json = o.flags.has("json");
 
@@ -552,7 +554,7 @@ async function main(argv: string[]): Promise<number> {
     case "atlas": {
       const { atlasView, loadAtlas, renderAtlas } = await import("./atlas.ts");
       const facts = await readRegister(ctx.root, ctx.config.register);
-      const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items);
+      const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items, ctx.config.atlas?.aliases);
       console.log(json ? JSON.stringify(view, null, 2) : renderAtlas(view, { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined }));
       return 0;
     }
@@ -609,7 +611,8 @@ async function main(argv: string[]): Promise<number> {
       const { stats, render } = await import("./stats.ts");
       const { projectHealth, healthLine } = await import("./health.ts");
       const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
-      const { items: _, ...health } = await projectHealth(ctx.root, ctx.config);
+      const { phase } = await import("./phase.ts");
+      const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
       if (json) console.log(JSON.stringify({ ...s, health }, null, 2));
       else {
         const lines = render(s).split("\n");

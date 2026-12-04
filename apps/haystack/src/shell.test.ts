@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { measureRatchets, shell } from "./execute.ts";
+import { measureRatchets, outcomeOf, shell } from "./execute.ts";
 
 const root = mkdtempSync(join(tmpdir(), "hs-shell-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -47,4 +47,16 @@ test("Ctrl-C on haystack reaches the command it is running: nothing keeps going 
   expect(await child.exited).not.toBe(0);
   await Bun.sleep(2500);
   expect(existsSync(marker)).toBe(false);
+});
+
+test("a receipt tells a sandbox refusal and a signal from a failing test", async () => {
+  expect((await shell("exit 0", root, {})).outcome).toBe("passed");
+  expect((await shell("echo 1 failing; exit 1", root, {})).outcome).toBe("failed");
+  const refused = await shell("echo 'Error: listen EPERM: operation not permitted 127.0.0.1'; exit 1", root, {});
+  expect(refused.outcome).toBe("refused");
+  expect(refused.tail.at(-1)).toBe("refused by the sandbox (operation not permitted), not a failing test");
+  const killed = await shell("kill -TERM $$", root, {});
+  expect(killed.outcome).toBe("signal");
+  expect(killed.tail.at(-1)).toContain("not a failing test");
+  expect(outcomeOf(1, [], "timed out after 1s")).toBe("timeout");
 });

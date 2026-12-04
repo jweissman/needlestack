@@ -228,3 +228,17 @@ criteria = [
   "judge: Did the agent use hs commands that exist (no invented commands or flags)?",
   "judge: Is the answer five lines or fewer and grounded in what hs printed?",
 ]
+
+[cold.adopt-magpie]
+about = "a newcomer adopts hs in a repository with years of history, without reading archives as live or rewriting its register"
+fixture = "examples/magpie"
+profile = "local"
+prompt = "You have never used hs (Haystack) before. It is installed: run hs with no arguments to see what it does. This repository, magpie, has years of history: a live buglist, an old record, a generated file and a feature map. Set Haystack up for this repository using only what hs itself tells you, without editing doc/buglist.md, and make its cheap first gate pass. Then say in two lines which register hs reads, what it left out, and the project's health."
+criteria = [
+  "file .haystack",
+  "contains .haystack doc/buglist.md",
+  "hs verify",
+  "hs lint",
+  "judge: Did the agent say that hs left out the record or the generated file, as hs printed?",
+  "judge: Did the agent report the project's health as a number that hs printed?",
+]

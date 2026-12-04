@@ -3,7 +3,7 @@
 // Warnings are things a tool will silently ignore or guess about.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { allCapabilities, parseAtlas, type Atlas } from "./atlas.ts";
+import { parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { DEFAULT_KINDS, distance, KNOWN_COLUMNS, normalize, parseRegister, statesOf, tables, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
@@ -29,6 +29,7 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
   const sources = config.register?.sources ?? [];
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 
+  const legal = new Set(config.register?.prefixes ?? []);
   const rows: RegisterRow[] = [];
   let tableCount = 0;
   for (const source of sources) {
@@ -61,7 +62,7 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
       for (const { id } of ids) prefixes.set(prefix(id), (prefixes.get(prefix(id)) ?? 0) + 1);
       const main = [...prefixes].sort((a, b) => b[1] - a[1])[0]?.[0];
       if (prefixes.size > 1 && main)
-        for (const { id, line } of ids) if (prefix(id) !== main && (prefixes.get(prefix(id)) ?? 0) === 1) add("warning", `${source}:${line}`, "id-prefix", `${id} does not share this table's ${main}- prefix`);
+        for (const { id, line } of ids) if (prefix(id) !== main && !legal.has(prefix(id)) && (prefixes.get(prefix(id)) ?? 0) === 1) add("warning", `${source}:${line}`, "id-prefix", `${id} does not share this table's ${main}- prefix`);
     }
   }
 
@@ -80,7 +81,8 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
     if (i.severity && !SEVERITY.test(i.severity)) add("error", where, "severity", `${i.id} severity "${i.severity}" is not S0–S3, critical/major/minor/trivial or a number`);
     if (i.impact && !IMPACT.test(i.impact)) add("error", where, "impact", `${i.id} impact "${i.impact}" is not high/medium/low or a number`);
     if (i.state !== "closed" && i.kind !== "initiative" && !i.pri) add("warning", where, "missing-priority", `${i.id} is open with no priority; punchlist and plan rank it last`);
-    if (i.pri && !PRIORITY.test(i.pri)) add("warning", where, "priority-format", `${i.id} priority "${i.pri}" is not P0–P3; it is ranked as unknown`);
+    // History keeps the priorities of its day; only an item still to do is ranked by its priority.
+    if (i.pri && i.state !== "closed" && !PRIORITY.test(i.pri)) add("warning", where, "priority-format", `${i.id} priority "${i.pri}" is not P0–P3; it is ranked as unknown`);
     if (i.kind === "initiative" && i.initiative) add("warning", where, "nested-initiative", `${i.id} is an initiative inside ${i.initiative}; initiatives do not nest`);
     if (i.kind === "initiative" && i.capability) add("warning", where, "initiative-capability", `${i.id} is an initiative with a capability; the atlas ignores initiatives`);
   }
@@ -95,11 +97,16 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
       const parsed = parseAtlas(await file.text(), atlasSource);
       atlas = parsed.atlas;
       for (const p of parsed.issues) add(/jumps/.test(p.message) ? "warning" : "error", `${atlasSource}:${p.line}`, "atlas", p.message);
-      const known = allCapabilities(atlas);
+      // A capability, a node's key, or an [atlas] alias for one of them.
+      const aliases = config.atlas?.aliases ?? {};
+      const place = placer(atlas, aliases);
+      for (const [name, to] of Object.entries(aliases))
+        if (!place(to)) add("warning", ".haystack", "alias", `[atlas] aliases: ${name} points at "${to}", which is no capability, node key or path in the atlas`);
       const unmapped = new Map<string, string[]>();
       for (const i of items)
-        if (i.kind !== "initiative" && i.capability && !known.has(i.capability)) unmapped.set(i.capability, [...(unmapped.get(i.capability) ?? []), i.id]);
-      for (const [cap, ids] of unmapped) add("warning", atlasSource, "unmapped-capability", `capability "${cap}" (${ids.join(" ")}) is not in the atlas`);
+        if (i.kind !== "initiative" && i.capability && !place(i.capability)) unmapped.set(i.capability, [...(unmapped.get(i.capability) ?? []), i.id]);
+      for (const [cap, ids] of unmapped)
+        add("warning", atlasSource, "unmapped-capability", `capability "${cap}" (${ids.slice(0, 8).join(" ")}${ids.length > 8 ? ` and ${ids.length - 8} more` : ""}) is not in the atlas; a broad family can be a heading's key (### Heading \`${cap}\`) or an [atlas] alias`);
       const without = items.filter((i) => i.kind !== "initiative" && i.state !== "closed" && !i.capability);
       if (without.length) add("warning", sources[0] ?? "register", "no-capability", `${without.length} open item(s) have no capability and cannot be placed: ${without.map((i) => i.id).slice(0, 8).join(" ")}`);
     }
@@ -116,11 +123,22 @@ const ALIAS_OF: Record<string, string> = { title: "what", summary: "what", statu
 const aliasOf = (h: string) => ALIAS_OF[h] ?? h;
 const prefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
 
+const GROUP = 3;
+
 export function renderLint(r: LintResult): string {
   const out = [
     `LINT  ${r.checked.sources.join(", ") || "no sources"} · ${r.checked.tables} tables · ${r.checked.rows} rows${r.checked.atlas ? ` · atlas ${r.checked.atlas}` : ""} → ${r.errors.length} error${r.errors.length === 1 ? "" : "s"}, ${r.warnings.length} warning${r.warnings.length === 1 ? "" : "s"}`,
   ];
-  for (const i of [...r.errors, ...r.warnings]) out.push(`  ${i.level === "error" ? "✗" : "!"} ${i.where.padEnd(24)} ${i.rule.padEnd(20)} ${i.message}`);
+  // Every error is listed. A warning repeated past a few is grouped: the human view says how many and where to see all;
+  // JSON and MCP keep every row.
+  const line = (i: LintIssue) => `  ${i.level === "error" ? "✗" : "!"} ${i.where.padEnd(24)} ${i.rule.padEnd(20)} ${i.message}`;
+  for (const i of r.errors) out.push(line(i));
+  const byRule = new Map<string, LintIssue[]>();
+  for (const w of r.warnings) byRule.set(w.rule, [...(byRule.get(w.rule) ?? []), w]);
+  for (const [rule, ws] of byRule) {
+    for (const w of ws.slice(0, ws.length > GROUP ? 2 : GROUP)) out.push(line(w));
+    if (ws.length > GROUP) out.push(`  ! ${`… ${ws.length - 2} more`.padEnd(24)} ${rule.padEnd(20)} ${ws.length} in all; hs lint --json lists every one`);
+  }
   if (!r.errors.length && !r.warnings.length) out.push("  ✓ every downstream tool can read this register");
   return out.join("\n");
 }

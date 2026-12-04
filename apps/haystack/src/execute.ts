@@ -48,6 +48,29 @@ export interface ShellResult {
   tail: string[];
   /** Set when the command ran past its timeout and its process group was killed. */
   timedOut?: string;
+  /**
+   * How it ended, so a receipt never calls the environment a product failure (NS-267): ran and passed; failed;
+   * timed out; killed by a signal; or refused by the sandbox (EPERM, operation not permitted).
+   */
+  outcome?: "passed" | "failed" | "timeout" | "signal" | "refused";
+}
+
+/** The words for an ending that is not a plain pass or fail, or undefined for those. */
+export function endedBy(r: Pick<ShellResult, "outcome" | "timedOut">, signal?: string): string | undefined {
+  if (r.outcome === "timeout") return r.timedOut ?? "timed out";
+  if (r.outcome === "signal") return `killed by ${signal ?? "a signal"}, not a failing test`;
+  if (r.outcome === "refused") return "refused by the sandbox (operation not permitted), not a failing test";
+  return undefined;
+}
+
+const REFUSED = /\b(EPERM|EACCES)\b|operation not permitted|sandbox(-exec)? (denied|refused)/i;
+
+/** How a finished command ended. */
+export function outcomeOf(exitCode: number, tail: string[], timedOut?: string, signalCode?: string | null): NonNullable<ShellResult["outcome"]> {
+  if (timedOut) return "timeout";
+  if (exitCode === 0) return "passed";
+  if (signalCode) return "signal";
+  return tail.some((l) => REFUSED.test(l)) ? "refused" : "failed";
 }
 
 /** Seconds a repository command may run before its process group is killed (NS-173: a ratchet once hung 4h). */
@@ -144,7 +167,11 @@ export async function shell(
     await Promise.all([pump(proc.stdout, "stdout"), pump(proc.stderr, "stderr")]);
     const exitCode = await proc.exited;
     if (timedOut && tail.push(timedOut) > TAIL) tail.shift();
-    return { exitCode, stdout, tail, timedOut };
+    const sig = proc.signalCode == null ? undefined : String(proc.signalCode);
+    const outcome = outcomeOf(exitCode, tail, timedOut, sig);
+    const ended = endedBy({ outcome, timedOut }, sig);
+    if (ended && !timedOut && tail.push(ended) > TAIL) tail.shift();
+    return { exitCode, stdout, tail, timedOut, outcome };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -269,6 +296,8 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
       if (r.exitCode !== 0 && reading === undefined) return { error: r.tail.slice(-3).join("\n") };
+      // A reading from a run the sandbox refused or a signal cut short is not a reading of the product.
+      if (r.outcome === "refused" || r.outcome === "signal") return { error: endedBy(r)! };
       if (reading === undefined) return { error: "command printed no number" };
       return { reading };
     });
@@ -483,7 +512,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "atlas": {
         const { atlasView, loadAtlas } = await import("./atlas.ts");
         const facts = await readRegister(ctx.root, ctx.config.register);
-        return receipt("passed", { ...atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items) });
+        return receipt("passed", { ...atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items, ctx.config.atlas?.aliases) });
       }
       case "punchlist": {
         const { loadAtlas } = await import("./atlas.ts");

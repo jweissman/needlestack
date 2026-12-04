@@ -33,6 +33,8 @@ export interface AtlasNode {
   description?: string;
   /** Written in the heading, or chosen from the title's keywords. */
   emoji?: string;
+  /** A name register items may use for this node itself (`### A. Travel \`travel\``): a broad family, not a leaf. */
+  key?: string;
   depth: number;
   line?: number;
   children: AtlasNode[];
@@ -65,7 +67,7 @@ export function labelFor(depth: number, index: number): string {
 
 const LABEL = /^((?:[IVXLC]+|[A-Z]|\d+|[a-z]))[.)]\s+(.*)$/;
 const CAPABILITY = /^\s*[-*]\s+`([^`]+)`\s*(.*)$/;
-const PIN = /^(\s*)[-*]\s+pin:\s*(.*)$/;
+const PIN = /^(\s*)[-*]\s+pin(?:\s+`([^`]*)`)?:\s*(.*)$/;
 
 function splitTitle(text: string): { title: string; description?: string } {
   const [title, ...rest] = text.split(/\s+[—–]\s+|\s+--\s+/);
@@ -95,15 +97,22 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
       lastDepth = depth;
       while (stack.length > depth) stack.pop();
       const siblings = depth === 0 ? roots : (stack.at(-1)?.children ?? roots);
-      const m = LABEL.exec(heading[2]!.trim());
+      const keyed = /\s+`([^`]+)`\s*$/.exec(heading[2]!);
+      const text = (keyed ? heading[2]!.slice(0, keyed.index) : heading[2]!).trim();
+      const m = LABEL.exec(text);
       const label = m ? m[1]! : labelFor(depth, siblings.length);
-      const split = splitTitle(m ? m[2]! : heading[2]!.trim());
+      const split = splitTitle(m ? m[2]! : text);
       const written = writtenEmoji(split.title);
       const parent = stack.at(-1);
       const node: AtlasNode = {
         label, path: parent ? `${parent.path}.${label}` : label, title: written.title, description: split.description,
         emoji: written.emoji ?? emojiFor(`${written.title} ${split.description ?? ""}`), depth, line, children: [], capabilities: [],
+        ...(keyed ? { key: keyed[1]!.trim() } : {}),
       };
+      if (node.key) {
+        if (seen.has(node.key)) issues.push({ line, message: `${node.key} is also listed at line ${seen.get(node.key)}` });
+        seen.set(node.key, line);
+      }
       if (siblings.some((s) => s.label === label)) issues.push({ line, message: `label ${node.path} is used twice` });
       siblings.push(node);
       stack.length = depth;
@@ -117,12 +126,13 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
         issues.push({ line, message: "pin is not nested under a capability" });
         return;
       }
-      const pin = parsePin(pinLine[2]!.trim(), lastCap.id);
+      const pin = parsePin(pinLine[3]!.trim(), lastCap.id, pinLine[2]);
       if (typeof pin === "string") {
         issues.push({ line, message: pin });
         return;
       }
-      if (pinIds.has(pin.id)) issues.push({ line, message: `pin ${pin.id} is also listed at line ${pinIds.get(pin.id)}` });
+      if (pinIds.has(pin.id))
+        issues.push({ line, message: `pin ${pin.id} is also listed at line ${pinIds.get(pin.id)}${pinLine[2] === undefined ? "; if both are meant, name one: - pin `ID`: …" : ""}` });
       pinIds.set(pin.id, line);
       (lastCap.pins ??= []).push({ ...pin, line });
       return;
@@ -200,13 +210,42 @@ export function allCapabilities(atlas: Atlas): Map<string, { cap: AtlasCapabilit
   return out;
 }
 
+/** Where a register item's capability lands: a leaf capability, or a node it names (by key or alias). */
+export interface Place {
+  cap?: string;
+  node?: string;
+}
+
+/**
+ * Resolves the names a register uses: a capability id; a node's key; or an alias from [atlas] aliases, which points
+ * at either. Nothing is guessed from titles, and an item lands in one place only (NS-271).
+ */
+export function placer(atlas: Atlas, aliases: Record<string, string> = {}): (name: string | undefined) => Place | undefined {
+  const caps = allCapabilities(atlas);
+  const nodes = new Map<string, string>();
+  const walk = (n: AtlasNode) => {
+    nodes.set(n.path, n.path);
+    if (n.key) nodes.set(n.key, n.path);
+    n.children.forEach(walk);
+  };
+  atlas.roots.forEach(walk);
+  const direct = (name: string): Place | undefined =>
+    caps.has(name) ? { cap: name } : nodes.has(name) && !/^[IVXLC]+(\.|$)/.test(name) ? { node: nodes.get(name)! } : undefined;
+  const target = (name: string): Place | undefined => (caps.has(name) ? { cap: name } : nodes.has(name) ? { node: nodes.get(name)! } : undefined);
+  return (name) => (!name ? undefined : (direct(name) ?? (aliases[name] ? target(aliases[name]!) : undefined)));
+}
+
 const URGENT = /^P[01]$/i;
 const isDefect = (i: Item) => i.kind === "defect" || i.kind === "friction";
 const isWanted = (i: Item) => i.kind === "requirement" || i.kind === "direction";
 
 export function rollup(items: Item[], capIds: string[]): Rollup {
   const set = new Set(capIds);
-  const mine = items.filter((i) => i.kind !== "initiative" && i.capability && set.has(i.capability));
+  return tally(items.filter((i) => i.kind !== "initiative" && i.capability && set.has(i.capability)), capIds, items);
+}
+
+/** A rollup of the items already chosen (`mine`); `all` says which capabilities are quiet. */
+function tally(mine: Item[], capIds: string[], all: Item[]): Rollup {
   const open = mine.filter((i) => i.state !== "closed");
   return {
     items: mine.length,
@@ -215,7 +254,7 @@ export function rollup(items: Item[], capIds: string[]): Rollup {
     defects: open.filter(isDefect).length,
     wanted: open.filter(isWanted).length,
     urgent: open.filter((i) => URGENT.test(i.pri)).length,
-    quiet: capIds.filter((c) => !items.some((i) => i.capability === c)).length,
+    quiet: capIds.filter((c) => !all.some((i) => i.capability === c)).length,
     capabilities: capIds.length,
   };
 }
@@ -225,23 +264,46 @@ export interface AtlasView {
   derived: boolean;
   /** Proof coverage: capabilities with at least one pin, and pins in all. */
   totals: Rollup & { aspects: number; sections: number; pinned: number; pins: number };
-  nodes: (Omit<AtlasNode, "children" | "capabilities"> & { rollup: Rollup; capabilities: (AtlasCapability & { rollup: Rollup; items: Item[] })[]; children: AtlasView["nodes"] })[];
+  nodes: (Omit<AtlasNode, "children" | "capabilities"> & {
+    rollup: Rollup;
+    /** Items filed against this node itself (a broad family), apart from the rollup of everything below it. */
+    direct: Item[];
+    capabilities: (AtlasCapability & { rollup: Rollup; items: Item[] })[];
+    children: AtlasView["nodes"];
+  })[];
   unmapped: Item[];
 }
 
-export function atlasView(atlas: Atlas, items: Item[]): AtlasView {
+export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, string> = {}): AtlasView {
   // A feature item with no capability of its own is its own capability (the projected atlas's leaves).
   const work = items.filter((i) => i.kind !== "initiative").map((i) => (i.capability || i.kind !== "feature" ? i : { ...i, capability: i.id }));
+  // Where each item lands; the item itself keeps the register's own word.
+  const place = placer(atlas, aliases);
+  const at = new Map(work.map((i) => [i, place(i.capability)] as const));
+  // Rollups count items by where they land, so an aliased item counts once, under its target.
+  const quietOf = work.map((i) => ({ ...i, capability: at.get(i)?.cap }));
+  const under = (n: AtlasNode) => {
+    const caps = new Set(capabilitiesOf(n).map((c) => c.id));
+    return work.filter((i) => {
+      const p = at.get(i);
+      return !!p && (p.cap ? caps.has(p.cap) : p.node === n.path || p.node!.startsWith(`${n.path}.`));
+    });
+  };
   const view = (n: AtlasNode): AtlasView["nodes"][number] => ({
     label: n.label,
     path: n.path,
     title: n.title,
     description: n.description,
     emoji: n.emoji,
+    ...(n.key ? { key: n.key } : {}),
     depth: n.depth,
     line: n.line,
-    rollup: rollup(work, capabilitiesOf(n).map((c) => c.id)),
-    capabilities: n.capabilities.map((c) => ({ ...c, rollup: rollup(work, [c.id]), items: work.filter((i) => i.capability === c.id) })),
+    rollup: tally(under(n), capabilitiesOf(n).map((c) => c.id), quietOf),
+    direct: work.filter((i) => at.get(i)?.node === n.path),
+    capabilities: n.capabilities.map((c) => {
+      const mine = work.filter((i) => at.get(i)?.cap === c.id);
+      return { ...c, rollup: tally(mine, [c.id], quietOf), items: mine };
+    }),
     children: n.children.map(view),
   });
   const known = allCapabilities(atlas);
@@ -251,14 +313,14 @@ export function atlasView(atlas: Atlas, items: Item[]): AtlasView {
     source: atlas.source,
     derived: atlas.source === null,
     totals: {
-      ...rollup(work, [...known.keys()]),
+      ...tally(work.filter((i) => at.get(i)), [...known.keys()], quietOf),
       aspects: atlas.roots.length,
       sections: count(atlas.roots, 1),
       pinned: [...known.values()].filter((k) => k.cap.pins?.length).length,
       pins: [...known.values()].reduce((k, { cap }) => k + (cap.pins?.length ?? 0), 0),
     },
     nodes,
-    unmapped: work.filter((i) => !i.capability || !known.has(i.capability)),
+    unmapped: work.filter((i) => !at.get(i)),
   };
 }
 
@@ -289,8 +351,12 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     // Aspects read as headlines: "I. EXPERIENCE ✨".
     const name = n.depth === 0 ? n.title.toUpperCase() : n.title;
     const head = `${indent}${n.label}. ${name}${n.emoji ? ` ${n.emoji}` : ""}`;
-    out.push(`${padTo(cut(head, 54), 54)} ${bar(n.rollup.closed, n.rollup.items)} ${`${n.rollup.closed}/${n.rollup.items}`.padStart(6)}  ${summary(n.rollup)}`);
+    const here = n.direct.length ? ` · ${n.direct.length} filed here${n.key ? ` as ${n.key}` : ""}` : "";
+    out.push(`${padTo(cut(head, 54), 54)} ${bar(n.rollup.closed, n.rollup.items)} ${`${n.rollup.closed}/${n.rollup.items}`.padStart(6)}  ${summary(n.rollup)}${here}`);
     if (n.depth === 0 && n.description) out.push(`${indent}   ${cut(n.description, 90)}`);
+    if (opts.items)
+      for (const i of n.direct.filter((i) => !opts.open || i.state !== "closed"))
+        out.push(`${indent}   ${i.state === "closed" ? "✓" : "○"} ${i.id.padEnd(7)} ${i.pri.padEnd(3)} ${i.kind.padEnd(11)} ${cut(i.what, 70)}`);
     for (const c of n.capabilities) {
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;

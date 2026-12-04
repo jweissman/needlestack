@@ -58,6 +58,18 @@ describe("pins", () => {
     expect(bad).toEqual(["pin is not nested under a capability", "pin has no → between its claim and its proof"]);
   });
 
+  test("a pin may name its own id, so a claim can repeat and rewording keeps its history", () => {
+    const text = "## A\n- `census` Census\n  - pin `shard-1`: every adventure ends → a.test.ts › one\n  - pin `shard-2`: every adventure ends → a.test.ts › two\n  - pin: plain → a.test.ts › three\n";
+    const { atlas, issues } = parseAtlas(text, "a.md");
+    expect(issues).toEqual([]);
+    expect(atlas.roots[0]!.capabilities[0]!.pins!.map((p) => [p.id, p.claim])).toEqual([
+      ["census/shard-1", "every adventure ends"], ["census/shard-2", "every adventure ends"], ["census/plain", "plain"],
+    ]);
+    // A repeated claim without ids says how to keep both; a repeated id is an error as it stands.
+    const twice = parseAtlas("## A\n- `c` C\n  - pin: same → a.test.ts › one\n  - pin: same → a.test.ts › two\n  - pin `x`: p → a.test.ts › 3\n  - pin `x`: q → a.test.ts › 4\n", "a.md").issues.map((i) => i.message);
+    expect(twice).toEqual(["pin c/same is also listed at line 3; if both are meant, name one: - pin `ID`: …", "pin c/x is also listed at line 5"]);
+  });
+
   test("declared tests join describe blocks with > and mark skip, todo and failing", () => {
     const t = declaredTests(TESTS);
     expect([...t.keys()]).toEqual(["slugify joins words with dashes", "counting > blanks > are ignored", "skipped one", "later > inside"]);

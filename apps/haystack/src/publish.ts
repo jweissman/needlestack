@@ -120,7 +120,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
         fence(renderHealth(h, project)),
       );
     } else if (topic === "atlas") {
-      const view = atlasView(atlas, facts.items);
+      const view = atlasView(atlas, facts.items, ctx.config.atlas?.aliases);
       emit(
         "atlas",
         `${project} atlas`,
