@@ -26,6 +26,9 @@
         "pals": "../../bin/pals",
       },
     },
+    "packages/lang": {
+      "name": "@needlestack/lang",
+    },
     "packages/postbox": {
       "name": "@needlestack/postbox",
     },
@@ -39,6 +42,8 @@
     "@babel/runtime": ["@babel/runtime@7.29.16", "", {}, "sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ=="],
 
     "@needlestack/haystack": ["@needlestack/haystack@workspace:apps/haystack"],
+
+    "@needlestack/lang": ["@needlestack/lang@workspace:packages/lang"],
 
     "@needlestack/needle": ["@needlestack/needle@workspace:apps/needle"],
 
