@@ -21,7 +21,10 @@ The repository's own record of what it is, what is wrong, and how to work on it.
 ## `needle` — the operator
 
 _Sharpened 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md)):
-Haystack knows, needle acts, pals talk._
+Haystack knows, needle acts, pals talk. And 2026-12-04 ([hs owns local
+work](decisions/2026-12-04-hs-owns-local-work.md)): on one machine hs does all
+of it, agents included; needle is for bouncing work beyond one machine (other
+runners, the cloud, a fleet), and on one machine it hands everything to hs._
 
 - **Agents at work:** start, name, follow and manage coding agents on register
   items; review and apply what they produce.

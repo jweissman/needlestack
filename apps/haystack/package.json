@@ -1,1 +1,1 @@
-{"name":"@needlestack/haystack","type":"module","private":true,"bin":{"hs":"src/cli.ts"}}
+{"name":"@needlestack/haystack","license":"MIT","type":"module","private":true,"bin":{"hs":"src/cli.ts"}}

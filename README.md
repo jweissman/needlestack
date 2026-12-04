@@ -221,3 +221,7 @@ Start at [the documentation home](docs/index.md). It says which documents
 govern when they disagree, and separates product intent, invariants, sketches
 and open research. What to build next is not written here: run `needle next`,
 or read the register.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

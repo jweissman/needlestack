@@ -41,6 +41,7 @@ adds reach and continuity without changing the underlying work model.
 | [Blind spots and pull](design/2026-12-03-blind-spots.md) | Would we use it? What we are not asking; the first-minute pull; a reply to the strategic review |
 | [Pals, end to end](pals/README.md) | Pals at four depths (a name, a voice, a role, a council); the 1:1 portrait; a life (hours, temperament, care), the menu bar, palscript |
 | [Pinning hs](release.md) | Which hs is this, installing an exact revision, and what a version promises (NS-273) |
+| [hs owns local work](decisions/2026-12-04-hs-owns-local-work.md) | hs is standalone, agents included; needle is for more than one machine and delegates locally to hs |
 | [Retro and the waist](decisions/2026-12-04-retro-and-the-waist.md) | Five days read against the gists, Kyrie and an outside review: what held, what grew, the negative space, the freeze and the layers |
 | [Haystack as a product](design/2026-12-04-haystack-maturity.md) | One sentence, the waist, the review point by point, maturity rungs for adopters and phases for us |
 | [What Kyrie taught us](design/2026-12-04-kyrie-adoption.md) | The first outside adoption (PR #1): bronze/silver/gold, pin providers as the one new noun, our path reordered for the first five minutes |

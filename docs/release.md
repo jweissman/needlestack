@@ -35,6 +35,6 @@ own verify shows the change.
   A provider printing another number fails closed, never half-read.
 - **Receipts only gain fields.** A field is never renamed in place.
 
-**Still the owner's to decide:** a licence (no redistribution or vendoring
-without one), and tagging `v0.1.0`. Until both exist, Kyrie keeps hs
-informational, which is right.
+**Licence:** MIT ([LICENSE](../LICENSE)), chosen by the owner on 2026-12-04, so a
+repository may vendor or redistribute hs. **Still to do:** tag `v0.1.0`. Until
+then, pin a revision, as CI does.
