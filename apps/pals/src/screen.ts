@@ -14,6 +14,7 @@
 
 import { displayWidth } from "../../../packages/postbox/src/names.ts";
 import { face, rule } from "./look.ts";
+import { COMMANDS } from "./manual.ts";
 import type { ChatIO, Ink } from "./tui.ts";
 import type { RGB } from "./themes.ts";
 import type { RoomView } from "./view.ts";
@@ -57,6 +58,52 @@ export function cut(s: string, from: number, to: number, pad = false): string {
 
 const plainWidth = (s: string) => displayWidth(s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, ""));
 
+/** What may come next as you type: slash commands at the start, pals after an @ (with @all). */
+export interface Suggestions {
+  /** The span of the input the chosen item replaces. */
+  from: number;
+  to: number;
+  items: { insert: string; label: string; about: string }[];
+  selected: number;
+}
+
+/**
+ * Suggestions for the word at the cursor: `/ne` → /news and /nudge with what each does; `@ri` → Riley. Nothing once
+ * the word is complete and followed by a space, so the box is there only while it helps.
+ */
+export function suggest(input: string, cursor: number, pals: { name: string; display: string }[], selected = 0): Suggestions | null {
+  const chars = [...input];
+  let from = cursor;
+  while (from > 0 && !/\s/.test(chars[from - 1]!)) from--;
+  const word = chars.slice(from, cursor).join("").toLowerCase();
+  let items: Suggestions["items"] = [];
+  if (word.startsWith("/") && !chars.slice(0, from).join("").trim()) {
+    // "/topic TEXT · /pin TEXT" is two commands; each is offered by its own word.
+    const all = COMMANDS.flatMap(([label, about]) => label.split(" · ").filter((l) => l.startsWith("/")).map((l) => ({ label: l, about })));
+    items = all.filter((c) => c.label.split(" ")[0]!.startsWith(word)).map((c) => ({ insert: `${c.label.split(" ")[0]} `, label: c.label, about: c.about }));
+  } else if (word.startsWith("@")) {
+    const handle = (p: { name: string; display: string }) => `@${p.display.replace(/\s+/g, "").toLowerCase()}`;
+    const everyone = [{ insert: "@all ", label: "@all", about: "everyone: a short conversation, not a report from each" }];
+    const one = pals.filter((p) => handle(p).startsWith(word) || `@${p.name}`.startsWith(word)).map((p) => ({ insert: `${handle(p)} `, label: handle(p), about: p.name }));
+    items = [...everyone.filter((e) => e.label.startsWith(word)), ...one];
+  }
+  // A word already complete needs no box.
+  if (!items.length || (items.length === 1 && items[0]!.insert.trim() === word)) return null;
+  return { from, to: cursor, items: items.slice(0, 8), selected: Math.max(0, Math.min(selected, Math.min(items.length, 8) - 1)) };
+}
+
+/** The suggestions box: a small rounded card that floats just above the input, the chosen line lit. */
+export function suggestBox(sg: Suggestions, width: number, accent: RGB, quiet: RGB): string[] {
+  const w = Math.min(width - 2, Math.max(...sg.items.map((x) => plainWidth(x.label) + 3 + Math.min(48, plainWidth(x.about)))) + 4);
+  const rows = sg.items.map((x, k) => {
+    const text = `${x.label}  ${fg(quiet, fit(x.about, Math.max(0, w - 6 - plainWidth(x.label)), false))}`;
+    const line = fit(` ${text}`, w - 2, true);
+    return `${fg(accent, "│")}${k === sg.selected ? `\x1b[7m${line}\x1b[27m` : line}${fg(accent, "│")}`;
+  });
+  const keys = " ↑↓ · tab · esc ";
+  return [fg(accent, `╭${"─".repeat(Math.max(0, w - 2))}╮`), ...rows, fg(accent, `╰${"─".repeat(Math.max(0, w - 3 - keys.length))}`) + fg(quiet, keys) + fg(accent, "─╯")];
+}
+
 export interface Frame {
   rows: number;
   cols: number;
@@ -69,6 +116,8 @@ export interface Frame {
   trayOpen: boolean;
   view: RoomView;
   modal?: { title: string; lines: string[]; offset: number };
+  /** Slash commands or pals that may come next, over the bottom of the room. */
+  suggestions?: Suggestions | null;
   you: string;
   now?: Date;
 }
@@ -231,6 +280,13 @@ export function draw(f: Frame): string[] {
   const body = [...Array(room - shown.length).fill(""), ...shown];
   const frame = [...top, ...body, status, ...box, ...dock].slice(0, rows).map((l) => fit(l, cols));
   while (frame.length < rows) frame.push("");
+  if (f.suggestions) {
+    const card = suggestBox(f.suggestions, cols, v.theme.accent, v.theme.quiet);
+    const at = top.length + room + 1 - card.length; // just above the input box
+    card.forEach((l, k) => {
+      if (at + k >= top.length) frame[at + k] = `  ${l}${cut(frame[at + k]!, 2 + plainWidth(l), cols)}`;
+    });
+  }
   if (f.modal) {
     const m = modalBox(f.modal, rows, cols, v.theme.accent, v.theme.quiet);
     m.lines.forEach((l, k) => {
@@ -257,7 +313,9 @@ export interface Screen extends ChatIO {
 export function openScreen(o: { you: { name: string; emoji?: string }; view: RoomView; out?: NodeJS.WriteStream; input?: NodeJS.ReadStream }): Screen {
   const out = o.out ?? process.stdout;
   const input = o.input ?? process.stdin;
-  const state = { transcript: [""] as string[], scroll: 0, status: null as string | null, input: "", cursor: 0, trayOpen: false, view: o.view, modal: undefined as (NonNullable<Frame["modal"]> & { done?: () => void }) | undefined };
+  const state = { transcript: [""] as string[], scroll: 0, status: null as string | null, input: "", cursor: 0, trayOpen: false, view: o.view, modal: undefined as (NonNullable<Frame["modal"]> & { done?: () => void }) | undefined, pick: 0, hush: false };
+  // What may come next as you type (slash commands, pals), unless Esc put it away until the next keystroke.
+  const suggestions = () => (state.hush || state.modal ? null : suggest(state.input, state.cursor, state.view.tray, state.pick));
   const history: string[] = [];
   let recall = -1;
   const queue: string[] = [];
@@ -272,7 +330,7 @@ export function openScreen(o: { you: { name: string; emoji?: string }; view: Roo
     if (closed) return;
     const rows = out.rows || 30;
     const cols = out.columns || 90;
-    const frame = draw({ rows, cols, ...state, you: `${o.you.emoji ?? "🧑"} ${o.you.name}` });
+    const frame = draw({ rows, cols, ...state, suggestions: suggestions(), you: `${o.you.emoji ?? "🧑"} ${o.you.name}` });
     // Only the rows that changed, in one synchronized write: no flicker, no half frames, little traffic.
     const same = drawn.length === frame.length && drawnCols === cols;
     const changed = frame.map((l, k) => (same && drawn[k] === l ? "" : `\x1b[${k + 1};1H${l}\x1b[0m\x1b[K`)).join("");
@@ -319,6 +377,32 @@ export function openScreen(o: { you: { name: string; emoji?: string }; view: Roo
     }
     const chars = [...state.input];
     const set = (next: string[], cursor: number) => ((state.input = next.join("")), (state.cursor = Math.max(0, Math.min(next.length, cursor))));
+    // With suggestions showing, the arrows choose, Tab (or Enter on a partial word) completes, Esc puts them away.
+    const sg = suggestions();
+    if (sg) {
+      const n = sg.items.length;
+      const complete = () => {
+        const chosen = [...sg.items[sg.selected]!.insert];
+        set([...chars.slice(0, sg.from), ...chosen, ...chars.slice(sg.to)], sg.from + chosen.length);
+        state.pick = 0;
+      };
+      const word = chars.slice(sg.from, sg.to).join("");
+      if (s === "\x1b[A") return ((state.pick = (sg.selected - 1 + n) % n), soon());
+      if (s === "\x1b[B") return ((state.pick = (sg.selected + 1) % n), soon());
+      if (s === "\t") return (complete(), soon());
+      if (s === "\x1b") return ((state.hush = true), soon());
+      if ((s === "\r" || s === "\n") && sg.items[sg.selected]!.insert.trim() !== word) return (complete(), soon());
+    }
+    const before = state.input;
+    try {
+      onEdit(s, chars, set);
+    } finally {
+      // A change to what you typed brings suggestions back, starting from the first.
+      if (state.input !== before) ((state.pick = 0), (state.hush = false));
+    }
+    soon();
+  };
+  const onEdit = (s: string, chars: string[], set: (next: string[], cursor: number) => void) => {
     switch (s) {
       case "\x03":
         if (state.input) set([], 0);
@@ -477,6 +561,13 @@ function drawPortrait(f: Frame): string[] {
   const shown = f.transcript.slice(Math.max(0, end - room), end);
   // The talk sits at the bottom of a dark box, nearest the input.
   const body = [...Array(room - shown.length).fill(""), ...shown, status, ...box].slice(0, rows);
+  if (f.suggestions) {
+    const card = suggestBox(f.suggestions, right, v.theme.accent, v.theme.quiet);
+    card.forEach((l, k) => {
+      const at = room + 1 - card.length + k;
+      if (at >= 0) body[at] = ` ${l}`;
+    });
+  }
   const DARK: RGB = [21, 22, 28];
   return panel.map((l, k) => `${l} ${k < rows - box.length ? bg(DARK, fit(body[k] ?? "", right, true)) : fit(body[k] ?? "", right, true)}`);
 }

@@ -180,6 +180,11 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### D. Pals and the postbox
 - `pals` Named pals that wake, read and post — names and faces shared with needle's agents
+  - pin: the room suggests slash commands and pals as you type → apps/pals/src/screen.test.ts › typing / or @ brings a small box of what may come next; it goes once the word is complete
+  - pin: a pal asked a question answers from the docs and the manual → apps/pals/src/library.test.ts › a question finds the passages that answer it; a question the docs do not answer finds nothing; apps/pals/src/library.test.ts › a pal asked a question is given the passages, from the projects its shelf comes from; a greeting gets none
+  - pin: each animal looks after a part, and /report is a line per part → apps/pals/src/areas.test.ts › each animal looks after a part, as a selector; pals.toml may move it; company has none; apps/pals/src/areas.test.ts › a question about a part brings its owner in first; on the project, a pal is given its own items; apps/pals/src/areas.test.ts › /report: a card of each part from the items, then one line from each pal about its own
+  - pin: @all opens the floor: one at a time, each seeing what was said → apps/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
+  - pin: news falls back and says why → apps/pals/src/tui.test.ts › when NPR refuses pals, the BBC feed is asked instead; when every source fails, the reason is said, not guessed
   - pin: pals can only post → apps/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
   - pin: tick wakes pals whose cron has come round, once → apps/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
   - pin: missed is lost: occurrences slept through are not replayed → packages/postbox/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through

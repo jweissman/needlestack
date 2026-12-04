@@ -6,7 +6,7 @@ import { ambient } from "./ambient.ts";
 import { displayWidth } from "../../../packages/postbox/src/names.ts";
 import { createPals } from "./pals.ts";
 import { Postbox } from "../../../packages/postbox/src/postbox.ts";
-import { cut, draw, fit, tray, wrapColumns } from "./screen.ts";
+import { cut, draw, fit, suggest, tray, wrapColumns } from "./screen.ts";
 import { Spaces, Todos } from "./spaces.ts";
 import { moodOf, roomView } from "./view.ts";
 
@@ -94,4 +94,30 @@ test("ambient: a quiet room gives the quietest pal a turn, more often with peopl
   expect(second.pal).toBeDefined();
   expect([first.pal, second.pal]).toEqual(said.slice(0, 2));
   expect(box.posts({ board: "cues", limit: 10 })).toHaveLength(2);
+});
+
+test("typing / or @ brings a small box of what may come next; it goes once the word is complete", async () => {
+  const pals = [{ name: "jolly-frog", display: "Milo" }, { name: "rusty-fox", display: "Riley" }];
+  const news = suggest("/n", 2, pals)!;
+  expect(news.items.map((x) => x.label)).toEqual(["/news [N]", "/name NAME", "/notify on|off", "/nudge"]);
+  expect(news.items[0]!.about).toContain("headlines");
+  expect([news.from, news.to, news.items[0]!.insert]).toEqual([0, 2, "/news "]);
+  // "/topic TEXT · /pin TEXT" offers each by its own word.
+  expect(suggest("/pi", 3, pals)!.items.map((x) => x.label)).toEqual(["/pin TEXT", "/pins"]);
+  // A slash in the middle of a sentence is not a command.
+  expect(suggest("and/or /n", 9, pals)).toBeNull();
+  // @ offers everyone first, then pals by name or id.
+  expect(suggest("hey @", 5, pals)!.items.map((x) => x.label)).toEqual(["@all", "@milo", "@riley"]);
+  expect(suggest("hey @ru", 7, pals)!.items.map((x) => x.insert)).toEqual(["@riley "]);
+  expect(suggest("/news ", 6, pals)).toBeNull();
+  expect(suggest("/help", 5, pals)).toBeNull(); // complete already
+  // Drawn just above the input box, the chosen line lit; the frame keeps its size.
+  const { pals: real } = household();
+  const v = roomView(real, "lounge");
+  const frame = draw({ rows: 24, cols: 80, transcript: [""], scroll: 0, status: null, input: "/n", cursor: 2, trayOpen: false, view: v, you: "joe", suggestions: { ...news, selected: 3 } });
+  expect(frame).toHaveLength(24);
+  const card = frame.map(plain).filter((l) => /\/(news|name|notify|nudge)/.test(l));
+  expect(card).toHaveLength(4);
+  expect(frame.find((l) => plain(l).includes("/nudge"))).toContain("\x1b[7m");
+  for (const l of frame) expect(displayWidth(plain(l))).toBeLessThanOrEqual(80);
 });

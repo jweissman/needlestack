@@ -9,39 +9,9 @@ import { discover, doctor } from "./local.ts";
 import { createPals, type Outlet, type Pal } from "./pals.ts";
 import { describeLobby, enterLobby, lobby } from "../../../packages/postbox/src/lobby.ts";
 import { home, type Post } from "../../../packages/postbox/src/postbox.ts";
+import { newsTrouble } from "./idle.ts";
 
-const HELP = `pals — small friends that live on your machine
-
-  pals list                              who lives here
-  pals menagerie [--fresh]               everyone, pretty: colours, characters, and a hello from each
-  pals names [--apply] [--all]           each pal without a name picks its own (--apply keeps them)
-  pals review                            they look over the backlog and may nominate one to Haystack (hs intake)
-  pals lobby                             what is running on this machine, and why (services, workers, agents, puppets)
-  pals new [--animal frog] [--voice model|claude|digest] [--cron "0 * * * *"]
-           [--brief TEXT] [--reads "haystack/*"] [--outlets postbox,notify,slack,stdout]
-           [--endpoint URL --model NAME]  model: any OpenAI-compatible endpoint (e.g. LM Studio);
-                                          the default when one answers (found, then kept in pals.toml [defaults])
-           [--model claude-opus-5-5]      claude: the Anthropic API (credentials from your environment)
-  pals                                   the shared room: talk to all your pals at once
-  pals room [--plain]                    everyone, full screen: the room, a box to type in, every pal in the tray
-  pals chat PAL                          talk with one pal (/help inside for slash commands)
-  pals chat PAL PAL…                     a shared chat with several pals
-  pals view [--port 7428]                chat with your pals in a browser (also wakes them on schedule)
-  pals inbox                             what pals and tools have sent you
-  pals say PAL TEXT [--to you]           speak through a pal (for scripts and other systems)
-  pals bind PAL LABEL | unbind LABEL | bindings
-                                         let another system speak through a pal with a token
-  pals stdio PAL [--for INTENT]          steer a pal from another program (NDJSON on stdin/stdout);
-                                         it shows in the lobby as a puppet, with INTENT
-  pals wake-up [--voice PAL]             everyone wakes, reads their sheets and huddles; the voice shares any news
-  pals play [--rounds 3]                 the playground: the pals talk among themselves about today's news
-  pals wake PAL | tick | daemon          wake one now / whoever is due / keep waking (missed is lost, never replayed)
-  pals shelf [PATTERN] | read REF        what tools have published (the postbox shelf)
-  pals doctor                            which model endpoints answer, and whether each pal's model is reachable
-  pals rename PAL [NEW-ID]               a new id everywhere (default: an alliterative one); history kept
-  pals forget PAL | animals
-
-Everything lives in ${home()} (set POSTBOX_HOME to move it).`;
+import { HELP } from "./manual.ts";
 
 function options(args: string[]) {
   const values = new Map<string, string>();
@@ -217,7 +187,7 @@ async function main(argv: string[]): Promise<number> {
       });
       stop();
       if (json) console.log(JSON.stringify(r, null, 2));
-      else if (!r.headlines.length) console.log(i.dim("No headlines today (offline?), so nothing to talk about."));
+      else if (!r.headlines.length) console.log(i.dim(`No headlines today${newsTrouble ? ` (${newsTrouble})` : " (offline?)"}, so nothing to talk about.`));
       return 0;
     }
     case "rename": {
@@ -274,9 +244,24 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "view":
+    case "web":
     case "serve": {
       const { servePals } = await import("./serve.ts");
-      const server = servePals({ port: Number(o.values.get("port") ?? 7428), pals, you: me().name });
+      const port = Number(o.values.get("port") ?? 7428);
+      let server: ReturnType<typeof servePals>;
+      try {
+        server = servePals({ port, pals, you: me().name });
+      } catch (e) {
+        if (!/EADDRINUSE|in use|address already/i.test(String((e as Error).message ?? e))) throw e;
+        // Often the page is already up (needle serve starts one): say where, instead of only that the port is taken.
+        const url = `http://127.0.0.1:${port}/`;
+        const title = await fetch(url, { signal: AbortSignal.timeout(2000) }).then((r) => r.text()).then((t) => /<title>([^<]*)/.exec(t)?.[1]).catch(() => undefined);
+        if (title?.startsWith("pals")) {
+          console.log(`the pals page is already up at ${url} (started by needle serve or another pals view); open that one`);
+          return 0;
+        }
+        throw new Error(`port ${port} is taken by something else${title ? ` (${title})` : ""}; try pals view --port ${port + 2}`);
+      }
       console.log(`pals at ${server.url} · postbox ${home()}`);
       enterLobby(pals.box, { kind: "service", name: "pals view", emoji: "🪟", what: "pals view", intent: "chat with your pals in a browser; wakes them on schedule", url: server.url.toString() });
       for (;;) {

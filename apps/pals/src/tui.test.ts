@@ -63,17 +63,25 @@ test("no pal named: everyone at once, in the shared room", async () => {
   // Like jokes in a room (quiet unless spoken to), but each pal says its own thing: two canned
   // jokes share their "You wrote …" boilerplate, so the echo rule dropped one depending on the hour.
   const lines: Record<string, string[]> = { frog: ["the pond is warm today", "lily pads drifting slowly"], owl: ["up all night again, hoo", "moonlight over barns"] };
-  const quiet = (w: { name: string; addressed?: boolean; recent: string[] }) => (w.addressed === false ? null : { body: lines[w.name.split("-").at(-1)!]![w.recent.length]! });
-  const pals = createPals({ postbox: new Postbox({ home: dir }), voices: { quiet } });
+  // On the open floor a pal after the first is asked to add something or pass; these two always add.
+  const sawOthers: boolean[] = [];
+  const quiet = (w: { name: string; addressed?: boolean; recent: string[]; mail: { body: string }[]; history: { from: { kind?: string } }[] }) => {
+    const floor = w.mail.some((m) => m.body.includes("Others in the room have answered"));
+    if (floor) sawOthers.push(w.history.some((h) => h.from.kind === "pal"));
+    return w.addressed === false && !floor ? null : { body: lines[w.name.split("-").at(-1)!]![w.recent.length]! };
+  };
+  const pals = createPals({ postbox: new Postbox({ home: dir }), voices: { quiet }, library: false });
   pals.adopt({ animal: "frog", voice: "quiet" });
   pals.adopt({ animal: "owl", voice: "quiet" });
   let out = "";
   await chat(pals, [], { write: (t) => (out += t), lines: script(["hey guys", "hi @all"]), you: { name: "joe", emoji: "🧑" }, tty: false });
   expect(out).toContain("say something · @ one of them");
-  // Nobody named: one pal answers a greeting (not a chorus); @all speaks to both.
+  // Nobody named: one pal answers a greeting (not a chorus). @all opens the floor: one answers, the next adds to it.
   const said = pals.room("lounge").filter((x) => x.from.kind === "pal");
   expect(said).toHaveLength(3);
   expect(new Set(said.slice(1).map((x) => x.from.name)).size).toBe(2);
+  // The one who spoke second saw what the first had said: a conversation, not reports side by side.
+  expect(sawOthers).toEqual([true]);
 });
 
 test("@mentions pick who answers: by id, a part of it, or display name, and @all is everyone", async () => {
@@ -178,6 +186,23 @@ test("pals wake themselves: everyone huddles over their sheets, then the voice d
   expect(m.huddle.map((p) => p.body)).toEqual(["Stats: 3 open"]);
   expect(m.news).toBe("Three things are open.");
   expect(box.inbox().at(-1)).toMatchObject({ from: { name: voice.name }, subject: "Morning huddle", body: "Three things are open." });
+});
+
+test("when NPR refuses pals, the BBC feed is asked instead; when every source fails, the reason is said, not guessed", async () => {
+  const idle = await import("./idle.ts");
+  const rss = `<rss><channel><item><title><![CDATA[Otters reopen the river]]></title><link>https://bbc.example/1</link><description><![CDATA[The river is busy again.]]></description></item></channel></rss>`;
+  const box = new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-news-")) });
+  const fetcher = async (url: string) => {
+    if (url === idle.NPR) throw new Error("said 403");
+    return rss;
+  };
+  const list = await idle.headlines(box, { fetcher });
+  expect(list).toEqual([{ title: "Otters reopen the river", url: "https://bbc.example/1", summary: "The river is busy again." }]);
+  // A feed's summary is the story's opening: no page is fetched for it.
+  expect(await idle.story(box, list![0]!, { fetcher: async () => { throw new Error("not asked"); } })).toBe("The river is busy again.");
+  const none = new Postbox({ home: mkdtempSync(join(tmpdir(), "pals-news-")) });
+  expect(await idle.headlines(none, { fetcher: async (url) => { throw new Error(url === idle.NPR ? "said 403" : "The operation timed out."); } })).toBeNull();
+  expect(idle.newsTrouble).toBe("NPR said 403; BBC News timed out");
 });
 
 test("nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified", async () => {

@@ -22,7 +22,7 @@ describe("the shelf and a pal that reads it", () => {
     expect((await f.hs("publish")).code).toBe(0);
     const shelf = pals(f, "shelf", "--json");
     const docs = JSON.parse(shelf.stdout) as { publisher: string; topic: string; summary: string; spec: string }[];
-    expect(docs.map((d) => d.topic).sort()).toEqual(["example/widget-repo/atlas", "example/widget-repo/backlog", "example/widget-repo/health", "example/widget-repo/punchlist", "example/widget-repo/stats", "example/widget-repo/tidy", "example/widget-repo/verify"]);
+    expect(docs.map((d) => d.topic).sort()).toEqual(["example/widget-repo/atlas", "example/widget-repo/backlog", "example/widget-repo/health", "example/widget-repo/items", "example/widget-repo/punchlist", "example/widget-repo/stats", "example/widget-repo/tidy", "example/widget-repo/verify"]);
     expect(docs.every((d) => d.spec === "postbox/0.1" && d.publisher === "haystack")).toBe(true);
     expect(pals(f, "read", "haystack/example/widget-repo/punchlist").stdout).toContain("1 open defect(s); first: WG-1 slugify drops unicode letters.");
   });
@@ -94,10 +94,13 @@ describe("pals as a person uses them", () => {
   });
 
   test("a shared chat with several pals", () => {
-    const out = run(["chat", "frog", "owl"], "hi @all\n/quit\n").stdout;
+    const out = run(["chat", "frog", "owl"], "hi @frog @owl\n/quit\n").stdout;
     expect(out).toContain("say something · @ one of them");
     expect(out).toMatch(/  🐸 Fond Frog\n {5}Ribbit\./);
     expect(out).toMatch(/  🦉 Outgoing Owl\n {5}Hoo\./);
+    // @all opens the floor: one answers, and the rest add something or pass (canned voices pass).
+    const floor = run(["chat", "frog", "owl"], "hi @all\n/quit\n").stdout;
+    expect(floor).toMatch(/(Ribbit|Hoo)\./);
   });
 
   test("other systems speak through a bound pal: from a script, over HTTP with a token, and over stdio", async () => {

@@ -145,7 +145,7 @@ describe("talking with pals (no network)", () => {
   test("a claude pal remembers the conversation, runs at low effort with refusal fallbacks, and has no tools", async () => {
     const { createPals, Postbox } = await import("./index.ts");
     const { client, calls } = fakeClaude((body) => `you said ${body.messages.length} things`);
-    const pals = createPals({ postbox: new Postbox({ home: dir }), claudeClient: client });
+    const pals = createPals({ postbox: new Postbox({ home: dir }), claudeClient: client, library: false });
     const fox = pals.adopt({ animal: "fox", voice: "claude" });
     await pals.talk(fox.name, "hi, I'm Dana", { name: "dana" });
     const { reply } = await pals.talk(fox.name, "what's my name?", { name: "dana" });

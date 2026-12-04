@@ -10,6 +10,8 @@
 
 import { CHARACTERS } from "./characters.ts";
 import { headlines } from "./idle.ts";
+import { asksSomething, consult } from "./library.ts";
+import { selector } from "../../../packages/lang/src/select.ts";
 import { COMMON_POWERS, OWN_POWERS, POWER_FACES, Spaces, splitPowers, Todos } from "./spaces.ts";
 import { THEMES } from "./themes.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -44,7 +46,51 @@ export interface Pal extends Named {
   slack_webhook_env?: string;
   /** Powers given to this pal alone, beyond arranging rooms: "todo" (it keeps the household's list), "theme". */
   powers?: string[];
+  /** Its part of the project, when not its animal's (pals.toml): a name, and a selector over open items. */
+  area?: string;
+  owns?: string;
   created_at: string;
+}
+
+/** A pal's part of the project: what pals.toml says, else its animal's (characters.ts); company has none. */
+export function areaOf(p: Pick<Pal, "name" | "area" | "owns" | "reads">): { name: string; owns?: string } | undefined {
+  if (p.area || p.owns) return { name: p.area ?? p.owns!, owns: p.owns };
+  const c = CHARACTERS[p.name.split("-").at(-1) ?? ""];
+  return p.reads.length || c?.area?.owns === undefined ? c?.area : undefined;
+}
+
+/** An open item as Haystack publishes it on the items sheet (hs publish). */
+export interface SheetItem {
+  id: string;
+  what: string;
+  kind: string;
+  state: string;
+  pri: string;
+  capability: string;
+  facet: string;
+  stream: string;
+  sprint: string;
+  tags: string[];
+  needs: string[];
+  owner: string;
+  /** Its place in hs's plan (1 is next best); absent when blocked or not ready. */
+  rank?: number;
+}
+
+/** The open items a pal looks after: the items sheets on the shelf, picked by its selector, in hs's plan order. */
+export function areaItems(box: Postbox, owns: string | undefined): SheetItem[] {
+  if (!owns) return [];
+  let pick: (get: (f: string) => string | string[] | undefined) => boolean;
+  try {
+    pick = selector(owns);
+  } catch {
+    return [];
+  }
+  const all = box.shelf("haystack/*/items").flatMap((d) => ((d.data as { items?: SheetItem[] } | undefined)?.items ?? []));
+  return all
+    .filter((i) => pick((f) => (i as unknown as Record<string, string | string[]>)[f]))
+    // hs's plan order first (what to do next), then priority for what the plan holds back.
+    .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.pri.localeCompare(b.pri) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
 /** A voice turns what a pal may read into words, or nothing. It gets no tools. */
@@ -64,6 +110,8 @@ export interface PalsOptions {
   canned?: boolean;
   /** Today's headlines, for a pal asked about the news (default: text.npr.org, fetched at most once a day). */
   news?: () => Promise<{ title: string }[] | null>;
+  /** false: no library (tests that check exactly what a pal was given). Default: the docs and the manual. */
+  library?: false;
 }
 
 export interface Delivery {
@@ -160,10 +208,29 @@ export interface GroupOptions {
   quietCue?: boolean;
   /** Each reply, and each marker of a power used, as it is posted: a terminal shows them as they come. */
   onReply?: (p: Post) => void | Promise<void>;
+  /**
+   * An open floor (@all): one at a time, in the order the message touches them, each seeing what was said; the
+   * first answers, the rest add something new or pass. It ends after two passes in a row, or `floor` replies.
+   */
+  floor?: number;
+  /** About the project whatever the words: each pal brings its sheets and its area (/report). */
+  project?: boolean;
+  /** Called as each pal starts thinking on the floor, so a terminal can say who. */
+  onTurn?: (pal: string) => void;
 }
 
 /** The name a pal goes by: its display name, else its id in title case. */
 export const displayOf = (p: { name: string; display?: string }) => p.display?.trim() || p.name.split("-").map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
+
+/**
+ * What a pal on the open floor is asked: the first answers the message; the rest see the room above them and add
+ * something new from their own part, answer one of the others by name, or pass.
+ */
+export function floorAsk(turn: number, text: string): string {
+  const said = text.replace(/@all\b\s*/gi, "").trim() || text;
+  if (turn === 0) return said;
+  return `${said}\n\n(Others in the room have answered above. Add something new from your own part, or answer one of them by name, in a sentence or two. If it has been covered, reply SKIP.)`;
+}
 
 /** Most turns one pal takes in one exchange (its own round plus @-replies): nobody holds the floor. */
 export const MOST_TURNS = 2;
@@ -209,15 +276,24 @@ export function ownWords(body: string, pal: { name: string; emoji: string; displ
  * Pals whose character shares words with the message come first, then whoever has spoken least lately.
  */
 export function speakers(members: Pal[], text: string, history: Post[]): string[] {
+  const n = (text.match(/[\p{L}\p{N}']+/gu) ?? []).length <= 3 ? 1 : 2;
+  return ranked(members, text, history).slice(0, n);
+}
+
+/**
+ * Everyone, in the order they should speak to this: whose part of the project it touches (an area's name and the
+ * words of its selector count three times a character's words), then who has spoken least lately.
+ */
+export function ranked(members: Pal[], text: string, history: Post[]): string[] {
   const words = (t: string) => new Set((t.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).filter((w) => !["that", "this", "with", "what", "have", "your", "about", "from", "they", "them", "just", "like"].includes(w)));
   const said = words(text);
-  const n = (text.match(/[\p{L}\p{N}']+/gu) ?? []).length <= 3 ? 1 : 2;
   const lastSpoke = (p: Pal) => history.reduce((at, x, k) => (x.from.name === p.name ? k : at), -1);
-  const touch = (p: Pal) => [...words(p.brief)].filter((w) => said.has(w) || [...said].some((s) => s.startsWith(w.slice(0, 5)) && w.length > 5)).length;
-  return [...members]
-    .sort((a, b) => touch(b) - touch(a) || lastSpoke(a) - lastSpoke(b))
-    .slice(0, n)
-    .map((p) => p.name);
+  const hits = (ws: Set<string>) => [...ws].filter((w) => said.has(w) || [...said].some((s) => (s.startsWith(w.slice(0, 5)) && w.length > 5) || (w.startsWith(s.slice(0, 5)) && s.length > 5))).length;
+  const touch = (p: Pal) => {
+    const a = areaOf(p);
+    return hits(words(p.brief)) + 3 * hits(words(`${a?.name ?? ""} ${(a?.owns ?? "").replace(/[()=<>!,"]/g, " ")}`));
+  };
+  return [...members].sort((a, b) => touch(b) - touch(a) || lastSpoke(a) - lastSpoke(b)).map((p) => p.name);
 }
 
 /** The same list, starting at a place fixed by the pal's id: pals asked together do not all pick the first headline. */
@@ -355,7 +431,30 @@ export function createPals(opts: PalsOptions = {}): Pals {
   }
 
   /** The one place a pal decides what to say. Marks what it read as read. */
-  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean; present?: string[]; mentioned?: boolean; space?: Wake["space"]; powers?: boolean; keeps?: Wake["keeps"] }): Promise<Said | null> {
+  /**
+   * The library for a person's question: the projects the shelf's sheets come from (their README and docs), the pals
+   * manual, and who lives here with their roles. Nothing for a greeting; at most three passages.
+   */
+  function lookUp(mail: Post[]): Wake["library"] {
+    const asked = [...mail].reverse().find((p) => p.from.kind === "person")?.body;
+    if (!asked || !asksSomething(asked) || opts.library === false) return undefined;
+    const roots = [...new Set(box.shelf("*").map((d) => d.source).filter((s): s is string => !!s && s.startsWith("/")))];
+    const household = list().map((p) => {
+      const c = CHARACTERS[p.name.split("-").at(-1) ?? ""];
+      return { source: "who lives here", heading: `${p.emoji} ${displayOf(p)} (${p.name})`, text: `${p.emoji} ${displayOf(p)}, the ${p.name.split("-").at(-1)}: ${c?.role ?? p.brief.split(/(?<=[.!?])\s/)[0]}${p.reads.length ? "; reads the project's sheets" : "; company, does not read the project"}` };
+    });
+    const found = consult(box.home, roots, asked, 3, household);
+    return found.length ? found : undefined;
+  }
+
+  function areaNow(pal: Pal): Wake["area"] {
+    const a = areaOf(pal);
+    if (!a) return undefined;
+    const items = areaItems(box, a.owns);
+    return { name: a.name, open: items.length, urgent: items.filter((i) => /^P[01]$/.test(i.pri)).length, items: items.slice(0, 8).map((i) => ({ id: i.id, pri: i.pri, what: i.what.length > 140 ? `${i.what.slice(0, 137)}…` : i.what })) };
+  }
+
+  async function think(pal: Pal, ctx: { mail?: Post[]; history?: Post[]; now?: Date; brief?: string; readShelf?: boolean; addressed?: boolean; onlyWithNews?: boolean; present?: string[]; mentioned?: boolean; space?: Wake["space"]; powers?: boolean; keeps?: Wake["keeps"]; project?: boolean }): Promise<Said | null> {
     const now = ctx.now ?? new Date();
     const state = loadState();
     const mine = state[pal.name] ?? {};
@@ -364,7 +463,8 @@ export function createPals(opts: PalsOptions = {}): Pals {
     const seenPosts = new Set(mine.seen_posts ?? []);
     // What it knows: every document it reads, as it stands (NS-186). What is news: the ones it has not seen yet,
     // except in a room, where nobody should announce the sheets unprompted (readShelf: false).
-    const known = pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i);
+    // The items sheet is data for areas (areaItems), not reading: a pal gets its own slice, never all of it.
+    const known = pal.reads.flatMap((r) => box.shelf(r)).filter((d, i, all) => all.findIndex((x) => ref(x) === ref(d)) === i && !d.topic.endsWith("/items"));
     const news = ctx.readShelf === false ? [] : known.filter((d) => seenDocs[ref(d)] !== d.generated_at);
     // A huddle is about the sheets: a pal with nothing new on them is not asked at all.
     if (ctx.onlyWithNews && !news.length) return null;
@@ -372,7 +472,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
     // The project comes into a conversation only when someone asks about it: "gm" gets a greeting, not the punchlist.
     // Woken on schedule with no mail, a pal reads its sheets as before.
     // Only a person's words count as asking: a tool's prompt (the playground, the huddle) says what it wants itself.
-    const onTopic = !mail.length || mail.some((p) => (p.from.kind === "person" ? wantsSheets(p.body, ctx.addressed) : asksProject(p.body)));
+    const onTopic = !!ctx.project || !mail.length || mail.some((p) => (p.from.kind === "person" ? wantsSheets(p.body, ctx.addressed) : asksProject(p.body)));
     const last = mail.at(-1);
     const history = ctx.history ?? (last ? box.posts({ between: [pal.name, last.from.name], limit: 40 }) : []);
     const w: Wake = {
@@ -385,6 +485,10 @@ export function createPals(opts: PalsOptions = {}): Pals {
       present: ctx.present, mentioned: ctx.mentioned, space: ctx.space, powers: ctx.powers, keeps: ctx.keeps,
       // Asked about the news: today's headlines, as data. Never fetched otherwise.
       headlines: mail.some((p) => asksNews(p.body)) ? rotate((await (opts.news ?? (() => headlines(box)))()) ?? undefined, pal.name) : undefined,
+      // Asked something: what the docs and the manual say about it (library.ts), so a pal answers from them.
+      library: lookUp(mail),
+      // Its part of the project, when the project is what this is about: the open items it looks after.
+      area: onTopic ? areaNow(pal) : undefined,
     };
     const voice = voices[pal.voice];
     if (!voice) throw new Error(`${pal.name} speaks with "${pal.voice}", which nobody registered`);
@@ -571,6 +675,31 @@ export function createPals(opts: PalsOptions = {}): Pals {
       const history = box.posts({ board, limit: 40 }).filter((p) => p.id !== sent.id);
       // Nobody named: not a chorus. One pal answers a greeting, two anything else, chosen by system one (whose
       // character the message touches, then who has spoken least lately); the rest stay quiet and do not think.
+      if (o.floor) {
+        // The open floor: one at a time, each seeing the room as it now stands.
+        let passes = 0;
+        for (const [k, name] of ranked(members.map(must), text, history).entries()) {
+          if (replies.filter((r) => r.from.kind === "pal").length >= o.floor || passes >= 2) break;
+          const pal = must(name);
+          o.onTurn?.(pal.name);
+          const now = box.posts({ board, limit: 40 }).filter((p) => p.id !== sent.id);
+          const said = floorAsk(k, text);
+          const mail = [{ ...sent, body: said }];
+          let got: Said | null = null;
+          try {
+            got = await think(pal, { mail, history: now, addressed: k === 0, present: presentFor(pal), space: spaceNow(), powers, keeps: keepsOf(pal), project: o.project });
+          } catch (e) {
+            failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
+          }
+          if (!got || echoed(got.body, now, said)) {
+            passes++;
+            continue;
+          }
+          passes = 0;
+          await post(pal, got);
+        }
+        return { sent, replies, failures };
+      }
       const unnamed = !!o.addressed && !o.addressed.length && members.length > 1;
       const asked = unnamed ? speakers(members.map(must), text, history) : members;
       const addressed = unnamed ? asked : o.addressed;
@@ -580,7 +709,7 @@ export function createPals(opts: PalsOptions = {}): Pals {
           // A pal may be handed its own prompt (the playground: "answer what 🐸 said"); the room still shows one message.
           const mail = o.prompts?.[pal.name] ? [{ ...sent, body: o.prompts[pal.name]! }] : [sent];
           try {
-            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false, present: presentFor(pal), space: spaceNow(), powers, keeps: keepsOf(pal) }) };
+            return { pal, said: await think(pal, { mail, history, readShelf: o.readShelf ?? false, onlyWithNews: o.onlyWithNews, addressed: addressed ? addressed.includes(pal.name) : false, present: presentFor(pal), space: spaceNow(), powers, keeps: keepsOf(pal), project: o.project }) };
           } catch (e) {
             failures.push({ pal: pal.name, error: explain(e as Error, mindOf(pal)) });
             return { pal, said: null };

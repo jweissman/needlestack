@@ -9,11 +9,12 @@ import { CHARACTERS } from "./characters.ts";
 import { breathe as breatheLine, face, marker, message, newsCard, rule, titleCard, yourWords } from "./look.ts";
 import { describeWorld } from "./voices.ts";
 import { displayWidth, type Named } from "../../../packages/postbox/src/names.ts";
-import { mentionsIn, speakers, type Pal, type Pals } from "./pals.ts";
+import { areaItems, areaOf, mentionsIn, speakers, type Pal, type Pals } from "./pals.ts";
 import { Spaces, Todos } from "./spaces.ts";
 import { THEMES } from "./themes.ts";
 import type { RoomView } from "./view.ts";
 import type { Post } from "../../../packages/postbox/src/postbox.ts";
+import { newsTrouble } from "./idle.ts";
 
 export type RGB = [number, number, number];
 
@@ -161,37 +162,8 @@ export function wrap(text: string, width: number): string[] {
   return out;
 }
 
-export const COMMANDS: [string, string][] = [
-  ["/help", "this list"],
-  ["/joke", "ask for a joke"],
-  ["/wake", "wake it now: it reads its news and speaks through its outlets"],
-  ["/who", "what is running on this machine, and which pals live here"],
-  ["/pals", "everyone who lives here"],
-  ["/menagerie", "everyone, with their colours, characters and a hello"],
-  ["/news [N]", "today's headlines; /news N and they talk that one over"],
-  ["/play", "the playground: they each pick a headline and talk while you watch"],
-  ["/review", "they look over the backlog and may nominate an item to Haystack (READY: ID — why)"],
-  ["/to PAL", "talk to another pal"],
-  ["/room", "everyone at once"],
-  ["/spaces", "the spaces pals and you have opened, with their topics"],
-  ["/go NAME", "move the room to another space (/go for the lounge)"],
-  ["/topic TEXT · /pin TEXT", "arrange this space yourself; /pins shows what is kept and shared"],
-  ["/history [N]", "the last N messages"],
-  ["@pal …", "in a room, only the pals you mention answer (@all for everyone)"],
-  ["/brief TEXT", "steer it for this session only (/brief to reset)"],
-  ["/style [TEXT]", "how every pal talks (house style in pals.toml; /style reset)"],
-  ["/name NAME", "give it a display name (it keeps its id)"],
-  ["/emoji E", "give it a face"],
-  ["/voice model|claude|digest", "how it thinks: the local model, Claude, or a shelf digest"],
-  ["/color #rrggbb", "give it a colour (/color to reset)"],
-  ["/notify on|off", "also speak through system notifications"],
-  ["/every CRON|hourly|off", "wake on a schedule (needs pals view, pals daemon or needle serve running)"],
-  ["/todo", "the keeper's to-do list (pals.toml: powers = [\"todo\"] on one pal)"],
-  ["/theme [NAME]", "how this space looks: daylight, meadow, dusk, harbour, ember, frost"],
-  ["/nudge", "it's quiet: the quietest pal gets a turn to say something"],
-  ["/clear", "clear the screen"],
-  ["/quit", "leave"],
-];
+import { COMMANDS } from "./manual.ts";
+export { COMMANDS };
 
 const ALIASES: Record<string, string> = { hourly: "0 * * * *", daily: "0 9 * * *", workhours: "0 10-17 * * 1-5" };
 
@@ -347,8 +319,19 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
         // Replies as they come: a pal @mentioned in one answers next, and the thinking line says who was called on.
         let stopNext = stop;
         let heard = 0;
-        const { sent, failures } = await pals.group(space, asked, text, io.you, {
-          addressed: named,
+        // @all opens the floor: one at a time, each seeing what was said, instead of everyone answering at once.
+        const floor = /@all\b/i.test(text);
+        const { sent, failures } = await pals.group(space, floor ? members.map((m) => m.name) : asked, text, io.you, {
+          addressed: floor ? undefined : named,
+          ...(floor
+            ? {
+                floor: 4,
+                onTurn: (name: string) => {
+                  stopNext();
+                  stopNext = breathe([all().find((p) => p.name === name) ?? { name }], i, io);
+                },
+              }
+            : {}),
           onReply: async (p) => {
             heard++;
             stopNext();
@@ -362,7 +345,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
         seen.add(sent.id);
         // A pal whose mind did not answer says so, quietly; silence is only for pals who chose it.
         for (const f of failures) io.write(`${marker(`${displayName(all().find((p) => p.name === f.pal) ?? { name: f.pal })} couldn't answer: ${f.error.slice(0, 100)}`, i)}\n`);
-        if (!heard && !failures.length) io.write(`${marker(named.length ? `${named.map((n) => displayName(all().find((p) => p.name === n) ?? { name: n })).join(" and ")} had nothing to add` : "they let that one pass", i)}\n`);
+        if (!heard && !failures.length) io.write(`${marker(floor ? "nobody had anything to add" : named.length ? `${named.map((n) => displayName(all().find((p) => p.name === n) ?? { name: n })).join(" and ")} had nothing to add` : "they let that one pass", i)}\n`);
       } else {
         const { reply: r } = await pals.talk(members[0]!.name, text, io.you, { brief: session.brief });
         stop();
@@ -383,6 +366,40 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
 
   const command = async (s: Slash): Promise<boolean> => {
     switch (s.name) {
+      case "report": {
+        // The deliberate chorus: a card from the published items, then one line from each pal about its own area.
+        const { reportCard } = await import("./look.ts");
+        const owners = all().filter((p) => areaOf(p)?.owns);
+        if (!owners.length) {
+          io.write(`${marker("nobody here looks after a part of the project yet (pals.toml: area and owns)", i)}\n`);
+          return true;
+        }
+        if (!pals.box.shelf("haystack/*/items").length) {
+          io.write(`${marker("no items sheet on the shelf yet: hs publish puts one there", i)}\n`);
+          return true;
+        }
+        const card = reportCard(owners.map((p) => ({ pal: p, area: areaOf(p)!, items: areaItems(pals.box, areaOf(p)!.owns) })), i);
+        lines(card);
+        last = null;
+        const ask = "Report from your area in one sentence: what matters most there today, by item id. If it is quiet, say so.";
+        let stop = breathe(owners, i, io, "looking over their parts");
+        await pals
+          .group(space, owners.map((p) => p.name), "/report", io.you, {
+            addressed: owners.map((p) => p.name),
+            prompts: Object.fromEntries(owners.map((p) => [p.name, ask])),
+            project: true,
+            follow: 0,
+            powers: false,
+            onReply: async (p) => {
+              stop();
+              await reply(p);
+              stop = () => {};
+            },
+          })
+          .finally(() => stop());
+        io.write("\n");
+        return true;
+      }
       case "help":
         await panel("what you can do here", COMMANDS.map(([c, d]) => `${c.padEnd(28)}${io.modal ? d : i.dim(d)}`));
         return true;
@@ -464,7 +481,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
             stop = breathe(replies.length ? replies.map(palOf) : cast.slice(0, 1), i, io, "answering each other");
           },
         }).finally(() => stop());
-        if (!r.headlines.length) io.write(`${marker("📰 no headlines today (offline?)", i)}\n`);
+        if (!r.headlines.length) io.write(`${marker(`📰 no headlines today${newsTrouble ? `: ${newsTrouble}` : " (offline?)"}`, i)}\n`);
         io.write("\n");
         return true;
       }

@@ -21,7 +21,7 @@ import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 import { sprintLift } from "./sprint.ts";
 
-export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health"] as const;
+export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health", "items"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const fence = (text: string) => `\`\`\`text\n${text}\n\`\`\`\n`;
@@ -89,6 +89,29 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
         next.slice(0, 5).map((n) => `${n.id} ${n.pri}: ${n.what.slice(0, 90)}`),
         { next, blocked: p.blocked.slice(0, 10).map((b) => ({ id: b.item.id, on: b.on })) },
         next.map((n) => `- **${n.id}** ${n.pri} ${n.kind}: ${n.what}\n  - ${n.reasons.join(" · ")}`).join("\n") + "\n",
+      );
+    } else if (topic === "items") {
+      // Every open item with its fields worked out (facet, stream, in the sprint), so a pal that owns an area can
+      // read its slice with a selector (packages/lang) without reading the register itself (NS-279).
+      const { streamOf, streamsOf } = await import("./sprint.ts");
+      const { facetOf } = await import("./health.ts");
+      const which = streamOf(streamsOf(ctx.config), ctx.config.health);
+      const running = sprintLift(ctx.root, ctx.config);
+      // Each item's place in hs's own plan (next best first), so a pal's "first" is the plan's, not the lowest id.
+      const order = plan(facts.items, undefined, readNominations(ctx.root), running).next.map((c) => c.item.id);
+      const rankOf = (id: string) => (order.includes(id) ? order.indexOf(id) + 1 : undefined);
+      const open = facts.items.filter((i) => i.state !== "closed" && i.kind !== "initiative");
+      const items = open.map((i) => ({
+        id: i.id, what: i.what, kind: i.kind, state: i.state, pri: i.pri, capability: i.capability ?? "", facet: facetOf(i, ctx.config.health) ?? "",
+        stream: which(i), sprint: running?.ids.has(i.id) ? "yes" : "no", tags: i.tags ?? [], needs: i.needs, owner: i.owner ?? "", rank: rankOf(i.id),
+      }));
+      emit(
+        "items",
+        `${project} open items`,
+        `${items.length} open item(s)${running ? `, ${items.filter((i) => i.sprint === "yes").length} in sprint ${running.id}` : ""}.`,
+        [],
+        { items, sprint: running?.id },
+        items.map((i) => `- ${i.id} ${i.pri} ${i.kind} [${i.facet}${i.capability ? `, ${i.capability}` : ""}]: ${i.what}`).join("\n") + "\n",
       );
     } else if (topic === "tidy") {
       const t = tidy(facts.items);

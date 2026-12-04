@@ -5,6 +5,7 @@
 
 import { displayWidth, padTo } from "../../../packages/postbox/src/names.ts";
 import { displayName, palColor, type Ink, type RGB } from "./tui.ts";
+import { newsTrouble } from "./idle.ts";
 
 type Who = { name: string; emoji?: string; display?: string; color?: string };
 
@@ -147,7 +148,7 @@ export function breathe(thinkers: Who[], i: Ink, out: { write(s: string): void }
 
 /** Today's headlines as a card, numbered so one can be picked: /news 3. */
 export function newsCard(list: { title: string }[], width: number, i: Ink, when = new Date()): string[] {
-  if (!list.length) return ["", `  ${i.dim("📰 no headlines today (offline?)")}`, ""];
+  if (!list.length) return ["", `  ${i.dim(`📰 no headlines today${newsTrouble ? `: ${newsTrouble}` : " (offline?)"}`)}`, ""];
   const stamp = when.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }).toLowerCase();
   const out = ["", `  📰 ${i.bold("the news")}  ${i.dim(`text.npr.org · ${stamp}`)}`, ""];
   list.forEach((h, k) => {
@@ -164,3 +165,20 @@ export function marker(text: string, i: Ink): string {
 }
 
 export { padTo, strip };
+
+/**
+ * Where things stand, by part (/report): each pal that looks after a part, how many open items it holds, how many
+ * are P0/P1, and the first of them. Computed from the published items, so it says nothing a pal made up.
+ */
+export function reportCard(parts: { pal: Who & { name: string }; area: { name: string }; items: { id: string; pri: string; what: string }[] }[], i: Ink): string[] {
+  const out = ["", `  ${i.bold("where things stand, by part")}`];
+  for (const { pal, area, items } of parts) {
+    const urgent = items.filter((x) => /^P[01]$/.test(x.pri)).length;
+    const first = items[0];
+    const head = i.fg(palColor(pal), `${face(pal)} ${displayName(pal)}`);
+    const counts = items.length ? `${items.length} open${urgent ? `, ${urgent} P0/P1` : ""}` : "quiet";
+    out.push(`  ${head} ${i.dim("·")} ${area.name} ${i.dim("·")} ${counts}${first ? i.dim(` · first ${first.id} ${first.what.length > 60 ? `${first.what.slice(0, 59)}…` : first.what}`) : ""}`);
+  }
+  out.push("");
+  return out;
+}

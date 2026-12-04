@@ -181,7 +181,8 @@ intake = ["ready", "note", "lookalike"]
 # Known crossings are in the baseline and may only go down; a new one fails verify.
 [boundary.architecture]
 modules = { haystack = "apps/haystack/**", needle = "apps/needle/**", pals = ["apps/pals/src/*.ts", "apps/pals/src/page/**"], postbox = "packages/postbox/**", protocol = "packages/protocol/**", lang = "packages/lang/**" }
-allow = { haystack = ["protocol", "postbox", "lang"], needle = ["protocol", "postbox", "lang"], pals = ["postbox"], postbox = [], protocol = [], lang = [] }
+# pals may read with selectors (packages/lang): a selector is data, parsed and never run (NS-279).
+allow = { haystack = ["protocol", "postbox", "lang"], needle = ["protocol", "postbox", "lang"], pals = ["postbox", "lang"], postbox = [], protocol = [], lang = [] }
 ignore = ["**/*.test.ts"]
 baseline = "ratchets/architecture.json"
 
