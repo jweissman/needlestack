@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAtlas } from "./atlas.ts";
-import { asPins, lastProvided, providePins, readManifest } from "./providers.ts";
+import { asPins, lastProvided, providePins, providerSavedPath, readManifest } from "./providers.ts";
 
 const { atlas } = parseAtlas("## I. World\n- `travel` Travel\n  - pin: a road joins → t.test.ts › road\n", "a.md");
 const atlasIds = new Set(["travel/a-road-joins"]);
@@ -60,4 +60,26 @@ test("the items verb: a provider keeps register items where they live; a malform
   const r = readManifest("specs", JSON.stringify({ schema: 1, revision: REV, items: [{ id: "MG-20", what: "trains at night", state: "wanted", capability: "travel" }, { id: "MG-21", what: "no state" }, { id: "MG-20", what: "again", state: "open" }] }), "5bd1e2c", atlas, atlasIds);
   expect(r.items).toEqual([{ id: "MG-20", what: "trains at night", state: "wanted", capability: "travel", kind: undefined, pri: undefined, file: undefined, line: undefined }]);
   expect(r.faults).toEqual(["provider specs: item MG-21 needs an id, what and state", "provider specs: item MG-20 is listed twice"]);
+});
+
+test("provider memory follows a linked worktree's real git dir", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "hs-provider-repo-"));
+  const worktree = mkdtempSync(join(tmpdir(), "hs-provider-worktree-"));
+  rmSync(worktree, { recursive: true });
+  const git = (args: string[], cwd = repo) => Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
+  try {
+    expect(git(["init", "-q"]).exitCode).toBe(0);
+    git(["config", "user.email", "hs@example.test"]); git(["config", "user.name", "Haystack"]);
+    writeFileSync(join(repo, "seed"), "one\n"); git(["add", "seed"]); git(["commit", "-qm", "seed"]);
+    expect(git(["worktree", "add", "-q", "--detach", worktree]).exitCode).toBe(0);
+    expect(providerSavedPath(worktree, "specs").startsWith(join(worktree, ".git"))).toBe(false);
+    const config = { provider: { specs: { command: "spec-pins" } } };
+    const run = async () => ({ exitCode: 0, stdout: manifest([pin()]), tail: [] });
+    await providePins({ root: worktree, revision: "5bd1e2c", run }, config, atlas, atlasIds);
+    expect(lastProvided(worktree, config)[0]!.pins.map((p) => p.name)).toEqual(["travel/gold"]);
+  } finally {
+    git(["worktree", "remove", "--force", worktree]);
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(worktree, { recursive: true, force: true });
+  }
 });
