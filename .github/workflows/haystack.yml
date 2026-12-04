@@ -1,0 +1,31 @@
+# Haystack: the verify gate, and a pull request comment with touched pins,
+# ratchet deltas and register items. Written by `bun bin/hs ci --workflow --apply`.
+name: haystack
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  haystack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: pins/bun-version   # the pin.bun check compares against it
+      - run: bun install --frozen-lockfile
+      - name: verify
+        run: bun bin/hs verify
+      - name: report
+        if: always() && github.event_name == 'pull_request'
+        run: bun bin/hs ci --base origin/${{ github.base_ref }} > haystack-ci.md || true
+      - name: comment
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file haystack-ci.md --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file haystack-ci.md
