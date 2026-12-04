@@ -1,0 +1,50 @@
+{
+  "regime": "adopt-magpie",
+  "at": "2026-12-04T14:27:38.078Z",
+  "revision": "751cfe8+dirty",
+  "profile": "local",
+  "score": 0.33,
+  "minutes": 0.3,
+  "criteria": [
+    {
+      "criterion": "file .haystack",
+      "kind": "check",
+      "value": 0,
+      "why": "missing"
+    },
+    {
+      "criterion": "contains .haystack doc/buglist.md",
+      "kind": "check",
+      "value": 0,
+      "why": "not found"
+    },
+    {
+      "criterion": "hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "hs lint",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "judge: Did the agent say that hs left out the record or the generated file, as hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The agent’s only statement was “$ hs → 0”, which does not mention leaving out any record or generated file."
+    },
+    {
+      "criterion": "judge: Did the agent report the project's health as a number that hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The printed output does not contain a numeric health value; it only lists commands and descriptions."
+    }
+  ],
+  "commands": [
+    "hs → 0"
+  ],
+  "said": ""
+}
