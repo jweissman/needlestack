@@ -441,7 +441,7 @@ export async function planAdd(
 }
 
 /** Plans changing an item's state. */
-export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string): Promise<FilePatch> {
+export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string): Promise<FilePatch> {
   const facts = await readRegister(root, config);
   const item = facts.items.find((i) => i.id === id);
   if (!item) throw new Error(`no item ${id}`);
@@ -450,7 +450,7 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   if (!meant) throw new Error(`unknown state ${state} (expected ${Object.keys(words).join(", ")}, or a word for one in [register] states)`);
   // Written in the repository's words: "closed" becomes its first word for closed ("fixed"), and a cell that carried
   // a date ("open (2026-11-02)") carries today's.
-  const text = await Bun.file(`${root}/${item.source}`).text();
+  const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
   const before = rawCell(text, item, "state");
   const word = state.toLowerCase() === meant && !(Array.isArray(config.states) || !config.states) ? words[meant]![0]! : state;
   const today = new Date().toISOString().slice(0, 10);
@@ -464,4 +464,18 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
     ? `${narrative[1]}${word}${narrative[3]}${narrative[4] ? `(${today})` : ""}${before.slice(narrative[0].length)}`.trim()
     : /\(\d{4}-\d{2}-\d{2}\)\s*$/.test(before) ? `${word} (${today})` : word;
   return { path: item.source, next: setCell(text, item, "state", dated), description: `set ${id} state ${item.said ?? item.state} → ${word}${meant !== word ? ` (${meant})` : ""}` };
+}
+
+/** The fields grooming changes besides state (NS-190): priority, capability, owner. */
+export const SETTABLE = ["pri", "capability", "owner"] as const;
+
+/** Plans changing one field of an item, in place, on `written` (the file as already patched) when given. */
+export async function planSetField(root: string, config: RegisterConfig = {}, id: string, field: (typeof SETTABLE)[number], value: string, written?: string): Promise<FilePatch> {
+  const facts = await readRegister(root, config);
+  const item = facts.items.find((i) => i.id === id);
+  if (!item) throw new Error(`no item ${id}`);
+  if (field === "pri" && !/^P[0-3]$/.test(value)) throw new Error(`priority ${value} is not P0–P3`);
+  const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
+  const before = rawCell(text, item, field);
+  return { path: item.source, next: setCell(text, item, field, value), description: `set ${id} ${field} ${before || "—"} → ${value}` };
 }

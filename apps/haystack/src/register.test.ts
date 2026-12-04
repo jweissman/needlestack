@@ -4,7 +4,7 @@ import { invalidInputs, judge } from "./execute.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { insertRow, leadingState, normalize, parseRegister, planSetState, select, setCell, stateOf, stateWords } from "./register.ts";
+import { insertRow, leadingState, normalize, parseRegister, planSetField, planSetState, select, setCell, stateOf, stateWords } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -181,6 +181,12 @@ describe("the register's own words for states", () => {
       expect(await cell("KS-1")).toBe(`closed (${today}): acceptance: one proof`);
       expect(await cell("KS-2")).toBe("**closed** · progress: half");
       expect(await cell("KS-3")).toBe("closed");
+      // Grooming in place: state and other fields in one patch, each cell rewritten alone.
+      const state = await planSetState(root, config, "KS-3", "held");
+      const both = await planSetField(root, config, "KS-3", "pri", "P1", state.next);
+      expect(both.description).toBe("set KS-3 pri P2 → P1");
+      expect(parseRegister(both.next, "bugs.md").find((r) => r.cells.id === "KS-3")!.cells).toMatchObject({ status: "held", pri: "P1", what: "Plain" });
+      await expect(planSetField(root, config, "KS-3", "pri", "urgent")).rejects.toThrow("not P0–P3");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

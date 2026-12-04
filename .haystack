@@ -187,6 +187,10 @@ baseline = "ratchets/architecture.json"
 
 # Work streams (hs streams, hs sprint): an item is in the first stream whose selector picks it. Debt goes to
 # architecture wherever it lives; the rest by capability (docs/atlas.md).
+[stream.adoption]
+about = "migrating a real repository onto hs without rewriting it: providers, adapters, other shapes, a release it can pin (docs/design/2026-12-04-kyrie-adoption.md)"
+where = "capability in (adopt, integration, cold)"
+
 [stream.architecture]
 about = "maturity, performance, reliability and trust; the code pulled apart along its boundaries"
 where = "facet = debt or capability in (runner, security, store, repo, e2e, agents, observe, postbox)"
@@ -197,7 +201,7 @@ where = "capability in (pals, page, lobby, orient, report, sessions) or tag = ux
 
 [stream.development]
 about = "hs building itself: the register, gates, sprints, landing"
-where = "capability in (register, haystack, ci, landing, adopt, health, plan, intake, cli)"
+where = "capability in (register, haystack, ci, landing, health, plan, intake, cli)"
 
 [sprint]
 dir = "docs/sprints"

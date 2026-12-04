@@ -164,7 +164,7 @@ const HELP = `hs — repository appliance
   register show ID [--json]
   register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
                [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
-  register set ID --state S [--apply]
+  register set ID [--state S] [--pri P] [--capability C] [--owner O] [--apply]
   serve --stdio                         runner mode (NDJSON runner protocol)
   mcp [--grant read,register]           MCP server over stdio: read, order and run the project
   agent run --lane ID [--profile P] [--goal TEXT]
@@ -331,10 +331,24 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
             needs: one(o, "needs"),
             owner: one(o, "owner"),
           })
-        : await planSetState(ctx.root, ctx.config.register, id ?? "", need(o, "state"));
+        : await planSet(ctx, id ?? "", o);
     return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
   }
   throw new Error(`unknown register action ${action}`);
+}
+
+/** hs register set ID --state S --pri P --capability C --owner O: one patch, each field in place. */
+async function planSet(ctx: RunContext, id: string, o: Options): Promise<{ path: string; next: string; description: string }> {
+  const { planSetField, SETTABLE } = await import("./register.ts");
+  let patch = one(o, "state") ? await planSetState(ctx.root, ctx.config.register, id, one(o, "state")!) : undefined;
+  for (const field of SETTABLE) {
+    const value = one(o, field);
+    if (value === undefined) continue;
+    const next = await planSetField(ctx.root, ctx.config.register, id, field, value, patch?.next);
+    patch = { ...next, description: patch ? `${patch.description}; ${next.description.replace(`set ${id} `, "")}` : next.description };
+  }
+  if (!patch) throw new Error("register set ID needs --state, --pri, --capability or --owner");
+  return patch;
 }
 
 type CheckVerb = "define" | "show" | "run" | "tighten";
