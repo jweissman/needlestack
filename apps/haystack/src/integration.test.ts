@@ -43,7 +43,11 @@ test("hs init wires hs verify into what the repository already runs: a script, f
   expect(pkg.scripts.haystack).toBe("hs verify");
   expect(pkg.scripts.check).toBe("hs verify && tsc && bun test");
   expect(pkg.scripts.test).toBe("bun test");
-  expect(w.workflow?.text).toBe(WORKFLOW);
+  // No lockfile: CI installs only hs, never a guessed package manager (a Python repository has none at all).
+  expect(w.workflow?.text).toBe(WORKFLOW.replace("      - run: bun install --frozen-lockfile\n", ""));
+  put("bun.lock", "");
+  expect((await wiring(root, await discover(root))).workflow?.text).toBe(WORKFLOW);
+  rmSync(join(root, "bun.lock"));
   // Already wired: nothing to say.
   put("package.json", JSON.stringify({ scripts: { check: "hs verify && bun test" } }));
   put(".github/workflows/ci.yml", "jobs:\n  a:\n    steps:\n      - run: hs verify\n");

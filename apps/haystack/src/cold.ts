@@ -12,7 +12,8 @@
 //     "judge: Did the agent report the project's health as a number?",   # a local model answers from the transcript
 //   ]
 //
-// Every criterion scores 0 or 1 (a judge's "unsure" is 0.5); a run's score is their mean, 0–1. Reports are kept in
+// Every criterion scores 0 or 1 (a judge's "unsure" is 0.5); a run's score is their mean, 0–1. What gates and counts
+// toward health is the mechanical criteria's mean (gateScore): judges are advisory until measured (NS-305). Reports are kept in
 // docs/cold/REGIME/DATE.json, committed, so the evidence travels with the claims. A gate requirement
 // `cold >= 0.8` (or `cold: NAME >= 0.8`) passes only when, for each regime, at least two of its last three runs
 // scored at least 0.8 AND all three are current (within 21 days). Cold results are a fifth of hs health.
@@ -94,11 +95,26 @@ export interface Standing {
 }
 
 /** Where a regime stands against a bar: the rule a gate and the health meter both read. */
+/**
+ * What gates (NS-305): the mean of the mechanical criteria (file, contains, hs), which a machine checks. A judge's
+ * answer is advisory until its error rate is measured; a run with only judges falls back to its whole score.
+ */
+export function gateScore(r: Pick<ColdReport, "score" | "criteria">): number {
+  const mechanical = r.criteria.filter((c) => c.kind !== "judge");
+  return mechanical.length ? Math.round((mechanical.reduce((n, c) => n + c.value, 0) / mechanical.length) * 100) / 100 : r.score;
+}
+
+/** The judges' mean, for the record: advisory, never gating. Undefined when a run had no judge. */
+export function judgedScore(r: Pick<ColdReport, "criteria">): number | undefined {
+  const judges = r.criteria.filter((c) => c.kind === "judge");
+  return judges.length ? Math.round((judges.reduce((n, c) => n + c.value, 0) / judges.length) * 100) / 100 : undefined;
+}
+
 export function standing(regime: string, reports: ColdReport[], bar = 0.8, now = new Date()): Standing {
   const last = reports.filter((r) => r.regime === regime).slice(-3);
   const current = last.filter((r) => now.getTime() - Date.parse(r.at) <= WINDOW_DAYS * 86_400_000);
-  const above = last.filter((r) => r.score >= bar).length;
-  const sorted = current.map((r) => r.score).sort((a, b) => a - b);
+  const above = last.filter((r) => gateScore(r) >= bar).length;
+  const sorted = current.map((r) => gateScore(r)).sort((a, b) => a - b);
   const score = current.length ? sorted[Math.floor((sorted.length - 1) / 2)] : undefined;
   if (last.length < 3) return { regime, last, passes: false, score, why: `${last.length} of 3 runs so far` };
   if (current.length < 3) return { regime, last, passes: false, score, why: `${3 - current.length} of the last 3 runs are older than ${WINDOW_DAYS} days` };
@@ -262,9 +278,13 @@ export async function runCold(ctx: RunContext, regime: ColdRegime, o: RunOptions
 }
 
 /** The cold facet of health, 0–100: the mean of each regime's current median; unknown with no current runs. */
+/** A regime judged only by a model is advisory (NS-305): shown, but it neither gates nor counts toward health. */
+export const advisoryOnly = (r: Pick<ColdRegime, "criteria">) => r.criteria.every((c) => /^judge:/.test(c.trim()));
+
 export function coldFacet(root: string, config: RunContext["config"], now = new Date()): { score: number; known: boolean; says: string; top: string[] } {
-  const regimes = regimesOf(config);
-  if (!regimes.length) return { score: 0, known: false, says: "no cold regimes (hs cold add)", top: [] };
+  const all = regimesOf(config);
+  const regimes = all.filter((r) => !advisoryOnly(r));
+  if (!regimes.length) return { score: 0, known: false, says: all.length ? "only advisory regimes (judges, no mechanical criteria)" : "no cold regimes (hs cold add)", top: [] };
   const reports = readReports(root, config);
   const st = regimes.map((r) => standing(r.name, reports, 0.8, now));
   const scored = st.filter((s) => s.score !== undefined);
@@ -279,8 +299,8 @@ export function coldRule(rule: string, root: string, config: RunContext["config"
   const m = /^cold(?::\s*(\S+))?\s*>=\s*([0-9.]+)$/.exec(rule.trim());
   if (!m) return null;
   const bar = Number(m[2]);
-  const names = m[1] ? [m[1]] : regimesOf(config).map((r) => r.name);
-  if (!names.length) return { ok: false, detail: "no cold regimes declared" };
+  const names = m[1] ? [m[1]] : regimesOf(config).filter((r) => !advisoryOnly(r)).map((r) => r.name);
+  if (!names.length) return { ok: false, detail: regimesOf(config).length ? "only advisory cold regimes (judged by a model); a gate needs mechanical criteria" : "no cold regimes declared" };
   const reports = readReports(root, config);
   const st = names.map((n) => standing(n, reports, bar, now));
   const bad = st.filter((s) => !s.passes);

@@ -1019,7 +1019,8 @@ async function main(argv: string[]): Promise<number> {
           const { report, path } = await C.runCold(ctx, r, { mind: mindOf(ctx.config) });
           if (json) console.log(JSON.stringify(report, null, 2));
           else {
-            console.log(`\n🧊 ${r.name}  ${Math.round(report.score * 100)}%  in ${report.minutes} min  → ${path}`);
+            const judged = C.judgedScore(report);
+            console.log(`\n🧊 ${r.name}  ${Math.round(C.gateScore(report) * 100)}%${judged !== undefined ? ` · judges ${Math.round(judged * 100)}% (advisory)` : ""}  in ${report.minutes} min  → ${path}`);
             for (const c of report.criteria) console.log(`  ${c.value === 1 ? "✓" : c.value === 0 ? "✗" : "~"} ${c.criterion}  ${c.why}`);
             console.log(`\n  what it did: ${report.commands.slice(0, 8).join(" · ") || "nothing"}`);
             console.log(`  what it said: ${report.said.split("\n").slice(0, 4).join(" ").slice(0, 300)}`);
@@ -1039,8 +1040,9 @@ async function main(argv: string[]): Promise<number> {
       console.log(`COLD TESTS  bar ${bar} · a regime passes when 2 of its last 3 runs reach the bar and all 3 are within ${C.WINDOW_DAYS} days\n`);
       for (const r of regimes) {
         const st = C.standing(r.name, reports, bar);
-        const runs = st.last.map((x) => `${Math.round(x.score * 100)}%`).join(" ");
-        console.log(`  ${st.passes ? "✓" : "·"} ${r.name.padEnd(20)} ${runs.padEnd(14)} ${st.why}`);
+        const runs = st.last.map((x) => `${Math.round(C.gateScore(x) * 100)}%`).join(" ");
+        const advisory = C.advisoryOnly(r);
+        console.log(`  ${advisory ? "~" : st.passes ? "✓" : "·"} ${r.name.padEnd(20)} ${runs.padEnd(14)} ${advisory ? "advisory: judged by a model only, so not a gate (NS-305)" : st.why}`);
         if (r.about) console.log(`    ${r.about}`);
       }
       return 0;

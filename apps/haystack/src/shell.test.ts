@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { measureRatchets, outcomeOf, shell } from "./execute.ts";
+import { drifted, measureRatchets, outcomeOf, shell } from "./execute.ts";
 
 const root = mkdtempSync(join(tmpdir(), "hs-shell-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -59,4 +59,13 @@ test("a receipt tells a sandbox refusal and a signal from a failing test", async
   expect(killed.outcome).toBe("signal");
   expect(killed.tail.at(-1)).toContain("not a failing test");
   expect(outcomeOf(1, [], "timed out after 1s")).toBe("timeout");
+});
+
+test("a ratchet gain not held is said: the gate guards less than it seems (NS-290)", () => {
+  const r = (name: string, baseline: number, reading: number, compare = "nondecreasing") => ({ name, compare, baseline, reading, status: "improved" as const });
+  expect(drifted([r("tests", 149, 352), r("lint", 10, 9, "nonincreasing"), r("todos", 0, 0)])).toEqual([
+    "ratchet tests is at 352 but holds only 149: that gain could be lost unnoticed; hs ratchets --update holds it",
+  ]);
+  // Held, regressed or small gains are not drift.
+  expect(drifted([{ ...r("tests", 350, 352) }, { ...r("x", 1, 9), status: "held" as const }])).toEqual([]);
 });

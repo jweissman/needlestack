@@ -371,6 +371,12 @@ export function propose(d: Discovery): string {
 /** The script names a repository runs as its fast check, best first: hs verify goes in front of the first one found. */
 const CHECKS = ["check:fast", "check", "verify", "ci", "test:ci", "precommit", "test"];
 
+/** The package manager a lockfile names, if any: CI installs dependencies only when a lockfile says how. */
+async function lockedBy(root: string): Promise<string | undefined> {
+  for (const [file, pm] of LOCKFILES) if (await exists(root, file)) return pm;
+  return undefined;
+}
+
 /** The CI workflow hs init proposes: the same one hs ci --workflow writes (verify, then a PR comment). */
 export const WORKFLOW = workflow("hs", pinnable());
 
@@ -408,7 +414,7 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
     }
   }
   const covered = d.ci.some(({ runs }) => runs.some((r) => /\bhs verify\b|\bhaystack verify\b|run haystack\b/.test(r)));
-  if (!covered && !(await Bun.file(join(root, ".github/workflows/haystack.yml")).exists())) out.workflow = { path: ".github/workflows/haystack.yml", text: WORKFLOW };
+  if (!covered && !(await Bun.file(join(root, ".github/workflows/haystack.yml")).exists())) out.workflow = { path: ".github/workflows/haystack.yml", text: workflow("hs", pinnable(), (await lockedBy(root)) ?? null) };
   return out;
 }
 

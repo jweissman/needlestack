@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { check, coldFacet, coldRule, judge, readReports, runCold, standing, type ColdReport } from "./cold.ts";
+import { check, coldFacet, coldRule, gateScore, judge, judgedScore, readReports, runCold, standing, type ColdReport } from "./cold.ts";
 import { health } from "./health.ts";
 import type { Item } from "./register.ts";
 
@@ -80,4 +80,21 @@ test("a judge is grounded: a YES must quote what hs printed, and hs checks the q
   expect(made.why).toBe('unsure: "all pins hold" is not in the run');
   expect((await judge("q?", evidence, mind, says("YES: it reported health"))).value).toBe(0.5);
   expect((await judge("q?", evidence, mind, says("NO: it never ran hs health"))).value).toBe(0);
+});
+
+test("models advise, mechanisms gate: a run's gate score is its mechanical criteria; a judges-only regime is advisory", () => {
+  const r = { ...report("adopt", 0.5, 1), criteria: [
+    { criterion: "file .haystack", kind: "check", value: 1, why: "" },
+    { criterion: "hs verify", kind: "check", value: 1, why: "" },
+    { criterion: "judge: health?", kind: "judge", value: 0, why: "" },
+    { criterion: "judge: grounded?", kind: "judge", value: 0, why: "" },
+  ] } as ColdReport;
+  expect([gateScore(r), judgedScore(r)]).toEqual([1, 0]);
+  // Judges said no twice, but the mechanical criteria held: the regime passes on what a machine checked.
+  [r, { ...r, at: report("adopt", 0, 2).at }, { ...r, at: report("adopt", 0, 3).at }].forEach(write);
+  expect(standing("adopt", readReports(root, config), 0.8, now).passes).toBe(true);
+  // A regime judged only by a model neither gates nor counts toward health.
+  const judged = { cold: { read: { prompt: "p", criteria: ["judge: right item?"] } } } as never;
+  expect(coldRule("cold >= 0.8", root, judged, now)).toEqual({ ok: false, detail: "only advisory cold regimes (judged by a model); a gate needs mechanical criteria" });
+  expect(coldFacet(root, judged, now)).toMatchObject({ known: false, says: "only advisory regimes (judges, no mechanical criteria)" });
 });

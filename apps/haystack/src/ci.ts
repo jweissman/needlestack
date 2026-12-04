@@ -118,7 +118,10 @@ export function renderComment(r: CiReport): string {
 
 /** A GitHub Actions workflow that gates on verify and keeps one comment current on each pull request. */
 /** The CI workflow; `pin` installs that exact revision of hs (NS-273: a required gate needs a pinned tool). */
-export function workflow(hs: string, pin?: string): string {
+export function workflow(hs: string, pin?: string, manager: string | null = "bun"): string {
+  // The repository's own dependencies, its own way: hs itself needs only Bun (NS-289: a Python repository has no bun.lock).
+  const deps: Record<string, string> = { bun: "bun install --frozen-lockfile", npm: "npm ci", pnpm: "npx pnpm install --frozen-lockfile", yarn: "npx yarn install --frozen-lockfile" };
+  const depStep = manager && deps[manager] ? `      - run: ${deps[manager]}\n` : "";
   const install = pin
     ? `      - run: bun install --global github:jweissman/needlestack#${pin}   # hs, needle and pals, pinned (hs --version)\n`
     : "      - run: bun install --global github:jweissman/needlestack   # hs, needle and pals; pin one with #REVISION (hs --version)\n";
@@ -138,8 +141,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-${hs === "hs" ? install : ""}      - name: verify
+${depStep}${hs === "hs" ? install : ""}      - name: verify
         run: ${hs} verify
       - name: report
         if: always()

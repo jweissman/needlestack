@@ -100,6 +100,70 @@ function describesAt(source: string, depth: Int32Array, at: number): string[] {
   return out.filter((d) => d.depth < here).map((d) => d.name);
 }
 
+/**
+ * Test declarations by language (NS-288, the review's TestAdapter.discover): what a pin may name in a file, read
+ * quasi-statically. JavaScript and TypeScript (test, it, describe); pytest (test_ functions, and Test classes'
+ * methods as "Class > method"); Go (func TestX); RSpec (describe, context and it blocks, nested by indentation).
+ * Another language returns undefined: hs cannot read it, and a provider can vouch for it instead.
+ */
+export function declaredTestsIn(file: string, source: string): Map<string, { disabled: boolean }> | undefined {
+  if (/\.(m?[jt]sx?|cjs|mts|cts)$/.test(file)) return declaredTests(source);
+  if (/\.py$/.test(file)) return pytestDeclared(source);
+  if (/_test\.go$/.test(file)) return goDeclared(source);
+  if (/_spec\.rb$/.test(file)) return rspecDeclared(source);
+  return undefined;
+}
+
+/** pytest: module-level test_ functions, and test_ methods of Test classes ("Class > method"); skip marks disable. */
+export function pytestDeclared(source: string): Map<string, { disabled: boolean }> {
+  const out = new Map<string, { disabled: boolean }>();
+  let cls: { name: string; indent: number; disabled: boolean } | undefined;
+  let marks: string[] = [];
+  for (const line of source.split("\n")) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (cls && indent <= cls.indent && !/^\s*@/.test(line)) cls = undefined;
+    const deco = /^\s*@(.+)$/.exec(line);
+    if (deco) {
+      marks.push(deco[1]!);
+      continue;
+    }
+    const skipped = marks.some((m) => /\b(skip|skipif|xfail)\b/.test(m));
+    const c = /^(\s*)class\s+(Test\w*)\b/.exec(line);
+    if (c) {
+      cls = { name: c[2]!, indent: c[1]!.length, disabled: skipped };
+    } else {
+      const f = /^(\s*)(?:async\s+)?def\s+(test\w*)\s*\(/.exec(line);
+      if (f && (cls ? f[1]!.length > cls.indent : f[1]!.length === 0)) out.set(cls ? `${cls.name} > ${f[2]}` : f[2]!, { disabled: skipped || !!cls?.disabled });
+    }
+    marks = [];
+  }
+  return out;
+}
+
+/** Go: func TestX(t *testing.T). Subtests (t.Run) are named at run time and are not declared. */
+export function goDeclared(source: string): Map<string, { disabled: boolean }> {
+  return new Map([...source.matchAll(/^func\s+(Test\w*)\s*\(\s*\w+\s+\*testing\.T\s*\)/gm)].map((m) => [m[1]!, { disabled: false }]));
+}
+
+/** RSpec: describe/context blocks and it examples, nested by indentation; xit, xdescribe and skip disable. */
+export function rspecDeclared(source: string): Map<string, { disabled: boolean }> {
+  const out = new Map<string, { disabled: boolean }>();
+  const stack: { name: string; indent: number; disabled: boolean }[] = [];
+  for (const line of source.split("\n")) {
+    const m = /^(\s*)(?:RSpec\.)?(x?)(describe|context|it|specify|example)\s*\(?\s*(?:[A-Z][\w:]*\s*,\s*)?(["'])((?:\\.|(?!\4).)*)\4/.exec(line)
+      ?? /^(\s*)(?:RSpec\.)?(x?)(describe|context)\s*\(?\s*([A-Z][\w:]*)()/.exec(line);
+    if (!m) continue;
+    const indent = m[1]!.length;
+    while (stack.length && stack.at(-1)!.indent >= indent) stack.pop();
+    const name = m[5] || m[4]!;
+    const disabled = !!m[2] || stack.some((s) => s.disabled);
+    if (m[3] === "describe" || m[3] === "context") stack.push({ name, indent, disabled });
+    else out.set([...stack.map((s) => s.name), name].join(" > "), { disabled });
+  }
+  return out;
+}
+
 /** Test names a file declares, with describe blocks joined by " > ", and whether each is disabled. */
 export function declaredTests(source: string): Map<string, { disabled: boolean }> {
   // Brace depth at every offset, ignoring braces inside strings and comments; comments are -1.
@@ -171,7 +235,8 @@ const runName = (p: PinProof) => `${p.file} › ${p.test}`;
 
 /** The quasi-static check: cheap, no tests run. Recorded results are read back. */
 export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?: string): Promise<AtlasPinResult[]> {
-  const files = new Map<string, Map<string, { disabled: boolean }> | undefined>();
+  // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
+  const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
   const last = new Map<string, boolean>();
   for (const r of readings(root, { kind: "pin" })) if (typeof r.holds === "boolean") last.set(r.name, r.holds);
@@ -181,11 +246,12 @@ export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?
     for (const proof of pin.proofs) {
       if (!files.has(proof.file)) {
         const f = Bun.file(join(root, proof.file));
-        files.set(proof.file, (await f.exists()) ? declaredTests(await f.text()) : undefined);
+        files.set(proof.file, (await f.exists()) ? (declaredTestsIn(proof.file, await f.text()) ?? null) : undefined);
       }
       const tests = files.get(proof.file);
       const t = tests?.get(proof.test);
       if (held.has(proof.file)) detail.push(`${proof.file} is quarantined${held.get(proof.file) ? `: ${held.get(proof.file)}` : ""}`);
+      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, pytest, Go and RSpec); a provider can vouch for them (docs/haystack/providers.md)`);
       else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
@@ -241,6 +307,21 @@ export function junitResults(xml: string): Map<string, boolean> {
   return out;
 }
 
+/** pytest's JUnit report: "Class > test" for a method of a Test class, else the function's name → passed. */
+export function pytestResults(xml: string): Map<string, boolean> {
+  const unescape = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const out = new Map<string, boolean>();
+  for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(m[1]!)?.[1] ?? "");
+    const cls = attr("classname").split(".").at(-1) ?? "";
+    const name = attr("name").replace(/\[.*\]$/, "");
+    const body = m[3] ?? "";
+    if (/<skipped\b/.test(body)) continue;
+    out.set(/^Test/.test(cls) ? `${cls} > ${name}` : name, !/<(failure|error)\b/.test(body));
+  }
+  return out;
+}
+
 /** Runs every pinned test file once and records each pinned test's result. */
 export async function runAtlasPins(root: string, atlas: Atlas, revision: string, only?: (capability: string, pin: AtlasPin) => boolean, quarantineFile?: string): Promise<AtlasPinResult[]> {
   const chosen = atlasPins(atlas).filter(({ capability, pin }) => !only || only(capability, pin));
@@ -248,10 +329,14 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
   const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Date.now()}.xml`);
   for (const file of new Set(proofs.map((p) => p.file))) {
     if (!(await Bun.file(join(root, file)).exists())) continue;
-    const proc = Bun.spawn(["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`], { cwd: root, stdout: "ignore", stderr: "ignore" });
+    // A runner per language (NS-288): bun for JS/TS, pytest for Python; others are checked quasi-statically only.
+    const py = file.endsWith(".py");
+    if (!py && !/\.(m?[jt]sx?|cjs|mts|cts)$/.test(file)) continue;
+    const argv = py ? ["python3", "-m", "pytest", file, "-q", `--junitxml=${tmp}`] : ["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`];
+    const proc = Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" });
     await proc.exited;
     const report = Bun.file(tmp);
-    const results = (await report.exists()) ? junitResults(await report.text()) : new Map<string, boolean>();
+    const results = (await report.exists()) ? (py ? pytestResults : junitResults)(await report.text()) : new Map<string, boolean>();
     await report.delete().catch(() => {});
     const at = new Date().toISOString();
     for (const p of proofs.filter((p) => p.file === file))

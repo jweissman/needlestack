@@ -350,6 +350,16 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
   return out;
 }
 
+/**
+ * Ratchets whose reading has moved well past their baseline the good way (by a tenth, and by more than one): the
+ * gain is not held, so that much could be lost again with every gate still green. Each says how to hold it.
+ */
+export function drifted(ratchets: RatchetResult[]): string[] {
+  return ratchets
+    .filter((r) => r.status === "improved" && r.baseline !== undefined && r.reading !== undefined && Math.abs(r.reading - r.baseline) > Math.max(1, Math.abs(r.baseline) * 0.1))
+    .map((r) => `ratchet ${r.name} is at ${r.reading} but holds only ${r.baseline}: that gain could be lost unnoticed; hs ratchets --update holds it`);
+}
+
 /** Writes improved or missing baselines. Never loosens one. */
 export async function tightenRatchets(ctx: RunContext, only?: string): Promise<string[]> {
   const changed: string[] = [];
@@ -510,7 +520,9 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         }
         const v = await verify(ctx);
         for (const f of v.failures) event("finding", f);
-        return receipt(v.failures.length ? "failed" : "passed", { ...v });
+        // A gain not held is a gate that guards less than it seems (NS-290): tests held at 149 while 352 passed.
+        for (const d of drifted(v.ratchets)) event("notice", d);
+        return receipt(v.failures.length ? "failed" : "passed", { ...v, drifted: drifted(v.ratchets) });
       }
       case "pins": {
         const pins = await checkPins(ctx, undefined, req.inputs?.run === "true");
