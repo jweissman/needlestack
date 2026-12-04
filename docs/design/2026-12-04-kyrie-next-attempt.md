@@ -17,9 +17,39 @@ the remaining rule:
 
 > A gate is ready only when every consumer reads the same complete snapshot, and any missing part fails closed.
 
-For the next attempt, do not begin with automatic discovery, mutation, health scoring or a generated register. Begin
-with one configured, read-only provider and a parity gate. It should become Kyrie's first cheap CI gate only after a
-cold worktree proves the item, capability, pin and native-verdict counts cannot silently shrink.
+There are two evolutionary pathways, and they should share one facts model rather than compete:
+
+1. **Adoption spine:** the shortest route to a trustworthy, read-only first CI gate. Hydrate one provider snapshot,
+   fail closed on missing data, hold stable identity sets, compare with Kyrie's native oracle, and pin the reviewed
+   Needlestack revision. This is prerequisite work.
+2. **Kyrie value:** use that same snapshot to replace ceremony with executable documentation, targeted validation,
+   ratchet and trend reports, cached MCP/server reads, and eventually repository-routed issue mutation. None of these
+   should invent another parser or source of truth.
+
+For the next attempt, implement the adoption spine first. Do not begin with automatic discovery, mutation, composite
+health scoring or a generated register. Once the spine is required and boring, each value increment can land on the
+same normalized facts without weakening the gate.
+
+### Suggested evolutionary sequence
+
+| Order | Path | Increment | Why it matters to Kyrie |
+| --- | --- | --- | --- |
+| A0 | adoption | merge linked-worktree persistence (PR #2) | Kyrie requires worktrees; a passing provider result must still exist for the next report |
+| A1 | adoption | hydrate providers once; missing configured data is an error | prevents a green gate over an empty register or partial proof universe |
+| A2 | adoption | stable item/capability/pin IDs plus set digests and count parity | makes silent disappearance impossible and gives cache/history durable identity |
+| A3 | adoption | provider-supplied capability tree and one combined pin relation | removes the last generated atlas and makes atlas, verify, CI and MCP agree |
+| A4 | adoption | native-oracle overlap, pinned release/revision, required first CI job | proves the generic gate is equivalent before retiring duplicate ceremony |
+| B1 | value | targeted `validate <issue|capability|aspect>` and touched-pin CI | pays only for the semantics changed and turns the feature map into executable docs |
+| B2 | value | one registry for numeric and set-valued ratchets | unifies feature census, layer crossings, quality, quantity and other held baselines without flattening them |
+| B3 | value | medallion reports, trends and independent health dimensions | replaces hand-kept planning instruments while keeping planning, proofs, census and ratchets separately legible |
+| B4 | value | warm local server and MCP over the accepted snapshot | makes agent and human questions instant without rerunning providers or tests |
+| B5 | value | dry-run, read-back mutation adapter using Kyrie's routers | gives one issue-management door while preserving buglist, wanted-scenario and record rules |
+| B6 | value | blocker/stream planning and highest-retirement recommendations | turns Kyrie's blocked-by graph and active queue into useful execution choices rather than another score |
+
+The product opportunity is larger than “run Kyrie's existing gate through another CLI.” Needlestack can become the
+query and execution plane over Kyrie's planning model: one accepted snapshot answers what is open, what is proved,
+what regressed, what a change touches, which blocker retires the most work, and which exact checks should run. The
+adoption spine makes those answers trustworthy; the value path makes them worth adopting.
 
 ## What Kyrie's own Haystack gets right
 
