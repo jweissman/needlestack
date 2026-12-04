@@ -3,7 +3,7 @@
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { phase } from "./phase.ts";
-import { normalize, parseRegister, type Item } from "./register.ts";
+import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 export interface Version {
   sha: string;
@@ -84,7 +84,8 @@ export function registerVersions(root: string, config: RegisterConfig = {}, limi
 }
 
 async function readVersions(root: string, config: RegisterConfig, limit: number): Promise<Version[]> {
-  const sources = config.sources ?? [];
+  // A glob source reads the files it names today; history before a file existed is not asked for.
+  const sources = expandSources(root, config.sources);
   if (!sources.length) return [];
   // Which sources each commit touched, so only those are read again.
   const proc = Bun.spawn(["git", "log", `-n${limit}`, "--format=%x1e%H%x09%cI%x09%s", "--name-only", "--", ...sources], { cwd: root, stdout: "pipe", stderr: "ignore" });

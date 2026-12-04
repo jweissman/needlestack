@@ -34,7 +34,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
   const out: { topic: string; path: string; summary: string }[] = [];
   const source = ctx.root;
   const facts = await readRegister(ctx.root, ctx.config.register);
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items);
+  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, facts.items);
   const emit = (topic: Topic, title: string, summary: string, highlights: string[], data: unknown, markdown: string) => {
     const path = put({ publisher: "haystack", topic: `${project}/${topic}`, title, summary, highlights, source, data }, markdown);
     out.push({ topic, path, summary });

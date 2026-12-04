@@ -4,10 +4,12 @@
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { loadAtlas } from "./atlas.ts";
 import { resolve, type Capability } from "./capabilities.ts";
-import { checkAtlasPins, runAtlasPins } from "./pins.ts";
+import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
+import { toolVersion } from "./version.ts";
+export { toolVersion } from "./version.ts";
 import { cached, readings, recordReading, series } from "./measure.ts";
-import { planAdd, planSetState, readRegister, select } from "./register.ts";
+import { readRegister, select } from "./register.ts";
 
 export interface RunContext {
   root: string;
@@ -213,10 +215,17 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   }
   // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first).
   // A projected atlas keeps its pins in the register, so the register is read for them.
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas?.source, ctx.config.atlas?.source ? [] : (await readRegister(ctx.root, ctx.config.register)).items);
+  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : (await readRegister(ctx.root, ctx.config.register)).items);
   const quarantine = (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine;
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
   for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
+  // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
+  if (ctx.config.provider) {
+    const { asPins, providePins } = await import("./providers.ts");
+    const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
+    const results = await providePins({ root: ctx.root, revision: ctx.revision, fresh: ctx.fresh || run, run: (command, timeout) => shell(command, ctx.root, {}, undefined, undefined, timeout) }, ctx.config, atlas, ids);
+    for (const p of asPins(results).filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
+  }
   return out;
 }
 
@@ -247,7 +256,8 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
   return out;
 }
 
-export type RatchetStatus = "held" | "improved" | "regressed" | "unbaselined" | "error";
+/** observed: a held number hs reads but has no reading for (a source without a command, NS-209). */
+export type RatchetStatus = "held" | "improved" | "regressed" | "unbaselined" | "error" | "observed";
 
 export interface RatchetResult {
   name: string;
@@ -291,8 +301,35 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
   for (const [name, ratchet] of named(ctx.config.ratchet, only)) {
     const compare = ratchet.compare ?? "nonincreasing";
     const base = { name, compare, description: ratchet.description };
-    const { result, cached: hit } = await cached(ctx, `ratchet:${name}`, ratchet.command, ratchet.inputs, async () => {
-      const r = await shell(ratchet.command, ctx.root, {}, undefined, undefined, ratchet.timeout);
+    if (ratchet.source) {
+      // Held numbers the repository already keeps (NS-209): read as they are, each value judged on its own.
+      const { freshness, heldResults } = await import("./held.ts");
+      const text = await Bun.file(`${ctx.root}/${ratchet.source}`).text().catch(() => undefined);
+      if (text === undefined) {
+        out.push({ ...base, status: "error", detail: `${ratchet.source} does not exist` });
+        continue;
+      }
+      let today: string | undefined;
+      if (ratchet.command) {
+        const r = await shell(ratchet.command, ctx.root, {}, undefined, undefined, ratchet.timeout);
+        if (r.timedOut || r.exitCode !== 0) {
+          out.push({ ...base, status: "error", detail: endedBy(r) ?? r.tail.slice(-2).join(" ") });
+          continue;
+        }
+        today = r.stdout;
+      }
+      const results = heldResults(name, { ...ratchet, source: ratchet.source }, text, today, freshness(ctx.root, ratchet.source));
+      for (const h of results) if (h.reading !== undefined) recordReading(ctx.root, { kind: "ratchet", name: h.name, at: new Date().toISOString(), revision: ctx.revision, value: h.reading, cached: false });
+      out.push(...results);
+      continue;
+    }
+    if (!ratchet.command) {
+      out.push({ ...base, status: "error", detail: "a ratchet needs a command, or a source of held numbers" });
+      continue;
+    }
+    const command = ratchet.command;
+    const { result, cached: hit } = await cached(ctx, `ratchet:${name}`, command, ratchet.inputs, async () => {
+      const r = await shell(command, ctx.root, {}, undefined, undefined, ratchet.timeout);
       if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
       if (r.exitCode !== 0 && reading === undefined) return { error: r.tail.slice(-3).join("\n") };
@@ -438,6 +475,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
     exit_code,
     outputs,
     origin: req.origin ?? "requested",
+    tool: toolVersion(),
   });
 
   if (!capability) {
@@ -481,7 +519,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       }
       case "ratchets": {
         const ratchets = await measureRatchets(ctx);
-        for (const r of ratchets) event("finding", `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}`, r);
+        for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}`, r);
         const bad = ratchets.some((r) => r.status === "regressed" || r.status === "error");
         return receipt(bad ? "failed" : "passed", { ratchets });
       }
@@ -490,7 +528,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const ratchets = await measureRatchets(ctx);
         const measures = await takeMeasures(ctx);
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.cached ? " (cached)" : ""}`);
-        for (const r of ratchets) event("finding", `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.cached ? " (cached)" : ""}`);
+        for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.cached ? " (cached)" : ""}`);
         for (const m of measures) event("finding", `measure ${m.name} ${m.value ?? m.error}${m.unit ? ` ${m.unit}` : ""}${m.cached ? " (cached)" : ""}`);
         const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
         return receipt(bad ? "failed" : "passed", { pins, ratchets, measures });
@@ -512,7 +550,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "atlas": {
         const { atlasView, loadAtlas } = await import("./atlas.ts");
         const facts = await readRegister(ctx.root, ctx.config.register);
-        return receipt("passed", { ...atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items, ctx.config.atlas?.aliases) });
+        return receipt("passed", { ...atlasView(await loadAtlas(ctx.root, ctx.config.atlas, facts.items), facts.items, ctx.config.atlas?.aliases) });
       }
       case "punchlist": {
         const { loadAtlas } = await import("./atlas.ts");
@@ -522,7 +560,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
         const list = punchlist(facts.items, {
           kinds: req.inputs?.kind ? [req.inputs.kind] : ctx.config.punchlist?.kinds,
-          atlas: await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items),
+          atlas: await loadAtlas(ctx.root, ctx.config.atlas, facts.items),
           firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
         });
         return receipt("passed", { punchlist: list.map((p) => ({ ...p, item: { id: p.item.id, what: p.item.what, pri: p.item.pri, kind: p.item.kind, capability: p.item.capability } })) });
@@ -548,18 +586,24 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "register-add":
       case "register-set": {
         const i = req.inputs ?? {};
-        let patch;
+        // The same path as hs register: in place, or through the repository's adapter (NS-274).
+        const { planChange } = await import("./adapters.ts");
+        let plan;
         try {
-          patch =
+          plan = await planChange(
+            ctx.root,
+            ctx.config,
             capability.name === "register-add"
-              ? await planAdd(ctx.root, ctx.config.register, { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section, initiative: i.initiative, needs: i.needs, owner: i.owner })
-              : await planSetState(ctx.root, ctx.config.register, i.id ?? "", i.state ?? "");
+              ? { op: "add", item: { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section, initiative: i.initiative, needs: i.needs, owner: i.owner } }
+              : { op: "set", id: i.id ?? "", fields: { state: i.state ?? "" } },
+            (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout),
+          );
         } catch (e) {
           return receipt("refused", { reason: (e as Error).message });
         }
-        await Bun.write(`${ctx.root}/${patch.path}`, patch.next);
-        event("finding", patch.description);
-        return receipt("passed", { changed: patch.path, description: patch.description });
+        for (const f of plan.files) await Bun.write(`${ctx.root}/${f.path}`, f.next);
+        event("finding", plan.description);
+        return receipt("passed", { changed: plan.files.map((f) => f.path).join(", "), description: plan.description, ...(plan.adapter ? { adapter: plan.adapter } : {}) });
       }
       default: {
         if (!capability.command) return receipt("error", { reason: "capability has no command" });

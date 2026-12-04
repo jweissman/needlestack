@@ -1,0 +1,92 @@
+# Providers: the repository's own runner and its own rules
+
+**The experience.** Some of your claims are proved in a language hs can't read
+(a spec DSL, Cucumber, pytest, a generated test registry). Some of your filing
+rules are your own: defects here, wanted behaviour there, IDs by area, closed
+rows moved to a record. You don't rewrite either to suit hs. Instead you name
+the program that already understands them:
+
+```toml
+[provider.specs]                       # pins hs can't read
+description = "magpie's .mag specs"
+command = "bun script/spec-pins.ts"    # prints a pin manifest
+inputs = ["spec/**", "src/**"]         # with the revision, the cache key
+
+[register]
+sources = ["doc/buglist.md"]
+adapter = "filing"                     # register changes go through it
+
+[provider.filing]                      # your filing rules
+patch = "bun script/register-adapter.ts"
+```
+
+Then `hs verify` checks those claims, and `hs register add` and `hs register
+set` (and needle, and MCP) file changes your way.
+
+**The pin manifest** (schema 1) is what `command` prints:
+
+```json
+{ "schema": 1, "revision": "<git sha>",
+  "pins": [{ "id": "travel.sea/ferry-names-port", "capability": "travel.sea",
+             "claim": "a ferry keeps the port's name",
+             "proofs": [{ "file": "spec/travel.mag", "test": "ferry-names-port" }],
+             "holds": true, "detail": [] }] }
+```
+
+- **Provided pins join the atlas's** under their capability, so the claims stay
+  in your files and nothing is projected.
+- **It fails closed.** Each of these is a pin that does not hold, and says why:
+  a command that fails, times out or is refused by the sandbox; output that
+  isn't a schema-1 manifest; a revision other than HEAD; a duplicate ID; a
+  capability the atlas lacks; an ID the atlas also claims (a pin has one
+  owner); a `holds` that isn't true or false.
+- **One result for every reader.** `hs pins`, `hs verify`, gates and MCP run it
+  once per revision and inputs. Health and `hs stats` read the last saved
+  result (`.git/haystack/providers/NAME.json`) and never run it.
+- **Declared, never inferred.** A provider is named in `.haystack` like any
+  check. hs never runs a command it found on its own.
+
+**The adapter** answers a change requested in normalised terms. hs sends it in
+`HAYSTACK_REQUEST`:
+
+```json
+{ "schema": 1, "op": "add", "item": { "what": "Page footer overlaps", "kind": "defect", "capability": "page.render" } }
+{ "schema": 1, "op": "set", "id": "MG-3", "fields": { "state": "closed" } }
+```
+
+It answers with whole files, `{"schema": 1, "files": [{"path", "next"}],
+"ids": ["PG-2"]}`, or refuses: `{"schema": 1, "error": "wanted behaviour is a
+scenario in spec/*.mag"}`. hs never takes the answer on trust:
+- paths stay inside the repository, never `.git` or `.haystack`;
+- the patched register is **read back in memory** before anything is written:
+  an add must appear exactly once and say what was asked; a set must read as
+  asked; nothing else may go missing (closing may move a row out of the
+  sources, into a record);
+- a dry run lists every file; `--apply` writes them.
+
+**Try it** in examples/magpie: `e2e/magpie.e2e.test.ts` walks both. The specs
+in `spec/travel.mag` are checked through `script/spec-pins.ts`. The adapter
+`script/register-adapter.ts` gives a page defect a `PG-` ID, refuses wanted
+behaviour, and moves a closed row to `doc/record/2024.md`.
+
+**Items where they live** (NS-215). A manifest may also carry `items`: wanted
+behaviour kept as scenarios in feature files, met scenarios, anything the
+repository files outside a Markdown register. List the provider among the
+sources and hs reads them as register items, without moving them:
+
+```toml
+[register]
+sources = ["doc/buglist.md", "provider:specs"]
+```
+
+```json
+"items": [{ "id": "MG-20", "what": "trains run at night", "state": "wanted",
+            "kind": "requirement", "capability": "travel.road", "file": "spec/wanted.mag", "line": 3 }]
+```
+
+They come from the provider's last saved result, so reading runs nothing, and
+`hs pins` or `hs verify` refreshes them. They change only through the adapter;
+without one, `hs register set` says where the item lives and refuses. An item
+missing an ID, a description or a state is a fault, not a silent drop.
+
+**Owed:** proof locations from providers in `hs ci`'s touched-pin report.

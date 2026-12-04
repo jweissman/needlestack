@@ -39,6 +39,23 @@ hs verify                       # passes at today's value
 hs ratchet any_casts --update   # after a cleanup: the baseline only tightens
 ```
 
+**Numbers you already hold.** A repository often keeps its baselines already:
+`test/perf-baseline.json`, a census, a ratchet file of its own. Name the file
+and every number in it is a held value, named by its path:
+
+```toml
+[ratchet.perf]
+source = "test/perf-baseline.json"        # { "p95_ms": 42, "alloc_mb": 12 }
+command = "bun run perf --json"           # optional: today's numbers, same shape
+directions = { throughput = "nondecreasing" }
+slack = 0.05                              # noisy numbers may drift 5% the wrong way
+```
+
+Without a command each value is *observed*: `held at 42 since 2026-11-30 by the
+repository's own tools`. With one, each value is judged in its own direction.
+hs never rewrites the file; the repository's own commands do. `hs init`
+proposes a source for every baseline file it finds (NS-209).
+
 **How it composes:**
 - a slipped ratchet weighs on the **debt** facet of `hs health`;
 - the doctor names it;

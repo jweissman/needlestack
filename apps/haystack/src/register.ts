@@ -6,6 +6,7 @@
 // `id` column is part of the register. Column names are matched loosely so a
 // repository can keep its own words (status/state, title/what, priority/pri).
 
+import { Glob } from "bun";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 
 export const DEFAULT_STATES = ["open", "active", "held", "closed"];
@@ -83,6 +84,12 @@ export interface RegisterRow {
   line: number;
   section: string;
   cells: Record<string, string>;
+  /** How the row is written (NS-218); a table row when absent. */
+  shape?: "table" | "checklist" | "heading" | "frontmatter";
+  /** For heading and front-matter shapes: the line each field is written on, by its own name. */
+  fields?: Record<string, number>;
+  /** For heading and front-matter shapes: the line after which a new field goes. */
+  end?: number;
 }
 
 /** Silver: a normalized item. */
@@ -166,7 +173,99 @@ function splitRow(line: string): string[] {
 const isDivider = (line: string) => /^\s*\|?\s*:?-{2,}/.test(line) && /^[\s|:-]+$/.test(line);
 
 /** Bronze: parse; do not reinterpret. */
+// Other shapes a register may take (NS-218), read in place like tables and written back the same way.
+const CHECK = /^\s*[-*]\s+\[([ xX])\]\s+([A-Z][A-Z0-9]*-\d+)\b[:.\s—–-]*(.*)$/;
+const ISSUE_HEADING = /^(#{2,6})\s+([A-Z][A-Z0-9]*-\d+)\b[:.\s—–-]*(.*)$/;
+const FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _-]{0,24}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$/;
+
+/** `- [ ] KS-1 what #tag P1 @dana`: the box is the state; a P-token is the priority; an @name the owner. */
+function checklistRow(line: string, n: number, source: string, section: string): RegisterRow | undefined {
+  const m = CHECK.exec(line);
+  if (!m) return undefined;
+  let rest = m[3]!;
+  const pri = /(?:^|\s)\(?(P[0-3])\)?(?=\s|$)/.exec(rest)?.[1];
+  const owner = /(?:^|\s)@([\w.-]+)/.exec(rest)?.[1];
+  rest = rest.replace(/(?:^|\s)\(?P[0-3]\)?(?=\s|$)/, "").replace(/(?:^|\s)@[\w.-]+/, "").trim();
+  const cells: Record<string, string> = { id: m[2]!, what: rest, state: m[1] === " " ? "open" : "closed" };
+  if (pri) cells.pri = pri;
+  if (owner) cells.owner = owner;
+  return { source, line: n, section, cells, shape: "checklist" };
+}
+
+/** A file of `---` front matter with an id: one item per file (`issues/KS-1.md`). */
+function frontMatterRow(text: string, source: string): RegisterRow | undefined {
+  const lines = text.split("\n");
+  if (lines[0]?.trim() !== "---") return undefined;
+  const close = lines.findIndex((l, k) => k > 0 && l.trim() === "---");
+  if (close < 0) return undefined;
+  const cells: Record<string, string> = {};
+  const fields: Record<string, number> = {};
+  for (let k = 1; k < close; k++) {
+    const m = /^([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$/.exec(lines[k]!);
+    if (!m) continue;
+    cells[m[1]!.toLowerCase()] = m[2]!.replace(/^["']|["']$/g, "");
+    fields[m[1]!.toLowerCase()] = k + 1;
+  }
+  if (!cells.id) return undefined;
+  if (!cells.what && !cells.title) {
+    const title = lines.slice(close + 1).find((l) => /^#\s+/.test(l));
+    if (title) cells.title = title.replace(/^#\s+/, "").trim();
+  }
+  return { source, line: 1, section: "", cells, shape: "frontmatter", fields, end: close };
+}
+
+/** Every row a register file holds: tables, checklists, a heading per issue, or one item in front matter. */
 export function parseRegister(text: string, source: string): RegisterRow[] {
+  const front = frontMatterRow(text, source);
+  if (front) return [front];
+  const rows = parseTables(text, source);
+  const lines = text.split("\n");
+  let section = "";
+  let open: RegisterRow | undefined;
+  let level = 0;
+  const close = () => {
+    // A heading is an item only when it carries a state: "### KS-1 notes" alone is prose.
+    if (open && (open.cells.status !== undefined || open.cells.state !== undefined)) rows.push(open);
+    open = undefined;
+  };
+  let inTable = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    inTable = line.trim().startsWith("|");
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      if (open && heading[1]!.length <= level) close();
+      const issue = ISSUE_HEADING.exec(line);
+      if (issue && !open) {
+        level = issue[1]!.length;
+        open = { source, line: i + 1, section, cells: { id: issue[2]!, what: issue[3]!.trim() }, shape: "heading", fields: {}, end: i + 1 };
+        continue;
+      }
+      if (!open) section = heading[2]!.trim();
+      continue;
+    }
+    if (open) {
+      const f = FIELD.exec(line);
+      if (f && !inTable) {
+        const name = f[1]!.trim().toLowerCase();
+        if (open.cells[name] === undefined || name === "what") {
+          open.cells[name] = f[2]!;
+          open.fields![name] = i + 1;
+          open.end = i + 1;
+        }
+      }
+      continue;
+    }
+    if (!inTable) {
+      const row = checklistRow(line, i + 1, source, section);
+      if (row) rows.push(row);
+    }
+  }
+  close();
+  return rows.sort((a, b) => a.line - b.line);
+}
+
+function parseTables(text: string, source: string): RegisterRow[] {
   const lines = text.split("\n");
   const rows: RegisterRow[] = [];
   let section = "";
@@ -280,13 +379,21 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
 
 export async function readRegister(root: string, config: RegisterConfig = {}): Promise<RegisterFacts> {
   const rows: RegisterRow[] = [];
-  for (const source of config.sources ?? []) {
+  const unread: string[] = [];
+  for (const source of expandSources(root, config.sources)) {
+    if (source.startsWith("provider:")) {
+      const got = await providerRows(root, source);
+      if (!got) unread.push(`${source}: no items yet; hs pins runs the provider`);
+      rows.push(...(got ?? []));
+      continue;
+    }
     const file = Bun.file(`${root}/${source}`);
     // A source that is not there yet holds nothing (lint says so); the first `hs register add` writes it.
     if (!(await file.exists())) continue;
     rows.push(...parseRegister(await file.text(), source));
   }
   const facts = normalize(rows, config);
+  facts.faults.push(...unread);
   return facts;
 }
 
@@ -353,8 +460,33 @@ export function tables(text: string): Table[] {
   return out;
 }
 
-/** Appends a row to the last table in `section` (or the last table in the file). */
+/** A source may be a glob (`issues/*.md`, one item per file): the files it names today, sorted (NS-218). */
+export function expandSources(root: string, sources: string[] = []): string[] {
+  return sources.flatMap((s) => (/[*?[{]/.test(s) ? [...new Glob(s).scanSync({ cwd: root, dot: false })].sort() : [s]));
+}
+
+/** Appends an item in the file's own shape: a table row, a checklist line, or a heading with its fields. */
 export function insertRow(text: string, source: string, values: Record<string, string>, section?: string): string {
+  if (!tables(text).length) {
+    const rows = parseRegister(text, source);
+    const last = rows.at(-1);
+    if (last?.shape === "checklist") {
+      const line = `- [ ] ${values.id} ${values.what}${values.pri ? ` ${values.pri}` : ""}${values.owner ? ` @${values.owner}` : ""}`;
+      const lines = text.split("\n");
+      lines.splice(last.line, 0, line);
+      return lines.join("\n");
+    }
+    if (last?.shape === "heading") {
+      const lines = text.split("\n");
+      const hashes = /^(#+)/.exec(lines[last.line - 1]!)![1]!;
+      const sample = lines[Object.values(last.fields ?? {})[0]! - 1] ?? "";
+      const bullet = /^\s*[-*]\s/.test(sample) ? "- " : "";
+      const bold = /\*\*/.test(sample);
+      const field = (k: string, v: string) => `${bullet}${bold ? `**${k}:**` : `${k}:`} ${v}`;
+      const extra = [["Kind", values.kind], ["Priority", values.pri], ["Capability", values.capability], ["Owner", values.owner]].filter(([, v]) => v).map(([k, v]) => field(k!, v!));
+      return `${text.trimEnd()}\n\n${hashes} ${values.id} ${values.what}\n${[field("Status", values.state ?? "open"), ...extra].join("\n")}\n`;
+    }
+  }
   const target = tables(text)
     .filter((t) => !section || t.section.toLowerCase().includes(section.toLowerCase()))
     .at(-1);
@@ -371,12 +503,58 @@ export function setCell(text: string, item: Item, field: keyof Item, value: stri
   const rows = parseRegister(text, item.source);
   const row = rows.find((r) => r.line === item.line);
   if (!row) throw new Error(`cannot locate ${item.id} at ${item.source}:${item.line}`);
+  if (row.shape === "checklist") return setChecklist(lines, row, item, field, value);
+  if (row.shape === "heading" || row.shape === "frontmatter") return setField(lines, row, field, value);
   const header = Object.keys(row.cells).filter((k) => k !== "__width");
   const column = header.findIndex((h) => ALIASES[h] === field);
   if (column < 0) throw new Error(`${item.source} has no ${String(field)} column`);
   const cells = splitRow(lines[item.line - 1]!);
   cells[column] = value;
   lines[item.line - 1] = `| ${cells.map(escapeCell).join(" | ")} |`;
+  return lines.join("\n");
+}
+
+/** A checklist line keeps its shape: the box for the state, a P-token for the priority, an @name for the owner. */
+function setChecklist(lines: string[], row: RegisterRow, item: Item, field: keyof Item, value: string): string {
+  const k = row.line - 1;
+  let line = lines[k]!;
+  if (field === "state") {
+    const word = value.replace(/\s*\(.*$/, "").replace(/:.*$/, "").trim().toLowerCase();
+    const state = stateOf(word, STATE_WORDS);
+    if (state !== "open" && state !== "closed") throw new Error(`${item.id} is a checklist line: it can be open or closed, not ${value}`);
+    line = line.replace(/\[[ xX]\]/, state === "closed" ? "[x]" : "[ ]");
+  } else if (field === "pri") {
+    line = /(\s)\(?P[0-3]\)?(?=\s|$)/.test(line) ? line.replace(/(\s)\(?P[0-3]\)?(?=\s|$)/, `$1${value}`) : `${line} ${value}`;
+  } else if (field === "owner") {
+    line = /\s@[\w.-]+/.test(line) ? line.replace(/(\s)@[\w.-]+/, `$1@${value}`) : `${line} @${value}`;
+  } else throw new Error(`${item.id} is a checklist line: it has no ${String(field)}; write it in the line's text`);
+  lines[k] = line;
+  return lines.join("\n");
+}
+
+/** A heading's or front matter's field line, rewritten in place; a missing field is added in the same style. */
+function setField(lines: string[], row: RegisterRow, field: keyof Item, value: string): string {
+  const name = Object.keys(row.fields ?? {}).find((h) => (ALIASES[h] ?? h) === field);
+  if (name) {
+    const k = row.fields![name]! - 1;
+    if (row.shape === "frontmatter") lines[k] = lines[k]!.replace(/:\s*.*$/, `: ${value}`);
+    else {
+      const f = FIELD.exec(lines[k]!)!;
+      const at = lines[k]!.lastIndexOf(f[2]!);
+      lines[k] = f[2] ? `${lines[k]!.slice(0, at)}${value}${lines[k]!.slice(at + f[2]!.length)}` : `${lines[k]!.trimEnd()} ${value}`;
+    }
+    return lines.join("\n");
+  }
+  const label = field === "state" ? "status" : field === "pri" ? "priority" : String(field);
+  if (row.shape === "frontmatter") lines.splice(row.end!, 0, `${label}: ${value}`);
+  else {
+    // The style of the fields already there: "- Status: open" or "Status: open".
+    const sample = Object.values(row.fields ?? {})[0];
+    const bullet = sample && /^\s*[-*]\s/.test(lines[sample - 1]!) ? "- " : "";
+    const bold = sample && /\*\*/.test(lines[sample - 1]!);
+    const cap = label[0]!.toUpperCase() + label.slice(1);
+    lines.splice(row.end!, 0, `${bullet}${bold ? `**${cap}:**` : `${cap}:`} ${value}`);
+  }
   return lines.join("\n");
 }
 
@@ -424,8 +602,16 @@ export async function planAdd(
   const kind = values.kind ?? "defect";
   const kinds = config.kinds ?? DEFAULT_KINDS;
   if (!kinds.includes(kind)) throw new Error(`unknown kind ${kind} (expected ${kinds.join(", ")})`);
-  const source = values.source ?? config.sources?.[0];
+  const source = values.source ?? config.sources?.find((s) => !s.startsWith("provider:"));
   if (!source) throw new Error("no register source configured in .haystack [register]");
+  if (/[*?[{]/.test(source)) {
+    // One item per file: a new file beside the others, in their front matter style (NS-218).
+    const dir = source.slice(0, source.search(/[*?[{]/)).replace(/\/[^/]*$/, "");
+    const path = `${dir ? `${dir}/` : ""}${values.id}.md`;
+    const front = [["id", values.id], ["title", values.what], ["kind", kind], ["status", "open"], ["priority", values.pri ?? "P2"], ["capability", values.capability], ["owner", values.owner]]
+      .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+    return { path, next: `---\n${front.join("\n")}\n---\n\n# ${values.what}\n`, description: `add ${values.id} as ${path}` };
+  }
   const file = Bun.file(`${root}/${source}`);
   // The first item starts the register: a heading and a table with the columns Haystack reads.
   const text = (await file.exists())
@@ -441,10 +627,27 @@ export async function planAdd(
 }
 
 /** Plans changing an item's state. */
+/**
+ * A provider's items, kept where they live (NS-215): rows from its last saved result, or undefined before it has run.
+ * Reading runs nothing; they are written only through an adapter.
+ */
+export async function providerRows(root: string, source: string): Promise<RegisterRow[] | undefined> {
+  const { providedItems } = await import("./providers.ts");
+  const items = providedItems(root, source.slice("provider:".length));
+  return items?.map((i, k) => ({ source, line: k + 1, section: i.file ?? "", cells: { id: i.id, what: i.what, state: i.state, kind: i.kind ?? "requirement", pri: i.pri ?? "", capability: i.capability ?? "" } }));
+}
+
+/** An item a provider keeps is changed only through the repository's adapter. */
+const kept = (item: Item) => {
+  if (item.source.startsWith("provider:"))
+    throw new Error(`${item.id} is kept by ${item.source} where it lives; name an adapter ([register] adapter) to change it`);
+};
+
 export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string): Promise<FilePatch> {
   const facts = await readRegister(root, config);
   const item = facts.items.find((i) => i.id === id);
   if (!item) throw new Error(`no item ${id}`);
+  kept(item);
   const words = stateWords(config);
   const meant = stateOf(state, words);
   if (!meant) throw new Error(`unknown state ${state} (expected ${Object.keys(words).join(", ")}, or a word for one in [register] states)`);
@@ -474,6 +677,7 @@ export async function planSetField(root: string, config: RegisterConfig = {}, id
   const facts = await readRegister(root, config);
   const item = facts.items.find((i) => i.id === id);
   if (!item) throw new Error(`no item ${id}`);
+  kept(item);
   if (field === "pri" && !/^P[0-3]$/.test(value)) throw new Error(`priority ${value} is not P0–P3`);
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
   const before = rawCell(text, item, field);

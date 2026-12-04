@@ -1,0 +1,14 @@
+# Magpie's own spec language: one scenario per block, read by script/spec-pins.ts.
+# A scenario with an item is also a register item: met when its expectation holds.
+
+scenario roads-to-self
+  item: MG-10
+  feature: travel.road
+  claim: a road from a town to itself is empty
+  expect: roads town town = []
+
+scenario ferry-names-port
+  item: MG-11
+  feature: travel.sea
+  claim: a ferry keeps the port's name
+  expect: sail Dover = Dover by sea

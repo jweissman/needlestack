@@ -7,6 +7,7 @@ import { Glob } from "bun";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { workflow } from "./ci.ts";
+import { pinnable } from "./version.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
 export interface Discovery {
@@ -24,6 +25,8 @@ export interface Discovery {
   states: { word: string; state: string | undefined; count: number }[];
   /** A feature map: a Markdown file of `- \`capability\`` lines under headings, pinned ones first. */
   atlas?: { file: string; capabilities: number; pins: number };
+  /** Tasks from a Makefile, justfile or Rakefile, and per-task scripts (script/test, bin/setup) (NS-213). */
+  tasks?: { name: string; command: string; from: string }[];
   /** A support wrapper the repository already uses (script/support, bin/dev …) and its commands. */
   wrapper: { path: string; commands: string[] } | undefined;
   /** Held numbers: JSON baselines, ratchets and censuses already checked in. */
@@ -211,9 +214,10 @@ export async function discover(root: string): Promise<Discovery> {
     wrapper = { path, commands: wrapperCommands(await Bun.file(join(root, path)).text()) };
     break;
   }
+  const tasks = await taskSources(root, listed, wrapper?.path);
   // Held numbers: files named for it anywhere, and anything in a ratchets/ or baselines/ folder.
   const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200, listed)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200, listed))])].sort();
-  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas, wrapper, baselines };
+  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas, tasks, wrapper, baselines };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -226,6 +230,60 @@ export function choose(d: Discovery, only: string[]): Discovery {
   d.registers = [...only];
   d.register = only[0];
   return d;
+}
+
+/** Makefile targets: `name:` rules, not variables (`:=`), patterns (`%`) or special targets (`.PHONY`). */
+export function makeTargets(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:(?![=:])/gm)) if (!m[1]!.includes("%") && !out.includes(m[1]!)) out.push(m[1]!);
+  return out;
+}
+
+/** justfile recipes: `name args:` at the start of a line, not settings, aliases or assignments. */
+export function justRecipes(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/^@?([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+[^:=\n]*)?:(?!=)/gm))
+    if (!/^(set|alias|export|import|mod)$/.test(m[1]!) && !out.includes(m[1]!)) out.push(m[1]!);
+  return out;
+}
+
+/** Rake tasks: `task :name`, `task name:` or `task "name"`. */
+export function rakeTasks(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/^\s*task\s+(?::([A-Za-z0-9_]+)|["']([A-Za-z0-9_:-]+)["']|([A-Za-z0-9_]+):)/gm)) {
+    const name = m[1] ?? m[2] ?? m[3]!;
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+// Per-task scripts: everything in script/ (the "scripts to rule them all" convention), and bin/ entries named for a task.
+const TASK_WORDS = /^(test|tests|setup|bootstrap|lint|build|check|ci|cibuild|dev|server|fmt|format|typecheck|release|deploy|console|update)$/;
+
+async function taskSources(root: string, listed: string[] | undefined, wrapper: string | undefined): Promise<NonNullable<Discovery["tasks"]>> {
+  const tasks: NonNullable<Discovery["tasks"]> = [];
+  for (const [file, read, run] of [
+    ["Makefile", makeTargets, (t: string) => `make ${t}`],
+    ["justfile", justRecipes, (t: string) => `just ${t}`],
+    ["Justfile", justRecipes, (t: string) => `just ${t}`],
+    ["Rakefile", rakeTasks, (t: string) => `rake ${t}`],
+  ] as const) {
+    if (!(await exists(root, file))) continue;
+    for (const t of read(await Bun.file(join(root, file)).text())) tasks.push({ name: t, command: run(t), from: `${file} ${file === "Rakefile" ? "task" : file === "Makefile" ? "target" : "recipe"} "${t}"` });
+  }
+  const scripts = listed ?? [...(await count(root, "{script,bin}/*", 200))];
+  for (const path of scripts.filter((p) => /^(script|bin)\/[^/]+$/.test(p)).sort()) {
+    if (path === wrapper) continue;
+    const name = path.split("/")[1]!.replace(/\.(sh|bash|rb|py|ts|js)$/, "");
+    if (path.startsWith("bin/") && !TASK_WORDS.test(name)) continue;
+    try {
+      if (!(statSync(join(root, path)).mode & 0o111)) continue;
+    } catch {
+      continue;
+    }
+    tasks.push({ name, command: path, from: `the ${path} script` });
+  }
+  return tasks;
 }
 
 // TOML bare keys allow [A-Za-z0-9_-]; `test:e2e` becomes `test-e2e`.
@@ -273,17 +331,33 @@ export function propose(d: Discovery): string {
     if (viaWrapper(d.scripts[n]!) || tasks.some(([k]) => k === key(n))) continue;
     tasks.push([key(n), `package.json script "${n}": ${d.scripts[n]}`, run(n)]);
   }
+  // The repository's other doors: make, just and rake targets, and a script per task (NS-213).
+  for (const t of d.tasks ?? []) {
+    if (tasks.some(([k]) => k === key(t.name)) || viaWrapper(t.command)) continue;
+    tasks.push([key(t.name), t.from, t.command]);
+  }
   if (!tasks.some(([n]) => n === "test") && d.testFiles && d.manager === "bun")
     tasks.unshift(["test", `Run the ${d.testFiles} test files with bun test`, "bun test"]);
   // A command that lands, merges, releases or pushes changes the repository (or the world); say so.
   const writes = (name: string) => /^(land|ship|merge|batch|release|deploy|publish|push|tag|fix|format|fmt|bump|version)\b/.test(name);
   for (const [name, description, command] of tasks)
     out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = [${writes(name) ? '"repository:write"' : '"repository:read"'}]`, "");
-  if (!tasks.length) out.push("# No package scripts or test files found; add [support.NAME] tasks by hand.", "");
+  if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
   const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c));
   if (lander) out.push(`[land]`, `support = ${str(key(lander))}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
-  if (d.baselines?.length)
-    out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}.`, "# To gate on one, `hs ratchet add NAME --command CMD` where CMD prints today's reading.", "");
+  if (d.baselines?.length) {
+    // Read as they are (NS-209): each number a held value, observed until a command gives today's reading.
+    out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}.`, "# Each number is read as it is; add command = \"…\" (JSON in the same shape) to judge today's against it.");
+    const names = new Set<string>();
+    for (const b of d.baselines.slice(0, 30)) {
+      let name = key(b.split("/").at(-1)!.replace(/\.json$/, ""));
+      while (names.has(name) || tasks.some(([k]) => k === name)) name = `${name}-2`;
+      names.add(name);
+      out.push(`[ratchet.${name}]`, `source = ${str(b)}`);
+    }
+    if (d.baselines.length > 30) out.push(`# and ${d.baselines.length - 30} more`);
+    out.push("");
+  }
   for (const { file, runs } of d.ci) {
     out.push(`# CI ${file} runs:`, ...(runs.length ? runs.map((r) => `#   ${r}`) : ["#   (no run steps)"]));
     const covered = new Set(tasks.flatMap(([, , c]) => [c, c.replace(/ "\$@"$/, "")]));
@@ -298,7 +372,7 @@ export function propose(d: Discovery): string {
 const CHECKS = ["check:fast", "check", "verify", "ci", "test:ci", "precommit", "test"];
 
 /** The CI workflow hs init proposes: the same one hs ci --workflow writes (verify, then a PR comment). */
-export const WORKFLOW = workflow("hs");
+export const WORKFLOW = workflow("hs", pinnable());
 
 export interface Wiring {
   /** package.json with a haystack script, and hs verify first in the fast check. */

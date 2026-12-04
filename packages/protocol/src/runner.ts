@@ -68,6 +68,8 @@ export interface Receipt {
   finished_at: string;
   exit_code?: number;
   outputs: Record<string, unknown>;
+  /** The tool that wrote it: hs's version and the revision it was built from (NS-273), so a pinned gate can say which. */
+  tool?: { name: string; version: string; revision: string };
   /** Present when the receipt was produced outside any coordinator request. */
   /** direct: someone ran hs; requested: a coordinator asked; observation: needle looked; agent: run inside an agent's copy, not project truth. */
   origin?: "direct" | "requested" | "observation" | "agent";

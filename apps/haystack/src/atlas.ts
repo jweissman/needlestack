@@ -23,6 +23,8 @@ export interface AtlasCapability {
   line?: number;
   /** `- pin: CLAIM → FILE › TEST` lines nested under it. */
   pins?: AtlasPin[];
+  /** A projected feature: met (its item is closed) or wanted (still open). */
+  status?: "met" | "wanted";
 }
 
 export interface AtlasNode {
@@ -275,11 +277,14 @@ export interface AtlasView {
 }
 
 export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, string> = {}): AtlasView {
-  // A feature item with no capability of its own is its own capability (the projected atlas's leaves).
-  const work = items.filter((i) => i.kind !== "initiative").map((i) => (i.capability || i.kind !== "feature" ? i : { ...i, capability: i.id }));
+  // An item that is itself a leaf (a projected atlas's feature or scenario) is its own capability.
+  const leaves = allCapabilities(atlas);
+  const work = items.filter((i) => i.kind !== "initiative").map((i) => (i.capability || (i.kind !== "feature" && !leaves.has(i.id)) ? i : { ...i, capability: i.id }));
   // Where each item lands; the item itself keeps the register's own word.
   const place = placer(atlas, aliases);
-  const at = new Map(work.map((i) => [i, place(i.capability)] as const));
+  // An item that names no place lands by a hashtag that is a group's key (`#parser` → Parser), never by a guess.
+  const byTag = (i: Item) => (i.tags ?? []).map((t) => place(t)).find((p) => p?.node);
+  const at = new Map(work.map((i) => [i, place(i.capability) ?? (i.capability ? undefined : byTag(i))] as const));
   // Rollups count items by where they land, so an aliased item counts once, under its target.
   const quietOf = work.map((i) => ({ ...i, capability: at.get(i)?.cap }));
   const under = (n: AtlasNode) => {
@@ -360,7 +365,8 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     for (const c of n.capabilities) {
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;
-      out.push(`${cut(ci, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${c.pins?.length ? `${c.pins.length} pin${c.pins.length === 1 ? "" : "s"}` : "no pins"}`);
+      const ci2 = c.status ? `${indent}   ${c.status === "met" ? "✓" : "○"} ${c.id} ${c.status}` : ci;
+      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${c.pins?.length ? `${c.pins.length} pin${c.pins.length === 1 ? "" : "s"}` : "no pins"}`);
       if (opts.items) for (const p of c.pins ?? []) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
       if (opts.items)
         for (const i of c.items.filter((i) => !opts.open || i.state !== "closed"))
@@ -384,7 +390,7 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
  * first uses them, and a `proof` column (`FILE › TEST`) is its pin. Other items roll up onto a feature by naming
  * its id as their capability. Nothing is authored twice: the register is the atlas.
  */
-export function projectAtlas(items: Pick<Item, "id" | "what" | "kind" | "tags" | "proof">[], kinds = ["feature"]): Atlas {
+export function projectAtlas(items: (Pick<Item, "id" | "what" | "kind" | "tags" | "proof"> & Partial<Pick<Item, "state">>)[], kinds = ["feature"]): Atlas {
   const roots: AtlasNode[] = [];
   const title = (t: string) => t.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   for (const item of items.filter((i) => kinds.includes(i.kind))) {
@@ -395,7 +401,8 @@ export function projectAtlas(items: Pick<Item, "id" | "what" | "kind" | "tags" |
       let node = level.find((n) => n.title === title(tag));
       if (!node) {
         const label = labelFor(depth, level.length);
-        node = { label, path: parent ? `${parent.path}.${label}` : label, title: title(tag), emoji: emojiFor(tag), depth, children: [], capabilities: [] };
+        // The tag is the group's key: an item tagged #parser that names no feature lands on Parser (NS-219).
+        node = { label, path: parent ? `${parent.path}.${label}` : label, title: title(tag), emoji: emojiFor(tag), key: tag, depth, children: [], capabilities: [] };
         level.push(node);
       }
       parent = node;
@@ -403,20 +410,23 @@ export function projectAtlas(items: Pick<Item, "id" | "what" | "kind" | "tags" |
     });
     const name = item.what.replace(/(?:^|\s)#[A-Za-z][\w-]*/g, "").replace(/\s+/g, " ").trim();
     const pin = item.proof ? parsePin(`${name} → ${item.proof}`, item.id) : undefined;
-    parent!.capabilities.push({ id: item.id, title: name, ...(pin && typeof pin !== "string" ? { pins: [pin] } : {}) });
+    parent!.capabilities.push({ id: item.id, title: name, ...(item.state ? { status: item.state === "closed" ? ("met" as const) : ("wanted" as const) } : {}), ...(pin && typeof pin !== "string" ? { pins: [pin] } : {}) });
   }
   return { source: "the register's feature items, by hashtag", roots };
 }
 
-type AtlasItems = (Pick<Item, "capability"> & Partial<Pick<Item, "id" | "what" | "kind" | "tags" | "proof" | "section">>)[];
+type AtlasItems = (Pick<Item, "capability"> & Partial<Pick<Item, "id" | "what" | "kind" | "tags" | "proof" | "section" | "state">>)[];
 
 /** The authored atlas when configured (falling back if it is missing); else the register's feature items, projected; else one derived from capability paths. */
-export async function loadAtlas(root: string, source: string | undefined, items: AtlasItems): Promise<Atlas> {
+export async function loadAtlas(root: string, atlas: string | { source?: string; kinds?: string[] } | undefined, items: AtlasItems): Promise<Atlas> {
+  const source = typeof atlas === "string" ? atlas : atlas?.source;
+  // Which register kinds are the projected atlas's leaves (NS-219): features by default, or the repository's own word.
+  const kinds = (typeof atlas === "object" && atlas?.kinds) || ["feature"];
   if (source) {
     const file = Bun.file(`${root}/${source}`);
     if (await file.exists()) return parseAtlas(await file.text(), source).atlas;
   }
-  const features = items.filter((i): i is Item => i.kind === "feature" && !!i.id);
-  if (features.length) return projectAtlas(features);
+  const features = items.filter((i): i is Item => kinds.includes(i.kind ?? "") && !!i.id);
+  if (features.length) return projectAtlas(features, kinds);
   return deriveAtlas(items);
 }

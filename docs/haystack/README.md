@@ -16,6 +16,7 @@ right:
 | [boundaries](boundaries.md) | the architecture you mean, held; and the plan for pulling code apart |
 | [maps](maps.md) | the register read as features (the atlas), defects (the punchlist) and debt, and the meter over them |
 | [measures, gates and tasks](measures.md) | numbers with history; one landing policy everywhere; your commands by name |
+| [providers](providers.md) | the repository's own runner for proofs hs can't read, and its own filing rules for changes; fail closed, read back |
 | [cold tests](cold.md) | would a newcomer get anywhere? an agent that has never seen the project, judged by a rubric; a fifth of health |
 | [work](work.md) | streams, sprints, the burnzone and the fire warden: motion without a project manager or flags |
 

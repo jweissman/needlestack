@@ -8,7 +8,7 @@ import { userInfo } from "node:os";
 import { findRoot, normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../packages/protocol/src/index.ts";
 import { catalog, resolve } from "./capabilities.ts";
 import { execute, revisionOf, tightenRatchets, type RunContext } from "./execute.ts";
-import { itemLine, planAdd, planSetState, readRegister, select, type Item } from "./register.ts";
+import { itemLine, readRegister, select, type Item } from "./register.ts";
 import { discover, init, propose } from "./init.ts";
 import { listen } from "./listen.ts";
 import { serveStdio } from "./serve.ts";
@@ -47,7 +47,7 @@ const START = `hs — your repository's register, gates and health, from the fil
             hs publish              reports onto the pals' shelf
 
   hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
-  hs help all lists every command. Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
+  hs help all lists every command; hs --version names the hs a repository pins. Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
 
 const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)
 
@@ -184,7 +184,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+const BOOLEAN = new Set(["version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -256,7 +256,7 @@ function printEvent(e: RunEvent) {
 
 function printReceipt(r: Receipt, spooled?: string) {
   const mark = r.status === "passed" ? "✓" : "✗";
-  console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})`);
+  console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}`);
   if (spooled) console.log(`  receipt → ${spooled}`);
 }
 
@@ -316,39 +316,40 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
     return 0;
   }
   if (action === "add" || action === "set") {
-    const patch =
+    // One way to change the register: in place, or through the repository's adapter (NS-274).
+    const { planChange } = await import("./adapters.ts");
+    const { shell } = await import("./execute.ts");
+    const change =
       action === "add"
-        ? await planAdd(ctx.root, ctx.config.register, {
-            // No --id: the next free one (NS-177); the patch's description names it.
-            id: one(o, "id") ?? "",
-            what: need(o, "what"),
-            kind: one(o, "kind"),
-            pri: one(o, "pri"),
-            capability: one(o, "capability"),
-            section: one(o, "section"),
-            source: one(o, "source"),
-            initiative: one(o, "initiative"),
-            needs: one(o, "needs"),
-            owner: one(o, "owner"),
-          })
-        : await planSet(ctx, id ?? "", o);
-    return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
+        ? {
+            op: "add" as const,
+            item: {
+              // No --id: the next free one (NS-177); the description names it.
+              id: one(o, "id") ?? "",
+              what: need(o, "what"),
+              kind: one(o, "kind"),
+              pri: one(o, "pri"),
+              capability: one(o, "capability"),
+              section: one(o, "section"),
+              source: one(o, "source"),
+              initiative: one(o, "initiative"),
+              needs: one(o, "needs"),
+              owner: one(o, "owner"),
+            },
+          }
+        : { op: "set" as const, id: id ?? "", fields: { state: one(o, "state"), pri: one(o, "pri"), capability: one(o, "capability"), owner: one(o, "owner") } };
+    const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
+    if (!o.flags.has("apply")) {
+      console.log(`dry run: ${plan.description}`);
+      if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
+      console.log("re-run with --apply");
+      return 0;
+    }
+    for (const f of plan.files) await Bun.write(`${ctx.root}/${f.path}`, f.next);
+    console.log(plan.description);
+    return 0;
   }
   throw new Error(`unknown register action ${action}`);
-}
-
-/** hs register set ID --state S --pri P --capability C --owner O: one patch, each field in place. */
-async function planSet(ctx: RunContext, id: string, o: Options): Promise<{ path: string; next: string; description: string }> {
-  const { planSetField, SETTABLE } = await import("./register.ts");
-  let patch = one(o, "state") ? await planSetState(ctx.root, ctx.config.register, id, one(o, "state")!) : undefined;
-  for (const field of SETTABLE) {
-    const value = one(o, field);
-    if (value === undefined) continue;
-    const next = await planSetField(ctx.root, ctx.config.register, id, field, value, patch?.next);
-    patch = { ...next, description: patch ? `${patch.description}; ${next.description.replace(`set ${id} `, "")}` : next.description };
-  }
-  if (!patch) throw new Error("register set ID needs --state, --pri, --capability or --owner");
-  return patch;
 }
 
 type CheckVerb = "define" | "show" | "run" | "tighten";
@@ -441,9 +442,16 @@ async function main(argv: string[]): Promise<number> {
     argv = argv.slice(2);
   }
   const o = options(argv);
-  const [subject = "help", action, name] = o.words;
+  const [subject = o.flags.has("version") ? "version" : "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
     console.log(subject === "help" && action === "all" ? HELP : subject === "help" && action === "ideas" ? IDEAS : o.words.length && subject !== "help" ? helpFor(subject) : START);
+    return 0;
+  }
+  if (subject === "version" || o.flags.has("version")) {
+    // The version a repository pins, and the revision it was built from (NS-273).
+    const { toolVersion } = await import("./execute.ts");
+    const t = toolVersion();
+    console.log(`hs ${t.version} (${t.revision})`);
     return 0;
   }
   if (subject === "init") return init(root, o.flags.has("apply"), o.values.get("register") ?? []);
@@ -568,7 +576,7 @@ async function main(argv: string[]): Promise<number> {
     case "atlas": {
       const { atlasView, loadAtlas, renderAtlas } = await import("./atlas.ts");
       const facts = await readRegister(ctx.root, ctx.config.register);
-      const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items), facts.items, ctx.config.atlas?.aliases);
+      const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas, facts.items), facts.items, ctx.config.atlas?.aliases);
       console.log(json ? JSON.stringify(view, null, 2) : renderAtlas(view, { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined }));
       return 0;
     }
@@ -602,7 +610,7 @@ async function main(argv: string[]): Promise<number> {
       const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
       const list = punchlist(facts.items, {
         kinds: one(o, "kind") ? [one(o, "kind")!] : ctx.config.punchlist?.kinds,
-        atlas: await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items),
+        atlas: await loadAtlas(ctx.root, ctx.config.atlas, facts.items),
         firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
       });
       console.log(json ? JSON.stringify(list, null, 2) : renderPunchlist(list, { why: o.flags.has("why") }));
@@ -896,10 +904,10 @@ async function main(argv: string[]): Promise<number> {
       if (o.flags.has("workflow")) {
         const hs = (await Bun.file(`${root}/bin/hs`).exists()) ? "bun bin/hs" : "bunx hs";
         if (!o.flags.has("apply")) {
-          console.log(`${ci.workflow(hs)}\n# dry run: re-run with --apply to write .github/workflows/haystack.yml`);
+          console.log(`${ci.workflow(hs, (await import("./version.ts")).pinnable())}\n# dry run: re-run with --apply to write .github/workflows/haystack.yml`);
           return 0;
         }
-        return patchFile(root,".github/workflows/haystack.yml", ci.workflow(hs), "wrote .github/workflows/haystack.yml", o.flags.has("apply"));
+        return patchFile(root,".github/workflows/haystack.yml", ci.workflow(hs, (await import("./version.ts")).pinnable()), "wrote .github/workflows/haystack.yml", o.flags.has("apply"));
       }
       const { loadAtlas } = await import("./atlas.ts");
       const { checkAtlasPins } = await import("./pins.ts");
@@ -907,7 +915,7 @@ async function main(argv: string[]): Promise<number> {
       const base = ci.mergeBase(root, one(o, "base") ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
       const changed = ci.changedFiles(root, base);
       const items = (await readRegister(root, ctx.config.register)).items;
-      const atlas = await loadAtlas(root, ctx.config.atlas?.source, items);
+      const atlas = await loadAtlas(root, ctx.config.atlas, items);
       const atlasChanged = !!ctx.config.atlas?.source && changed.includes(ctx.config.atlas.source);
       const report = {
         base,
@@ -1071,7 +1079,7 @@ async function main(argv: string[]): Promise<number> {
       const { loadAtlas } = await import("./atlas.ts");
       const { pinsFor, runAtlasPins } = await import("./pins.ts");
       const facts = await readRegister(ctx.root, ctx.config.register);
-      const atlas = await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items);
+      const atlas = await loadAtlas(ctx.root, ctx.config.atlas, facts.items);
       const only = pinsFor(atlas, action, facts.items);
       if (typeof only === "string") throw new Error(only);
       const results = await runAtlasPins(ctx.root, atlas, ctx.revision, only, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine);

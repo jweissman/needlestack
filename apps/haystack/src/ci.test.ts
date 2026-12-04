@@ -1,3 +1,4 @@
+import { pinnable, toolVersion } from "./version.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,6 +70,15 @@ describe("hs ci", () => {
     expect(yml).toContain("bun bin/hs ci --base origin/${{ github.base_ref }}");
     expect(yml).toContain("--edit-last");
     expect(yml).toContain("fetch-depth: 0");
+  });
+
+  test("the workflow installs the exact hs that wrote it; every receipt names its hs (NS-273)", () => {
+    expect(workflow("hs", "8dc1b1a")).toContain("bun install --global github:jweissman/needlestack#8dc1b1a   # hs, needle and pals, pinned (hs --version)");
+    expect(workflow("hs")).toContain("pin one with #REVISION (hs --version)");
+    expect(pinnable({ name: "hs", version: "0.1.0", revision: "8dc1b1a" })).toBe("8dc1b1a");
+    expect(pinnable({ name: "hs", version: "0.1.0", revision: "8dc1b1a+dirty" })).toBeUndefined();
+    expect(pinnable({ name: "hs", version: "0.1.0", revision: "unknown" })).toBeUndefined();
+    expect(toolVersion()).toMatchObject({ name: "hs", version: "0.1.0" });
   });
 
   test("reads changes, commits and the register at the merge base from git", () => {

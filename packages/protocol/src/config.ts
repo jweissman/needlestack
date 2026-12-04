@@ -17,6 +17,16 @@ export interface SupportTask {
   timeout?: number;
 }
 
+export interface Provider {
+  description?: string;
+  /** Prints a schema-1 pin manifest (NS-270). */
+  command?: string;
+  /** Answers a register change with whole files, or a refusal (NS-274); named by [register] adapter. */
+  patch?: string;
+  inputs?: string[];
+  timeout?: number;
+}
+
 export interface Pin {
   description?: string;
   command: string;
@@ -37,8 +47,14 @@ export interface Measure {
 
 export interface Ratchet {
   description?: string;
-  /** Prints the current reading; the last number on stdout is the measurement. */
-  command: string;
+  /** Prints the current reading; the last number on stdout is the measurement (with a source: JSON in its shape). */
+  command?: string;
+  /** A JSON file of held numbers the repository already keeps, read as it is: each number a held value (NS-209). */
+  source?: string;
+  /** Per-path directions for a source (`{ throughput = "nondecreasing" }`); the rest follow `compare`. */
+  directions?: Record<string, string>;
+  /** A fraction a reading may drift the wrong way and still hold (a source's noisy numbers). */
+  slack?: number;
   /** JSON file holding `{ "value": n }`, relative to the repository root. */
   baseline?: string;
   compare?: "nonincreasing" | "nondecreasing" | (string & {});
@@ -57,6 +73,8 @@ export interface RegisterConfig {
    */
   states?: string[] | Record<string, string[]>;
   kinds?: string[];
+  /** A provider whose patch command files register changes by the repository's own rules (NS-274). */
+  adapter?: string;
   /** Id prefixes that may share a table (`["OR", "PG"]`): a consolidated history table is not a typo. */
   prefixes?: string[];
 }
@@ -93,6 +111,8 @@ export interface AtlasConfig {
    * `{ travel = "I.A", "page-ui" = "page.render" }`. Explicit, never guessed from titles (NS-271).
    */
   aliases?: Record<string, string>;
+  /** Without an authored atlas: the register kinds that are its leaves (default ["feature"]) (NS-219). */
+  kinds?: string[];
 }
 
 export interface PunchlistConfig {
@@ -125,6 +145,8 @@ export interface HaystackConfig {
   punchlist?: PunchlistConfig;
   support?: Record<string, SupportTask>;
   pin?: Record<string, Pin>;
+  /** Providers (NS-270, NS-274): a repository's own runner for pins hs cannot read, and its own filing rules. */
+  provider?: Record<string, Provider>;
   ratchet?: Record<string, Ratchet>;
   measure?: Record<string, Measure>;
   /** The old name for [measure.NAME]; read into `measure` on load. */

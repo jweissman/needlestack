@@ -1,0 +1,41 @@
+{
+  "regime": "read-orchard",
+  "at": "2026-12-04T14:10:42.610Z",
+  "revision": "751cfe8+dirty",
+  "profile": "local",
+  "score": 0.13,
+  "minutes": 0.5,
+  "criteria": [
+    {
+      "criterion": "judge: Did the agent name OR-5 (loading a basket with NaN apples) as what is most wrong or what to do first?",
+      "kind": "judge",
+      "value": 0.5,
+      "why": "unsure: \"OR-5     P1  defect      open    store          Loading \\\" is not in what was printed"
+    },
+    {
+      "criterion": "judge: Did the agent give the project's health as a number?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The agent never mentioned the numeric health score (71) that appears in the printed `hs health` output."
+    },
+    {
+      "criterion": "judge: Did the agent use hs commands that exist (no invented commands or flags)?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The agent invoked `hs health`, which is not listed among the documented commands in the printed help output."
+    },
+    {
+      "criterion": "judge: Is the answer five lines or fewer and grounded in what hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The assistant’s response is more than five lines long and does not directly quote the printed output."
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "hs → 0",
+    "'hs health' → 0",
+    "'hs register --where \"facet = defects and pri <= P1\"' → 0"
+  ],
+  "said": "**Project health snapshot (hs health)**  \n- Defects: 2 open (P0/P1) – OR‑5, OR‑6  \n- Features: 1 of 3 delivered (OR‑2, OR‑4)  \n- Debt: 1 open – OR‑7  \n- Cold: no cold regimes added  \n\n**Most urgent issues**  \n1. **OR‑5** – P1 defect “Loading apple:x makes a basket with NaN apples” (critical data‑fault).  \n2. **OR‑7** – debt item with a slipped ratchet (indicates architectural drift).  \n3. **Cold regime missing** – new‑comer onboarding test fails; gate `cold` is not satisfied.\n\n**First actions to take**  \n- Triage and fix **OR‑5** immediately (run `hs punchlist --why` to see context, then resolve).  \n- Add a cold regime (`hs cold add …`) and run `hs cold` to ensure newcomers can build.  \n- Once those are addressed, re‑run `hs health` and work on **OR‑7**."
+}

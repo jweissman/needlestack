@@ -4,7 +4,7 @@
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { parseAtlas, placer, type Atlas } from "./atlas.ts";
-import { DEFAULT_KINDS, distance, KNOWN_COLUMNS, normalize, parseRegister, statesOf, tables, type RegisterRow } from "./register.ts";
+import { DEFAULT_KINDS, distance, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
   level: "error" | "warning";
@@ -32,7 +32,14 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
   const legal = new Set(config.register?.prefixes ?? []);
   const rows: RegisterRow[] = [];
   let tableCount = 0;
-  for (const source of sources) {
+  for (const source of expandSources(root, sources)) {
+    if (source.startsWith("provider:")) {
+      // A provider's items (NS-215): read from its last result; lint checks them with the rest below.
+      const got = await providerRows(root, source);
+      if (!got) add("warning", source, "missing-source", "no items yet; hs pins runs the provider and keeps its items");
+      rows.push(...(got ?? []));
+      continue;
+    }
     const file = Bun.file(`${root}/${source}`);
     if (!(await file.exists())) {
       // Not there yet is a beginning, not a fault: the first `hs register add` writes it.
@@ -42,7 +49,8 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
     const text = await file.text();
     const found = tables(text);
     tableCount += found.length;
-    if (!found.length) add("error", source, "no-tables", "no Markdown table with an `id` column");
+    // Tables, checklists, a heading per issue or front matter all count (NS-218); a file with none reads as nothing.
+    if (!found.length && !parseRegister(text, source).length) add("error", source, "no-tables", "no register here: no table with an `id` column, no `- [ ] ID` checklist, no `### ID` heading with a status, no front matter with an id");
     for (const t of found) {
       const where = `${source}:${t.start + 1}`;
       // The repository's own columns (source, notes, links) are its words and stay unread; only a near miss of a

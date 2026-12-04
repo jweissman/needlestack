@@ -6,7 +6,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import type { RatchetResult } from "./execute.ts";
 import { atlasPins, type AtlasPinResult } from "./pins.ts";
 import type { Atlas } from "./atlas.ts";
-import { normalize, parseRegister, type Item } from "./register.ts";
+import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
 export const MARKER = "<!-- haystack:ci -->";
@@ -53,7 +53,7 @@ export function commitMessages(root: string, base: string): string {
 }
 
 export function registerAt(root: string, config: RegisterConfig, rev: string): Item[] {
-  const rows = (config.sources ?? []).flatMap((s) => parseRegister(git(root, "show", `${rev}:${s}`) ?? "", s));
+  const rows = expandSources(root, config.sources).flatMap((s) => parseRegister(git(root, "show", `${rev}:${s}`) ?? "", s));
   return normalize(rows, config).items;
 }
 
@@ -117,7 +117,11 @@ export function renderComment(r: CiReport): string {
 }
 
 /** A GitHub Actions workflow that gates on verify and keeps one comment current on each pull request. */
-export function workflow(hs: string): string {
+/** The CI workflow; `pin` installs that exact revision of hs (NS-273: a required gate needs a pinned tool). */
+export function workflow(hs: string, pin?: string): string {
+  const install = pin
+    ? `      - run: bun install --global github:jweissman/needlestack#${pin}   # hs, needle and pals, pinned (hs --version)\n`
+    : "      - run: bun install --global github:jweissman/needlestack   # hs, needle and pals; pin one with #REVISION (hs --version)\n";
   return `# Haystack: the verify gate, and a pull request comment with touched pins,
 # ratchet deltas and register items. Written by \`${hs} ci --workflow --apply\`.
 name: haystack
@@ -135,7 +139,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-${hs === "hs" ? "      - run: bun install --global github:jweissman/needlestack   # hs, needle and pals\n" : ""}      - name: verify
+${hs === "hs" ? install : ""}      - name: verify
         run: ${hs} verify
       - name: report
         if: always()

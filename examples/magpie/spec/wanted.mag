@@ -1,0 +1,11 @@
+# Wanted behaviour: scenarios not yet met. Each is a register item, kept here, not in the buglist.
+
+scenario night-trains
+  item: MG-20
+  feature: travel.road
+  wanted: trains run at night
+
+scenario harbour-tides
+  item: MG-21
+  feature: travel.sea
+  wanted: a ferry waits for the tide

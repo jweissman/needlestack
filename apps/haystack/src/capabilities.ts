@@ -109,7 +109,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       source: "haystack",
       resolution: "intrinsic",
       inputs: intrinsicInputs(name, config),
-      version: version({ intrinsic: name, pin: config.pin, ratchet: config.ratchet, register: config.register, gate: config.gate }),
+      version: version({ intrinsic: name, pin: config.pin, provider: config.provider, ratchet: config.ratchet, register: config.register, gate: config.gate }),
     });
   }
   for (const [name, task] of Object.entries(config.support ?? {})) {

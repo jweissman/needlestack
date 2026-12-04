@@ -17,5 +17,17 @@ rewriting it:
 - **`doc/generated/projection.md`.** Generated, and marked "do not edit".
 
 The end-to-end test `e2e/magpie.e2e.test.ts` copies it into a fresh git
-repository and walks the adoption. Owed: a proof grammar hs can't read, behind
-a provider (NS-270).
+repository and walks the adoption.
+
+**A proof language hs can't read.** Some claims are proved in `spec/*.mag`,
+magpie's own spec language. `script/spec-pins.ts` runs them and prints a pin
+manifest. Once `.haystack` declares it as a provider (`[provider.specs]`), hs
+verifies those claims through magpie's own runner, and drops none of them.
+Scenarios that name an item (`item: MG-20`) are also register items, kept where
+they live. Add `"provider:specs"` to `[register] sources` and hs reads them:
+met when the scenario holds, wanted while it only says `wanted:`.
+
+**Its own filing rules.** `script/register-adapter.ts` is magpie's register
+adapter. A new item's ID comes from its area. Wanted behaviour belongs in
+`spec/`, not the buglist. Closing an item moves its row to the record. See
+[providers](../../docs/haystack/providers.md).

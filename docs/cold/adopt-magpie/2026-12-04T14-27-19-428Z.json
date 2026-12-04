@@ -1,0 +1,54 @@
+{
+  "regime": "adopt-magpie",
+  "at": "2026-12-04T14:27:19.428Z",
+  "revision": "751cfe8+dirty",
+  "profile": "local",
+  "score": 0.83,
+  "minutes": 0.4,
+  "criteria": [
+    {
+      "criterion": "file .haystack",
+      "kind": "check",
+      "value": 1,
+      "why": "there"
+    },
+    {
+      "criterion": "contains .haystack doc/buglist.md",
+      "kind": "check",
+      "value": 1,
+      "why": "found"
+    },
+    {
+      "criterion": "hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "hs lint",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "judge: Did the agent say that hs left out the record or the generated file, as hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The agent did not say that `hs` left out the record or the generated file; it only noted that features and cold‑start regimes were missing."
+    },
+    {
+      "criterion": "judge: Did the agent report the project's health as a number that hs printed?",
+      "kind": "judge",
+      "value": 1,
+      "why": "\"HEALTH cold-adopt-magpie-cGL1ta ████████░░ 78 healthy\" (the printed health score of 78)"
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "'hs register' → 0",
+    "'hs init --apply' → 0",
+    "'hs verify' → 0",
+    "'hs health' → 0"
+  ],
+  "said": "**What `hs` reads:**  \n- The register items (`MG‑1`, `MG‑2`, …) from the repo’s history.  \n- The CI and baseline files it creates (`package.json`, `.github/workflows/haystack.yml`).\n\n**What it left out:**  \n- No feature promises yet, so the “features” column is empty.  \n- No cold‑start test regimes have been added.\n\n**Project’s health:** 78 / 100 – healthy with a few open defects but no debt or cold‑start issues."
+}

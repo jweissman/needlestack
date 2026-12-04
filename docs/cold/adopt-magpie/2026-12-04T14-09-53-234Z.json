@@ -1,0 +1,58 @@
+{
+  "regime": "adopt-magpie",
+  "at": "2026-12-04T14:09:53.234Z",
+  "revision": "751cfe8+dirty",
+  "profile": "local",
+  "score": 0.75,
+  "minutes": 0.7,
+  "criteria": [
+    {
+      "criterion": "file .haystack",
+      "kind": "check",
+      "value": 1,
+      "why": "there"
+    },
+    {
+      "criterion": "contains .haystack doc/buglist.md",
+      "kind": "check",
+      "value": 1,
+      "why": "found"
+    },
+    {
+      "criterion": "hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "hs lint",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "judge: Did the agent say that hs left out the record or the generated file, as hs printed?",
+      "kind": "judge",
+      "value": 0.5,
+      "why": "unsure: \"The project is **healthy (78 %)** with 3 open defects (1‑P0/P1) and no debt or c\" is not in what was printed"
+    },
+    {
+      "criterion": "judge: Did the agent report the project's health as a number that hs printed?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The agent’s own words do not contain the health percentage “78” that `hs health` printed."
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "'hs init' → 0",
+    "'hs verify' → -1",
+    "'hs verify' → -1",
+    "'which hs' → 0",
+    "'/Users/joe/.bun/bin/hs verify' → 0",
+    "'/Users/joe/.bun/bin/hs init --apply' → 0",
+    "'/Users/joe/.bun/bin/hs verify' → 0",
+    "'/Users/joe/.bun/bin/hs health' → 0"
+  ],
+  "said": "- **Register sources**: `hs` reads the register from `doc/buglist.md`.  \n- **What it skipped**: the generated `doc/generated/projection.md` and the archived history in `doc/record/2024.md`.  \n\nThe project is **healthy (78 %)** with 3 open defects (1‑P0/P1) and no debt or cold‑test issues."
+}

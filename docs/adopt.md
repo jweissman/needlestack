@@ -18,6 +18,7 @@ repository that has never heard of needlestack.
 
 ```sh
 bun install && bun link              # in a needlestack checkout: puts hs on your PATH
+hs --version                        # the version and revision; pin it in CI (docs/release.md)
 cd your-repo
 hs stats
 ```

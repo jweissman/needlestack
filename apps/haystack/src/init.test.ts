@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { choose, discover, propose, workflowRuns, wrapperCommands } from "./init.ts";
+import { choose, discover, justRecipes, makeTargets, propose, rakeTasks, workflowRuns, wrapperCommands } from "./init.ts";
 
 const CI = `name: ci
 on: [push]
@@ -66,7 +66,7 @@ describe("hs init", () => {
       expect(propose(await discover(root))).toContain('[support.test]\ndescription = "Run the 1 test files with bun test"\ncommand = "bun test"');
     });
     await repo({}, async (root) => {
-      expect(propose(await discover(root))).toContain("No package scripts or test files found");
+      expect(propose(await discover(root))).toContain("No package scripts, make, just or rake targets, task scripts or test files found");
     });
   });
 
@@ -134,6 +134,27 @@ describe("hs init", () => {
         Bun.spawnSync(["git", "init", "-q"], { cwd: root });
         expect((await discover(root)).registers).toEqual(["doc/bugs.md", "b/tasks.md", "a/tasks.md"]);
         expect(propose(choose(d, ["doc/record/2024-bugs.md"]))).toContain('# reading doc/record/2024-bugs.md: named with --register\n[register]\nsources = ["doc/record/2024-bugs.md"]');
+      },
+    );
+  });
+
+  test("a repository's other doors: make, just and rake targets, and a script per task", async () => {
+    expect(makeTargets(".PHONY: test\nCC := cc\ntest: build\n\tgo test ./...\nbuild:\n%.o: %.c\nlint :\n")).toEqual(["test", "build", "lint"]);
+    expect(justRecipes("set shell := [\"bash\"]\nalias t := test\ntest *args:\n  cargo test\n@fmt:\n  cargo fmt\nversion := \"1\"\n")).toEqual(["test", "fmt"]);
+    expect(rakeTasks("task :test do\nend\ntask default: :test\ntask \"db:seed\" do\nend\n")).toEqual(["test", "default", "db:seed"]);
+    await repo(
+      { Makefile: "test:\n\tgo test ./...\nrelease:\n\t./release.sh\n", "script/bootstrap": "#!/bin/sh\n", "bin/setup": "#!/bin/sh\n", "bin/rails": "#!/bin/sh\n" },
+      async (root) => {
+        for (const f of ["script/bootstrap", "bin/setup", "bin/rails"]) Bun.spawnSync(["chmod", "+x", join(root, f)]);
+        const text = propose(await discover(root));
+        expect(text).toContain('[support.test]\ndescription = "Makefile target \\"test\\""\ncommand = "make test"\npermissions = ["repository:read"]');
+        expect(text).toContain('[support.release]\ndescription = "Makefile target \\"release\\""\ncommand = "make release"\npermissions = ["repository:write"]');
+        expect(text).toContain('[support.bootstrap]\ndescription = "the script/bootstrap script"\ncommand = "script/bootstrap"');
+        expect(text).toContain('[support.setup]\ndescription = "the bin/setup script"');
+        // bin/rails is a tool, not a task.
+        expect(text).not.toContain("bin/rails");
+        await Bun.write(join(root, ".haystack"), text);
+        expect(Object.keys((await readHaystackConfig(root)).support ?? {})).toEqual(["test", "release", "setup", "bootstrap"]);
       },
     );
   });

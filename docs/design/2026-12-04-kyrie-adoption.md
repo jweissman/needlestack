@@ -119,9 +119,9 @@ The report's stages are written from Kyrie's side. Ours, in order:
 | **0. Done** | narrative cells: read (PR #1), and write (today) | observe without rewriting |
 | **1. First minute** ✓ | NS-267 phase lines when slow, history read in one git process, receipts that tell a sandbox refusal from a failing test; NS-268 one authority first, with reasons, and the feature map found; NS-272 lint quiet on history, grouped | the pull factor; small, independent, testable on fixtures |
 | **2. Identity** ✓ | NS-269 `- pin \`ID\`: …`; NS-271 a heading's key and `[atlas] aliases` | cheap, and the provider work depends on them |
-| **3. The seam** | NS-270 pin providers (design page, then build); NS-275 the magpie fixture ✓ (journey test, and `adopt-magpie` at 100% on its first cold run) | closes blind spot 3; the parity target |
-| **4. Releasable** | NS-273 licence, tag, version in receipts | lets Kyrie make hs a required gate |
-| **5. Writing** | NS-274 mutation adapters | only after round-trip parity |
+| **3. The seam** ✓ | NS-270 pin providers ([providers](../haystack/providers.md)), with the items verb (NS-215); NS-275 the magpie fixture ✓ (journey test, and `adopt-magpie` at 100% on its first cold run) | closes blind spot 3; the parity target |
+| **4. Releasable** | NS-273 ✓ version in every receipt, `hs --version`, CI pinned to a revision ([release](../release.md)); NS-276 licence and tag: the owner's | lets Kyrie make hs a required gate |
+| **5. Writing** ✓ | NS-274 adapters, with every answer read back before it is written | only after round-trip parity |
 
 **The parity target, made ours.** The report sets a crisp acceptance: "hs
 represents and verifies the same 1,024 claims without a Kyrie-specific branch

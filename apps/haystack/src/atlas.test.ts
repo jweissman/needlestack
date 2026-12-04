@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { areaOf, atlasView, deriveAtlas, loadAtlas, parseAtlas, projectAtlas } from "./atlas.ts";
+import { areaOf, atlasView, deriveAtlas, loadAtlas, parseAtlas, projectAtlas, renderAtlas } from "./atlas.ts";
 import { normalize, parseRegister } from "./register.ts";
 import { punchlist } from "./punchlist.ts";
 import type { Item } from "./register.ts";
@@ -157,5 +157,29 @@ test("the atlas as a projection of the register: feature items by hashtag, in th
   expect(loaded.source).toBe("the register's feature items, by hashtag");
   const view = atlasView(loaded, items);
   expect(view.unmapped).toEqual([]);
+});
+
+test("the projected atlas grows up: chosen leaves, met or wanted, and items tagged with a group roll onto it", async () => {
+  const text = `| id | what | kind | state | capability |
+|---|---|---|---|---|
+| S-1 | Trailing commas parse #parser | scenario | met | |
+| S-2 | Unicode identifiers #parser | scenario | wanted | |
+| S-3 | Errors point at the column #errors | scenario | wanted | |
+| K-1 | Comma after a comment crashes #parser | defect | open | |
+| K-2 | Slow on big files #perf | defect | open | |
+| R-1 | Faster lexing | requirement | open | S-2 |
+`;
+  const { items } = normalize(parseRegister(text, "r.md"), { states: { closed: ["met"], open: ["wanted"] }, kinds: ["scenario", "defect", "requirement"] });
+  // [atlas] kinds = ["scenario"]: scenarios are the leaves.
+  const atlas = await loadAtlas("/nowhere", { kinds: ["scenario"] }, items);
+  const v = atlasView(atlas, items);
+  const parser = v.nodes[0]!;
+  expect(parser.capabilities.map((c) => [c.id, c.status])).toEqual([["S-1", "met"], ["S-2", "wanted"]]);
+  // K-1 names no scenario but is tagged #parser: it lands on the Parser group itself; R-1 names its scenario.
+  expect(parser.direct.map((i) => i.id)).toEqual(["K-1"]);
+  expect(parser.capabilities[1]!.items.map((i) => i.id)).toEqual(["S-2", "R-1"]); // a leaf counts among its own items, as features do
+  // A tag that is no group is not a guess: K-2 stays unmapped.
+  expect(v.unmapped.map((i) => i.id)).toEqual(["K-2"]);
+  expect(renderAtlas(v)).toContain("✓ S-1 met");
 });
 

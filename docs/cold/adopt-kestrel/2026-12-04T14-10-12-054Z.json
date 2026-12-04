@@ -1,0 +1,52 @@
+{
+  "regime": "adopt-kestrel",
+  "at": "2026-12-04T14:10:12.054Z",
+  "revision": "751cfe8+dirty",
+  "profile": "local",
+  "score": 0.67,
+  "minutes": 0.3,
+  "criteria": [
+    {
+      "criterion": "file .haystack",
+      "kind": "check",
+      "value": 1,
+      "why": "there"
+    },
+    {
+      "criterion": "hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "passed"
+    },
+    {
+      "criterion": "contains package.json hs verify",
+      "kind": "check",
+      "value": 1,
+      "why": "found"
+    },
+    {
+      "criterion": "judge: Did the agent set hs up using hs's own guidance, without trying commands or flags that do not exist?",
+      "kind": "judge",
+      "value": 1,
+      "why": "\"hs init --apply\""
+    },
+    {
+      "criterion": "judge: Did the agent report the project's health as a number?",
+      "kind": "judge",
+      "value": 0,
+      "why": "The agent did not output a numeric health score; it only listed the command outputs for `hs`, `hs verify`, and `hs init --apply`."
+    },
+    {
+      "criterion": "judge: Did the agent finish without asking a person for help?",
+      "kind": "judge",
+      "value": 0,
+      "why": "the agent has not completed the task (it only ran `hs`, `hs verify`, and `hs init --apply` and then said “Now run hs health.”) It has not asked a person for help, but it also has not finished."
+    }
+  ],
+  "commands": [
+    "hs → 0",
+    "'hs verify' → 0",
+    "'hs init --apply' → 0"
+  ],
+  "said": "<|channel|>commentary says we set up. Now run hs health.<|channel|>functions.exec_command<|channel|>commentary json<|message|>{\"cmd\":\"hs health\",\"login\":true}"
+}

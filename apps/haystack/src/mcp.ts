@@ -78,7 +78,7 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
         const { loadAtlas } = await import("./atlas.ts");
         const { punchlist } = await import("./punchlist.ts");
         const facts = await items();
-        return punchlist(facts.items, { kinds: a.kind ? [a.kind] : ctx.config.punchlist?.kinds, atlas: await loadAtlas(ctx.root, ctx.config.atlas?.source, facts.items) });
+        return punchlist(facts.items, { kinds: a.kind ? [a.kind] : ctx.config.punchlist?.kinds, atlas: await loadAtlas(ctx.root, ctx.config.atlas, facts.items) });
       },
     },
     {

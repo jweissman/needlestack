@@ -165,8 +165,11 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { readings, series } = await import("./measure.ts");
   const { existsSync, readFileSync } = await import("node:fs");
   const { items } = await readRegister(root, config.register);
-  const pins = await loadAtlas(root, config.atlas?.source, items)
+  // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
+  const { asPins, lastProvided } = await import("./providers.ts");
+  const pins = await loadAtlas(root, config.atlas, items)
     .then((a) => checkAtlasPins(root, a))
+    .then((rs) => [...rs, ...asPins(lastProvided(root, config))])
     .then((rs) => ({ total: rs.length, holding: rs.filter((r) => r.holds).length }))
     .catch(() => undefined);
   // A ratchet has slipped when its latest reading is past its baseline the wrong way.
