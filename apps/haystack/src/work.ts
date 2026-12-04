@@ -153,6 +153,9 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
   }
   let cost = 0;
   let worker = ladder[0]!;
+  const item = items.find((i) => i.id === id);
+  const needsTest = item?.kind === "requirement" || item?.kind === "defect";
+  let sentBackForTest = false;
   const escalate = async (reason: string): Promise<WorkResult> => {
     // 6. Past the last rung: a note a person triages; the lane stays for them to look at.
     await addNote(ctx.root, ctx.config.register ?? {}, `hs work escalated ${id} (lane ${lane.id}, tried ${ladder.join(" → ")}): ${reason}`, "haystack");
@@ -177,6 +180,20 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
       attempts.push(attempt);
       // An agent that changed nothing is stuck, whatever it says (NS-105).
       const nothing = !out.files && !(out.lane?.commits ?? 0);
+      // A requirement or defect met without a test is not ready: sent back once, then a person's (NS-202).
+      const untested = r.status === "passed" && !nothing && needsTest && !changesTest(ctx.root, `${lane.base}...${lane.branch}`);
+      if (untested && sentBackForTest) {
+        recordTrial(ctx.root, { item: id, profile, rung, landed: false, cost: out.cost_usd ?? 0 });
+        attempt.reason = "no test, after being sent back for one";
+        return escalate(`${profile} (${r.run}) passed the gates but adds or changes no test, after being sent back for one`);
+      }
+      if (untested) {
+        sentBackForTest = true;
+        attempt.reason = `no test: a ${item?.kind} needs a test that fails without the change`;
+        recordTrial(ctx.root, { item: id, profile, rung, landed: false, cost: out.cost_usd ?? 0 });
+        sendBack += `\n\nSent back: attempt ${attempt.run} adds or changes no test. Add a test that fails without your change, keep your change, and commit both.`;
+        continue;
+      }
       if (r.status === "passed" && !nothing) {
         // 4. Land it (or, for review, check that it would land).
         const l = await land(ctx, [lane.id], { dryRun: opts.land === false });
@@ -209,6 +226,14 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
     }
   }
   return escalate(`every rung was stuck; last: ${attempts.at(-1)?.reason}`);
+}
+
+const TEST_FILE = /(^|\/)(test|tests|e2e|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+
+/** Whether a range of commits adds or changes a test file (NS-202). */
+export function changesTest(root: string, range: string): boolean {
+  const names = Bun.spawnSync(["git", "diff", "--name-only", range], { cwd: root }).stdout.toString().split("\n");
+  return names.some((n) => TEST_FILE.test(n));
 }
 
 /**

@@ -51,6 +51,12 @@ describe("plan", () => {
     expect(c.reasons).toContain("last agent attempt failed (job 9): review before retrying");
   });
 
+  test("a rejected patch sends the item to a person before any retry (NS-203)", () => {
+    const c = plan(ITEMS, new Map([["C", { job: 9, status: "rejected", awaitingReview: false }]])).next.find((n) => n.item.id === "C")!;
+    expect(c.for).toBe("human");
+    expect(c.reasons).toContain("last agent attempt rejected (job 9): review before retrying");
+  });
+
   test("initiatives report progress and what they wait on", () => {
     const [one, two] = plan(ITEMS).initiatives;
     expect(one).toMatchObject({ id: "I-1", closed: 1, total: 5, ready: ["D", "C"], waitingOn: [] });

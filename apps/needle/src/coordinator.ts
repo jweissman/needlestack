@@ -273,7 +273,7 @@ export function rejectAgentPatch(c: Coordinator, id: number, opts: { by: string;
 }
 
 /**
- * Clears failed or cancelled agent attempts so the plan offers their items to agents again (NS-184):
+ * Clears failed, cancelled or rejected agent attempts so the plan offers their items to agents again (NS-184):
  * the named items, or with none named every item whose newest attempt failed. Returns what was cleared.
  */
 export function clearAttempts(c: Coordinator, items: string[], opts: { by: string; reason?: string }): { item: string; job: number }[] {
@@ -282,7 +282,7 @@ export function clearAttempts(c: Coordinator, items: string[], opts: { by: strin
   const cleared: { item: string; job: number }[] = [];
   for (const item of ids) {
     const w = work.get(item);
-    if (!w || (w.status !== "failed" && w.status !== "cancelled")) {
+    if (!w || (w.status !== "failed" && w.status !== "cancelled" && w.status !== "rejected")) {
       if (items.length) throw new Error(`${item} has no failed attempt to clear${w ? ` (job ${w.job} is ${w.status})` : ""}`);
       continue;
     }
@@ -357,7 +357,9 @@ export async function dispatchItem(c: Coordinator, id: string, opts: { agent: st
   // Pointers are a best-effort hint (NS-103); a repository that cannot be read still gets its brief.
   const atlasSource = await readHaystackConfig(c.root).then((h) => h.atlas?.source).catch(() => undefined);
   const hints = await gatherPointers(c.root, atlasSource, item).then(renderPointers).catch(() => "");
-  return dispatchAgent(c, brief(items, id, hints), { ...opts, subject: id });
+  // A person's rejection reaches the next attempt verbatim (NS-203).
+  const rejected = c.store.rejectionsOf(id).map((r) => `A person (${r.actor}) rejected the patch from job ${r.job}: ${r.body}`);
+  return dispatchAgent(c, brief(items, id, [...rejected, hints].filter(Boolean).join("\n")), { ...opts, subject: id });
 }
 
 export interface SteerPolicy {

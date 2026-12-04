@@ -228,16 +228,29 @@ export class Store {
     });
   }
 
-  /** The newest job per register item. A failed attempt a person cleared reads as "cleared", so it no longer holds the item for review. */
+  /**
+   * The newest job per register item. A rejected patch reads as "rejected" and holds the item for a person like a failed
+   * attempt (NS-203); a failed or rejected attempt a person cleared reads as "cleared", so it no longer holds the item.
+   */
   workBySubject(): Map<string, { job: number; status: string; awaitingReview: boolean }> {
     const review = new Set(this.awaitingReview().map((j) => j.id));
     const rows = this.db
       .query(
-        `select id, subject, case when exists (select 1 from trace t where t.job_id = j.id and t.kind = 'clear') then 'cleared' else status end as status
+        `select id, subject, case
+           when exists (select 1 from trace t where t.job_id = j.id and t.kind = 'clear') then 'cleared'
+           when exists (select 1 from trace t where t.job_id = j.id and t.kind = 'reject') then 'rejected'
+           else status end as status
          from jobs j where subject is not null order by id`,
       )
       .all() as { id: number; subject: string; status: string }[];
     return new Map(rows.map((r) => [r.subject, { job: r.id, status: r.status, awaitingReview: review.has(r.id) }]));
+  }
+
+  /** Why people rejected patches for a register item, oldest first, verbatim. */
+  rejectionsOf(subject: string): { job: number; actor: string; body: string }[] {
+    return this.db
+      .query("select t.job_id as job, t.actor, t.body from trace t join jobs j on j.id = t.job_id where j.subject = ? and t.kind = 'reject' order by t.id")
+      .all(subject) as { job: number; actor: string; body: string }[];
   }
 
   updateJob(id: number, patch: Partial<Pick<Job, "status" | "summary" | "runner">>) {

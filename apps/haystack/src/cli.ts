@@ -71,6 +71,8 @@ const HELP = `hs — repository appliance
   init [--apply] [--register PATH]      propose a .haystack from package scripts, tests, CI and one register first
   note -m TEXT [--as NAME]              write down a raw complaint or observation for triage
   notes [--all] [--json]                untriaged notes (--all: every note)
+  notes triage --match TEXT --to ID|none [--apply]
+                                        mark the notes that say TEXT as carried by an item (or none: REASON)
   handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind
                                         (from notes "Handoff (AGENT, ITEM): …"), apart from agent friction
   stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates (reads only: never runs a gate;
@@ -550,7 +552,17 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "notes": {
-      const { readNotes } = await import("./notes.ts");
+      const { readNotes, planTriage } = await import("./notes.ts");
+      if (action === "triage") {
+        const id = need(o, "to");
+        if (/^[A-Za-z][\w-]*-\d+$/.test(id) && !(await readRegister(ctx.root, ctx.config.register)).items.some((i) => i.id === id)) throw new Error(`no item ${id}`);
+        const plan = await planTriage(ctx.root, ctx.config.register ?? {}, need(o, "match"), id);
+        for (const n of plan.marked) console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text.slice(0, 90)}  → ${id}`);
+        if (!plan.marked.length) console.log("no untriaged note matches");
+        else if (o.flags.has("apply")) (await Bun.write(`${ctx.root}/${plan.path}`, plan.next), console.log(`triaged ${plan.marked.length} note(s)`));
+        else console.log(`dry run: ${plan.marked.length} note(s); re-run with --apply`);
+        return 0;
+      }
       const all = await readNotes(ctx.root, ctx.config.register ?? {});
       const shown = o.flags.has("all") ? all : all.filter((n) => !n.triaged);
       if (json) console.log(JSON.stringify(shown, null, 2));

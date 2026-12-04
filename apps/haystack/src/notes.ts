@@ -51,3 +51,19 @@ export async function addNote(root: string, config: RegisterConfig, text: string
   const notes = await readNotes(root, config);
   return { path, note: notes.at(-1)! };
 }
+
+/**
+ * Triage: untriaged notes whose text contains `match` are marked `→ ID`, the item that now carries them (or
+ * `→ none` with a reason: "→ none: stale, the ladder was broken"). Returns the file as it would be; writes nothing.
+ */
+export async function planTriage(root: string, config: RegisterConfig, match: string, to: string): Promise<{ path: string; next: string; marked: Note[] }> {
+  if (!match.trim()) throw new Error("say which notes: --match TEXT");
+  if (!/^[A-Za-z][\w-]*-\d+$|^none(:.*)?$/.test(to)) throw new Error(`--to takes an item id, or none: REASON (got ${to})`);
+  const path = notesPath(config);
+  const text = await Bun.file(`${root}/${path}`).text();
+  const notes = await readNotes(root, config);
+  const marked = notes.filter((n) => !n.triaged && n.text.toLowerCase().includes(match.toLowerCase()));
+  const lines = text.split("\n");
+  for (const n of marked) lines[n.line - 1] = `${lines[n.line - 1]!.trimEnd()} → ${to.replace(/\s+/g, "-")}`;
+  return { path, next: lines.join("\n"), marked };
+}

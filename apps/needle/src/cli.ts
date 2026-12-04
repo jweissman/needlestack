@@ -50,7 +50,7 @@ const HELP = `needle — project front door
   needle reject ID --reason TEXT
   needle cancel ID
   needle clear ITEM... | --all [--reason TEXT]
-                                             clear failed attempts (e.g. a broken harness) so agents may retry
+                                             clear failed or rejected attempts (e.g. a broken harness) so agents may retry
   needle mcp [--grant read,message,...]      Space Needle as an MCP server (stdio)
   needle message TEXT [--to job:N] [--as NAME] | messages [--to job:N] [--follow]
   needle schedule list | schedule run NAME   Needlefile schedules

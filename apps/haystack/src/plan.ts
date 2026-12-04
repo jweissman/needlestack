@@ -121,8 +121,8 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
       continue;
     }
     const reasons: string[] = [t.pri || "no priority"];
-    // A failed or cancelled agent attempt goes to a person before any agent tries again.
-    const lastAttempt = w && (w.status === "failed" || w.status === "cancelled") ? w : undefined;
+    // A failed, cancelled or rejected agent attempt goes to a person before any agent tries again.
+    const lastAttempt = w && (w.status === "failed" || w.status === "cancelled" || w.status === "rejected") ? w : undefined;
     if (lastAttempt) reasons.push(`last agent attempt ${lastAttempt.status} (job ${lastAttempt.job}): review before retrying`);
     let score = priWeight(t.pri);
     if (parent) {

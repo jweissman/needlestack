@@ -216,6 +216,20 @@ describe("steering toward the plan", () => {
     expect(await f.read("docs/register.md")).toContain("| WG-30 | write the notes | requirement | closed |");
     expect((await f.needle("steer", "--agent", "fake", "--dry-run")).stdout).toContain("would dispatch WG-31");
   });
+
+  test("a rejected patch holds its item for a person, and the next brief carries the reason verbatim (NS-203)", async () => {
+    const id = ((await f.needle("steer", "--agent", "fake", "--json")).json() as { dispatched: { id: number } }).dispatched.id;
+    await listenOnce();
+    expect((await f.needle("reject", String(id), "--reason", "added no test; see NS-202")).code).toBe(0);
+    const next = (await f.needle("next", "--json")).json() as { item: { id: string }; for: string; reasons: string[] }[];
+    expect(next.find((n) => n.item.id === "WG-31")).toMatchObject({ for: "human", reasons: expect.arrayContaining([`last agent attempt rejected (job ${id}): review before retrying`]) });
+    expect((await f.needle("steer", "--agent", "fake", "--dry-run")).stdout).not.toContain("would dispatch WG-31");
+
+    expect((await f.needle("clear", "WG-31")).stdout).toContain(`cleared WG-31 (job ${id})`);
+    const again = (await f.needle("steer", "--agent", "fake", "--json")).json() as { dispatched: { subject: string; goal: string } };
+    expect(again.dispatched.subject).toBe("WG-31");
+    expect(again.dispatched.goal).toContain(`rejected the patch from job ${id}: added no test; see NS-202`);
+  });
 });
 
 test("agents never inherit the runner token", async () => {

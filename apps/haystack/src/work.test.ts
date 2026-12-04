@@ -30,7 +30,7 @@ const AGENT = `const fs = require("fs"); const { execSync } = require("child_pro
 const brief = fs.readFileSync(0, "utf8");
 fs.writeFileSync("brief.log", brief);
 if (brief.includes("Sent back")) fs.rmSync("bad.txt", { force: true }); else fs.writeFileSync("bad.txt", "1");
-fs.writeFileSync("widget.ts", "1");
+fs.writeFileSync("widget.ts", "1"); fs.writeFileSync("widget.test.ts", "1");
 console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: Number(process.env.FAKE_COST ?? 0) }));`;
 
 function repo(): RunContext {
@@ -150,7 +150,7 @@ test("the ladder: a cheap agent that is stuck hands the lane to the next rung, w
   const ctx = repo();
   // The cheap rung changes nothing and says so; the strong rung does the work and is told what was tried.
   const stuck = `const fs = require("fs"); fs.readFileSync(0, "utf8"); console.log(JSON.stringify({ type: "result", result: "I could not find where to start", session_id: "s", total_cost_usd: 0 }));`;
-  const strong = `const fs = require("fs"); const b = fs.readFileSync(0, "utf8"); fs.writeFileSync("climbed.log", b.includes("A cheaper agent tried this first") ? "yes" : "no"); fs.writeFileSync("widget.ts", "1"); console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0.4 }));`;
+  const strong = `const fs = require("fs"); const b = fs.readFileSync(0, "utf8"); fs.writeFileSync("climbed.log", b.includes("A cheaper agent tried this first") ? "yes" : "no"); fs.writeFileSync("widget.ts", "1"); fs.writeFileSync("widget.test.ts", "1"); console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0.4 }));`;
   ctx.config.agent = {
     local: { command: [process.execPath, "-e", stuck], format: "claude-stream-json" },
     claude: { command: [process.execPath, "-e", strong], format: "claude-stream-json" },
@@ -171,9 +171,44 @@ test("the ladder: a cheap agent that is stuck hands the lane to the next rung, w
   }
 });
 
+test("a requirement met without a test is sent back once for one, then handed to a person (NS-202)", async () => {
+  const ctx = repo();
+  // Passes every gate but writes no test; told to add one, it writes one only when ADD_TEST is set.
+  const untested = `const fs = require("fs"); const b = fs.readFileSync(0, "utf8"); fs.appendFileSync("brief.log", b);
+fs.writeFileSync("widget.ts", "1"); if (process.env.ADD_TEST && b.includes("Add a test that fails without your change")) fs.writeFileSync("widget.test.ts", "1");
+console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0 }));`;
+  ctx.config.agent = { local: { command: [process.execPath, "-e", untested], format: "claude-stream-json" } };
+  ctx.config.work = { ladder: ["local"], attempts: 3 };
+  const io = { emit() {}, cancelled: () => false };
+  try {
+    const w = await work(ctx, {}, io);
+    expect(w.status).toBe("escalated");
+    expect(w.attempts).toHaveLength(2); // sent back once, not three times
+    expect(w.attempts[0]!.reason).toContain("no test");
+    expect(w.reason).toContain("no test");
+    expect(sh(ctx.root, "ls-tree", "--name-only", "main")).not.toContain("widget.ts");
+    expect(readFileSync(join(ctx.root, "docs", "notes.md"), "utf8")).toContain("hs work escalated AA-1");
+  } finally {
+    rmSync(ctx.root, { recursive: true, force: true });
+  }
+  const again = repo();
+  again.config.agent = { local: { command: [process.execPath, "-e", untested], format: "claude-stream-json" } };
+  again.config.work = { ladder: ["local"], attempts: 3 };
+  process.env.ADD_TEST = "1";
+  try {
+    const w = await work(again, {}, io);
+    expect(w.status).toBe("landed");
+    expect(w.attempts.map((a) => a.reason?.split(":")[0])).toEqual(["no test", undefined]);
+    expect(sh(again.root, "ls-tree", "--name-only", "main")).toContain("widget.test.ts");
+  } finally {
+    delete process.env.ADD_TEST;
+    rmSync(again.root, { recursive: true, force: true });
+  }
+});
+
 test("for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone", async () => {
   const ctx = repo();
-  const strong = `const fs = require("fs"); fs.readFileSync(0, "utf8"); fs.writeFileSync("widget.ts", "1"); console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0 }));`;
+  const strong = `const fs = require("fs"); fs.readFileSync(0, "utf8"); fs.writeFileSync("widget.ts", "1"); fs.writeFileSync("widget.test.ts", "1"); console.log(JSON.stringify({ type: "result", result: "done", session_id: "s", total_cost_usd: 0 }));`;
   ctx.config.agent = { claude: { command: [process.execPath, "-e", strong], format: "claude-stream-json" } };
   ctx.config.work = { ladder: ["claude"] };
   const trunk = sh(ctx.root, "rev-parse", "main");
@@ -181,7 +216,7 @@ test("for review, the ladder stops at a patch: trunk does not move, and the lane
     const w = await work(ctx, { land: false }, { emit() {}, cancelled: () => false });
     expect(w.status).toBe("ready");
     expect(w.patch).toContain("+++ b/widget.ts");
-    expect(w.files).toBe(1);
+    expect(w.files).toBe(2);
     expect(sh(ctx.root, "rev-parse", "main")).toBe(trunk);
     expect(await readLanes(ctx.root)).toEqual([]);
     expect(sh(ctx.root, "branch", "--list", "lane/*")).toBe("");
