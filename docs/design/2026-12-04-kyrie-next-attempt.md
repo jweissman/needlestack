@@ -51,6 +51,163 @@ query and execution plane over Kyrie's planning model: one accepted snapshot ans
 what regressed, what a change touches, which blocker retires the most work, and which exact checks should run. The
 adoption spine makes those answers trustworthy; the value path makes them worth adopting.
 
+## Needlestack-side close-loop plan
+
+This is the upstream work required before asking Kyrie to try implementation again. It is deliberately smaller than
+the full value path. Items N0–N4 are the adoption release; N5 is its packaging and handoff. Each item should land as a
+small independently tested change, but the outside retrial happens only after all six.
+
+### N0. Land and generalize worktree persistence
+
+**Change.** Merge this PR's provider-store fix. Audit every local Haystack path which still joins `root/.git`
+directly (`evolve`, `warden`, `work`, `steward` and any new store), and route per-clone state through one `git rev-parse
+--git-dir` helper. Provider state, receipts, measurements and future snapshots must agree about the store.
+
+**Code seams.** `ledger.ts` should own the resolved Haystack data directory, not merely the receipt filename.
+`providers.ts` and other local stores consume that function.
+
+**Proof.** A tier-0 test creates a real linked worktree, writes each relevant kind of local state, reads it back from
+that worktree, and proves nothing tried to create a directory beneath the `.git` pointer file.
+
+### N1. Hydrate one facts snapshot before evaluating a command
+
+**Change.** Introduce one internal `Facts`/snapshot boundary. For a configured command it:
+
+1. resolves revision and configuration;
+2. loads the authored register and atlas inputs;
+3. runs each required provider at most once (or accepts a valid cache hit);
+4. validates provider revision and manifest;
+5. merges provider items, intrinsic pins, provided pins, atlas nodes and ratchets;
+6. returns an immutable snapshot plus faults and provenance.
+
+`verify`, gates, lint, atlas, pins, health, publish, MCP and pointers receive or load this same normalized snapshot.
+They do not independently call `readRegister`, `loadAtlas`, `checkPins` or `lastProvided` in different orders.
+
+**Code seams.** Add a small `facts.ts` (or make the existing register facts type the waist). Refactor `execute.ts`,
+`gate.ts`, `lint.ts`, `health.ts`, `publish.ts`, `mcp.ts` and the atlas CLI to consume it. Keep provider execution in
+`providers.ts`; the waist coordinates it but does not learn repository-specific grammar.
+
+**Proofs.** Tier-0 integration tests establish:
+
+- a cold `verify` with `sources = ["provider:specs"]` succeeds without a magic `pins`-before-`lint` requirement;
+- the provider command runs once although the gate asks for lint, pins and atlas facts;
+- running the requirements in another order gives the same verdict and counts;
+- every receipt records the same snapshot revision and provider input digest.
+
+### N2. Make configured provider data fail closed
+
+**Change.** A provider named by `[register]`, `[atlas]` or a gate is required. Failure to execute, validate, persist or
+read its current snapshot is an error. A previously accepted snapshot may be displayed explicitly as stale, but it
+must never satisfy the current gate.
+
+Replace the current `provider:NAME` missing-source warning with an error when that source is configured as authority.
+Do not rely on successful provider execution alone: an empty or truncated but syntactically valid manifest needs a
+completeness contract.
+
+Add an optional provider census baseline containing sorted item, capability and pin IDs (or their deterministic
+digests). Its semantics match Kyrie's feature census:
+
+- new IDs are allowed and reported as baseline drift until adopted deliberately;
+- a missing prior ID fails and names it;
+- updating adds discovered IDs but refuses to erase a missing prior ID without an explicit retirement/tombstone;
+- counts are reported for orientation, but identity sets decide parity.
+
+**Code seams.** `providers.ts` validates schema and summary; `lint.ts` treats missing authoritative sources as errors;
+the set-ratchet machinery can share the existing boundary-ratchet model rather than invent a provider-only compare.
+
+**Proofs.** Mutation tests remove one item, one capability and one pin from a valid manifest. Each makes `verify` fail
+with the missing stable ID. Further cases cover nonzero exit, timeout, malformed JSON, stale revision, corrupt cache
+and a provider result which verifies but cannot be persisted.
+
+### N3. Put provider capabilities and pins in the common atlas
+
+**Change.** Extend the provider manifest with an optional ordered capability tree (or an atlas verb). Normalize it to
+the same `Atlas` type as Markdown. Merge provided and intrinsic pins exactly once, rejecting duplicate ownership.
+
+The common atlas/pin relation must drive:
+
+- `hs atlas` counts and capability detail;
+- `hs pins` and `hs verify`;
+- targeted validation;
+- health and publish;
+- touched-pin CI;
+- MCP/pointers and receipts.
+
+This closes two concrete gaps from the retrial: Kyrie no longer needs a generated atlas cache, and an atlas can no
+longer say zero pins while verification has just accepted 1,078.
+
+**Code seams.** Provider schema/types live in `providers.ts` and protocol types; `atlas.ts` accepts the normalized
+provider tree; the snapshot from N1 owns the merged pin relation. Avoid adding provider lookups independently to each
+consumer.
+
+**Proof.** Extend Magpie so its provider owns part or all of the capability tree. One journey asserts that verify,
+atlas, health, publish and MCP name the same capability/pin sets and revision without rerunning the provider for each
+read.
+
+### N4. Publish the stable identity and compatibility contract
+
+**Change.** Document provider identity as authored semantic identity:
+
+- IDs do not derive from line numbers, claim prose, file paths or test names;
+- item, capability and pin IDs remain stable while their descriptions/proofs move;
+- duplicate ownership fails;
+- schema additions are optional and backwards compatible within a major version;
+- an unsupported schema fails clearly.
+
+Add optional historical item fields (`said`, `date`, `section`, `owner`, `needs`, `source`) now if cheap, or reserve
+them in the next schema. Missing history must render as unknown, never `0d` or zero flow.
+
+**Proof.** A provider fixture moves and rewrites a proof without changing its ID; cached history follows the ID. A
+fixture without dates produces “age unknown,” not a fabricated age.
+
+### N5. Cut an adoption candidate and hand Kyrie one contract
+
+**Change.** Tag a reviewed Needlestack revision, or publish an immutable source SHA with documented installation and
+upgrade instructions. `hs --version`, receipts and CI output name it. Provide one minimal example configuration for
+an authoritative provider-backed register/atlas and one command for the gate.
+
+The handoff to Kyrie should contain only:
+
+- provider schema/version and example manifest;
+- census-baseline format and adopt/update command;
+- `.haystack` example without requirement-order workarounds;
+- supported installation pin;
+- the cold/warm/worktree acceptance command;
+- the expected way to report an upstream fault.
+
+**Proof.** In a fresh clone of Magpie, install the candidate exactly as Kyrie would, remove all local Haystack state,
+run the one documented command, then run all read-only views. No step refers to a Needlestack source checkout.
+
+### Upstream definition of done: Kyrie may start adoption
+
+Needlestack should invite a third Kyrie attempt when all of these are true on the candidate revision:
+
+- [ ] linked-worktree provider and cache persistence is green;
+- [ ] a cold configured `hs verify` hydrates providers before every requirement;
+- [ ] missing, stale, truncated, unpersisted or corrupt authoritative provider data fails the gate;
+- [ ] item, capability and pin set disappearance is ratcheted by stable ID;
+- [ ] atlas, pins, health, publish and MCP consume the same accepted snapshot;
+- [ ] provider capabilities eliminate Kyrie's generated atlas cache;
+- [ ] provider identity and optional-history semantics are documented;
+- [ ] Magpie proves cold, warm, invalidated, corrupt and worktree cases;
+- [ ] an immutable install target and one-command example exist.
+
+At that point Kyrie can implement its provider, stable scenario IDs, family conformance map, parity spec and
+informational CI job. Kyrie does **not** need to wait for automatic discovery, mutation, perfect flow history, the
+long-running server or richer planning reports before beginning adoption.
+
+### What is explicitly not on Needlestack's adoption critical path
+
+- making unconfigured `hs init` understand Kyrie's entire historical corpus;
+- implementing Kyrie's bug/wanted/record mutation adapter;
+- tuning the composite health score;
+- importing every quality and quantity ratchet natively;
+- the resident server, MCP latency work or agent orchestration;
+- reproducing every existing Kyrie planning instrument.
+
+Those belong to the Kyrie-value path after the common snapshot is trustworthy. Keeping them out of N0–N5 makes the
+upstream closure plan finite and gives Kyrie an unambiguous signal to start.
+
 ## What Kyrie's own Haystack gets right
 
 Kyrie's `scripts/haystack.ts` is smaller and less generic, but several of its choices are useful design constraints
