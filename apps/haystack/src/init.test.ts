@@ -138,6 +138,27 @@ describe("hs init", () => {
     );
   });
 
+  test("Kyrie's first minute: a retired register, a prose doc named like one, and a design doc are not proposed (PR #2, item 2)", async () => {
+    const table = (prefix: string, n: number, state: string) =>
+      `| id | what | status |\n|---|---|---|\n${Array.from({ length: n }, (_, k) => `| ${prefix}-${k} | thing ${k} | ${state} |`).join("\n")}\n`;
+    await repo(
+      {
+        "doc/open-register.md": table("K", 3, "open"),
+        "doc/bugs.md": `# Bugs\n\nThis file no longer holds live rows; they moved to the open register.\n\n${table("B", 6, "open")}`,
+        "doc/registers.md": "# Registers\n\nHow our registers work.\n\n| id | meaning |\n|---|---|\n| K | a Kyrie item |\n",
+        "docs/design/features-v2.md": "# Features\n\n## Planning\n\n- `plan.read`\n- `plan.write`\n",
+      },
+      async (root) => {
+        const d = await discover(root);
+        expect(d.registers).toEqual(["doc/open-register.md"]);
+        const why = Object.fromEntries(d.candidates!.map((c) => [c.file, c.why]));
+        expect(why["doc/bugs.md"]).toStartWith('history: it says "no longer holds live rows"');
+        expect(why["doc/registers.md"]).toStartWith("named like a register, but no row has a state");
+        expect(d.atlas).toBeUndefined();
+      },
+    );
+  });
+
   test("a repository's other doors: make, just and rake targets, and a script per task", async () => {
     expect(makeTargets(".PHONY: test\nCC := cc\ntest: build\n\tgo test ./...\nbuild:\n%.o: %.c\nlint :\n")).toEqual(["test", "build", "lint"]);
     expect(justRecipes("set shell := [\"bash\"]\nalias t := test\ntest *args:\n  cargo test\n@fmt:\n  cargo fmt\nversion := \"1\"\n")).toEqual(["test", "fmt"]);

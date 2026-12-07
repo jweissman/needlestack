@@ -210,6 +210,27 @@ long-running server or richer planning reports before beginning adoption.
 Those belong to the Kyrie-value path after the common snapshot is trustworthy. Keeping them out of N0–N5 makes the
 upstream closure plan finite and gives Kyrie an unambiguous signal to start.
 
+## The retrial's points, answered (2026-12-07)
+
+The retrial comment on PR #2 named eight gaps and a primetime bar. Each one, where it stands:
+
+| # | Gap | Answer |
+| --- | --- | --- |
+| 1 | Linked worktrees lost provider items; a missing provider source was only a warning | Fixed (N0). The source is an error inside any command, and in a read-only lint once an accepted snapshot held items from it (`facts.test.ts`) |
+| 2 | Automatic adoption read the wrong files on Kyrie | Narrowed: a file that says it no longer holds live rows is history; a file named like a register with no stated rows never fills a place; a design document is not an atlas without pins (`init.test.ts`). Kyrie should still configure explicitly. The 41.5 s unconfigured `hs stats` is not reproduced at Kyrie's scale without Kyrie (1.6 s on 2,700 items over 200 commits); it is filed to measure on Kyrie |
+| 3 | Provider pins missing from `hs atlas` | Fixed (N3): one pin relation in the atlas, MCP, health and the CI comment |
+| 4 | Provider items too lossy for flow | Fixed (N4): optional `said`, `date`, `section`, `owner`, `needs`, `source`; unknown age is said, never zero |
+| 5 | Stable identity policy | Written (N4): IDs from an authored scenario ID or semantic key, never a line ([providers.md](../haystack/providers.md)) |
+| 6 | Taxonomy parity | Kyrie's: one reviewed broad-family mapping, using `[atlas] aliases` |
+| 7 | No tag or release | Tagged `v0.1.0` on `cad522e` by the owner. A GitHub release page is the owner's to publish |
+| 8 | Mutation unproven on Kyrie | Kyrie's, last, behind round-trip specs; the pilot stays read, report and verify |
+
+Primetime bar: install a pinned release (yes); one command (yes); fail when items or pins disappear (the census);
+show every provided pin in the atlas (yes); ages and provenance (yes, when the provider gives dates); match Kyrie's
+native counts and verdict (Kyrie's shadow job); the configured gate in seconds (0.289 s for stats in the retrial);
+authored planning forms untouched (hs reads only). Every verdict now also says holds, fails or unknown, and what it
+read (NS-296).
+
 ## Progress, and what an outside review sharpened (2026-12-07)
 
 - **N0 is done** with PR #2: `ledger.ts` owns `haystackDir`, and every per-clone store goes through it.

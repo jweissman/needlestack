@@ -38,6 +38,10 @@ export interface Candidate {
   open: number;
   /** current: a live register; history: an archive or record; generated: a file that says not to edit it. */
   kind: "current" | "history" | "generated";
+  /** Rows with a state cell: a file named like a register with none is prose, never chosen over one with rows. */
+  stated?: number;
+  /** The file's own words that it holds no live rows ("no longer holds live rows", "superseded by"). */
+  retired?: string;
   chosen: boolean;
   why: string;
 }
@@ -46,6 +50,10 @@ export interface Candidate {
 const MOST = 3;
 const HISTORY = /(^|[/._-])(archive[sd]?|history|historical|old|legacy|records?|done|closed|retired|attic)([/._-]|$)/i;
 const GENERATED = /\b(generated|do not edit|don't edit|auto-?generated|cache only)\b/i;
+// A file that says, near its top, it is no longer where live rows are kept (Kyrie's retrial, PR #2 item 2).
+const RETIRED = /\b(no longer (?:holds?|keeps?|contains?|has|tracks?)\b[^.\n]{0,30}\b(?:rows|items|entries|work|issues|bugs)|superseded by|has moved to|now lives? in|kept for (?:the )?record|is (?:frozen|retired))\b/i;
+// Design and decision documents describe capabilities; they are a map only if they carry pins.
+const DESIGN = /(^|\/)(design|designs|decisions?|adrs?|rfcs?|proposals?)\//i;
 
 // Where a repository keeps its own door: a script that takes a command word (script/support land, bin/dev test).
 const WRAPPERS = ["script/support", "scripts/support", "bin/support", "script/dev", "scripts/dev", "bin/dev", "script/run", "scripts/run", "bin/run", "script/task", "scripts/task"];
@@ -167,15 +175,17 @@ export async function discover(root: string): Promise<Discovery> {
     // A feature map: capabilities under headings, the more pinned the likelier.
     const caps = (text.match(/^\s*[-*]\s+`[^`]+`/gm) ?? []).length;
     const pins = (text.match(/^\s+[-*]\s+pin\b/gm) ?? []).length;
-    if (caps >= 2 && /^##\s/m.test(text) && (pins || /(atlas|features?|capabilit)/i.test(file)) && !GENERATED.test(text.split("\n").slice(0, 12).join("\n")) && !HISTORY.test(file))
+    if (caps >= 2 && /^##\s/m.test(text) && (pins || (/(atlas|features?|capabilit)/i.test(file) && !DESIGN.test(file))) && !GENERATED.test(text.split("\n").slice(0, 12).join("\n")) && !HISTORY.test(file))
       if (!atlas || pins > atlas.pins) atlas = { file, capabilities: caps, pins };
     const all = parseRegister(text, file);
     const rows = all.filter((r) => "status" in r.cells || "state" in r.cells);
     if (!rows.length && !(REGISTER_NAMES.test(file) && (all.length || /^\|.*\bid\b/im.test(text)))) continue;
     const states = rows.map((r) => r.cells.status ?? r.cells.state ?? "");
     const open = states.filter((c) => (leadingState(c, STATE_WORDS)?.state ?? stateOf(c.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase(), STATE_WORDS)) !== "closed").length;
-    const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : HISTORY.test(file) ? "history" : "current";
-    candidates.push({ file, rows: rows.length || all.length, open, kind, chosen: false, why: "" });
+    const head = text.split("\n").slice(0, 20).join("\n");
+    const retired = head.match(RETIRED)?.[0];
+    const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : retired || HISTORY.test(file) ? "history" : "current";
+    candidates.push({ file, rows: rows.length || all.length, open, kind, stated: rows.length, ...(retired ? { retired } : {}), chosen: false, why: "" });
     cells.set(file, states);
   }
   // Observe one authority first: current registers, named like one, with the most still open, a few at most.
@@ -185,10 +195,14 @@ export async function discover(root: string): Promise<Discovery> {
     return y[0]! - x[0]! || y[1]! - x[1]! || y[2]! - x[2]! || a.file.localeCompare(b.file);
   });
   let taken = 0;
+  // Confidence, not a quota: a register's name alone never fills a place while a file with stated rows exists.
+  const anyStated = candidates.some((c) => c.kind === "current" && c.stated);
   for (const c of candidates) {
     const facts = `${c.rows} row${c.rows === 1 ? "" : "s"}, ${c.open} open`;
     if (c.kind === "generated") c.why = `generated: it says not to edit it (${facts})`;
+    else if (c.retired) c.why = `history: it says "${c.retired}" (${facts})`;
     else if (c.kind === "history") c.why = `history: its path says archive or record (${facts})`;
+    else if (anyStated && !c.stated) c.why = `named like a register, but no row has a state (${facts})`;
     else if (taken >= MOST) c.why = `another current register; hs reads ${MOST} at first (${facts})`;
     else {
       c.chosen = true;

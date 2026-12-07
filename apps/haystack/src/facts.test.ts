@@ -77,6 +77,15 @@ test("a provider that fails is a fault every reader sees in the same command", a
   expect(runs()).toBe(1);
 });
 
+test("a read-only lint, after a snapshot with items was accepted, calls the lost items an error, not a beginning (Kyrie, PR #2)", async () => {
+  expect((await verify(context())).failures).toEqual([]);
+  const { lint } = await import("./lint.ts");
+  const { localState } = await import("./ledger.ts");
+  rmSync(localState(root, "providers", "specs.json"), { force: true });
+  const r = await lint(root, config());
+  expect(r.errors.find((e) => e.rule === "missing-source")?.message).toContain("the accepted snapshot held 2 items");
+});
+
 // NS-316 (Kyrie's N2): configured provider data fails closed.
 
 /** A provider printing exactly this manifest body (the revision is filled in). */

@@ -46,7 +46,13 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       const got = await providerRows(root, source, provided);
       if (!got) {
         if (provided) add("error", source, "missing-source", "the provider gave no items; a configured source is required, never read as empty");
-        else add("warning", source, "missing-source", "no accepted items yet; hs verify runs the provider and keeps its items");
+        else {
+          // Once a snapshot with items was accepted, losing them is a storage failure, not a beginning (Kyrie, PR #2).
+          const { acceptedSnapshot } = await import("./facts.ts");
+          const had = acceptedSnapshot(root)?.providers.find((p) => p.name === name)?.items;
+          if (had) add("error", source, "missing-source", `the accepted snapshot held ${had} items from this provider, and they cannot be read; hs verify runs it again`);
+          else add("warning", source, "missing-source", "no accepted items yet; hs verify runs the provider and keeps its items");
+        }
       }
       rows.push(...(got ?? []));
       continue;
