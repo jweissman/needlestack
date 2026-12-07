@@ -267,6 +267,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pal's chosen name is one real word that is not its animal → apps/pals/src/look.test.ts › a pal's chosen name is one real word that is not its animal
   - pin: pals review the backlog in turns and their asks go to the outbox → apps/pals/src/review.test.ts › `pals review the backlog sheet in turns, groomer first; their asks go to Haystack's outbox, nothing else`
   - pin: an ask about an id not on the backlog is not sent → apps/pals/src/review.test.ts › `a pal's asks are split from its words; an ask about an id that is not on the backlog is not sent`
+  - pin: a second reviewer may not pick the same item, and stances are measured → apps/pals/src/review.test.ts › `a second reviewer may not pick the same item; each later turn's stance is measured (NS-223)`
   - pin: @mentions by chosen name, id or animal, never an email → apps/pals/src/spaces.test.ts › `@mentions: by chosen name, id or animal; never an email`
   - pin: a pal @mentioned answers at once, to a fixed depth, and nobody holds the floor → apps/pals/src/spaces.test.ts › `a pal @mentioned answers at once; replies chain to a fixed depth and nobody holds the floor`
   - pin: powers arrange a pal's own space within limits → apps/pals/src/spaces.test.ts › `powers: a pal arranges its space with TOPIC, PIN, SOURCE and SPACE lines, within limits; the room sees its words`

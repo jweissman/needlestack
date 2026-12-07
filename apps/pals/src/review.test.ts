@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPals } from "./pals.ts";
 import { Postbox } from "../../../packages/postbox/src/postbox.ts";
-import { review, splitAsks } from "./review.ts";
+import { REVIEW_TURN, review, splitAsks, stanceOf } from "./review.ts";
 
 let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "pals-review-"))));
@@ -33,4 +33,26 @@ test("pals review the backlog sheet in turns, groomer first; their asks go to Ha
   ]);
   expect(box.posts({ board: "outbox", to: "haystack" }).map((p) => `${p.from.name}: ${p.body}`)).toEqual([`${mouse.name}: READY: K-1 — small`, `${donkey.name}: READY: K-2 — it bites people`]);
   expect(r!.turns[1]!.dropped).toEqual(["READY: K-99 — invented"]);
+});
+
+test("a second reviewer may not pick the same item; each later turn's stance is measured (NS-223)", async () => {
+  const box = new Postbox({ home: dir });
+  const items = [1, 2, 3].map((n) => ({ id: `K-${n}`, pri: "P2", kind: "defect", what: `item ${n}`, reasons: [] }));
+  box.publish({ publisher: "haystack", topic: "demo/backlog", title: "demo backlog", summary: "3 ready", highlights: [], source: "/demo", data: { next: items } });
+  const prompts: Record<string, string> = {};
+  // The donkey, like the one that prompted this, agrees and nominates the same item; the dragon argues for another.
+  const said: Record<string, string> = { mouse: "K-1 is small.\nREADY: K-1 — small", donkey: "Agreed, K-1 is the one.\nREADY: K-1 — small too", dragon: "K-3 would change the most.\nREADY: K-3 — big" };
+  const pals = createPals({ postbox: box, voices: { fake: (w) => ((prompts[w.name.split("-").at(-1)!] = JSON.stringify(w)), { body: said[w.name.split("-").at(-1)!] ?? "" }) } });
+  for (const animal of ["mouse", "donkey", "dragon"]) pals.adopt({ animal, voice: "fake" });
+  const r = (await review(pals))!;
+  expect(r.turns.map((t) => [t.pick, t.stance ?? null])).toEqual([["K-1", null], ["K-1", "agrees"], ["K-3", "differs"]]);
+  // The rule is said to the critic, and a READY for a taken item is not sent.
+  expect(prompts.donkey).toContain("K-1 is already picked: you may not pick it again");
+  expect(r.turns[1]!.dropped).toEqual(["READY: K-1 — small too (already picked)"]);
+  expect(box.posts({ board: "outbox", to: "haystack" }).map((p) => p.body)).toEqual(["READY: K-1 — small", "READY: K-3 — big"]);
+  expect(r.differed).toBe(50);
+  // Stance without a pick: fault-finding differs, praise agrees.
+  expect(stanceOf("That one is too big to start with.", undefined, ["K-1"])).toBe("differs");
+  expect(stanceOf("Great pick, Charlie.", undefined, ["K-1"])).toBe("agrees");
+  expect(REVIEW_TURN(items, "Charlie", "K-1", "the critic")).toContain("do you agree with their pick?");
 });

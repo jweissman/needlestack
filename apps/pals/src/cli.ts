@@ -152,11 +152,11 @@ async function main(argv: string[]): Promise<number> {
           stop();
           console.log(`\n  ${face(t.post.from)} ${pals.find(t.post.from.name)?.display ?? t.post.from.name}\n     ${t.said}`);
           for (const a of t.asks) console.log(`     📮 to haystack · ${a.body}`);
-          for (const d of t.dropped) console.log(`     ✗ not sent (not on the backlog): ${d}`);
+          for (const d of t.dropped) console.log(`     ✗ not sent: ${d}${d.endsWith("(already picked)") ? "" : " (not on the backlog)"}`);
         },
       }).finally(() => stop());
       if (!r) console.log("no backlog on the shelf yet: hs publish puts one there");
-      else console.log("\n  hs intake shows what Haystack would take; hs intake --apply takes it.");
+      else console.log(`${r.differed === null ? "" : `\n  second opinions: ${r.differed}% named another item or a fault`}\n  hs intake shows what Haystack would take; hs intake --apply takes it.`);
       return 0;
     }
     case "menagerie": {

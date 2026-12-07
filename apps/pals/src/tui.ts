@@ -538,7 +538,7 @@ export async function chat(pals: Pals, names: string[], io: ChatIO): Promise<voi
             stop();
             await reply({ ...t.post, body: t.said || "…" });
             for (const a of t.asks) lines([`     ${i.fg(palColor(palOf(t.post)), "📮")} ${i.dim("to haystack ·")} ${a.body}`]);
-            for (const d of t.dropped) lines([`     ${i.dim(`✗ not sent (an id that is not on the backlog): ${d}`)}`]);
+            for (const d of t.dropped) lines([`     ${i.dim(`✗ not sent: ${d}${d.endsWith("(already picked)") ? "" : " (an id that is not on the backlog)"}`)}`]);
           },
         }).finally(() => stop());
         if (!r) io.write(`${marker("no backlog on the shelf yet: hs publish puts one there", i)}\n`);
