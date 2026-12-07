@@ -10,7 +10,8 @@
 
 import { basename } from "node:path";
 import { publish as put } from "../../../packages/postbox/src/postbox.ts";
-import { atlasView, loadAtlas, renderAtlas } from "./atlas.ts";
+import { atlasView, renderAtlas } from "./atlas.ts";
+import { readAtlas } from "./facts.ts";
 import { verify, type RunContext } from "./execute.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { punchlist, renderPunchlist } from "./punchlist.ts";
@@ -34,7 +35,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
   const out: { topic: string; path: string; summary: string }[] = [];
   const source = ctx.root;
   const facts = await readRegister(ctx.root, ctx.config.register);
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, facts.items);
+  const atlas = (await readAtlas(ctx.root, ctx.config, facts.items)).atlas;
   const emit = (topic: Topic, title: string, summary: string, highlights: string[], data: unknown, markdown: string) => {
     const path = put({ publisher: "haystack", topic: `${project}/${topic}`, title, summary, highlights, source, data }, markdown);
     out.push({ topic, path, summary });

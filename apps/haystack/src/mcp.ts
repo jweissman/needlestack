@@ -75,10 +75,10 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
       description: "Open defects in work order: P0s first, then severity × impact, with sources.",
       inputSchema: obj({ kind: str("item kind to list (default from .haystack, else defect)") }),
       call: async (a) => {
-        const { loadAtlas } = await import("./atlas.ts");
+        const { readAtlas } = await import("./facts.ts");
         const { punchlist } = await import("./punchlist.ts");
         const facts = await items();
-        return punchlist(facts.items, { kinds: a.kind ? [a.kind] : ctx.config.punchlist?.kinds, atlas: await loadAtlas(ctx.root, ctx.config.atlas, facts.items) });
+        return punchlist(facts.items, { kinds: a.kind ? [a.kind] : ctx.config.punchlist?.kinds, atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas });
       },
     },
     {

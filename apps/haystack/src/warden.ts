@@ -97,9 +97,10 @@ export async function burnzone(ctx: RunContext): Promise<{ in: Burnable[]; near:
 
 async function pinnedCapabilities(ctx: RunContext, items: Item[]): Promise<Set<string>> {
   try {
-    const { loadAtlas, allCapabilities } = await import("./atlas.ts");
-    const atlas = await loadAtlas(ctx.root, ctx.config.atlas, items);
-    return new Set([...allCapabilities(atlas).values()].filter(({ cap }) => (cap.pins ?? []).length).map(({ cap }) => cap.id));
+    const { allCapabilities } = await import("./atlas.ts");
+    const { readAtlas } = await import("./facts.ts");
+    const { atlas } = await readAtlas(ctx.root, ctx.config, items);
+    return new Set([...allCapabilities(atlas).values()].filter(({ cap }) => (cap.pins ?? []).length || (cap.provided ?? []).length).map(({ cap }) => cap.id));
   } catch {
     return new Set();
   }

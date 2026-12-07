@@ -111,4 +111,28 @@ nothing. They change only through the adapter;
 without one, `hs register set` says where the item lives and refuses. An item
 missing an ID, a description or a state is a fault, not a silent drop.
 
-**Owed** ([the next Kyrie attempt](../design/2026-12-04-kyrie-next-attempt.md)): a provider may supply the capability tree, and the atlas, `hs ci` and MCP show the same pins (NS-317).
+**The map itself** (NS-317). A repository whose capability map already has
+another authority needs no generated atlas on disk. The manifest lists
+capabilities in order, each with its place as a path of headings:
+
+```json
+"capabilities": [{ "id": "travel.road", "title": "Roads", "path": ["Play", "Travel"] },
+                 { "id": "page.footer", "title": "Footer", "path": ["Page"] }]
+```
+
+```toml
+[atlas]
+source = "provider:specs"
+```
+
+It becomes the same atlas Markdown makes. A provider named as the atlas must
+give capabilities, and one named as a register source must give items;
+otherwise its attempt is a fault and is not accepted. `summary` may also count
+`capabilities` with a `capability_set`, and a census may hold `capabilities`.
+
+**One pin relation.** Provided pins sit on their capabilities beside the
+atlas's own. `hs atlas` counts both ("2/3 pinned (2 pins)", "(1 provided)").
+Health, publish, MCP, `hs validate` and `hs ci`'s touched-pin report read the
+same relation; a changed file named as a proof touches a provided pin. Views
+that read the accepted result say so when it is older than HEAD, or when the
+last attempt failed.

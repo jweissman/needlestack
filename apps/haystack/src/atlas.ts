@@ -25,6 +25,17 @@ export interface AtlasCapability {
   pins?: AtlasPin[];
   /** A projected feature: met (its item is closed) or wanted (still open). */
   status?: "met" | "wanted";
+  /** Pins a provider vouches for under this capability (NS-317): counted beside `pins`, checked by their provider. */
+  provided?: AtlasPin[];
+}
+
+/** A capability a provider gives (NS-317): an id, a title, and its place as a path of headings. */
+export interface ProvidedCapability {
+  id: string;
+  title?: string;
+  description?: string;
+  /** Headings from the aspect down, e.g. ["Play", "Travel"]. */
+  path?: string[];
 }
 
 export interface AtlasNode {
@@ -274,6 +285,8 @@ export interface AtlasView {
     children: AtlasView["nodes"];
   })[];
   unmapped: Item[];
+  /** Said when provided parts come from an accepted result older than HEAD, or the last attempt failed. */
+  stale?: string;
 }
 
 export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, string> = {}): AtlasView {
@@ -321,8 +334,8 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
       ...tally(work.filter((i) => at.get(i)), [...known.keys()], quietOf),
       aspects: atlas.roots.length,
       sections: count(atlas.roots, 1),
-      pinned: [...known.values()].filter((k) => k.cap.pins?.length).length,
-      pins: [...known.values()].reduce((k, { cap }) => k + (cap.pins?.length ?? 0), 0),
+      pinned: [...known.values()].filter((k) => k.cap.pins?.length || k.cap.provided?.length).length,
+      pins: [...known.values()].reduce((k, { cap }) => k + (cap.pins?.length ?? 0) + (cap.provided?.length ?? 0), 0),
     },
     nodes,
     unmapped: work.filter((i) => !at.get(i)),
@@ -343,9 +356,15 @@ function summary(r: Rollup): string {
   return parts.join(" · ");
 }
 
+const pinCount = (c: AtlasCapability) => {
+  const n = (c.pins?.length ?? 0) + (c.provided?.length ?? 0);
+  return n ? `${n} pin${n === 1 ? "" : "s"}${c.provided?.length ? ` (${c.provided.length} provided)` : ""}` : "no pins";
+};
+
 export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolean; depth?: number } = {}): string {
   const t = v.totals;
   const out = [
+    ...(v.stale ? [`⚠ ${v.stale}`] : []),
     `ATLAS  ${v.source ?? "derived from the register (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""} · ${t.pinned}/${t.capabilities} pinned (${t.pins} pins)`,
     "",
   ];
@@ -366,8 +385,8 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;
       const ci2 = c.status ? `${indent}   ${c.status === "met" ? "✓" : "○"} ${c.id} ${c.status}` : ci;
-      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${c.pins?.length ? `${c.pins.length} pin${c.pins.length === 1 ? "" : "s"}` : "no pins"}`);
-      if (opts.items) for (const p of c.pins ?? []) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
+      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${pinCount(c)}`);
+      if (opts.items) for (const p of [...(c.pins ?? []), ...(c.provided ?? [])]) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
       if (opts.items)
         for (const i of c.items.filter((i) => !opts.open || i.state !== "closed"))
           out.push(`${indent}      ${i.state === "closed" ? "✓" : "○"} ${i.id.padEnd(7)} ${i.pri.padEnd(3)} ${i.kind.padEnd(11)} ${cut(i.what, 70)}`);
@@ -417,9 +436,56 @@ export function projectAtlas(items: (Pick<Item, "id" | "what" | "kind" | "tags" 
 
 type AtlasItems = (Pick<Item, "capability"> & Partial<Pick<Item, "id" | "what" | "kind" | "tags" | "proof" | "section" | "state">>)[];
 
+/**
+ * A provider's capability tree, as the same Atlas Markdown makes: each path element a heading, in the order first
+ * given, and each capability a leaf under its path. Order is the provider's; labels are assigned.
+ */
+export function capabilityAtlas(source: string, caps: ProvidedCapability[]): Atlas {
+  const roots: AtlasNode[] = [];
+  for (const c of caps) {
+    let level = roots;
+    let parent: AtlasNode | undefined;
+    const path = c.path?.length ? c.path : ["Capabilities"];
+    path.forEach((title, depth) => {
+      let node = level.find((n) => n.title === title);
+      if (!node) {
+        const label = labelFor(depth, level.length);
+        node = { label, path: parent ? `${parent.path}.${label}` : label, title, depth, children: [], capabilities: [] };
+        level.push(node);
+      }
+      parent = node;
+      level = node.children;
+    });
+    parent!.capabilities.push({ id: c.id, title: c.title ?? c.id, ...(c.description ? { description: c.description } : {}) });
+  }
+  return { source, roots };
+}
+
+/** The atlas with each provided pin under its capability (a pin with no such capability is its provider's fault). */
+export function withProvided(atlas: Atlas, pins: { name: string; capability: string; claim: string; proofs?: { file: string; test: string }[] }[]): Atlas {
+  if (!pins.length) return atlas;
+  const by = new Map<string, AtlasPin[]>();
+  for (const p of pins) by.set(p.capability, [...(by.get(p.capability) ?? []), { id: p.name, claim: p.claim, proofs: p.proofs ?? [] }]);
+  const node = (n: AtlasNode): AtlasNode => ({
+    ...n,
+    children: n.children.map(node),
+    capabilities: n.capabilities.map((c) => (by.has(c.id) ? { ...c, provided: by.get(c.id) } : c)),
+  });
+  return { ...atlas, roots: atlas.roots.map(node) };
+}
+
 /** The authored atlas when configured (falling back if it is missing); else the register's feature items, projected; else one derived from capability paths. */
-export async function loadAtlas(root: string, atlas: string | { source?: string; kinds?: string[] } | undefined, items: AtlasItems): Promise<Atlas> {
+export async function loadAtlas(
+  root: string,
+  atlas: string | { source?: string; kinds?: string[] } | undefined,
+  items: AtlasItems,
+  /** Capabilities by provider, for a `provider:NAME` source (facts.ts gives this command's or the accepted ones). */
+  provided: Record<string, ProvidedCapability[] | undefined> = {},
+): Promise<Atlas> {
   const source = typeof atlas === "string" ? atlas : atlas?.source;
+  // A provider may own the map (NS-317): no generated atlas on disk. Without its capabilities the map is empty, and
+  // lint says so as an error.
+  if (source?.startsWith("provider:")) return capabilityAtlas(source, provided[source.slice("provider:".length)] ?? []);
   // Which register kinds are the projected atlas's leaves (NS-219): features by default, or the repository's own word.
   const kinds = (typeof atlas === "object" && atlas?.kinds) || ["feature"];
   if (source) {

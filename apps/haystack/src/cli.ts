@@ -574,9 +574,12 @@ async function main(argv: string[]): Promise<number> {
       return r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
     }
     case "atlas": {
-      const { atlasView, loadAtlas, renderAtlas } = await import("./atlas.ts");
+      const { atlasView, renderAtlas } = await import("./atlas.ts");
+      const { readAtlas } = await import("./facts.ts");
       const facts = await readRegister(ctx.root, ctx.config.register);
-      const view = atlasView(await loadAtlas(ctx.root, ctx.config.atlas, facts.items), facts.items, ctx.config.atlas?.aliases);
+      // Read-only: the accepted provider results, their capabilities and pins, and a word when they are stale (NS-317).
+      const read = await readAtlas(ctx.root, ctx.config, facts.items);
+      const view = { ...atlasView(read.atlas, facts.items, ctx.config.atlas?.aliases), ...(read.stale ? { stale: read.stale } : {}) };
       console.log(json ? JSON.stringify(view, null, 2) : renderAtlas(view, { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined }));
       return 0;
     }
@@ -603,14 +606,13 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "punchlist": {
-      const { loadAtlas } = await import("./atlas.ts");
       const { punchlist, renderPunchlist } = await import("./punchlist.ts");
       const { registerVersions, transitions } = await import("./history.ts");
       const facts = await readRegister(ctx.root, ctx.config.register);
       const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
       const list = punchlist(facts.items, {
         kinds: one(o, "kind") ? [one(o, "kind")!] : ctx.config.punchlist?.kinds,
-        atlas: await loadAtlas(ctx.root, ctx.config.atlas, facts.items),
+        atlas: (await (await import("./facts.ts")).readAtlas(ctx.root, ctx.config, facts.items)).atlas,
         firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
       });
       console.log(json ? JSON.stringify(list, null, 2) : renderPunchlist(list, { why: o.flags.has("why") }));
@@ -909,18 +911,21 @@ async function main(argv: string[]): Promise<number> {
         }
         return patchFile(root,".github/workflows/haystack.yml", ci.workflow(hs, (await import("./version.ts")).pinnable()), "wrote .github/workflows/haystack.yml", o.flags.has("apply"));
       }
-      const { loadAtlas } = await import("./atlas.ts");
+      const { readAtlas } = await import("./facts.ts");
       const { checkAtlasPins } = await import("./pins.ts");
       const { measureRatchets } = await import("./execute.ts");
+      const { asPins } = await import("./providers.ts");
       const base = ci.mergeBase(root, one(o, "base") ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
       const changed = ci.changedFiles(root, base);
       const items = (await readRegister(root, ctx.config.register)).items;
-      const atlas = await loadAtlas(root, ctx.config.atlas, items);
+      // Provided pins count too (NS-317, once NS-311): touched by the proof locations their manifests name.
+      const read = await readAtlas(root, ctx.config, items);
+      const atlas = read.atlas;
       const atlasChanged = !!ctx.config.atlas?.source && changed.includes(ctx.config.atlas.source);
       const report = {
         base,
         changed,
-        pins: ci.touchedPins(atlas, await checkAtlasPins(root, atlas), changed, atlasChanged),
+        pins: ci.touchedPins(atlas, [...(await checkAtlasPins(root, atlas)), ...asPins(read.providers)], changed, atlasChanged),
         ratchets: await measureRatchets(ctx),
         items: ci.registerChanges(ci.registerAt(root, ctx.config.register ?? {}, base), items, ci.commitMessages(root, base)),
       };
@@ -1078,10 +1083,9 @@ async function main(argv: string[]): Promise<number> {
       // Dynamic truth (the gists): run the proofs one item, capability or aspect claims, and record the results,
       // which the next quasi-static hs verify reads back. hs validate NS-12 · hs validate pins · hs validate I · all.
       if (!action) throw new Error("hs validate ITEM|CAPABILITY|ASPECT|all");
-      const { loadAtlas } = await import("./atlas.ts");
       const { pinsFor, runAtlasPins } = await import("./pins.ts");
       const facts = await readRegister(ctx.root, ctx.config.register);
-      const atlas = await loadAtlas(ctx.root, ctx.config.atlas, facts.items);
+      const atlas = (await (await import("./facts.ts")).readAtlas(ctx.root, ctx.config, facts.items)).atlas;
       const only = pinsFor(atlas, action, facts.items);
       if (typeof only === "string") throw new Error(only);
       const results = await runAtlasPins(ctx.root, atlas, ctx.revision, only, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine);

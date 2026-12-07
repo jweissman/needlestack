@@ -159,7 +159,6 @@ export const healthLine = (h: Health) =>
 /** A repository's health, gathered cheaply from what is on disk: the register, the atlas's pins, ratchets, notes. */
 export async function projectHealth(root: string, config: import("../../../packages/protocol/src/index.ts").HaystackConfig): Promise<Health & { items: Item[] }> {
   const { readRegister } = await import("./register.ts");
-  const { loadAtlas } = await import("./atlas.ts");
   const { checkAtlasPins } = await import("./pins.ts");
   const { readNotes } = await import("./notes.ts");
   const { readings, series } = await import("./measure.ts");
@@ -167,8 +166,9 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { items } = await readRegister(root, config.register);
   // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
   const { asPins, lastProvided } = await import("./providers.ts");
-  const pins = await loadAtlas(root, config.atlas, items)
-    .then((a) => checkAtlasPins(root, a))
+  const pins = await (await import("./facts.ts"))
+    .readAtlas(root, config, items)
+    .then(({ atlas }) => checkAtlasPins(root, atlas))
     .then((rs) => [...rs, ...asPins(lastProvided(root, config))])
     .then((rs) => ({ total: rs.length, holding: rs.filter((r) => r.holds).length }))
     .catch(() => undefined);

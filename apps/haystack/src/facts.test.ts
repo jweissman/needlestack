@@ -133,3 +133,63 @@ test("a source naming a provider .haystack does not declare is an error, never a
   c.config.register = { sources: ["provider:spces"] };
   expect((await lintFacts(c)).errors.map((e) => e.rule)).toContain("unknown-provider");
 });
+
+// NS-317 (Kyrie's N3): a provider may own the map, and every reader names the same capabilities and pins.
+
+test("a provider's capability tree is the atlas: verify, hs atlas, health and ci agree, and reading runs nothing", async () => {
+  const { atlasView, renderAtlas, allCapabilities } = await import("./atlas.ts");
+  const { readAtlas } = await import("./facts.ts");
+  const { touchedPins } = await import("./ci.ts");
+  const { asPins } = await import("./providers.ts");
+  provider({
+    capabilities: [
+      { id: "travel.road", title: "Roads", path: ["Play", "Travel"] },
+      { id: "travel.river", title: "Rivers", path: ["Play", "Travel"] },
+      { id: "page.footer", title: "Footer", path: ["Page"] },
+    ],
+    items: [{ ...item("MG-1"), capability: "travel.road" }],
+    pins: [
+      { ...pin("travel.road/joins"), capability: "travel.road" },
+      { ...pin("page.footer/sits"), capability: "page.footer", proofs: [{ file: "spec/page.mag", test: "sits" }] },
+    ],
+  });
+  const c = context();
+  c.config.atlas = { source: "provider:specs" } as HaystackConfig["atlas"];
+  const v = await verify(c);
+  expect(v.failures).toEqual([]);
+  expect(v.pins.map((p) => p.name).sort()).toEqual(["page.footer/sits", "travel.road/joins"]);
+  const ran = runs();
+
+  // Read-only views: the accepted result, no provider run, and the same two pins on the same three capabilities.
+  const read = await readAtlas(root, c.config, []);
+  expect(read.stale).toBeUndefined();
+  expect([...allCapabilities(read.atlas).keys()]).toEqual(["travel.road", "travel.river", "page.footer"]);
+  const view = atlasView(read.atlas, []);
+  expect([view.totals.capabilities, view.totals.pinned, view.totals.pins]).toEqual([3, 2, 2]);
+  expect(renderAtlas(view)).toContain("2/3 pinned (2 pins)");
+  expect(view.nodes.map((n) => n.title)).toEqual(["Play", "Page"]);
+  const { projectHealth } = await import("./health.ts");
+  const health = await projectHealth(root, c.config);
+  expect(health.facets.features.says).toContain("2/2 pins hold");
+  // hs ci: a changed proof file touches the provided pin that names it.
+  expect(touchedPins(read.atlas, asPins(read.providers), ["spec/page.mag"]).map((p) => p.name)).toEqual(["page.footer/sits"]);
+  expect(runs()).toBe(ran);
+});
+
+test("a provider atlas that is empty or failed is an error in a command; a view says it is stale", async () => {
+  const { readAtlas } = await import("./facts.ts");
+  const c = context();
+  c.config.atlas = { source: "provider:specs" } as HaystackConfig["atlas"];
+  provider({ capabilities: [{ id: "travel", path: ["World"] }], items: [item("MG-1")], pins: [] });
+  expect((await verify(c)).failures).toEqual([]);
+  provider({ items: [item("MG-1")], pins: [] });
+  const c2 = context();
+  c2.config.atlas = { source: "provider:specs" } as HaystackConfig["atlas"];
+  expect((await lintFacts(c2)).errors.map((e) => e.rule)).toContain("missing-atlas");
+  // A failed attempt: the view keeps the accepted map and says why it may be old.
+  writeFileSync(join(root, "provide.sh"), "exit 4\n");
+  await verify(context());
+  const read = await readAtlas(root, c.config, []);
+  expect(read.atlas.roots.map((n) => n.title)).toEqual(["World"]);
+  expect(read.stale).toContain("the last attempt failed");
+});

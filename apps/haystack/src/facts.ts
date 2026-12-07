@@ -10,9 +10,9 @@
 // (stats, health) keep reading the last kept result and never run a provider.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { loadAtlas, type Atlas } from "./atlas.ts";
+import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { itemsOf, judgeProviders, runProviders, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, runProviders, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -20,6 +20,7 @@ export interface Facts {
   /** Provider items by provider name, as this command's providers gave them. */
   provided: Provided;
   register: RegisterFacts;
+  /** The atlas, with each provided pin under its capability (NS-317): one pin relation for every reader. */
   atlas: Atlas;
   /** Each provider's judged result: pins, faults and proofs. */
   providers: ProviderResult[];
@@ -52,8 +53,31 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
   const outputs = await runProviders({ root: ctx.root, revision: ctx.revision, fresh, run }, ctx.config);
   const provided = itemsOf(outputs, ctx.revision);
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items);
+  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, ctx.revision));
   const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
   const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config);
-  return { revision: ctx.revision, provided, register, atlas, providers };
+  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers };
+}
+
+/** Every pin providers vouched for, with its proofs: what joins the atlas. */
+const providedPins = (results: ProviderResult[]) => results.flatMap((r) => r.pins.filter((p) => p.capability).map((p) => ({ ...p, proofs: r.proofs[p.name] ?? [] })));
+
+/**
+ * The atlas for a view that must not run anything (hs atlas, publish, health, MCP): the accepted provider results,
+ * their capabilities and pins, and a word when those are older than HEAD or the last attempt failed.
+ */
+export async function readAtlas(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
+  const results = lastProvided(root, config);
+  const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
+  const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));
+  const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stderr: "ignore" }).stdout.toString().trim();
+  const words: string[] = [];
+  for (const name of Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command)) {
+    const accepted = results.find((r) => r.provider === name);
+    const attempt = lastAttempt(root, name);
+    if (!accepted) words.push(`provider ${name} has no accepted result yet: hs verify runs it`);
+    else if (head && !head.startsWith(accepted.revision.replace(/\+dirty$/, "")) && !accepted.revision.startsWith(head)) words.push(`provider ${name}: accepted at ${accepted.revision.slice(0, 7)}, HEAD is ${head.slice(0, 7)} (stale)`);
+    if (attempt && attempt.faults.length && attempt.at > (accepted?.at ?? "")) words.push(`provider ${name}: the last attempt failed: ${attempt.faults[0]}`);
+  }
+  return { atlas, stale: words.join("; ") || undefined, providers: results };
 }

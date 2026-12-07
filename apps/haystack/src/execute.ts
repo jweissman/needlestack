@@ -212,7 +212,7 @@ export function factsOf(ctx: RunContext, fresh = false): Promise<Facts> {
 export async function lintFacts(ctx: RunContext) {
   const { lint } = await import("./lint.ts");
   const facts = ctx.config.provider ? await factsOf(ctx) : undefined;
-  return lint(ctx.root, ctx.config, facts?.providers.length ? facts.provided : undefined);
+  return facts?.providers.length ? lint(ctx.root, ctx.config, facts.provided, facts.atlas) : lint(ctx.root, ctx.config);
 }
 
 export async function checkPins(ctx: RunContext, only?: string, run = false): Promise<PinResult[]> {
@@ -439,7 +439,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   }
   // The register dimension is lint's errors: whatever would stop a downstream tool reading it.
   const { lint } = await import("./lint.ts");
-  const linted = await lint(ctx.root, ctx.config, facts.providers.length ? facts.provided : undefined);
+  const linted = facts.providers.length ? await lint(ctx.root, ctx.config, facts.provided, facts.atlas) : await lint(ctx.root, ctx.config);
   const registerFailures = linted.errors.map((i) => `register: ${i.where}: ${i.message}`);
   const open = register.items.filter((i) => i.state !== "closed");
   return {
@@ -590,19 +590,21 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         return receipt(r.errors.length ? "failed" : "passed", { ...r, failures: r.errors.map((i) => `${i.where}: ${i.message}`) });
       }
       case "atlas": {
-        const { atlasView, loadAtlas } = await import("./atlas.ts");
+        const { atlasView } = await import("./atlas.ts");
+        const { readAtlas } = await import("./facts.ts");
         const facts = await readRegister(ctx.root, ctx.config.register);
-        return receipt("passed", { ...atlasView(await loadAtlas(ctx.root, ctx.config.atlas, facts.items), facts.items, ctx.config.atlas?.aliases) });
+        const read = await readAtlas(ctx.root, ctx.config, facts.items);
+        return receipt("passed", { ...atlasView(read.atlas, facts.items, ctx.config.atlas?.aliases), ...(read.stale ? { stale: read.stale } : {}) });
       }
       case "punchlist": {
-        const { loadAtlas } = await import("./atlas.ts");
+        const { readAtlas } = await import("./facts.ts");
         const { punchlist } = await import("./punchlist.ts");
         const { registerVersions, transitions } = await import("./history.ts");
         const facts = await readRegister(ctx.root, ctx.config.register);
         const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
         const list = punchlist(facts.items, {
           kinds: req.inputs?.kind ? [req.inputs.kind] : ctx.config.punchlist?.kinds,
-          atlas: await loadAtlas(ctx.root, ctx.config.atlas, facts.items),
+          atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas,
           firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
         });
         return receipt("passed", { punchlist: list.map((p) => ({ ...p, item: { id: p.item.id, what: p.item.what, pri: p.item.pri, kind: p.item.kind, capability: p.item.capability } })) });

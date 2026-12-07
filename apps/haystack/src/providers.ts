@@ -16,7 +16,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { allCapabilities, type Atlas } from "./atlas.ts";
+import { allCapabilities, type Atlas, type ProvidedCapability } from "./atlas.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { cached } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
@@ -34,6 +34,7 @@ export interface ProviderConfig {
 export interface Census {
   items?: string[];
   pins?: string[];
+  capabilities?: string[];
 }
 
 export interface ProvidedPin {
@@ -57,8 +58,10 @@ export interface ProviderResult {
   proofs: Record<string, PinProof[]>;
   /** Register items the provider keeps where they live (the items verb, NS-215): read by `provider:NAME` sources. */
   items?: ProvidedItem[];
+  /** The capability tree the provider gives (NS-317), for `[atlas] source = "provider:NAME"`. */
+  capabilities?: ProvidedCapability[];
   /** IDs the provider gave that its census does not hold yet: a notice until `hs ratchets --update` adds them. */
-  added?: { items: string[]; pins: string[] };
+  added?: { items: string[]; pins: string[]; capabilities?: string[] };
 }
 
 export interface ProvidedItem {
@@ -77,19 +80,35 @@ export interface ProvidedItem {
 export const providersOf = (config: { provider?: Record<string, ProviderConfig> }) =>
   Object.entries(config.provider ?? {}).filter((e): e is [string, ProviderConfig & { command: string }] => !!e[1].command);
 
+function readCapabilities(name: string, list: unknown[], faults: string[]): ProvidedCapability[] {
+  const out: ProvidedCapability[] = [];
+  const seen = new Set<string>();
+  for (const raw of list as Partial<ProvidedCapability>[]) {
+    const id = typeof raw?.id === "string" ? raw.id : "";
+    if (!id) faults.push(`provider ${name}: a capability with no id`);
+    else if (seen.has(id)) faults.push(`provider ${name}: capability ${id} is listed twice`);
+    else if (raw.path !== undefined && (!Array.isArray(raw.path) || raw.path.some((p) => typeof p !== "string" || !p))) faults.push(`provider ${name}: capability ${id}: path is not a list of headings`);
+    else {
+      seen.add(id);
+      out.push({ id, ...(raw.title ? { title: String(raw.title) } : {}), ...(raw.description ? { description: String(raw.description) } : {}), ...(raw.path ? { path: raw.path } : {}) });
+    }
+  }
+  return out;
+}
+
 /** "sha256:" over a set of IDs, sorted and joined by newlines: what a manifest's summary may claim. */
 export const setDigest = (ids: string[]) => `sha256:${new Bun.CryptoHasher("sha256").update([...new Set(ids)].sort().join("\n")).digest("hex")}`;
 
 const idsIn = (list: unknown) => (Array.isArray(list) ? list.map((x) => String((x as { id?: unknown })?.id ?? "")) : []);
 
-function checkSummary(name: string, summary: unknown, items: unknown, pins: unknown): string[] {
+function checkSummary(name: string, summary: unknown, items: unknown, pins: unknown, capabilities?: unknown): string[] {
   if (!summary || typeof summary !== "object") return [`provider ${name}: summary is not an object`];
   const s = summary as Record<string, unknown>;
   const out: string[] = [];
-  for (const [what, list, count, set] of [["items", items, s.items, s.item_set], ["pins", pins, s.pins, s.pin_set]] as const) {
+  for (const [what, list, count, set] of [["items", items, s.items, s.item_set], ["pins", pins, s.pins, s.pin_set], ["capabilities", capabilities, s.capabilities, s.capability_set]] as const) {
     const ids = idsIn(list);
     if (count !== undefined && count !== ids.length) out.push(`provider ${name}: summary says ${String(count)} ${what}, the manifest lists ${ids.length}`);
-    if (set !== undefined && set !== setDigest(ids)) out.push(`provider ${name}: summary's ${what === "items" ? "item_set" : "pin_set"} does not match the ${what} listed`);
+    if (set !== undefined && set !== setDigest(ids)) out.push(`provider ${name}: summary's ${{ items: "item_set", pins: "pin_set", capabilities: "capability_set" }[what]} does not match the ${what} listed`);
   }
   return out;
 }
@@ -100,14 +119,14 @@ function checkSummary(name: string, summary: unknown, items: unknown, pins: unkn
  */
 export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set()): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
-  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown };
+  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown };
   try {
     m = JSON.parse(text.slice(text.indexOf("{")));
   } catch {
     return { ...base, faults: [`provider ${name} printed no JSON manifest`] };
   }
   if (m.schema !== 1) return { ...base, faults: [`provider ${name}: manifest schema ${JSON.stringify(m.schema)} is not 1`] };
-  if (!Array.isArray(m.pins) && !Array.isArray(m.items)) return { ...base, faults: [`provider ${name}: manifest has no pins or items list`] };
+  if (!Array.isArray(m.pins) && !Array.isArray(m.items) && !Array.isArray(m.capabilities)) return { ...base, faults: [`provider ${name}: manifest has no pins, items or capabilities list`] };
   m.pins ??= [];
   // Stale results prove nothing about this revision (a dirty tree is checked against its HEAD).
   const head = revision.replace(/\+dirty$/, "");
@@ -115,7 +134,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
     return { ...base, faults: [`provider ${name}: manifest is for revision ${String(m.revision)}, not ${head}`] };
   // Completeness (NS-316): a manifest may say what it holds. A count catches truncation; a digest of the sorted IDs
   // catches one ID lost while another appeared. A summary that disagrees with the lists is a fault, never a warning.
-  if (atlas && m.summary !== undefined) base.faults.push(...checkSummary(name, m.summary, m.items, m.pins));
+  if (atlas && m.summary !== undefined) base.faults.push(...checkSummary(name, m.summary, m.items, m.pins, m.capabilities));
   const caps = atlas ? allCapabilities(atlas) : new Set<string>();
   const seen = new Set<string>();
   for (const raw of atlas ? (m.pins as Partial<ProvidedPin>[]) : []) {
@@ -137,6 +156,10 @@ export function readManifest(name: string, text: string, revision: string, atlas
     base.pins.push({ name: id, capability: raw.capability!, claim: String(raw.claim ?? id), holds: raw.holds!, detail: raw.holds ? detail : detail.length ? detail : [`${name} says it does not hold`] });
     base.proofs[id] = raw.proofs!.map((p) => ({ file: String(p.file), test: String(p.test) }));
   }
+  // Capabilities (NS-317): each needs an id, once; a path is a list of headings. Read with or without an atlas,
+  // because the atlas may be made from them.
+  const capabilities = Array.isArray(m.capabilities) ? readCapabilities(name, m.capabilities, base.faults) : undefined;
+  if (capabilities) Object.assign(base, { capabilities });
   // Items: each needs an id, what it is, and a state; one that lacks them is a fault, not a silent drop.
   if (Array.isArray(m.items)) {
     const items: ProvidedItem[] = [];
@@ -233,14 +256,31 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
 export const itemsOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedItem[] | undefined> =>
   Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : readManifest(r.name, r.text, revision).items]));
 
+/** The capability tree each provider gave, before any atlas. */
+export const capabilitiesOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedCapability[] | undefined> =>
+  Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : readManifest(r.name, r.text, revision).capabilities]));
+
 /**
  * Judges each output against the atlas and its census, and keeps the result for readers that must not run anything.
  * In a git repository a result that cannot be kept is a fault: a later read-only view would show an older one.
  */
-export function judgeProviders(root: string, outputs: ProviderOutput[], revision: string, atlas: Atlas, atlasIds: Set<string>, config: { provider?: Record<string, ProviderConfig> } = {}): ProviderResult[] {
+export function judgeProviders(
+  root: string,
+  outputs: ProviderOutput[],
+  revision: string,
+  atlas: Atlas,
+  atlasIds: Set<string>,
+  config: { provider?: Record<string, ProviderConfig>; register?: { sources?: string[] }; atlas?: string | { source?: string } } = {},
+): ProviderResult[] {
+  const atlasSource = typeof config.atlas === "string" ? config.atlas : config.atlas?.source;
   return outputs.map((r) => {
     const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds);
     const done: ProviderResult = { ...read, at: new Date().toISOString() };
+    // What .haystack makes it the authority for, it must give: a register source needs items, an atlas capabilities.
+    if (!r.failed) {
+      if (config.register?.sources?.includes(`provider:${r.name}`) && !done.items) done.faults.push(`provider ${r.name}: [register] sources names it, but it gave no items list`);
+      if (atlasSource === `provider:${r.name}` && !done.capabilities?.length) done.faults.push(`provider ${r.name}: [atlas] source names it, but it gave no capabilities`);
+    }
     const census = config.provider?.[r.name]?.census;
     if (census && !r.failed) takeCensus(root, census, done);
     // Attempted, then accepted: every attempt is kept beside the last accepted result, and only an attempt with no
@@ -266,7 +306,7 @@ export function readCensus(root: string, path: string): Census | undefined {
   const file = join(root, path);
   if (!existsSync(file)) return undefined;
   const c = JSON.parse(readFileSync(file, "utf8")) as Census;
-  if ((c.items && !Array.isArray(c.items)) || (c.pins && !Array.isArray(c.pins))) throw new Error(`${path}: items and pins must be lists of IDs`);
+  if ([c.items, c.pins, c.capabilities].some((l) => l !== undefined && !Array.isArray(l))) throw new Error(`${path}: items, pins and capabilities must be lists of IDs`);
   return c;
 }
 
@@ -281,13 +321,13 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
     r.faults.push(`provider ${r.provider}: census ${path} cannot be read (${(e as Error).message})`);
     return;
   }
-  const now = { items: (r.items ?? []).map((i) => i.id), pins: r.pins.map((p) => p.name) };
+  const now = { items: (r.items ?? []).map((i) => i.id), pins: r.pins.map((p) => p.name), capabilities: (r.capabilities ?? []).map((c) => c.id) };
   if (!census) {
     r.added = now;
     return;
   }
-  r.added = { items: [], pins: [] };
-  for (const what of ["items", "pins"] as const) {
+  r.added = { items: [], pins: [], capabilities: [] };
+  for (const what of ["items", "pins", "capabilities"] as const) {
     const have = new Set(now[what]);
     const held = new Set(census[what] ?? []);
     const gone = [...held].filter((id) => !have.has(id));
@@ -300,10 +340,13 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
 /** The census after an update: what it held, plus what the provider added. Nothing is ever removed here. */
 export function grownCensus(root: string, path: string, r: ProviderResult): { census: Census; added: number } | undefined {
   const old = readCensus(root, path) ?? {};
-  const add = r.added ?? { items: [], pins: [] };
-  if (!add.items.length && !add.pins.length && existsSync(join(root, path))) return undefined;
-  const census = { items: [...new Set([...(old.items ?? []), ...add.items])].sort(), pins: [...new Set([...(old.pins ?? []), ...add.pins])].sort() };
-  return { census, added: add.items.length + add.pins.length };
+  const add = { items: r.added?.items ?? [], pins: r.added?.pins ?? [], capabilities: r.added?.capabilities ?? [] };
+  const n = add.items.length + add.pins.length + add.capabilities.length;
+  if (!n && existsSync(join(root, path))) return undefined;
+  const grow = (a: string[] = [], b: string[]) => [...new Set([...a, ...b])].sort();
+  const census: Census = { items: grow(old.items, add.items), pins: grow(old.pins, add.pins) };
+  if (old.capabilities?.length || add.capabilities.length) census.capabilities = grow(old.capabilities, add.capabilities);
+  return { census, added: n };
 }
 
 /** Runs every provider and returns their pins and faults, one result for every reader. */

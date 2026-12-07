@@ -24,7 +24,7 @@ const IMPACT = /^(high|medium|med|low|\d+(\.\d+)?)$/i;
 const PRIORITY = /^P[0-3]$/;
 
 /** With `provided` (the command's snapshot, facts.ts) provider sources read those items, not the last saved ones. */
-export async function lint(root: string, config: HaystackConfig, provided?: Provided): Promise<LintResult> {
+export async function lint(root: string, config: HaystackConfig, provided?: Provided, snapshot?: Atlas): Promise<LintResult> {
   const issues: LintIssue[] = [];
   const add = (level: LintIssue["level"], where: string, rule: string, message: string) => issues.push({ level, where, rule, message });
   const sources = config.register?.sources ?? [];
@@ -111,10 +111,17 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const atlasSource = config.atlas?.source ?? null;
   if (atlasSource) {
     const file = Bun.file(`${root}/${atlasSource}`);
-    if (!(await file.exists())) add("error", atlasSource, "missing-atlas", "[atlas] source does not exist");
+    // A provider's map (NS-317): this command's when lint runs in one, else the last accepted. An empty one is an
+    // error in a command (the provider is required) and a warning before it has ever run.
+    const fromProvider = atlasSource.startsWith("provider:");
+    if (fromProvider && !config.provider?.[atlasSource.slice("provider:".length)]?.command) add("error", atlasSource, "unknown-provider", `no [provider.${atlasSource.slice("provider:".length)}] with a command in .haystack`);
+    else if (!fromProvider && !(await file.exists())) add("error", atlasSource, "missing-atlas", "[atlas] source does not exist");
     else {
-      const parsed = parseAtlas(await file.text(), atlasSource);
+      const parsed = fromProvider
+        ? { atlas: snapshot ?? (await (await import("./facts.ts")).readAtlas(root, config, [])).atlas, issues: [] as { line: number; message: string }[] }
+        : parseAtlas(await file.text(), atlasSource);
       atlas = parsed.atlas;
+      if (fromProvider && !atlas.roots.length) add(snapshot ? "error" : "warning", atlasSource, "missing-atlas", snapshot ? "the provider gave no capabilities; a configured atlas is required, never read as empty" : "no accepted capabilities yet; hs verify runs the provider");
       for (const p of parsed.issues) add(/jumps/.test(p.message) ? "warning" : "error", `${atlasSource}:${p.line}`, "atlas", p.message);
       // A capability, a node's key, or an [atlas] alias for one of them.
       const aliases = config.atlas?.aliases ?? {};
