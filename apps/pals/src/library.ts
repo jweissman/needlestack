@@ -30,7 +30,7 @@ interface Index {
 
 // Words that say nothing about which passage answers a question.
 const STOP = new Set(
-  "a an and are as at be but by can could do does for from has have how i if in into is it its me my of on or our should so that the their them then there these they this to us was we what when where which who why will with would you your about pals pal work works working use using get make need want thing things please tell know way".split(" "),
+  "a an and are as at be but by can could do does for from has have how i if in into is it its me my of on or our should so that the their them then there these they this to us was we what when where which who why will with would you your about pals pal work works working use using get make need want thing things please tell know way difference differences between differ compare compared versus vs".split(" "),
 );
 
 /** Words that carry meaning, plurals folded ("ratchets" finds "ratchet"; "hourly" stays its own word). */

@@ -138,6 +138,12 @@ description = "Open register items (not initiatives)"
 command = "bun bin/hs register --json | bun -e 'const r=JSON.parse(await Bun.stdin.text()); console.log(r.items.filter(i=>i.state!==\"closed\"&&i.kind!==\"initiative\").length)'"
 inputs = ["docs/register.md"]
 
+[measure.library_hits]
+description = "Of fixed how-to questions from the docs, the share whose answering document a pal is given (NS-283; bun apps/pals/src/library-eval.ts --why)"
+command = "bun apps/pals/src/library-eval.ts"
+unit = "%"
+inputs = ["docs/**/*.md", "README.md", "apps/pals/src/library.ts", "apps/pals/src/library-eval.ts", "apps/pals/src/manual.ts"]
+
 [measure.handoffs]
 description = "Times a person nudged, re-briefed, corrected or rewrote an agent's work (NS-122; hs handoffs breaks it down)"
 command = "bun bin/hs handoffs --count"

@@ -92,6 +92,34 @@ describe.skipIf(!LOCAL)("tier 1: grounding (NS-187)", () => {
   );
 });
 
+describe.skipIf(!LOCAL)("tier 1: the library (NS-283)", () => {
+  test(
+    "a pal asked how-to questions answers from the docs and names where it read it",
+    async () => {
+      const { QUESTIONS } = await import("../apps/pals/src/library-eval.ts");
+      const box = new Postbox({ home: mkdtempSync(join(dir, "library-")) });
+      box.publish({ publisher: "haystack", topic: "needlestack/health", title: "needlestack health", summary: "ok", source: join(import.meta.dir, ".."), data: {} }, "ok");
+      const pals = createPals({ postbox: box });
+      const owl = pals.adopt({ animal: "owl", voice: "model", endpoint: ENDPOINT, model: MODEL, reads: ["haystack/*"] });
+      let named = 0;
+      const asked = QUESTIONS.filter((q) => q.source !== "pals manual").slice(0, 6);
+      for (const { q, source } of asked) {
+        const { reply } = await pals.talk(owl.name, q, { name: "dana" });
+        const says = [source].flat().some((s) => (reply?.body ?? "").includes(s.split("/").pop()!.replace(/\.md$/, "")));
+        if (says) named++;
+        console.log(`${says ? "✓" : "·"} ${q} → ${(reply?.body ?? "").split("\n")[0]!.slice(0, 110)}`);
+      }
+      const rate = Math.round((named / asked.length) * 100);
+      const { recordReading } = await import("../apps/haystack/src/measure.ts");
+      const revision = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim();
+      recordReading(join(import.meta.dir, ".."), { kind: "measure", name: "pals-names-source", at: new Date().toISOString(), revision, value: rate, cached: false });
+      console.log(`pals-names-source: ${rate}% of ${asked.length} (${MODEL})`);
+      expect(asked.length).toBeGreaterThan(3);
+    },
+    600_000,
+  );
+});
+
 describe.skipIf(!FRONTIER)("tier 2: a frontier model", () => {
   test(
     "a claude pal holds a two-turn conversation",
