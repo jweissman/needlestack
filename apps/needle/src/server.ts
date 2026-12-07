@@ -15,6 +15,7 @@ import { accept } from "./ingest.ts";
 import { GRANTS, mcpSession, type Grant } from "./mcp.ts";
 import { orient } from "./orient.ts";
 import { tick } from "./schedules.ts";
+import { sweepStalls } from "./stalls.ts";
 import { bindSource } from "../../../packages/protocol/src/source.ts";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
 import type { Job, JobKind } from "./store.ts";
@@ -108,6 +109,17 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     }
   };
   if (opts.schedules) setInterval(doTick, opts.tickMs ?? 30_000);
+  // The stall watchdog runs whenever needle serves, schedules or not (NS-175).
+  const watchStalls = () => {
+    if (stale()) return;
+    for (const j of sweepStalls(c)) {
+      console.log(`job ${j.id} ${j.summary}`);
+      revoke(j.id);
+      void announce(c, { subject: `${j.subject ?? `job ${j.id}`} stalled`, body: j.summary ?? "", ref: `needle/${c.config.repository.id}/job/${j.id}` }).catch(() => null);
+    }
+  };
+  const stallTimer = setInterval(watchStalls, opts.tickMs ?? 30_000);
+  stallTimer.unref?.();
   // Pals wake on their own schedules while needle runs its own (pals can only talk).
   if (opts.schedules && c.config.postbox?.pals)
     setInterval(async () => {
@@ -288,7 +300,8 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         for (const e of events) c.store.recordEvent(e);
         const current = c.store.job(job);
         if (current) c.store.updateJob(job, {}); // progress keeps the job from looking stale
-        return json({ cancelled: current?.status === "cancelled" });
+        // A job no longer running (cancelled, or stopped as stalled) tells its runner to stop.
+        return json({ cancelled: !!current && current.status !== "running" });
       },
     },
     "/api/runner/receipt": {
@@ -301,7 +314,8 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         // An agent that changed nothing, or claims edits its diff does not show, gave up: a person's, not done (NS-105).
         const gaveUp = receipt.status !== "passed" ? undefined : !o.files && !(o.lane?.commits ?? 0) ? "gave up: changed nothing" : o.unbacked?.length ? `gave up: claims edits to ${o.unbacked.slice(0, 5).join(", ")} that are not in its diff` : undefined;
         const current = c.store.job(job);
-        if (current && current.status !== "cancelled") {
+        // Only a running job takes its receipt's verdict: a cancelled or stalled job's hand-off stands (NS-175).
+        if (current && current.status === "running") {
           // refused: the harness declined to start (red base, day's cap); that is not the item's failure (NS-184).
           const status = gaveUp ? "needs-decision" : receipt.status === "passed" ? "done" : receipt.status === "refused" ? "refused" : "failed";
           const summary = [gaveUp, o.summary?.trim().split("\n").at(-1), o.files ? `${o.files} files changed — review with \`needle patch ${job}\`` : gaveUp ? undefined : "no changes", o.reason]

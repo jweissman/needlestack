@@ -225,6 +225,8 @@ export interface NeedleConfig {
     connection?: string;
     posture?: Posture;
     mode?: "local" | "cloud" | "hybrid";
+    /** A running job with no progress for this long is stopped and handed to a person (NS-175). Default 60. */
+    stall_minutes?: number;
   };
   runner?: Record<string, RunnerConfig>;
   pilot?: Record<string, PilotConfig>;
