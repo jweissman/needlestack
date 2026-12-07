@@ -62,3 +62,31 @@ test("a boundary is a ratchet over the set of violations: known ones hold, a new
   expect(knotted.knot.size).toBe(2);
   expect(knotted.status).toBe("regressed");
 });
+
+test("boundaries read Python too: absolute, relative and from-imports resolve to files; packages are not ours (NS-293)", async () => {
+  const { pythonImportsOf, checkBoundary } = await import("./boundaries.ts");
+  expect(pythonImportsOf('"""import nothing"""\nimport os, app.core as c  # import x\nfrom . import util\nfrom ..data import (\n  store,\n  Row as R,\n)\nfrom __future__ import annotations')).toEqual([
+    { module: "os", names: [] },
+    { module: "app.core", names: [] },
+    { module: ".", names: ["util"] },
+    { module: "..data", names: ["store", "Row"] },
+    { module: "__future__", names: ["annotations"] },
+  ]);
+
+  put("src/app/__init__.py", "");
+  put("src/app/web/__init__.py", "");
+  put("src/app/web/views.py", "import requests\nfrom app.data import store\nfrom . import forms\n");
+  put("src/app/web/forms.py", "from .views import render\n"); // a knot of two inside web
+  put("src/app/data/__init__.py", "");
+  put("src/app/data/store.py", "from ..web.views import render\nimport app.data.rows\n"); // data may not import web
+  put("src/app/data/rows.py", "");
+  const b = { language: "python", modules: { web: "src/app/web/**", data: "src/app/data/**" }, allow: { web: ["data"], data: [] } };
+  const r = await checkBoundary(root, "py", b);
+  expect(r.graph).toEqual({ web: { data: 1 }, data: { web: 1 } });
+  // data → web is refused; web → data is allowed, but it closes a module cycle, so it is a violation too.
+  expect(r.violations).toEqual(["src/app/data/store.py -> src/app/web/views.py", "src/app/web/views.py -> src/app/data/store.py"]);
+  expect(r.moduleCycles).toHaveLength(1);
+  expect(r.knot.size).toBe(3); // views → store → views, and views ↔ forms
+  expect(r.edges).toBe(5); // requests is a package, not ours
+  await expect(checkBoundary(root, "x", { ...b, language: "cobol" })).rejects.toThrow('no boundaries adapter for language "cobol"');
+});

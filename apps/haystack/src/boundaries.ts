@@ -13,6 +13,9 @@
 // an existence test, like a ratchet at zero. Cycles are watched too:
 //   - between modules: always a violation (a module that imports its importer is not a module);
 //   - between files: the largest knot (strongly connected set of files) may not grow past its baseline.
+//
+// Reading imports is an adapter's job (NS-293): `language = "python"` reads Python's (`import a.b`, `from . import c`),
+// resolved against `roots` (default: the repository and src/). TypeScript and JavaScript are the default.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative, resolve } from "node:path";
@@ -26,6 +29,18 @@ export interface BoundaryConfig {
   /** Count `import type` as a dependency (default true: a type is still a dependency). */
   types?: boolean;
   baseline?: string;
+  /** Which adapter reads the imports (default "typescript"). */
+  language?: string;
+  /** Python: the directories absolute imports resolve from (default ["", "src"]). */
+  roots?: string[];
+}
+
+/** What a boundary needs from an ecosystem: which files are source, and what each one imports. */
+export interface DependencyAdapter {
+  /** The files under a module's `dir/**`, as a glob suffix. */
+  files: string;
+  /** The files (relative to root) this one imports; a path that resolves to nothing is kept as written. */
+  imports(root: string, file: string, text: string, b: BoundaryConfig): { to: string; typeOnly: boolean }[];
 }
 
 export interface Edge {
@@ -69,6 +84,65 @@ export function importsOf(source: string): { spec: string; typeOnly: boolean }[]
   }
   return out;
 }
+
+const typescript: DependencyAdapter = {
+  files: "*.{ts,tsx,js,mjs}",
+  imports: (root, from, text) =>
+    importsOf(text).map(({ spec, typeOnly }) => {
+      const base = resolve(root, dirname(from), spec);
+      const hit = EXTS.map((e) => base + e).find((p) => existsSync(p) && !p.endsWith("/"));
+      return { to: relative(root, hit ?? base), typeOnly };
+    }),
+};
+
+/** Python's imports, as module names: "a.b" for `import a.b`, ".c" / "..d.e" for relative ones, each with what it names. */
+export function pythonImportsOf(source: string): { module: string; names: string[] }[] {
+  const code = source
+    .replace(/("""|''')[\s\S]*?\1/g, "")
+    .replace(/#.*$/gm, "")
+    .replace(/\(([^)]*)\)/g, (_, inner: string) => inner.replace(/\n/g, " ")) // from x import (a,\n b)
+    .replace(/\\\n/g, " ");
+  const out: { module: string; names: string[] }[] = [];
+  for (const line of code.split(/\n|;/)) {
+    const from = /^\s*from\s+(\.*[\w.]*)\s+import\s+(.+)$/.exec(line);
+    if (from) {
+      out.push({ module: from[1]!, names: from[2]!.split(",").map((n) => n.trim().split(/\s+as\s+/)[0]!.trim()).filter((n) => n && n !== "*") });
+      continue;
+    }
+    const imp = /^\s*import\s+(.+)$/.exec(line);
+    if (imp) for (const m of imp[1]!.split(",")) out.push({ module: m.trim().split(/\s+as\s+/)[0]!.trim(), names: [] });
+  }
+  return out.filter((i) => i.module);
+}
+
+const python: DependencyAdapter = {
+  files: "*.py",
+  imports(root, from, text, b) {
+    const file = (dir: string, mod: string) => {
+      const base = join(dir, ...mod.split(".").filter(Boolean));
+      return [`${base}.py`, join(base, "__init__.py")].find((p) => existsSync(join(root, p)));
+    };
+    const out: { to: string; typeOnly: boolean }[] = [];
+    for (const { module, names } of pythonImportsOf(text)) {
+      const dots = /^\.*/.exec(module)![0].length;
+      const rest = module.slice(dots);
+      // A relative import climbs from the file's package; an absolute one is found under a source root, or is not ours.
+      const dirs = dots ? [join(dirname(from), ...Array(dots - 1).fill(".."))] : (b.roots ?? ["", "src"]);
+      for (const dir of dirs) {
+        const pkg = rest ? file(dir, rest) : join(dir, "__init__.py");
+        // `from a import b` names a submodule when a/b.py exists; otherwise it names something in a itself.
+        const subs = names.map((n) => file(dir, rest ? `${rest}.${n}` : n)).filter((p): p is string => !!p);
+        const hits = subs.length ? subs : pkg && existsSync(join(root, pkg)) ? [pkg] : [];
+        if (!hits.length) continue;
+        for (const to of hits) out.push({ to: normalize(to), typeOnly: false });
+        break;
+      }
+    }
+    return out;
+  },
+};
+
+export const ADAPTERS: Record<string, DependencyAdapter> = { typescript, javascript: typescript, python };
 
 const globs = (p: string | string[]) => (Array.isArray(p) ? p : [p]).map((g) => new Bun.Glob(g));
 
@@ -130,7 +204,9 @@ function cycleIn(knot: string[], graph: Map<string, Set<string>>): string[] {
 
 /** Every file the boundary covers, and its imports resolved to files. */
 export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge[]> {
-  const patterns = b.files ?? Object.values(b.modules).flat().map((g) => (g.endsWith("**") ? `${g}/*.{ts,tsx,js,mjs}` : g));
+  const adapter = ADAPTERS[b.language ?? "typescript"];
+  if (!adapter) throw new Error(`no boundaries adapter for language "${b.language}" (known: ${Object.keys(ADAPTERS).join(", ")})`);
+  const patterns = b.files ?? Object.values(b.modules).flat().map((g) => (g.endsWith("**") ? `${g}/${adapter.files}` : g));
   const ignore = (b.ignore ?? []).map((g) => new Bun.Glob(g));
   const files = new Set<string>();
   for (const p of patterns)
@@ -139,11 +215,8 @@ export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge
   const edges: Edge[] = [];
   for (const from of files) {
     const text = readFileSync(join(root, from), "utf8");
-    for (const { spec, typeOnly } of importsOf(text)) {
+    for (const { to, typeOnly } of adapter.imports(root, from, text, b)) {
       if (typeOnly && b.types === false) continue;
-      const base = resolve(root, dirname(from), spec);
-      const hit = EXTS.map((e) => base + e).find((p) => existsSync(p) && !p.endsWith("/"));
-      const to = relative(root, hit ?? base);
       edges.push({ from, to, a: moduleOf(from, b.modules), b: moduleOf(to, b.modules) });
     }
   }

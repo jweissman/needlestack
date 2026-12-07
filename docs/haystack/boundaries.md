@@ -18,6 +18,22 @@ type-only) and keeps today's crossings as the baseline. From then on:
 - **the largest knot** (files that import each other in a ring) may not grow;
 - **`--update`** drops fixed crossings from the baseline, and never adds one.
 
+**Python too** (NS-293). Say which language reads the imports:
+
+```toml
+[boundary.layers]
+language = "python"                  # default "typescript" (also .tsx, .js, .mjs)
+roots = ["src"]                      # where absolute imports resolve from (default: the repository and src/)
+modules = { web = "src/app/web/**", data = "src/app/data/**" }
+allow = { web = ["data"], data = [] }
+```
+
+`import a.b`, `from a import b` (a submodule when `a/b.py` exists) and
+relative imports (`from ..data import store`) become edges between files.
+Anything that resolves to no file in the repository, such as the standard
+library or an installed package, is not yours and is skipped. Each language is
+an adapter: it says which files are source, and what each one imports.
+
 **Why it matters alone.** Every codebase has an architecture in someone's
 head, and nothing holds it. A boundary is that architecture written down and
 checked in milliseconds.
@@ -44,6 +60,6 @@ hs verify                       # boundary: layers: src/ui/receipt.ts -> src/sto
   picks them up.
 
 **Next:**
-- other languages' imports (Python, Go, Ruby);
+- Go's and Ruby's imports;
 - a crossing that names its register item;
 - a module map drawn on haystack-web.
