@@ -14,7 +14,7 @@ describe("adopting a repository with history", () => {
     const stats = await f.hs("stats");
     expect(stats.code).toBe(0);
     // Narrative cells read by their leading state: 3 open, 4 closed, none unknown; the record and projection unread.
-    expect(stats.stdout).toContain("7 items · 3 open · 0 active · 4 closed   (doc/buglist.md)");
+    expect(stats.stdout).toContain("7 work items · 3 open · 0 active · 4 closed   (doc/buglist.md)");
   });
 
   test("init observes one authority first, says why, and finds the feature map", async () => {

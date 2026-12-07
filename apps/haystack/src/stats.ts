@@ -277,7 +277,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
 
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0);
-  add(`REGISTER     ${r.total} items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
+  add(`REGISTER     ${r.total} work items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
   add(`  kinds      ${tally(r.by_kind)}`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   const f = s.flow;

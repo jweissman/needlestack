@@ -93,6 +93,16 @@ export interface RegisterRow {
 }
 
 /** Silver: a normalized item. */
+/**
+ * The populations every view counts, named the same way everywhere (NS-148). "Work items" are items that are not
+ * initiatives; "defects and friction" are work items of those two kinds. A view that counts anything else says rows.
+ */
+export const isWork = (i: Pick<Item, "kind">) => i.kind !== "initiative";
+export const DEFECT_KINDS = ["defect", "friction"];
+export const isDefect = (i: Pick<Item, "kind">) => DEFECT_KINDS.includes(i.kind);
+/** "3 open defects and friction", "1 open defect or friction", "no open defects or friction". */
+export const defectsLabel = (n: number, open = "open ") => (n ? `${n} ${open}${n === 1 ? "defect or friction" : "defects and friction"}` : `no ${open}defects or friction`);
+
 export interface Item {
   id: string;
   what: string;

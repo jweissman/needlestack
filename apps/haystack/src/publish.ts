@@ -3,7 +3,7 @@
 // a menu-bar widget — can see what Haystack knows without running it.
 //
 //   haystack/<project>/stats      register, flow, blockers, next best, gates
-//   haystack/<project>/punchlist  open defects in work order
+//   haystack/<project>/punchlist  open defects and friction in work order
 //   haystack/<project>/verify     the gate, with its failures
 //   haystack/<project>/atlas      the feature map's aspects with progress
 //   haystack/<project>/tidy       tidying to do: look-alike items, no owner, no capability (for the mouse)
@@ -15,7 +15,7 @@ import { readAtlas } from "./facts.ts";
 import { verify, type RunContext } from "./execute.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { punchlist, renderPunchlist } from "./punchlist.ts";
-import { readRegister } from "./register.ts";
+import { defectsLabel, readRegister } from "./register.ts";
 import { render as renderStats, stats } from "./stats.ts";
 import { tidy } from "./tidy.ts";
 import { plan } from "./plan.ts";
@@ -64,7 +64,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
       emit(
         "punchlist",
         `${project} punchlist`,
-        list.length ? `${list.length} open defect(s)${p0 ? `, ${p0} P0 — stop the line` : ""}; first: ${list[0]!.item.id} ${list[0]!.item.what}.` : "No open defects.",
+        list.length ? `${defectsLabel(list.length)}${p0 ? `, ${p0} P0 — stop the line` : ""}; first: ${list[0]!.item.id} ${list[0]!.item.what}.` : "No open defects or friction.",
         list.slice(0, 5).map((p) => `${p.rank}. ${p.item.id} ${p.item.pri} score ${p.score}${p.where ? ` in ${p.where}` : ""}: ${p.item.what}`),
         list.map((p) => ({ rank: p.rank, id: p.item.id, pri: p.item.pri, kind: p.item.kind, what: p.item.what, score: p.score, where: p.where, why: [p.severitySource, ...p.impactSource] })),
         fence(renderPunchlist(list, { why: true })),

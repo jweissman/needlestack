@@ -378,7 +378,7 @@ describe("hs stats", () => {
     expect(s.needle).toBeNull();
 
     const text = (await f.hs("stats")).stdout;
-    expect(text).toContain("REGISTER     4 items · 2 open · 1 active · 2 closed");
+    expect(text).toContain("REGISTER     4 work items · 2 open · 1 active · 2 closed");
     expect(text).toContain("✓ verify");
     expect(text).toContain("WG-10   ");
   });

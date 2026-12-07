@@ -67,7 +67,7 @@ export async function dashboard(c: Coordinator, maxAgeMs = 10_000): Promise<Dash
 
   const tiles: Tile[] = [
     { key: "open", label: "Open", value: String(open), note: `${stats.flow.closed.length} closed this week`, series: stats.open_series.map((s) => s.value) },
-    { key: "defects", label: "Defects", value: String(openDefects), note: p0 ? `${p0} P0` : p1 ? `${p1} P1` : openDefects ? "none urgent" : "", tone: p0 ? "bad" : p1 ? "warn" : "good" },
+    { key: "defects", label: "Defects and friction", value: String(openDefects), note: p0 ? `${p0} P0` : p1 ? `${p1} P1` : openDefects ? "none urgent" : "", tone: p0 ? "bad" : p1 ? "warn" : "good" },
     ...(tests ? [{ key: "tests", label: "Tests", value: String(tests.reading ?? "—"), note: tests.baseline !== undefined ? `floor ${tests.baseline}` : undefined, series: tests.values } as Tile] : []),
     ...(typeErrors ? [{ key: "types", label: "Type errors", value: String(typeErrors.reading ?? "—"), tone: (typeErrors.reading ?? 0) > 0 ? "bad" : "good", series: typeErrors.values } as Tile] : []),
     { key: "health", label: "Verify", value: verify ? (verify.status === "passed" ? "Passing" : "Failing") : "—", note: verify ? (verify.behind_head ? "not at HEAD" : `at ${verify.revision}`) : "not run yet", tone: verify ? (verify.status === "passed" ? "good" : "bad") : undefined },

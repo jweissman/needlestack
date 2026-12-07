@@ -10,7 +10,7 @@ import { record } from "./ledger.ts";
 import { toolVersion } from "./version.ts";
 export { toolVersion } from "./version.ts";
 import { cached, readings, recordReading, series } from "./measure.ts";
-import { readRegister, select } from "./register.ts";
+import { isDefect, isWork, readRegister, select } from "./register.ts";
 
 export interface RunContext {
   root: string;
@@ -531,16 +531,18 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
   const failures = reasons(evidence);
   keepEvidence(ctx.root, "verify", evidence);
-  const open = register.items.filter((i) => i.state !== "closed");
+  // Work items, not initiatives; and defects means defects and friction (NS-148).
+  const work = register.items.filter(isWork);
+  const open = work.filter((i) => i.state !== "closed");
   // The verdict passed over this snapshot: accept it, whole (facts.ts). A failed one leaves the last accepted.
   if (!failures.length) acceptFacts(ctx.root, facts, "verify");
   return {
     dimensions: { register: registerV.explanation.length, pins: pinsV.verdict.explanation.length, ratchets: ratchetsV.verdict.explanation.length, boundaries: boundariesV.explanation.length },
     failures,
     stats: {
-      items: register.items.length,
+      items: work.length,
       open: open.length,
-      openDefects: open.filter((i) => i.kind === "defect").length,
+      openDefects: open.filter(isDefect).length,
       pins: pins.length,
       ratchets: ratchets.length,
     },

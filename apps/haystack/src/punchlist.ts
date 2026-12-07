@@ -9,7 +9,7 @@
 
 import type { Atlas } from "./atlas.ts";
 import { allCapabilities } from "./atlas.ts";
-import type { Item } from "./register.ts";
+import { DEFECT_KINDS, defectsLabel, type Item } from "./register.ts";
 
 export interface Punch {
   rank: number;
@@ -39,7 +39,7 @@ export function punchlist(
   items: Item[],
   opts: { kinds?: string[]; atlas?: Atlas; firstSeen?: Map<string, string>; now?: Date } = {},
 ): Punch[] {
-  const kinds = opts.kinds ?? ["defect", "friction"];
+  const kinds = opts.kinds ?? DEFECT_KINDS;
   const now = opts.now ?? new Date();
   const open = (i: Item) => i.state !== "closed";
   const defects = items.filter((i) => kinds.includes(i.kind) && open(i));
@@ -94,14 +94,14 @@ export function punchlist(
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function renderPunchlist(list: Punch[], opts: { why?: boolean } = {}): string {
-  if (!list.length) return "PUNCHLIST  no open defects";
+  if (!list.length) return `PUNCHLIST  ${defectsLabel(0)}`;
   const byPri = new Map<string, number>();
   for (const p of list) byPri.set(p.item.pri || "—", (byPri.get(p.item.pri || "—") ?? 0) + 1);
   const where = new Map<string, number>();
   for (const p of list) if (p.where) where.set(p.where, (where.get(p.where) ?? 0) + 1);
   const hot = [...where].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
   const out = [
-    `PUNCHLIST  ${list.length} open defect${list.length === 1 ? "" : "s"} · ${[...byPri].sort().map(([k, n]) => `${k} ${n}`).join(" · ")}${hot.length ? ` · clusters: ${hot.map(([w, n]) => `${w} (${n})`).join(", ")}` : ""}`,
+    `PUNCHLIST  ${defectsLabel(list.length)} · ${[...byPri].sort().map(([k, n]) => `${k} ${n}`).join(" · ")}${hot.length ? ` · clusters: ${hot.map(([w, n]) => `${w} (${n})`).join(", ")}` : ""}`,
     "",
     "  #   id       pri  sev  impact  score  where                  what",
   ];

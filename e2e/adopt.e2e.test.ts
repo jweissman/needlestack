@@ -14,7 +14,7 @@ describe("adopting an existing repository", () => {
     expect(stats.code).toBe(0);
     expect(stats.stderr).toContain("no .haystack yet; reading this repository as `hs init` would");
     // The register's own words: fixed and wontfix are closed, not unknown and not open.
-    expect(stats.stdout).toContain("5 items · 3 open · 0 active · 2 closed   (doc/bugs.md)");
+    expect(stats.stdout).toContain("5 work items · 3 open · 0 active · 2 closed   (doc/bugs.md)");
     // Ages from the dates the register writes, not from the day it entered git.
     expect(stats.stdout).toMatch(/oldest {5}KS-201 \(\d{2,}d\)/);
     // People own items; needle's "for human" does not leak into a repository without agents.

@@ -79,7 +79,7 @@ const HELP = `hs — repository appliance
                                         your own list (~/.haystack/fleet.toml); [fleet] projects in .haystack too
   atlas [--items] [--open] [--depth N] [--json]
                                         the feature map with the register rolled up onto it
-  punchlist [--kind K] [--why] [--json] open defects in work order: P0s, then severity × impact
+  punchlist [--kind K] [--why] [--json] open defects and friction in work order: P0s, then severity × impact
   cold [run NAME|--all] [report NAME] [--bar 0.8] [--json]
                                         cold tests: a newcomer agent in a fresh copy, judged by criteria (file, contains,
                                         hs ARGS, judge: QUESTION); reports in docs/cold; a fifth of hs health

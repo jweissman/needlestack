@@ -219,7 +219,7 @@ export function render(o: Orientation, now = new Date()): string {
   section("RECENT", o.recent.map((f) => `  ${line(f.text, 72)} ${f.source.padEnd(24)} ${ago(f.at, now)}`), "no activity recorded yet — try `needle run verify`");
   if (o.register) {
     const s = o.register.stats;
-    lines.push(`REGISTER  ${s.items ?? 0} items · ${s.open ?? 0} open · ${s.openDefects ?? 0} open defects   (verify, ${ago(o.register.observed_at, now)})`);
+    lines.push(`REGISTER  ${s.items ?? 0} work items · ${s.open ?? 0} open · ${s.openDefects ?? 0} open defects and friction   (verify, ${ago(o.register.observed_at, now)})`);
   } else lines.push("REGISTER  not yet observed — `needle run verify`");
   if (o.plan) {
     lines.push("", `PLAN  (register observed ${ago(o.plan.observed_at, now)})`);

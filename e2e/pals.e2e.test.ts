@@ -24,14 +24,14 @@ describe("the shelf and a pal that reads it", () => {
     const docs = JSON.parse(shelf.stdout) as { publisher: string; topic: string; summary: string; spec: string }[];
     expect(docs.map((d) => d.topic).sort()).toEqual(["example/widget-repo/atlas", "example/widget-repo/attention", "example/widget-repo/backlog", "example/widget-repo/health", "example/widget-repo/items", "example/widget-repo/punchlist", "example/widget-repo/stats", "example/widget-repo/tidy", "example/widget-repo/verify"]);
     expect(docs.every((d) => d.spec === "postbox/0.1" && d.publisher === "haystack")).toBe(true);
-    expect(pals(f, "read", "haystack/example/widget-repo/punchlist").stdout).toContain("1 open defect(s); first: WG-1 slugify drops unicode letters.");
+    expect(pals(f, "read", "haystack/example/widget-repo/punchlist").stdout).toContain("1 open defect or friction; first: WG-1 slugify drops unicode letters.");
   });
 
   test("a digest pal reads it and posts to the inbox; a frog tells a joke", () => {
     const owl = pals(f, "new", "--animal", "owl", "--voice", "digest", "--reads", "haystack/*");
     expect(owl.stdout).toMatch(/🦉 [a-z]+-owl moved in/);
     const said = pals(f, "wake", "owl").stdout;
-    expect(said).toContain("example/widget-repo punchlist: 1 open defect(s)");
+    expect(said).toContain("example/widget-repo punchlist: 1 open defect or friction");
     expect(pals(f, "wake", "owl").stdout).toContain("had nothing to say");
 
     pals(f, "new", "--animal", "frog", "--voice", "jokes");
