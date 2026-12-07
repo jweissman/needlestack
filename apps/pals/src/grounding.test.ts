@@ -55,3 +55,24 @@ test("a pal that names work it was not given is asked once; if it still does, th
   expect(chat.bodies).toHaveLength(1);
   expect(chat.replies).toEqual(["Two hundred? I read 200 pages of it once."]);
 });
+
+test("casual talk does not inherit old project talk from the room's history; a project question keeps it (NS-227)", async () => {
+  const { turns } = await import("./voices.ts");
+  const now = new Date("2026-12-07T20:00:00Z");
+  const post = (from: string, body: string, hoursAgo: number) => ({ id: `${from}-${hoursAgo}`, at: new Date(now.getTime() - hoursAgo * 3_600_000).toISOString(), from: { name: from, kind: from === "joe" ? "person" : "pal" }, board: "room", body }) as never;
+  const history = [
+    post("joe", "what should I work on? NS-105 or NS-175?", 9),
+    post("otter", "NS-105 first: agents that change nothing.", 9),
+    post("joe", "we watched a film last night", 8),
+    post("joe", "the sprint is going well", 1),
+    post("otter", "Nice.", 1),
+    post("joe", "anyone here in a book club?", 0),
+  ];
+  const wake = (said: string) => ({ name: "otter", now, history, mail: [post("joe", said, 0)] }) as never;
+  const casual = turns(wake("anyone here in a book club?")).map((t) => t.content).join("\n");
+  expect(casual).not.toContain("NS-105");
+  expect(casual).not.toContain("watched a film"); // older than six hours
+  expect(casual).toContain("the sprint is going well"); // one of the last few, kept for the thread
+  const project = turns(wake("which item is next?")).map((t) => t.content).join("\n");
+  expect(project).toContain("NS-105 first");
+});

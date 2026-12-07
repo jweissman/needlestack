@@ -354,7 +354,14 @@ export function turns(w: Wake): { role: "user" | "assistant"; content: string }[
   // A small model copies its own past lines; keep only the latest of any near-repeats of what this pal said.
   const words = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
   const similar = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x)).length / Math.max(1, Math.min(a.size, b.size)) > 0.6;
-  const history = w.history.slice(-20);
+  // Casual talk does not inherit old project talk (NS-227): when nothing just said is about the project, earlier
+  // posts that were (ticket ids, register words) are left out unless they are the last few, and so is anything
+  // older than six hours. A question about the project keeps the whole window.
+  const casual = w.mail.length > 0 && !w.mail.some((p) => asksProject(p.body));
+  const recentEnough = (p: Post) => !p.at || w.now.getTime() - Date.parse(p.at) < 6 * 3_600_000;
+  const projectTalk = (p: Post) => asksProject(p.body) || /\b[A-Z]{2,}[-\u2010-\u2015]\d+\b/.test(p.body);
+  const window = w.history.slice(-20);
+  const history = casual ? window.filter((p, k) => k >= window.length - 3 || (recentEnough(p) && !projectTalk(p))) : window;
   const mineLater = (k: number) => history.slice(k + 1).filter((p) => p.from.name === w.name).map((p) => words(p.body));
   for (const [k, p] of history.entries()) {
     const mine = p.from.name === w.name;
