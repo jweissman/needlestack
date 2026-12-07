@@ -18,11 +18,11 @@ Work is ordered by the report's ladder. A stage's exit must be met before the ne
 
 | Stage | Exit | Done | Owed |
 | --- | --- | --- | --- |
-| 1 Trustworthy | Kyrie can require the gate without its native oracle masking failures | One accepted snapshot (N1–N5); provider failure closes the gate; the envelope (NS-296) with failure classes and next commands (NS-324); `v0.1.0` | NS-312 server revision safety; NS-297 `verify --pure` and the state classes; NS-295 one operation model |
-| 2 Useful | Outside maintainers keep the tool because it caught or avoided something | Touched pins in `hs ci`; `hs validate` | NS-321 change assessment; NS-322 one attention feed; NS-323 shadow adoption; NS-310 ordinary-repository trials |
+| 1 Trustworthy | Kyrie can require the gate without its native oracle masking failures | One accepted snapshot (N1–N5); provider failure closes the gate; the envelope (NS-296) with failure classes and next commands (NS-324); `v0.1.0`; long-running processes bind to their code (NS-312) | NS-297 `verify --pure` and the state classes; NS-295 one operation model |
+| 2 Useful | Outside maintainers keep the tool because it caught or avoided something | Touched pins in `hs ci`; `hs validate`; `hs assess` (NS-321); `hs attention` (NS-322); `hs shadow` (NS-323) | NS-310 ordinary-repository trials (a person's: outside maintainers) |
 | 3 Sustainable | Four to eight weeks of outside use save more effort than hs introduces | Program constraints (NS-307) | NS-306 rent measures and `hs offboard`; config migrations; three ecosystems |
 | 4 Desirable | Users miss the system when it is absent | — | One opinionated household (a steward, a companion, working-agent identities); the return-to-work briefing from NS-322 |
-| 5 Delegatable | Unattended work reduces supervision rather than moving it | The ladder, gates, landing | NS-105 giving up is not done; the repair loop (I-4) |
+| 5 Delegatable | Unattended work reduces supervision rather than moving it | The ladder, gates, landing; giving up is not done (NS-105); a stall watchdog (NS-175) | The repair loop (I-4) |
 
 ## The next order of work
 

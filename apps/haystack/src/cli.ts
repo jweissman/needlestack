@@ -134,6 +134,7 @@ const HELP = `hs — repository appliance
   pins --run                            run the atlas pins' tests and record the results
   attention [--json]                    what needs you now, what is being watched, and that the rest is quiet
   assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers
+  shadow [--run] · shadow report [--days N] [--apply]   watch a repository without changing it, then propose the smallest first gate
   ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
   ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
   measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
@@ -940,6 +941,29 @@ async function main(argv: string[]): Promise<number> {
       const a = await gather(ctx, { base: one(o, "base"), run: o.flags.has("run") });
       console.log(json ? JSON.stringify(a, null, 2) : renderAssessment(a));
       return a.affected.some((x) => x.state === "failed") ? 1 : 0;
+    }
+    case "shadow": {
+      // NS-323: observe without changing anything; the report proposes the smallest first gate.
+      const sh = await import("./shadow.ts");
+      if (action === "report") {
+        const r = sh.shadowReport(sh.shadowObservations(ctx.root), new Date(), one(o, "days") ? Number(one(o, "days")) : 7);
+        if (o.flags.has("apply")) {
+          if (!r.observations) return console.log(sh.renderShadow(r)), 1;
+          const { discover, propose } = await import("./init.ts");
+          const next = sh.proposedConfig(propose(await discover(ctx.root)), r.gate);
+          if (await Bun.file(`${ctx.root}/.haystack`).exists()) return console.log("a .haystack is already here: hs shadow report --json shows the proposed gate to merge by hand"), 1;
+          return patchFile(ctx.root, ".haystack", next, `wrote .haystack with the first gate: ${r.gate.requires.join(" + ") || "nothing yet"}`, true);
+        }
+        console.log(json ? JSON.stringify(r, null, 2) : sh.renderShadow(r));
+        return 0;
+      }
+      const configured = await Bun.file(`${ctx.root}/.haystack`).exists();
+      const obs = await sh.observe(ctx, { run: o.flags.has("run"), configured });
+      sh.recordShadow(ctx.root, obs);
+      if (json) return console.log(JSON.stringify(obs, null, 2)), 0;
+      console.log(`observed ${obs.revision}: ${obs.findings.length} finding${obs.findings.length === 1 ? "" : "s"}, ${obs.unread.length} unread${obs.checks.length ? `, ${obs.checks.map((c) => `${c.name} ${c.passed ? "✓" : "✗"} ${c.seconds}s`).join(", ")}` : ""}`);
+      console.log(`kept in ${sh.shadowPath(ctx.root)}; nothing in this repository changed. hs shadow report says what the window shows.`);
+      return 0;
     }
     case "ci": {
       const ci = await import("./ci.ts");
