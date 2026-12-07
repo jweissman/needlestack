@@ -112,7 +112,13 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
   // The stall watchdog runs whenever needle serves, schedules or not (NS-175).
   const watchStalls = () => {
     if (stale()) return;
-    for (const j of sweepStalls(c)) {
+    let swept: ReturnType<typeof sweepStalls> = [];
+    try {
+      swept = sweepStalls(c);
+    } catch (e) {
+      return console.error(`stall watch failed: ${(e as Error).message}`);
+    }
+    for (const j of swept) {
       console.log(`job ${j.id} ${j.summary}`);
       revoke(j.id);
       void announce(c, { subject: `${j.subject ?? `job ${j.id}`} stalled`, body: j.summary ?? "", ref: `needle/${c.config.repository.id}/job/${j.id}` }).catch(() => null);
@@ -368,6 +374,9 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
     development: process.env.NODE_ENV !== "production",
   });
   bound.port = server.port!;
+  // The watchdog stops with the server, so a stopped server's store is never swept after it closes.
+  const stop = server.stop.bind(server);
+  server.stop = ((closeActive?: boolean) => (clearInterval(stallTimer), stop(closeActive))) as typeof server.stop;
 
   console.log(`needle serving ${c.config.repository.id} at ${server.url}`);
   console.log(`  telemetry: HAYSTACK_TELEMETRY=${server.url}api/telemetry`);

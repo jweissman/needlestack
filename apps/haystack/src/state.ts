@@ -60,9 +60,14 @@ export const isPure = () => pure;
  */
 export function haystackDir(root: string): string | undefined {
   if (pure) return undefined;
-  const r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
+  let r: ReturnType<typeof Bun.spawnSync>;
+  try {
+    r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
+  } catch {
+    return undefined; // the directory is gone (spawning in it fails before git runs): no state
+  }
   if (r.exitCode !== 0) return undefined;
-  const dir = r.stdout.toString().trim();
+  const dir = (r.stdout ?? "").toString().trim();
   return join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
 }
 
