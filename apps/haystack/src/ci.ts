@@ -28,6 +28,8 @@ export interface CiReport {
   pins: AtlasPinResult[];
   ratchets: RatchetResult[];
   items: RegisterChange[];
+  /** Changed code no promise's proof reaches (NS-321, hs assess). */
+  unclaimed?: string[];
 }
 
 function git(root: string, ...args: string[]): string | undefined {
@@ -137,6 +139,11 @@ export function renderComment(r: CiReport): string {
   else
     for (const i of r.items)
       out.push(`- **${i.id}** ${i.mentioned ? `(${i.to}, named in a commit)` : i.from === null ? `added as ${i.to}` : i.from === i.to ? `reworded (${i.to})` : `${i.from} → ${i.to}`}: ${i.what}`);
+  if (r.unclaimed?.length) {
+    out.push("", `**Changed, and no promise's proof reaches it** (${r.unclaimed.length})`, "");
+    for (const f of r.unclaimed.slice(0, 15)) out.push(`- \`${f}\``);
+    out.push("", "Write a promise for it in the atlas, or say in review why it needs none. `hs assess` shows the whole picture.");
+  }
   // The envelope in one line: what was judged, and how much of it was run rather than reused.
   const next = nextSteps(e);
   if (next.length) out.push("", `**Next:** ${next.map((n) => `\`${n}\``).join(" · ")}`);

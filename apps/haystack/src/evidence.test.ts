@@ -124,3 +124,9 @@ test("failure classes: the product, a broken check and a refusing sandbox are to
   const md = renderComment({ base: "abcdef0", changed: [], pins: [], items: [], ratchets: [{ name: "tests", status: "regressed", compare: "nondecreasing", reading: 1, baseline: 2 }] });
   expect(md).toContain("**Next:** `hs ratchet tests --run`");
 });
+
+test("the CI comment names changed code no promise's proof reaches (NS-321)", () => {
+  const md = renderComment({ base: "abcdef0", changed: ["src/recovery.ts"], pins: [], ratchets: [], items: [], unclaimed: ["src/recovery.ts"] });
+  expect(md).toContain("**Changed, and no promise's proof reaches it** (1)");
+  expect(md).toContain("- `src/recovery.ts`");
+});

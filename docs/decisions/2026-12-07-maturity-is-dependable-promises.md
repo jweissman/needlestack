@@ -48,8 +48,12 @@ The report advises deferring these until stage 2's exit:
 - a recipe marketplace.
 
 In the register they are I-8's pal expansions (NS-111, NS-204 to NS-206), I-10 (products), I-6 (hosted), and the
-evolution items. **Holding them is the owner's call.** With the intake budget (NS-307), it is also the quickest way
-to bring 163 open items back toward 120.
+evolution items. On 2026-12-07 the owner asked for a burndown: 27 such items were held, and 8 closed with evidence
+(done, duplicate or superseded by NS-321 and NS-322).
+
+Holding defers work but does not retire it, and the intake budget (NS-307) rightly counts held items as owed: 157
+against 120. Reaching the budget means retiring items, not reclassifying them. That is the owner's judgement,
+starting with the long-held rows and the items under the held initiatives I-6, I-9 and I-10.
 
 ## Rules the report adds to the program
 

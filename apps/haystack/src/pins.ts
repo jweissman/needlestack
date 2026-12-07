@@ -162,7 +162,7 @@ export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[]
   return [...allCapabilities(atlas).values()].flatMap(({ cap }) => (cap.pins ?? []).map((pin) => ({ capability: cap.id, pin })));
 }
 
-const runName = (p: PinProof) => `${p.file} › ${p.test}`;
+export const runName = (p: PinProof) => `${p.file} › ${p.test}`;
 
 /** The quasi-static check: cheap, no tests run. Recorded results are read back. */
 export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?: string): Promise<AtlasPinResult[]> {

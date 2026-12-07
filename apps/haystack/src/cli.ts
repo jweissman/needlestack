@@ -132,6 +132,7 @@ const HELP = `hs — repository appliance
   verify | pins | ratchets [--json]     intrinsic gates
   gate [NAME] [--json]                  list the gates, or run [gate.NAME] (verify is the default gate)
   pins --run                            run the atlas pins' tests and record the results
+  assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers
   ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
   ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
   measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
@@ -925,6 +926,13 @@ async function main(argv: string[]): Promise<number> {
       const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
       return bad ? 1 : 0;
     }
+    case "assess": {
+      // NS-321: four questions about a change, in plain words; --run runs only the proofs that matter.
+      const { gather, renderAssessment } = await import("./assess.ts");
+      const a = await gather(ctx, { base: one(o, "base"), run: o.flags.has("run") });
+      console.log(json ? JSON.stringify(a, null, 2) : renderAssessment(a));
+      return a.affected.some((x) => x.state === "failed") ? 1 : 0;
+    }
     case "ci": {
       const ci = await import("./ci.ts");
       if (o.flags.has("workflow")) {
@@ -952,6 +960,7 @@ async function main(argv: string[]): Promise<number> {
         pins: ci.touchedPins(atlas, [...(await checkAtlasPins(root, atlas)), ...asPins(read.providers)], changed, atlasChanged),
         ratchets: await measureRatchets(ctx),
         items: ci.registerChanges(ci.registerAt(root, ctx.config.register ?? {}, base), items, ci.commitMessages(root, base)),
+        unclaimed: (await (await import("./assess.ts")).gather(ctx, { base })).unclaimed,
       };
       console.log(json ? JSON.stringify(report, null, 2) : ci.renderComment(report));
       return ci.failed(report) ? 1 : 0;
