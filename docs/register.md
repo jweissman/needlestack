@@ -222,7 +222,7 @@ Edit by hand or with `hs register add|set ... --apply`.
 | NS-148 | Name populations honestly: punchlist, stats and needle label 'defects' vs 'defects and friction' the same way, and 'items' means work items (not initiatives) everywhere, or says rows | defect | open | P1 | register | I-1 |  | agent |
 | NS-149 | The atlas shows proof density, not just coverage: claims per capability beside open items, so '20/20 pinned' cannot read as feature completeness | requirement | held | P2 | register | I-1 |  | agent |
 | NS-150 | Ontology words in code: 'worker' means a Haystack process; hs work and needle call an agent profile a profile, not a worker (until NS-125 lands) | defect | held | P2 | agents | I-5 |  | agent |
-| NS-151 | Structural test: no pal voice receives a tool or execution interface, and pal code paths cannot spawn processes except the declared outlets | requirement | open | P1 | pals | I-8 |  | agent |
+| NS-151 | Structural test: no pal voice receives a tool or execution interface, and pal code paths cannot spawn processes except the declared outlets | requirement | closed | P1 | pals | I-8 |  | agent |
 | NS-152 | Provenance in pal messages: show sources (shelf refs, freshness) and mark speech through a binding ('Pip · via ci') apart from the pal's own view | requirement | open | P2 | pals | I-8 |  | agent |
 | NS-155 | Pal notebooks: a bounded, human-readable notebook per pal in the postbox, written only by that pal, non-authoritative; /notes /remember /forget /clear-notes | requirement | held | P2 | pals | I-8 | NS-111 | agent |
 | NS-156 | Room participation: mentions answer; @all suppresses repeats across pals; unaddressed at most one or two interested pals; silence is tested | requirement | open | P2 | pals | I-8 |  | agent |
