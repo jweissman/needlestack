@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentProfile } from "../../../packages/protocol/src/index.ts";
-import { agentRun, brief, missingWork, runAgent, unbackedClaims } from "./actor.ts";
+import { agentRun, brief, missingWork, repeatNudge, repeatWatch, runAgent, unbackedClaims } from "./actor.ts";
 import type { RunContext } from "./execute.ts";
 import { newLane } from "./lanes.ts";
 import { read as readLedger } from "./ledger.ts";
@@ -120,4 +120,51 @@ console.log(JSON.stringify({ type: "result", result: "done", session_id: "s" }))
     await expect(agentRun(ctx, { lane: "NS-2", goal: "x" }, io)).rejects.toThrow("no lane NS-2");
     rmSync(repo, { recursive: true, force: true });
   });
+});
+
+describe("an agent repeating a failing call (NS-254)", () => {
+  // A fake codex: the first turn runs the same failing apply_patch forever; resumed, it reads the nudge and edits.
+  const LOOPS = `const fs = require("fs");
+const say = (o) => console.log(JSON.stringify(o));
+say({ type: "thread.started", thread_id: "t1" });
+if (process.argv.includes("t1")) {
+  fs.writeFileSync("told.log", fs.readFileSync(0, "utf8"));
+  fs.writeFileSync("a.ts", "1"); fs.writeFileSync("a.test.ts", "1");
+  say({ type: "item.completed", item: { type: "agent_message", text: "Edited a.ts with a test." } });
+} else {
+  for (let i = 0; i < 12; i++) say({ type: "item.completed", item: { type: "command_execution", command: "apply_patch", aggregated_output: "error: no patch given", exit_code: 1, status: "failed" } });
+  setInterval(() => {}, 1000);
+}`;
+
+  test("three identical failures in a row are noticed; anything else resets the count", () => {
+    const seen = repeatWatch(3);
+    const fail = { command: "apply_patch", output: "error: no patch given", failed: true };
+    expect([seen(fail), seen(fail), seen({ ...fail, failed: false }), seen(fail), seen(fail), seen(fail)]).toEqual([false, false, false, false, false, true]);
+    expect(repeatNudge(fail)).toContain("You ran `apply_patch` 3 times running and it failed the same way each time:\nerror: no patch given");
+  });
+
+  test("the harness stops the loop and resumes the agent with the failure's own words; without a resume it says why it stopped", async () => {
+    const codex = (extra: Partial<AgentProfile> = {}) => ({ command: [process.execPath, "-e", LOOPS], format: "codex-json" as const, timeout: 60, ...extra });
+    const events: string[] = [];
+    const ctx: RunContext = { root, config: { agent: { fake: codex({ resume: [process.execPath, "-e", LOOPS, "{session}"] }) } } as RunContext["config"], runner: "test", revision: "test" };
+    const started = Date.now();
+    const r = await runAgent(ctx, { id: 2, goal: "g", agent: "fake" }, root, { emit: (e) => events.push(e.message ?? ""), cancelled: () => false });
+    const o = r.outputs as { workspace: string; files: number; nudges: string[] };
+    try {
+      expect(Date.now() - started).toBeLessThan(20_000); // not the timeout
+      expect(events).toContain("the same command failed 3 times running: apply_patch");
+      expect(o.nudges[0]).toContain("You ran `apply_patch` 3 times running");
+      expect(readFileSync(join(o.workspace, "told.log"), "utf8")).toContain("error: no patch given");
+      expect(o.files).toBe(3); // a.ts, a.test.ts, and the fake's told.log
+    } finally {
+      rmSync(o.workspace, { recursive: true, force: true });
+    }
+
+    const alone: RunContext = { ...ctx, config: { agent: { fake: codex() } } as RunContext["config"] };
+    const s = await runAgent(alone, { id: 3, goal: "g", agent: "fake" }, root, { emit: () => {}, cancelled: () => false });
+    const so = s.outputs as { workspace: string; reason?: string };
+    rmSync(so.workspace, { recursive: true, force: true });
+    expect(s.status).toBe("failed");
+    expect(so.reason).toBe("stopped: `apply_patch` failed 3 times running with the same output: error: no patch given");
+  }, 60_000);
 });

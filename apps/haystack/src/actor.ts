@@ -179,8 +179,37 @@ export function missingWork(changed: string[], summary?: string): string | undef
   return undefined;
 }
 
+/** A command or tool call the agent finished, and whether it failed. */
+export interface Call {
+  command: string;
+  output: string;
+  failed: boolean;
+}
+
+/**
+ * Notices an agent repeating itself (NS-254): true on the `limit`th time running that the same command failed with
+ * the same output. A success, or anything different, starts the count again.
+ */
+export function repeatWatch(limit = 3) {
+  let last = "";
+  let n = 0;
+  return (c: Call): boolean => {
+    if (!c.failed) return ((last = ""), (n = 0), false);
+    const key = `${c.command}\u0000${c.output.trim()}`;
+    n = key === last ? n + 1 : 1;
+    last = key;
+    return n >= limit;
+  };
+}
+
+/** What a stuck agent is told: the command and its failure in their own words, and to do something else. */
+export const repeatNudge = (c: Call, times = 3) =>
+  `You ran \`${c.command.slice(0, 300)}\` ${times} times running and it failed the same way each time:\n${c.output.trim().split("\n").slice(-8).join("\n").slice(0, 1200)}\nRunning it again will not help. Read that error, change your approach (a different command, a different edit, or a smaller step), then continue.`;
+
+const toolCalls = new Map<string, string>();
+
 /** Turns an agent's structured output into events; returns its final summary if it states one. */
-function interpret(line: string, format: AgentProfile["format"], say: (kind: RunEvent["kind"], message: string, data?: unknown) => void): { summary?: string; cost?: number; session?: string } {
+function interpret(line: string, format: AgentProfile["format"], say: (kind: RunEvent["kind"], message: string, data?: unknown) => void): { summary?: string; cost?: number; session?: string; call?: Call } {
   if (format === "text") {
     say("output", line);
     return {};
@@ -197,8 +226,18 @@ function interpret(line: string, format: AgentProfile["format"], say: (kind: Run
     if (o.type === "assistant")
       for (const block of o.message?.content ?? []) {
         if (block.type === "text" && block.text?.trim()) say("notice", block.text.trim().slice(0, 500));
-        if (block.type === "tool_use") say("notice", `tool ${block.name} ${JSON.stringify(block.input).slice(0, 200)}`, { tool: block.name });
+        if (block.type === "tool_use") {
+          say("notice", `tool ${block.name} ${JSON.stringify(block.input).slice(0, 200)}`, { tool: block.name });
+          if (block.id) toolCalls.set(block.id, `${block.name} ${JSON.stringify(block.input)}`);
+        }
       }
+    // The tool's answer comes back as the user's turn; an error there is a failed call.
+    if (o.type === "user")
+      for (const block of o.message?.content ?? [])
+        if (block.type === "tool_result" && block.tool_use_id && toolCalls.has(block.tool_use_id)) {
+          const output = typeof block.content === "string" ? block.content : (block.content ?? []).map((c: { text?: string }) => c.text ?? "").join("\n");
+          return { call: { command: toolCalls.get(block.tool_use_id)!, output, failed: !!block.is_error } };
+        }
     if (o.type === "result") return { summary: o.result, cost: o.total_cost_usd, session: o.session_id };
     return {};
   }
@@ -210,7 +249,11 @@ function interpret(line: string, format: AgentProfile["format"], say: (kind: Run
       say("notice", String(item.text ?? "").slice(0, 500));
       return { summary: item.text };
     }
-    if (item.type === "command_execution") say("notice", `command ${item.command}`.slice(0, 300));
+    if (item.type === "command_execution") {
+      say("notice", `command ${item.command}`.slice(0, 300));
+      const failed = item.status === "failed" || (typeof item.exit_code === "number" && item.exit_code !== 0);
+      return { call: { command: String(item.command ?? ""), output: String(item.aggregated_output ?? ""), failed } };
+    }
     if (item.type === "file_change") say("notice", `edit ${JSON.stringify(item.changes ?? []).slice(0, 200)}`);
   }
   return {};
@@ -270,6 +313,9 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
     if (killedFor) proc?.kill();
   }, 1000);
 
+  // NS-254: the same failing call three times running stops the turn; the agent is resumed with the failure's words.
+  const repeated = repeatWatch(3);
+  let stuck: Call | undefined;
   let summary: string | undefined;
   let cost: number | undefined;
   let session: string | undefined;
@@ -306,6 +352,11 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
         if (r.summary) summary = r.summary;
         if (r.cost !== undefined) cost = (cost ?? 0) + r.cost;
         if (r.session) session = r.session;
+        if (r.call && !stuck && repeated(r.call)) {
+          stuck = r.call;
+          say("notice", `the same command failed 3 times running: ${r.call.command.slice(0, 200)}`);
+          p.kill();
+        }
       }),
       pump(p.stderr, (line) => {
         stderrTail.push(line);
@@ -322,8 +373,22 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   let exitCode = await spawn(profile.command, brief(job, ws, profile, notes));
   // Continue-nudge (NS-104): an agent that stopped short is resumed with what is missing, a bounded number of times.
   const nudges: string[] = [];
+  let gaveUpOn: Call | undefined;
   for (;;) {
     friction.push(...liftNotes(ws, notes, since));
+    if (stuck && !killedFor) {
+      const call = stuck;
+      stuck = undefined;
+      if (!profile.resume || !session || nudges.length >= (profile.nudges ?? 2)) {
+        gaveUpOn = call;
+        break;
+      }
+      const words = repeatNudge(call);
+      nudges.push(words);
+      say("notice", `nudge ${nudges.length}: ${words.split("\n")[0]}`);
+      exitCode = await spawn(profile.resume, words);
+      continue;
+    }
     if (killedFor || exitCode !== 0 || !profile.resume || !session || nudges.length >= (profile.nudges ?? 2)) break;
     const missing = missingWork(workspacePatch(ws, since).names, summary);
     if (!missing) break;
@@ -343,6 +408,7 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   if (unbacked.length) say("notice", `claims edits not in its diff: ${unbacked.join(", ")}`);
   const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction, nudges, lane, ...(unbacked.length ? { unbacked } : {}) };
   if (killedFor) return receipt("cancelled", { ...base, reason: killedFor }, exitCode);
+  if (gaveUpOn) return receipt("failed", { ...base, reason: `stopped: \`${gaveUpOn.command.slice(0, 160)}\` failed 3 times running with the same output: ${gaveUpOn.output.trim().split("\n").at(-1)?.slice(0, 200) ?? ""}` }, exitCode);
   if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
 
   // Gates run against the agent's copy, by the same executor as everywhere else.
