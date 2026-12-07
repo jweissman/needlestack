@@ -15,7 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { Postbox, type Post } from "../../../packages/postbox/src/postbox.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { ledgerPath } from "./ledger.ts";
+import { haystackDir } from "./ledger.ts";
 import { addNote } from "./notes.ts";
 import { readRegister } from "./register.ts";
 
@@ -62,10 +62,7 @@ export interface Nomination {
   post: string;
 }
 
-const stateDir = (root: string) => {
-  const l = ledgerPath(root);
-  return l ? dirname(l) : join(root, ".haystack-state");
-};
+const stateDir = (root: string) => haystackDir(root) ?? join(root, ".haystack-state");
 
 /** Open nominations: from the last `days` days, newest first, one per pal and item. */
 export function readNominations(root: string, now = new Date(), days = 7): Map<string, Nomination[]> {

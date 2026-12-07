@@ -8,7 +8,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ledgerPath } from "./ledger.ts";
+import { haystackDir } from "./ledger.ts";
 
 export type CheckKind = "pin" | "ratchet" | "measure";
 
@@ -23,8 +23,7 @@ export interface Reading {
 }
 
 function dir(root: string): string | undefined {
-  const ledger = ledgerPath(root);
-  return ledger ? join(ledger, "..") : undefined;
+  return haystackDir(root);
 }
 
 /** sha256 over the command and every matched input file's path and contents. */

@@ -17,6 +17,7 @@ import type { RunContext } from "./execute.ts";
 import { newLane, readLanes, removeLane } from "./lanes.ts";
 import { workBrief } from "./work.ts";
 import { GENES, goalWith } from "./genes.ts";
+import { localState } from "./ledger.ts";
 
 export { GENES, goalWith };
 
@@ -121,7 +122,7 @@ export interface EvolveOptions {
   keepAll?: boolean;
 }
 
-export const evolutionLog = (root: string) => join(root, ".git", "haystack", "evolution.ndjson");
+export const evolutionLog = (root: string) => localState(root, "evolution.ndjson");
 
 export function readEvolution(root: string): (Scored & { cycle: string; item: string; at: string })[] {
   const f = evolutionLog(root);
@@ -139,7 +140,7 @@ export async function evolve(ctx: RunContext, o: EvolveOptions, io: ActorIO): Pr
   const cycle = `${o.item}-c${new Set(history.map((r) => r.cycle)).size + 1}`;
   const vs = variants(o.n ?? 10, parent, o.seed ?? history.length + 7);
   const brief = await workBrief(ctx, o.item);
-  const judgeFile = join(ctx.root, ".git", "haystack", "judges", `${o.item}.test.ts`);
+  const judgeFile = localState(ctx.root, "judges", `${o.item}.test.ts`);
   const judgeDir = o.judgeDir ?? "apps/haystack/src";
   // A shorter leash than hs work: a variant that cannot do it in this time is not the one we want.
   const config = { ...ctx.config, agent: { ...ctx.config.agent, [profile]: { ...ctx.config.agent![profile]!, timeout: o.timeoutSec ?? 900 } } };

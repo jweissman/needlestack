@@ -17,7 +17,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { ledgerPath } from "./ledger.ts";
+import { localState } from "./ledger.ts";
 import { cached } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
 
@@ -140,10 +140,7 @@ export function providedItems(root: string, name: string): ProvidedItem[] | unde
 
 // A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
 // worktree's real git dir; retain the literal fallback for git-less fixtures.
-export const providerSavedPath = (root: string, name: string) => {
-  const ledger = ledgerPath(root);
-  return join(ledger ? dirname(ledger) : join(root, ".git", "haystack"), "providers", `${name}.json`);
-};
+export const providerSavedPath = (root: string, name: string) => localState(root, "providers", `${name}.json`);
 
 /** The last result a provider gave, for readers that must not run anything (health, stats). */
 export function lastProvided(root: string, config: { provider?: Record<string, ProviderConfig> }): ProviderResult[] {

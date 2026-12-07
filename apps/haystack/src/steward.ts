@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Postbox, type Post } from "../../../packages/postbox/src/postbox.ts";
 import type { RunContext } from "./execute.ts";
+import { localState } from "./ledger.ts";
 
 export const STEWARD = { name: "steward", emoji: "🧭", display: "Steward" };
 
@@ -122,7 +123,7 @@ export function gist(name: string, text: string, max = 14): string {
   return `${name}:\n${lines.slice(0, max).join("\n")}${lines.length > max ? `\n… (${lines.length - max} more lines: hs ${name})` : ""}`;
 }
 
-const cursorFile = (root: string) => join(root, ".git", "haystack", "steward.json");
+const cursorFile = (root: string) => localState(root, "steward.json");
 
 /** Requests to the steward since last time: a letter to it, or a room post that @mentions it. */
 export function requests(box: Postbox, root: string): Post[] {

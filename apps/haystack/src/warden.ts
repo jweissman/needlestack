@@ -25,6 +25,7 @@ import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 import { readRegister, type Item } from "./register.ts";
 import { currentSprint, readSprints, sprintLift, streamOf, streamsOf } from "./sprint.ts";
+import { localState } from "./ledger.ts";
 
 export interface Burnable {
   id: string;
@@ -56,7 +57,7 @@ export async function burnzone(ctx: RunContext): Promise<{ in: Burnable[]; near:
   const p = plan(items, undefined, readNominations(ctx.root), lift);
   const pinned = await pinnedCapabilities(ctx, items);
   const which = streamOf(streamsOf(ctx.config), ctx.config.health);
-  const judges = join(ctx.root, ".git", "haystack", "judges");
+  const judges = localState(ctx.root, "judges");
   const inZone: Burnable[] = [];
   const near: Near[] = [];
   const consider = (i: Item, score: number, ready: string | null) => {

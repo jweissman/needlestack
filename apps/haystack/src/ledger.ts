@@ -21,11 +21,24 @@ export interface LedgerEntry {
   digest: Record<string, unknown>;
 }
 
-export function ledgerPath(root: string): string | undefined {
+/**
+ * Where this clone keeps Haystack's local state: <git-dir>/haystack, resolved by git. In a linked worktree `.git` is a
+ * pointer file, so `root/.git/haystack` cannot be created; every per-clone store goes through here (PR #2, N0).
+ * Undefined outside a git repository.
+ */
+export function haystackDir(root: string): string | undefined {
   const r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
   if (r.exitCode !== 0) return undefined;
   const dir = r.stdout.toString().trim();
-  return join(isAbsolute(dir) ? dir : join(root, dir), "haystack", "receipts.ndjson");
+  return join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
+}
+
+/** A file in this clone's local state. Outside git it names root/.git/haystack, which writers create or skip. */
+export const localState = (root: string, ...parts: string[]) => join(haystackDir(root) ?? join(root, ".git", "haystack"), ...parts);
+
+export function ledgerPath(root: string): string | undefined {
+  const dir = haystackDir(root);
+  return dir ? join(dir, "receipts.ndjson") : undefined;
 }
 
 function digest(r: Receipt): Record<string, unknown> {

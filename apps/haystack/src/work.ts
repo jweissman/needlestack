@@ -3,9 +3,9 @@
 // from what the repository knows, land the result, send it back when landing
 // fails, and escalate (a note for a person) when attempts or budget run out.
 
-import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentRun, type ActorIO } from "./actor.ts";
+import { agentRun, recordTrial, spentToday, type ActorIO } from "./actor.ts";
 import { execute, whyFailed, type RunContext } from "./execute.ts";
 import { land } from "./land.ts";
 import { newLane, readLanes, removeLane } from "./lanes.ts";
@@ -249,43 +249,8 @@ export async function baseCheck(ctx: RunContext, path: string, base: string, lad
   return null;
 }
 
-/**
- * Each attempt is a trial: which profile, on which rung, and whether it landed. Trials are what will
- * tell us when a task kind can stay on the local model (NS-98, NS-107). Kept per clone, never committed.
- */
-export function recordTrial(root: string, t: { item: string; profile: string; rung: number; landed: boolean; cost?: number }) {
-  const dir = join(root, ".git", "haystack");
-  try {
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(join(dir, "trials.ndjson"), `${JSON.stringify({ at: new Date().toISOString(), ...t })}\n`);
-  } catch {
-    // history is a convenience; it never fails work
-  }
-}
-
-/** What hs work's attempts cost since local midnight, from the trials (NS-144). */
-export function spentToday(root: string, now = new Date()): number {
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
-  let text = "";
-  try {
-    text = readFileSync(join(root, ".git", "haystack", "trials.ndjson"), "utf8");
-  } catch {
-    return 0;
-  }
-  let sum = 0;
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const t = JSON.parse(line) as { at?: string; cost?: number };
-      const at = t.at ? new Date(t.at) : null;
-      if (at && at >= midnight && at <= now) sum += t.cost ?? 0;
-    } catch {
-      // a torn line is skipped, never fatal
-    }
-  }
-  return sum;
-}
+// The trials store lives with the agent run (actor.ts), which already keeps receipts.
+export { recordTrial, spentToday } from "./actor.ts";
 
 export function renderWork(w: WorkResult): string {
   return [

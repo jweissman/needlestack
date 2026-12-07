@@ -16,13 +16,13 @@
 // decision requires it for goals not from the register. A profile without one
 // is confined only by its own allowlist.
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentProfile, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
 import { execute, whyFailed, type RunContext } from "./execute.ts";
 import { readLanes, type Lane } from "./lanes.ts";
-import { record } from "./ledger.ts";
+import { localState, record } from "./ledger.ts";
 import { notesPath } from "./notes.ts";
 import { readRegister } from "./register.ts";
 
@@ -367,4 +367,42 @@ export async function agentRun(ctx: RunContext, run: AgentRun, io: ActorIO, need
   const receipt = await runAgent(ctx, { id: run.id ?? 0, goal, agent, name: run.name, emoji: run.emoji, mcp: run.mcp, lane }, ctx.root, io, needleUrl);
   record(ctx.root, receipt);
   return receipt;
+}
+
+/**
+ * Each attempt is a trial: which profile, on which rung, and whether it landed. Trials are what will
+ * tell us when a task kind can stay on the local model (NS-98, NS-107). Kept per clone, never committed.
+ */
+export function recordTrial(root: string, t: { item: string; profile: string; rung: number; landed: boolean; cost?: number }) {
+  const dir = localState(root);
+  try {
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "trials.ndjson"), `${JSON.stringify({ at: new Date().toISOString(), ...t })}\n`);
+  } catch {
+    // history is a convenience; it never fails work
+  }
+}
+
+/** What hs work's attempts cost since local midnight, from the trials (NS-144). */
+export function spentToday(root: string, now = new Date()): number {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  let text = "";
+  try {
+    text = readFileSync(localState(root, "trials.ndjson"), "utf8");
+  } catch {
+    return 0;
+  }
+  let sum = 0;
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const t = JSON.parse(line) as { at?: string; cost?: number };
+      const at = t.at ? new Date(t.at) : null;
+      if (at && at >= midnight && at <= now) sum += t.cost ?? 0;
+    } catch {
+      // a torn line is skipped, never fatal
+    }
+  }
+  return sum;
 }
