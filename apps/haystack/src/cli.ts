@@ -14,6 +14,7 @@ import { listen } from "./listen.ts";
 import { serveStdio } from "./serve.ts";
 import { report } from "./telemetry.ts";
 import { loadHandlers } from "./handlers.ts";
+import { self } from "../../../packages/protocol/src/build.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -1212,7 +1213,7 @@ async function main(argv: string[]): Promise<number> {
       if (json) console.log(JSON.stringify(r, null, 2));
       else console.log(W.renderRound(r));
       if (!o.flags.has("apply")) return 0;
-      const hs = [process.execPath, join(import.meta.dir, "cli.ts"), "--root", ctx.root];
+      const hs = [...self(join(import.meta.dir, "cli.ts")), "--root", ctx.root];
       let n = 0;
       for (const s of r.steps.filter((x) => x.auto).slice(0, Number(one(o, "max") ?? 1))) {
         console.log(`\n▶ hs ${s.argv.join(" ")}`);
@@ -1246,7 +1247,7 @@ async function main(argv: string[]): Promise<number> {
         } else console.log("\n(dry run: --apply posts it in the lounge, and to Slack when configured)");
         return 0;
       }
-      const hs = [process.execPath, join(import.meta.dir, "cli.ts")];
+      const hs = self(join(import.meta.dir, "cli.ts"));
       const mind = o.flags.has("no-mind") ? undefined : mindOf(ctx.config);
       const round = async () => {
         const r = await St.steward(ctx, { box, hs, mind });

@@ -13,6 +13,7 @@
     "test:e2e": "bun test e2e",
     "test:live": "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot",
     "hs": "bun bin/hs",
+    "build:hs": "bun scripts/build-hs.ts",
     "needle": "bun bin/needle",
     "test:live:sandbox": "NEEDLE_LIVE_SANDBOX=1 bun test e2e/sandbox-confine",
     "test:live-agent": "NEEDLE_LIVE_AGENT=1 bun test e2e/defect",

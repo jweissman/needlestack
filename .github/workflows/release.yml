@@ -1,0 +1,23 @@
+# Binaries for a release (NS-292): when the owner pushes a v* tag, build hs for each platform and attach it to the
+# GitHub release of that tag, with checksums. A repository without Bun pins a tag and downloads its binary.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "BUN_VERSION=$(cat pins/bun-version)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/build-hs.ts --all --out dist
+      - run: cd dist && sha256sum hs-* > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --notes "hs $GITHUB_REF_NAME"; gh release upload "$GITHUB_REF_NAME" dist/* --clobber

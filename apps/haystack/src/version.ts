@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { build } from "../../../packages/protocol/src/build.ts";
 
 export interface ToolVersion {
   name: string;
@@ -13,9 +14,10 @@ export interface ToolVersion {
 
 let known: ToolVersion | undefined;
 
-/** Read once per process. A copy outside git says "unknown" rather than guessing. */
+/** Read once per process. A compiled hs says what it was built from; a copy outside git says "unknown" rather than guessing. */
 export function toolVersion(): ToolVersion {
   if (known) return known;
+  if (build) return (known = { name: "hs", ...build }); // a compiled hs: what it was built from (NS-292)
   const home = join(import.meta.dir, "../../..");
   let version = "unknown";
   try {

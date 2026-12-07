@@ -22,6 +22,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { self } from "../../../packages/protocol/src/build.ts";
 
 /** What a cold run needs of its caller (not the executor's context: reports must not knot into the executor). */
 export interface RunContext {
@@ -261,7 +262,7 @@ export async function runCold(ctx: RunContext, regime: ColdRegime, o: RunOptions
   const profile = regime.profile ?? "local";
   const agent = o.agent ?? profileAgent(ctx, profile);
   const run = await agent(ws, regime.prompt, regime.timeout ?? 900);
-  const hs = o.hs ?? [process.execPath, join(import.meta.dir, "cli.ts")];
+  const hs = o.hs ?? self(join(import.meta.dir, "cli.ts"));
   const criteria: CriterionResult[] = [];
   for (const c of regime.criteria) {
     const q = /^judge:\s*(.+)$/i.exec(c.trim());

@@ -75,6 +75,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: held numbers already in a repository are ratchets as they are → apps/haystack/src/held.test.ts › every number in a held file is a value, named by its path; text is ignored; apps/haystack/src/held.test.ts › without a command each value is observed, with its freshness; nothing is judged or rewritten; apps/haystack/src/held.test.ts › with today's reading each value is judged in its own direction, with slack for noisy numbers
   - pin: init reads make, just and rake targets and task scripts → apps/haystack/src/init.test.ts › hs init > a repository's other doors: make, just and rake targets, and a script per task
   - pin: the workflow pins the hs that wrote it, and receipts name their hs → apps/haystack/src/ci.test.ts › hs ci > `the workflow installs the exact hs that wrote it; every receipt names its hs (NS-273)`
+  - pin: hs builds as one binary that names its build and runs the gate without Bun → e2e/binary.e2e.test.ts › `the compiled hs prints the version and revision it was built from, and runs verify in a Python repository (NS-292)`
   - pin: the projected atlas takes chosen leaves, shows met or wanted, and places tagged items → apps/haystack/src/atlas.test.ts › the projected atlas grows up: chosen leaves, met or wanted, and items tagged with a group roll onto it
 
 ### F. Architecture and sprints

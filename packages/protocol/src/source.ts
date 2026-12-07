@@ -3,6 +3,7 @@
 
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import { build } from "./build.ts";
 
 /**
  * What the code on disk is now, read fresh on every call (NS-312): the commit, and each tracked source file's size
@@ -10,6 +11,7 @@ import { join } from "node:path";
  * an edit loads new code beside old (needle serve once judged a green base red for five hours that way).
  */
 export function sourceIdentity(home = join(import.meta.dir, "../../..")): string {
+  if (build) return `${build.revision}:compiled`; // a compiled hs cannot change under itself
   const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: home, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
   const files = Bun.spawnSync(["git", "ls-files", "-z", "--", "apps", "packages", "package.json"], { cwd: home, stdout: "pipe", stderr: "ignore" })
     .stdout.toString()

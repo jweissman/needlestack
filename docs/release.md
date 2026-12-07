@@ -21,6 +21,22 @@ git clone https://github.com/jweissman/needlestack && cd needlestack && git chec
 bun install && bun link
 ```
 
+**Without Bun** (a Python, Go or Ruby repository): each release tag carries one
+binary per platform (`hs-linux-x64`, `hs-linux-arm64`, `hs-darwin-x64`,
+`hs-darwin-arm64`, `hs-windows-x64.exe`) and a `SHA256SUMS`, built by
+`.github/workflows/release.yml` when the tag is pushed (NS-292). The binary needs
+only git, and says what it was built from (`hs --version`). `v0.1.0` predates the
+workflow, so binaries start with the next tag the owner pushes.
+
+```sh
+curl -fsSLo hs https://github.com/jweissman/needlestack/releases/download/<tag>/hs-linux-x64
+chmod +x hs && ./hs verify
+```
+
+To build one yourself: `bun run build:hs` (this platform, into `dist/`) or
+`bun scripts/build-hs.ts --all`. A build from a checkout with uncommitted changes
+says `+dirty`.
+
 `hs ci --workflow` and `hs init --apply` write a workflow that installs **the
 revision of the hs that wrote it**. Bump it on purpose, in a pull request whose
 own verify shows the change.
