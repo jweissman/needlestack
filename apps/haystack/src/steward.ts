@@ -32,6 +32,7 @@ export interface Command {
 }
 
 export const COMMANDS: Command[] = [
+  { name: "attention", grant: "read", argv: ["attention"], says: "what needs you now, and that the rest is quiet" },
   { name: "health", grant: "read", argv: ["health"], says: "the meter: defects, features, debt" },
   { name: "doctor", grant: "read", argv: ["doctor"], says: "checks on hs and the project" },
   { name: "sprint", grant: "read", argv: ["sprint"], says: "the running sprint, per stream" },
@@ -53,6 +54,7 @@ export interface Routed {
 }
 
 const KEYWORDS: [RegExp, string][] = [
+  [/\b(needs? me|needs? you|attention|morning|anything for me|what'?s up)\b/i, "attention"],
   [/\b(health|meter|how are we|strained|healthy)\b/i, "health"],
   [/\b(doctor|check[- ]?up|what'?s wrong|diagnos)/i, "doctor"],
   [/\b(sprint|progress)\b/i, "sprint"],

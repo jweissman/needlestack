@@ -52,6 +52,12 @@ export function loadHandlers(): void {
     return receipt("passed", { ...(await recon(ctx.root, req.inputs?.days ? Number(req.inputs.days) : undefined)) });
   });
 
+  // What needs a person now (NS-322): the same feed for MCP, the steward and the pals.
+  handle("attention", async ({ ctx, receipt }) => {
+    const { gatherAttention } = await import("./attention.ts");
+    return receipt("passed", { ...(await gatherAttention(ctx)) });
+  });
+
   handle("stats", async ({ ctx, req, receipt }) => {
     const { stats } = await import("./stats.ts");
     const s = await stats(ctx, { windowDays: req.inputs?.days ? Number(req.inputs.days) : undefined });

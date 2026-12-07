@@ -22,7 +22,7 @@ import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 import { sprintLift } from "./sprint.ts";
 
-export const TOPICS = ["stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health", "items"] as const;
+export const TOPICS = ["attention", "stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health", "items"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const fence = (text: string) => `\`\`\`text\n${text}\n\`\`\`\n`;
@@ -134,6 +134,18 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
         ],
         t,
         `${parts.length ? parts.join("; ") : "Nothing to tidy."}\n\n${t.lookalikes.map((l) => `- ${l.a} ~ ${l.b} (${l.overlap})`).join("\n")}\n`,
+      );
+    } else if (topic === "attention") {
+      // What needs a person now (NS-322), decided by rules: a pal may say it in its own words, never change it.
+      const { gatherAttention, renderAttention } = await import("./attention.ts");
+      const a = await gatherAttention(ctx);
+      emit(
+        "attention",
+        `${project}: what needs you`,
+        a.needs.length ? `${a.needs.length} thing${a.needs.length === 1 ? "" : "s"} need${a.needs.length === 1 ? "s" : ""} you: ${a.needs[0]!.says}${a.needs.length > 1 ? " …" : ""}` : "Nothing needs you.",
+        a.needs.map((n) => n.says),
+        a,
+        fence(renderAttention(a)),
       );
     } else if (topic === "health") {
       // The meter, for the pals to read (they cannot change it): defects, features, debt.

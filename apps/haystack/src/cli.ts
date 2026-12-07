@@ -132,6 +132,7 @@ const HELP = `hs — repository appliance
   verify | pins | ratchets [--json]     intrinsic gates
   gate [NAME] [--json]                  list the gates, or run [gate.NAME] (verify is the default gate)
   pins --run                            run the atlas pins' tests and record the results
+  attention [--json]                    what needs you now, what is being watched, and that the rest is quiet
   assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers
   ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
   ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
@@ -925,6 +926,13 @@ async function main(argv: string[]): Promise<number> {
       if (!pins.length && !ratchets.length && !measures.length) console.log("no pins, ratchets or measures; add one with `hs measure add NAME --command ...`");
       const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
       return bad ? 1 : 0;
+    }
+    case "attention": {
+      // NS-322: one feed, by rules; the steward, needle and the pals read the same answer.
+      const { gatherAttention, renderAttention } = await import("./attention.ts");
+      const a = await gatherAttention(ctx);
+      console.log(json ? JSON.stringify(a, null, 2) : renderAttention(a));
+      return 0;
     }
     case "assess": {
       // NS-321: four questions about a change, in plain words; --run runs only the proofs that matter.

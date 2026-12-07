@@ -91,8 +91,14 @@ export function orient(c: Coordinator, now = new Date()): Orientation {
         attention: (verify.receipt.outputs as { attention?: AttentionItem[] }).attention ?? [],
       }
     : null;
-  for (const item of register?.attention ?? [])
-    attention.push({ text: `${item.id} ${item.pri} ${item.kind}: ${item.what}`, source: item.source, at: register!.observed_at });
+  // Haystack's feed of what needs a person (NS-322), when it has been run: decided by rules, read as written. Without
+  // one, the open P0/P1 items verify lists stand in.
+  const feed = c.store.runs({ capability: "attention", limit: 1 })[0];
+  const needs = feed ? ((feed.receipt.outputs as { needs?: { says: string; next?: string }[] }).needs ?? []) : undefined;
+  if (needs) for (const n of needs) attention.push({ text: `${n.says}${n.next ? ` — ${n.next}` : ""}`, source: `receipt:${feed!.id}`, at: feed!.finished_at });
+  else
+    for (const item of register?.attention ?? [])
+      attention.push({ text: `${item.id} ${item.pri} ${item.kind}: ${item.what}`, source: item.source, at: register!.observed_at });
 
   const latestRegister = c.store.runs({ capability: "register", limit: 1 })[0];
   const sched = schedules(c, now);
