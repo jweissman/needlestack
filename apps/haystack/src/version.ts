@@ -29,3 +29,4 @@ export function toolVersion(): ToolVersion {
 
 /** A revision CI can install exactly: a clean commit; undefined for a dirty or unknown one. */
 export const pinnable = (t: ToolVersion = toolVersion()) => (/^[0-9a-f]{7,}$/.test(t.revision) ? t.revision : undefined);
+

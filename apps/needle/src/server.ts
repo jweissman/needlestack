@@ -15,6 +15,7 @@ import { accept } from "./ingest.ts";
 import { GRANTS, mcpSession, type Grant } from "./mcp.ts";
 import { orient } from "./orient.ts";
 import { tick } from "./schedules.ts";
+import { bindSource } from "../../../packages/protocol/src/source.ts";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
 import type { Job, JobKind } from "./store.ts";
 
@@ -23,6 +24,10 @@ export interface ServeOptions {
   schedules: boolean;
   actor?: boolean;
   tickMs?: number;
+  /** What the code on disk is (NS-312); defaults to hs's source identity. */
+  source?: () => string;
+  /** Called once when the source changed under this process: the CLI restarts it. */
+  onStale?: (why: string) => void;
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -77,9 +82,22 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
   const revoke = (job: number) => {
     for (const [t, s] of jobTokens) if (s.job === job) (s.mcp.end(), jobTokens.delete(t));
   };
+  // The code this process started with (NS-312). Once the source moves on, a lazy import would mix new code with
+  // old, so the server stops judging: no schedule ticks, no writes, and the CLI restarts it.
+  const source = bindSource(opts.source);
+  let staleSaid: string | undefined;
+  const stale = (): string | undefined => {
+    if (staleSaid) return staleSaid;
+    const now = source.changed();
+    if (!now) return undefined;
+    staleSaid = `needle's code changed since it started (${source.at} → ${now}); it will not judge with mixed code`;
+    console.log(staleSaid);
+    opts.onStale?.(staleSaid);
+    return staleSaid;
+  };
   let ticking = false;
   const doTick = async () => {
-    if (ticking) return;
+    if (ticking || stale()) return;
     ticking = true;
     try {
       for (const r of await tick(c)) console.log(r.job ? `schedule ${r.name} → job ${r.job.id} ${r.job.status}` : `schedule ${r.name} held`);
@@ -93,6 +111,7 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
   // Pals wake on their own schedules while needle runs its own (pals can only talk).
   if (opts.schedules && c.config.postbox?.pals)
     setInterval(async () => {
+      if (stale()) return;
       try {
         const { createPals } = await import("../../pals/src/pals.ts");
         const household = createPals();
@@ -319,7 +338,7 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
   const wrap =
     (h: Handler): Handler =>
     (req: Request): Response | Promise<Response> =>
-      guard(req, bound.port) ?? h(req);
+      guard(req, bound.port) ?? (req.method !== "GET" && req.method !== "HEAD" && stale() ? json({ error: stale() }, 503) : h(req));
   const guarded: Record<string, unknown> = {};
   for (const [path, handler] of Object.entries(routes)) {
     if (path === "/") guarded[path] = handler;

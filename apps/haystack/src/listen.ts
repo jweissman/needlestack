@@ -22,6 +22,8 @@ export interface ListenOptions {
   log?: (line: string) => void;
   /** Enter the lobby: this worker while it listens, and each agent session while it runs. */
   lobby?: EnterLobby;
+  /** What the code on disk is (NS-312); defaults to hs's source identity. */
+  source?: () => string;
 }
 
 export async function listen(ctx: RunContext, opts: ListenOptions): Promise<number> {
@@ -61,7 +63,17 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   let stop = false;
   process.on("SIGTERM", () => (stop = true));
   process.on("SIGINT", () => (stop = true));
+  // The code this listener started with (NS-312): it takes no job once the source moves on, so an agent's work is
+  // never judged by a mix of old and new modules. needle serve --actor restarts it; alone, start it again.
+  const { bindSource } = await import("../../../packages/protocol/src/source.ts");
+  const source = bindSource(opts.source);
   while (!stop) {
+    const moved = source.changed();
+    if (moved) {
+      log(`hs's code changed since this listener started (${source.at} → ${moved}); stopping before the next job. Start it again to use the new code.`);
+      me?.leave();
+      return 75;
+    }
     let job: { id: number; goal: string; pilot: string; lane?: string } | null = null;
     let named: { name: string; emoji: string } | undefined;
     let mcp: { url: string; token: string } | undefined;

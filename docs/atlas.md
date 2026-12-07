@@ -130,6 +130,9 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `page` The project page served by needle serve
   - pin: the dashboard page and its snapshot are served → e2e/needle.e2e.test.ts › needle serve > the dashboard page and its snapshot are served
   - pin: the page runs support tasks with read authority only → e2e/needle.e2e.test.ts › needle serve > the page can run a support task, with read authority only
+  - pin: a server whose code changed stops judging and restarts → apps/needle/src/stale.test.ts › `a server whose source changed refuses writes and schedule ticks, and asks once to be restarted (NS-312)`
+  - pin: source identity follows tracked code only → apps/needle/src/stale.test.ts › `source identity moves when a tracked source file changes, not otherwise (NS-312)`
+  - pin: a listener whose code changed takes no job → apps/haystack/src/listen.test.ts › `a listener whose source changed stops before claiming a job (NS-312)`
 - `report` Reports and briefs over a window
   - pin: hs stats reports the register, its flow and last gates without needle → e2e/needle.e2e.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
   - pin: hs publish shelves Haystack's reports in the standard envelope → e2e/pals.e2e.test.ts › the shelf and a pal that reads it > hs publish puts Haystack's reports on the shelf in the standard envelope

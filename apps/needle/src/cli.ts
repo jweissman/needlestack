@@ -636,7 +636,15 @@ async function main(argv: string[]): Promise<number> {
         const { serve } = await import("./server.ts");
         const schedules = !o.flags.has("no-schedules");
         const actor = o.flags.has("actor");
-        const server = await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules, actor });
+        // When its source changes (NS-312), the server stops judging and this process hands over to a fresh one with
+        // the same arguments: the port is released first, the actor stops with this process, and the new one starts its own.
+        const restart = () => {
+          console.log("needle: restarting with the new code");
+          server.stop(true);
+          Bun.spawn([process.execPath, ...process.argv.slice(1)], { stdio: ["inherit", "inherit", "inherit"], env: process.env }).unref();
+          process.exit(0);
+        };
+        const server = await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules, actor, onStale: () => setTimeout(restart, 100) });
         // The lobby: say what this process is and why, so `pals lobby` (and any pal) can tell.
         const { enterLobby } = await import("../../../packages/postbox/src/lobby.ts");
         const { Postbox } = await import("../../../packages/postbox/src/postbox.ts");
