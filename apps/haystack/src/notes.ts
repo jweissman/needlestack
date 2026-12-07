@@ -46,11 +46,28 @@ export async function addNote(root: string, config: RegisterConfig, text: string
   if (!existsSync(dirname(full))) mkdirSync(dirname(full), { recursive: true });
   const prior = existsSync(full) ? await Bun.file(full).text() : HEADER;
   const at = now.toISOString().slice(0, 19) + "Z";
+  // The same words again, the same day, before anyone triaged them: counted on the first, not a new line (NS-313).
+  const same = (await readNotes(root, config)).find((n) => !n.triaged && n.at.slice(0, 10) === at.slice(0, 10) && repeated(n.text).text === clean);
+  if (same) {
+    const lines = prior.split("\n");
+    const times = repeated(same.text).times + 1;
+    lines[same.line - 1] = lines[same.line - 1]!.replace(same.text, `${clean} (×${times}, last at ${at.slice(11, 16)})`);
+    await Bun.write(full, lines.join("\n"));
+    const notes = await readNotes(root, config);
+    return { path, note: notes.find((n) => n.line === same.line)! };
+  }
   const line = `- ${at} ${author.replace(/:/g, "")}: ${clean}`;
   await Bun.write(full, `${prior.trimEnd()}\n${line}\n`);
   const notes = await readNotes(root, config);
   return { path, note: notes.at(-1)! };
 }
+
+const COUNTED = / \(×(\d+), last at \d\d:\d\d\)$/;
+/** A note's words without its repeat count, and how many times it was written. */
+export const repeated = (text: string) => {
+  const m = COUNTED.exec(text);
+  return m ? { text: text.slice(0, m.index), times: Number(m[1]) } : { text, times: 1 };
+};
 
 /**
  * Triage: untriaged notes whose text contains `match` are marked `→ ID`, the item that now carries them (or
