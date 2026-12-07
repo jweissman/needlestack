@@ -108,3 +108,20 @@ test("answers bad lines and unknown methods with JSON-RPC errors", async () => {
   await serveMcp(ctx, { grants: ["read"], version: "test" }, new Blob(['not json\n{"jsonrpc":"2.0","id":7,"method":"nope"}']).stream(), (m) => out.push(m));
   expect(out.map((m) => m.error.code)).toEqual([-32700, -32601]);
 });
+
+test("answers are short by default and whole on request; grep's matches are never cut (NS-164)", async () => {
+  const [short, whole, grep] = await session([
+    call(1, "run_capability", { name: "skips" }),
+    call(2, "run_capability", { name: "skips", full: true }),
+    call(3, "run_capability", { name: "skips", grep: "^\\d+$" }),
+  ]);
+  expect(body(short).output_tail).toHaveLength(11);
+  expect(body(short).output_tail.at(-1)).toBe("… and 30 more (full: true lists them all)");
+  expect(body(whole).output_tail).toHaveLength(40);
+  expect(body(grep).output_matches).toHaveLength(60);
+  expect(short.result.content[0].text).not.toContain("\n  "); // compact, not pretty-printed
+  // An evidence envelope keeps its verdicts and counts its observations.
+  const { shorten } = await import("./mcp.ts");
+  const envelope = { verdicts: [{ rule: "pins", outcome: "holds" }], observations: [{ execution: "ran" }, { execution: "reused" }, { execution: "ran" }] };
+  expect(shorten({ evidence: envelope })).toEqual({ evidence: { verdicts: [{ rule: "pins", outcome: "holds" }], observations: "3 (2 ran, 1 reused); full: true lists them" } });
+});

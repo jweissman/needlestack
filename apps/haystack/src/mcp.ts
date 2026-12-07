@@ -32,7 +32,34 @@ interface Tool {
 }
 
 const str = (description: string) => ({ type: "string", description });
-const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
+// Every tool answers in a short form sized for a model (NS-164); full: true asks for everything.
+const FULL = { full: { type: "boolean", description: "the whole answer, which can be large; by default lists are cut to 10 and long text clipped" } };
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: { ...properties, ...FULL }, required, additionalProperties: false });
+
+/**
+ * The short form (NS-164): lists cut to their first `items`, with a line saying how many more and how to get them;
+ * long strings clipped; a verify receipt's per-pin observations replaced by its tally.
+ */
+export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unknown {
+  if (typeof value === "string") return value.length > chars ? `${value.slice(0, chars - 1)}…` : value;
+  if (Array.isArray(value)) {
+    const head = value.slice(0, items).map((v) => shorten(v, items, chars, depth + 1));
+    return value.length > items ? [...head, `… and ${value.length - items} more (full: true lists them all)`] : head;
+  }
+  if (value && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    // An evidence envelope: its verdicts say what held; its observations (one per pin) are the bulk.
+    if (Array.isArray(o.observations) && Array.isArray(o.verdicts)) {
+      const { observations, ...rest } = o;
+      const by: Record<string, number> = {};
+      for (const ob of observations as { execution?: string }[]) by[ob.execution ?? "?"] = (by[ob.execution ?? "?"] ?? 0) + 1;
+      return { ...(shorten(rest, items, chars, depth + 1) as object), observations: `${observations.length} (${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(", ")}); full: true lists them` };
+    }
+    // What the caller asked for by name is never cut: grep's matches are every matching line.
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "output_matches" ? v : shorten(v, items, chars, depth + 1)]));
+  }
+  return value;
+}
 
 function tools(ctx: RunContext, grants: Grant[]): Tool[] {
   const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
@@ -145,8 +172,9 @@ export function mcpSession(ctx: RunContext, opts: { grants: Grant[]; version: st
       const tool = available.find((t) => t.name === params?.name);
       if (!tool) return reply(id, { content: [{ type: "text", text: `no tool ${params?.name}` }], isError: true });
       try {
-        const result = await tool.call(params?.arguments ?? {});
-        return reply(id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
+        const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };
+        const result = await tool.call(args);
+        return reply(id, { content: [{ type: "text", text: JSON.stringify(full ? result : shorten(result)) }] });
       } catch (e) {
         return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
       }
