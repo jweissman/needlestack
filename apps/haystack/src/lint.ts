@@ -36,8 +36,18 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   for (const source of expandSources(root, sources)) {
     if (source.startsWith("provider:")) {
       // A provider's items (NS-215): read from its last result; lint checks them with the rest below.
+      // A provider named as a source is authority (NS-316): one that is not declared, or gave no items in this
+      // command, is an error. Without a snapshot (a read-only view) the last accepted items are read.
+      const name = source.slice("provider:".length);
+      if (!config.provider?.[name]?.command) {
+        add("error", source, "unknown-provider", `no [provider.${name}] with a command in .haystack`);
+        continue;
+      }
       const got = await providerRows(root, source, provided);
-      if (!got) add("warning", source, "missing-source", provided ? "the provider gave no items" : "no items yet; hs pins runs the provider and keeps its items");
+      if (!got) {
+        if (provided) add("error", source, "missing-source", "the provider gave no items; a configured source is required, never read as empty");
+        else add("warning", source, "missing-source", "no accepted items yet; hs verify runs the provider and keeps its items");
+      }
       rows.push(...(got ?? []));
       continue;
     }

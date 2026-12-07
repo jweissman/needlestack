@@ -54,6 +54,6 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items);
   const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
-  const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids);
+  const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config);
   return { revision: ctx.revision, provided, register, atlas, providers };
 }

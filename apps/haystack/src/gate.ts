@@ -61,7 +61,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const pins = (await checkPins(ctx)).filter((p) => !glob || glob.match(p.name));
     if (glob && !pins.length) return { passed: false, detail: [`no pin matches ${arg}`] };
     const bad = pins.filter((p) => !p.holds);
-    return { passed: !bad.length, detail: bad.map((p) => `${p.name} does not hold`) };
+    return { passed: !bad.length, detail: bad.map((p) => `${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`) };
   }
   if (req === "ratchets" || head === "ratchet") {
     if (head === "ratchet" && !ctx.config.ratchet?.[arg]) return { passed: false, detail: [`no ratchet named ${arg}`] };

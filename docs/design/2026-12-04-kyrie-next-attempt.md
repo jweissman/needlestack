@@ -208,6 +208,40 @@ long-running server or richer planning reports before beginning adoption.
 Those belong to the Kyrie-value path after the common snapshot is trustworthy. Keeping them out of N0–N5 makes the
 upstream closure plan finite and gives Kyrie an unambiguous signal to start.
 
+## Progress, and what an outside review sharpened (2026-12-07)
+
+- **N0 is done** with PR #2: `ledger.ts` owns `haystackDir`, and every per-clone store goes through it.
+- **N1 is done** (NS-315): `facts.ts` hydrates once per command. verify, lint, pins and every gate requirement read
+  that one snapshot, in any order.
+- **N2 is done** (NS-316): the pieces are
+  - required provider sources;
+  - a manifest `summary` with counts and set digests;
+  - a census of IDs that only an explicit edit may shrink;
+  - provider faults named in verify's failures;
+  - **attempted and accepted results kept apart**: a failed attempt never replaces the accepted one.
+
+An outside review (2026-12-07) agreed with the snapshot and sharpened its lifecycle, which the rest of the plan
+follows:
+
+- **Three snapshots, never conflated.**
+  - *Attempted:* what providers returned in this command.
+  - *Validated:* it passed schema, identity, census, revision and completeness.
+  - *Accepted:* the last validated snapshot whose governing gate passed.
+
+  N2 now separates attempted from accepted per provider (no fault). **Acceptance by the gate, and accepting the
+  whole snapshot atomically rather than per provider, is N5's bar** (NS-319).
+- **Snapshot identity is content, not process.** The in-process memo in `facts.ts` only shares one command's
+  snapshot. The accepted snapshot needs its own identity, persisted with it:
+  - the repository revision, hs's version and the configuration digest;
+  - provider schema versions, input digests and identity-set digests;
+  - creation and acceptance times, and faults.
+
+  That record is NS-296's envelope; it belongs in NS-319's acceptance, not a new item.
+- **A long-running server binds its tool revision, configuration and accepted snapshot,** and restarts or refuses
+  when they disagree, never assembling a hybrid runtime (the stale `needle serve` of 2026-12-04; NS-312).
+- **Read-only views say "stale" plainly**: they show the accepted snapshot's revision beside HEAD, and the last
+  attempt's faults when it failed. This is part of N3, where the atlas starts reading provided pins.
+
 ## What Kyrie's own Haystack gets right
 
 Kyrie's `scripts/haystack.ts` is smaller and less generic, but several of its choices are useful design constraints

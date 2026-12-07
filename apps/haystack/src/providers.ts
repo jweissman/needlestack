@@ -14,10 +14,10 @@
 // a capability the atlas lacks, or an id the atlas also claims is a pin that does not hold, and says why. The last
 // result is kept (.git/haystack/providers/NAME.json) so health reads it without running anything.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { localState } from "./ledger.ts";
+import { haystackDir, localState } from "./ledger.ts";
 import { cached } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
 
@@ -27,6 +27,13 @@ export interface ProviderConfig {
   patch?: string;
   inputs?: string[];
   timeout?: number;
+  census?: string;
+}
+
+/** A census of IDs a provider gave (NS-316): disappearance is decided by identity, never by a count. */
+export interface Census {
+  items?: string[];
+  pins?: string[];
 }
 
 export interface ProvidedPin {
@@ -50,6 +57,8 @@ export interface ProviderResult {
   proofs: Record<string, PinProof[]>;
   /** Register items the provider keeps where they live (the items verb, NS-215): read by `provider:NAME` sources. */
   items?: ProvidedItem[];
+  /** IDs the provider gave that its census does not hold yet: a notice until `hs ratchets --update` adds them. */
+  added?: { items: string[]; pins: string[] };
 }
 
 export interface ProvidedItem {
@@ -68,13 +77,30 @@ export interface ProvidedItem {
 export const providersOf = (config: { provider?: Record<string, ProviderConfig> }) =>
   Object.entries(config.provider ?? {}).filter((e): e is [string, ProviderConfig & { command: string }] => !!e[1].command);
 
+/** "sha256:" over a set of IDs, sorted and joined by newlines: what a manifest's summary may claim. */
+export const setDigest = (ids: string[]) => `sha256:${new Bun.CryptoHasher("sha256").update([...new Set(ids)].sort().join("\n")).digest("hex")}`;
+
+const idsIn = (list: unknown) => (Array.isArray(list) ? list.map((x) => String((x as { id?: unknown })?.id ?? "")) : []);
+
+function checkSummary(name: string, summary: unknown, items: unknown, pins: unknown): string[] {
+  if (!summary || typeof summary !== "object") return [`provider ${name}: summary is not an object`];
+  const s = summary as Record<string, unknown>;
+  const out: string[] = [];
+  for (const [what, list, count, set] of [["items", items, s.items, s.item_set], ["pins", pins, s.pins, s.pin_set]] as const) {
+    const ids = idsIn(list);
+    if (count !== undefined && count !== ids.length) out.push(`provider ${name}: summary says ${String(count)} ${what}, the manifest lists ${ids.length}`);
+    if (set !== undefined && set !== setDigest(ids)) out.push(`provider ${name}: summary's ${what === "items" ? "item_set" : "pin_set"} does not match the ${what} listed`);
+  }
+  return out;
+}
+
 /**
  * Reads a manifest against the atlas; every problem is a fault, never a silent drop. Without an atlas only the header
  * and the items are read: the register needs a provider's items before the atlas can be loaded (facts.ts).
  */
 export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set()): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
-  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown };
+  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown };
   try {
     m = JSON.parse(text.slice(text.indexOf("{")));
   } catch {
@@ -87,6 +113,9 @@ export function readManifest(name: string, text: string, revision: string, atlas
   const head = revision.replace(/\+dirty$/, "");
   if (typeof m.revision !== "string" || !(m.revision.startsWith(head) || head.startsWith(m.revision)) || m.revision.length < 7)
     return { ...base, faults: [`provider ${name}: manifest is for revision ${String(m.revision)}, not ${head}`] };
+  // Completeness (NS-316): a manifest may say what it holds. A count catches truncation; a digest of the sorted IDs
+  // catches one ID lost while another appeared. A summary that disagrees with the lists is a fault, never a warning.
+  if (atlas && m.summary !== undefined) base.faults.push(...checkSummary(name, m.summary, m.items, m.pins));
   const caps = atlas ? allCapabilities(atlas) : new Set<string>();
   const seen = new Set<string>();
   for (const raw of atlas ? (m.pins as Partial<ProvidedPin>[]) : []) {
@@ -130,7 +159,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
   return base;
 }
 
-/** The items a `provider:NAME` source names, from that provider's last saved result (reading runs nothing). */
+/** The items a `provider:NAME` source names, from that provider's last accepted result (reading runs nothing). */
 export function providedItems(root: string, name: string): ProvidedItem[] | undefined {
   const p = providerSavedPath(root, name);
   if (!existsSync(p)) return undefined;
@@ -144,8 +173,19 @@ export function providedItems(root: string, name: string): ProvidedItem[] | unde
 // A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
 // worktree's real git dir; retain the literal fallback for git-less fixtures.
 export const providerSavedPath = (root: string, name: string) => localState(root, "providers", `${name}.json`);
+/** The last attempt, accepted or not: what a failed run actually said. */
+export const attemptPath = (accepted: string) => accepted.replace(/\.json$/, ".attempt.json");
 
-/** The last result a provider gave, for readers that must not run anything (health, stats). */
+/** The last attempt a provider made, for saying why the accepted result is older. */
+export function lastAttempt(root: string, name: string): ProviderResult | undefined {
+  try {
+    return JSON.parse(readFileSync(attemptPath(providerSavedPath(root, name)), "utf8")) as ProviderResult;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The last accepted result of each provider (no fault), for readers that must not run anything (health, stats). */
 export function lastProvided(root: string, config: { provider?: Record<string, ProviderConfig> }): ProviderResult[] {
   return providersOf(config).flatMap(([name]) => {
     const p = providerSavedPath(root, name);
@@ -193,25 +233,82 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
 export const itemsOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedItem[] | undefined> =>
   Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : readManifest(r.name, r.text, revision).items]));
 
-/** Judges each output against the atlas and keeps the result for readers that must not run anything. */
-export function judgeProviders(root: string, outputs: ProviderOutput[], revision: string, atlas: Atlas, atlasIds: Set<string>): ProviderResult[] {
+/**
+ * Judges each output against the atlas and its census, and keeps the result for readers that must not run anything.
+ * In a git repository a result that cannot be kept is a fault: a later read-only view would show an older one.
+ */
+export function judgeProviders(root: string, outputs: ProviderOutput[], revision: string, atlas: Atlas, atlasIds: Set<string>, config: { provider?: Record<string, ProviderConfig> } = {}): ProviderResult[] {
   return outputs.map((r) => {
     const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds);
     const done: ProviderResult = { ...read, at: new Date().toISOString() };
+    const census = config.provider?.[r.name]?.census;
+    if (census && !r.failed) takeCensus(root, census, done);
+    // Attempted, then accepted: every attempt is kept beside the last accepted result, and only an attempt with no
+    // fault replaces it, whole (written aside, then renamed). A failed attempt never overwrites what was accepted, so
+    // read-only views show the last good result with its revision, and the attempt says what went wrong.
     try {
       const path = providerSavedPath(root, r.name);
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, JSON.stringify(done));
-    } catch {
-      // a repository without .git still verifies; only the saved copy is lost
+      writeFileSync(attemptPath(path), JSON.stringify(done));
+      if (!done.faults.length) {
+        writeFileSync(`${path}.next`, JSON.stringify(done));
+        renameSync(`${path}.next`, path);
+      }
+    } catch (e) {
+      if (haystackDir(root)) done.faults.push(`provider ${r.name}: its result could not be kept (${(e as Error).message}); read-only views would show an older one`);
     }
     return done;
   });
 }
 
+/** Reads a census file; undefined when there is none yet. A census that cannot be read is an error, not empty. */
+export function readCensus(root: string, path: string): Census | undefined {
+  const file = join(root, path);
+  if (!existsSync(file)) return undefined;
+  const c = JSON.parse(readFileSync(file, "utf8")) as Census;
+  if ((c.items && !Array.isArray(c.items)) || (c.pins && !Array.isArray(c.pins))) throw new Error(`${path}: items and pins must be lists of IDs`);
+  return c;
+}
+
+const MOST = 12;
+
+/** Every census ID the provider no longer gives is a fault, by name; new IDs are noted as added. */
+function takeCensus(root: string, path: string, r: ProviderResult) {
+  let census: Census | undefined;
+  try {
+    census = readCensus(root, path);
+  } catch (e) {
+    r.faults.push(`provider ${r.provider}: census ${path} cannot be read (${(e as Error).message})`);
+    return;
+  }
+  const now = { items: (r.items ?? []).map((i) => i.id), pins: r.pins.map((p) => p.name) };
+  if (!census) {
+    r.added = now;
+    return;
+  }
+  r.added = { items: [], pins: [] };
+  for (const what of ["items", "pins"] as const) {
+    const have = new Set(now[what]);
+    const held = new Set(census[what] ?? []);
+    const gone = [...held].filter((id) => !have.has(id));
+    if (gone.length)
+      r.faults.push(`provider ${r.provider}: ${gone.length} ${what} in ${path} are missing: ${gone.slice(0, MOST).join(", ")}${gone.length > MOST ? ` and ${gone.length - MOST} more` : ""} (retire one by removing it from the census)`);
+    r.added[what] = now[what].filter((id) => !held.has(id));
+  }
+}
+
+/** The census after an update: what it held, plus what the provider added. Nothing is ever removed here. */
+export function grownCensus(root: string, path: string, r: ProviderResult): { census: Census; added: number } | undefined {
+  const old = readCensus(root, path) ?? {};
+  const add = r.added ?? { items: [], pins: [] };
+  if (!add.items.length && !add.pins.length && existsSync(join(root, path))) return undefined;
+  const census = { items: [...new Set([...(old.items ?? []), ...add.items])].sort(), pins: [...new Set([...(old.pins ?? []), ...add.pins])].sort() };
+  return { census, added: add.items.length + add.pins.length };
+}
+
 /** Runs every provider and returns their pins and faults, one result for every reader. */
 export async function providePins(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }, atlas: Atlas, atlasIds: Set<string>): Promise<ProviderResult[]> {
-  return judgeProviders(o.root, await runProviders(o, config), o.revision, atlas, atlasIds);
+  return judgeProviders(o.root, await runProviders(o, config), o.revision, atlas, atlasIds, config);
 }
 
 /** Provider results as pins: each provided pin, and each fault as a pin that does not hold. */

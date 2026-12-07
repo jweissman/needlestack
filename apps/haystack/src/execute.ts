@@ -374,6 +374,18 @@ export function drifted(ratchets: RatchetResult[]): string[] {
 /** Writes improved or missing baselines. Never loosens one. */
 export async function tightenRatchets(ctx: RunContext, only?: string): Promise<string[]> {
   const changed: string[] = [];
+  // A provider's census only grows here (NS-316): new IDs are added; one that disappeared stays, and keeps failing,
+  // until a person removes it from the file.
+  if (!only && ctx.config.provider) {
+    const { grownCensus } = await import("./providers.ts");
+    for (const r of (await factsOf(ctx)).providers) {
+      const path = ctx.config.provider[r.provider]?.census;
+      const grown = path && !r.faults.some((f) => f.includes(" exited ") || f.includes("timed out")) ? grownCensus(ctx.root, path, r) : undefined;
+      if (!grown) continue;
+      await Bun.write(`${ctx.root}/${path}`, `${JSON.stringify(grown.census, null, 2)}\n`);
+      changed.push(`census ${r.provider}: +${grown.added} (${path})`);
+    }
+  }
   for (const r of await measureRatchets(ctx, only)) {
     const ratchet = ctx.config.ratchet?.[r.name];
     if (!ratchet?.baseline || r.reading === undefined) continue;
@@ -395,6 +407,8 @@ export interface Verification {
   pins: { name: string; holds: boolean }[];
   /** Open P0/P1 items: what a project watch should not let go quiet. */
   attention: { id: string; what: string; kind: string; pri: string; source: string }[];
+  /** Said, not failed: IDs a provider added that its census does not hold yet. */
+  notices: string[];
 }
 
 /** Gold: one verdict citing its silver facts. Nothing here is written back. */
@@ -404,7 +418,8 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const register = facts.register;
   const pins = await checkPins(ctx);
   const ratchets = await measureRatchets(ctx);
-  const pinFailures = pins.filter((p) => !p.holds).map((p) => `pin: ${p.name} does not hold`);
+  // A provider's fault says what went wrong (a missing ID, a summary that disagrees), not just that it failed.
+  const pinFailures = pins.filter((p) => !p.holds).map((p) => `pin: ${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`);
   const ratchetFailures = ratchets
     .filter((r) => r.status === "regressed" || r.status === "error")
     .map((r) =>
@@ -442,6 +457,9 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     attention: open
       .filter((i) => i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
       .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
+    notices: facts.providers
+      .filter((p) => ctx.config.provider?.[p.provider]?.census && (p.added?.items.length || p.added?.pins.length))
+      .map((p) => `provider ${p.provider}: ${p.added!.items.length} items and ${p.added!.pins.length} pins are not in its census yet; hs ratchets --update adds them`),
   };
 }
 
@@ -534,6 +552,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         for (const f of v.failures) event("finding", f);
         // A gain not held is a gate that guards less than it seems (NS-290): tests held at 149 while 352 passed.
         for (const d of drifted(v.ratchets)) event("notice", d);
+        for (const n of v.notices) event("notice", n);
         return receipt(v.failures.length ? "failed" : "passed", { ...v, drifted: drifted(v.ratchets) });
       }
       case "pins": {

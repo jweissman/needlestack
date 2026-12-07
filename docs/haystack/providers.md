@@ -48,6 +48,22 @@ set` (and needle, and MCP) file changes your way.
   in any order give the same verdict. Health and `hs stats` read the last kept
   result (`<git-dir>/haystack/providers/NAME.json`, so a linked worktree keeps
   its own) and never run a provider.
+- **Configured means required** (NS-316). A `provider:NAME` source that names
+  no declared provider, or whose provider gave no items in this command, is a
+  lint error: never an empty register.
+- **Completeness.** A manifest may carry a `summary`: `items` and `pins` counts,
+  and `item_set` and `pin_set`, each `sha256:` over the sorted IDs joined by
+  newlines. A count catches truncation; a digest catches one ID lost while
+  another appeared. A summary that disagrees with the lists is a fault.
+- **A census of IDs.** `census = "ratchets/specs-census.json"` under
+  `[provider.NAME]` holds `{ "items": [...], "pins": [...] }`. An ID in the
+  census that the provider no longer gives fails verify, by name. New IDs are a
+  notice until `hs ratchets --update` adds them. The update never removes an
+  ID: retiring one is a person's edit to the file.
+- **Attempted, then accepted.** Every run's result is kept as the attempt
+  (`NAME.attempt.json`). Only an attempt with no fault replaces the accepted
+  result (`NAME.json`), whole. Read-only views show the last accepted result
+  and its revision, so a failed run never leaves them reading half of one.
 - **Declared, never inferred.** A provider is named in `.haystack` like any
   check. hs never runs a command it found on its own.
 
@@ -95,4 +111,4 @@ nothing. They change only through the adapter;
 without one, `hs register set` says where the item lives and refuses. An item
 missing an ID, a description or a state is a fault, not a silent drop.
 
-**Owed** ([the next Kyrie attempt](../design/2026-12-04-kyrie-next-attempt.md)): configured providers fail closed when their data is missing, truncated or unpersisted (NS-316); a provider may supply the capability tree, and the atlas, `hs ci` and MCP show the same pins (NS-317).
+**Owed** ([the next Kyrie attempt](../design/2026-12-04-kyrie-next-attempt.md)): a provider may supply the capability tree, and the atlas, `hs ci` and MCP show the same pins (NS-317).

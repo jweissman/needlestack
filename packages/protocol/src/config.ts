@@ -25,6 +25,12 @@ export interface Provider {
   patch?: string;
   inputs?: string[];
   timeout?: number;
+  /**
+   * A census file of the IDs the provider gave, `{ "items": [...], "pins": [...] }` (NS-316): an ID that disappears
+   * fails verify and is named; new IDs are a notice until `hs ratchets --update` adds them. Removing an ID is a
+   * person's edit to this file, never an update's.
+   */
+  census?: string;
 }
 
 export interface Pin {
