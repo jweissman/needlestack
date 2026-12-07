@@ -2,7 +2,7 @@
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
 import type { Gate } from "../../../packages/protocol/src/index.ts";
-import { checkPins, execute, measureRatchets, takeMeasures, type RunContext } from "./execute.ts";
+import { checkPins, execute, factsOf, lintFacts, measureRatchets, takeMeasures, type RunContext } from "./execute.ts";
 import { readRegister, type Item } from "./register.ts";
 
 /** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
@@ -53,8 +53,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   const [head, ...rest] = req.split(":");
   const arg = rest.join(":").trim();
   if (req === "lint") {
-    const { lint } = await import("./lint.ts");
-    const r = await lint(ctx.root, ctx.config);
+    const r = await lintFacts(ctx);
     return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`) };
   }
   if (req === "pins" || head === "pin") {
@@ -89,7 +88,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`] };
   }
   if (head === "register") {
-    const { items } = await readRegister(ctx.root, ctx.config.register);
+    const { items } = (await factsOf(ctx)).register;
     try {
       const bad = registerRule(arg, items);
       return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`) };

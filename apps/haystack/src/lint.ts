@@ -4,7 +4,7 @@
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { parseAtlas, placer, type Atlas } from "./atlas.ts";
-import { DEFAULT_KINDS, distance, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type RegisterRow } from "./register.ts";
+import { DEFAULT_KINDS, distance, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
   level: "error" | "warning";
@@ -23,7 +23,8 @@ const SEVERITY = /^(S[0-3]|critical|major|minor|trivial|blocker|high|medium|low|
 const IMPACT = /^(high|medium|med|low|\d+(\.\d+)?)$/i;
 const PRIORITY = /^P[0-3]$/;
 
-export async function lint(root: string, config: HaystackConfig): Promise<LintResult> {
+/** With `provided` (the command's snapshot, facts.ts) provider sources read those items, not the last saved ones. */
+export async function lint(root: string, config: HaystackConfig, provided?: Provided): Promise<LintResult> {
   const issues: LintIssue[] = [];
   const add = (level: LintIssue["level"], where: string, rule: string, message: string) => issues.push({ level, where, rule, message });
   const sources = config.register?.sources ?? [];
@@ -35,8 +36,8 @@ export async function lint(root: string, config: HaystackConfig): Promise<LintRe
   for (const source of expandSources(root, sources)) {
     if (source.startsWith("provider:")) {
       // A provider's items (NS-215): read from its last result; lint checks them with the rest below.
-      const got = await providerRows(root, source);
-      if (!got) add("warning", source, "missing-source", "no items yet; hs pins runs the provider and keeps its items");
+      const got = await providerRows(root, source, provided);
+      if (!got) add("warning", source, "missing-source", provided ? "the provider gave no items" : "no items yet; hs pins runs the provider and keeps its items");
       rows.push(...(got ?? []));
       continue;
     }

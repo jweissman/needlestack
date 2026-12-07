@@ -40,9 +40,14 @@ set` (and needle, and MCP) file changes your way.
   isn't a schema-1 manifest; a revision other than HEAD; a duplicate ID; a
   capability the atlas lacks; an ID the atlas also claims (a pin has one
   owner); a `holds` that isn't true or false.
-- **One result for every reader.** `hs pins`, `hs verify`, gates and MCP run it
-  once per revision and inputs. Health and `hs stats` read the last saved
-  result (`.git/haystack/providers/NAME.json`) and never run it.
+- **One snapshot per command.** Before any requirement is judged, `hs verify`,
+  `hs lint`, `hs pins` and every gate build one snapshot: each provider runs
+  once (or its cache is valid for these inputs at this revision), the register
+  reads its items from that output, the atlas is loaded, and the pins are
+  judged against it. No requirement has to run before another, and requirements
+  in any order give the same verdict. Health and `hs stats` read the last kept
+  result (`<git-dir>/haystack/providers/NAME.json`, so a linked worktree keeps
+  its own) and never run a provider.
 - **Declared, never inferred.** A provider is named in `.haystack` like any
   check. hs never runs a command it found on its own.
 
@@ -84,9 +89,10 @@ sources = ["doc/buglist.md", "provider:specs"]
             "kind": "requirement", "capability": "travel.road", "file": "spec/wanted.mag", "line": 3 }]
 ```
 
-They come from the provider's last saved result, so reading runs nothing, and
-`hs pins` or `hs verify` refreshes them. They change only through the adapter;
+A command that judges (`hs verify`, `hs lint`, `hs pins`, a gate) reads them
+from its own snapshot. Read-only views read the last kept result and run
+nothing. They change only through the adapter;
 without one, `hs register set` says where the item lives and refuses. An item
 missing an ID, a description or a state is a fault, not a silent drop.
 
-**Owed:** proof locations from providers in `hs ci`'s touched-pin report.
+**Owed** ([the next Kyrie attempt](../design/2026-12-04-kyrie-next-attempt.md)): configured providers fail closed when their data is missing, truncated or unpersisted (NS-316); a provider may supply the capability tree, and the atlas, `hs ci` and MCP show the same pins (NS-317).

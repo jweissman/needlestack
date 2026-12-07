@@ -68,8 +68,11 @@ export interface ProvidedItem {
 export const providersOf = (config: { provider?: Record<string, ProviderConfig> }) =>
   Object.entries(config.provider ?? {}).filter((e): e is [string, ProviderConfig & { command: string }] => !!e[1].command);
 
-/** Reads a manifest against the atlas; every problem is a fault, never a silent drop. */
-export function readManifest(name: string, text: string, revision: string, atlas: Atlas, atlasIds: Set<string>): Omit<ProviderResult, "at"> {
+/**
+ * Reads a manifest against the atlas; every problem is a fault, never a silent drop. Without an atlas only the header
+ * and the items are read: the register needs a provider's items before the atlas can be loaded (facts.ts).
+ */
+export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set()): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
   let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown };
   try {
@@ -84,9 +87,9 @@ export function readManifest(name: string, text: string, revision: string, atlas
   const head = revision.replace(/\+dirty$/, "");
   if (typeof m.revision !== "string" || !(m.revision.startsWith(head) || head.startsWith(m.revision)) || m.revision.length < 7)
     return { ...base, faults: [`provider ${name}: manifest is for revision ${String(m.revision)}, not ${head}`] };
-  const caps = allCapabilities(atlas);
+  const caps = atlas ? allCapabilities(atlas) : new Set<string>();
   const seen = new Set<string>();
-  for (const raw of m.pins as Partial<ProvidedPin>[]) {
+  for (const raw of atlas ? (m.pins as Partial<ProvidedPin>[]) : []) {
     const id = String(raw?.id ?? "");
     const problems: string[] = [];
     if (!id) problems.push("a pin with no id");
@@ -163,9 +166,16 @@ export interface ProviderRun {
   run: (command: string, timeout?: number) => Promise<{ exitCode: number; stdout: string; tail: string[]; timedOut?: string; outcome?: string }>;
 }
 
-/** Runs every provider (cached by its inputs) and returns their pins and faults, one result for every reader. */
-export async function providePins(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }, atlas: Atlas, atlasIds: Set<string>): Promise<ProviderResult[]> {
-  const out: ProviderResult[] = [];
+/** What one provider printed, or why it could not be run. */
+export interface ProviderOutput {
+  name: string;
+  text: string;
+  failed: string;
+}
+
+/** Runs each provider's command once (cached by its inputs and the revision). Reading the output is separate. */
+export async function runProviders(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }): Promise<ProviderOutput[]> {
+  const out: ProviderOutput[] = [];
   for (const [name, p] of providersOf(config)) {
     // Bound to the revision and the inputs' digest: the revision is part of the key, so a new commit runs it again.
     const { result } = await cached(o, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
@@ -174,18 +184,34 @@ export async function providePins(o: ProviderRun, config: { provider?: Record<st
         return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${r.tail.slice(-2).join(" ")}`.trim() };
       return { text: r.stdout, failed: "" };
     });
-    const read = result.failed ? { provider: name, revision: o.revision, pins: [], faults: [result.failed], proofs: {} } : readManifest(name, result.text, o.revision, atlas, atlasIds);
+    out.push({ name, ...result });
+  }
+  return out;
+}
+
+/** The items each provider gave, before any atlas: undefined for one that failed or keeps no items. */
+export const itemsOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedItem[] | undefined> =>
+  Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : readManifest(r.name, r.text, revision).items]));
+
+/** Judges each output against the atlas and keeps the result for readers that must not run anything. */
+export function judgeProviders(root: string, outputs: ProviderOutput[], revision: string, atlas: Atlas, atlasIds: Set<string>): ProviderResult[] {
+  return outputs.map((r) => {
+    const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds);
     const done: ProviderResult = { ...read, at: new Date().toISOString() };
     try {
-      const path = providerSavedPath(o.root, name);
+      const path = providerSavedPath(root, r.name);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, JSON.stringify(done));
     } catch {
       // a repository without .git still verifies; only the saved copy is lost
     }
-    out.push(done);
-  }
-  return out;
+    return done;
+  });
+}
+
+/** Runs every provider and returns their pins and faults, one result for every reader. */
+export async function providePins(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }, atlas: Atlas, atlasIds: Set<string>): Promise<ProviderResult[]> {
+  return judgeProviders(o.root, await runProviders(o, config), o.revision, atlas, atlasIds);
 }
 
 /** Provider results as pins: each provided pin, and each fault as a pin that does not hold. */

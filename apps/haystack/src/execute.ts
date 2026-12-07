@@ -2,7 +2,7 @@
 // bound to the capability version, inputs, runner and revision.
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
-import { loadAtlas } from "./atlas.ts";
+import { hydrate, type Facts } from "./facts.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
@@ -203,6 +203,18 @@ export interface PinResult {
 const named = <T>(entries: Record<string, T> | undefined, only?: string) =>
   Object.entries(entries ?? {}).filter(([name]) => !only || name === only);
 
+/** The command's facts snapshot (facts.ts): providers run once, through the same shell as every check. */
+export function factsOf(ctx: RunContext, fresh = false): Promise<Facts> {
+  return hydrate(ctx, (command, timeout) => shell(command, ctx.root, {}, undefined, undefined, timeout), !!ctx.fresh || fresh);
+}
+
+/** lint over the command's snapshot: a provider's items are this command's, so lint never waits on pins (NS-315). */
+export async function lintFacts(ctx: RunContext) {
+  const { lint } = await import("./lint.ts");
+  const facts = ctx.config.provider ? await factsOf(ctx) : undefined;
+  return lint(ctx.root, ctx.config, facts?.providers.length ? facts.provided : undefined);
+}
+
 export async function checkPins(ctx: RunContext, only?: string, run = false): Promise<PinResult[]> {
   const out: PinResult[] = [];
   for (const [name, pin] of named(ctx.config.pin, only)) {
@@ -213,18 +225,17 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
     out.push({ name, description: pin.description, ...result, cached: hit });
   }
-  // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first).
-  // A projected atlas keeps its pins in the register, so the register is read for them.
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : (await readRegister(ctx.root, ctx.config.register)).items);
+  // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first). The atlas is the command's
+  // snapshot (facts.ts), so a projected atlas reads the same register every other requirement reads.
+  const facts = await factsOf(ctx, run);
+  const atlas = facts.atlas;
   const quarantine = (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine;
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
   for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
   // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
-  if (ctx.config.provider) {
-    const { asPins, providePins } = await import("./providers.ts");
-    const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
-    const results = await providePins({ root: ctx.root, revision: ctx.revision, fresh: ctx.fresh || run, run: (command, timeout) => shell(command, ctx.root, {}, undefined, undefined, timeout) }, ctx.config, atlas, ids);
-    for (const p of asPins(results).filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
+  if (facts.providers.length) {
+    const { asPins } = await import("./providers.ts");
+    for (const p of asPins(facts.providers).filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
   }
   return out;
 }
@@ -388,8 +399,9 @@ export interface Verification {
 
 /** Gold: one verdict citing its silver facts. Nothing here is written back. */
 export async function verify(ctx: RunContext): Promise<Verification> {
-  // Sequential: checks share the cache file and may share the machine.
-  const register = await readRegister(ctx.root, ctx.config.register);
+  // Sequential: checks share the cache file and may share the machine. One snapshot first: every dimension reads it.
+  const facts = await factsOf(ctx);
+  const register = facts.register;
   const pins = await checkPins(ctx);
   const ratchets = await measureRatchets(ctx);
   const pinFailures = pins.filter((p) => !p.holds).map((p) => `pin: ${p.name} does not hold`);
@@ -412,7 +424,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   }
   // The register dimension is lint's errors: whatever would stop a downstream tool reading it.
   const { lint } = await import("./lint.ts");
-  const linted = await lint(ctx.root, ctx.config);
+  const linted = await lint(ctx.root, ctx.config, facts.providers.length ? facts.provided : undefined);
   const registerFailures = linted.errors.map((i) => `register: ${i.where}: ${i.message}`);
   const open = register.items.filter((i) => i.state !== "closed");
   return {
@@ -554,8 +566,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         return receipt("passed", { items, faults: facts.faults, count: items.length, ...(sprint ? { sprint: { id: sprint.id, ids: sprint.streams.flatMap((x) => x.ids) } } : {}) });
       }
       case "lint": {
-        const { lint } = await import("./lint.ts");
-        const r = await lint(ctx.root, ctx.config);
+        const r = await lintFacts(ctx);
         for (const i of r.errors) event("finding", `✗ ${i.where} ${i.message}`);
         return receipt(r.errors.length ? "failed" : "passed", { ...r, failures: r.errors.map((i) => `${i.where}: ${i.message}`) });
       }

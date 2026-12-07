@@ -567,8 +567,9 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "lint": {
-      const { lint, renderLint } = await import("./lint.ts");
-      const r = await lint(ctx.root, ctx.config);
+      const { renderLint } = await import("./lint.ts");
+      const { lintFacts } = await import("./execute.ts");
+      const r = await lintFacts(ctx);
       console.log(json ? JSON.stringify(r, null, 2) : renderLint(r));
       return r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
     }

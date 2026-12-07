@@ -377,13 +377,20 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
   return { items, faults };
 }
 
-export async function readRegister(root: string, config: RegisterConfig = {}): Promise<RegisterFacts> {
+/** Items providers gave in this command, by provider name (facts.ts); undefined for one that gave none. */
+export type Provided = Record<string, { id: string; what: string; state: string; kind?: string; pri?: string; capability?: string; file?: string; line?: number }[] | undefined>;
+
+/**
+ * The register's facts. With `provided` (the command's snapshot, facts.ts) a provider: source reads those items;
+ * without it, the provider's last saved result.
+ */
+export async function readRegister(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   const rows: RegisterRow[] = [];
   const unread: string[] = [];
   for (const source of expandSources(root, config.sources)) {
     if (source.startsWith("provider:")) {
-      const got = await providerRows(root, source);
-      if (!got) unread.push(`${source}: no items yet; hs pins runs the provider`);
+      const got = await providerRows(root, source, provided);
+      if (!got) unread.push(provided ? `${source}: the provider gave no items` : `${source}: no items yet; hs pins runs the provider`);
       rows.push(...(got ?? []));
       continue;
     }
@@ -631,9 +638,9 @@ export async function planAdd(
  * A provider's items, kept where they live (NS-215): rows from its last saved result, or undefined before it has run.
  * Reading runs nothing; they are written only through an adapter.
  */
-export async function providerRows(root: string, source: string): Promise<RegisterRow[] | undefined> {
-  const { providedItems } = await import("./providers.ts");
-  const items = providedItems(root, source.slice("provider:".length));
+export async function providerRows(root: string, source: string, provided?: Provided): Promise<RegisterRow[] | undefined> {
+  const name = source.slice("provider:".length);
+  const items = provided ? provided[name] : (await import("./providers.ts")).providedItems(root, name);
   return items?.map((i, k) => ({ source, line: k + 1, section: i.file ?? "", cells: { id: i.id, what: i.what, state: i.state, kind: i.kind ?? "requirement", pri: i.pri ?? "", capability: i.capability ?? "" } }));
 }
 
