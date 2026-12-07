@@ -13,7 +13,7 @@ is guessed.
 
 ```sh
 # from source, at an exact revision (what CI does)
-bun install --global github:jweissman/needlestack#cad522e   # v0.1.0 once tagged
+bun install --global github:jweissman/needlestack#v0.1.0    # the first release (cad522e)
 # or any exact revision
 bun install --global github:jweissman/needlestack#8dc1b1a
 # or a checkout you control
@@ -41,6 +41,6 @@ own verify shows the change.
 repository may vendor or redistribute hs.
 
 **Releases:** the adoption candidate for a provider-backed gate
-([provider-gate.md](haystack/provider-gate.md)) is revision `cad522e`, green in
-CI on 2026-12-07. It is to be tagged `v0.1.0` by the owner (NS-276); until then,
-pin `cad522e`. Pin a tag or a revision, never a branch.
+([provider-gate.md](haystack/provider-gate.md)) is `v0.1.0`, revision `cad522e`, green in
+CI and tagged by the owner on 2026-12-07 (NS-276). Pin a tag or a revision,
+never a branch.
