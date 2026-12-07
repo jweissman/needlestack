@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentProfile } from "../../../packages/protocol/src/index.ts";
-import { agentRun, missingWork, runAgent } from "./actor.ts";
+import { agentRun, brief, missingWork, runAgent } from "./actor.ts";
 import type { RunContext } from "./execute.ts";
 import { newLane } from "./lanes.ts";
 import { read as readLedger } from "./ledger.ts";
@@ -27,6 +27,16 @@ async function run(profile: Partial<AgentProfile>) {
   rmSync(outputs.workspace, { recursive: true, force: true });
   return { outputs, events };
 }
+
+describe("the brief (NS-128)", () => {
+  test("gives exact command forms: from the root, one at a time, no pipes or redirects, edits with the Edit tool", () => {
+    const text = brief({ id: 1, goal: "g", agent: "fake" }, root, { command: ["x"], format: "text", gates: ["verify"] });
+    expect(text).toContain("from your copy's root, one at a time");
+    expect(text).toContain("`bun bin/hs verify`");
+    expect(text).toContain("no `cd`, pipes, `;`, `&&` or redirects");
+    expect(text).toContain("Edit files with the Edit tool, not shell scripts");
+  });
+});
 
 describe("continue-nudge (NS-104)", () => {
   test("what is missing: a diff, then a test", () => {
