@@ -1,6 +1,8 @@
 // Tier-0 tests: canned pal voices (jokes) are allowed here and nowhere else.
 // Everything a test spawns inherits this, so e2e pals stay offline too.
 process.env.PALS_CANNED = "1";
+// Tier-0 never reaches a model: no near-duplicate embeddings from hs register add or hs note (NS-199).
+process.env.HAYSTACK_EMBED_ENDPOINT = "";
 
 // Every test run gets its own temp dir, removed when the run ends (NS-147): temp repos, lanes
 // (lanesHome follows tmpdir), actor workspaces and pin runs no longer pile up in the system temp dir.

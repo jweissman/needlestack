@@ -332,6 +332,7 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
           }
         : { op: "set" as const, id: id ?? "", fields: { state: one(o, "state"), pri: one(o, "pri"), capability: one(o, "capability"), owner: one(o, "owner") } };
     const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
+    if (change.op === "add") await warnNearby(change.item.what, facts.items);
     if (!o.flags.has("apply")) {
       console.log(`dry run: ${plan.description}`);
       if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
@@ -343,6 +344,12 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
     return 0;
   }
   throw new Error(`unknown register action ${action}`);
+}
+
+/** Near-duplicate warnings on stderr (NS-199): the writer merges or rewords; nothing is refused. */
+async function warnNearby(text: string, items: Item[]): Promise<void> {
+  const { embedderOf, nearby, nearbyLines } = await import("./nearby.ts");
+  for (const line of nearbyLines(await nearby(text, items, embedderOf()))) console.error(line);
 }
 
 type CheckVerb = "define" | "show" | "run" | "tighten";
@@ -540,6 +547,7 @@ async function main(argv: string[]): Promise<number> {
       const text = one(o, "m") ?? o.words.slice(1).filter((w) => w !== "-m").join(" ");
       const { path, note } = await addNote(ctx.root, ctx.config.register ?? {}, text, one(o, "as") ?? userInfo().username);
       console.log(json ? JSON.stringify(note) : `noted in ${path}:${note.line} — triage will turn it into an item`);
+      await warnNearby(text, (await readRegister(ctx.root, ctx.config.register)).items);
       return 0;
     }
     case "notes": {
