@@ -52,8 +52,7 @@ export function stateOf(word: string, words: Record<string, string[]>): string |
  */
 export function leadingState(text: string, words: Record<string, string[]>): { state: string; said: string } | undefined {
   const normalized = text.trim().toLowerCase().replace(/^[*_]+/, "");
-  const candidates = Object.entries(words).flatMap(([state, list]) => [state, ...list].map((said) => ({ state, said })))
-    .sort((a, b) => b.said.length - a.said.length);
+  const candidates = candidatesOf(words);
   for (const candidate of candidates) {
     if (normalized === candidate.said) return candidate;
     if (!normalized.startsWith(candidate.said)) continue;
@@ -63,6 +62,14 @@ export function leadingState(text: string, words: Record<string, string[]>): { s
     if (/^[*_]*\s*(?:\(|:|·|—|–)/.test(rest)) return candidate;
   }
   return undefined;
+}
+
+// The words, longest first, once per vocabulary rather than once per cell (NS-325).
+const CANDIDATES = new WeakMap<Record<string, string[]>, { state: string; said: string }[]>();
+function candidatesOf(words: Record<string, string[]>) {
+  let c = CANDIDATES.get(words);
+  if (!c) CANDIDATES.set(words, (c = Object.entries(words).flatMap(([state, list]) => [state, ...list].map((said) => ({ state, said }))).sort((a, b) => b.said.length - a.said.length)));
+  return c;
 }
 
 /** Edit distance, for near misses ("opne", "stauts"). */

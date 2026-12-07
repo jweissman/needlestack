@@ -71,11 +71,13 @@ export interface Rollup {
 }
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"];
+/** A, B, … Z, AA, AB, …: never repeats, so a 27th section is not a second A (NS-325 found it at scale). */
+const letters = (index: number, base: number): string => (index >= 26 ? letters(Math.floor(index / 26) - 1, base) : "") + String.fromCharCode(base + (index % 26));
 export function labelFor(depth: number, index: number): string {
   if (depth === 0) return ROMAN[index] ?? String(index + 1);
-  if (depth === 1) return String.fromCharCode(65 + (index % 26));
+  if (depth === 1) return letters(index, 65);
   if (depth === 2) return String(index + 1);
-  return String.fromCharCode(97 + (index % 26));
+  return letters(index, 97);
 }
 
 const LABEL = /^((?:[IVXLC]+|[A-Z]|\d+|[a-z]))[.)]\s+(.*)$/;
@@ -258,7 +260,9 @@ export function rollup(items: Item[], capIds: string[]): Rollup {
 }
 
 /** A rollup of the items already chosen (`mine`); `all` says which capabilities are quiet. */
-function tally(mine: Item[], capIds: string[], all: Item[]): Rollup {
+/** `all` is every item, or the set of capabilities any item names (a view passes the set, built once: NS-325). */
+function tally(mine: Item[], capIds: string[], all: Item[] | Set<string>): Rollup {
+  const used = all instanceof Set ? all : new Set(all.map((i) => i.capability).filter((c): c is string => !!c));
   const open = mine.filter((i) => i.state !== "closed");
   return {
     items: mine.length,
@@ -267,7 +271,7 @@ function tally(mine: Item[], capIds: string[], all: Item[]): Rollup {
     defects: open.filter(isDefect).length,
     wanted: open.filter(isWanted).length,
     urgent: open.filter((i) => URGENT.test(i.pri)).length,
-    quiet: capIds.filter((c) => !all.some((i) => i.capability === c)).length,
+    quiet: capIds.filter((c) => !used.has(c)).length,
     capabilities: capIds.length,
   };
 }
@@ -299,13 +303,21 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
   const byTag = (i: Item) => (i.tags ?? []).map((t) => place(t)).find((p) => p?.node);
   const at = new Map(work.map((i) => [i, place(i.capability) ?? (i.capability ? undefined : byTag(i))] as const));
   // Rollups count items by where they land, so an aliased item counts once, under its target.
-  const quietOf = work.map((i) => ({ ...i, capability: at.get(i)?.cap }));
+  const quietOf = new Set(work.map((i) => at.get(i)?.cap).filter((c): c is string => !!c));
+  // Indexes built once, so a node's rollup costs its own items, not the whole register (NS-325: this was
+  // nodes × items, and each tally capabilities × items).
+  const order = new Map(work.map((i, k) => [i, k]));
+  const byCap = new Map<string, Item[]>();
+  const byNode = new Map<string, Item[]>();
+  for (const i of work) {
+    const p = at.get(i);
+    if (p?.cap) (byCap.get(p.cap) ?? byCap.set(p.cap, []).get(p.cap)!).push(i);
+    else if (p?.node) (byNode.get(p.node) ?? byNode.set(p.node, []).get(p.node)!).push(i);
+  }
   const under = (n: AtlasNode) => {
-    const caps = new Set(capabilitiesOf(n).map((c) => c.id));
-    return work.filter((i) => {
-      const p = at.get(i);
-      return !!p && (p.cap ? caps.has(p.cap) : p.node === n.path || p.node!.startsWith(`${n.path}.`));
-    });
+    const mine = capabilitiesOf(n).flatMap((c) => byCap.get(c.id) ?? []);
+    for (const [node, items] of byNode) if (node === n.path || node.startsWith(`${n.path}.`)) mine.push(...items);
+    return [...new Set(mine)].sort((a, b) => order.get(a)! - order.get(b)!);
   };
   const view = (n: AtlasNode): AtlasView["nodes"][number] => ({
     label: n.label,
@@ -317,9 +329,9 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
     depth: n.depth,
     line: n.line,
     rollup: tally(under(n), capabilitiesOf(n).map((c) => c.id), quietOf),
-    direct: work.filter((i) => at.get(i)?.node === n.path),
+    direct: byNode.get(n.path) ?? [],
     capabilities: n.capabilities.map((c) => {
-      const mine = work.filter((i) => at.get(i)?.cap === c.id);
+      const mine = byCap.get(c.id) ?? [];
       return { ...c, rollup: tally(mine, [c.id], quietOf), items: mine };
     }),
     children: n.children.map(view),

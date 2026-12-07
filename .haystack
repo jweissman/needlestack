@@ -147,6 +147,12 @@ unit = "%"
 description = "Commits in the last 90 days that removed or rewrote pins with no source change but tests and docs (NS-306; hs upkeep)"
 command = "bun bin/hs upkeep --number pin-churn"
 
+[measure.scale_growth]
+description = "The steepest growth of an hs command per 10× register items, startup taken out; linear is about 10 (NS-325; bun scripts/scale.ts shows the table)"
+command = "bun scripts/scale.ts --worst"
+unit = "× per 10×"
+inputs = ["apps/haystack/src/**/*.ts", "packages/**/*.ts", "scripts/scale.ts"]
+
 [measure.library_hits]
 description = "Of fixed how-to questions from the docs, the share whose answering document a pal is given (NS-283; bun apps/pals/src/library-eval.ts --why)"
 command = "bun apps/pals/src/library-eval.ts"

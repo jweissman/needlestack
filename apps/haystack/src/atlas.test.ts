@@ -183,3 +183,11 @@ test("the projected atlas grows up: chosen leaves, met or wanted, and items tagg
   expect(renderAtlas(v)).toContain("✓ S-1 met");
 });
 
+
+test("generated labels never repeat: a 27th section is AA, not a second A (NS-325)", async () => {
+  const { labelFor } = await import("./atlas.ts");
+  expect([0, 25, 26, 27, 51, 52, 701, 702].map((i) => labelFor(1, i))).toEqual(["A", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"]);
+  expect(labelFor(3, 26)).toBe("aa");
+  const labels = Array.from({ length: 800 }, (_, i) => labelFor(1, i));
+  expect(new Set(labels).size).toBe(800);
+});
