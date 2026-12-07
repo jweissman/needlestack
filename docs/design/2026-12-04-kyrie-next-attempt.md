@@ -180,17 +180,19 @@ run the one documented command, then run all read-only views. No step refers to 
 
 ### Upstream definition of done: Kyrie may start adoption
 
+_All met on 2026-12-07 (NS-315 to NS-319, tag `v0.1.0`). The contract to hand Kyrie is [provider-gate.md](../haystack/provider-gate.md)._
+
 Needlestack should invite a third Kyrie attempt when all of these are true on the candidate revision:
 
-- [ ] linked-worktree provider and cache persistence is green;
-- [ ] a cold configured `hs verify` hydrates providers before every requirement;
-- [ ] missing, stale, truncated, unpersisted or corrupt authoritative provider data fails the gate;
-- [ ] item, capability and pin set disappearance is ratcheted by stable ID;
-- [ ] atlas, pins, health, publish and MCP consume the same accepted snapshot;
-- [ ] provider capabilities eliminate Kyrie's generated atlas cache;
-- [ ] provider identity and optional-history semantics are documented;
-- [ ] Magpie proves cold, warm, invalidated, corrupt and worktree cases;
-- [ ] an immutable install target and one-command example exist.
+- [x] linked-worktree provider and cache persistence is green;
+- [x] a cold configured `hs verify` hydrates providers before every requirement;
+- [x] missing, stale, truncated, unpersisted or corrupt authoritative provider data fails the gate;
+- [x] item, capability and pin set disappearance is ratcheted by stable ID;
+- [x] atlas, pins, health, publish and MCP consume the same accepted snapshot;
+- [x] provider capabilities eliminate Kyrie's generated atlas cache;
+- [x] provider identity and optional-history semantics are documented;
+- [x] Magpie proves cold, warm, invalidated, corrupt and worktree cases;
+- [x] an immutable install target and one-command example exist.
 
 At that point Kyrie can implement its provider, stable scenario IDs, family conformance map, parity spec and
 informational CI job. Kyrie does **not** need to wait for automatic discovery, mutation, perfect flow history, the

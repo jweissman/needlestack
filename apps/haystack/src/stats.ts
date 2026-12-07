@@ -46,6 +46,8 @@ export interface Stats {
   gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[] }[];
   ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
   measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
+  /** The last accepted provider snapshot (facts.ts), and whether it is behind HEAD. */
+  snapshot?: { revision: string; tool: string; by: string; accepted: string; behind_head: boolean; items: number; pins: number; capabilities: number };
   /** Open work items after each change to the register, oldest first. */
   open_series: { at: string; value: number }[];
   recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
@@ -176,7 +178,19 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     return { sha, at, subject };
   });
 
+  const accepted = ctx.config.provider ? (await import("./facts.ts")).acceptedSnapshot(ctx.root) : undefined;
+  const snapshot = accepted && {
+    revision: accepted.revision,
+    tool: accepted.tool,
+    by: accepted.by,
+    accepted: accepted.accepted,
+    behind_head: !!head && !accepted.revision.startsWith(head),
+    items: accepted.providers.reduce((k, p) => k + p.items, 0),
+    pins: accepted.providers.reduce((k, p) => k + p.pins, 0),
+    capabilities: accepted.providers.reduce((k, p) => k + p.capabilities, 0),
+  };
   return {
+    ...(snapshot ? { snapshot } : {}),
     generated_at: now.toISOString(),
     window_days: windowDays,
     project: {
@@ -266,6 +280,8 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add(`  open by    ${tally(r.open_by_priority)}`);
   const f = s.flow;
   add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
+  if (s.snapshot)
+    add(`  facts      provided ${s.snapshot.items} items · ${s.snapshot.pins} pins${s.snapshot.capabilities ? ` · ${s.snapshot.capabilities} capabilities` : ""}, accepted by ${s.snapshot.by} at ${s.snapshot.revision.slice(0, 7)}${s.snapshot.behind_head ? " (stale: HEAD has moved)" : ""} · hs ${s.snapshot.tool}`);
   if (f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown: git does not see its items open or close`);
   if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);

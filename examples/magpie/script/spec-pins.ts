@@ -26,4 +26,9 @@ for (const file of [...new Glob("spec/*.mag").scanSync(".")].sort()) {
   }
 }
 const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();
-console.log(JSON.stringify({ schema: 1, revision, pins, items }, null, 2));
+// What the manifest holds, so hs can tell a truncated or swapped list from a complete one: counts, and sha256 over
+// the sorted IDs joined by newlines.
+const ids = (list: unknown[]) => list.map((x) => (x as { id: string }).id);
+const digest = (list: string[]) => `sha256:${new Bun.CryptoHasher("sha256").update([...new Set(list)].sort().join("\n")).digest("hex")}`;
+const summary = { items: items.length, pins: pins.length, item_set: digest(ids(items)), pin_set: digest(ids(pins)) };
+console.log(JSON.stringify({ schema: 1, revision, summary, pins, items }, null, 2));

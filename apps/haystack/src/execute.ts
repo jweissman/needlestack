@@ -2,7 +2,7 @@
 // bound to the capability version, inputs, runner and revision.
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
-import { hydrate, type Facts } from "./facts.ts";
+import { acceptFacts, hydrate, type Facts } from "./facts.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
@@ -442,9 +442,12 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const linted = facts.providers.length ? await lint(ctx.root, ctx.config, facts.provided, facts.atlas) : await lint(ctx.root, ctx.config);
   const registerFailures = linted.errors.map((i) => `register: ${i.where}: ${i.message}`);
   const open = register.items.filter((i) => i.state !== "closed");
+  const failures = [...registerFailures, ...pinFailures, ...ratchetFailures, ...boundaryFailures];
+  // The verdict passed over this snapshot: accept it, whole (facts.ts). A failed one leaves the last accepted.
+  if (!failures.length) acceptFacts(ctx.root, facts, "verify");
   return {
     dimensions: { register: registerFailures.length, pins: pinFailures.length, ratchets: ratchetFailures.length, boundaries: boundaryFailures.length },
-    failures: [...registerFailures, ...pinFailures, ...ratchetFailures, ...boundaryFailures],
+    failures,
     stats: {
       items: register.items.length,
       open: open.length,
@@ -558,6 +561,8 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "pins": {
         const pins = await checkPins(ctx, undefined, req.inputs?.run === "true");
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.holds ? "" : `: ${p.detail.join("; ")}`}`, p);
+        // Every pin holds over this snapshot: it is accepted, whole (facts.ts).
+        if (pins.every((p) => p.holds) && ctx.config.provider) acceptFacts(ctx.root, await factsOf(ctx, req.inputs?.run === "true"), "pins");
         return receipt(pins.every((p) => p.holds) ? "passed" : "failed", { pins });
       }
       case "ratchets": {

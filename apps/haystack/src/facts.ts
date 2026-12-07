@@ -9,10 +9,14 @@
 // first for another to see the items ("pins before lint"), and a provider runs once however many ask. Read-only views
 // (stats, health) keep reading the last kept result and never run a provider.
 
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { haystackDir, localState } from "./ledger.ts";
+import { toolVersion } from "./version.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, runProviders, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -24,6 +28,9 @@ export interface Facts {
   atlas: Atlas;
   /** Each provider's judged result: pins, faults and proofs. */
   providers: ProviderResult[];
+  /** What each provider printed, with its input digest: the attempted snapshot. */
+  outputs: ProviderOutput[];
+  created: string;
 }
 
 export interface FactsContext {
@@ -55,8 +62,85 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, ctx.revision));
   const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
-  const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config);
-  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers };
+  // Attempted: kept as each provider's attempt. Accepted only when the command's verdict passes (acceptFacts).
+  const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config, false);
+  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs, created: new Date().toISOString() };
+}
+
+/**
+ * The accepted snapshot's identity (the outside review, 2026-12-07): what was read, by which hs, under which
+ * configuration, with which provider inputs and identity sets. Read-only views and long-running servers compare it
+ * with HEAD, their own tool and the configuration, and say "stale" rather than mixing them.
+ */
+export interface AcceptedSnapshot {
+  schema: 1;
+  revision: string;
+  tool: string;
+  /** sha256 of .haystack as read. */
+  config: string;
+  /** What accepted it: verify, gate:NAME or pins. */
+  by: string;
+  created: string;
+  accepted: string;
+  providers: { name: string; schema: 1; input?: string; items: number; pins: number; capabilities: number; item_set: string; pin_set: string; capability_set: string; at: string }[];
+}
+
+const snapshotPath = (root: string) => localState(root, "snapshot.json");
+
+/**
+ * Accepts a command's snapshot after its verdict passed: every provider's result and the identity record replace the
+ * accepted ones together (each written aside, then renamed). A snapshot with any provider fault is never accepted.
+ */
+export function acceptFacts(root: string, facts: Facts, by: string): AcceptedSnapshot | undefined {
+  if (!facts.providers.length || facts.providers.some((p) => p.faults.length) || !haystackDir(root)) return undefined;
+  const t = toolVersion();
+  let config = "";
+  try {
+    config = setDigest([readFileSync(`${root}/.haystack`, "utf8")]);
+  } catch {}
+  const snapshot: AcceptedSnapshot = {
+    schema: 1,
+    revision: facts.revision,
+    tool: `${t.version}@${t.revision}`,
+    config,
+    by,
+    created: facts.created,
+    accepted: new Date().toISOString(),
+    providers: facts.providers.map((p) => {
+      const ids = { items: (p.items ?? []).map((i) => i.id), pins: p.pins.map((x) => x.name), capabilities: (p.capabilities ?? []).map((c) => c.id) };
+      const input = facts.outputs.find((o) => o.name === p.provider)?.input;
+      return {
+        name: p.provider,
+        schema: 1 as const,
+        ...(input ? { input } : {}),
+        items: ids.items.length,
+        pins: ids.pins.length,
+        capabilities: ids.capabilities.length,
+        item_set: setDigest(ids.items),
+        pin_set: setDigest(ids.pins),
+        capability_set: setDigest(ids.capabilities),
+        at: p.at,
+      };
+    }),
+  };
+  const writes: [string, string][] = [...facts.providers.map((p) => [providerSavedPath(root, p.provider), JSON.stringify(p)] as [string, string]), [snapshotPath(root), JSON.stringify(snapshot, null, 2)]];
+  for (const [path, text] of writes) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(`${path}.next`, text);
+  }
+  for (const [path] of writes) renameSync(`${path}.next`, path);
+  return snapshot;
+}
+
+/** The last accepted snapshot's identity, if any. */
+export function acceptedSnapshot(root: string): AcceptedSnapshot | undefined {
+  const p = snapshotPath(root);
+  if (!existsSync(p)) return undefined;
+  try {
+    return JSON.parse(readFileSync(p, "utf8")) as AcceptedSnapshot;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Every pin providers vouched for, with its proofs: what joins the atlas. */

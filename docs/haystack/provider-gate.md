@@ -1,0 +1,109 @@
+# A provider-backed gate: the contract
+
+_For a repository whose register, map or proofs already have their own reader,
+such as Kyrie. This is the whole contract for adopting `hs verify` as a gate
+without moving anything. It's proved end to end in a fresh clone by
+[`e2e/candidate.e2e.test.ts`](../../e2e/candidate.e2e.test.ts). The design
+behind it is in [the next Kyrie attempt](../design/2026-12-04-kyrie-next-attempt.md)._
+
+## 1. Install a pinned hs
+
+```sh
+bun install --global github:jweissman/needlestack#v0.1.0
+hs --version          # hs 0.1.0 (<revision>)
+```
+
+Every receipt and `hs stats` name the hs that read them. Pin a tag or a commit,
+never a branch. Bump it on purpose, in a pull request whose own verify shows
+the change ([release.md](../release.md)).
+
+## 2. Print a manifest
+
+Your provider calls the readers you already have and prints one JSON object
+with schema 1 (field by field in [providers.md](providers.md)):
+
+```json
+{ "schema": 1, "revision": "<git rev-parse HEAD>",
+  "summary": { "items": 2856, "pins": 1078, "capabilities": 322,
+               "item_set": "sha256:…", "pin_set": "sha256:…", "capability_set": "sha256:…" },
+  "capabilities": [{ "id": "wayfinding", "title": "Wayfinding", "path": ["Play", "Travel"] }],
+  "items": [{ "id": "OR-162", "what": "…", "state": "open", "date": "2026-11-20", "capability": "wayfinding" }],
+  "pins":  [{ "id": "wayfinding/route-is-continuous", "capability": "wayfinding", "claim": "…",
+              "proofs": [{ "file": "features/travel.feature", "test": "route is continuous" }], "holds": true }] }
+```
+
+- IDs are authored and stable. A line number, the claim's words, a file path or
+  a test name never makes an ID.
+- A set digest is `sha256:` over the sorted IDs, joined by newlines.
+- Optional fields stay optional: history you don't have stays unknown.
+- [`examples/magpie/script/spec-pins.ts`](../../examples/magpie/script/spec-pins.ts)
+  is a provider of about 40 lines.
+
+## 3. One `.haystack`
+
+```toml
+[register]
+sources = ["provider:kyrie"]           # or files beside it
+
+[atlas]
+source = "provider:kyrie"              # or a Markdown map, with provided pins on it
+
+[provider.kyrie]
+command = "bun scripts/haystack.ts provide"
+inputs = ["features/**", "doc/**", "scripts/haystack.ts"]
+census = "ratchets/haystack-census.json"
+```
+
+You don't need a requirement order or a generated atlas. A provider named as
+the register or the atlas is required: if it is missing, empty, truncated or
+fails, the gate fails.
+
+## 4. Start the census and run the gate
+
+```sh
+hs verify                 # cold: runs the provider once, judges, accepts the snapshot
+hs ratchets --update      # writes the census of item, pin and capability IDs; commit it
+hs verify                 # the gate, first in CI
+```
+
+If an ID disappears from the census, the gate fails and names it. New IDs are a
+notice until the next `--update`. Retiring an ID is a person's edit to the
+census file.
+
+## 5. What a pass means, and what views show
+
+A passing verify **accepts** the snapshot whole. That means:
+- every provider's result;
+- an identity record: the revision, hs's version, the configuration digest,
+  provider input digests and identity-set digests.
+
+A failing one accepts nothing. `hs stats`, `hs atlas`, health, publish and MCP
+read the accepted snapshot, never run a provider, and say "stale" when it is
+behind HEAD or when the last attempt failed.
+
+## 6. Acceptance, before making it required
+
+Run [the acceptance matrix](../design/2026-12-04-kyrie-next-attempt.md#acceptance-matrix-for-the-next-attempt)
+in a fresh worktree:
+- cold and warm;
+- reports;
+- a missing item and a missing pin;
+- a failing provider;
+- a linked worktree;
+- an invalidating edit;
+- parity with your native verifier.
+
+Run it as an informational CI job first. Make it required after several main
+revisions hold it.
+
+## 7. Reporting a fault upstream
+
+Open an issue on jweissman/needlestack with:
+- `hs --version`;
+- the failing command;
+- its `--json` output;
+- `.git/haystack/providers/NAME.attempt.json`;
+- `snapshot.json`, from the same directory.
+
+These say what hs read and why. Don't edit hs's state by hand to get past a
+fault: report it.

@@ -8,7 +8,7 @@ import { join } from "node:path";
 const REPO = new URL("..", import.meta.url).pathname;
 const EXAMPLES = join(REPO, "examples");
 const NEEDLE = join(REPO, "apps/needle/src/cli.ts");
-const HS = join(REPO, "apps/haystack/src/cli.ts");
+export const HS = join(REPO, "apps/haystack/src/cli.ts");
 
 export interface Result {
   code: number;
@@ -29,7 +29,7 @@ export interface Fixture {
   cleanup(): void;
 }
 
-async function run(argv: string[], cwd: string, env: Record<string, string | undefined>): Promise<Result> {
+export async function run(argv: string[], cwd: string, env: Record<string, string | undefined>): Promise<Result> {
   const proc = Bun.spawn(argv, { cwd, env: { ...cleanEnv(), TZ: "UTC", ...env }, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   return {

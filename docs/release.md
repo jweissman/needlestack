@@ -13,6 +13,8 @@ is guessed.
 
 ```sh
 # from source, at an exact revision (what CI does)
+bun install --global github:jweissman/needlestack#v0.1.0
+# or an exact revision
 bun install --global github:jweissman/needlestack#8dc1b1a
 # or a checkout you control
 git clone https://github.com/jweissman/needlestack && cd needlestack && git checkout 8dc1b1a
@@ -36,5 +38,8 @@ own verify shows the change.
 - **Receipts only gain fields.** A field is never renamed in place.
 
 **Licence:** MIT ([LICENSE](../LICENSE)), chosen by the owner on 2026-12-04, so a
-repository may vendor or redistribute hs. **Still to do:** tag `v0.1.0`. Until
-then, pin a revision, as CI does.
+repository may vendor or redistribute hs.
+
+**Releases:** `v0.1.0` (2026-12-07) is the first tag: the adoption candidate for a
+provider-backed gate ([provider-gate.md](haystack/provider-gate.md)). Pin a tag
+or a revision, never a branch.

@@ -248,6 +248,8 @@ export interface ProviderOutput {
   name: string;
   text: string;
   failed: string;
+  /** The cache key: command, revision and the digest of its declared inputs (absent with no inputs). */
+  input?: string;
 }
 
 /** Runs each provider's command once (cached by its inputs and the revision). Reading the output is separate. */
@@ -255,13 +257,13 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
   const out: ProviderOutput[] = [];
   for (const [name, p] of providersOf(config)) {
     // Bound to the revision and the inputs' digest: the revision is part of the key, so a new commit runs it again.
-    const { result } = await cached(o, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
+    const { result, key } = await cached(o, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
       const r = await o.run(p.command, p.timeout);
       if (r.timedOut || r.exitCode !== 0)
         return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${r.tail.slice(-2).join(" ")}`.trim() };
       return { text: r.stdout, failed: "" };
     });
-    out.push({ name, ...result });
+    out.push({ name, ...result, ...(key ? { input: key } : {}) });
   }
   return out;
 }
@@ -285,6 +287,8 @@ export function judgeProviders(
   atlas: Atlas,
   atlasIds: Set<string>,
   config: { provider?: Record<string, ProviderConfig>; register?: { sources?: string[] }; atlas?: string | { source?: string } } = {},
+  /** Accept each fault-free result at once (providePins). A command's snapshot is accepted whole, later (facts.ts). */
+  accept = true,
 ): ProviderResult[] {
   const atlasSource = typeof config.atlas === "string" ? config.atlas : config.atlas?.source;
   return outputs.map((r) => {
@@ -304,7 +308,7 @@ export function judgeProviders(
       const path = providerSavedPath(root, r.name);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(attemptPath(path), JSON.stringify(done));
-      if (!done.faults.length) {
+      if (accept && !done.faults.length) {
         writeFileSync(`${path}.next`, JSON.stringify(done));
         renameSync(`${path}.next`, path);
       }

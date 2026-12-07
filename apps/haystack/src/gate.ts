@@ -125,5 +125,7 @@ export async function runGate(ctx: RunContext, name: string): Promise<GateResult
   const requirements: RequirementResult[] = [];
   for (const req of gate.requires ?? []) requirements.push({ requirement: req, ...(await requirement(ctx, req.trim(), name)) });
   const failures = requirements.filter((r) => !r.passed).flatMap((r) => (r.detail.length ? r.detail.map((d) => `${r.requirement}: ${d}`) : [`${r.requirement}: failed`]));
+  // A gate that passed over a provider snapshot accepts it, whole; a failed one leaves the last accepted (facts.ts).
+  if (!failures.length && ctx.config.provider) (await import("./facts.ts")).acceptFacts(ctx.root, await factsOf(ctx), `gate:${name}`);
   return { name, description: gate.description, passed: requirements.every((r) => r.passed), requirements, failures };
 }

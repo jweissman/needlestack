@@ -1,5 +1,7 @@
 # Providers: the repository's own runner and its own rules
 
+_Adopting a provider-backed gate end to end: [provider-gate.md](provider-gate.md)._
+
 **The experience.** Some of your claims are proved in a language hs can't read
 (a spec DSL, Cucumber, pytest, a generated test registry). Some of your filing
 rules are your own: defects here, wanted behaviour there, IDs by area, closed
