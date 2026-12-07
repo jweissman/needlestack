@@ -10,8 +10,8 @@
 // Rules: items are referenced by id everywhere except `items` and `item`; nothing is sent twice; answers are
 // bounded (a limit, a depth) so neither a process nor a model ever receives the whole register by accident.
 
-import { statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { factsOf, verify, type RunContext } from "./execute.ts";
@@ -86,30 +86,58 @@ const num = (v: unknown, name: string, dflt: number): number => {
   return v;
 };
 
-/** What the snapshot was built from: HEAD and every file it read. When the stamp moves, the snapshot is rebuilt. */
-function stamp(ctx: RunContext): string {
-  const files = [".haystack", ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : [])];
-  const marks = files.map((f) => {
-    try {
-      const s = statSync(join(ctx.root, f));
-      return `${f}:${s.size}:${s.mtimeMs}`;
-    } catch {
-      return `${f}:-`;
-    }
-  });
-  return new Bun.CryptoHasher("sha256").update(`${ctx.revision}\n${marks.join("\n")}`).digest("hex").slice(0, 12);
+/** The files a snapshot reads: the configuration, the register sources, the atlas and every provider's inputs. */
+function inputsOf(ctx: RunContext): string[] {
+  const globbed = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
+  const provided = globbed.flatMap((g) => [...new Bun.Glob(g).scanSync({ cwd: ctx.root, onlyFiles: true })]);
+  return [".haystack", ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), ...provided];
+}
+
+/** git's own files that move with HEAD: HEAD, the branch it names, packed refs, the index. Read, never spawned. */
+function gitFiles(gitDir: string): string[] {
+  let ref: string | undefined;
+  try {
+    ref = /^ref:\s*(\S+)/.exec(readFileSync(join(gitDir, "HEAD"), "utf8"))?.[1];
+  } catch {}
+  return [join(gitDir, "HEAD"), join(gitDir, "index"), join(gitDir, "packed-refs"), ...(ref ? [join(gitDir, ref)] : [])];
+}
+
+/** Size and time of each file: cheap enough to check before every answer (no process is started). */
+function marks(root: string, files: string[]): string {
+  return files
+    .map((f) => {
+      try {
+        const s = statSync(isAbsolute(f) ? f : join(root, f));
+        return `${f}:${s.size}:${s.mtimeMs}`;
+      } catch {
+        return `${f}:-`;
+      }
+    })
+    .join("\n");
 }
 
 /**
  * A kernel over one repository. `context` builds a fresh run context (config and revision); the snapshot is kept
  * warm and rebuilt only when what it was built from changes, so a long-running kernel answers repeat questions fast.
+ * Checking costs a few stat calls: git is asked again only when its HEAD, refs or index move (NS-339: asking git
+ * on every request cost 15 ms each).
  */
 export function kernel(context: () => Promise<RunContext>) {
-  let warm: { stamp: string; ctx: RunContext; facts: Facts } | undefined;
+  let warm: { stamp: string; files: string[]; seen: string; ctx: RunContext; facts: Facts } | undefined;
+  let gitDir: string | undefined;
+  const views = new WeakMap<Facts, AtlasView>(); // one atlas view per snapshot
   const snapshot = async () => {
+    if (warm && marks(warm.ctx.root, warm.files) === warm.seen) return warm;
     const ctx = await context();
-    const s = stamp(ctx);
-    if (!warm || warm.stamp !== s) warm = { stamp: s, ctx, facts: await factsOf(ctx) };
+    gitDir ??= (() => {
+      const r = Bun.spawnSync(["git", "rev-parse", "--absolute-git-dir"], { cwd: ctx.root, stdout: "pipe", stderr: "ignore" });
+      return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+    })();
+    const files = [...inputsOf(ctx), ...(gitDir ? gitFiles(gitDir) : [])];
+    const seen = marks(ctx.root, files);
+    const stamp = new Bun.CryptoHasher("sha256").update(`${ctx.revision}\n${seen}`).digest("hex").slice(0, 12);
+    if (!warm || warm.stamp !== stamp) warm = { stamp, files, seen, ctx, facts: await factsOf(ctx) };
+    else warm = { ...warm, files, seen };
     return warm;
   };
 
@@ -154,7 +182,7 @@ export function kernel(context: () => Promise<RunContext>) {
       const depth = num(a.depth, "depth", 1);
       const path = str(a.path, "path");
       // The same placement as hs atlas (aliases, families, hashtags), sent as ids: an item is never copied per node.
-      const view = atlasView(facts.atlas, facts.register.items, ctx.config.atlas?.aliases);
+      const view = views.get(facts) ?? views.set(facts, atlasView(facts.atlas, facts.register.items, ctx.config.atlas?.aliases)).get(facts)!;
       type V = AtlasView["nodes"][number];
       const ids = (xs: Item[]) => xs.map((i) => i.id);
       const node = (n: V, left: number): unknown => ({
@@ -194,7 +222,8 @@ export function kernel(context: () => Promise<RunContext>) {
 
     providers: (_, { facts }) => facts.providers.map((p) => ({ name: p.provider, revision: p.revision, pins: p.pins.length, faults: p.faults })),
 
-    verify: async (a, { ctx }) => {
+    verify: async (a) => {
+      const ctx = await context(); // checks read the working tree as it is now, not the snapshot's revision
       if (a.pure !== undefined && typeof a.pure !== "boolean") throw new Refused("bad_request", "pure must be true or false");
       const pure = a.pure !== false;
       if (pure) setPure(true);

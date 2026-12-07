@@ -49,6 +49,16 @@ An item is `{id, what, kind, state, pri, capability?, initiative?, needs, owner?
 Placement in the atlas follows `hs atlas` (aliases, families, hashtags), so counts agree with the
 porcelain.
 
+## What warm buys
+
+At 10k items, the first answer builds the snapshot (about 130 ms). After that, an `item` lookup takes
+about 0.13 ms and an atlas at depth 0 about 0.6 ms. Before each answer a kernel checks only file
+sizes and times: its inputs, plus git's HEAD, branch ref, packed refs and index. It starts no
+process. Starting git costs about 15 ms on macOS, so a kernel that asked git on every request would
+spend nearly all its time there. A test holds this.
+
+`verify` always reads the working tree as it is now, not the snapshot's revision.
+
 ## Parity
 
 ```sh

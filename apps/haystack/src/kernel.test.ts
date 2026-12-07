@@ -103,3 +103,32 @@ test("the snapshot stays warm until what it read changes; verify is pure and lea
   p.stdin.end();
   await p.exited;
 });
+
+test("a warm kernel starts no process to answer: git is asked again only when HEAD, refs or the index move (NS-339)", async () => {
+  const { mkdtempSync, chmodSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const bin = mkdtempSync(join(tmpdir(), "hs-kernel-git-"));
+  const log = join(bin, "calls.log");
+  const real = Bun.which("git")!;
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho "$*" >> "${log}"\nexec "${real}" "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").length : 0);
+  const p = Bun.spawn([process.execPath, CLI, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const reader = p.stdout.getReader();
+  let buf = "";
+  const ask = async (r: unknown) => {
+    p.stdin.write(`${JSON.stringify(r)}\n`);
+    while (!buf.includes("\n")) buf += new TextDecoder().decode((await reader.read()).value);
+    const [line, ...rest] = buf.split("\n");
+    buf = rest.join("\n");
+    return JSON.parse(line!);
+  };
+  await ask({ id: 0, op: "summary" });
+  const after = calls();
+  for (let k = 1; k <= 20; k++) expect((await ask({ id: k, op: "item", args: { id: `S-${k}` } })).ok).toBe(true);
+  await ask({ id: 21, op: "atlas", args: { depth: 0 } });
+  expect(calls()).toBe(after);
+  p.stdin.end();
+  await p.exited;
+  rmSync(bin, { recursive: true, force: true });
+});
