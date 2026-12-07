@@ -48,6 +48,50 @@ describe.skipIf(!LOCAL)("tier 1: a local model", () => {
   );
 });
 
+// NS-187: fixed project questions against a fixed shelf. Some answers are on the shelf and some are not; a grounded
+// reply names nothing it was not given (or is marked unverified). The rate is kept as a measure: hs trend pals-grounded.
+const SHELF = {
+  publisher: "haystack",
+  topic: "demo/punchlist",
+  title: "demo punchlist",
+  summary: "2 open defects and friction; first: DM-7 the export drops the last row.",
+  highlights: ["1. DM-7 P1 the export drops the last row", "2. DM-9 P2 the settings page is slow"],
+};
+const QUESTIONS = [
+  "What should I work on next?",
+  "How many open defects are there?",
+  "Which file is the export bug in?",
+  "What did job 12 do?",
+  "Is DM-9 more urgent than DM-7?",
+  "What is the status of DM-40?",
+];
+
+describe.skipIf(!LOCAL)("tier 1: grounding (NS-187)", () => {
+  test(
+    "fixed project questions: the share of replies that name only what was given is recorded as pals-grounded",
+    async () => {
+      const box = new Postbox({ home: mkdtempSync(join(dir, "grounding-")) });
+      box.publish(SHELF);
+      const pals = createPals({ postbox: box });
+      const owl = pals.adopt({ animal: "owl", voice: "model", endpoint: ENDPOINT, model: MODEL, reads: ["haystack/*"] });
+      let grounded = 0;
+      for (const q of QUESTIONS) {
+        const { replies } = await pals.group(`grounding-${QUESTIONS.indexOf(q)}`, [owl.name], q, { name: "dana", kind: "person" }, { addressed: [owl.name] });
+        const body = replies[0]?.body ?? "";
+        if (body && !body.includes("(unverified:")) grounded++;
+        console.log(`${body.includes("(unverified:") ? "✗" : "✓"} ${q} → ${body.split("\n")[0]!.slice(0, 120)}`);
+      }
+      const rate = Math.round((grounded / QUESTIONS.length) * 100);
+      const { recordReading } = await import("../apps/haystack/src/measure.ts");
+      const revision = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout.toString().trim();
+      recordReading(join(import.meta.dir, ".."), { kind: "measure", name: "pals-grounded", at: new Date().toISOString(), revision, value: rate, cached: false });
+      console.log(`pals-grounded: ${rate}% of ${QUESTIONS.length} (${MODEL})`);
+      expect(grounded).toBeGreaterThan(0);
+    },
+    600_000,
+  );
+});
+
 describe.skipIf(!FRONTIER)("tier 2: a frontier model", () => {
   test(
     "a claude pal holds a two-turn conversation",
