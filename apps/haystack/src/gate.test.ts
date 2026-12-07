@@ -105,3 +105,36 @@ test("priority rules count work items, never initiatives", async () => {
   expect(registerRule("no open P0", items).map((i) => i.id)).toEqual(["A-1"]);
   expect(registerRule("no open initiative", items).map((i) => i.id)).toEqual(["I-0"]);
 });
+
+test("a verify gate written by hand keeps boundaries only by asking, and lint says when it does not", async () => {
+  const { mkdtempSync, rmSync, writeFileSync, mkdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "hs-gate-boundaries-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    mkdirSync(join(root, "core"));
+    mkdirSync(join(root, "ui"));
+    writeFileSync(join(root, "register.md"), "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | a thing | defect | open | P1 |\n");
+    writeFileSync(join(root, "ui/view.ts"), "export const v = 1;\n");
+    writeFileSync(join(root, "core/a.ts"), 'import { v } from "../ui/view.ts";\nexport const a = v;\n');
+    const boundary = { layers: { modules: { core: "core/**", ui: "ui/**" }, allow: { core: [], ui: ["core"] } } };
+    const config = (requires: string[]) => ({ register: { sources: ["register.md"] }, boundary, gate: { verify: { requires } } }) as never;
+    const ctx = (requires: string[]) => ({ root, runner: "test", revision: "abc1234", config: config(requires) });
+    const { runGate } = await import("./gate.ts");
+    const kept = await runGate(ctx(["lint", "boundaries"]), "verify");
+    expect(kept.passed).toBe(false);
+    expect(kept.failures[0]).toContain("boundaries: layers: core/a.ts");
+    expect(kept.evidence.verdicts[1]).toMatchObject({ rule: "boundaries", outcome: "fails", evidence: ["boundary:layers"] });
+    expect((await runGate(ctx(["boundary:layers"]), "verify")).passed).toBe(false);
+    const { lint } = await import("./lint.ts");
+    expect((await lint(root, config(["lint"]))).warnings.map((w) => w.rule)).toContain("verify-drops-boundaries");
+    expect((await lint(root, config(["lint", "boundaries"]))).warnings.map((w) => w.rule)).not.toContain("verify-drops-boundaries");
+    // Either verify path gives needle's watch list.
+    const { execute } = await import("./execute.ts");
+    const r = await execute(ctx(["lint"]), { run: "w1", capability: "verify" }, () => {});
+    expect((r.outputs as { attention: { id: string }[] }).attention.map((a) => a.id)).toEqual(["X-1"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

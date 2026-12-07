@@ -122,7 +122,7 @@ describe("hs land", () => {
   });
 
   test("the default landing gate is verify plus repo:test; offload appends its support task", () => {
-    expect(landGate({ support: { test: { command: "bun test" } } }).gate.requires).toEqual(["lint", "pins", "ratchets", "repo:test"]);
+    expect(landGate({ support: { test: { command: "bun test" } } }).gate.requires).toEqual(["lint", "pins", "ratchets", "boundaries", "repo:test"]);
     expect(landGate({ ...CONFIG, land: { offload: "ci" } }).gate.requires).toEqual(["repo:test", "repo:ci"]);
   });
 });

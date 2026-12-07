@@ -27,6 +27,10 @@ const PRIORITY = /^P[0-3]$/;
 export async function lint(root: string, config: HaystackConfig, provided?: Provided, snapshot?: Atlas): Promise<LintResult> {
   const issues: LintIssue[] = [];
   const add = (level: LintIssue["level"], where: string, rule: string, message: string) => issues.push({ level, where, rule, message });
+  // A verify gate written by hand replaces the default, boundaries included: say so when it drops declared ones.
+  const verifyGate = config.gate?.verify?.requires;
+  if (verifyGate && config.boundary && Object.keys(config.boundary).length && !verifyGate.some((r) => /^boundar(y|ies)\b/.test(r.trim())))
+    add("warning", ".haystack [gate.verify]", "verify-drops-boundaries", `[gate.verify] replaces the default verify and does not require boundaries; add "boundaries" so ${Object.keys(config.boundary).join(", ")} stay checked`);
   const sources = config.register?.sources ?? [];
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 

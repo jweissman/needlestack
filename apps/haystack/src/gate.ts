@@ -2,12 +2,12 @@
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
 import type { Gate } from "../../../packages/protocol/src/index.ts";
-import { checkPins, execute, factsOf, lintFacts, measureRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
+import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
 import { envelope, outcomeOf, type Envelope, type Observation, type Outcome } from "./evidence.ts";
 import { readRegister, type Item } from "./register.ts";
 
 /** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
-export const DEFAULT_VERIFY: Gate = { description: "The register and atlas lint clean, every pin holds, every ratchet holds", requires: ["lint", "pins", "ratchets"] };
+export const DEFAULT_VERIFY: Gate = { description: "The register and atlas lint clean, every pin holds, every ratchet holds, no import crosses a boundary", requires: ["lint", "pins", "ratchets", "boundaries"] };
 
 export function gates(config: RunContext["config"]): Record<string, Gate> {
   return { verify: DEFAULT_VERIFY, ...config.gate };
@@ -75,8 +75,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (req === "lint") {
     const r = await lintFacts(ctx);
     const facts = await factsOf(ctx);
-    const seen: Observation = { id: "lint", value: { errors: r.errors.length, warnings: r.warnings.length }, sources: [...(ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : [])], revision: ctx.revision, at, execution: "ran" };
-    return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`), observations: [seen, ...providerObservations(facts, ctx.config)] };
+    return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`), observations: [lintObservation(ctx, r, at), ...providerObservations(facts, ctx.config)] };
   }
   if (req === "pins" || head === "pin") {
     const glob = head === "pin" ? new Bun.Glob(arg) : undefined;
@@ -88,6 +87,11 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (req === "ratchets" || head === "ratchet") {
     if (head === "ratchet" && !ctx.config.ratchet?.[arg]) return { passed: false, detail: [`no ratchet named ${arg}`] };
     const { observations, verdict } = ratchetsVerdict(req, await measureRatchets(ctx, head === "ratchet" ? arg : undefined), ctx.config, ctx.revision, at);
+    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations };
+  }
+  if (req === "boundaries" || head === "boundary") {
+    if (head === "boundary" && !ctx.config.boundary?.[arg]) return { passed: false, detail: [`no boundary named ${arg}`] };
+    const { observations, verdict } = await boundariesVerdict(ctx, req, at, "", head === "boundary" ? arg : undefined);
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations };
   }
   if (head === "measure") {

@@ -460,6 +460,43 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
 export const providerObservations = (facts: Facts, config: HaystackConfig): Observation[] =>
   facts.providers.map((p) => providerObservation(p, config.provider?.[p.provider]?.inputs ?? [], !!facts.outputs.find((o) => o.name === p.provider)?.reused));
 
+/** What lint saw: its counts, read from the register's sources and the atlas. */
+export const lintObservation = (ctx: RunContext, r: { errors: unknown[]; warnings: unknown[] }, at: string): Observation => ({
+  id: "lint",
+  value: { errors: r.errors.length, warnings: r.warnings.length },
+  sources: [...(ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : [])],
+  revision: ctx.revision,
+  at,
+  execution: "ran",
+});
+
+/** Boundaries: an import that crosses a line not in the baseline, or a knot of files that grew. All, or the one named. */
+export async function boundariesVerdict(ctx: RunContext, rule: string, at: string, prefix = "", only?: string) {
+  const { checkBoundary } = await import("./boundaries.ts");
+  const observations: Observation[] = [];
+  const fails: string[] = [];
+  for (const [name, b] of named(ctx.config.boundary, only)) {
+    const r = await checkBoundary(ctx.root, name, b);
+    observations.push({ id: `boundary:${name}`, value: { fresh: r.fresh.length, knot: r.knot.size }, sources: [...Object.values(b.modules ?? {}).flat(), ...(b.baseline ? [b.baseline] : [])], revision: ctx.revision, at, execution: "ran" });
+    for (const v of r.fresh) fails.push(`${prefix}${name}: ${v} crosses a line (hs boundaries ${name})`);
+    if (r.knot.baseline !== undefined && r.knot.size > r.knot.baseline) fails.push(`${prefix}${name}: a knot of ${r.knot.size} files import each other (baseline ${r.knot.baseline})`);
+  }
+  return { observations, verdict: verdictOf(rule, observations, fails) };
+}
+
+/** What a project watch reads beside the verdict: open P0/P1 items, and IDs a provider added that its census lacks. */
+export async function watchList(ctx: RunContext): Promise<Pick<Verification, "attention" | "notices">> {
+  const facts = await factsOf(ctx);
+  return {
+    attention: facts.register.items
+      .filter((i) => i.state !== "closed" && i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
+      .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
+    notices: facts.providers
+      .filter((p) => ctx.config.provider?.[p.provider]?.census && (p.added?.items.length || p.added?.pins.length))
+      .map((p) => `provider ${p.provider}: ${p.added!.items.length} items and ${p.added!.pins.length} pins are not in its census yet; hs ratchets --update adds them`),
+  };
+}
+
 /** Gold: one verdict citing its silver facts. Nothing here is written back. */
 export async function verify(ctx: RunContext): Promise<Verification> {
   // Sequential: checks share the cache file and may share the machine. One snapshot first: every dimension reads it.
@@ -471,22 +508,12 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   // The register dimension is lint's errors: whatever would stop a downstream tool reading it.
   const { lint } = await import("./lint.ts");
   const linted = facts.providers.length ? await lint(ctx.root, ctx.config, facts.provided, facts.atlas) : await lint(ctx.root, ctx.config);
-  const lintSeen: Observation = { id: "lint", value: { errors: linted.errors.length, warnings: linted.warnings.length }, sources: [...(ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : [])], revision: ctx.revision, at, execution: "ran" };
+  const lintSeen = lintObservation(ctx, linted, at);
   const providerSeen = providerObservations(facts, ctx.config);
   const registerV = verdictOf("register", [lintSeen, ...providerSeen], linted.errors.map((i) => `register: ${i.where}: ${i.message}`));
   const pinsV = pinsVerdict("pins", pins, ctx.revision, at, "pin: ");
   const ratchetsV = ratchetsVerdict("ratchets", ratchets, ctx.config, ctx.revision, at, "ratchet: ");
-  // Boundaries: an import that crosses a line not in the baseline, or a knot of files that grew.
-  const { checkBoundary } = await import("./boundaries.ts");
-  const boundarySeen: Observation[] = [];
-  const boundaryFailures: string[] = [];
-  for (const [name, b] of Object.entries(ctx.config.boundary ?? {})) {
-    const r = await checkBoundary(ctx.root, name, b);
-    boundarySeen.push({ id: `boundary:${name}`, value: { fresh: r.fresh.length, knot: r.knot.size }, sources: [...Object.values(b.modules ?? {}).flat(), ...(b.baseline ? [b.baseline] : [])], revision: ctx.revision, at, execution: "ran" });
-    for (const v of r.fresh) boundaryFailures.push(`boundary: ${name}: ${v} crosses a line (hs boundaries ${name})`);
-    if (r.knot.baseline !== undefined && r.knot.size > r.knot.baseline) boundaryFailures.push(`boundary: ${name}: a knot of ${r.knot.size} files import each other (baseline ${r.knot.baseline})`);
-  }
-  const boundariesV = verdictOf("boundaries", boundarySeen, boundaryFailures);
+  const { observations: boundarySeen, verdict: boundariesV } = await boundariesVerdict(ctx, "boundaries", at, "boundary: ");
   const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
   const failures = reasons(evidence);
   keepEvidence(ctx.root, "verify", evidence);
@@ -505,12 +532,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     },
     ratchets,
     pins: pins.map((p) => ({ name: p.name, holds: p.holds })),
-    attention: open
-      .filter((i) => i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
-      .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
-    notices: facts.providers
-      .filter((p) => ctx.config.provider?.[p.provider]?.census && (p.added?.items.length || p.added?.pins.length))
-      .map((p) => `provider ${p.provider}: ${p.added!.items.length} items and ${p.added!.pins.length} pins are not in its census yet; hs ratchets --update adds them`),
+    ...(await watchList(ctx)),
     evidence,
   };
 }
@@ -621,7 +643,10 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           const { runGate } = await import("./gate.ts");
           const g = await runGate(ctx, "verify");
           for (const f of g.failures) event("finding", f);
-          return receipt(g.passed ? "passed" : "failed", { ...g });
+          // The same watch list the intrinsic verify gives, so needle's orient reads either (attention, notices).
+          const watch = await watchList(ctx);
+          for (const n of watch.notices) event("notice", n);
+          return receipt(g.passed ? "passed" : "failed", { ...g, ...watch });
         }
         const v = await verify(ctx);
         for (const f of v.failures) event("finding", f);

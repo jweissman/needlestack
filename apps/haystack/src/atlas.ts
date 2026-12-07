@@ -14,7 +14,7 @@
 
 import type { Item } from "./register.ts";
 import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
-import { parsePin, type AtlasPin } from "./pins.ts";
+import { parsePin, type AtlasPin } from "./pin-syntax.ts";
 
 export interface AtlasCapability {
   id: string;
