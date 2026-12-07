@@ -1,0 +1,310 @@
+// What every command shares (NS-295): options, the run context, receipts, dry-run patches, and the verbs on one
+// register item or check. Moved from cli.ts unchanged; the commands themselves are in ./registry.ts and its groups.
+
+import { basename } from "node:path";
+import { userInfo } from "node:os";
+import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
+import { resolve } from "../capabilities.ts";
+import { execute, revisionOf, tightenRatchets, type RunContext } from "../execute.ts";
+import { itemLine, readRegister, select, type Item } from "../register.ts";
+import { discover, propose } from "../init.ts";
+import { report } from "../telemetry.ts";
+
+export interface Options {
+  values: Map<string, string[]>;
+  flags: Set<string>;
+  words: string[];
+}
+
+export const BOOLEAN = new Set(["pure", "version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+
+export function options(args: string[]): Options {
+  const values = new Map<string, string[]>();
+  const flags = new Set<string>();
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (!a.startsWith("--")) {
+      words.push(a);
+      continue;
+    }
+    const [key, inline] = a.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+    // Reject keys that are not a valid CLI option name. This catches cases
+    // where the shell (e.g., zsh) has combined a flag and its value into one
+    // word, such as "--needs X" becoming "--needs X".
+    if (!/^[a-z][a-z0-9-]*$/.test(key)) {
+      throw new Error(`mangled option "--${key}": write options as --name value (a shell may have joined them into one word)`);
+    }
+    const push = (v: string) => values.set(key, [...(values.get(key) ?? []), v]);
+    if (inline !== undefined) push(inline);
+    else if (!BOOLEAN.has(key) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("--")) push(args[++i]!);
+    else flags.add(key);
+  }
+  return { values, flags, words };
+}
+
+export const one = (o: Options, key: string) => o.values.get(key)?.at(-1);
+export const need = (o: Options, key: string) => {
+  const v = one(o, key);
+  if (!v) throw new Error(`--${key} is required`);
+  return v;
+};
+
+export function inputs(o: Options): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of o.values.get("input") ?? []) {
+    const [k, v = ""] = pair.split(/=(.*)/s, 2) as [string, string | undefined];
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * The repository's .haystack, or, before there is one, what `hs init` would propose: hs reads a repository the
+ * day it arrives (its register in its own words, its own support wrapper), and says once where that came from.
+ */
+export async function configOf(root: string, quiet = false): Promise<HaystackConfig> {
+  if (await Bun.file(`${root}/.haystack`).exists()) return readHaystackConfig(root);
+  const { phase } = await import("../phase.ts");
+  const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)));
+  if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
+  return normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig);
+}
+
+export async function context(root: string, fresh = false, quiet = false): Promise<RunContext> {
+  return {
+    fresh: fresh || process.env.HAYSTACK_FRESH === "1",
+    root,
+    config: await configOf(root, quiet),
+    runner: process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`,
+    revision: await revisionOf(root),
+  };
+}
+
+export function printEvent(e: RunEvent) {
+  if (e.kind === "output") console.log(`  │ ${e.message}`);
+  else console.log(`  ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
+}
+
+/** Words for a cause (NS-324): only "product" says the software is wrong. */
+const CAUSE_WORDS: Record<string, string> = { product: "the product", broke: "a check broke", refused: "the environment refused", stale: "stale evidence", unauthorized: "no authority", cancelled: "cancelled" };
+
+export function printReceipt(r: Receipt, spooled?: string) {
+  const e = (r.outputs as { evidence?: { verdicts?: { outcome: string; causes?: string[]; next?: string[] }[] } } | undefined)?.evidence;
+  const bad = (e?.verdicts ?? []).filter((v) => v.outcome !== "holds");
+  // A run that failed only because checks could not run says "?": no verdict on the product.
+  const mark = r.status === "passed" ? "✓" : bad.length && bad.every((v) => v.outcome === "unknown") ? "?" : "✗";
+  console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}`);
+  if (bad.length) {
+    const causes = [...new Set(bad.flatMap((v) => v.causes ?? []))];
+    if (causes.length) console.log(`  why: ${causes.map((c) => CAUSE_WORDS[c] ?? c).join(" · ")}`);
+    const next = [...new Set(bad.flatMap((v) => v.next ?? []))].slice(0, 5);
+    if (next.length) console.log(`  next: ${next.join("  ·  ")}`);
+  }
+  if (spooled) console.log(`  receipt → ${spooled}`);
+}
+
+export async function runCapability(ctx: RunContext, name: string, o: Options, args: string[] = []): Promise<number> {
+  const json = o.flags.has("json");
+  const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), args, origin: "direct" }, (e) =>
+    json ? console.log(JSON.stringify(e)) : printEvent(e),
+  );
+  const spooled = await report(ctx.root, receipt);
+  if (json) console.log(JSON.stringify(receipt));
+  else printReceipt(receipt, spooled);
+  return receipt.status === "passed" ? 0 : 1;
+}
+
+export async function patchFile(root: string, path: string, next: string, description: string, apply: boolean) {
+  if (!apply) {
+    console.log(`dry run: ${description}\nre-run with --apply`);
+    return 0;
+  }
+  await Bun.write(`${root}/${path}`, next);
+  console.log(description);
+  return 0;
+}
+
+export async function register(ctx: RunContext, o: Options): Promise<number> {
+  const [, action, id] = o.words;
+  const facts = await readRegister(ctx.root, ctx.config.register);
+  const json = o.flags.has("json");
+  const find = (want: string): Item => {
+    const item = facts.items.find((i) => i.id === want);
+    if (!item) throw new Error(`no item ${want}`);
+    return item;
+  };
+  if (!action) {
+    // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
+    const where = one(o, "where");
+    const pick = where ? (await import("../../../../packages/lang/src/select.ts")).selector(where) : null;
+    const { itemFields } = await import("../sprint.ts");
+    const items = select(facts.items, {
+      state: one(o, "state"),
+      kind: one(o, "kind"),
+      pri: one(o, "pri"),
+      capability: one(o, "capability"),
+    }).filter((i) => !pick || pick(itemFields(i, ctx.config.health)));
+    if (json) console.log(JSON.stringify({ items, faults: facts.faults }, null, 2));
+    else {
+      for (const i of items) console.log(itemLine(i));
+      console.log(`${items.length} items${facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : ""}`);
+    }
+    return 0;
+  }
+  if (action === "show") {
+    const item = find(id ?? "");
+    if (json) console.log(JSON.stringify(item, null, 2));
+    else console.log(`${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}`);
+    return 0;
+  }
+  if (action === "add" || action === "set") {
+    // One way to change the register: in place, or through the repository's adapter (NS-274).
+    const { planChange } = await import("../adapters.ts");
+    const { shell } = await import("../execute.ts");
+    const change =
+      action === "add"
+        ? {
+            op: "add" as const,
+            item: {
+              // No --id: the next free one (NS-177); the description names it.
+              id: one(o, "id") ?? "",
+              what: need(o, "what"),
+              kind: one(o, "kind"),
+              pri: one(o, "pri"),
+              capability: one(o, "capability"),
+              section: one(o, "section"),
+              source: one(o, "source"),
+              initiative: one(o, "initiative"),
+              needs: one(o, "needs"),
+              owner: one(o, "owner"),
+            },
+          }
+        : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
+    const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
+    if (change.op === "add") await warnNearby(change.item.what, facts.items);
+    if (!o.flags.has("apply")) {
+      console.log(`dry run: ${plan.description}`);
+      if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
+      console.log("re-run with --apply");
+      return 0;
+    }
+    for (const f of plan.files) await Bun.write(`${ctx.root}/${f.path}`, f.next);
+    console.log(plan.description);
+    return 0;
+  }
+  throw new Error(`unknown register action ${action}`);
+}
+
+/** What `hs register set` changes (NS-190): --duplicate-of closes with the other item named, which must exist. */
+function setFields(o: Options, items: Item[]) {
+  const dup = one(o, "duplicate-of");
+  if (dup && !items.some((i) => i.id === dup)) throw new Error(`--duplicate-of ${dup}: no such item`);
+  if (one(o, "reason") && !one(o, "state") && !dup) throw new Error("--reason says why a state changed: give --state too");
+  return {
+    state: dup ? (one(o, "state") ?? "closed") : one(o, "state"),
+    reason: dup ? `duplicate of ${dup}${one(o, "reason") ? `; ${one(o, "reason")}` : ""}` : one(o, "reason"),
+    pri: one(o, "pri"),
+    capability: one(o, "capability"),
+    owner: one(o, "owner"),
+    what: one(o, "what"),
+  };
+}
+
+/** Near-duplicate warnings on stderr (NS-199): the writer merges or rewords; nothing is refused. */
+export async function warnNearby(text: string, items: Item[]): Promise<void> {
+  const { embedderOf, nearby, nearbyLines } = await import("../nearby.ts");
+  for (const line of nearbyLines(await nearby(text, items, embedderOf()))) console.error(line);
+}
+
+type CheckVerb = "define" | "show" | "run" | "tighten";
+
+/** Per-name verbs on one pin, ratchet or measure. */
+export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure", name: string, o: Options, verb: CheckVerb): Promise<number> {
+  const { checkPins, isExistence, takeMeasures, measureRatchets, readBaseline } = await import("../execute.ts");
+  const json = o.flags.has("json");
+  if (verb === "define") {
+    const { planCheckAdd } = await import("../checks.ts");
+    const patch = await planCheckAdd(ctx.root, ctx.config, kind, name, {
+      command: one(o, "command") ?? "",
+      description: one(o, "description"),
+      inputs: (one(o, "inputs") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      compare: one(o, "compare"),
+      baseline: one(o, "baseline"),
+      unit: one(o, "unit"),
+    });
+    return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
+  }
+  const def = ctx.config[kind]?.[name];
+  if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`haystack ${kind} ${name} --command ...\``);
+  if (verb === "tighten") {
+    if (kind !== "ratchet") throw new Error("only a ratchet has a baseline to tighten");
+    const changed = await tightenRatchets(ctx, name);
+    console.log(changed[0] ?? `${name}: baseline did not improve`);
+    return 0;
+  }
+  if (verb === "run") {
+    const result =
+      kind === "pin" ? (await checkPins(ctx, name))[0]! : kind === "ratchet" ? (await measureRatchets(ctx, name))[0]! : (await takeMeasures(ctx, name))[0]!;
+    if (json) console.log(JSON.stringify({ kind, ...result }, null, 2));
+    else if ("holds" in result) console.log(`${result.holds ? "✓" : "✗"} pin ${name} ${result.holds ? "holds" : "does not hold"}${result.detail.length ? `\n  │ ${result.detail.join("\n  │ ")}` : ""}`);
+    else if ("status" in result)
+      console.log(`${result.status === "regressed" || result.status === "error" ? "✗" : "✓"} ratchet ${name} ${result.reading ?? "?"} (baseline ${result.baseline ?? "—"}) ${result.status}${result.existence ? " · existence test" : ""}${result.detail ? `\n  ${result.detail}` : ""}`);
+    else console.log(`· measure ${name} ${result.value ?? "?"}${result.unit ? ` ${result.unit}` : ""}${result.error ? ` — ${result.error}` : ""}`);
+    const failed = "holds" in result ? !result.holds : "status" in result && (result.status === "regressed" || result.status === "error");
+    return failed ? 1 : 0;
+  }
+  const { readings, series, sparkline } = await import("../measure.ts");
+  const history = readings(ctx.root, { kind, name });
+  const last = history.at(-1);
+  const baseline = kind === "ratchet" ? await readBaseline(ctx.root, def as Ratchet) : undefined;
+  const existence = kind === "ratchet" && isExistence((def as Ratchet).compare ?? "nonincreasing", baseline);
+  if (json) {
+    console.log(JSON.stringify({ kind, name, ...def, baseline_value: baseline, existence: existence || undefined, last }, null, 2));
+    return 0;
+  }
+  console.log(`${kind} ${name}${def.description ? ` — ${def.description}` : ""}`);
+  console.log(`  command   ${def.command}`);
+  if (kind === "ratchet") {
+    const r = def as Ratchet;
+    console.log(`  compare   ${r.compare ?? "nonincreasing"}`);
+    console.log(`  baseline  ${baseline ?? "none"}${r.baseline ? ` (${r.baseline})` : ""}${existence ? " · existence test: any reading above zero fails" : ""}`);
+  }
+  if ("unit" in def && def.unit) console.log(`  unit      ${def.unit}`);
+  if (def.inputs?.length) console.log(`  inputs    ${def.inputs.join(", ")}`);
+  const s = series(history);
+  const reading = !last ? "never measured — haystack measure " + name : last.value !== undefined ? String(last.value) : last.holds ? "holds" : "does not hold";
+  console.log(`  last      ${reading}${last ? ` at ${last.revision} ${last.at.slice(0, 16).replace("T", " ")}` : ""}${s.length > 1 ? `  ${sparkline(s.map((x) => x.value))}` : ""}`);
+  return 0;
+}
+
+export async function projectId(root: string): Promise<string> {
+  try {
+    return (await readNeedleConfig(root)).repository.id;
+  } catch {
+    return basename(root);
+  }
+}
+
+export function explain(ctx: RunContext, name: string, json: boolean): number {
+  const c = resolve(ctx.config, name);
+  if (!c) {
+    console.error(`unknown capability: ${name}`);
+    return 1;
+  }
+  if (json) console.log(JSON.stringify(c, null, 2));
+  else
+    console.log(
+      [
+        `${c.name} — ${c.description}`,
+        `  resolved:    ${c.resolution}`,
+        `  source:      ${c.source}`,
+        `  version:     ${c.version}`,
+        `  permissions: ${c.permissions.join(", ") || "none"}`,
+        ...(c.command ? [`  command:     ${c.command}`] : []),
+        ...Object.entries(c.inputs).map(([k, s]) => `  input ${k}: ${s.description}${s.values ? ` (${s.values.join(" | ")})` : ""}`),
+      ].join("\n"),
+    );
+  return 0;
+}

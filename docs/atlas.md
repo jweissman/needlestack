@@ -181,6 +181,9 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
   - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`
   - pin: haystack note writes raw intake outside the register → e2e/needle.e2e.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
+  - pin: every hs command is one entry in one registry, and help is generated from it → apps/haystack/src/commands/registry.test.ts › `one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)`; apps/haystack/src/commands/registry.test.ts › `help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)`
+  - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/haystack/src/commands/registry.test.ts › `the steward and the warden name only commands the registry holds, and the read grant reaches only what reads (NS-295)`
+  - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
 
 ### C. Agents
 - `agents` Dispatch, the actor, workspaces, patches and review
