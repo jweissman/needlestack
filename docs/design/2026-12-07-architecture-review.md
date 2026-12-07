@@ -49,11 +49,18 @@ The question was whether the local model (gpt-oss-20b through LM Studio, driven 
   NS-253's "edits fail on real files" may be stale; the item should be re-tested on a real lane, not patched.
 - **The ladder's record before today.** On NS-253 and NS-199, local said "NO CHANGE NEEDED" twice each, and Claude
   did the work. That is NS-105: an agent that ends with no changes is giving up, not done.
-- **Today's trial** (NS-259, a one-function defect in `lanes.ts`, local only): see the result below.
+- **Today's trial** (NS-259, a one-function defect in `lanes.ts`, local only) **failed, and the gates caught it.**
+  The first attempt fixed `listLanes` sensibly but claimed a test it had not written; the harness sent it back twice.
+  The second attempt wrote one by rewriting `lanes.test.ts`, deleting 127 of its 150 lines, with six type errors.
+  `repo:check` stopped it, nothing landed, and the ladder escalated with the right words. In one run its
+  `apply_patch` came as a bare shell command, which is NS-253's failure. So NS-253 still holds for new code.
+- **Where that leaves it:** the local rung can make a small edit to an existing file, but it cannot yet add a test
+  without damaging what is around it. Until a trial lands, the ladder's first rung costs time, not money; NS-105
+  (claiming work it did not do) is the defect to fix first.
 
 ## Decisions for the owner
 
 - **Grooming.** Run a retirement pass toward the intake budget, and decide what happens to the 23 waiting lanes:
   land, review or remove them.
 - **A GitHub release for `v0.1.0`.** Kyrie's retrial asked for a reviewed release artifact; the tag exists.
-- **The local rung.** Decide whether it stays first on the ladder (see the trial below).
+- **The local rung.** Decide whether it stays first on the ladder; its trials so far have all escalated.
