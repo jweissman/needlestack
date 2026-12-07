@@ -15,8 +15,9 @@
 // result is kept (.git/haystack/providers/NAME.json) so health reads it without running anything.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { allCapabilities, type Atlas } from "./atlas.ts";
+import { ledgerPath } from "./ledger.ts";
 import { cached } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
 
@@ -128,7 +129,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
 
 /** The items a `provider:NAME` source names, from that provider's last saved result (reading runs nothing). */
 export function providedItems(root: string, name: string): ProvidedItem[] | undefined {
-  const p = savedPath(root, name);
+  const p = providerSavedPath(root, name);
   if (!existsSync(p)) return undefined;
   try {
     return (JSON.parse(readFileSync(p, "utf8")) as ProviderResult).items;
@@ -137,12 +138,17 @@ export function providedItems(root: string, name: string): ProvidedItem[] | unde
   }
 }
 
-const savedPath = (root: string, name: string) => join(root, ".git", "haystack", "providers", `${name}.json`);
+// A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
+// worktree's real git dir; retain the literal fallback for git-less fixtures.
+export const providerSavedPath = (root: string, name: string) => {
+  const ledger = ledgerPath(root);
+  return join(ledger ? dirname(ledger) : join(root, ".git", "haystack"), "providers", `${name}.json`);
+};
 
 /** The last result a provider gave, for readers that must not run anything (health, stats). */
 export function lastProvided(root: string, config: { provider?: Record<string, ProviderConfig> }): ProviderResult[] {
   return providersOf(config).flatMap(([name]) => {
-    const p = savedPath(root, name);
+    const p = providerSavedPath(root, name);
     if (!existsSync(p)) return [];
     try {
       return [JSON.parse(readFileSync(p, "utf8")) as ProviderResult];
@@ -174,8 +180,9 @@ export async function providePins(o: ProviderRun, config: { provider?: Record<st
     const read = result.failed ? { provider: name, revision: o.revision, pins: [], faults: [result.failed], proofs: {} } : readManifest(name, result.text, o.revision, atlas, atlasIds);
     const done: ProviderResult = { ...read, at: new Date().toISOString() };
     try {
-      mkdirSync(join(o.root, ".git", "haystack", "providers"), { recursive: true });
-      writeFileSync(savedPath(o.root, name), JSON.stringify(done));
+      const path = providerSavedPath(o.root, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify(done));
     } catch {
       // a repository without .git still verifies; only the saved copy is lost
     }
