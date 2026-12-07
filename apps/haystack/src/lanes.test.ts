@@ -121,3 +121,17 @@ test("a lane shares the repository's installed dependencies, and git does not se
   await removeLane(root, "NS-178", { force: true });
   expect(existsSync(join(root, "node_modules", "dep", "index.js"))).toBe(true);
 });
+
+test("a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)", async () => {
+  const { symlinkSync } = await import("node:fs");
+  const root = repo();
+  const real = realpathSync(mkdtempSync(join(tmpdir(), "hs-lanes-real-")));
+  const linked = join(realpathSync(mkdtempSync(join(tmpdir(), "hs-lanes-link-"))), "via");
+  symlinkSync(real, linked);
+  // macOS: a lane recorded under /var/folders is the worktree git lists under /private/var/folders.
+  const lane = await newLane(root, "NS-259", { cloneUnderMb: 0, path: join(linked, "ns-259") });
+  const listed = (await listLanes(root)).filter((l) => l.branch === "lane/ns-259");
+  expect(listed.map((l) => [l.id, l.claimed])).toEqual([["NS-259", true]]);
+  await removeLane(root, "NS-259", { deleteBranch: true, force: true });
+  expect(existsSync(lane.path)).toBe(false);
+});

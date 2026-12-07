@@ -51,12 +51,17 @@ export interface ShellResult {
   tail: string[];
   /** Set when the command ran past its timeout and its process group was killed. */
   timedOut?: string;
+  /** stderr alone (NS-153): what usually says why ("diff: Operation not permitted"), not buried under stdout. */
+  stderr?: string[];
   /**
    * How it ended, so a receipt never calls the environment a product failure (NS-267): ran and passed; failed;
    * timed out; killed by a signal; or refused by the sandbox (EPERM, operation not permitted).
    */
   outcome?: "passed" | "failed" | "timeout" | "signal" | "refused";
 }
+
+/** Why a check failed, in its own words: the stderr tail when there is one, else the combined tail (NS-153). */
+export const why = (r: Pick<ShellResult, "tail" | "stderr">, n: number): string[] => (r.stderr?.length ? r.stderr : r.tail).slice(-n);
 
 /** The words for an ending that is not a plain pass or fail, or undefined for those. */
 export function endedBy(r: Pick<ShellResult, "outcome" | "timedOut">, signal?: string): string | undefined {
@@ -145,6 +150,7 @@ export async function shell(
   // A leftover child (e.g. a server a test left running) keeps the pipes open after the shell exits.
   void proc.exited.then(() => killGroup(proc.pid));
   const tail: string[] = [];
+  const stderr: string[] = [];
   let stdout = "";
   const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
     const decoder = new TextDecoder();
@@ -152,6 +158,7 @@ export async function shell(
     const flush = (line: string) => {
       tail.push(line);
       if (tail.length > TAIL) tail.shift();
+      if (name === "stderr" && line.trim() && stderr.push(line) > TAIL) stderr.shift();
       onLine?.(line, name);
     };
     for await (const chunk of stream) {
@@ -174,7 +181,7 @@ export async function shell(
     const outcome = outcomeOf(exitCode, tail, timedOut, sig);
     const ended = endedBy({ outcome, timedOut }, sig);
     if (ended && !timedOut && tail.push(ended) > TAIL) tail.shift();
-    return { exitCode, stdout, tail, timedOut, outcome };
+    return { exitCode, stdout, tail, timedOut, outcome, stderr };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -226,7 +233,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
     const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
       const r = await shell(pin.command, ctx.root, {}, undefined, undefined, pin.timeout);
       const error = endedBy(r);
-      return { holds: r.exitCode === 0 && !r.timedOut, detail: r.tail.slice(-5), ...(error ? { error } : {}) };
+      return { holds: r.exitCode === 0 && !r.timedOut, detail: r.exitCode === 0 ? r.tail.slice(-5) : why(r, 5), ...(error ? { error } : {}) };
     });
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
     out.push({ name, description: pin.description, ...result, cached: hit, sources: [pin.command, ...(pin.inputs ?? [])] });
@@ -271,7 +278,7 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
       const r = await shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout);
       if (r.timedOut) return { error: r.timedOut };
       const value = lastNumber(r.stdout);
-      return value === undefined ? { error: r.tail.slice(-2).join(" ") || "command printed no number" } : { value };
+      return value === undefined ? { error: why(r, 2).join(" ") || "command printed no number" } : { value };
     });
     if (result.value !== undefined) recordReading(ctx.root, { kind: "measure", name, at: new Date().toISOString(), revision: ctx.revision, value: result.value, cached: hit });
     out.push({ name, unit: measure.unit, description: measure.description, ...result, cached: hit, previous: history.at(-1)?.value });
@@ -336,7 +343,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       if (ratchet.command) {
         const r = await shell(ratchet.command, ctx.root, {}, undefined, undefined, ratchet.timeout);
         if (r.timedOut || r.exitCode !== 0) {
-          out.push({ ...base, status: "error", detail: endedBy(r) ?? r.tail.slice(-2).join(" ") });
+          out.push({ ...base, status: "error", detail: endedBy(r) ?? why(r, 2).join(" ") });
           continue;
         }
         today = r.stdout;
@@ -355,7 +362,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       const r = await shell(command, ctx.root, {}, undefined, undefined, ratchet.timeout);
       if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
-      if (r.exitCode !== 0 && reading === undefined) return { error: r.tail.slice(-3).join("\n") };
+      if (r.exitCode !== 0 && reading === undefined) return { error: why(r, 3).join("\n") };
       // A reading from a run the sandbox refused or a signal cut short is not a reading of the product.
       if (r.outcome === "refused" || r.outcome === "signal") return { error: endedBy(r)! };
       if (reading === undefined) return { error: "command printed no number" };

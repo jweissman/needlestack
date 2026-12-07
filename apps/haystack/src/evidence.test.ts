@@ -130,3 +130,12 @@ test("the CI comment names changed code no promise's proof reaches (NS-321)", ()
   expect(md).toContain("**Changed, and no promise's proof reaches it** (1)");
   expect(md).toContain("- `src/recovery.ts`");
 });
+
+test("a failing check says why in its own stderr, not a tail buried under stdout (NS-153)", async () => {
+  const c = { ...config({}), pin: { noisy: { command: "seq 1 30; echo 'diff: Operation timed out reading fixtures' >&2; exit 1" } } } as unknown as HaystackConfig;
+  const v = await verify(ctx(c));
+  expect(v.failures.some((f) => f.includes("noisy does not hold"))).toBe(true);
+  const { checkPins } = await import("./execute.ts");
+  const [pin] = await checkPins(ctx(c), "noisy");
+  expect(pin!.detail).toEqual(["diff: Operation timed out reading fixtures"]);
+});

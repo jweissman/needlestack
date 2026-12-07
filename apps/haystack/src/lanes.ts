@@ -3,7 +3,7 @@
 // repositories, a git worktree above the threshold. State lives in
 // <git common dir>/haystack/lanes.json and is never committed.
 
-import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -126,10 +126,18 @@ const count = (cwd: string, range: string) => Number(tryGit(cwd, "rev-list", "--
 export async function listLanes(root: string, opts: LaneOptions = {}): Promise<LaneView[]> {
   const trunk = trunkOf(root, opts.trunk);
   const lanes = await readLanes(root);
-  const known = new Set(lanes.map((l) => resolve(l.path)));
+  // Compare real paths: on macOS a lane recorded under /var/folders is the worktree git lists under /private/var (NS-259).
+  const real = (p: string) => {
+    try {
+      return realpathSync(resolve(p));
+    } catch {
+      return resolve(p);
+    }
+  };
+  const known = new Set(lanes.map((l) => real(l.path)));
   const views: LaneView[] = lanes.map((l) => ({ ...l, claimed: true }));
   for (const w of worktrees(root)) {
-    if (known.has(resolve(w.path))) continue;
+    if (known.has(real(w.path))) continue;
     const base = tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
     views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
   }
