@@ -138,6 +138,30 @@ function fill(arg: string, vars: Record<string, string>): string {
 
 const TEST_FILE = /(^|\/)(tests?|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
+const CLAIMED_PATH = /(?:[\w.-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:m?[jt]sx?|cjs|py|go|rs|rb|md|json|toml|ya?ml|css|html)\b/g;
+const EDIT_VERB = /\b(add(?:ed|s)?|wr(?:ote|ites?)|creat(?:ed|es?)|updat(?:ed|es?)|modif(?:ied|ies|y)|chang(?:ed|es?)|edit(?:ed|s)?|fix(?:ed|es)?|implement(?:ed|s)?|extend(?:ed|s)?|rewr(?:ote|ites?)|introduc(?:ed|es?)|insert(?:ed|s)?|append(?:ed|s)?|remov(?:ed|es?)|delet(?:ed|es?)|refactor(?:ed|s)?|renam(?:ed|es?)|mov(?:ed|es?))\b/i;
+const NOT_DONE = /\b(no|not|without|unchanged|already|nothing|would|should|could|need(?:s|ed)? to)\b|n't\b/i;
+
+/**
+ * Files an agent's summary says it edited that are not among the files it changed (NS-105). Only sentences that
+ * claim an edit count ("Added a test in lanes.test.ts"); a sentence that says something was not done, or only
+ * could be, does not.
+ */
+export function unbackedClaims(summary: string | undefined | null, changed: string[]): string[] {
+  if (!summary) return [];
+  const backed = (claim: string) =>
+    changed.some((f) => (claim.includes("/") ? f === claim || f.endsWith(`/${claim}`) || claim.endsWith(`/${f}`) : f === claim || f.endsWith(`/${claim}`)));
+  const out = new Set<string>();
+  for (const sentence of summary.split(/(?<=[.!?])\s+|\n+/)) {
+    if (!EDIT_VERB.test(sentence) || NOT_DONE.test(sentence)) continue;
+    for (const m of sentence.matchAll(CLAIMED_PATH)) {
+      const claim = m[0].replace(/^\.\//, "");
+      if (!backed(claim)) out.add(claim);
+    }
+  }
+  return [...out];
+}
+
 /** What a finished agent left out, as a nudge to resume it with; undefined when nothing is missing. */
 export function missingWork(changed: string[], summary?: string): string | undefined {
   // An agent may judge that nothing needs to change; it says so, and is not nudged again.
@@ -145,6 +169,10 @@ export function missingWork(changed: string[], summary?: string): string | undef
   // An agent that reports it is blocked (a refused edit, a permission) is not nudged into the same wall again.
   if (summary && /\b(blocked|refused|not permitted|permission (?:denied|check)|sensitive file)\b/i.test(summary)) return undefined;
   if (!changed.length) return `You stopped without changing any files. If the goal needs a change, make it now with tests, run the tests and typecheck, then summarize. If it truly needs none, reply "${"NO CHANGE NEEDED"}: <why>".`;
+  // Saying is not doing (NS-105): name the files it says it edited that the disk does not show.
+  const claimed = unbackedClaims(summary, changed);
+  if (claimed.length)
+    return `Your summary says you edited ${claimed.slice(0, 5).join(", ")}, and ${claimed.length === 1 ? "that file is" : "those files are"} not among the changes on disk (you changed ${changed.slice(0, 5).join(", ")}). Make the edit you described, run the tests and typecheck, then summarize only what is on disk.`;
   // Name the files: a small model told only "no test" answers "I added a test" without writing one.
   if (!changed.some((f) => TEST_FILE.test(f)))
     return `You changed ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? " and more" : ""}, and no *.test.ts file is among the changes on disk. Saying you added a test does not add one: open the nearest *.test.ts, add a test case that fails without your change, run it with bun test, then summarize.`;
@@ -306,11 +334,14 @@ export async function runAgent(ctx: RunContext, job: AgentJob, needleRoot: strin
   clearInterval(watchdog);
 
   for (const f of friction) say("notice", `friction: ${f}`);
-  const { patch, stat, files } = workspacePatch(ws, since);
+  const { patch, stat, files, names } = workspacePatch(ws, since);
   say("notice", files ? `${files} files changed\n${stat}` : "no changes");
   const lane = job.lane && laneResult(ctx.root, job.lane, `${job.name ?? `agent:${job.agent}`}: ${job.goal.split("\n")[0]!.slice(0, 72)}`);
   if (lane) say("notice", `lane ${lane.id}: ${lane.commits} commit(s) on ${lane.branch} at ${lane.head.slice(0, 9)}`);
-  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction, nudges, lane };
+  // Edits the summary claims that the diff does not show (NS-105): the run is not done, whatever its gates say.
+  const unbacked = unbackedClaims(summary, names);
+  if (unbacked.length) say("notice", `claims edits not in its diff: ${unbacked.join(", ")}`);
+  const base = { summary: summary ?? null, workspace: ws, files, stat, cost_usd: cost, stderr: stderrTail.slice(-5), friction, nudges, lane, ...(unbacked.length ? { unbacked } : {}) };
   if (killedFor) return receipt("cancelled", { ...base, reason: killedFor }, exitCode);
   if (exitCode !== 0) return receipt("failed", { ...base, reason: `agent exited ${exitCode}` }, exitCode);
 

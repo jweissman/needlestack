@@ -77,3 +77,21 @@ test("agent MCP over HTTP: a claim mints a job-scoped token with the profile's g
   await fetch(new URL("/api/runner/receipt", server.url), { method: "POST", headers: runner, body: JSON.stringify({ job: job.id, receipt }) });
   expect((await rpc("tools/list")).status).toBe(401);
 });
+
+test("an agent job that changed nothing, or claims edits not in its diff, gave up: a person's, not done (NS-105)", async () => {
+  const runner = { authorization: `Bearer ${await runnerToken(root)}`, "content-type": "application/json" };
+  const now = new Date().toISOString();
+  const end = async (outputs: Record<string, unknown>) => {
+    const job = store.createJob({ goal: "fix it", kind: "agent", pilot: "codex", origin: "test", status: "running", agentProfile: "agent:codex" });
+    const receipt: Receipt = { type: "receipt", run: `r-${job.id}`, status: "passed", capability: { name: "agent:codex", version: "v", source: "t" }, revision: "abc", runner: "r1", started_at: now, finished_at: now, origin: "requested", outputs };
+    await fetch(new URL("/api/runner/receipt", server.url), { method: "POST", headers: runner, body: JSON.stringify({ job: job.id, receipt }) });
+    return store.job(job.id)!;
+  };
+  const nothing = await end({ files: 0, summary: "I fixed the bug in lanes.ts." });
+  expect(nothing.status).toBe("needs-decision");
+  expect(nothing.summary).toStartWith("gave up: changed nothing");
+  const claimed = await end({ files: 1, unbacked: ["lanes.test.ts"], summary: "Added a test in lanes.test.ts." });
+  expect(claimed.status).toBe("needs-decision");
+  expect(claimed.summary).toContain("gave up: claims edits to lanes.test.ts that are not in its diff");
+  expect((await end({ files: 2, summary: "Fixed it, with a test." })).status).toBe("done");
+});

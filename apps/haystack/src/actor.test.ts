@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentProfile } from "../../../packages/protocol/src/index.ts";
-import { agentRun, brief, missingWork, runAgent } from "./actor.ts";
+import { agentRun, brief, missingWork, runAgent, unbackedClaims } from "./actor.ts";
 import type { RunContext } from "./execute.ts";
 import { newLane } from "./lanes.ts";
 import { read as readLedger } from "./ledger.ts";
@@ -46,6 +46,19 @@ describe("continue-nudge (NS-104)", () => {
     expect(missingWork([], "every Write in the lane is refused as a sensitive file")).toBeUndefined();
     expect(missingWork(["src/a.ts", "src/a.test.ts"])).toBeUndefined();
     expect(missingWork(["e2e/x.ts"])).toBeUndefined();
+  });
+
+  test("claiming an edit is not making it: files a summary says it edited that the diff does not show (NS-105)", () => {
+    const changed = ["apps/haystack/src/lanes.ts"];
+    // The NS-259 trial: the fix was real, the test was not.
+    expect(unbackedClaims("Fixed listLanes in lanes.ts. Added a regression test in lanes.test.ts.", changed)).toEqual(["lanes.test.ts"]);
+    expect(unbackedClaims("Updated apps/haystack/src/lanes.ts to compare real paths.", changed)).toEqual([]);
+    // Mentioning a file is not claiming an edit; nor is saying what was not done or could be.
+    expect(unbackedClaims("Read lanes.test.ts to understand the fixture.", changed)).toEqual([]);
+    expect(unbackedClaims("I did not change work.ts; a test in lanes.test.ts would need a fixture.", changed)).toEqual([]);
+    expect(unbackedClaims("NO CHANGE NEEDED: listLanes already handles it.", [])).toEqual([]);
+    expect(unbackedClaims(undefined, changed)).toEqual([]);
+    expect(missingWork(changed, "Added a test in lanes.test.ts.")).toContain("says you edited lanes.test.ts, and that file is not among the changes on disk");
   });
 
   test("an agent that stops short is resumed with what is missing until it is not", async () => {

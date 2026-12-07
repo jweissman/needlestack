@@ -224,3 +224,26 @@ test("for review, the ladder stops at a patch: trunk does not move, and the lane
     rmSync(ctx.root, { recursive: true, force: true });
   }
 });
+
+test("an agent that claims edits its diff does not show does not land; the next rung is told which (NS-105)", async () => {
+  const ctx = repo();
+  // The cheap rung writes the code and a test, then claims a third file it never touched.
+  const claims = `const fs = require("fs"); fs.readFileSync(0, "utf8"); fs.writeFileSync("widget.ts", "1"); fs.writeFileSync("widget.test.ts", "1");
+console.log(JSON.stringify({ type: "result", result: "Added widget.ts with a test. Updated docs/widget.md to describe it.", session_id: "s", total_cost_usd: 0 }));`;
+  const strong = `const fs = require("fs"); const b = fs.readFileSync(0, "utf8"); fs.writeFileSync("told.log", b.includes("claims edits to docs/widget.md") ? "yes" : "no"); fs.mkdirSync("docs", { recursive: true }); fs.writeFileSync("docs/widget.md", "# widget");
+console.log(JSON.stringify({ type: "result", result: "Updated docs/widget.md.", session_id: "s", total_cost_usd: 0.1 }));`;
+  ctx.config.agent = {
+    local: { command: [process.execPath, "-e", claims], format: "claude-stream-json" },
+    claude: { command: [process.execPath, "-e", strong], format: "claude-stream-json" },
+  };
+  ctx.config.work = { ladder: ["local", "claude"], attempts: 1 };
+  writeFileSync(join(ctx.root, ".gitignore"), "brief.log\ntold.log\n");
+  try {
+    const w = await work(ctx, {}, { emit() {}, cancelled: () => false });
+    expect(w.attempts.map((a) => [a.profile, a.reason])).toEqual([["local", "claims edits to docs/widget.md that are not in its diff"], ["claude", undefined]]);
+    expect(w.status).toBe("landed");
+    expect(readFileSync(join(ctx.root, "told.log"), "utf8")).toBe("yes");
+  } finally {
+    rmSync(ctx.root, { recursive: true, force: true });
+  }
+});

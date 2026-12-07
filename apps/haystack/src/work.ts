@@ -174,14 +174,16 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
       const day = spentToday(ctx.root, now());
       if (day >= daily) return escalate(`spent $${day.toFixed(2)} of today's $${daily} cap`);
       const r = await agentRun(ctx, { id: opts.job, lane: lane.id, profile, goal: goal + sendBack }, io);
-      const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; lane?: { commits: number }; gates?: { name: string; status: string; why?: string }[] };
+      const out = r.outputs as { cost_usd?: number; reason?: string; summary?: string; files?: number; unbacked?: string[]; lane?: { commits: number }; gates?: { name: string; status: string; why?: string }[] };
       cost += out.cost_usd ?? 0;
       const attempt: Attempt = { profile, run: r.run, status: r.status, cost: out.cost_usd };
       attempts.push(attempt);
       // An agent that changed nothing is stuck, whatever it says (NS-105).
       const nothing = !out.files && !(out.lane?.commits ?? 0);
+      // Claiming edits the diff does not show is not done either (NS-105): sent back with the files named.
+      const claims = out.unbacked ?? [];
       // A requirement or defect met without a test is not ready: sent back once, then a person's (NS-202).
-      const untested = r.status === "passed" && !nothing && needsTest && !changesTest(ctx.root, `${lane.base}...${lane.branch}`);
+      const untested = r.status === "passed" && !nothing && !claims.length && needsTest && !changesTest(ctx.root, `${lane.base}...${lane.branch}`);
       if (untested && sentBackForTest) {
         recordTrial(ctx.root, { item: id, profile, rung, landed: false, cost: out.cost_usd ?? 0 });
         attempt.reason = "no test, after being sent back for one";
@@ -194,7 +196,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
         sendBack += `\n\nSent back: attempt ${attempt.run} adds or changes no test. Add a test that fails without your change, keep your change, and commit both.`;
         continue;
       }
-      if (r.status === "passed" && !nothing) {
+      if (r.status === "passed" && !nothing && !claims.length) {
         // 4. Land it (or, for review, check that it would land).
         const l = await land(ctx, [lane.id], { dryRun: opts.land === false });
         attempt.landing = l.status;
@@ -215,6 +217,8 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
         attempt.reason = `landing ${l.status}${failed.length ? ` (${failed.join("; ")})` : ""}${l.changes.some((c) => c.status === "conflict") ? "; conflicts with trunk" : ""}`;
       } else if (nothing) {
         attempt.reason = `no changes${out.summary ? `: ${out.summary.split("\n")[0]!.slice(0, 160)}` : ""}`;
+      } else if (claims.length && r.status === "passed") {
+        attempt.reason = `claims edits to ${claims.slice(0, 5).join(", ")} that are not in its diff`;
       } else {
         // Each failed gate with its own words, so the next rung (and a person) knows what to fix (NS-180).
         const gates = (out.gates ?? []).filter((g) => g.status !== "passed").map((g) => (g.why ? `${g.name}: ${g.why}` : g.name));

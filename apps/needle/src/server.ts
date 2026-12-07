@@ -297,12 +297,14 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         const { job, receipt } = (await req.json()) as { job: number; receipt: Receipt };
         c.store.recordReceipt(receipt, job);
         revoke(job);
-        const o = receipt.outputs as { summary?: string | null; files?: number; reason?: string };
+        const o = receipt.outputs as { summary?: string | null; files?: number; reason?: string; unbacked?: string[]; lane?: { commits?: number } };
+        // An agent that changed nothing, or claims edits its diff does not show, gave up: a person's, not done (NS-105).
+        const gaveUp = receipt.status !== "passed" ? undefined : !o.files && !(o.lane?.commits ?? 0) ? "gave up: changed nothing" : o.unbacked?.length ? `gave up: claims edits to ${o.unbacked.slice(0, 5).join(", ")} that are not in its diff` : undefined;
         const current = c.store.job(job);
         if (current && current.status !== "cancelled") {
           // refused: the harness declined to start (red base, day's cap); that is not the item's failure (NS-184).
-          const status = receipt.status === "passed" ? "done" : receipt.status === "refused" ? "refused" : "failed";
-          const summary = [o.summary?.trim().split("\n").at(-1), o.files ? `${o.files} files changed — review with \`needle patch ${job}\`` : "no changes", o.reason]
+          const status = gaveUp ? "needs-decision" : receipt.status === "passed" ? "done" : receipt.status === "refused" ? "refused" : "failed";
+          const summary = [gaveUp, o.summary?.trim().split("\n").at(-1), o.files ? `${o.files} files changed — review with \`needle patch ${job}\`` : gaveUp ? undefined : "no changes", o.reason]
             .filter(Boolean)
             .join(" · ");
           c.store.updateJob(job, { status, summary });
@@ -322,8 +324,8 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
         const done = c.store.job(job);
         if (c.config.postbox?.inbox && done && done.status !== "cancelled") {
           const agent = c.store.agent(done.agent_id);
-          const ready = receipt.status === "passed" && (o.files ?? 0) > 0;
-          const state = ready ? "is ready for your review" : receipt.status === "passed" ? "finished with no changes" : `ended: ${receipt.status}`;
+          const ready = receipt.status === "passed" && (o.files ?? 0) > 0 && !gaveUp;
+          const state = ready ? "is ready for your review" : gaveUp ? gaveUp : `ended: ${receipt.status}`;
           const subject = `${done.subject ?? `job ${job}`} ${state}`;
           const body = (o.summary ?? "").trim().split("\n")[0]!.slice(0, 300) + (ready ? `\nReview: needle patch ${job} · apply: needle apply ${job} --close --commit` : "");
           await announce(c, { subject, body, ref: `needle/${c.config.repository.id}/job/${job}`, agent: agent ? { name: agent.name, emoji: agent.emoji } : undefined });

@@ -178,6 +178,9 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
   - pin: a red base stops the ladder before any agent runs or spends → apps/haystack/src/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
   - pin: for review the ladder stops at a patch and tears its lane down → apps/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
+  - pin: an agent that claims edits its diff does not show does not land → apps/haystack/src/work.test.ts › `an agent that claims edits its diff does not show does not land; the next rung is told which (NS-105)`
+  - pin: a summary's claimed edits are checked against the diff → apps/haystack/src/actor.test.ts › `continue-nudge (NS-104) > claiming an edit is not making it: files a summary says it edited that the diff does not show (NS-105)`
+  - pin: an agent job that changed nothing or claims unmade edits is a person's, not done → apps/needle/src/server.test.ts › `an agent job that changed nothing, or claims edits not in its diff, gave up: a person's, not done (NS-105)`
   - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
   - pin: a lane recorded through a symlinked path is listed once → apps/haystack/src/lanes.test.ts › `a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)`
 
