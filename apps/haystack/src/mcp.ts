@@ -96,19 +96,28 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
     },
     {
       name: "run_capability",
-      description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) with ${allowed.join(", ")} authority. Returns the receipt.`,
-      inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } } }, ["name"]),
+      description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) with ${allowed.join(", ")} authority. Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
+      inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
       call: async (a) => {
         const c = resolve(ctx.config, a.name);
         if (!c) throw new Error(`unknown capability: ${a.name}`);
         const missing = c.permissions.filter((p) => !allowed.includes(p));
         if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
+        let pattern: RegExp | undefined;
+        try {
+          pattern = a.grep ? new RegExp(a.grep) : undefined;
+        } catch (e) {
+          throw new Error(`grep is not a regular expression: ${(e as Error).message}`);
+        }
         const run = `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
         const tail: string[] = [];
+        const matches: string[] = [];
         const receipt = await execute(ctx, { run, capability: c.name, inputs: a.inputs ?? {}, origin: "direct" }, (e) => {
-          if (e.kind === "output" && e.message !== undefined) tail.push(e.message), tail.length > 40 && tail.shift();
+          if (e.kind !== "output" || e.message === undefined) return;
+          tail.push(e.message), tail.length > 40 && tail.shift();
+          if (pattern?.test(e.message) && matches.length < 500) matches.push(e.message);
         });
-        return { ...receipt, output_tail: tail };
+        return { ...receipt, output_tail: tail, ...(pattern && { output_matches: matches }) };
       },
     },
   ];
