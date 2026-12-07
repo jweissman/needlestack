@@ -4,7 +4,7 @@ import { invalidInputs, judge } from "./execute.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { insertRow, leadingState, normalize, parseRegister, planSetField, planSetState, select, setCell, stateOf, stateWords } from "./register.ts";
+import { insertRow, leadingState, normalize, parseRegister, planSetField, planSetState, readRegister, select, setCell, stateOf, stateWords } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -207,4 +207,30 @@ test("hs register add takes the next free id when none is given (NS-177)", async
   expect(p.next).toContain("| AB-13 | new thing |");
   expect(p.description).toContain("AB-13");
   expect((await planAdd(root, { sources: ["reg.md"] }, { id: "AB-99", what: "x" })).next).toContain("| AB-99 | x |");
+});
+
+test("grooming by command: reword an item, close it with a reason, or as a duplicate of another (NS-190)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-groom-"));
+  try {
+    writeFileSync(join(root, "register.md"), "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | parser crash | defect | open | P2 |\n| X-2 | the parser crashes on commas | defect | open | P1 |\n");
+    writeFileSync(join(root, ".haystack"), '[register]\nsources = ["register.md"]\n');
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    const hs = (...a: string[]) => Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, ...a], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+    const today = new Date().toISOString().slice(0, 10);
+    expect(hs("register", "set", "X-2", "--what", "The parser | crashes on trailing commas", "--apply").exitCode).toBe(0);
+    expect(hs("register", "set", "X-1", "--duplicate-of", "X-2", "--apply").stdout.toString()).toContain("set X-1 state open → closed: duplicate of X-2");
+    const text = await Bun.file(join(root, "register.md")).text();
+    expect(text).toContain(`| X-1 | parser crash | defect | closed (${today}): duplicate of X-2 | P2 |`);
+    expect(text).toContain("| X-2 | The parser / crashes on trailing commas | defect | open | P1 |");
+    // The reason is narrative: the item reads as closed.
+    const { items } = await readRegister(root, { sources: ["register.md"] });
+    expect(items.find((i) => i.id === "X-1")?.state).toBe("closed");
+    // A reason needs a state; a duplicate needs a real item.
+    expect(hs("register", "set", "X-2", "--reason", "because").stderr.toString()).toContain("--reason says why a state changed");
+    expect(hs("register", "set", "X-2", "--duplicate-of", "X-9").stderr.toString()).toContain("no such item");
+    expect(hs("register", "set", "X-2", "--state", "held", "--reason", "waits on the parser rewrite", "--apply").exitCode).toBe(0);
+    expect(await Bun.file(join(root, "register.md")).text()).toContain(`| X-2 | The parser / crashes on trailing commas | defect | held (${today}): waits on the parser rewrite | P1 |`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

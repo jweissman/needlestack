@@ -24,7 +24,7 @@ import { expandSources, normalize, parseRegister, providerRows, planAdd, planSet
 
 export type Change =
   | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string } }
-  | { op: "set"; id: string; fields: { state?: string; pri?: string; capability?: string; owner?: string } };
+  | { op: "set"; id: string; fields: { state?: string; pri?: string; capability?: string; owner?: string; what?: string; reason?: string } };
 
 export interface ChangePlan {
   files: { path: string; next: string }[];
@@ -45,14 +45,14 @@ export async function planChange(root: string, config: HaystackConfig, change: C
     const p = await planAdd(root, config.register, { ...change.item, id: change.item.id ?? "" });
     return { files: [{ path: p.path, next: p.next }], ids: [/add (\S+)/.exec(p.description)?.[1] ?? change.item.id ?? ""], description: p.description };
   }
-  let patch: FilePatch | undefined = change.fields.state ? await planSetState(root, config.register, change.id, change.fields.state) : undefined;
+  let patch: FilePatch | undefined = change.fields.state ? await planSetState(root, config.register, change.id, change.fields.state, undefined, change.fields.reason) : undefined;
   for (const field of SETTABLE) {
     const value = change.fields[field];
     if (value === undefined) continue;
     const next = await planSetField(root, config.register, change.id, field, value, patch?.next);
     patch = { ...next, description: patch ? `${patch.description}; ${next.description.replace(`set ${change.id} `, "")}` : next.description };
   }
-  if (!patch) throw new Error("a change sets --state, --pri, --capability or --owner");
+  if (!patch) throw new Error("a change sets --state, --pri, --capability, --owner or --what (and --reason, or --duplicate-of ID, with a state)");
   return { files: [{ path: patch.path, next: patch.next }], ids: [change.id], description: patch.description };
 }
 
@@ -112,7 +112,7 @@ export function readBack(change: Change, ids: string[], before: Read[], after: R
   if (item && (item as { source?: string }).source?.startsWith("provider:")) return undefined;
   // An item moved out of the register's sources (a record of closed items) counts as closed.
   if (!item) return change.fields.state && stateOf(change.fields.state, stateWords(config.register)) === "closed" ? undefined : `${change.id} is gone`;
-  const { state, ...rest } = change.fields;
+  const { state, reason: _reason, ...rest } = change.fields;
   if (state && item.state !== stateOf(state, stateWords(config.register))) return `${change.id} reads ${item.state}, not ${state}`;
   for (const [k, v] of Object.entries(rest)) if (v !== undefined && (item as Record<string, unknown>)[k] !== v) return `${change.id} ${k} reads ${String((item as Record<string, unknown>)[k])}, not ${v}`;
   return undefined;

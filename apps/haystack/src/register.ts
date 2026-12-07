@@ -678,7 +678,7 @@ const kept = (item: Item) => {
     throw new Error(`${item.id} is kept by ${item.source} where it lives; name an adapter ([register] adapter) to change it`);
 };
 
-export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string): Promise<FilePatch> {
+export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string, reason?: string): Promise<FilePatch> {
   const facts = await readRegister(root, config);
   const item = facts.items.find((i) => i.id === id);
   if (!item) throw new Error(`no item ${id}`);
@@ -701,11 +701,15 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   const dated = narrative
     ? `${narrative[1]}${word}${narrative[3]}${narrative[4] ? `(${today})` : ""}${before.slice(narrative[0].length)}`.trim()
     : /\(\d{4}-\d{2}-\d{2}\)\s*$/.test(before) ? `${word} (${today})` : word;
-  return { path: item.source, next: setCell(text, item, "state", dated), description: `set ${id} state ${item.said ?? item.state} → ${word}${meant !== word ? ` (${meant})` : ""}` };
+  // A reason (NS-190) is the cell's narrative, dated: "closed (2026-12-07): duplicate of NS-12". It replaces any
+  // earlier narrative, since it says why the state is what it now is.
+  const why = reason?.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+  const cell = why ? `${word} (${today}): ${why}` : dated;
+  return { path: item.source, next: setCell(text, item, "state", cell), description: `set ${id} state ${item.said ?? item.state} → ${word}${meant !== word ? ` (${meant})` : ""}${why ? `: ${why}` : ""}` };
 }
 
-/** The fields grooming changes besides state (NS-190): priority, capability, owner. */
-export const SETTABLE = ["pri", "capability", "owner"] as const;
+/** The fields grooming changes besides state (NS-190): priority, capability, owner, and the item's own words. */
+export const SETTABLE = ["pri", "capability", "owner", "what"] as const;
 
 /** Plans changing one field of an item, in place, on `written` (the file as already patched) when given. */
 export async function planSetField(root: string, config: RegisterConfig = {}, id: string, field: (typeof SETTABLE)[number], value: string, written?: string): Promise<FilePatch> {
@@ -714,6 +718,8 @@ export async function planSetField(root: string, config: RegisterConfig = {}, id
   if (!item) throw new Error(`no item ${id}`);
   kept(item);
   if (field === "pri" && !/^P[0-3]$/.test(value)) throw new Error(`priority ${value} is not P0–P3`);
+  if (field === "what") value = value.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+  if (field === "what" && !value) throw new Error("--what needs some words");
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
   const before = rawCell(text, item, field);
   return { path: item.source, next: setCell(text, item, field, value), description: `set ${id} ${field} ${before || "—"} → ${value}` };

@@ -161,7 +161,7 @@ const HELP = `hs — repository appliance
   register show ID [--json]
   register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
                [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
-  register set ID [--state S] [--pri P] [--capability C] [--owner O] [--apply]
+  register set ID [--state S [--reason WHY]] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--apply]
   serve --stdio                         runner mode (NDJSON runner protocol)
   mcp [--grant read,register]           MCP server over stdio: read, order and run the project
   agent run --lane ID [--profile P] [--goal TEXT]
@@ -346,7 +346,7 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
               owner: one(o, "owner"),
             },
           }
-        : { op: "set" as const, id: id ?? "", fields: { state: one(o, "state"), pri: one(o, "pri"), capability: one(o, "capability"), owner: one(o, "owner") } };
+        : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
     const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
     if (change.op === "add") await warnNearby(change.item.what, facts.items);
     if (!o.flags.has("apply")) {
@@ -360,6 +360,21 @@ async function register(ctx: RunContext, o: Options): Promise<number> {
     return 0;
   }
   throw new Error(`unknown register action ${action}`);
+}
+
+/** What `hs register set` changes (NS-190): --duplicate-of closes with the other item named, which must exist. */
+function setFields(o: Options, items: Item[]) {
+  const dup = one(o, "duplicate-of");
+  if (dup && !items.some((i) => i.id === dup)) throw new Error(`--duplicate-of ${dup}: no such item`);
+  if (one(o, "reason") && !one(o, "state") && !dup) throw new Error("--reason says why a state changed: give --state too");
+  return {
+    state: dup ? (one(o, "state") ?? "closed") : one(o, "state"),
+    reason: dup ? `duplicate of ${dup}${one(o, "reason") ? `; ${one(o, "reason")}` : ""}` : one(o, "reason"),
+    pri: one(o, "pri"),
+    capability: one(o, "capability"),
+    owner: one(o, "owner"),
+    what: one(o, "what"),
+  };
 }
 
 /** Near-duplicate warnings on stderr (NS-199): the writer merges or rewords; nothing is refused. */
