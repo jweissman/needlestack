@@ -9,8 +9,8 @@ behind it is in [the next Kyrie attempt](../design/2026-12-04-kyrie-next-attempt
 ## 1. Install a pinned hs
 
 ```sh
-bun install --global github:jweissman/needlestack#v0.1.0
-hs --version          # hs 0.1.0 (<revision>)
+bun install --global github:jweissman/needlestack#cad522e   # the candidate; v0.1.0 once tagged
+hs --version          # hs 0.1.0 (cad522e)
 ```
 
 Every receipt and `hs stats` name the hs that read them. Pin a tag or a commit,

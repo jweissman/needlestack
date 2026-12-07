@@ -180,7 +180,7 @@ run the one documented command, then run all read-only views. No step refers to 
 
 ### Upstream definition of done: Kyrie may start adoption
 
-_All met on 2026-12-07 (NS-315 to NS-319, tag `v0.1.0`). The contract to hand Kyrie is [provider-gate.md](../haystack/provider-gate.md)._
+_Met on 2026-12-07 (NS-315 to NS-319) at revision `cad522e`, the install target until the owner tags it `v0.1.0` (NS-276). The contract to hand Kyrie is [provider-gate.md](../haystack/provider-gate.md)._
 
 Needlestack should invite a third Kyrie attempt when all of these are true on the candidate revision:
 

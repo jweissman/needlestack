@@ -96,10 +96,67 @@ export async function examine(ctx: RunContext, now = new Date()): Promise<{ find
     });
   } else if (S.streamsOf(ctx.config).length) add({ check: "sprint", verdict: "info", says: "streams are declared but no sprint is running", next: "hs sprint plan --apply" });
 
+  // Program constraints (NS-307): limits on how much is taken on at once, so finishing beats starting. Warnings,
+  // never gates: they say where the program is spreading, and what would bring it back.
+  const { listLanes } = await import("./lanes.ts");
+  const lanes = await listLanes(ctx.root).catch(() => []);
+  for (const f of programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now)) add(f);
+
   if (s.notes.untriaged > 10) add({ check: "notes", verdict: "warn", says: `${s.notes.untriaged} notes wait for triage (oldest ${s.notes.oldest?.slice(0, 10)})`, next: "hs notes" });
   const stale = s.flow.stale_open.length;
   if (stale) add({ check: "flow", verdict: "info", says: `${stale}+ open item(s) unchanged for two weeks or more (${s.flow.stale_open.map((i) => i.id).slice(0, 3).join(" ")})`, next: "hs tidy" });
   return { findings: out, health };
+}
+
+export interface Limits {
+  /** Initiatives active at once. */
+  initiatives: number;
+  /** Days work may wait in a lane for a person's decision (land, review, remove). */
+  review_days: number;
+  /** Open items above which filing more than is closed is over budget. */
+  open_budget: number;
+}
+
+export const LIMITS: Limits = { initiatives: 3, review_days: 2, open_budget: 120 };
+
+/** The owner's limits, from [doctor] in .haystack, over the defaults. */
+export function limitsOf(config: RunContext["config"]): Limits {
+  const d = ((config as { doctor?: Partial<Limits> }).doctor ?? {}) as Partial<Limits>;
+  const n = (v: unknown, dflt: number) => (typeof v === "number" && v >= 0 ? v : dflt);
+  return { initiatives: n(d.initiatives, LIMITS.initiatives), review_days: n(d.review_days, LIMITS.review_days), open_budget: n(d.open_budget, LIMITS.open_budget) };
+}
+
+/** Pure: the program constraints as findings. */
+export function programConstraints(
+  items: { id: string; kind: string; state: string }[],
+  flow: { opened: { id: string }[]; closed: { id: string }[] },
+  lanes: { id: string; item?: string; created: string; ahead?: number }[],
+  limits: Limits,
+  now: Date,
+): Finding[] {
+  const out: Finding[] = [];
+  const active = items.filter((i) => i.kind === "initiative" && i.state === "active");
+  out.push(
+    active.length > limits.initiatives
+      ? { check: "initiatives", verdict: "warn", says: `${active.length} initiatives active (limit ${limits.initiatives}): ${active.map((i) => i.id).join(" ")}; hold one until another finishes`, next: "hs register set ID --state held" }
+      : { check: "initiatives", verdict: "ok", says: `${active.length} active (limit ${limits.initiatives})` },
+  );
+  const state = new Map(items.map((i) => [i.id, i.state]));
+  const waiting = lanes.filter((l) => l.item && state.get(l.item) !== undefined && state.get(l.item) !== "closed" && days(l.created, now) > limits.review_days);
+  const done = lanes.filter((l) => l.item && state.get(l.item) === "closed");
+  if (waiting.length)
+    out.push({ check: "review", verdict: "warn", says: `${waiting.length} lane(s) have waited over ${limits.review_days} days for a decision: ${waiting.map((l) => `${l.id} (${days(l.created, now)}d)`).slice(0, 5).join(" ")}; land, review or remove`, next: "hs lane list" });
+  else out.push({ check: "review", verdict: "ok", says: `nothing has waited over ${limits.review_days} days` });
+  if (done.length) out.push({ check: "lanes", verdict: "info", says: `${done.length} lane(s) for closed items: ${done.map((l) => l.id).slice(0, 5).join(" ")}${done.length > 5 ? " …" : ""}`, next: "hs lane rm LANE" });
+  const open = items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length;
+  const filed = flow.opened.length;
+  const closed = flow.closed.length;
+  out.push(
+    open > limits.open_budget && filed > closed
+      ? { check: "intake", verdict: "warn", says: `${open} open (budget ${limits.open_budget}) and ${filed} filed against ${closed} closed this week: merge or retire one for each new item`, next: "hs tidy" }
+      : { check: "intake", verdict: "ok", says: `${open} open (budget ${limits.open_budget}); ${filed} filed, ${closed} closed this week` },
+  );
+  return out;
 }
 
 const MARK: Record<Verdict, string> = { ok: "✓", warn: "!", fail: "✗", info: "·" };

@@ -92,7 +92,7 @@ The default help is rungs 0–3. Rungs 4 and 5 come later.
 
 | Phase | Work | Exit |
 | --- | --- | --- |
-| **0. Stop growing** (this cycle) | Done today: the freeze, the default help as one journey, layers marked, notes triaged, the queue cleared, CI, the ratchet tightened. Remaining: NS-307 (constraints), NS-305 (advisory judges), NS-290 (drifted baselines) | The default help is one journey of eight commands ✓. Open items fall cycle over cycle |
+| **0. Stop growing** (this cycle) | Done today: the freeze, the default help as one journey, layers marked, notes triaged, the queue cleared, CI, the ratchet tightened. NS-307's constraints are `hs doctor` warnings (2026-12-07): `[doctor] initiatives = 3`, `review_days = 2`, `open_budget = 120`. Remaining: NS-305 (advisory judges), NS-290 (drifted baselines) | The default help is one journey of eight commands ✓. Open items fall cycle over cycle |
 | **1. The waist** | NS-295 the registry, NS-296 the envelope, NS-297 state and `--pure`, NS-308 narrowing `execute.ts` | One command gives the same result through CLI, MCP, steward and worker. The layers baseline is at zero |
 | **2. Honest evidence** | NS-298 caching, NS-299 checks without a shell, NS-300 proof strength, NS-301 authority, NS-302 roles, NS-303 the health profile, NS-304 plan signals | Every verdict says its sources, revision, freshness and why any reuse was allowed |
 | **3. Portability** | NS-292 a binary, NS-293 Python boundaries, NS-291 Makefile wiring, NS-311 provider pins in CI, NS-310 external trials | Two outside maintainers keep `hs verify` after the trial without our help, one of them not on TypeScript |

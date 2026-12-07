@@ -98,6 +98,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `ceremonies` The board, the sprint cycle, and three people in the tool: the doctor (health manager), the guru (project lead) and the tutor
   - pin: the board shows columns by state with icons, urgent first → apps/haystack/src/ceremonies.test.ts › `the board: columns by state with icons, urgent first; by owner when asked`
   - pin: the doctor answers only from its findings → apps/haystack/src/ceremonies.test.ts › the doctor answers from its findings through a local model, and only says what they say
+  - pin: the doctor says when the program spreads: initiatives over the limit, work waiting on a person, intake over budget → apps/haystack/src/doctor.test.ts › `program constraints: too many initiatives, work waiting on a person, and intake over budget are said, never gated (NS-307)`
   - pin: the guru finds critical paths and labels a sketch as inference → apps/haystack/src/ceremonies.test.ts › `the guru: the longest chain of open needs per initiative, first step first, with a person's decisions; a sketch is labelled inference`
   - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
 
