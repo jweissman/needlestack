@@ -123,6 +123,28 @@ The rules that bind everything else bind this too: a model's judgement advises a
 writes, the script is shown and never run by `plan` itself, and every patch is a dry run until
 `--apply`.
 
+### 9. Proposed, not yet decided: a conductor per machine, an orchestrator per repository
+
+Today four long-running processes overlap: `needle serve` (per repository: schedules, receipts,
+agent jobs, the page), `hs listen` (per repository: claims those jobs), `pals serve` (per machine:
+rooms on `~/.postbox`) and `hs serve --stdio` (a runner). There are also three `wake` commands. Most
+needle-or-haystack questions become a question of which of two roles owns a thing:
+
+| | **conductor**: one per machine | **orchestrator**: one per repository |
+| --- | --- | --- |
+| owns | the local model and its budget, agent concurrency across repositories, the fleet list, the postbox and notifications, machine-wide schedules | a warm facts snapshot (register, atlas, providers, index), file watching, checks and their cache, lanes and agent processes, receipts |
+| today | `pals serve`, parts of `needle serve`, `hs fleet` | `needle serve`, `hs listen` |
+
+**Commands are plain objects.** A command is a registry entry with metadata, an input schema and
+`run(ctx, input) → result`, with no knowledge of how it was called. The same object runs in-process
+(the `hs` CLI, CI), inside a warm orchestrator, or as an MCP tool. hs may start or reuse an
+orchestrator to answer faster (a warm snapshot takes away the cost of reparsing and of startup), but a daemon is
+**an accelerator, never a requirement**: `hs verify --pure` and CI stay process-only, and every
+command gives the same answer cold.
+
+To decide (NS-337): whether needle becomes the conductor and orchestrator, or hs grows them and needle
+keeps only what crosses machines; and which commands start one, and how a person sees and stops it.
+
 ## Why
 
 - 63 commands accumulated one at a time, each with its own flags and output. Without a registry,
@@ -133,7 +155,8 @@ writes, the script is shown and never run by `plan` itself, and every patch is a
 
 ## Consequences
 
-- The next work is the registry (NS-295), then the renames with aliases, `support` discovery,
+- The next work is the registry (NS-295), with commands as plain objects so that §9's choice stays
+  open, then the renames with aliases, `support` discovery,
   `ui.ts`, and the scale work. Each lands behind tests, with old names kept as aliases.
 - needle and pals items stay in the register, held, so nothing is lost.
 - For Kyrie: a shadow run first (`hs shadow`, then `hs upkeep` after a few weeks), and providers that
