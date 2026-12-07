@@ -64,7 +64,7 @@ made of workflow's own imports. The registry is the seed of NS-295.
 | --- | --- | --- |
 | 1.1 The responsibility boundary is incoherent | **Agree** | The layers boundary (done). NS-309: one owner for local agent lifecycle. NS-308: narrow `execute.ts` |
 | 1.2 The command layer is the architecture | **Agree** | NS-295, a typed command registry. Start with MCP (the smallest surface), then CLI dispatch. Help is generated from it |
-| 1.3 No single fact or verdict model | **Agree; it's the gists' own medallion** | NS-296 (absorbs NS-252): observations and verdicts, with execution, evidence and verdict separate (3.3). First slice on 2026-12-07: verify and gates build the envelope; receipts, stats and the CI comment read it. Health and the pals are next |
+| 1.3 No single fact or verdict model | **Agree; it's the gists' own medallion** | NS-296 (absorbs NS-252): observations and verdicts, with execution, evidence and verdict separate (3.3). On 2026-12-07 verify and gates build the envelope and keep the last one; receipts, stats, the CI comment, health (at a clean HEAD) and the published verify report the pals read all take it from there |
 | 1.4 State is fragmented | **Agree** | NS-297: state classes, `verify --pure`, one storage module, versioned schemas |
 | 1.5 Caching on declarations | **Mostly agree** | A check with no `inputs` is never cached already, so the default is "none". NS-298 adds the revision, hs's version, declared environment keys, the dirty state, and a "why reused" |
 | 1.6 Arbitrary shell checks | **Agree, in steps** | argv commands exist; NS-299 adds built-in providers and an explicit `shell = true` |

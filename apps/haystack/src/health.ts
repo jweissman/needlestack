@@ -44,6 +44,8 @@ export interface Health {
   score: number;
   word: "thriving" | "healthy" | "fair" | "strained" | "ailing" | "unknown";
   facets: Record<Part, FacetHealth>;
+  /** Where pins and ratchets were read: verify's kept evidence at this clean HEAD, or the sources (NS-296). */
+  read?: string;
 }
 
 export interface HealthSignals {
@@ -96,12 +98,14 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   // Debt: open debt items, ratchets that slipped, and a pile of untriaged notes.
   const debt = open(of("debt"));
   const slipped = (signals.ratchets ?? []).filter((r) => r.status === "regressed").length;
+  // A ratchet that could not be measured is unknown, not slipped: said, never scored (NS-296).
+  const unmeasured = (signals.ratchets ?? []).filter((r) => r.status === "unknown" || r.status === "error").length;
   const pile = Math.max(0, (signals.untriaged ?? 0) - 10);
   const tLoad = debt.reduce((n, i) => n + weightOf(i.pri), 0) + slipped * 10 + pile;
   const t: FacetHealth = {
     score: ease(tLoad, 30),
     known: live.length > 0,
-    says: [debt.length ? `${debt.length} open` : "no debt items", slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
+    says: [debt.length ? `${debt.length} open` : "no debt items", slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", unmeasured ? `${unmeasured} unmeasured` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
     open: debt.length,
     top: heaviest(debt),
   };
@@ -133,6 +137,7 @@ export function renderHealth(h: Health, name?: string): string {
     const x = h.facets[f];
     out.push(`  ${f.padEnd(9)} ${meter(x.score, 10, x.known)} ${x.known ? String(x.score).padStart(3) : "  ?"}  ${x.says}${x.top.length ? `  · ${x.top.join(" ")}` : ""}`);
   }
+  if (h.read) out.push(`  read from ${h.read}`);
   return out.join("\n");
 }
 
@@ -150,9 +155,27 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { readings, series } = await import("./measure.ts");
   const { existsSync, readFileSync } = await import("node:fs");
   const { items } = await readRegister(root, config.register);
+  // Verify's own evidence, when it was taken at this clean HEAD: the same verdicts, never read twice (NS-296).
+  const facts = await import("./facts.ts");
+  const kept = facts.keptEvidence(root, "verify");
+  const { revisionOf } = await import("./execute.ts");
+  const head = kept && !kept.revision.endsWith("+dirty") ? await revisionOf(root) : undefined;
+  if (kept && head === kept.revision) {
+    const pinSeen = kept.observations.filter((o) => o.id.startsWith("pin:"));
+    const ratchets = kept.observations
+      .filter((o) => o.id.startsWith("ratchet:"))
+      .map((o) => ({ status: o.execution === "error" ? "unknown" : (o.value as { status?: string } | undefined)?.status }));
+    const untriaged = await readNotes(root, config.register ?? {})
+      .then((ns) => ns.filter((n) => !n.triaged).length)
+      .catch(() => 0);
+    const { coldFacet } = await import("./cold.ts");
+    const pins = { total: pinSeen.length, holding: pinSeen.filter((o) => o.value === true).length };
+    const h = health(items, { pins, ratchets, untriaged, cold: coldFacet(root, config) }, (config as { health?: HealthConfig }).health);
+    return { ...h, read: `verify's evidence at ${kept.revision}`, items };
+  }
   // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
   const { asPins, lastProvided } = await import("./providers.ts");
-  const pins = await (await import("./facts.ts"))
+  const pins = await facts
     .readAtlas(root, config, items)
     .then(({ atlas }) => checkAtlasPins(root, atlas))
     .then((rs) => [...rs, ...asPins(lastProvided(root, config))])

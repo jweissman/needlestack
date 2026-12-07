@@ -2,7 +2,7 @@
 // bound to the capability version, inputs, runner and revision.
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
-import { acceptFacts, hydrate, type Facts } from "./facts.ts";
+import { acceptFacts, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { envelope, judge as verdictOf, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
@@ -489,6 +489,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const boundariesV = verdictOf("boundaries", boundarySeen, boundaryFailures);
   const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
   const failures = reasons(evidence);
+  keepEvidence(ctx.root, "verify", evidence);
   const open = register.items.filter((i) => i.state !== "closed");
   // The verdict passed over this snapshot: accept it, whole (facts.ts). A failed one leaves the last accepted.
   if (!failures.length) acceptFacts(ctx.root, facts, "verify");

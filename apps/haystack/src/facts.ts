@@ -14,6 +14,7 @@ import { dirname } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { toolVersion } from "./version.ts";
+import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
@@ -164,4 +165,34 @@ export async function readAtlas(root: string, config: HaystackConfig, items: Par
     if (attempt && attempt.faults.length && attempt.at > (accepted?.at ?? "")) words.push(`provider ${name}: the last attempt failed: ${attempt.faults[0]}`);
   }
   return { atlas, stale: words.join("; ") || undefined, providers: results };
+}
+
+const evidencePath = (root: string, name: string) => localState(root, "evidence", `${name.replace(/[^\w.-]+/g, "_")}.json`);
+
+/**
+ * Keeps the last envelope a gate built (verify, or gate:NAME), pass or fail: a record of what was observed, not an
+ * acceptance. Views that must not run anything (health, the pals) read it when it was taken at a clean HEAD (NS-296).
+ */
+export function keepEvidence(root: string, name: string, e: Envelope): void {
+  if (!haystackDir(root)) return;
+  const path = evidencePath(root, name);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(`${path}.next`, JSON.stringify(e));
+    renameSync(`${path}.next`, path);
+  } catch {
+    // evidence kept for views is a convenience; it never fails a gate
+  }
+}
+
+/** The last envelope kept under NAME, if it reads. */
+export function keptEvidence(root: string, name: string): Envelope | undefined {
+  const path = evidencePath(root, name);
+  if (!existsSync(path)) return undefined;
+  try {
+    const e = JSON.parse(readFileSync(path, "utf8")) as Envelope;
+    return e?.schema === 1 && Array.isArray(e.observations) && Array.isArray(e.verdicts) ? e : undefined;
+  } catch {
+    return undefined;
+  }
 }

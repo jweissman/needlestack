@@ -138,6 +138,7 @@ export async function runGate(ctx: RunContext, name: string): Promise<GateResult
   const observations = [...new Map(requirements.flatMap((r) => r.observations ?? []).map((o) => [o.id, o])).values()];
   const verdicts = requirements.map((r) => ({ rule: r.requirement, outcome: r.outcome!, evidence: (r.observations ?? []).map((o) => o.id), explanation: r.passed ? [] : r.detail.length ? r.detail : ["failed"] }));
   const evidence = envelope(ctx.revision, observations, verdicts);
+  (await import("./facts.ts")).keepEvidence(ctx.root, name === "verify" ? "verify" : `gate:${name}`, evidence);
   // A gate that passed over a provider snapshot accepts it, whole; a failed one leaves the last accepted (facts.ts).
   if (!failures.length && ctx.config.provider) (await import("./facts.ts")).acceptFacts(ctx.root, await factsOf(ctx), `gate:${name}`);
   return { name, description: gate.description, passed: outcomeOf(verdicts) === "holds", requirements, failures, evidence };

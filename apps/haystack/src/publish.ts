@@ -71,13 +71,18 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
       );
     } else if (topic === "verify") {
       const v = await verify(ctx);
+      // The envelope's word (NS-296): a pal can tell "could not run" from "false" without rereading anything.
+      const { digestOf } = await import("./evidence.ts");
+      const d = digestOf(v.evidence);
+      const word = d.outcome === "holds" ? "passes" : d.outcome === "unknown" ? "cannot say (a check could not run)" : "fails";
+      const verdicts = v.evidence.verdicts.map((x) => ({ rule: x.rule, outcome: x.outcome, explanation: x.explanation.slice(0, 6) }));
       emit(
         "verify",
         `${project} verify`,
-        v.failures.length ? `verify fails at ${ctx.revision}: ${v.failures.length} problem(s).` : `verify passes at ${ctx.revision}.`,
+        v.failures.length ? `verify ${word} at ${ctx.revision}: ${v.failures.length} problem(s).` : `verify passes at ${ctx.revision}.`,
         v.failures.slice(0, 6),
-        { revision: ctx.revision, dimensions: v.dimensions, failures: v.failures, stats: v.stats },
-        v.failures.length ? `verify fails at ${ctx.revision}:\n\n${v.failures.map((f) => `- ${f}`).join("\n")}\n` : `verify passes at ${ctx.revision}.\n`,
+        { revision: ctx.revision, dimensions: v.dimensions, failures: v.failures, stats: v.stats, evidence: { ...d, verdicts } },
+        v.failures.length ? `verify ${word} at ${ctx.revision}:\n\n${v.failures.map((f) => `- ${f}`).join("\n")}\n` : `verify passes at ${ctx.revision}.\n`,
       );
     } else if (topic === "backlog") {
       // What could be worked next, for pals reviewing the backlog: they nominate with READY: ID — why (hs intake).
