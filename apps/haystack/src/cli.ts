@@ -166,6 +166,8 @@ const HELP = `hs — repository appliance
   register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
                [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
   register set ID [--state S [--reason WHY]] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--apply]
+  kernel [OP ['{"arg": …}']]            the plumbing contract: NDJSON queries over stdio (hello summary items item atlas
+                                        pins providers verify) against a warm snapshot; with OP, one answer (docs/haystack/kernel.md)
   serve --stdio                         runner mode (NDJSON runner protocol)
   mcp [--grant read,register]           MCP server over stdio: read, order and run the project
   agent run --lane ID [--profile P] [--goal TEXT]
@@ -1334,6 +1336,21 @@ async function main(argv: string[]): Promise<number> {
       if (bad.length) throw new Error(`unknown grant ${bad.join(", ")} (grants: ${GRANTS.join(", ")})`);
       await serveMcp(ctx, { grants, version: "0.1.0" });
       return 0;
+    }
+    case "kernel": {
+      // NS-339: the plumbing contract over stdio (docs/haystack/kernel.md); a warm snapshot, rebuilt when its inputs move.
+      const K = await import("./kernel.ts");
+      const answer = K.kernel(() => context(root, false, true));
+      if (!action) return await K.serveKernel(answer), 0;
+      let args: Record<string, unknown> = {};
+      try {
+        args = o.words[2] ? JSON.parse(o.words[2]) : {};
+      } catch {
+        throw new Error(`hs kernel ${action} '{"…": …}': the arguments are one JSON object`);
+      }
+      const r = await answer({ id: 1, op: action, args });
+      console.log(JSON.stringify(r));
+      return r.ok ? 0 : r.error.code === "failed" ? 2 : 1;
     }
     case "serve":
       if (!o.flags.has("stdio")) throw new Error("only --stdio is implemented");

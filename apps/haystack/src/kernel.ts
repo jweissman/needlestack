@@ -1,0 +1,253 @@
+// The kernel contract (NS-339): Haystack's plumbing as a few query-shaped operations over one snapshot, the same
+// whichever implementation answers (this one, or hsr). It is what porcelain and models are built on, and what a
+// parity harness compares. docs/haystack/kernel.md is the contract in words.
+//
+// Wire: one compact JSON object per line on stdin and stdout.
+//   → {"id": 1, "op": "items", "args": {"state": "open", "limit": 20}}
+//   ← {"id": 1, "ok": true, "snapshot": "8e6c1f1:3f2a…", "result": {…}}
+//   ← {"id": 2, "ok": false, "error": {"code": "not_found", "message": "no item NS-999"}}
+//
+// Rules: items are referenced by id everywhere except `items` and `item`; nothing is sent twice; answers are
+// bounded (a limit, a depth) so neither a process nor a model ever receives the whole register by accident.
+
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
+import { atlasPins } from "./pins.ts";
+import { factsOf, verify, type RunContext } from "./execute.ts";
+import type { Facts } from "./facts.ts";
+import { expandSources, type Item } from "./register.ts";
+import { setPure } from "./state.ts";
+import { toolVersion } from "./version.ts";
+
+export const PROTOCOL = 1;
+export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify"] as const;
+export type Op = (typeof OPS)[number];
+
+export interface Request {
+  id?: unknown;
+  op: string;
+  args?: Record<string, unknown>;
+}
+export type Response =
+  | { id: unknown; ok: true; snapshot: string; result: unknown }
+  | { id: unknown; ok: false; error: { code: "bad_request" | "unknown_op" | "not_found" | "failed"; message: string } };
+
+/** An item as the kernel sends it: the register's fields, and where it is written. */
+export interface KernelItem {
+  id: string;
+  what: string;
+  kind: string;
+  state: string;
+  pri: string;
+  capability?: string;
+  initiative?: string;
+  needs: string[];
+  owner?: string;
+  tags?: string[];
+  source: string;
+  line: number;
+}
+
+const itemOf = (i: Item): KernelItem => ({
+  id: i.id,
+  what: i.what,
+  kind: i.kind,
+  state: i.state,
+  pri: i.pri,
+  ...(i.capability ? { capability: i.capability } : {}),
+  ...(i.initiative ? { initiative: i.initiative } : {}),
+  needs: i.needs,
+  ...(i.owner ? { owner: i.owner } : {}),
+  ...(i.tags?.length ? { tags: i.tags } : {}),
+  source: i.source,
+  line: i.line,
+});
+
+const MAX = 500;
+
+class Refused extends Error {
+  constructor(
+    public code: "bad_request" | "not_found",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const str = (v: unknown, name: string): string | undefined => {
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") throw new Refused("bad_request", `${name} must be a string`);
+  return v;
+};
+const num = (v: unknown, name: string, dflt: number): number => {
+  if (v === undefined) return dflt;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) throw new Refused("bad_request", `${name} must be a whole number`);
+  return v;
+};
+
+/** What the snapshot was built from: HEAD and every file it read. When the stamp moves, the snapshot is rebuilt. */
+function stamp(ctx: RunContext): string {
+  const files = [".haystack", ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : [])];
+  const marks = files.map((f) => {
+    try {
+      const s = statSync(join(ctx.root, f));
+      return `${f}:${s.size}:${s.mtimeMs}`;
+    } catch {
+      return `${f}:-`;
+    }
+  });
+  return new Bun.CryptoHasher("sha256").update(`${ctx.revision}\n${marks.join("\n")}`).digest("hex").slice(0, 12);
+}
+
+/**
+ * A kernel over one repository. `context` builds a fresh run context (config and revision); the snapshot is kept
+ * warm and rebuilt only when what it was built from changes, so a long-running kernel answers repeat questions fast.
+ */
+export function kernel(context: () => Promise<RunContext>) {
+  let warm: { stamp: string; ctx: RunContext; facts: Facts } | undefined;
+  const snapshot = async () => {
+    const ctx = await context();
+    const s = stamp(ctx);
+    if (!warm || warm.stamp !== s) warm = { stamp: s, ctx, facts: await factsOf(ctx) };
+    return warm;
+  };
+
+  const ops: Record<Op, (a: Record<string, unknown>, w: NonNullable<typeof warm>) => Promise<unknown> | unknown> = {
+    hello: (_, w) => ({ protocol: PROTOCOL, tool: toolVersion(), revision: w.ctx.revision, ops: OPS }),
+
+    summary: (_, { facts }) => {
+      const work = facts.register.items.filter((i) => i.kind !== "initiative");
+      const count = (xs: Item[], key: (i: Item) => string) => xs.reduce<Record<string, number>>((m, i) => ((m[key(i)] = (m[key(i)] ?? 0) + 1), m), {});
+      return {
+        items: work.length,
+        initiatives: facts.register.items.length - work.length,
+        by_state: count(work, (i) => i.state),
+        by_kind: count(work, (i) => i.kind),
+        capabilities: allCapabilities(facts.atlas).size,
+        pins: atlasPins(facts.atlas).length,
+        providers: facts.providers.map((p) => ({ name: p.provider, faults: p.faults.length })),
+      };
+    },
+
+    items: (a, { facts }) => {
+      const want = (k: string) => str(a[k], k);
+      const [state, kind, capability, initiative, pri] = ["state", "kind", "capability", "initiative", "pri"].map(want);
+      const ids = a.ids === undefined ? undefined : Array.isArray(a.ids) && a.ids.every((x) => typeof x === "string") ? new Set(a.ids as string[]) : (() => { throw new Refused("bad_request", "ids must be a list of strings"); })();
+      const limit = Math.min(num(a.limit, "limit", 50), MAX);
+      const offset = num(a.offset, "offset", 0);
+      const hits = facts.register.items.filter(
+        (i) => (!state || i.state === state) && (!kind || i.kind === kind) && (!capability || i.capability === capability) && (!initiative || i.initiative === initiative) && (!pri || i.pri === pri) && (!ids || ids.has(i.id)),
+      );
+      return { total: hits.length, offset, items: hits.slice(offset, offset + limit).map(itemOf) };
+    },
+
+    item: (a, { facts }) => {
+      const id = str(a.id, "id");
+      if (!id) throw new Refused("bad_request", "id is required");
+      const i = facts.register.items.find((x) => x.id === id);
+      if (!i) throw new Refused("not_found", `no item ${id}`);
+      return { ...itemOf(i), blocks: facts.register.items.filter((x) => x.needs.includes(id)).map((x) => x.id) };
+    },
+
+    atlas: (a, { facts, ctx }) => {
+      const depth = num(a.depth, "depth", 1);
+      const path = str(a.path, "path");
+      // The same placement as hs atlas (aliases, families, hashtags), sent as ids: an item is never copied per node.
+      const view = atlasView(facts.atlas, facts.register.items, ctx.config.atlas?.aliases);
+      type V = AtlasView["nodes"][number];
+      const ids = (xs: Item[]) => xs.map((i) => i.id);
+      const node = (n: V, left: number): unknown => ({
+        path: n.path,
+        title: n.title,
+        ...(n.key ? { key: n.key } : {}),
+        rollup: n.rollup,
+        ...(left > 0
+          ? {
+              direct: ids(n.direct),
+              capabilities: n.capabilities.map((c) => ({ id: c.id, title: c.title, pins: c.pins?.length ?? 0, rollup: c.rollup, items: ids(c.items) })),
+              children: n.children.map((ch) => node(ch, left - 1)),
+            }
+          : { children: n.children.length }),
+      });
+      const find = (ns: V[]): V | undefined => ns.reduce<V | undefined>((hit, n) => hit ?? (n.path === path ? n : find(n.children)), undefined);
+      const base = { source: view.source, totals: view.totals, unmapped: ids(view.unmapped) };
+      if (path) {
+        const n = find(view.nodes);
+        if (!n) throw new Refused("not_found", `no atlas node ${path}`);
+        return { ...base, nodes: [node(n, depth)] };
+      }
+      return { ...base, nodes: view.nodes.map((n) => node(n, depth)) };
+    },
+
+    pins: (a, { facts }) => {
+      const capability = str(a.capability, "capability");
+      const limit = Math.min(num(a.limit, "limit", 100), MAX);
+      const offset = num(a.offset, "offset", 0);
+      const all = atlasPins(facts.atlas).filter((p) => !capability || p.capability === capability);
+      return {
+        total: all.length,
+        offset,
+        pins: all.slice(offset, offset + limit).map(({ capability: cap, pin }) => ({ id: pin.id, capability: cap, claim: pin.claim, proofs: pin.proofs, ...(pin.item ? { item: pin.item } : {}) })),
+      };
+    },
+
+    providers: (_, { facts }) => facts.providers.map((p) => ({ name: p.provider, revision: p.revision, pins: p.pins.length, faults: p.faults })),
+
+    verify: async (a, { ctx }) => {
+      if (a.pure !== undefined && typeof a.pure !== "boolean") throw new Refused("bad_request", "pure must be true or false");
+      const pure = a.pure !== false;
+      if (pure) setPure(true);
+      try {
+        const v = await verify(ctx);
+        const { outcomeOf } = await import("./evidence.ts");
+        return {
+          outcome: outcomeOf(v.evidence.verdicts),
+          verdicts: v.evidence.verdicts.map((x) => ({ rule: x.rule, outcome: x.outcome, explanation: x.explanation, ...(x.causes?.length ? { causes: x.causes } : {}) })),
+          ...(a.observations === true ? { observations: v.evidence.observations } : {}),
+        };
+      } finally {
+        if (pure) setPure(false);
+      }
+    },
+  };
+
+  return async function answer(req: Request): Promise<Response> {
+    const id = req?.id ?? null;
+    if (!req || typeof req.op !== "string") return { id, ok: false, error: { code: "bad_request", message: "a request is {id, op, args}" } };
+    if (!(OPS as readonly string[]).includes(req.op)) return { id, ok: false, error: { code: "unknown_op", message: `no op ${req.op} (ops: ${OPS.join(", ")})` } };
+    if (req.args !== undefined && (typeof req.args !== "object" || req.args === null || Array.isArray(req.args))) return { id, ok: false, error: { code: "bad_request", message: "args must be an object" } };
+    try {
+      const w = await snapshot();
+      const result = await ops[req.op as Op](req.args ?? {}, w);
+      return { id, ok: true, snapshot: `${w.ctx.revision}:${w.stamp}`, result };
+    } catch (e) {
+      return e instanceof Refused ? { id, ok: false, error: { code: e.code, message: e.message } } : { id, ok: false, error: { code: "failed", message: (e as Error).message } };
+    }
+  };
+}
+
+/** Serves the kernel over stdio: a request per line in, a response per line out, in order. */
+export async function serveKernel(answer: ReturnType<typeof kernel>, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write = (s: string) => process.stdout.write(s)) {
+  const decoder = new TextDecoder();
+  let buffered = "";
+  const one = async (line: string) => {
+    let req: Request;
+    try {
+      req = JSON.parse(line);
+    } catch {
+      return write(`${JSON.stringify({ id: null, ok: false, error: { code: "bad_request", message: "not JSON" } })}\n`);
+    }
+    write(`${JSON.stringify(await answer(req))}\n`);
+  };
+  for await (const chunk of input) {
+    buffered += decoder.decode(chunk, { stream: true });
+    let nl: number;
+    while ((nl = buffered.indexOf("\n")) >= 0) {
+      const line = buffered.slice(0, nl).trim();
+      buffered = buffered.slice(nl + 1);
+      if (line) await one(line);
+    }
+  }
+  if (buffered.trim()) await one(buffered.trim());
+}

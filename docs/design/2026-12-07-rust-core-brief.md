@@ -68,6 +68,15 @@ everything failing closed.
 - **Bronze stays whole.** Cells are read and never normalised in place.
 - **Tests never use the network.**
 
+## The interface to match
+
+Match the kernel contract, [docs/haystack/kernel.md](../haystack/kernel.md): `hsr kernel` speaks the
+same NDJSON protocol (hello, summary, items, item, atlas, pins, providers, verify), with bounded
+answers and items sent once. [scripts/parity.ts](../../scripts/parity.ts) runs the same requests
+against both kernels and names every difference by its JSON path. The porcelain's own `--json`
+output (`register --json`, `atlas --json`) is **not** the target: it copies items into every atlas
+node, which made a 10k atlas 3.1 MB compact.
+
 ## How it is judged
 
 1. **Parity.** A harness runs `hs` (TypeScript) and `hsr` on the same repositories and diffs their

@@ -1,0 +1,105 @@
+// NS-339: the kernel contract. Any implementation (this one, hsr) must pass these over the same repositories.
+
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { synthetic } from "../../../scripts/scale.ts";
+
+const root = synthetic(300, 3);
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const CLI = join(import.meta.dir, "cli.ts");
+
+/** Sends requests to `hs kernel` over stdio; returns the responses in order. */
+async function ask(...reqs: unknown[]): Promise<any[]> {
+  const p = Bun.spawn([process.execPath, CLI, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+  p.stdin.write(reqs.map((r) => (typeof r === "string" ? r : JSON.stringify(r))).join("\n") + "\n");
+  p.stdin.end();
+  const out = await new Response(p.stdout).text();
+  await p.exited;
+  return out.trim().split("\n").map((l) => JSON.parse(l));
+}
+
+test("the wire: one answer per line, in order, ids echoed; errors are codes, never crashes (NS-339)", async () => {
+  const [hello, unknown, bad, missing, notJson, badArgs] = await ask(
+    { id: "a", op: "hello" },
+    { id: 2, op: "nope" },
+    { id: 3, op: "items", args: { limit: -1 } },
+    { id: 4, op: "item", args: { id: "S-99999" } },
+    "{not json",
+    { id: 6, op: "items", args: [] },
+  );
+  expect(hello).toMatchObject({ id: "a", ok: true, result: { protocol: 1, ops: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify"] } });
+  expect(hello.snapshot).toMatch(/^[0-9a-f]{7}(\+dirty)?:[0-9a-f]{12}$/);
+  expect(unknown).toMatchObject({ id: 2, ok: false, error: { code: "unknown_op" } });
+  expect(bad).toMatchObject({ id: 3, ok: false, error: { code: "bad_request" } });
+  expect(missing).toMatchObject({ id: 4, ok: false, error: { code: "not_found", message: "no item S-99999" } });
+  expect(notJson).toMatchObject({ id: null, ok: false, error: { code: "bad_request" } });
+  expect(badArgs).toMatchObject({ id: 6, ok: false, error: { code: "bad_request" } });
+});
+
+test("answers are bounded and items are sent once: filters, pages, ids everywhere else (NS-339)", async () => {
+  const [summary, page, page2, big, item, atlas0, atlas1, inits] = await ask(
+    { id: 1, op: "summary" },
+    { id: 2, op: "items", args: { state: "open", limit: 10 } },
+    { id: 3, op: "items", args: { state: "open", limit: 10, offset: 10 } },
+    { id: 4, op: "items", args: { limit: 100000 } },
+    { id: 5, op: "item", args: { id: "S-28" } },
+    { id: 6, op: "atlas", args: { depth: 0 } },
+    { id: 7, op: "atlas", args: { depth: 2 } },
+    { id: 8, op: "items", args: { state: "open", kind: "initiative" } },
+  );
+  expect(summary.result.items).toBe(300);
+  expect(page.result.items).toHaveLength(10);
+  // items lists every row, initiatives too; summary counts work items.
+  expect(page.result.total).toBe(summary.result.by_state.open + inits.result.total);
+  expect(page2.result.items[0].id).not.toBe(page.result.items[0].id);
+  expect(big.result.items).toHaveLength(300 + summary.result.initiatives); // capped at 500, here every row
+  expect(item.result).toMatchObject({ id: "S-28", source: "docs/register.md", needs: ["S-15"] });
+  expect(Object.keys(atlas0.result.nodes[0])).toEqual(["path", "title", "rollup", "children"]);
+  expect(atlas0.result.totals.items).toBe(300);
+  // Items appear in the atlas only as ids.
+  const text = JSON.stringify(atlas1.result);
+  expect(text).not.toContain('"what"');
+  expect(atlas1.result.nodes[0].children[0].capabilities[0].items.every((x: unknown) => typeof x === "string")).toBe(true);
+});
+
+test("the kernel agrees with the porcelain: the same counts as hs stats and hs atlas (NS-339)", async () => {
+  const hs = (...a: string[]) => JSON.parse(Bun.spawnSync([process.execPath, CLI, "--root", root, ...a], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString());
+  const [summary, atlas] = await ask({ id: 1, op: "summary" }, { id: 2, op: "atlas", args: { depth: 0 } });
+  expect(summary.result.items).toBe(hs("stats", "--json").register.total);
+  expect(atlas.result.totals).toEqual(hs("atlas", "--json").totals);
+});
+
+test("the snapshot stays warm until what it read changes; verify is pure and leaves no state (NS-339)", async () => {
+  const reg = join(root, "docs/register.md");
+  const before = readFileSync(reg, "utf8");
+  const p = Bun.spawn([process.execPath, CLI, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  const reader = p.stdout.getReader();
+  let buf = "";
+  const next = async () => {
+    while (!buf.includes("\n")) buf += new TextDecoder().decode((await reader.read()).value);
+    const [line, ...rest] = buf.split("\n");
+    buf = rest.join("\n");
+    return JSON.parse(line!);
+  };
+  const send = (r: unknown) => p.stdin.write(`${JSON.stringify(r)}\n`);
+  send({ id: 1, op: "summary" });
+  const a = await next();
+  send({ id: 2, op: "summary" });
+  const b = await next();
+  expect(b.snapshot).toBe(a.snapshot);
+  writeFileSync(reg, before.replace("| S-1 |", "| S-1 |").trimEnd() + "\n| S-9001 | one more | requirement | open | P2 | c1 | I-1 |  | agent |\n");
+  send({ id: 3, op: "summary" });
+  const c = await next();
+  expect(c.snapshot).not.toBe(a.snapshot);
+  expect(c.result.items).toBe(a.result.items + 1);
+  writeFileSync(reg, before);
+  send({ id: 4, op: "verify" });
+  const v = await next();
+  expect(v.result.outcome).toBe("holds");
+  expect(v.result.verdicts.map((x: { rule: string }) => x.rule)).toContain("pins");
+  expect(v.result).not.toHaveProperty("observations");
+  expect(existsSync(join(root, ".git", "haystack"))).toBe(false);
+  p.stdin.end();
+  await p.exited;
+});
