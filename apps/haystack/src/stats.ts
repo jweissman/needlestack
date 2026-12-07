@@ -43,7 +43,7 @@ export interface Stats {
   blockers: { id: string; what: string; owner: string; pri: string; blocks: number; state: string }[];
   decisions: { waiting: number; unblock: number; ids: string[] };
   next: { id: string; what: string; for: string; owner?: string; reasons: string[] }[];
-  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[] }[];
+  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[]; outcome?: string; reused?: number }[];
   ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
   measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
   /** The last accepted provider snapshot (facts.ts), and whether it is behind HEAD. */
@@ -148,6 +148,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       revision: e.revision,
       behind_head: !!head && !e.revision.startsWith(head),
       detail: [...((e.digest.failures as string[]) ?? []), ...((e.digest.result as string[]) ?? []), ...(e.digest.reason ? [String(e.digest.reason)] : [])].slice(0, 3),
+      // The envelope's word (NS-296): a gate that could not run is unknown, not failed.
+      ...(evidenceOf(e) ? { outcome: evidenceOf(e)!.outcome, reused: evidenceOf(e)!.reused } : {}),
     }));
   const ratchetReceipt = [...entries].reverse().find((e) => Array.isArray(e.digest.ratchets));
   const ratchets = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
@@ -320,8 +322,9 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add("GATES        last known, from this clone's receipts");
   if (!s.gates.length) add("  nothing recorded yet — run hs verify");
   for (const g of s.gates.slice(0, 8)) {
-    const mark = g.status === "passed" ? "✓" : "✗";
-    add(`  ${mark} ${g.capability.padEnd(14)} ${g.status.padEnd(9)} ${ago(g.at, now).padEnd(8)} at ${g.revision}${g.behind_head ? "  (not at HEAD)" : ""}`);
+    const unknown = g.status !== "passed" && g.outcome === "unknown";
+    const mark = g.status === "passed" ? "✓" : unknown ? "?" : "✗";
+    add(`  ${mark} ${g.capability.padEnd(14)} ${(unknown ? "unknown" : g.status).padEnd(9)} ${ago(g.at, now).padEnd(8)} at ${g.revision}${g.behind_head ? "  (not at HEAD)" : ""}${g.reused ? `  (${g.reused} reused)` : ""}`);
     if (g.status !== "passed") for (const d of g.detail) add(`      ${cut(d, 100)}`);
   }
   if (s.ratchets.length)
@@ -345,4 +348,10 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
     for (const m of s.needle.messages.slice(-4)) add(`  ${ago(m.at, now).padEnd(8)} ${cut(m.author, 22).padEnd(22)} ${cut(m.body.split("\n")[0]!, 78)}`);
   }
   return out.join("\n");
+}
+
+/** A receipt's envelope digest (ledger.ts), when the run kept one. */
+function evidenceOf(e: { digest: Record<string, unknown> }): { outcome: string; reused: number } | undefined {
+  const d = e.digest.evidence as { outcome?: unknown; reused?: unknown } | undefined;
+  return typeof d?.outcome === "string" ? { outcome: d.outcome, reused: typeof d.reused === "number" ? d.reused : 0 } : undefined;
 }

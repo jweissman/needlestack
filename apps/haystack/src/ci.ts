@@ -6,6 +6,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import type { RatchetResult } from "./execute.ts";
 import { atlasPins, type AtlasPinResult } from "./pins.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
+import { envelope, judge, outcomeOf, pinObservation, ratchetObservation, tally, type Envelope } from "./evidence.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
@@ -81,7 +82,24 @@ export function registerChanges(before: Item[], after: Item[], messages = ""): R
   return out;
 }
 
-export const failed = (r: CiReport) => r.pins.some((p) => !p.holds) || r.ratchets.some((x) => x.status === "regressed" || x.status === "error");
+/** The report as evidence (NS-296): the touched pins and the ratchets, observed and judged, unknown kept apart. */
+export function evidenceOf(r: CiReport, revision = "HEAD", at = new Date().toISOString()): Envelope {
+  const pins = r.pins.map((p) => pinObservation(p, revision, at));
+  const ratchets = r.ratchets.map((x) => ratchetObservation(x, revision, at));
+  const bad = r.ratchets.filter((x) => x.status === "regressed" || x.status === "error");
+  return envelope(
+    revision,
+    [...pins, ...ratchets],
+    [
+      judge("touched pins", pins, r.pins.filter((p) => !p.holds).map((p) => `${p.name} does not hold`)),
+      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} could not be measured`)),
+    ],
+    at,
+  );
+}
+
+/** Fails closed: a ratchet that could not be measured stops the check as a regression does, and says which it was. */
+export const failed = (r: CiReport) => outcomeOf(evidenceOf(r).verdicts) !== "holds";
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
@@ -92,7 +110,10 @@ function delta(r: RatchetResult): string {
 }
 
 export function renderComment(r: CiReport): string {
-  const out = [MARKER, `### ${failed(r) ? "✗" : "✓"} Haystack`, "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
+  const e = evidenceOf(r);
+  const outcome = outcomeOf(e.verdicts);
+  const t = tally(e);
+  const out = [MARKER, `### ${outcome === "holds" ? "✓" : outcome === "unknown" ? "?" : "✗"} Haystack`, "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
   out.push("**Touched pins**", "");
   if (!r.pins.length) out.push("No pin's proving test changed.", "");
   else {
@@ -105,7 +126,7 @@ export function renderComment(r: CiReport): string {
   else {
     out.push("| | ratchet | reading | baseline | Δ | status |", "| --- | --- | ---: | ---: | ---: | --- |");
     for (const x of r.ratchets) {
-      const mark = x.status === "regressed" || x.status === "error" ? "✗" : "✓";
+      const mark = x.status === "regressed" ? "✗" : x.status === "error" ? "?" : "✓";
       out.push(`| ${mark} | \`${x.name}\` | ${x.reading ?? "?"} | ${x.baseline ?? "—"} | ${delta(x)} | ${x.status}${x.detail ? ` — ${cell(x.detail)}` : ""} |`);
     }
     out.push("");
@@ -115,6 +136,8 @@ export function renderComment(r: CiReport): string {
   else
     for (const i of r.items)
       out.push(`- **${i.id}** ${i.mentioned ? `(${i.to}, named in a commit)` : i.from === null ? `added as ${i.to}` : i.from === i.to ? `reworded (${i.to})` : `${i.from} → ${i.to}`}: ${i.what}`);
+  // The envelope in one line: what was judged, and how much of it was run rather than reused.
+  out.push("", `<sub>${t.holds} verdicts hold · ${t.fails} fail · ${t.unknown} unknown — over ${t.observations} observations, ${t.reused} reused, ${t.errors} not run</sub>`);
   return out.join("\n") + "\n";
 }
 

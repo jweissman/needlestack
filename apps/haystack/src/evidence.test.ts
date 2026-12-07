@@ -1,0 +1,80 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { renderComment } from "./ci.ts";
+import { outcomeOf, reasons, tally, when } from "./evidence.ts";
+import { verify, type RunContext } from "./execute.ts";
+import { runGate } from "./gate.ts";
+import { read as readLedger } from "./ledger.ts";
+
+// NS-296: one evidence envelope. Execution (ran, reused, could not run), evidence (what was observed, from where,
+// at which revision) and the verdict (holds, fails, unknown) are separate; "could not run" is never "false".
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "hs-evidence-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  writeFileSync(join(root, "register.md"), "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | a thing | defect | open | P2 |\n");
+  writeFileSync(join(root, "low.json"), JSON.stringify({ value: 1 }));
+  writeFileSync(join(root, "high.json"), JSON.stringify({ value: 5 }));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const config = (ratchet: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+  ({ register: { sources: ["register.md"] }, pin: { truth: { command: "true", description: "always" } }, ratchet, ...extra }) as unknown as HaystackConfig;
+const ctx = (c: HaystackConfig): RunContext => ({ root, runner: "test", revision: "abc1234", config: c });
+
+test("verify: a ratchet that cannot run is unknown, one that regressed fails, and the failures are the verdicts' own words", async () => {
+  const broken = await verify(ctx(config({ broken: { command: "exit 3", compare: "nonincreasing", baseline: "low.json" } })));
+  const ratchets = broken.evidence.verdicts.find((v) => v.rule === "ratchets")!;
+  expect(ratchets.outcome).toBe("unknown");
+  expect(outcomeOf(broken.evidence.verdicts)).toBe("unknown");
+  const seen = broken.evidence.observations.find((o) => o.id === "ratchet:broken")!;
+  expect([seen.execution, when(broken.evidence, seen).revision, seen.sources]).toEqual(["error", "abc1234", ["exit 3", "low.json"]]);
+  expect(broken.failures).toEqual(reasons(broken.evidence));
+  expect(broken.failures[0]).toStartWith("ratchet: broken could not be measured");
+
+  const worse = await verify(ctx(config({ worse: { command: "echo 9", compare: "nonincreasing", baseline: "low.json" } })));
+  expect(worse.evidence.verdicts.find((v) => v.rule === "ratchets")!.outcome).toBe("fails");
+  expect(worse.failures).toEqual(["ratchet: worse regressed 1 → 9 (nonincreasing)"]);
+
+  const fine = await verify(ctx(config({ fine: { command: "echo 3", compare: "nonincreasing", baseline: "high.json" } })));
+  expect(outcomeOf(fine.evidence.verdicts)).toBe("holds");
+  expect(fine.evidence.verdicts.map((v) => v.rule)).toEqual(["register", "pins", "ratchets", "boundaries"]);
+  // The pin's observation names where it came from: its command.
+  expect(fine.evidence.observations.find((o) => o.id === "pin:truth")).toMatchObject({ value: true, execution: "ran", sources: ["true"] });
+});
+
+test("a gate's requirements are verdicts citing their observations; a receipt keeps the outcome, stats says unknown", async () => {
+  const c = config({ broken: { command: "exit 3", compare: "nonincreasing", baseline: "low.json" } }, { gate: { ship: { requires: ["pins", "ratchets"] } } });
+  const g = await runGate(ctx(c), "ship");
+  expect(g.passed).toBe(false);
+  expect(g.evidence.verdicts.map((v) => `${v.rule} ${v.outcome}`)).toEqual(["pins holds", "ratchets unknown"]);
+  expect(g.evidence.verdicts[1]!.evidence).toEqual(["ratchet:broken"]);
+  expect(g.requirements[1]!.outcome).toBe("unknown");
+
+  const { execute } = await import("./execute.ts");
+  await execute(ctx(c), { run: "e1", capability: "verify" }, () => {});
+  const entry = readLedger(root).at(-1)!;
+  expect(entry.digest.evidence).toMatchObject({ outcome: "unknown", unknown: 1, errors: 1 });
+  const { stats, render: renderStats } = await import("./stats.ts");
+  const text = renderStats(await stats(ctx(c), {}));
+  expect(text).toMatch(/\? verify\s+unknown/);
+});
+
+test("the CI comment reads the envelope: an unmeasured ratchet is '?', and the tally says what was run", () => {
+  const report = {
+    base: "abcdef0123",
+    changed: ["a.ts"],
+    pins: [{ name: "p.one", capability: "p", claim: "it works", holds: true, detail: [] }],
+    ratchets: [{ name: "tests", status: "error" as const, compare: "nondecreasing", detail: "exited 1" }],
+    items: [],
+  };
+  const md = renderComment(report);
+  expect(md).toContain("### ? Haystack");
+  expect(md).toContain("| ? | `tests` |");
+  expect(md).toContain("1 verdicts hold · 0 fail · 1 unknown — over 2 observations, 0 reused, 1 not run");
+  expect(tally({ schema: 1, revision: "x", created: "", observations: [], verdicts: [] }).holds).toBe(0);
+});

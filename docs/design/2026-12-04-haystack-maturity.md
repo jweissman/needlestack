@@ -64,7 +64,7 @@ made of workflow's own imports. The registry is the seed of NS-295.
 | --- | --- | --- |
 | 1.1 The responsibility boundary is incoherent | **Agree** | The layers boundary (done). NS-309: one owner for local agent lifecycle. NS-308: narrow `execute.ts` |
 | 1.2 The command layer is the architecture | **Agree** | NS-295, a typed command registry. Start with MCP (the smallest surface), then CLI dispatch. Help is generated from it |
-| 1.3 No single fact or verdict model | **Agree; it's the gists' own medallion** | NS-296 (absorbs NS-252): observations and verdicts, with execution, evidence and verdict separate (3.3) |
+| 1.3 No single fact or verdict model | **Agree; it's the gists' own medallion** | NS-296 (absorbs NS-252): observations and verdicts, with execution, evidence and verdict separate (3.3). First slice on 2026-12-07: verify and gates build the envelope; receipts, stats and the CI comment read it. Health and the pals are next |
 | 1.4 State is fragmented | **Agree** | NS-297: state classes, `verify --pure`, one storage module, versioned schemas |
 | 1.5 Caching on declarations | **Mostly agree** | A check with no `inputs` is never cached already, so the default is "none". NS-298 adds the revision, hs's version, declared environment keys, the dirty state, and a "why reused" |
 | 1.6 Arbitrary shell checks | **Agree, in steps** | argv commands exist; NS-299 adds built-in providers and an explicit `shell = true` |
@@ -78,7 +78,7 @@ made of workflow's own imports. The registry is the seed of NS-295.
 | 2.6 Activity over convergence | **Agree, and it's us** | NS-307 (the owner's): three active initiatives, a review age limit, an intake budget, a weekly retirement |
 | 3.1 Effectively TypeScript-only | **Agree; begun today** | Pins read pytest, Go and RSpec (NS-288); CI works without Bun (NS-289). Still owed: install (NS-292), boundaries (NS-293), external trials (NS-310) |
 | 3.2 Adapters as an unbounded layer | **Agree with the narrowing** | Providers are already typed (manifest schema 1), fail closed and are read back. The kit is the contract tests in `providers.test.ts`, published as such |
-| 3.3 Status vocabulary | **Agree** | Part of NS-296 |
+| 3.3 Status vocabulary | **Agree** | Part of NS-296. Since 2026-12-07 every verdict is holds, fails or unknown, and every observation ran, was reused (with why) or could not run (`evidence.ts`) |
 | 3.4 Models before deterministic foundations | **Agree** | NS-305 now. Model features stay "experimental" in help until measured |
 | 3.5 Tests validate contracts, not outcomes | **Agree** | The four tiers are already in the tree: core, adapters (`providers.test.ts`, `languages.test.ts`), journeys (`e2e/*`, cold), longitudinal (missing: NS-310) |
 | 4 Separate packages now | **Not yet** | The layers boundary gives the same discipline without a migration. The baseline reached zero on 2026-12-07; extraction still waits for the registry (NS-295) and the envelope (NS-296), so the package boundary is drawn once |

@@ -6,6 +6,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
+import { digestOf, type Envelope } from "./evidence.ts";
 
 const KEEP = 500;
 
@@ -50,6 +51,8 @@ function digest(r: Receipt): Record<string, unknown> {
   if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare }));
   if (Array.isArray(o.measures)) out.measures = o.measures.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
   if (typeof o.reason === "string") out.reason = o.reason;
+  // The envelope's verdicts and tally (NS-296): enough to say fails from unknown later, never the observations.
+  if (Array.isArray(o.evidence?.verdicts)) out.evidence = digestOf(o.evidence as Envelope);
   // An agent run's gates, and a ladder's attempts, with why each failed: the receipt explains itself (NS-180).
   if (Array.isArray(o.gates)) out.gates = o.gates.map((g: any) => ({ name: g.name, status: g.status, ...(g.why ? { why: g.why } : {}) }));
   if (Array.isArray(o.attempts)) out.attempts = o.attempts.map((a: any) => ({ profile: a.profile, status: a.status, ...(a.reason ? { reason: String(a.reason).slice(0, 400) } : {}) }));

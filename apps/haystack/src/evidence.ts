@@ -1,0 +1,165 @@
+// The evidence envelope (NS-296; the review's 1.3 and 3.3). Three things a report used to blur, kept apart:
+//
+//   execution  did the check run, was a stored result reused (and why that was allowed), or could it not run at all;
+//   evidence   what was observed: a value, its sources, the revision and the time it was taken;
+//   verdict    what a rule judged of that evidence: holds, fails, or unknown, with its reasons in words.
+//
+// "Unknown" is not "fails": a ratchet that could not be measured, or a provider that exited, says nothing about the
+// claim. A gate still stops on it (hs fails closed), but every report says which it was. Verify and gates build one
+// envelope; receipts, stats and the CI comment read it rather than rereading sources. Builders take plain shapes so
+// this module imports nothing.
+
+export type Execution = "ran" | "reused" | "error";
+export type Outcome = "holds" | "fails" | "unknown";
+
+export interface Observation {
+  /** `pin:NAME`, `ratchet:NAME`, `provider:NAME`, `boundary:NAME`, `lint`, `measure:NAME`, `rule:TEXT`. */
+  id: string;
+  value: unknown;
+  /** Files, globs or commands the value came from. */
+  sources: string[];
+  /** Omitted inside an envelope when it is the envelope's own (see `at`). */
+  revision?: string;
+  /** Omitted inside an envelope when it is the envelope's own: the reader takes the envelope's. */
+  at?: string;
+  execution: Execution;
+  /** Why a stored result stood in for running it again. */
+  reused?: string;
+  /** Why it could not run: the words of the timeout, the exit, the refusal. */
+  error?: string;
+}
+
+export interface Verdict {
+  /** The requirement as written: `pins`, `ratchet:tests`, `register: no open P0`, `health >= 70`. */
+  rule: string;
+  outcome: Outcome;
+  /** The observations it read, by id. */
+  evidence: string[];
+  /** Why, in words; empty when it holds. */
+  explanation: string[];
+}
+
+export interface Envelope {
+  schema: 1;
+  revision: string;
+  created: string;
+  observations: Observation[];
+  verdicts: Verdict[];
+}
+
+/** Fails if any verdict fails; otherwise unknown if any is unknown; otherwise holds. */
+export function outcomeOf(verdicts: Pick<Verdict, "outcome">[]): Outcome {
+  if (verdicts.some((v) => v.outcome === "fails")) return "fails";
+  return verdicts.some((v) => v.outcome === "unknown") ? "unknown" : "holds";
+}
+
+/** Every reason a verdict gives, in order: what verify and gates print as failures. */
+export const reasons = (e: Pick<Envelope, "verdicts">): string[] => e.verdicts.flatMap((v) => v.explanation);
+
+/** Counts for a one-line report: verdicts by outcome, and observations reused or not run. */
+export function tally(e: Envelope): { holds: number; fails: number; unknown: number; observations: number; reused: number; errors: number } {
+  const n = (o: Outcome) => e.verdicts.filter((v) => v.outcome === o).length;
+  return {
+    holds: n("holds"),
+    fails: n("fails"),
+    unknown: n("unknown"),
+    observations: e.observations.length,
+    reused: e.observations.filter((o) => o.execution === "reused").length,
+    errors: e.observations.filter((o) => o.execution === "error").length,
+  };
+}
+
+/** What a receipt keeps: each verdict's rule and outcome, and the tally. Never the observations' values. */
+export const digestOf = (e: Envelope) => ({ outcome: outcomeOf(e.verdicts), verdicts: e.verdicts.map((v) => ({ rule: v.rule, outcome: v.outcome })), ...tally(e) });
+
+/** An envelope; an observation taken at its revision and time leaves those to it, so a receipt stays small. */
+export const envelope = (revision: string, observations: Observation[], verdicts: Verdict[], created = new Date().toISOString()): Envelope => ({
+  schema: 1,
+  revision,
+  created,
+  observations: observations.map(({ revision: r, at, ...o }) => ({ ...o, ...(r !== revision ? { revision: r } : {}), ...(at !== created ? { at } : {}) })),
+  verdicts,
+});
+
+/** An observation's revision and time, read through its envelope. */
+export const when = (e: Envelope, o: Observation) => ({ revision: o.revision ?? e.revision, at: o.at ?? e.created });
+
+/** A verdict over observations: fails when any reason is a failure, unknown when the only reasons are not-run. */
+export function judge(rule: string, observations: Observation[], fails: string[], unknown: string[] = []): Verdict {
+  return { rule, outcome: fails.length ? "fails" : unknown.length ? "unknown" : "holds", evidence: observations.map((o) => o.id), explanation: [...fails, ...unknown] };
+}
+
+// Observations from what core already returns.
+
+interface PinShape {
+  name: string;
+  holds: boolean;
+  detail?: string[];
+  cached?: boolean;
+  error?: string;
+  sources?: string[];
+}
+
+export function pinObservation(p: PinShape, revision: string, at: string): Observation {
+  return {
+    id: `pin:${p.name}`,
+    value: p.holds,
+    sources: p.sources ?? [],
+    revision,
+    at,
+    execution: p.error ? "error" : p.cached ? "reused" : "ran",
+    ...(p.cached && !p.error ? { reused: "its declared inputs are unchanged" } : {}),
+    ...(p.error ? { error: p.error } : {}),
+  };
+}
+
+interface RatchetShape {
+  name: string;
+  status: string;
+  reading?: number;
+  baseline?: number;
+  detail?: string;
+  cached?: boolean;
+  sources?: string[];
+}
+
+export function ratchetObservation(r: RatchetShape, revision: string, at: string): Observation {
+  const error = r.status === "error" ? r.detail || "could not be measured" : undefined;
+  return {
+    id: `ratchet:${r.name}`,
+    value: { reading: r.reading, baseline: r.baseline, status: r.status },
+    sources: r.sources ?? [],
+    revision,
+    at,
+    execution: error ? "error" : r.cached ? "reused" : "ran",
+    ...(r.cached && !error ? { reused: "its declared inputs are unchanged" } : {}),
+    ...(error ? { error } : {}),
+  };
+}
+
+interface ProviderShape {
+  provider: string;
+  revision: string;
+  at: string;
+  faults: string[];
+  pins: unknown[];
+  items?: unknown[];
+  capabilities?: unknown[];
+}
+
+/** A fault that means the provider did not run (exited, timed out, refused), as against one it ran and was wrong. */
+export const notRun = (fault: string) => / exited -?\d+| timed out|was refused by the sandbox/.test(fault);
+
+export function providerObservation(p: ProviderShape, sources: string[], reused: boolean): Observation {
+  const error = p.faults.find(notRun);
+  return {
+    id: `provider:${p.provider}`,
+    value: { items: p.items?.length ?? 0, pins: p.pins.length, capabilities: p.capabilities?.length ?? 0, faults: p.faults.length },
+    sources,
+    revision: p.revision,
+    at: p.at,
+    execution: error ? "error" : reused ? "reused" : "ran",
+    ...(reused && !error ? { reused: "the revision and its declared inputs are unchanged" } : {}),
+    ...(error ? { error } : {}),
+  };
+}

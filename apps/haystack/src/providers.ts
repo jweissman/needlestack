@@ -250,6 +250,8 @@ export interface ProviderOutput {
   failed: string;
   /** The cache key: command, revision and the digest of its declared inputs (absent with no inputs). */
   input?: string;
+  /** A stored output stood in for running the command: same revision, same declared inputs. */
+  reused?: boolean;
 }
 
 /** Runs each provider's command once (cached by its inputs and the revision). Reading the output is separate. */
@@ -257,13 +259,13 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
   const out: ProviderOutput[] = [];
   for (const [name, p] of providersOf(config)) {
     // Bound to the revision and the inputs' digest: the revision is part of the key, so a new commit runs it again.
-    const { result, key } = await cached(o, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
+    const { result, key, cached: reused } = await cached(o, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
       const r = await o.run(p.command, p.timeout);
       if (r.timedOut || r.exitCode !== 0)
         return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${r.tail.slice(-2).join(" ")}`.trim() };
       return { text: r.stdout, failed: "" };
     });
-    out.push({ name, ...result, ...(key ? { input: key } : {}) });
+    out.push({ name, ...result, ...(key ? { input: key } : {}), ...(reused ? { reused } : {}) });
   }
   return out;
 }

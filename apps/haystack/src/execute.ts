@@ -3,6 +3,7 @@
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptFacts, hydrate, type Facts } from "./facts.ts";
+import { envelope, judge as verdictOf, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
@@ -197,6 +198,10 @@ export interface PinResult {
   description?: string;
   detail: string[];
   cached?: boolean;
+  /** Why it could not run (a timeout, a signal, the sandbox): no verdict on the claim (evidence.ts). */
+  error?: string;
+  /** The command and inputs, or the proving files. */
+  sources?: string[];
 }
 
 /** Every entry, or only the one named. */
@@ -220,10 +225,11 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   for (const [name, pin] of named(ctx.config.pin, only)) {
     const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
       const r = await shell(pin.command, ctx.root, {}, undefined, undefined, pin.timeout);
-      return { holds: r.exitCode === 0 && !r.timedOut, detail: r.tail.slice(-5) };
+      const error = endedBy(r);
+      return { holds: r.exitCode === 0 && !r.timedOut, detail: r.tail.slice(-5), ...(error ? { error } : {}) };
     });
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
-    out.push({ name, description: pin.description, ...result, cached: hit });
+    out.push({ name, description: pin.description, ...result, cached: hit, sources: [pin.command, ...(pin.inputs ?? [])] });
   }
   // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first). The atlas is the command's
   // snapshot (facts.ts), so a projected atlas reads the same register every other requirement reads.
@@ -231,11 +237,17 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const atlas = facts.atlas;
   const quarantine = (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine;
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
-  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
+  const files = (proofs: { file: string }[] | undefined) => [...new Set((proofs ?? []).map((p) => p.file))];
+  const proved = new Map(atlasPins(atlas).map(({ pin }) => [pin.id, files(pin.proofs)]));
+  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [] });
   // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
   if (facts.providers.length) {
     const { asPins } = await import("./providers.ts");
-    for (const p of asPins(facts.providers).filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail });
+    const vouched = new Map(facts.providers.flatMap((r) => Object.entries(r.proofs).map(([name, ps]) => [name, files(ps)] as const)));
+    for (const p of asPins(facts.providers).filter((p) => !only || p.name === only)) {
+      const error = p.name.startsWith("provider:") ? p.detail.find(notRun) : undefined;
+      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: vouched.get(p.name) ?? [], ...(error ? { error } : {}) });
+    }
   }
   return out;
 }
@@ -409,44 +421,79 @@ export interface Verification {
   attention: { id: string; what: string; kind: string; pri: string; source: string }[];
   /** Said, not failed: IDs a provider added that its census does not hold yet. */
   notices: string[];
+  /** What was observed and what was judged of it, kept apart (evidence.ts, NS-296). */
+  evidence: Envelope;
 }
+
+/** A pin's failure in words; a provider's fault says what went wrong (a missing ID, a summary that disagrees). */
+export const pinReason = (p: PinResult) => `${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`;
+
+/** A ratchet's failure in words, or undefined when it held. */
+export const ratchetReason = (r: RatchetResult): string | undefined =>
+  r.status === "error"
+    ? `${r.name} could not be measured (${r.detail || "it printed nothing"})`
+    : r.status !== "regressed"
+      ? undefined
+      : r.existence
+        ? `${r.name} must stay at zero; found ${r.reading}`
+        : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`;
+
+/** The observations a set of pins gives, and the verdict over them: a pin that could not run is unknown, not false. */
+export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "") {
+  const observations = pins.map((p) => pinObservation(p, revision, at));
+  const bad = pins.filter((p) => !p.holds);
+  const verdict = verdictOf(rule, observations, bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)), bad.filter((p) => p.error).map((p) => prefix + pinReason(p)));
+  return { observations, verdict };
+}
+
+export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config: HaystackConfig, revision: string, at: string, prefix = "") {
+  const observations = ratchets.map((r) => {
+    const c = config.ratchet?.[r.name];
+    return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : [] }, revision, at);
+  });
+  const fails = ratchets.filter((r) => r.status === "regressed").map((r) => prefix + ratchetReason(r)!);
+  const unknown = ratchets.filter((r) => r.status === "error").map((r) => prefix + ratchetReason(r)!);
+  return { observations, verdict: verdictOf(rule, observations, fails, unknown) };
+}
+
+/** Each provider as observed for this command: what it gave, from which inputs, run or reused. */
+export const providerObservations = (facts: Facts, config: HaystackConfig): Observation[] =>
+  facts.providers.map((p) => providerObservation(p, config.provider?.[p.provider]?.inputs ?? [], !!facts.outputs.find((o) => o.name === p.provider)?.reused));
 
 /** Gold: one verdict citing its silver facts. Nothing here is written back. */
 export async function verify(ctx: RunContext): Promise<Verification> {
   // Sequential: checks share the cache file and may share the machine. One snapshot first: every dimension reads it.
   const facts = await factsOf(ctx);
+  const at = new Date().toISOString();
   const register = facts.register;
   const pins = await checkPins(ctx);
   const ratchets = await measureRatchets(ctx);
-  // A provider's fault says what went wrong (a missing ID, a summary that disagrees), not just that it failed.
-  const pinFailures = pins.filter((p) => !p.holds).map((p) => `pin: ${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`);
-  const ratchetFailures = ratchets
-    .filter((r) => r.status === "regressed" || r.status === "error")
-    .map((r) =>
-      r.status === "error"
-        ? `ratchet: ${r.name} could not be measured (${r.detail})`
-        : r.existence
-          ? `ratchet: ${r.name} must stay at zero; found ${r.reading}`
-          : `ratchet: ${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`,
-    );
-  // Boundaries: an import that crosses a line not in the baseline, or a knot of files that grew.
-  const { checkBoundary } = await import("./boundaries.ts");
-  const boundaryFailures: string[] = [];
-  for (const [name, b] of Object.entries(ctx.config.boundary ?? {})) {
-    const r = await checkBoundary(ctx.root, name, b);
-    for (const v of r.fresh) boundaryFailures.push(`boundary: ${name}: ${v} crosses a line (hs boundaries ${name})`);
-    if (r.knot.baseline !== undefined && r.knot.size > r.knot.baseline) boundaryFailures.push(`boundary: ${name}: a knot of ${r.knot.size} files import each other (baseline ${r.knot.baseline})`);
-  }
   // The register dimension is lint's errors: whatever would stop a downstream tool reading it.
   const { lint } = await import("./lint.ts");
   const linted = facts.providers.length ? await lint(ctx.root, ctx.config, facts.provided, facts.atlas) : await lint(ctx.root, ctx.config);
-  const registerFailures = linted.errors.map((i) => `register: ${i.where}: ${i.message}`);
+  const lintSeen: Observation = { id: "lint", value: { errors: linted.errors.length, warnings: linted.warnings.length }, sources: [...(ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : [])], revision: ctx.revision, at, execution: "ran" };
+  const providerSeen = providerObservations(facts, ctx.config);
+  const registerV = verdictOf("register", [lintSeen, ...providerSeen], linted.errors.map((i) => `register: ${i.where}: ${i.message}`));
+  const pinsV = pinsVerdict("pins", pins, ctx.revision, at, "pin: ");
+  const ratchetsV = ratchetsVerdict("ratchets", ratchets, ctx.config, ctx.revision, at, "ratchet: ");
+  // Boundaries: an import that crosses a line not in the baseline, or a knot of files that grew.
+  const { checkBoundary } = await import("./boundaries.ts");
+  const boundarySeen: Observation[] = [];
+  const boundaryFailures: string[] = [];
+  for (const [name, b] of Object.entries(ctx.config.boundary ?? {})) {
+    const r = await checkBoundary(ctx.root, name, b);
+    boundarySeen.push({ id: `boundary:${name}`, value: { fresh: r.fresh.length, knot: r.knot.size }, sources: [...Object.values(b.modules ?? {}).flat(), ...(b.baseline ? [b.baseline] : [])], revision: ctx.revision, at, execution: "ran" });
+    for (const v of r.fresh) boundaryFailures.push(`boundary: ${name}: ${v} crosses a line (hs boundaries ${name})`);
+    if (r.knot.baseline !== undefined && r.knot.size > r.knot.baseline) boundaryFailures.push(`boundary: ${name}: a knot of ${r.knot.size} files import each other (baseline ${r.knot.baseline})`);
+  }
+  const boundariesV = verdictOf("boundaries", boundarySeen, boundaryFailures);
+  const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
+  const failures = reasons(evidence);
   const open = register.items.filter((i) => i.state !== "closed");
-  const failures = [...registerFailures, ...pinFailures, ...ratchetFailures, ...boundaryFailures];
   // The verdict passed over this snapshot: accept it, whole (facts.ts). A failed one leaves the last accepted.
   if (!failures.length) acceptFacts(ctx.root, facts, "verify");
   return {
-    dimensions: { register: registerFailures.length, pins: pinFailures.length, ratchets: ratchetFailures.length, boundaries: boundaryFailures.length },
+    dimensions: { register: registerV.explanation.length, pins: pinsV.verdict.explanation.length, ratchets: ratchetsV.verdict.explanation.length, boundaries: boundariesV.explanation.length },
     failures,
     stats: {
       items: register.items.length,
@@ -463,6 +510,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     notices: facts.providers
       .filter((p) => ctx.config.provider?.[p.provider]?.census && (p.added?.items.length || p.added?.pins.length))
       .map((p) => `provider ${p.provider}: ${p.added!.items.length} items and ${p.added!.pins.length} pins are not in its census yet; hs ratchets --update adds them`),
+    evidence,
   };
 }
 
