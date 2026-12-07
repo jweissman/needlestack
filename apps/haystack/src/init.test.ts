@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { choose, discover, justRecipes, makeTargets, propose, rakeTasks, workflowRuns, wrapperCommands } from "./init.ts";
+import { choose, discover, justRecipes, makeTargets, propose, rakeTasks, wireTasks, wiring, workflowRuns, wrapperCommands } from "./init.ts";
 
 const CI = `name: ci
 on: [push]
@@ -179,4 +179,34 @@ describe("hs init", () => {
       },
     );
   });
+});
+
+test("a Makefile or justfile is wired like package.json: a haystack target, first in the check target, and make runs it first (NS-291)", async () => {
+  const make = "VERSION := 1.2\ncheck: lint\n\tgo vet ./...\n\nlint:\n\tgolangci-lint run\n\ntest:\n\tgo test ./...\n";
+  const wired = wireTasks(make, "make")!;
+  expect(wired.next).toContain("check: haystack lint\n\tgo vet ./...");
+  expect(wired.next).toContain("VERSION := 1.2"); // an assignment is not a target
+  expect(wired.next.endsWith(".PHONY: haystack\nhaystack:\n\ths verify\n")).toBe(true);
+  expect(wired.says).toEqual(["add a haystack target that runs hs verify", 'put haystack first in "check": make check runs hs verify first']);
+  expect(wireTasks(wired.next, "make")).toBeUndefined(); // once
+  // just: recipes with parameters, the file's own indent, and test when there is no check.
+  const just = "build target='debug':\n  cargo build\n\ntest filter='':\n  cargo test {{filter}}\n";
+  const j = wireTasks(just, "just")!;
+  expect(j.next).toContain("test filter='': haystack\n  cargo test");
+  expect(j.next.endsWith("haystack:\n  hs verify\n")).toBe(true);
+
+  // End to end: init proposes it, and make check then runs hs verify before anything else.
+  const root = await mkdtemp(join(tmpdir(), "hs-make-"));
+  try {
+    await Bun.write(join(root, "Makefile"), "check:\n\t@echo CHECK\n");
+    const w = await wiring(root, await discover(root));
+    expect(w.tasks?.path).toBe("Makefile");
+    await Bun.write(join(root, w.tasks!.path), w.tasks!.next);
+    await Bun.write(join(root, "bin", "hs"), "#!/bin/sh\necho HS \"$@\"\n");
+    Bun.spawnSync(["chmod", "+x", join(root, "bin", "hs")]);
+    const r = Bun.spawnSync(["make", "-s", "check"], { cwd: root, env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}` } });
+    expect(r.stdout.toString().trim().split("\n")).toEqual(["HS verify", "CHECK"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

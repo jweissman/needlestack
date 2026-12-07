@@ -398,6 +398,41 @@ export interface Wiring {
   packageJson?: { path: string; next: string; says: string[] };
   /** A CI workflow that runs hs verify, when no workflow does yet. */
   workflow?: { path: string; text: string };
+  /** A Makefile or justfile with a haystack target, first in its check target (NS-291). */
+  tasks?: { path: string; next: string; says: string[] };
+}
+
+const MAKEFILES = ["GNUmakefile", "makefile", "Makefile"];
+const JUSTFILES = ["justfile", "Justfile", ".justfile"];
+
+/**
+ * A Makefile or justfile wired the way package.json is (NS-291): a haystack target that runs hs verify, made the
+ * first prerequisite of the broadest check target, so `make check` (or `just test`) runs hs verify first. Nothing
+ * when hs verify is already there; the rest of the file is kept as written.
+ */
+export function wireTasks(text: string, kind: "make" | "just"): { next: string; says: string[] } | undefined {
+  if (/\b(hs|haystack) verify\b/.test(text)) return undefined;
+  const lines = text.split("\n");
+  // A rule or recipe header: `name:` or `name args:` (just), not an assignment (`:=`, `::=`) or a double-colon rule.
+  const header = kind === "make" ? /^([A-Za-z_][\w.-]*)\s*:(?![:=])(.*)$/ : /^@?([A-Za-z_][\w-]*)((?:\s+[^:\s]+)*)\s*:(?![:=])(.*)$/;
+  const targets = new Map<string, number>();
+  lines.forEach((l, k) => {
+    const m = header.exec(l);
+    if (m && !targets.has(m[1]!)) targets.set(m[1]!, k);
+  });
+  if (targets.has("haystack")) return undefined;
+  const says: string[] = [];
+  const check = CHECKS.map((n) => n.replace(/:.*/, "")).find((n) => targets.has(n));
+  if (check) {
+    const k = targets.get(check)!;
+    lines[k] = lines[k]!.replace(/:(?![:=])\s*/, ": haystack ").replace(/\s+$/, "");
+    says.push(`put haystack first in "${check}": ${kind} ${check} runs hs verify first`);
+  }
+  // The recipe's indent: a tab for make; for just, whatever the file's recipes already use.
+  const indent = kind === "make" ? "\t" : (/^([ \t]+)\S/m.exec(text)?.[1] ?? "    ");
+  const block = kind === "make" ? [".PHONY: haystack", "haystack:", `${indent}hs verify`] : ["# Haystack's gate: the register, the atlas's pins, the ratchets and the boundaries", "haystack:", `${indent}hs verify`];
+  says.unshift(`add a haystack ${kind === "make" ? "target" : "recipe"} that runs hs verify`);
+  return { next: `${lines.join("\n").trimEnd()}\n\n${block.join("\n")}\n`, says };
 }
 
 /**
@@ -426,6 +461,18 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
       out.packageJson = { path: "package.json", next: `${JSON.stringify(json, null, indent)}\n`, says };
     }
   }
+  // No package.json to wire: a Makefile or justfile, the same way (NS-291).
+  if (!out.packageJson) {
+    // The names as the directory lists them: on a case-insensitive disk "makefile" would answer for "Makefile".
+    const here = new Set((await import("node:fs")).readdirSync(root));
+    for (const [names, kind] of [[MAKEFILES, "make"], [JUSTFILES, "just"]] as const) {
+      const name = names.find((n) => here.has(n));
+      if (!name) continue;
+      const wired = wireTasks(await Bun.file(join(root, name)).text(), kind);
+      if (wired) out.tasks = { path: name, ...wired };
+      break;
+    }
+  }
   const covered = d.ci.some(({ runs }) => runs.some((r) => /\bhs verify\b|\bhaystack verify\b|run haystack\b/.test(r)));
   if (!covered && !(await Bun.file(join(root, ".github/workflows/haystack.yml")).exists())) out.workflow = { path: ".github/workflows/haystack.yml", text: workflow("hs", pinnable(), (await lockedBy(root)) ?? null) };
   return out;
@@ -440,13 +487,14 @@ export async function init(root: string, apply: boolean, only: string[] = []): P
   const exists = await target.exists();
   if (!apply) {
     console.log(text);
-    if (wire.packageJson || wire.workflow) {
+    if (wire.packageJson || wire.workflow || wire.tasks) {
       console.log("# Wire it into what this repository already runs:");
       for (const s of wire.packageJson?.says ?? []) console.log(`#   package.json: ${s}`);
+      for (const s of wire.tasks?.says ?? []) console.log(`#   ${wire.tasks!.path}: ${s}`);
       if (wire.workflow) console.log(`#   ${wire.workflow.path}: on each pull request, install hs, run hs verify, comment touched pins and ratchet deltas`);
       console.log("");
     }
-    console.log(`${exists ? "dry run: .haystack exists and will be left alone" : "dry run: --apply writes .haystack"}${wire.packageJson || wire.workflow ? ", and the wiring above" : ""}`);
+    console.log(`${exists ? "dry run: .haystack exists and will be left alone" : "dry run: --apply writes .haystack"}${wire.packageJson || wire.workflow || wire.tasks ? ", and the wiring above" : ""}`);
     return 0;
   }
   if (!exists) {
@@ -456,6 +504,10 @@ export async function init(root: string, apply: boolean, only: string[] = []): P
   if (wire.packageJson) {
     await Bun.write(join(root, wire.packageJson.path), wire.packageJson.next);
     console.log(`package.json: ${wire.packageJson.says.join("; ")}`);
+  }
+  if (wire.tasks) {
+    await Bun.write(join(root, wire.tasks.path), wire.tasks.next);
+    console.log(`${wire.tasks.path}: ${wire.tasks.says.join("; ")}`);
   }
   if (wire.workflow) {
     await Bun.write(join(root, wire.workflow.path), wire.workflow.text);
