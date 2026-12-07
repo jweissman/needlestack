@@ -34,6 +34,10 @@ export interface Stats {
     median_open_age_days: number | null;
     oldest_open: { id: string; what: string; age_days: number }[];
     stale_open: { id: string; what: string; days_since_change: number }[];
+    /** Open items with no date and no git history (a provider's, without dates): their age is unknown, never 0d. */
+    unknown_age: number;
+    /** Sources whose openings and closings git cannot see (provider:NAME): flow over them is unknown, not zero. */
+    unseen_sources: string[];
   };
   initiatives: InitiativeView[];
   blockers: { id: string; what: string; owner: string; pri: string; blocks: number; state: string }[];
@@ -105,8 +109,10 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
   // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
   // writes one, else when the item first appeared in git; the earlier of the two.
-  const openedOf = (i: Item) => [i.since, history.get(i.id)?.firstSeen].filter((d): d is string => !!d).sort()[0] ?? now.toISOString();
-  const ages = open.map((i) => days(openedOf(i), now)).sort((a, b) => a - b);
+  // An item with neither has no known age (NS-318): a provider's item without a date is unknown, never "0d".
+  const openedOf = (i: Item) => [i.since, history.get(i.id)?.firstSeen].filter((d): d is string => !!d).sort()[0];
+  const aged = open.filter((i) => openedOf(i));
+  const ages = aged.map((i) => days(openedOf(i)!, now)).sort((a, b) => a - b);
   const median = ages.length ? ages[Math.floor(ages.length / 2)]! : null;
 
   // The plan, without any job state (that is needle's).
@@ -193,15 +199,18 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       closed: inWindow.filter((e) => e.to === "closed"),
       reopened: inWindow.filter((e) => e.from === "closed" && e.to !== "closed"),
       median_open_age_days: median,
-      oldest_open: open
-        .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i), now) }))
+      oldest_open: aged
+        .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i)!, now) }))
         .sort((a, b) => b.age_days - a.age_days)
         .slice(0, 3),
       stale_open: open
-        .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)?.lastChanged ?? now.toISOString(), now) }))
+        .filter((i) => history.get(i.id))
+        .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)!.lastChanged, now) }))
         .filter((i) => i.days_since_change >= 14)
         .sort((a, b) => b.days_since_change - a.days_since_change)
         .slice(0, 5),
+      unknown_age: open.length - aged.length,
+      unseen_sources: (ctx.config.register?.sources ?? []).filter((s) => s.startsWith("provider:")),
     },
     initiatives: p.initiatives,
     blockers,
@@ -256,7 +265,8 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add(`  kinds      ${tally(r.by_kind)}`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   const f = s.flow;
-  add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d`);
+  add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
+  if (f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown: git does not see its items open or close`);
   if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);
   if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);

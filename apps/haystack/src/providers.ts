@@ -74,6 +74,17 @@ export interface ProvidedItem {
   /** Where the item is written, for pointers: a file and line in the repository's own format. */
   file?: string;
   line?: number;
+  // Optional history (NS-318). Missing history is unknown: an item with no date has no age, never "0d".
+  /** The repository's own words for the state ("open (20 Nov): the cause found …"); `state` is the normalised one. */
+  said?: string;
+  /** When it was opened, YYYY-MM-DD. */
+  date?: string;
+  section?: string;
+  owner?: string;
+  /** IDs it waits on. */
+  needs?: string[];
+  /** The file it came from, when that differs from where it is written now. */
+  source?: string;
 }
 
 /** Providers that vouch for pins (those with a command; an adapter-only provider has just a patch). */
@@ -175,7 +186,10 @@ export function readManifest(name: string, text: string, revision: string, atlas
         continue;
       }
       ids.add(id);
-      items.push({ id, what: raw.what, state: raw.state, kind: raw.kind, pri: raw.pri, capability: raw.capability, file: raw.file, line: raw.line });
+      if (raw.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(raw.date))) base.faults.push(`provider ${name}: item ${id}: date "${raw.date}" is not YYYY-MM-DD`);
+      if (raw.needs !== undefined && (!Array.isArray(raw.needs) || raw.needs.some((n) => typeof n !== "string"))) base.faults.push(`provider ${name}: item ${id}: needs is not a list of IDs`);
+      const history = Object.fromEntries((["said", "date", "section", "owner", "source"] as const).filter((k) => typeof raw[k] === "string" && raw[k]).map((k) => [k, raw[k]]));
+      items.push({ id, what: raw.what, state: raw.state, kind: raw.kind, pri: raw.pri, capability: raw.capability, file: raw.file, line: raw.line, ...history, ...(Array.isArray(raw.needs) ? { needs: raw.needs.map(String) } : {}) });
     }
     return { ...base, items };
   }

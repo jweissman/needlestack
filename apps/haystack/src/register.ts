@@ -378,7 +378,10 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
 }
 
 /** Items providers gave in this command, by provider name (facts.ts); undefined for one that gave none. */
-export type Provided = Record<string, { id: string; what: string; state: string; kind?: string; pri?: string; capability?: string; file?: string; line?: number }[] | undefined>;
+export type Provided = Record<
+  string,
+  { id: string; what: string; state: string; kind?: string; pri?: string; capability?: string; file?: string; line?: number; date?: string; section?: string; owner?: string; needs?: string[] }[] | undefined
+>;
 
 /**
  * The register's facts. With `provided` (the command's snapshot, facts.ts) a provider: source reads those items;
@@ -641,7 +644,22 @@ export async function planAdd(
 export async function providerRows(root: string, source: string, provided?: Provided): Promise<RegisterRow[] | undefined> {
   const name = source.slice("provider:".length);
   const items = provided ? provided[name] : (await import("./providers.ts")).providedItems(root, name);
-  return items?.map((i, k) => ({ source, line: k + 1, section: i.file ?? "", cells: { id: i.id, what: i.what, state: i.state, kind: i.kind ?? "requirement", pri: i.pri ?? "", capability: i.capability ?? "" } }));
+  // A date rides in the state cell as a Markdown register writes it ("open (2026-11-20)"), so age reads one way.
+  return items?.map((i, k) => ({
+    source,
+    line: k + 1,
+    section: i.section ?? i.file ?? "",
+    cells: {
+      id: i.id,
+      what: i.what,
+      state: i.date ? `${i.state} (${i.date})` : i.state,
+      kind: i.kind ?? "requirement",
+      pri: i.pri ?? "",
+      capability: i.capability ?? "",
+      ...(i.owner ? { owner: i.owner } : {}),
+      ...(i.needs?.length ? { needs: i.needs.join(" ") } : {}),
+    },
+  }));
 }
 
 /** An item a provider keeps is changed only through the repository's adapter. */

@@ -111,6 +111,27 @@ nothing. They change only through the adapter;
 without one, `hs register set` says where the item lives and refuses. An item
 missing an ID, a description or a state is a fault, not a silent drop.
 
+**Identity and history** (NS-318). Provider IDs are authored, semantic
+identity:
+- an ID never comes from a line number, the claim's words, a file path or a
+  test name. Those may all change while the ID stays;
+- an ID is given once per list. A duplicate is a fault;
+- a census, history and caching follow the ID.
+
+The schema grows only by optional fields within a major version, and a schema
+other than 1 fails clearly. Items may carry their history, all optional:
+
+```json
+{ "id": "OR-162", "what": "…", "state": "open", "said": "open (20 Nov): the cause found …",
+  "date": "2026-11-20", "section": "I. Play", "owner": "human", "needs": ["OR-150"],
+  "source": "doc/architecture/bugs.md" }
+```
+
+`date` is YYYY-MM-DD and `needs` a list of IDs; anything else is a fault. History
+that is missing stays unknown. `hs stats` says "(N of unknown age)" and that
+flow in a `provider:` source is unknown to git. It never shows "0d" or zero
+openings it could not see.
+
 **The map itself** (NS-317). A repository whose capability map already has
 another authority needs no generated atlas on disk. The manifest lists
 capabilities in order, each with its place as a path of headings:

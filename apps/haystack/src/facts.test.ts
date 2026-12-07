@@ -193,3 +193,50 @@ test("a provider atlas that is empty or failed is an error in a command; a view 
   expect(read.atlas.roots.map((n) => n.title)).toEqual(["World"]);
   expect(read.stale).toContain("the last attempt failed");
 });
+
+// NS-318 (Kyrie's N4): identity and history. Kyrie's second report said every oldest item was 0d old.
+
+test("a provider item's history is optional: a date gives an age, none gives 'unknown', never 0d", async () => {
+  const { stats, render } = await import("./stats.ts");
+  provider({
+    items: [
+      { ...item("MG-1"), date: "2026-11-20", owner: "human", needs: ["MG-2"], section: "I. Play" },
+      item("MG-2"),
+    ],
+    pins: [],
+  });
+  const c = context();
+  await verify(c);
+  const s = await stats(c, { now: new Date("2026-12-04T12:00:00Z") });
+  expect(s.flow.oldest_open).toEqual([{ id: "MG-1", what: "MG-1", age_days: 14 }]);
+  expect(s.flow.unknown_age).toBe(1);
+  expect(s.flow.unseen_sources).toEqual(["provider:specs"]);
+  const text = render(s);
+  expect(text).toContain("(1 of unknown age)");
+  expect(text).toContain("flow in provider:specs is unknown");
+  expect(text).not.toContain("MG-2 (0d)");
+  const mg1 = (await (await import("./register.ts")).readRegister(root, c.config.register)).items.find((i) => i.id === "MG-1")!;
+  expect([mg1.owner, mg1.needs, mg1.section, mg1.since]).toEqual(["human", ["MG-2"], "I. Play", "2026-11-20"]);
+});
+
+test("a malformed history field is a fault, not a guess", async () => {
+  provider({ items: [{ ...item("MG-1"), date: "20 Nov" }, { ...item("MG-2"), needs: "MG-1" }], pins: [] });
+  const failures = (await verify(context())).failures.join("\n");
+  expect(failures).toContain('item MG-1: date "20 Nov" is not YYYY-MM-DD');
+  expect(failures).toContain("item MG-2: needs is not a list of IDs");
+});
+
+test("identity is authored: a pin whose claim and proof move keeps its ID, and its census holds", async () => {
+  const { tightenRatchets } = await import("./execute.ts");
+  const withCensus = (): RunContext => {
+    const c = context();
+    (c.config.provider as Record<string, { census?: string }>).specs!.census = "census.json";
+    return c;
+  };
+  provider({ items: [item("MG-1")], pins: [pin("travel/gold")] });
+  await tightenRatchets(withCensus());
+  provider({ items: [{ ...item("MG-1"), what: "roads join, reworded" }], pins: [{ ...pin("travel/gold"), claim: "gold is continuous", proofs: [{ file: "spec/moved.mag", test: "gold, renamed" }] }] });
+  const v = await verify(withCensus());
+  expect(v.failures).toEqual([]);
+  expect(v.notices).toEqual([]);
+});
