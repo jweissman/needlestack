@@ -4,7 +4,7 @@
 // say what was last known about each gate without running anything.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
 import { digestOf, type Envelope } from "./evidence.ts";
 
@@ -22,20 +22,9 @@ export interface LedgerEntry {
   digest: Record<string, unknown>;
 }
 
-/**
- * Where this clone keeps Haystack's local state: <git-dir>/haystack, resolved by git. In a linked worktree `.git` is a
- * pointer file, so `root/.git/haystack` cannot be created; every per-clone store goes through here (PR #2, N0).
- * Undefined outside a git repository.
- */
-export function haystackDir(root: string): string | undefined {
-  const r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
-  if (r.exitCode !== 0) return undefined;
-  const dir = r.stdout.toString().trim();
-  return join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
-}
-
-/** A file in this clone's local state. Outside git it names root/.git/haystack, which writers create or skip. */
-export const localState = (root: string, ...parts: string[]) => join(haystackDir(root) ?? join(root, ".git", "haystack"), ...parts);
+// The directory and its stores are owned by state.ts (NS-297); re-exported for the modules that read them here.
+export { haystackDir, localState } from "./state.ts";
+import { haystackDir, stampSchemas } from "./state.ts";
 
 export function ledgerPath(root: string): string | undefined {
   const dir = haystackDir(root);
@@ -65,6 +54,7 @@ export function record(root: string, r: Receipt): void {
   if (!path) return;
   try {
     mkdirSync(join(path, ".."), { recursive: true });
+    stampSchemas(join(path, ".."));
     const entry: LedgerEntry = {
       run: r.run, capability: r.capability.name, status: r.status, revision: r.revision, runner: r.runner,
       origin: r.origin, finished_at: r.finished_at, digest: digest(r),

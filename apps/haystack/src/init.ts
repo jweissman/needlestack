@@ -492,7 +492,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
 ${depStep}${hs === "hs" ? install : ""}      - name: verify
-        run: ${hs} verify
+        run: ${hs} verify --pure
       - name: report
         if: always()
         run: ${hs} ci --base origin/\${{ github.base_ref }} > haystack-ci.md || true

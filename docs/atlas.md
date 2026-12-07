@@ -29,6 +29,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: verify is the default gate, run requirement by requirement → apps/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
   - pin: verify gates on lint errors → e2e/needle.e2e.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
   - pin: every view counts work items and defects-and-friction the same way → apps/haystack/src/populations.test.ts › `verify, the punchlist and the shelf count the same populations and say which (NS-148)`
+  - pin: a pure verify reuses nothing and leaves nothing; all local state is declared by class → apps/haystack/src/state.test.ts › `hs verify --pure reuses nothing and leaves nothing: no local state, no spool; a plain run keeps and declares it (NS-297)`
   - pin: the PR comment shows touched pins, ratchet deltas and register items → apps/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
   - pin: the GitHub Action gates on verify and keeps one comment per PR → apps/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)
 

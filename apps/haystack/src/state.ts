@@ -1,0 +1,137 @@
+// Haystack's local state (NS-297): one module owns <git-dir>/haystack. Every store is declared here with its class
+// and schema version, every writer and reader finds the directory through haystackDir(), and a pure run sees none
+// of it: it reads no earlier state (no reused result, no accepted snapshot, no recorded run) and writes nothing.
+//
+// Classes, so a person (and hs state) can say what is safe to delete:
+//   authority   what hs accepted as true at a revision; deleting it loses that acceptance, not the truth
+//   evidence    what was observed and judged; kept so a later read can explain a verdict
+//   cache       results kept to be reused while their inputs are unchanged; always safe to delete
+//   history     what happened, appended; views read trends from it
+//   personal    this person's working state: cursors, lanes, trials, logs
+//   projection  derived from the others for a view; rebuilt when missing
+
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+
+export type StateClass = "authority" | "evidence" | "cache" | "history" | "personal" | "projection";
+
+export interface Store {
+  /** The file or directory under <git-dir>/haystack. */
+  path: string;
+  class: StateClass;
+  /** The schema this hs writes. hs state flags a store a newer hs wrote. */
+  version: number;
+  what: string;
+}
+
+export const STORES: Store[] = [
+  { path: "snapshot.json", class: "authority", version: 1, what: "the accepted facts: providers, register, atlas, at a revision" },
+  { path: "evidence", class: "evidence", version: 1, what: "the last envelope of each check (verify), with its observations" },
+  { path: "providers", class: "evidence", version: 1, what: "each provider's last result and attempt" },
+  { path: "cache.json", class: "cache", version: 1, what: "check results, reused while their declared inputs are unchanged" },
+  { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
+  { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
+  { path: "landings", class: "history", version: 1, what: "what each landing did" },
+  { path: "trials.ndjson", class: "history", version: 1, what: "each agent attempt on the ladder, and its cost" },
+  { path: "evolution.ndjson", class: "history", version: 1, what: "evolution runs" },
+  { path: "evolution", class: "personal", version: 1, what: "evolution run logs" },
+  { path: "lanes.json", class: "personal", version: 1, what: "this clone's lanes" },
+  { path: "lanes", class: "personal", version: 1, what: "lane working copies" },
+  { path: "integration", class: "personal", version: 1, what: "throwaway copies where landings are checked" },
+  { path: "steward.json", class: "personal", version: 1, what: "the steward's cursor" },
+  { path: "intake.json", class: "personal", version: 1, what: "how far intake has read the pals' outbox" },
+  { path: "nominations.ndjson", class: "personal", version: 1, what: "what the pals nominated" },
+  { path: "judges", class: "personal", version: 1, what: "the warden's judges" },
+  { path: "shadow.ndjson", class: "history", version: 1, what: "shadow observations of a repository not yet adopted" },
+];
+
+const MANIFEST = "state.json";
+
+// Not an environment variable: the checks a run starts (bun test, a provider) are not pure, and must not inherit it.
+let pure = false;
+/** A pure run reads no local state and writes none (hs verify --pure). It holds for this process only. */
+export const setPure = (on: boolean) => void (pure = on);
+export const isPure = () => pure;
+
+/**
+ * Where this clone keeps Haystack's local state: <git-dir>/haystack, resolved by git. In a linked worktree `.git` is a
+ * pointer file, so `root/.git/haystack` cannot be created; every per-clone store goes through here (PR #2, N0).
+ * Undefined outside a git repository, and in a pure run: every writer skips and every reader finds nothing.
+ */
+export function haystackDir(root: string): string | undefined {
+  if (pure) return undefined;
+  const r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
+  if (r.exitCode !== 0) return undefined;
+  const dir = r.stdout.toString().trim();
+  return join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
+}
+
+/** A file in this clone's local state. Outside git (or in a pure run) it names a path writers create or skip. */
+export const localState = (root: string, ...parts: string[]) => join(haystackDir(root) ?? join(root, ".git", "haystack"), ...parts);
+
+/** Notes the schemas this hs writes, once per directory; a store a newer hs wrote keeps its newer number. */
+export function stampSchemas(dir: string): void {
+  const path = join(dir, MANIFEST);
+  let on: Record<string, number> = {};
+  try {
+    on = (JSON.parse(readFileSync(path, "utf8")) as { schemas?: Record<string, number> }).schemas ?? {};
+  } catch {}
+  let changed = false;
+  for (const s of STORES) if (!(s.path in on)) ((on[s.path] = s.version), (changed = true));
+  if (!changed) return;
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path, `${JSON.stringify({ schemas: on }, null, 2)}\n`);
+  } catch {}
+}
+
+export interface StoreState extends Store {
+  present: boolean;
+  bytes: number;
+  /** The schema on disk, when a manifest names it. */
+  onDisk?: number;
+  /** A newer hs wrote it: this one reads it but must not rewrite it. */
+  newer: boolean;
+}
+
+/** Every declared store as it stands, and anything in the directory no store declares. */
+export function inventory(root: string): { dir: string | undefined; stores: StoreState[]; undeclared: string[] } {
+  const dir = haystackDir(root);
+  let on: Record<string, number> = {};
+  try {
+    if (dir) on = (JSON.parse(readFileSync(join(dir, MANIFEST), "utf8")) as { schemas?: Record<string, number> }).schemas ?? {};
+  } catch {}
+  const size = (p: string): number => {
+    const s = statSync(p);
+    return s.isDirectory() ? readdirSync(p).reduce((n, e) => n + size(join(p, e)), 0) : s.size;
+  };
+  const stores = STORES.map((s) => {
+    const p = dir ? join(dir, s.path) : "";
+    const present = !!dir && existsSync(p);
+    let bytes = 0;
+    try {
+      bytes = present ? size(p) : 0;
+    } catch {}
+    return { ...s, present, bytes, ...(on[s.path] !== undefined ? { onDisk: on[s.path] } : {}), newer: (on[s.path] ?? 0) > s.version };
+  });
+  const known = new Set([...STORES.map((s) => s.path), MANIFEST]);
+  const undeclared = dir && existsSync(dir) ? readdirSync(dir).filter((e) => !known.has(e)) : [];
+  return { dir, stores, undeclared };
+}
+
+const human = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
+
+export function renderInventory(i: ReturnType<typeof inventory>): string {
+  if (!i.dir) return isPure() ? "a pure run keeps no local state" : "not a git repository: hs keeps no local state here";
+  const out = [`Local state in ${i.dir}`, ""];
+  const order: StateClass[] = ["authority", "evidence", "cache", "history", "personal", "projection"];
+  for (const c of order) {
+    const of = i.stores.filter((s) => s.class === c && s.present);
+    if (!of.length) continue;
+    out.push(`${c}`);
+    for (const s of of) out.push(`  ${s.path.padEnd(20)} ${human(s.bytes).padStart(9)}  v${s.onDisk ?? s.version}${s.newer ? " (newer than this hs: read only)" : ""}  ${s.what}`);
+  }
+  if (i.undeclared.length) out.push("", `not declared by any store: ${i.undeclared.join(", ")}`);
+  out.push("", "cache is always safe to delete; history and personal state are yours; authority is re-accepted by the next hs verify.");
+  return out.join("\n");
+}

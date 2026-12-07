@@ -3,6 +3,7 @@
 // configured, otherwise appended to a local spool that `needle` ingests later.
 // Queued telemetry keeps its observation time; a missing Space Needle is not an error.
 
+import { isPure } from "./state.ts";
 import { appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
@@ -22,6 +23,8 @@ export function spoolPath(root: string): string {
 
 /** Where telemetry should go, or undefined when nobody is listening. */
 export function telemetryTarget(root: string): string | undefined {
+  // A pure run leaves no trace, the spool included (NS-297).
+  if (isPure()) return undefined;
   const configured = process.env.HAYSTACK_TELEMETRY;
   if (configured === "off") return undefined;
   if (configured) return configured;

@@ -129,7 +129,8 @@ const HELP = `hs — repository appliance
   capabilities [--json]                 what this repository can do
   explain NAME [--json]                 which definition wins and why
   run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
-  verify | pins | ratchets [--json]     intrinsic gates
+  verify | pins | ratchets [--json]     intrinsic gates; --pure reads no local state and writes none (CI runs it so)
+  state [--json]                        what hs keeps in <git-dir>/haystack, by class: authority, evidence, cache, history, personal
   gate [NAME] [--json]                  list the gates, or run [gate.NAME] (verify is the default gate)
   pins --run                            run the atlas pins' tests and record the results
   attention [--json]                    what needs you now, what is being watched, and that the rest is quiet
@@ -180,7 +181,7 @@ interface Options {
   words: string[];
 }
 
-const BOOLEAN = new Set(["version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+const BOOLEAN = new Set(["pure", "version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
 
 function options(args: string[]): Options {
   const values = new Map<string, string[]>();
@@ -470,6 +471,9 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (subject === "init") return init(root, o.flags.has("apply"), o.values.get("register") ?? []);
+  // A pure run reads no local state and writes none (NS-297): set before anything resolves the state directory.
+  // This process only: the checks it starts (bun test, providers) keep their own state as usual.
+  if (o.flags.has("pure")) (await import("./state.ts")).setPure(true);
   const ctx = await context(root, o.flags.has("fresh"), o.flags.has("json"));
   const json = o.flags.has("json");
 
@@ -941,6 +945,13 @@ async function main(argv: string[]): Promise<number> {
       const a = await gather(ctx, { base: one(o, "base"), run: o.flags.has("run") });
       console.log(json ? JSON.stringify(a, null, 2) : renderAssessment(a));
       return a.affected.some((x) => x.state === "failed") ? 1 : 0;
+    }
+    case "state": {
+      // NS-297: every local store, its class, schema and size; and anything no store declares.
+      const st = await import("./state.ts");
+      const inv = st.inventory(ctx.root);
+      console.log(json ? JSON.stringify(inv, null, 2) : st.renderInventory(inv));
+      return 0;
     }
     case "shadow": {
       // NS-323: observe without changing anything; the report proposes the smallest first gate.

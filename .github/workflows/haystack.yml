@@ -25,7 +25,7 @@ jobs:
       # Tests and hs land commit in temporary repositories; a fresh runner has no git identity.
       - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
       - name: verify
-        run: bun bin/hs verify
+        run: bun bin/hs verify --pure
       # A ratchet reports a count; when it falls, name what failed (the count alone hides it).
       - name: what failed
         if: failure()
