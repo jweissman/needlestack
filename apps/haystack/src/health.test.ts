@@ -70,3 +70,37 @@ test("the fleet: repositories side by side, read-only; a P0 anywhere comes first
   expect(removeFromFleet("beta", file)).toBe(true);
   expect(readFleetFile(file)).toEqual([]);
 });
+
+test("roles are read from what the register says: observations, candidates, commitments; only committed work is promised (NS-302)", async () => {
+  const { roleOf, commitmentsOf } = await import("./facets.ts");
+  const under = (i: Item, initiative: string) => ({ ...i, initiative }) as Item;
+  const items = [
+    item("I-1", "initiative", "active"),
+    item("I-2", "initiative", "open"),
+    under(item("R-1", "requirement", "open"), "I-1"), // under an active initiative
+    under(item("R-2", "requirement", "open"), "I-2"), // under one not taken on
+    item("R-3", "requirement", "open"), // in the sprint
+    item("R-4", "requirement", "active"),
+    item("R-5", "requirement", "open", "P2", ["committed"]),
+    item("R-6", "requirement", "closed"),
+    item("R-7", "requirement", "open"),
+    item("F-1", "friction", "open"),
+    item("F-2", "friction", "open"),
+  ];
+  const c = commitmentsOf(items, ["R-3", "F-2"]);
+  expect(Object.fromEntries(items.map((i) => [i.id, roleOf(i, c)]))).toEqual({
+    "I-1": undefined, "I-2": undefined,
+    "R-1": "commitment", "R-2": "candidate", "R-3": "commitment", "R-4": "commitment", "R-5": "commitment", "R-6": "candidate", "R-7": "candidate",
+    "F-1": "observation", "F-2": "commitment", // friction taken into a sprint is work
+  });
+
+  // Delivery counts what was delivered and what is committed; candidates are named, not counted.
+  const h = health(items, { commitments: c });
+  expect(h.facets.features.says).toBe("1 of 5 promised delivered · 2 candidates not counted");
+  expect(h.facets.features.score).toBe(20);
+  // Without commitments every open item is promised, as before: R-1..R-7 all count.
+  expect(health(items).facets.features.says).toBe("1 of 7 delivered");
+  // A register that commits to nothing anywhere is read as before too, not as nothing promised.
+  const none = items.filter((i) => i.kind !== "initiative").map((i) => ({ ...i, state: i.state === "active" ? "open" : i.state, tags: [] }) as Item);
+  expect(health(none, { commitments: commitmentsOf(none, []) }).facets.features.says).toBe("1 of 7 delivered");
+});

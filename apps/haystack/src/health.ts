@@ -12,7 +12,7 @@
 // for the pals (`hs publish`), and a column in `hs fleet`.
 
 import type { Item } from "./register.ts";
-import { FACETS, facetOf, type Facet, type HealthConfig } from "./facets.ts";
+import { FACETS, commitsAnything, committed, facetOf, type Commitments, type Facet, type HealthConfig } from "./facets.ts";
 
 // Facets are read below the meter (sprints, plans), so they live in core (facets.ts, NS-308).
 export { FACETS, facetOf, type Facet, type HealthConfig };
@@ -57,6 +57,8 @@ export interface HealthSignals {
   untriaged?: number;
   /** Cold tests (cold.ts): 0–100 from each regime's current median, or unknown. */
   cold?: { score: number; known: boolean; says: string; top: string[] };
+  /** What is taken on (NS-302): only committed work and what was delivered count as promised. */
+  commitments?: Commitments;
 }
 
 const wordOf = (n: number): Health["word"] => (n >= 85 ? "thriving" : n >= 70 ? "healthy" : n >= 55 ? "fair" : n >= 40 ? "strained" : "ailing");
@@ -79,17 +81,22 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
     top: heaviest(defects),
   };
 
-  // Features: delivered of what is promised (held items are not promised yet), and proven by pins where there are any.
-  const promised = of("features").filter((i) => i.state !== "held");
+  // Features: delivered of what is promised, and proven by pins where there are any. Promised is what was delivered
+  // and what is committed (NS-302); candidates are not promises. A register that commits to nothing is read as before:
+  // every item not held is promised.
+  const c = signals.commitments;
+  const roles = !!c && commitsAnything(live, c);
+  const promised = of("features").filter((i) => i.state !== "held" && (!roles || i.state === "closed" || committed(i, c!)));
+  const candidates = roles ? of("features").filter((i) => i.state !== "closed" && i.state !== "held" && !committed(i, c!)).length : 0;
   const delivered = promised.filter((i) => i.state === "closed").length;
   const share = promised.length ? delivered / promised.length : 1;
   const proven = signals.pins && signals.pins.total ? signals.pins.holding / signals.pins.total : undefined;
-  const fOpen = open(of("features"));
+  const fOpen = open(promised);
   const f: FacetHealth = {
     score: Math.round(100 * (proven === undefined ? share : 0.6 * share + 0.4 * proven)),
     known: promised.length > 0,
     says: promised.length
-      ? `${delivered} of ${promised.length} delivered${signals.pins?.total ? ` · ${signals.pins.holding}/${signals.pins.total} pins hold` : ""}`
+      ? `${delivered} of ${promised.length} ${roles ? "promised " : ""}delivered${candidates ? ` · ${candidates} candidate${candidates === 1 ? "" : "s"} not counted` : ""}${signals.pins?.total ? ` · ${signals.pins.holding}/${signals.pins.total} pins hold` : ""}`
       : "nothing promised yet",
     open: fOpen.length,
     top: heaviest(fOpen),
@@ -110,11 +117,11 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
     top: heaviest(debt),
   };
 
-  const c: FacetHealth = signals.cold
+  const k: FacetHealth = signals.cold
     ? { score: signals.cold.score, known: signals.cold.known, says: signals.cold.says, open: 0, top: signals.cold.top }
     : { score: 0, known: false, says: "no cold regimes (hs cold add)", open: 0, top: [] };
   // What cannot be judged does not count: weights are shared among the parts that can.
-  const all: Record<Part, FacetHealth> = { defects: d, features: f, debt: t, cold: c };
+  const all: Record<Part, FacetHealth> = { defects: d, features: f, debt: t, cold: k };
   const parts = PARTS.filter((p) => all[p].known);
   const total = parts.reduce((n, p) => n + WEIGHTS[p], 0);
   const score = total ? Math.round(parts.reduce((n, p) => n + all[p].score * WEIGHTS[p], 0) / total) : 0;
@@ -155,6 +162,9 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { readings, series } = await import("./measure.ts");
   const { existsSync, readFileSync } = await import("node:fs");
   const { items } = await readRegister(root, config.register);
+  const { currentSprint } = await import("./sprint.ts");
+  const { commitmentsOf } = await import("./facets.ts");
+  const commitments = commitmentsOf(items, currentSprint(root, config)?.streams.flatMap((s) => s.ids));
   // Verify's own evidence, when it was taken at this clean HEAD: the same verdicts, never read twice (NS-296).
   const facts = await import("./facts.ts");
   const kept = facts.keptEvidence(root, "verify");
@@ -170,7 +180,7 @@ export async function projectHealth(root: string, config: import("../../../packa
       .catch(() => 0);
     const { coldFacet } = await import("./cold.ts");
     const pins = { total: pinSeen.length, holding: pinSeen.filter((o) => o.value === true).length };
-    const h = health(items, { pins, ratchets, untriaged, cold: coldFacet(root, config) }, (config as { health?: HealthConfig }).health);
+    const h = health(items, { pins, ratchets, untriaged, cold: coldFacet(root, config), commitments }, (config as { health?: HealthConfig }).health);
     return { ...h, read: `verify's evidence at ${kept.revision}`, items };
   }
   // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
@@ -196,7 +206,7 @@ export async function projectHealth(root: string, config: import("../../../packa
     .catch(() => 0);
   const { coldFacet } = await import("./cold.ts");
   const cold = coldFacet(root, config);
-  return { ...health(items, { pins, ratchets, untriaged, cold }, (config as { health?: HealthConfig }).health), items };
+  return { ...health(items, { pins, ratchets, untriaged, cold, commitments }, (config as { health?: HealthConfig }).health), items };
 }
 
 // ---- The meter in colour: the health manager's face ----
@@ -217,7 +227,7 @@ export function scoreColor(score: number): RGB {
 }
 const FACET_LOOK: Record<Part, { icon: string; label: string; color: RGB; counts: string }> = {
   defects: { icon: "🐞", label: "Defects", color: [255, 128, 118], counts: "open defects and friction, weighted by priority" },
-  features: { icon: "✨", label: "Features", color: [138, 176, 255], counts: "promised items delivered, and pins that hold" },
+  features: { icon: "✨", label: "Features", color: [138, 176, 255], counts: "promised items (committed or delivered) delivered, and pins that hold" },
   debt: { icon: "🧱", label: "Debt", color: [206, 160, 255], counts: "debt items, slipped ratchets, untriaged notes" },
   cold: { icon: "🧊", label: "Cold tests", color: [128, 220, 240], counts: "would a newcomer get anywhere? the median of each regime's last 3 runs" },
 };

@@ -101,6 +101,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 ### E. Health and the fleet
 - `health` One meter from three facets of the register (defects, features, debt), and repositories side by side, read-only (docs/decisions/2026-12-03-each-tool-alone.md)
   - pin: an item's kind or hashtag puts it in one facet → apps/haystack/src/health.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
+  - pin: roles are read from the register, and only committed work is promised → apps/haystack/src/health.test.ts › `roles are read from what the register says: observations, candidates, commitments; only committed work is promised (NS-302)`
   - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → apps/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
   - pin: the fleet is read-only and a P0 anywhere comes first → apps/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
 

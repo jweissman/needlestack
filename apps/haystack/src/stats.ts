@@ -12,7 +12,8 @@ import { registerVersions, transitions, type RegisterEvent } from "./history.ts"
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
 import { readRegister, type Item } from "./register.ts";
 import { readNominations } from "./intake.ts";
-import { sprintLift } from "./sprint.ts";
+import { currentSprint, sprintLift } from "./sprint.ts";
+import { commitmentsOf, roleOf } from "./facets.ts";
 import type { RunContext } from "./execute.ts";
 
 export interface Stats {
@@ -25,6 +26,8 @@ export interface Stats {
     by_state: Record<string, number>;
     by_kind: Record<string, number>;
     open_by_priority: Record<string, number>;
+    /** Open items by role (NS-302): observations, candidates, commitments. */
+    open_by_role: Record<string, number>;
     faults: string[];
   };
   flow: {
@@ -102,6 +105,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const { items, faults } = await readRegister(ctx.root, ctx.config.register);
   const work = items.filter((i) => i.kind !== "initiative");
   const open = work.filter((i) => i.state !== "closed");
+  const commitments = commitmentsOf(items, currentSprint(ctx.root, ctx.config, now)?.streams.flatMap((s) => s.ids));
 
   // Flow, from the register's git history.
   const versions = await registerVersions(ctx.root, ctx.config.register);
@@ -208,6 +212,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       by_state: count(work, (i) => i.state || "unset"),
       by_kind: count(work, (i) => i.kind),
       open_by_priority: count(open, (i) => i.pri || "none"),
+      open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
       faults,
     },
     flow: {
@@ -280,6 +285,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add(`REGISTER     ${r.total} work items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
   add(`  kinds      ${tally(r.by_kind)}`);
   add(`  open by    ${tally(r.open_by_priority)}`);
+  if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
   const f = s.flow;
   add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
   if (s.snapshot)

@@ -147,10 +147,25 @@ not judged) built from the facets. It is 0–100 for each facet, and overall wit
 weights 0.4, 0.35 and 0.25:
 - **Defects:** open items weighted by priority.
 - **Features:** delivered of promised, and the share of pins that hold.
+  Promised means delivered or committed (see roles below).
 - **Debt:** open debt items, ratchets that regressed, and untriaged notes past ten.
 
 A facet with nothing to judge it by does not count, and a repository with no
 register is **unknown**.
+
+**Roles** (NS-302) say what an item is for. They are read from what the register
+already says, and never kept as a column:
+
+| Role | What it is | Read from |
+| --- | --- | --- |
+| **observation** | Something seen; it informs and promises nothing | kind friction or note, not taken on |
+| **candidate** | Work that could be done, not yet taken on | any other leaf item, not taken on |
+| **commitment** | Work taken on | state active, in the running sprint, under an active initiative, or `#committed` |
+
+Only commitments and what was delivered count as **promised** in delivery health.
+Candidates are named ("16 candidates not counted"), never counted. A register that
+commits to nothing in any of these ways is read as before, with every open item
+promised. Initiatives frame work and have no role. `hs stats` tallies open items by role.
 
 ## Procedures
 
