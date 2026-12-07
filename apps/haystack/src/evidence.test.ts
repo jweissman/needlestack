@@ -98,3 +98,29 @@ test("health reads verify's kept evidence at a clean HEAD, and the sources other
   writeFileSync(join(root, "register.md"), "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | a thing | defect | closed | P2 |\n");
   expect((await projectHealth(root, c)).read).toBeUndefined();
 });
+
+test("failure classes: the product, a broken check and a refusing sandbox are told apart, each with its next command (NS-324)", async () => {
+  const { causeOf } = await import("./evidence.ts");
+  expect(["provider specs exited 2: x", "timed out after 5s", "refused by the sandbox (operation not permitted), not a failing test", "killed by SIGTERM, not a failing test", "refused: no grant for repo:deploy"].map(causeOf)).toEqual([
+    "broke",
+    "broke",
+    "refused",
+    "cancelled",
+    "unauthorized",
+  ]);
+  const c = {
+    ...config({ broken: { command: "exit 3", compare: "nonincreasing", baseline: "low.json" }, worse: { command: "echo 9", compare: "nonincreasing", baseline: "low.json" } }),
+    pin: { sandboxed: { command: "echo 'diff: Operation not permitted' >&2; exit 1" } },
+  } as unknown as HaystackConfig;
+  const v = await verify(ctx(c));
+  const by = Object.fromEntries(v.evidence.verdicts.map((x) => [x.rule, x]));
+  // One verdict, two causes: a ratchet regressed (the product) and one could not run (the check broke).
+  expect(by.ratchets).toMatchObject({ outcome: "fails", causes: ["product", "broke"], next: ["hs ratchet broken --run --fresh", "hs ratchet worse --run"] });
+  // The sandbox said no: no verdict on the product, and the cause says so.
+  expect(by.pins).toMatchObject({ outcome: "unknown", causes: ["refused"], next: ["hs pin sandboxed --run --fresh"] });
+  expect(v.next).toEqual(["hs pin sandboxed --run --fresh", "hs ratchet broken --run --fresh", "hs ratchet worse --run"]);
+  expect(by.register!.next).toBeUndefined();
+  // The CI comment ends with the same next commands.
+  const md = renderComment({ base: "abcdef0", changed: [], pins: [], items: [], ratchets: [{ name: "tests", status: "regressed", compare: "nondecreasing", reading: 1, baseline: 2 }] });
+  expect(md).toContain("**Next:** `hs ratchet tests --run`");
+});

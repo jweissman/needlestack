@@ -12,6 +12,21 @@
 export type Execution = "ran" | "reused" | "error";
 export type Outcome = "holds" | "fails" | "unknown";
 
+/**
+ * Why a verdict is not "holds" (NS-324): the product is wrong; the check itself broke (it exited without an answer,
+ * timed out, or its source is missing); the environment refused it (the sandbox); the evidence is stale; the
+ * authority to run it was absent; or it was cancelled (a signal). Only "product" is a finding about the software.
+ */
+export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled";
+
+/** The cause a not-run check's own words give: refused, cancelled, unauthorized, or broke. */
+export function causeOf(words: string): Exclude<Cause, "product" | "stale"> {
+  if (/refused by the sandbox|operation not permitted|\bEPERM\b|\bEACCES\b/i.test(words)) return "refused";
+  if (/killed by|\bsignal\b|cancel/i.test(words)) return "cancelled";
+  if (/\bgrant\b|not allowed|unauthori[sz]ed|permission denied|refused: /i.test(words)) return "unauthorized";
+  return "broke";
+}
+
 export interface Observation {
   /** `pin:NAME`, `ratchet:NAME`, `provider:NAME`, `boundary:NAME`, `lint`, `measure:NAME`, `rule:TEXT`. */
   id: string;
@@ -27,6 +42,8 @@ export interface Observation {
   reused?: string;
   /** Why it could not run: the words of the timeout, the exit, the refusal. */
   error?: string;
+  /** The class of that failure (set with error). */
+  cause?: Cause;
 }
 
 export interface Verdict {
@@ -37,6 +54,10 @@ export interface Verdict {
   evidence: string[];
   /** Why, in words; empty when it holds. */
   explanation: string[];
+  /** Each distinct cause when it does not hold: "product" only when the software itself is wrong (NS-324). */
+  causes?: Cause[];
+  /** The smallest commands that would move it: re-run one check, look at one boundary. */
+  next?: string[];
 }
 
 export interface Envelope {
@@ -85,9 +106,21 @@ export const envelope = (revision: string, observations: Observation[], verdicts
 export const when = (e: Envelope, o: Observation) => ({ revision: o.revision ?? e.revision, at: o.at ?? e.created });
 
 /** A verdict over observations: fails when any reason is a failure, unknown when the only reasons are not-run. */
-export function judge(rule: string, observations: Observation[], fails: string[], unknown: string[] = []): Verdict {
-  return { rule, outcome: fails.length ? "fails" : unknown.length ? "unknown" : "holds", evidence: observations.map((o) => o.id), explanation: [...fails, ...unknown] };
+export function judge(rule: string, observations: Observation[], fails: string[], unknown: string[] = [], next: string[] = []): Verdict {
+  const outcome: Outcome = fails.length ? "fails" : unknown.length ? "unknown" : "holds";
+  const causes = [...new Set<Cause>([...(fails.length ? (["product"] as const) : []), ...observations.flatMap((o) => (o.cause ? [o.cause] : []))])];
+  return {
+    rule,
+    outcome,
+    evidence: observations.map((o) => o.id),
+    explanation: [...fails, ...unknown],
+    ...(outcome !== "holds" && causes.length ? { causes } : {}),
+    ...(outcome !== "holds" && next.length ? { next: [...new Set(next)].slice(0, 5) } : {}),
+  };
 }
+
+/** The next commands across verdicts that do not hold, without repeats. */
+export const nextSteps = (e: Pick<Envelope, "verdicts">): string[] => [...new Set(e.verdicts.flatMap((v) => v.next ?? []))];
 
 // Observations from what core already returns.
 
@@ -109,7 +142,7 @@ export function pinObservation(p: PinShape, revision: string, at: string): Obser
     at,
     execution: p.error ? "error" : p.cached ? "reused" : "ran",
     ...(p.cached && !p.error ? { reused: "its declared inputs are unchanged" } : {}),
-    ...(p.error ? { error: p.error } : {}),
+    ...(p.error ? { error: p.error, cause: causeOf(p.error) } : {}),
   };
 }
 
@@ -133,7 +166,7 @@ export function ratchetObservation(r: RatchetShape, revision: string, at: string
     at,
     execution: error ? "error" : r.cached ? "reused" : "ran",
     ...(r.cached && !error ? { reused: "its declared inputs are unchanged" } : {}),
-    ...(error ? { error } : {}),
+    ...(error ? { error, cause: causeOf(error) } : {}),
   };
 }
 
@@ -160,6 +193,6 @@ export function providerObservation(p: ProviderShape, sources: string[], reused:
     at: p.at,
     execution: error ? "error" : reused ? "reused" : "ran",
     ...(reused && !error ? { reused: "the revision and its declared inputs are unchanged" } : {}),
-    ...(error ? { error } : {}),
+    ...(error ? { error, cause: causeOf(error) } : {}),
   };
 }

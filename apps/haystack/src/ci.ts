@@ -6,7 +6,8 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import type { RatchetResult } from "./execute.ts";
 import { atlasPins, type AtlasPinResult } from "./pins.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { envelope, judge, outcomeOf, pinObservation, ratchetObservation, tally, type Envelope } from "./evidence.ts";
+import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, type Envelope } from "./evidence.ts";
+import { pinNext } from "./execute.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
@@ -91,8 +92,8 @@ export function evidenceOf(r: CiReport, revision = "HEAD", at = new Date().toISO
     revision,
     [...pins, ...ratchets],
     [
-      judge("touched pins", pins, r.pins.filter((p) => !p.holds).map((p) => `${p.name} does not hold`)),
-      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} could not be measured`)),
+      judge("touched pins", pins, r.pins.filter((p) => !p.holds).map((p) => `${p.name} does not hold`), [], r.pins.filter((p) => !p.holds).map(pinNext)),
+      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} could not be measured`), bad.map((x) => `hs ratchet ${x.name} --run${x.status === "error" ? " --fresh" : ""}`)),
     ],
     at,
   );
@@ -137,6 +138,8 @@ export function renderComment(r: CiReport): string {
     for (const i of r.items)
       out.push(`- **${i.id}** ${i.mentioned ? `(${i.to}, named in a commit)` : i.from === null ? `added as ${i.to}` : i.from === i.to ? `reworded (${i.to})` : `${i.from} → ${i.to}`}: ${i.what}`);
   // The envelope in one line: what was judged, and how much of it was run rather than reused.
+  const next = nextSteps(e);
+  if (next.length) out.push("", `**Next:** ${next.map((n) => `\`${n}\``).join(" · ")}`);
   out.push("", `<sub>${t.holds} verdicts hold · ${t.fails} fail · ${t.unknown} unknown — over ${t.observations} observations, ${t.reused} reused, ${t.errors} not run</sub>`);
   return out.join("\n") + "\n";
 }

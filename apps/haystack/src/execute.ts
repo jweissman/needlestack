@@ -3,7 +3,7 @@
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptFacts, hydrate, keepEvidence, type Facts } from "./facts.ts";
-import { envelope, judge as verdictOf, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
+import { envelope, judge as verdictOf, nextSteps, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
@@ -423,6 +423,8 @@ export interface Verification {
   notices: string[];
   /** What was observed and what was judged of it, kept apart (evidence.ts, NS-296). */
   evidence: Envelope;
+  /** The smallest commands that would move what does not hold (NS-324). */
+  next: string[];
 }
 
 /** A pin's failure in words; a provider's fault says what went wrong (a missing ID, a summary that disagrees). */
@@ -438,11 +440,15 @@ export const ratchetReason = (r: RatchetResult): string | undefined =>
         ? `${r.name} must stay at zero; found ${r.reading}`
         : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`;
 
+/** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. */
+export const pinNext = (p: Pick<PinResult, "name">): string =>
+  p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pin ${p.name} --run --fresh`;
+
 /** The observations a set of pins gives, and the verdict over them: a pin that could not run is unknown, not false. */
 export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "") {
   const observations = pins.map((p) => pinObservation(p, revision, at));
   const bad = pins.filter((p) => !p.holds);
-  const verdict = verdictOf(rule, observations, bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)), bad.filter((p) => p.error).map((p) => prefix + pinReason(p)));
+  const verdict = verdictOf(rule, observations, bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)), bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), bad.map(pinNext));
   return { observations, verdict };
 }
 
@@ -453,7 +459,8 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
   });
   const fails = ratchets.filter((r) => r.status === "regressed").map((r) => prefix + ratchetReason(r)!);
   const unknown = ratchets.filter((r) => r.status === "error").map((r) => prefix + ratchetReason(r)!);
-  return { observations, verdict: verdictOf(rule, observations, fails, unknown) };
+  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`);
+  return { observations, verdict: verdictOf(rule, observations, fails, unknown, next) };
 }
 
 /** Each provider as observed for this command: what it gave, from which inputs, run or reused. */
@@ -481,7 +488,7 @@ export async function boundariesVerdict(ctx: RunContext, rule: string, at: strin
     for (const v of r.fresh) fails.push(`${prefix}${name}: ${v} crosses a line (hs boundaries ${name})`);
     if (r.knot.baseline !== undefined && r.knot.size > r.knot.baseline) fails.push(`${prefix}${name}: a knot of ${r.knot.size} files import each other (baseline ${r.knot.baseline})`);
   }
-  return { observations, verdict: verdictOf(rule, observations, fails) };
+  return { observations, verdict: verdictOf(rule, observations, fails, [], observations.filter((o) => fails.some((f) => f.startsWith(`${prefix}${o.id.slice("boundary:".length)}:`))).map((o) => `hs boundaries ${o.id.slice("boundary:".length)}`)) };
 }
 
 /** What a project watch reads beside the verdict: open P0/P1 items, and IDs a provider added that its census lacks. */
@@ -510,7 +517,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const linted = facts.providers.length ? await lint(ctx.root, ctx.config, facts.provided, facts.atlas) : await lint(ctx.root, ctx.config);
   const lintSeen = lintObservation(ctx, linted, at);
   const providerSeen = providerObservations(facts, ctx.config);
-  const registerV = verdictOf("register", [lintSeen, ...providerSeen], linted.errors.map((i) => `register: ${i.where}: ${i.message}`));
+  const registerV = verdictOf("register", [lintSeen, ...providerSeen], linted.errors.map((i) => `register: ${i.where}: ${i.message}`), [], ["hs lint"]);
   const pinsV = pinsVerdict("pins", pins, ctx.revision, at, "pin: ");
   const ratchetsV = ratchetsVerdict("ratchets", ratchets, ctx.config, ctx.revision, at, "ratchet: ");
   const { observations: boundarySeen, verdict: boundariesV } = await boundariesVerdict(ctx, "boundaries", at, "boundary: ");
@@ -534,6 +541,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     pins: pins.map((p) => ({ name: p.name, holds: p.holds })),
     ...(await watchList(ctx)),
     evidence,
+    next: nextSteps(evidence),
   };
 }
 

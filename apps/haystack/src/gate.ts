@@ -3,7 +3,7 @@
 
 import type { Gate } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
-import { envelope, outcomeOf, type Envelope, type Observation, type Outcome } from "./evidence.ts";
+import { envelope, outcomeOf, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
 import { readRegister, type Item } from "./register.ts";
 
 /** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
@@ -21,6 +21,9 @@ export interface RequirementResult {
   outcome?: Outcome;
   /** What it read; a rule that reports none is judged on its words alone. */
   observations?: Observation[];
+  /** Why it does not hold, and the smallest next commands (NS-324). */
+  causes?: Cause[];
+  next?: string[];
 }
 
 export interface GateResult {
@@ -75,24 +78,24 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (req === "lint") {
     const r = await lintFacts(ctx);
     const facts = await factsOf(ctx);
-    return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`), observations: [lintObservation(ctx, r, at), ...providerObservations(facts, ctx.config)] };
+    return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`), observations: [lintObservation(ctx, r, at), ...providerObservations(facts, ctx.config)], next: ["hs lint"] };
   }
   if (req === "pins" || head === "pin") {
     const glob = head === "pin" ? new Bun.Glob(arg) : undefined;
     const pins = (await checkPins(ctx)).filter((p) => !glob || glob.match(p.name));
     if (glob && !pins.length) return { passed: false, detail: [`no pin matches ${arg}`] };
     const { observations, verdict } = pinsVerdict(req, pins, ctx.revision, at);
-    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations };
+    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "ratchets" || head === "ratchet") {
     if (head === "ratchet" && !ctx.config.ratchet?.[arg]) return { passed: false, detail: [`no ratchet named ${arg}`] };
     const { observations, verdict } = ratchetsVerdict(req, await measureRatchets(ctx, head === "ratchet" ? arg : undefined), ctx.config, ctx.revision, at);
-    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations };
+    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "boundaries" || head === "boundary") {
     if (head === "boundary" && !ctx.config.boundary?.[arg]) return { passed: false, detail: [`no boundary named ${arg}`] };
     const { observations, verdict } = await boundariesVerdict(ctx, req, at, "", head === "boundary" ? arg : undefined);
-    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations };
+    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (head === "measure") {
     const m = arg.match(/^(\S+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/);
@@ -102,7 +105,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const [r] = await takeMeasures(ctx, name);
     const m0 = ctx.config.measure[name]!;
     const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [m0.command, ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
-    if (r?.value === undefined) return { passed: false, detail: [`${name} could not be measured (${r?.error})`], outcome: "unknown", observations: [seen] };
+    if (r?.value === undefined) return { passed: false, detail: [`${name} could not be measured (${r?.error})`], outcome: "unknown", observations: [seen], causes: ["broke"], next: [`hs measure ${name}`] };
     const passed = OPS[op]!(r.value, Number(bound));
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
   }
@@ -123,7 +126,9 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (head === "repo") {
     if (!ctx.config.support?.[arg]) return { passed: false, detail: [`no support task named ${arg}`] };
     const r = await execute(ctx, { run: `gate-${gateName}-${arg}-${Date.now().toString(36)}`, capability: req, origin: "requested" }, () => {});
-    return { passed: r.status === "passed", detail: r.status === "passed" ? [] : ((r.outputs as { tail?: string[] }).tail ?? []).slice(-5) };
+    // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
+    if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
+    return { passed: r.status === "passed", detail: r.status === "passed" ? [] : ((r.outputs as { tail?: string[] }).tail ?? []).slice(-5), next: [`hs run ${req}`] };
   }
   return { passed: false, detail: [`unknown requirement "${req}"`] };
 }
@@ -140,7 +145,13 @@ export async function runGate(ctx: RunContext, name: string): Promise<GateResult
   const failures = requirements.filter((r) => !r.passed).flatMap((r) => (r.detail.length ? r.detail.map((d) => `${r.requirement}: ${d}`) : [`${r.requirement}: failed`]));
   // The same words, as verdicts over observations: one per requirement, citing what it read.
   const observations = [...new Map(requirements.flatMap((r) => r.observations ?? []).map((o) => [o.id, o])).values()];
-  const verdicts = requirements.map((r) => ({ rule: r.requirement, outcome: r.outcome!, evidence: (r.observations ?? []).map((o) => o.id), explanation: r.passed ? [] : r.detail.length ? r.detail : ["failed"] }));
+  const verdicts = requirements.map((r) => ({
+    rule: r.requirement,
+    outcome: r.outcome!,
+    evidence: (r.observations ?? []).map((o) => o.id),
+    explanation: r.passed ? [] : r.detail.length ? r.detail : ["failed"],
+    ...(r.passed ? {} : { causes: r.causes ?? (r.outcome === "fails" ? (["product"] as Cause[]) : ["broke" as Cause]), ...(r.next?.length ? { next: r.next } : {}) }),
+  }));
   const evidence = envelope(ctx.revision, observations, verdicts);
   (await import("./facts.ts")).keepEvidence(ctx.root, name === "verify" ? "verify" : `gate:${name}`, evidence);
   // A gate that passed over a provider snapshot accepts it, whole; a failed one leaves the last accepted (facts.ts).

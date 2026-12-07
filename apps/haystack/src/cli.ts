@@ -247,9 +247,21 @@ function printEvent(e: RunEvent) {
   else console.log(`  ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
 }
 
+/** Words for a cause (NS-324): only "product" says the software is wrong. */
+const CAUSE_WORDS: Record<string, string> = { product: "the product", broke: "a check broke", refused: "the environment refused", stale: "stale evidence", unauthorized: "no authority", cancelled: "cancelled" };
+
 function printReceipt(r: Receipt, spooled?: string) {
-  const mark = r.status === "passed" ? "✓" : "✗";
+  const e = (r.outputs as { evidence?: { verdicts?: { outcome: string; causes?: string[]; next?: string[] }[] } } | undefined)?.evidence;
+  const bad = (e?.verdicts ?? []).filter((v) => v.outcome !== "holds");
+  // A run that failed only because checks could not run says "?": no verdict on the product.
+  const mark = r.status === "passed" ? "✓" : bad.length && bad.every((v) => v.outcome === "unknown") ? "?" : "✗";
   console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}`);
+  if (bad.length) {
+    const causes = [...new Set(bad.flatMap((v) => v.causes ?? []))];
+    if (causes.length) console.log(`  why: ${causes.map((c) => CAUSE_WORDS[c] ?? c).join(" · ")}`);
+    const next = [...new Set(bad.flatMap((v) => v.next ?? []))].slice(0, 5);
+    if (next.length) console.log(`  next: ${next.join("  ·  ")}`);
+  }
   if (spooled) console.log(`  receipt → ${spooled}`);
 }
 
