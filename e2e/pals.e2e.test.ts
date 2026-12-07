@@ -86,7 +86,7 @@ describe("pals as a person uses them", () => {
     expect(run(["list"]).stdout).toContain("nobody lives here yet");
     expect(run(["new", "--animal", "frog"]).stdout).toMatch(/🐸 [a-z]+-frog moved in\. No local model answered \(pals doctor\), so it tells jokes\. Say hi: pals chat frog/);
     expect(run(["new", "--animal", "owl", "--voice", "jokes"]).code).toBe(0);
-    expect(run(["list"]).stdout).toMatch(/🐸 [a-z]+-frog\s+jokes/);
+    expect(run(["list"]).stdout).toMatch(/🐸 [a-z]+-frog\s+thinks built in/);
     const chat = run(["chat", "frog"], "hello frog\n/quit\n");
     expect(chat.stdout).toMatch(/  🐸 Fond Frog\n {5}Ribbit\. You wrote "hello frog"/);
     const again = run(["chat", "frog"], "/quit\n");
@@ -153,7 +153,7 @@ describe("a local model by default, through the real CLI", () => {
     };
     try {
       expect((await run("new", "--animal", "otter")).stdout).toContain(`It speaks through tiny at ${live}.`);
-      expect((await run("list")).stdout).toMatch(/🦦 [a-z]+-otter\s+model/);
+      expect((await run("list")).stdout).toMatch(/🦦 [a-z]+-otter\s+thinks on this Mac · tiny/);
       const ok = await run("doctor");
       expect(ok.code).toBe(0);
       expect(ok.stdout).toContain(`✓ ${live}  tiny`);

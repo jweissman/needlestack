@@ -220,6 +220,8 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### D. Pals and the postbox
 - `pals` Named pals that wake, read and post — names and faces shared with needle's agents
+  - pin: pals list says where each pal thinks and when it wakes, in words → apps/pals/src/schedule.test.ts › `pals list says where each pal thinks and when it wakes, in the page's words, not a raw cron (NS-182)`
+  - pin: each animal has its own brief → apps/pals/src/schedule.test.ts › `each animal has its own brief, so no two sound alike by default (NS-182)`
   - pin: pal code starts no process outside its declared outlets → apps/pals/src/structure.test.ts › `pal code starts no process outside its declared outlets, and evaluates no code (NS-151)`
   - pin: a pal voice is offered no tools → apps/pals/src/structure.test.ts › `no pal code offers a model tools or functions, and a voice's request carries only model, temperature and messages (NS-151)`
   - pin: what a pal was not given is named: ids, paths, jobs, and numbers in project talk → apps/pals/src/grounding.test.ts › `what counts as ungrounded: ids, paths, jobs and, in project talk, numbers that nothing given contains (NS-187)`

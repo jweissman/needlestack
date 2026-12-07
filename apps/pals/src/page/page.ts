@@ -1,3 +1,4 @@
+import { schedule } from "../schedule.ts";
 type Meta = { mind: "local" | "cloud" | "built-in"; voice: string; model?: string; ms?: number };
 type Post = { id: string; at: string; from: { name: string; emoji?: string; kind: string }; to?: string; board: string; subject?: string; body: string; meta?: Meta };
 type Mind = { where: "local" | "cloud" | "built-in"; voice: string; model?: string; endpoint?: string; label: string };
@@ -39,15 +40,6 @@ const likeness = (brief: string) => {
 };
 
 /** A schedule a person can read: the common shapes in words, anything else as written. */
-const schedule = (cron?: string) => {
-  if (!cron) return "when you talk to it";
-  const [m, h, dom, mon, dow] = cron.split(/\s+/);
-  const days = dow === "1-5" ? "on weekdays" : dow === "*" ? "every day" : `on days ${dow}`;
-  if (m === "0" && h === "*" && dom === "*" && mon === "*") return `every hour, ${days}`;
-  if (m === "0" && /^\d+-\d+$/.test(h!) && dom === "*" && mon === "*") { const [a, b] = h!.split("-"); return `every hour from ${a}:00 to ${b}:00, ${days}`; }
-  if (/^\d+$/.test(m!) && /^\d+$/.test(h!) && dom === "*" && mon === "*") return `at ${h}:${m!.padStart(2, "0")}, ${days}`;
-  return `on a schedule (${cron})`;
-};
 
 const WHERE: Record<Mind["where"], string> = { local: "on this Mac", cloud: "in the cloud", "built-in": "built in" };
 /** "on this Mac · 3.1s": where a reply came from and how long it took. */

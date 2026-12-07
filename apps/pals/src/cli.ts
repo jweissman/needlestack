@@ -3,6 +3,7 @@
 // send you jokes. On their own they take no actions; other systems can speak
 // through them.
 
+import { schedule } from "./schedule.ts";
 import { face } from "./look.ts";
 import { ANIMALS, gap, paint, type Named } from "../../../packages/postbox/src/names.ts";
 import { discover, doctor } from "./local.ts";
@@ -39,12 +40,13 @@ function show(p: Post) {
   for (const line of `${p.subject ? `${p.subject}\n` : ""}${p.body}`.split("\n")) console.log(`  ${line}`);
 }
 
-function roster(pals: Pal[]) {
+function roster(pals: Pal[], minds: { mind(name: string): { label: string } }) {
   if (!pals.length) {
     console.log('nobody lives here yet — try: pals new --animal frog --cron "0 9-17 * * 1-5"');
     return;
   }
-  for (const p of pals) console.log(`${paint(p)}${gap(p, 22)}${p.voice.padEnd(7)} ${(p.cron ?? "on demand").padEnd(16)} ${p.brief.slice(0, 60)}`);
+  // Where each thinks and when it wakes, in the page's words (NS-182), then what it is like.
+  for (const p of pals) console.log(`${paint(p)}${gap(p, 22)}thinks ${minds.mind(p.name).label}, wakes ${schedule(p.cron)}\n${" ".repeat(24)}${p.brief.slice(0, 90)}${p.brief.length > 90 ? "…" : ""}`);
 }
 
 /** A terminal conversation: one pal is a direct chat, several share a room. */
@@ -68,7 +70,7 @@ async function main(argv: string[]): Promise<number> {
   switch (command) {
     case "list": {
       if (json) console.log(JSON.stringify(pals.list(), null, 2));
-      else roster(pals.list());
+      else roster(pals.list(), pals);
       return 0;
     }
     case "new": {
