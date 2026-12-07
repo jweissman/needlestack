@@ -489,6 +489,29 @@ export function invalidInputs(c: Capability, inputs: Record<string, string>): st
   return out;
 }
 
+/** What a handler is given: the request, its resolved capability, and the run's event and receipt makers. */
+export interface HandlerKit {
+  ctx: RunContext;
+  req: Request;
+  capability: Capability;
+  event: (kind: RunEvent["kind"], message?: string, data?: unknown) => void;
+  receipt: (status: RunStatus, outputs: Record<string, unknown>, exit_code?: number) => Receipt;
+  signal?: AbortSignal;
+}
+
+export type Handler = (kit: HandlerKit) => Promise<Receipt>;
+
+const handlers = new Map<string, Handler>();
+
+/**
+ * Registers the handler for a built-in capability owned by a higher layer (workflow or experience). Core runs checks
+ * and dispatches; it never imports the layers above it, so they register here instead (handlers.ts, NS-308). This is
+ * the seed of one command registry (NS-295).
+ */
+export function handle(name: string, handler: Handler): void {
+  handlers.set(name, handler);
+}
+
 /** Runs a capability and leaves its receipt in the local ledger (see ledger.ts). */
 export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?: AbortSignal): Promise<Receipt> {
   const receipt = await executeOnce(ctx, req, emit, signal);
@@ -581,14 +604,6 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
         return receipt(bad ? "failed" : "passed", { pins, ratchets, measures });
       }
-      case "register": {
-        const facts = await readRegister(ctx.root, ctx.config.register);
-        const items = select(facts.items, { ...req.inputs });
-        // The running sprint travels with the items, so needle's plan lifts it without reaching into Haystack.
-        const { currentSprint } = await import("./sprint.ts");
-        const sprint = currentSprint(ctx.root, ctx.config);
-        return receipt("passed", { items, faults: facts.faults, count: items.length, ...(sprint ? { sprint: { id: sprint.id, ids: sprint.streams.flatMap((x) => x.ids) } } : {}) });
-      }
       case "lint": {
         const r = await lintFacts(ctx);
         for (const i of r.errors) event("finding", `✗ ${i.where} ${i.message}`);
@@ -601,61 +616,11 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const read = await readAtlas(ctx.root, ctx.config, facts.items);
         return receipt("passed", { ...atlasView(read.atlas, facts.items, ctx.config.atlas?.aliases), ...(read.stale ? { stale: read.stale } : {}) });
       }
-      case "punchlist": {
-        const { readAtlas } = await import("./facts.ts");
-        const { punchlist } = await import("./punchlist.ts");
-        const { registerVersions, transitions } = await import("./history.ts");
-        const facts = await readRegister(ctx.root, ctx.config.register);
-        const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
-        const list = punchlist(facts.items, {
-          kinds: req.inputs?.kind ? [req.inputs.kind] : ctx.config.punchlist?.kinds,
-          atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas,
-          firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
-        });
-        return receipt("passed", { punchlist: list.map((p) => ({ ...p, item: { id: p.item.id, what: p.item.what, pri: p.item.pri, kind: p.item.kind, capability: p.item.capability } })) });
-      }
-      case "publish": {
-        const { publishReports, projectSlug, TOPICS } = await import("./publish.ts");
-        const { readNeedleConfig } = await import("../../../packages/protocol/src/index.ts");
-        const id = await readNeedleConfig(ctx.root).then((c) => c.repository.id).catch(() => undefined);
-        const topics = (req.inputs?.topics?.split(",").map((t) => t.trim()) ?? [...TOPICS]) as (typeof TOPICS)[number][];
-        const done = await publishReports(ctx, projectSlug(ctx.root, id), topics);
-        for (const d of done) event("finding", `published ${d.topic}: ${d.summary}`);
-        return receipt("passed", { published: done });
-      }
-      case "recon": {
-        const { recon } = await import("./recon.ts");
-        return receipt("passed", { ...(await recon(ctx.root, req.inputs?.days ? Number(req.inputs.days) : undefined)) });
-      }
-      case "stats": {
-        const { stats } = await import("./stats.ts");
-        const s = await stats(ctx, { windowDays: req.inputs?.days ? Number(req.inputs.days) : undefined });
-        return receipt("passed", { ...s });
-      }
-      case "register-add":
-      case "register-set": {
-        const i = req.inputs ?? {};
-        // The same path as hs register: in place, or through the repository's adapter (NS-274).
-        const { planChange } = await import("./adapters.ts");
-        let plan;
-        try {
-          plan = await planChange(
-            ctx.root,
-            ctx.config,
-            capability.name === "register-add"
-              ? { op: "add", item: { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section, initiative: i.initiative, needs: i.needs, owner: i.owner } }
-              : { op: "set", id: i.id ?? "", fields: { state: i.state ?? "" } },
-            (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout),
-          );
-        } catch (e) {
-          return receipt("refused", { reason: (e as Error).message });
-        }
-        for (const f of plan.files) await Bun.write(`${ctx.root}/${f.path}`, f.next);
-        event("finding", plan.description);
-        return receipt("passed", { changed: plan.files.map((f) => f.path).join(", "), description: plan.description, ...(plan.adapter ? { adapter: plan.adapter } : {}) });
-      }
       default: {
-        if (!capability.command) return receipt("error", { reason: "capability has no command" });
+        // A capability a higher layer owns (handlers.ts registers them): core never imports upward (NS-308).
+        const handler = handlers.get(capability.name);
+        if (handler) return await handler({ ctx, req, capability, event, receipt, signal });
+        if (!capability.command) return receipt("error", { reason: `${capability.name} has no command, and no handler is loaded for it in this process (handlers.ts)` });
         const r = await shell(capability.command, ctx.root, env(req, capability, ctx), (line, stream) =>
           event("output", line, { stream }),
           signal,

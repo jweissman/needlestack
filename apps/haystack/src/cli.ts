@@ -13,6 +13,10 @@ import { discover, init, propose } from "./init.ts";
 import { listen } from "./listen.ts";
 import { serveStdio } from "./serve.ts";
 import { report } from "./telemetry.ts";
+import { loadHandlers } from "./handlers.ts";
+
+// Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
+loadHandlers();
 
 // The short help: the journey in order, for someone who has just arrived. `hs help all` is everything.
 const START = `hs — the evidence for what your repository claims, from the files it already has

@@ -11,6 +11,10 @@ import {
 } from "../../../packages/protocol/src/index.ts";
 import { advertise, catalog } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
+import { loadHandlers } from "./handlers.ts";
+
+// Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
+loadHandlers();
 
 export async function serveStdio(ctx: RunContext, project: string): Promise<void> {
   const write = (m: RunnerMessage) => process.stdout.write(encode(m));

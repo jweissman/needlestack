@@ -49,6 +49,18 @@ export function registerRule(rule: string, items: Item[]): Item[] {
   );
 }
 
+/** A gate requirement a higher layer owns: `cold >= 0.8`, `health >= 70` (handlers.ts registers them, NS-308). */
+export interface Rule {
+  match: RegExp;
+  judge: (ctx: RunContext, req: string, m: RegExpExecArray) => Promise<Omit<RequirementResult, "requirement">>;
+}
+
+const rules: Rule[] = [];
+
+export function rule(r: Rule): void {
+  rules.push(r);
+}
+
 async function requirement(ctx: RunContext, req: string, gateName: string): Promise<Omit<RequirementResult, "requirement">> {
   const [head, ...rest] = req.split(":");
   const arg = rest.join(":").trim();
@@ -96,19 +108,10 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
       return { passed: false, detail: [(e as Error).message] };
     }
   }
-  // Cold tests (cold.ts): `cold >= 0.8` or `cold: NAME >= 0.8`: at least two of each regime's last three runs at the
-  // bar, and all three current. And the meter itself: `health >= 70`, which counts cold tests as a fifth.
-  if (/^cold\b/.test(req)) {
-    const { coldRule } = await import("./cold.ts");
-    const r = coldRule(req, ctx.root, ctx.config);
-    if (!r) return { passed: false, detail: [`cannot read "${req}" (cold >= 0.8, or cold: NAME >= 0.8)`] };
-    return { passed: r.ok, detail: [r.detail] };
-  }
-  const hm = /^health\s*>=\s*(\d+)$/.exec(req);
-  if (hm) {
-    const { projectHealth } = await import("./health.ts");
-    const h = await projectHealth(ctx.root, ctx.config);
-    return { passed: h.word !== "unknown" && h.score >= Number(hm[1]), detail: [`health ${h.score} (${h.word})`] };
+  // A rule a higher layer owns (cold tests, the meter): registered by handlers.ts, so core never imports upward.
+  for (const r of rules) {
+    const m = r.match.exec(req);
+    if (m) return r.judge(ctx, req, m);
   }
   if (head === "repo") {
     if (!ctx.config.support?.[arg]) return { passed: false, detail: [`no support task named ${arg}`] };

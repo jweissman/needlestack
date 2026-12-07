@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { selector, type Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { facetOf, type HealthConfig } from "./health.ts";
+import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate, type PlanNomination } from "./plan.ts";
 import type { Item } from "./register.ts";
 

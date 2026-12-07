@@ -1,33 +1,4 @@
 {
-  "violations": [
-    "apps/haystack/src/actor.ts -> apps/haystack/src/execute.ts",
-    "apps/haystack/src/actor.ts -> apps/haystack/src/ledger.ts",
-    "apps/haystack/src/actor.ts -> apps/haystack/src/register.ts",
-    "apps/haystack/src/adapters.ts -> apps/haystack/src/register.ts",
-    "apps/haystack/src/execute.ts -> apps/haystack/src/adapters.ts",
-    "apps/haystack/src/execute.ts -> apps/haystack/src/publish.ts",
-    "apps/haystack/src/execute.ts -> apps/haystack/src/punchlist.ts",
-    "apps/haystack/src/execute.ts -> apps/haystack/src/recon.ts",
-    "apps/haystack/src/execute.ts -> apps/haystack/src/sprint.ts",
-    "apps/haystack/src/execute.ts -> apps/haystack/src/stats.ts",
-    "apps/haystack/src/gate.ts -> apps/haystack/src/cold.ts",
-    "apps/haystack/src/gate.ts -> apps/haystack/src/health.ts",
-    "apps/haystack/src/init.ts -> apps/haystack/src/ci.ts",
-    "apps/haystack/src/intake.ts -> apps/haystack/src/ledger.ts",
-    "apps/haystack/src/intake.ts -> apps/haystack/src/register.ts",
-    "apps/haystack/src/land.ts -> apps/haystack/src/execute.ts",
-    "apps/haystack/src/land.ts -> apps/haystack/src/gate.ts",
-    "apps/haystack/src/listen.ts -> apps/haystack/src/capabilities.ts",
-    "apps/haystack/src/listen.ts -> apps/haystack/src/execute.ts",
-    "apps/haystack/src/pointers.ts -> apps/haystack/src/atlas.ts",
-    "apps/haystack/src/punchlist.ts -> apps/haystack/src/atlas.ts",
-    "apps/haystack/src/punchlist.ts -> apps/haystack/src/register.ts",
-    "apps/haystack/src/sprint.ts -> apps/haystack/src/health.ts",
-    "apps/haystack/src/sprint.ts -> apps/haystack/src/register.ts",
-    "apps/haystack/src/tidy.ts -> apps/haystack/src/register.ts",
-    "apps/haystack/src/work.ts -> apps/haystack/src/execute.ts",
-    "apps/haystack/src/work.ts -> apps/haystack/src/genes.ts",
-    "apps/haystack/src/work.ts -> apps/haystack/src/register.ts"
-  ],
-  "knot": 4
+  "violations": [],
+  "knot": 2
 }

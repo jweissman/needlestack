@@ -12,31 +12,17 @@
 // for the pals (`hs publish`), and a column in `hs fleet`.
 
 import type { Item } from "./register.ts";
+import { FACETS, facetOf, type Facet, type HealthConfig } from "./facets.ts";
 
-export type Facet = "defects" | "features" | "debt";
-export const FACETS: Facet[] = ["defects", "features", "debt"];
+// Facets are read below the meter (sprints, plans), so they live in core (facets.ts, NS-308).
+export { FACETS, facetOf, type Facet, type HealthConfig };
+
 /** The meter's parts: the register's three facets, and cold tests (would a newcomer get anywhere?). */
 export type Part = Facet | "cold";
 export const PARTS: Part[] = [...FACETS, "cold"];
 /** Each part's weight; parts with nothing to judge do not count, and the rest share their weight. */
 export const WEIGHTS: Record<Part, number> = { defects: 0.32, features: 0.28, debt: 0.2, cold: 0.2 };
 
-export interface HealthConfig {
-  defects?: string[];
-  features?: string[];
-  debt?: string[];
-}
-
-const KINDS: Record<Facet, string[]> = { defects: ["defect", "friction", "bug"], features: ["feature", "requirement"], debt: ["debt"] };
-const TAGS: Record<Facet, string[]> = { defects: ["bug", "defect", "friction"], features: ["feature"], debt: ["debt", "techdebt", "tech-debt", "refactor", "cleanup"] };
-
-/** The facet an item belongs to, if any: by kind first, then by hashtag. */
-export function facetOf(i: Pick<Item, "kind"> & { tags?: string[] }, config: HealthConfig = {}): Facet | undefined {
-  for (const f of FACETS) if ((config[f] ?? KINDS[f]).includes(i.kind)) return f;
-  const tags = (i.tags ?? []).map((t) => t.toLowerCase().replace(/^#/, "").split("/").pop()!);
-  for (const f of FACETS) if (tags.some((t) => TAGS[f].includes(t))) return f;
-  return undefined;
-}
 
 const WEIGHT: Record<string, number> = { P0: 40, P1: 15, P2: 5, P3: 2 };
 const weightOf = (pri: string) => WEIGHT[pri?.toUpperCase()] ?? 4;

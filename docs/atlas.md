@@ -73,6 +73,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `boundaries` The architecture as a check, streams as selectors, sprints by severity × prevalence (docs/design/2026-12-03-needle-language.md)
   - pin: imports are read from source, and cycles are found → apps/haystack/src/boundaries.test.ts › `imports are read from source: static, re-exports, dynamic and type-only; comments and packages are not ours`
   - pin: a boundary is a ratchet over the set of violations → apps/haystack/src/boundaries.test.ts › `a boundary is a ratchet over the set of violations: known ones hold, a new one fails, fixed ones tighten, cycles count`
+  - pin: core imports nothing above it: capabilities and gate rules above core register themselves → apps/haystack/src/handlers.test.ts › capabilities above core answer by name once their layer has registered them; apps/haystack/src/handlers.test.ts › a gate rule above core (the meter) is judged through the registered rule
   - pin: selectors pick items by their fields and are never run → apps/haystack/src/sprint.test.ts › `selectors: fields, priorities by urgency, lists, tags, not and brackets; a selector is parsed, never run`
   - pin: a sprint ranks each stream by severity × prevalence and lifts the plan while it runs → apps/haystack/src/sprint.test.ts › `streams and sprints: each stream ranked by severity × prevalence; the sprint file is read back and lifts the plan`
 

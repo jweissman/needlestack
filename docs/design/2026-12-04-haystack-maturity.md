@@ -48,6 +48,16 @@ Since today this is a check, not a drawing. `[boundary.layers]` holds core,
 workflow and experience to imports that point down, with 28 crossings as the
 baseline. It's the same tool we offer every repository, applied to ourselves.
 
+**At zero since 2026-12-07 (NS-308).** Core imports nothing above it:
+- capabilities and gate rules owned by higher layers register themselves with
+  core's dispatcher (`handle`, `rule`; [handlers.ts](../../apps/haystack/src/handlers.ts));
+- facets moved down into `facets.ts`;
+- the CI template moved in with `init`;
+- `genes.ts` joined workflow.
+
+With core clean, the core→workflow cycle went too, and so did every crossing it
+made of workflow's own imports. The registry is the seed of NS-295.
+
 ## The review, point by point
 
 | Review | Verdict | What we do |
@@ -71,7 +81,7 @@ baseline. It's the same tool we offer every repository, applied to ourselves.
 | 3.3 Status vocabulary | **Agree** | Part of NS-296 |
 | 3.4 Models before deterministic foundations | **Agree** | NS-305 now. Model features stay "experimental" in help until measured |
 | 3.5 Tests validate contracts, not outcomes | **Agree** | The four tiers are already in the tree: core, adapters (`providers.test.ts`, `languages.test.ts`), journeys (`e2e/*`, cold), longitudinal (missing: NS-310) |
-| 4 Separate packages now | **Not yet** | The layers boundary gives the same discipline without a migration. Extract `haystack-core` when the baseline reaches zero, not before |
+| 4 Separate packages now | **Not yet** | The layers boundary gives the same discipline without a migration. The baseline reached zero on 2026-12-07; extraction still waits for the registry (NS-295) and the envelope (NS-296), so the package boundary is drawn once |
 
 ## Maturity, for a repository adopting hs
 

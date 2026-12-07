@@ -6,7 +6,6 @@
 import { Glob } from "bun";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { workflow } from "./ci.ts";
 import { pinnable } from "./version.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
@@ -451,4 +450,42 @@ export async function init(root: string, apply: boolean, only: string[] = []): P
   // What a newcomer does next (a cold test found newcomers stopped here without ever seeing the meter).
   console.log("\nnext: hs verify (the cheap gate) · hs health (how the project is, 0–100) · hs ideas (what else hs can hold)");
   return 0;
+}
+
+/** A GitHub Actions workflow that gates on verify and keeps one comment current on each pull request. */
+/** The CI workflow; `pin` installs that exact revision of hs (NS-273: a required gate needs a pinned tool). */
+export function workflow(hs: string, pin?: string, manager: string | null = "bun"): string {
+  // The repository's own dependencies, its own way: hs itself needs only Bun (NS-289: a Python repository has no bun.lock).
+  const deps: Record<string, string> = { bun: "bun install --frozen-lockfile", npm: "npm ci", pnpm: "npx pnpm install --frozen-lockfile", yarn: "npx yarn install --frozen-lockfile" };
+  const depStep = manager && deps[manager] ? `      - run: ${deps[manager]}\n` : "";
+  const install = pin
+    ? `      - run: bun install --global github:jweissman/needlestack#${pin}   # hs, needle and pals, pinned (hs --version)\n`
+    : "      - run: bun install --global github:jweissman/needlestack   # hs, needle and pals; pin one with #REVISION (hs --version)\n";
+  return `# Haystack: the verify gate, and a pull request comment with touched pins,
+# ratchet deltas and register items. Written by \`${hs} ci --workflow --apply\`.
+name: haystack
+on:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  haystack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+${depStep}${hs === "hs" ? install : ""}      - name: verify
+        run: ${hs} verify
+      - name: report
+        if: always()
+        run: ${hs} ci --base origin/\${{ github.base_ref }} > haystack-ci.md || true
+      - name: comment
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: gh pr comment \${{ github.event.pull_request.number }} --body-file haystack-ci.md --edit-last || gh pr comment \${{ github.event.pull_request.number }} --body-file haystack-ci.md
+`;
 }

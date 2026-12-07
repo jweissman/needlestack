@@ -14,6 +14,10 @@ import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
+import { loadHandlers } from "./handlers.ts";
+
+// Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
+loadHandlers();
 
 export const GRANTS = ["read", "register"] as const;
 export type Grant = (typeof GRANTS)[number];
