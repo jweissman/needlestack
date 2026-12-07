@@ -103,6 +103,25 @@ describe("hs land", () => {
     expect(l.gateRuns).toBeGreaterThan(1);
   });
 
+  test("the landing commit closes the landed lanes' register items, not the culprit's, and not on a dry run", async () => {
+    const ctx = repo({ ...CONFIG, register: { sources: ["register.md"] } });
+    commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| NS-1 | one | open |\n| NS-2 | two | open |\n| NS-3 | three | active |\n");
+    for (const [id, file] of [["NS-1", "b.txt"], ["NS-2", "bad.txt"], ["NS-3", "c.txt"]] as const) commit((await newLane(ctx.root, id)).path, file);
+
+    const dry = await land(ctx, ["NS-1"], { dryRun: true });
+    expect(dry.closed).toEqual([]);
+    const l = await land(ctx, ["NS-1", "NS-2", "NS-3"]);
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "culprit", "stacked"]);
+    expect(l.closed).toEqual(["NS-1", "NS-3"]);
+    expect(renderLanding(l)).toContain("closed: NS-1 NS-3");
+    expect(sh(ctx.root, "log", "-1", "--format=%s", "main")).toBe("Land NS-1 NS-3: close their register items");
+    const register = sh(ctx.root, "show", "main:register.md");
+    expect(register).toContain("| NS-1 | one | closed |");
+    expect(register).toContain("| NS-2 | two | open |");
+    expect(register).toContain("| NS-3 | three | closed |");
+    expect(sh(ctx.root, "status", "--porcelain")).toBe("");
+  });
+
   test("squash and merge strategies; an unknown name is refused", async () => {
     const ctx = repo();
     sh(ctx.root, "checkout", "--quiet", "-b", "x", "main");

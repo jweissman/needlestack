@@ -10,6 +10,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Gate } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
+import { planSetState, readRegister } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { commonDir, readLanes } from "./lanes.ts";
 
@@ -43,6 +44,8 @@ export interface Landing {
   gateRuns: number;
   status: "landed" | "dry-run" | "gate-failed" | "nothing-to-land";
   changes: ChangeResult[];
+  /** Register items the landing commit closed. */
+  closed: string[];
   receipt: string;
 }
 
@@ -131,6 +134,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let gate: GateResult | undefined;
   let gateRuns = 0;
   let head = from;
+  const closed: string[] = [];
   try {
     const batch = config.land?.batch ?? Infinity;
     for (const [i, c] of changes.entries()) {
@@ -182,6 +186,23 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       };
       await bisect(results.filter((c) => c.status === "stacked"), gate);
     }
+    if (gate?.passed && !opts.dryRun) {
+      // Haystack owns the lifecycle (NS-135): the landing commit closes the landed lanes' register items.
+      git(wt, "reset", "--hard", "--quiet", head);
+      const { items } = await readRegister(wt, config.register);
+      for (const c of results.filter((r) => r.status === "stacked")) {
+        const item = items.find((i) => i.id === (c.item ?? c.name));
+        if (!item || item.state === "closed") continue;
+        const patch = await planSetState(wt, config.register, item.id, "closed");
+        await Bun.write(join(wt, patch.path), patch.next);
+        git(wt, "add", "--", patch.path);
+        closed.push(item.id);
+      }
+      if (closed.length) {
+        git(wt, "commit", "--quiet", "-m", `Land ${closed.join(" ")}: close ${closed.length === 1 ? "its register item" : "their register items"}`);
+        head = git(wt, "rev-parse", "HEAD");
+      }
+    }
   } finally {
     git(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
@@ -195,7 +216,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     else git(root, "update-ref", `refs/heads/${trunk}`, head, from);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -208,6 +229,7 @@ export function renderLanding(l: Landing): string {
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
+  if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   lines.push(`  receipt → ${l.receipt}`);
