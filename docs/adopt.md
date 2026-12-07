@@ -161,6 +161,25 @@ snippet made from your repository. `hs ideas` explains them in one screen.
   agents working in lanes. It needs a `Needlefile`, and `hs` never does.
 - **pals:** read-only companions that read what `hs publish` puts on the shelf.
 
+## 7. What it costs, and how to leave
+
+Haystack is something else to maintain. `hs upkeep` says how much, from the
+history already there (NS-306):
+- **haystack-only edits:** commits that changed nothing but `.haystack`, its
+  baselines, its workflow or the atlas's pin lines;
+- **pin churn:** pins removed or rewritten while no source changed but tests
+  and docs, which is re-pointing, not proving;
+- **false gate failures:** a verify that failed, then passed at the same clean
+  revision.
+
+If it costs more than it saves, leave. `hs offboard` lists what exists only for
+hs; `hs offboard --apply` removes it from the working tree (you commit):
+`.haystack`, the baselines, the haystack workflow, this clone's local state,
+and the hs step in each package.json script (a script init chained hs onto gets
+its own command back). Lines elsewhere that call hs, such as a Makefile, are
+listed for you to edit. What remains is the register and the atlas as plain
+Markdown, and your tests, which run as they did.
+
 ## What hs will not do
 
 - **It won't move your register or rename your words.** Derived views are never

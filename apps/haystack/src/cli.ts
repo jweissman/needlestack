@@ -137,6 +137,9 @@ const HELP = `hs — repository appliance
   attention [--json]                    what needs you now, what is being watched, and that the rest is quiet
   assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers
   shadow [--run] · shadow report [--days N] [--apply]   watch a repository without changing it, then propose the smallest first gate
+  upkeep [--days N] [--json] [--number haystack-only|pin-churn|false-failures]
+                                        what Haystack costs to keep: haystack-only edits (%), pin churn, false gate failures
+  offboard [--apply] [--json]           what to remove so plain Markdown and tests remain; --apply removes it (no commit)
   ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
   ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
   measure [--fresh] [--json]            pins, ratchets and measures with trends (cached by inputs)
@@ -967,6 +970,25 @@ async function main(argv: string[]): Promise<number> {
       const st = await import("./state.ts");
       const inv = st.inventory(ctx.root);
       console.log(json ? JSON.stringify(inv, null, 2) : st.renderInventory(inv));
+      return 0;
+    }
+    case "upkeep": {
+      // NS-306: the maintenance Haystack itself costs, from history already there.
+      const U = await import("./upkeep.ts");
+      const u = U.upkeep(ctx.root, ctx.config, one(o, "days") ? Number(one(o, "days")) : 90);
+      const n = one(o, "number"); // one reading, for a [measure.*]
+      const numbers: Record<string, number> = { "haystack-only": u.haystackOnly.share, "pin-churn": u.pinChurn.count, "false-failures": u.gate.falseFailures };
+      if (n && !(n in numbers)) throw new Error(`--number is ${Object.keys(numbers).join(", ")}`);
+      console.log(n ? numbers[n] : json ? JSON.stringify(u, null, 2) : U.renderUpkeep(u));
+      return 0;
+    }
+    case "offboard": {
+      // NS-306: leaving is a command too. Only the working tree changes; committing is the person's.
+      const U = await import("./upkeep.ts");
+      const plan = U.offboardPlan(ctx.root, ctx.config);
+      const apply = o.flags.has("apply");
+      if (apply) U.offboard(ctx.root, plan);
+      console.log(json ? JSON.stringify(plan, null, 2) : U.renderOffboard(plan, apply));
       return 0;
     }
     case "shadow": {
