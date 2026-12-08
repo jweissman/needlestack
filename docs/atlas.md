@@ -190,6 +190,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a release names itself: a source archive says its commit, and the docs pin package.json's version → apps/haystack/src/version.test.ts › `a source archive names the commit it was cut from; a checkout leaves it to git (issue #4)`; apps/haystack/src/version.test.ts › `the release documents name the version package.json carries (issue #4)`
   - pin: a kernel read never starts a provider → apps/haystack/src/kernel.test.ts › `a read never starts a provider: with no kept result, the kernel says so (NS-343)`
   - pin: the native front door answers only what porcelain parity checks → test/native.test.ts › `the front door answers exactly the commands porcelain parity checks (NS-346)`
+  - pin: install.sh installs the native front door with the TypeScript hs beside it, checked against SHA256SUMS → test/install.test.ts › `install.sh puts the native front door first and the TypeScript hs beside it, both checked (NS-347)`; test/install.test.ts › `a release with no native hs installs the TypeScript hs as hs; a file that misses its checksum installs nothing (NS-347)`
   - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`; test/gates.test.ts › `the dashboard adds a split ratchet's parts: tests_haystack and tests_pals are the tests (NS-342)`
 
 ### C. Agents

@@ -1,5 +1,8 @@
-# Binaries for a release (NS-292): when the owner pushes a v* tag, build hs for each platform and attach it to the
-# GitHub release of that tag, with checksums. A repository without Bun pins a tag and downloads its binary.
+# Binaries for a release (NS-292, NS-346): when the owner pushes a v* tag, build for each platform:
+#   hs-PLATFORM    the TypeScript hs, compiled by Bun
+#   hsr-PLATFORM   the native front door, which answers proven commands and hands the rest to hs-ts beside it
+# and attach them to the tag's GitHub release with one SHA256SUMS. install.sh installs the pair.
+# Nothing is attached unless what was built says the tag's version and commit (issue #4).
 name: release
 on:
   push:
@@ -7,7 +10,7 @@ on:
 permissions:
   contents: write
 jobs:
-  binaries:
+  typescript:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +19,6 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      # The tag, package.json and what hs says must agree (issue #4): a release that misnames itself gets no binaries.
       - name: the tag names package.json's version
         run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package.json says $(jq -r .version package.json)"; exit 1; }
       - run: bun scripts/build-hs.ts --all --out dist
@@ -31,7 +33,51 @@ jobs:
           bun install --global "github:${GITHUB_REPOSITORY}#${GITHUB_REF_NAME}"
           got="$("$HOME/.bun/bin/hs" --version)"
           test "$got" = "$want" || { echo "source install says '$got', want '$want'"; exit 1; }
-      - run: cd dist && sha256sum hs-* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typescript
+          path: dist/hs-*
+
+  native:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-musl, name: hsr-linux-x64, musl: true }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: hsr-linux-arm64, musl: true }
+          - { runner: macos-latest, target: aarch64-apple-darwin, name: hsr-darwin-arm64 }
+          - { runner: macos-latest, target: x86_64-apple-darwin, name: hsr-darwin-x64 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, name: hsr-windows-x64.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.musl
+        run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - shell: bash
+        run: mkdir -p dist && cp "target/${{ matrix.target }}/release/hsr$([ "$RUNNER_OS" = Windows ] && echo .exe)" "dist/${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+
+  publish:
+    needs: [typescript, native]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum hs-* hsr-* > SHA256SUMS && cat SHA256SUMS
+      - name: install.sh installs the pair, and the front door answers and hands over
+        run: |
+          want="hs ${GITHUB_REF_NAME#v} ($(git rev-parse --short=7 HEAD))"
+          HS_VERSION="$GITHUB_REF_NAME" HS_DIR="$PWD/bin-test" HS_RELEASES="file://$PWD/release-test" sh -c '
+            mkdir -p release-test && ln -s "$PWD/dist" "release-test/$HS_VERSION" && sh install.sh'
+          test "$(./bin-test/hs --version)" = "$want"
+          ./bin-test/hs --root "$PWD" register --json | jq -e '.items | length > 0' >/dev/null
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --notes "hs $GITHUB_REF_NAME"; gh release upload "$GITHUB_REF_NAME" dist/* --clobber

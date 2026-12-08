@@ -14,6 +14,8 @@ when GitHub makes the archive (`export-subst`). Any other copy outside git says
 **Installing a pinned hs:**
 
 ```sh
+# the release binaries: the native front door as hs, the TypeScript hs beside it (the fastest)
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.2.1/install.sh | sh
 # from source, at an exact revision (what CI does)
 bun install --global github:jweissman/needlestack#v0.2.1    # hs --version: hs 0.2.1 (abc1234)
 # or any exact revision
@@ -23,10 +25,14 @@ git clone https://github.com/jweissman/needlestack && cd needlestack && git chec
 bun install && bun link
 ```
 
-**Without Bun** (a Python, Go or Ruby repository): each release tag carries one
-binary per platform (`hs-linux-x64`, `hs-linux-arm64`, `hs-darwin-x64`,
-`hs-darwin-arm64`, `hs-windows-x64.exe`) and a `SHA256SUMS`, built by
-`.github/workflows/release.yml` when the tag is pushed (NS-292). The binary needs
+**Without Bun** (a Python, Go or Ruby repository): each release tag carries, per platform:
+- `hs-<platform>`: the TypeScript hs, compiled (NS-292);
+- `hsr-<platform>`: the native front door (NS-346). It answers `register`, `atlas` and `lint --json` natively and
+  hands every other command to `hs-ts` beside it.
+
+The release also carries one `SHA256SUMS`. `.github/workflows/release.yml` builds them when the tag is pushed,
+and `install.sh` installs the pair. The platforms are linux x64 and arm64, darwin x64 and arm64, and windows x64.
+For Windows, download the two binaries by hand and name them `hs.exe` and `hs-ts.exe`. The binary needs
 only git, and says what it was built from (`hs --version`). Binaries start with
 `v0.2.0`.
 

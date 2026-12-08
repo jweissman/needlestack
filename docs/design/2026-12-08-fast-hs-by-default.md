@@ -1,6 +1,12 @@
 # A fast hs by default: packaging
 
-_Status: proposed, 8 December 2026. Read with [the hsr parity brief](2026-12-08-hsr-parity-brief.md) and
+**Status:** accepted and under way, 8 December 2026.
+- **Done:** hsr is in this repository (NS-344); porcelain parity (NS-345); the front door and its release builds
+  (NS-346); `install.sh`.
+- **Not yet:** `hs accelerate` for Bun installs (NS-347).
+- **Next native commands:** stats and verify (NS-350).
+
+_Proposed 8 December 2026. Read with [the hsr parity brief](2026-12-08-hsr-parity-brief.md) and
 [the kernel](../haystack/kernel.md)._
 
 ## What we measured
