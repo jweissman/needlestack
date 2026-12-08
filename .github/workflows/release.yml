@@ -48,9 +48,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha="$(git rev-parse HEAD)"
-          got="$(gh run list --workflow haystack.yml --commit "$sha" --event push --json conclusion -q '.[0].conclusion')"
-          test "$got" = success || { echo "haystack CI at $(git rev-parse --short=7 HEAD) is '${got:-not run}': release a commit whose CI passed"; exit 1; }
+          sha="$(git rev-parse HEAD)"; short="$(git rev-parse --short=7 HEAD)"
+          run="$(gh run list --workflow haystack.yml --commit "$sha" --event push --limit 1 --json databaseId -q '.[0].databaseId')"
+          test -n "$run" || { echo "haystack CI never ran at $short: push it, or release a commit whose CI passed"; exit 1; }
+          # A run still going is waited for, not refused: a release dispatched just after a push is the usual case.
+          gh run watch "$run" --interval 20 >/dev/null 2>&1 || true
+          got="$(gh run view "$run" --json conclusion -q .conclusion)"
+          test "$got" = success || { echo "haystack CI at $short concluded '$got' (run $run): release a commit whose CI passed"; exit 1; }
       - name: move the pins and write the notes
         if: github.event_name == 'workflow_dispatch'
         env:
