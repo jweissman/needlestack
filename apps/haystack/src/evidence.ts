@@ -15,12 +15,12 @@ export type Outcome = "holds" | "fails" | "unknown";
 /**
  * Why a verdict is not "holds" (NS-324): the product is wrong; the check itself broke (it exited without an answer,
  * timed out, or its source is missing); the environment refused it (the sandbox); the evidence is stale; the
- * authority to run it was absent; or it was cancelled (a signal). Only "product" is a finding about the software.
+ * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361). Only "product" is a finding about the software.
  */
-export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled";
+export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled" | "blocked";
 
 /** The cause a not-run check's own words give: refused, cancelled, unauthorized, or broke. */
-export function causeOf(words: string): Exclude<Cause, "product" | "stale"> {
+export function causeOf(words: string): Exclude<Cause, "product" | "stale" | "blocked"> {
   if (/refused by the sandbox|operation not permitted|\bEPERM\b|\bEACCES\b/i.test(words)) return "refused";
   if (/killed by|\bsignal\b|cancel/i.test(words)) return "cancelled";
   if (/\bgrant\b|not allowed|unauthori[sz]ed|permission denied|refused: /i.test(words)) return "unauthorized";
@@ -78,12 +78,14 @@ export function outcomeOf(verdicts: Pick<Verdict, "outcome">[]): Outcome {
 export const reasons = (e: Pick<Envelope, "verdicts">): string[] => e.verdicts.flatMap((v) => v.explanation);
 
 /** Counts for a one-line report: verdicts by outcome, and observations reused or not run. */
-export function tally(e: Envelope): { holds: number; fails: number; unknown: number; observations: number; reused: number; errors: number } {
+export function tally(e: Envelope): { holds: number; fails: number; unknown: number; notRun: number; observations: number; reused: number; errors: number } {
   const n = (o: Outcome) => e.verdicts.filter((v) => v.outcome === o).length;
   return {
     holds: n("holds"),
     fails: n("fails"),
     unknown: n("unknown"),
+    // Of the unknown, those that never ran: blocked by an earlier failure in a fail-fast gate.
+    notRun: e.verdicts.filter((v) => v.causes?.includes("blocked")).length,
     observations: e.observations.length,
     reused: e.observations.filter((o) => o.execution === "reused").length,
     errors: e.observations.filter((o) => o.execution === "error").length,

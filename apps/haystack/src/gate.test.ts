@@ -155,3 +155,63 @@ test("a verify gate written by hand keeps boundaries only by asking, and lint sa
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("gate mode: fail-fast never runs what follows the first failure; collect runs all (NS-361)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-failfast-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, "docs/register.md"), "# Register\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n");
+    const config = () => `[register]
+sources = ["docs/register.md"]
+
+[support.first]
+command = "true"
+
+[support.second]
+command = "test -f ${"$"}{PWD}/fixed"
+
+[support.third]
+command = "touch third-ran"
+
+[gate.collect]
+requires = ["repo:first", "repo:second", "repo:third"]
+
+[gate.fast]
+mode = "fail-fast"
+requires = ["repo:first", "repo:second", "repo:third"]
+`;
+    await Bun.write(join(root, ".haystack"), config());
+    const sentinel = join(root, "third-ran");
+
+    const all = hs(root, "gate", "collect");
+    expect(all.code).toBe(1);
+    expect(all.out).toMatch(/✓ repo:first[\s\S]*✗ repo:second[\s\S]*✓ repo:third/);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+    await rm(sentinel);
+
+    const fast = hs(root, "gate", "fast");
+    expect(fast.code).toBe(1);
+    expect(fast.out).toMatch(/✓ repo:first[\s\S]*✗ repo:second[\s\S]*repo:third/);
+    expect(fast.out).toContain("not run");
+    expect(await Bun.file(sentinel).exists()).toBe(false); // the third task was never spawned
+
+    // --json is a stream of events ending in the receipt, whose outputs are the gate result.
+    const receipt = JSON.parse(hs(root, "gate", "fast", "--json").out.trim().split("\n").at(-1)!);
+    expect(receipt.status).toBe("failed");
+    const outputs = receipt.outputs;
+    const reqs = outputs.requirements as { requirement: string; outcome: string; notRun?: boolean; blockedBy?: string; detail: string[] }[];
+    expect(reqs.map((r) => r.outcome)).toEqual(["holds", "fails", "unknown"]);
+    expect(reqs[2]).toMatchObject({ requirement: "repo:third", notRun: true, blockedBy: "repo:second", detail: ["blocked by repo:second"] });
+    expect(outputs.passed).toBe(false);
+    expect(outputs.failures.join("\n")).not.toContain("blocked");
+    expect(outputs.evidence.verdicts[2]).toMatchObject({ outcome: "unknown", causes: ["blocked"], explanation: ["blocked by repo:second"] });
+    expect(await Bun.file(sentinel).exists()).toBe(false);
+
+    // Fix the second requirement: the third runs and the gate holds.
+    await Bun.write(join(root, "fixed"), "");
+    expect(hs(root, "gate", "fast").code).toBe(0);
+    expect(await Bun.file(sentinel).exists()).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -131,6 +131,8 @@ export interface Gate {
   description?: string;
   /** lint, pins, pin:PATTERN, ratchets, ratchet:NAME, measure:NAME OP N, register: RULE, repo:TASK */
   requires: string[];
+  /** "collect" (default) runs every requirement; "fail-fast" stops at the first that does not hold, and later ones are not run (blocked by it). */
+  mode?: "fail-fast" | "collect";
 }
 
 export interface HaystackConfig {

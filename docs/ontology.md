@@ -86,10 +86,17 @@ requires = [
   "register: no open P1 in security",
   "repo:test",                            # a support task must pass
 ]
+mode = "collect"                          # or "fail-fast"; optional, collect is the default
 ```
 
 - **Register rules:** `no open P0`, `no open P1`, `no open <kind>` (for example `no open defect`),
   and `no open P0|P1|<kind> in <capability>`.
+- **`mode`:** `collect` (the default) runs every requirement, in declared order, and reports
+  all of them. `fail-fast` runs them in declared order and stops at the first that does not
+  hold: each later requirement is reported as **not run**, with the cause `blocked by REQ`,
+  in the terminal, `--json` (`notRun`, `blockedBy`; the verdict is `unknown` with cause
+  `blocked`) and the receipt. Work that did not run never makes a gate pass, and it is not
+  counted as a failure. Providers still hydrate once, before the first requirement.
 - **`haystack gate NAME`** runs one gate and reports each requirement's verdict; it exits
   non-zero if the gate fails. **`haystack gate`** lists the gates.
 - **`verify` is a gate:** if `[gate.verify]` is not defined, it means

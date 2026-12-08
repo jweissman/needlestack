@@ -656,7 +656,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         if (!name) return receipt("passed", { gates: Object.entries(gates(ctx.config)).map(([n, g]) => ({ name: n, ...g })) });
         if (!gates(ctx.config)[name]) return receipt("refused", { reason: `no gate named ${name}` });
         const g = await runGate(ctx, name);
-        for (const r of g.requirements) event("finding", `${r.passed ? "✓" : "✗"} ${r.requirement}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
+        for (const r of g.requirements) event("finding", `${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${r.requirement}${r.notRun ? " (not run)" : ""}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
         return receipt(g.passed ? "passed" : "failed", { ...g });
       }
       case "verify": {

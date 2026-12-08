@@ -24,6 +24,9 @@ export interface RequirementResult {
   /** Why it does not hold, and the smallest next commands (NS-324). */
   causes?: Cause[];
   next?: string[];
+  /** Fail-fast: never run, because this earlier requirement did not hold ("blocked by REQ"). Never a pass. */
+  notRun?: boolean;
+  blockedBy?: string;
 }
 
 export interface GateResult {
@@ -142,11 +145,19 @@ export async function runGate(ctx: RunContext, name: string): Promise<GateResult
   const gate = gates(ctx.config)[name];
   if (!gate) throw new Error(`no gate named ${name} (gates: ${Object.keys(gates(ctx.config)).join(", ")})`);
   const requirements: RequirementResult[] = [];
+  const mode = gate.mode ?? "collect";
+  if (mode !== "collect" && mode !== "fail-fast") throw new Error(`gate ${name}: mode must be "fail-fast" or "collect", not "${mode}"`);
+  let blocker: string | undefined;
   for (const req of gate.requires ?? []) {
+    if (blocker) {
+      requirements.push({ requirement: req, passed: false, detail: [`blocked by ${blocker}`], outcome: "unknown", causes: ["blocked"], notRun: true, blockedBy: blocker });
+      continue;
+    }
     const r = await requirement(ctx, req.trim(), name);
     requirements.push({ requirement: req, ...r, outcome: r.outcome ?? (r.passed ? "holds" : "fails") });
+    if (mode === "fail-fast" && !r.passed) blocker = req.trim();
   }
-  const failures = requirements.filter((r) => !r.passed).flatMap((r) => (r.detail.length ? r.detail.map((d) => `${r.requirement}: ${d}`) : [`${r.requirement}: failed`]));
+  const failures = requirements.filter((r) => !r.passed && !r.notRun).flatMap((r) => (r.detail.length ? r.detail.map((d) => `${r.requirement}: ${d}`) : [`${r.requirement}: failed`]));
   // The same words, as verdicts over observations: one per requirement, citing what it read.
   const observations = [...new Map(requirements.flatMap((r) => r.observations ?? []).map((o) => [o.id, o])).values()];
   const verdicts = requirements.map((r) => ({

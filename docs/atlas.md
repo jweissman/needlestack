@@ -26,6 +26,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pin may name its own id → apps/haystack/src/pins.test.ts › pins > a pin may name its own id, so a claim can repeat and rewording keeps its history
   - pin: a broad family files against a node itself → apps/haystack/src/atlas.test.ts › atlas > a broad family files against a node itself: by a heading's key or an alias, counted once, never guessed
   - pin: without an authored atlas, capability paths become the hierarchy → apps/haystack/src/atlas.test.ts › atlas > without an authored atlas, capability paths become the hierarchy (NS-44)
+  - pin: a gate chooses fail-fast or collect; fail-fast never runs a requirement after the first failure, reports it as not run (blocked by REQ), and never passes → apps/haystack/src/gate.test.ts › `gate mode: fail-fast never runs what follows the first failure; collect runs all (NS-361)`
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
   - pin: verify is the default gate, run requirement by requirement → apps/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
   - pin: verify gates on lint errors → e2e/needle.e2e.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
