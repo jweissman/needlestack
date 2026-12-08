@@ -43,8 +43,24 @@ jobs:
         if: github.event_name == 'push'
         run: |
           test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package.json says $(jq -r .version package.json): run the release workflow with version=${GITHUB_REF_NAME#v} instead (docs/release.md)"; exit 1; }
-      - name: main's CI passed at this commit
+      - name: a release whose tag exists but was never published resumes from that tag
+        id: mode
         if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q --tags origin
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            said="$(git show "v$VERSION:package.json" | jq -r .version)"
+            test "$said" = "$VERSION" || { echo "the tag v$VERSION exists and names $said: a tag is never moved, so release the next version"; exit 1; }
+            assets="$(gh release view "v$VERSION" --json assets -q '.assets | length' 2>/dev/null || echo 0)"
+            test "$assets" = 0 || { echo "v$VERSION is already released with $assets files: release the next version"; exit 1; }
+            echo "v$VERSION is tagged at $(git rev-parse --short=7 "v$VERSION^{commit}") and names $VERSION, but has no release: building and publishing it"
+            echo "resume=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: main's CI passed at this commit
+        if: github.event_name == 'workflow_dispatch' && steps.mode.outputs.resume != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -56,16 +72,16 @@ jobs:
           got="$(gh run view "$run" --json conclusion -q .conclusion)"
           test "$got" = success || { echo "haystack CI at $short concluded '$got' (run $run): release a commit whose CI passed"; exit 1; }
       - name: move the pins and write the notes
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.mode.outputs.resume != 'true'
         env:
           VERSION: ${{ inputs.version }}
           SUMMARY: ${{ inputs.summary }}
         run: bun scripts/release.ts prepare "$VERSION" --summary "$SUMMARY"
       - name: the pins agree
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.mode.outputs.resume != 'true'
         run: bun test ./apps/haystack/src/version.test.ts ./test/release.test.ts
       - name: commit, tag and push, together
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.mode.outputs.resume != 'true'
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -78,7 +94,11 @@ jobs:
       - id: tag
         env:
           VERSION: ${{ inputs.version }}
-        run: echo "tag=${VERSION:+v$VERSION}${VERSION:-$GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ -n "$VERSION" ]; then tag="v$VERSION"; else tag="$GITHUB_REF_NAME"; fi
+          git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git fetch -q origin "refs/tags/$tag:refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "releasing $tag"
 
   typescript:
     needs: prepare

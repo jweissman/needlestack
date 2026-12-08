@@ -79,5 +79,7 @@ Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new ta
    `bun install --global github:…#v<version>`.
 3. **Publish** the release with those notes, the binaries and one SHA256SUMS, once install.sh installs them.
 
-If a check fails, nothing is attached: fix it, and release the next version. Pushing a `v*` tag by hand is
+If a check fails, nothing is attached: fix it, and release the next version. If a run pushed its tag but never
+published (a build failed after prepare), run the workflow again with the same version: it checks the tag names that
+version and has no release, and builds and publishes from it without moving it. Pushing a `v*` tag by hand is
 refused straight away unless package.json already names it; the workflow is the way to release.

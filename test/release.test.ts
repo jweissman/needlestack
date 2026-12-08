@@ -92,3 +92,23 @@ test("prepare refuses a version that is not newer, or a tag that exists, and cha
 test("the release this checkout names has its notes in the changelog", () => {
   expect(readFileSync(join(REPO, "CHANGELOG.md"), "utf8")).toContain(`## v${version}`);
 });
+
+test("release.yml names the tag it built: v + the version asked for, or the pushed tag (the v0.2.20.2.2 bug)", () => {
+  const wf = Bun.YAML.parse(readFileSync(join(REPO, ".github/workflows/release.yml"), "utf8")) as { jobs: { prepare: { steps: { id?: string; run?: string }[] } } };
+  const step = wf.jobs.prepare.steps.find((s) => s.id === "tag")!.run!;
+  const root = mkdtempSync(join(tmpdir(), "hs-release-tag-"));
+  made.push(root);
+  git(root, "init", "-q", "-b", "main");
+  git(root, "commit", "-q", "--allow-empty", "-m", "x");
+  git(root, "tag", "v1.2.3");
+  const out = join(root, "out");
+  const run = (env: Record<string, string>) => {
+    writeFileSync(out, "");
+    const r = Bun.spawnSync(["bash", "-ec", step], { cwd: root, env: { PATH: process.env.PATH!, GITHUB_OUTPUT: out, ...env }, stdout: "pipe", stderr: "pipe" });
+    return { code: r.exitCode, out: readFileSync(out, "utf8").trim() };
+  };
+  expect(run({ VERSION: "1.2.3", GITHUB_REF_NAME: "main" })).toEqual({ code: 0, out: "tag=v1.2.3" });
+  expect(run({ VERSION: "", GITHUB_REF_NAME: "v1.2.3" })).toEqual({ code: 0, out: "tag=v1.2.3" });
+  // A tag that does not exist stops prepare, before any build tries to check it out.
+  expect(run({ VERSION: "9.9.9", GITHUB_REF_NAME: "main" }).code).not.toBe(0);
+});
