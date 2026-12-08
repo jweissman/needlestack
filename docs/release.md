@@ -64,20 +64,20 @@ own verify shows the change.
 **Licence:** MIT ([LICENSE](../LICENSE)), chosen by the owner on 2026-12-04, so a
 repository may vendor or redistribute hs.
 
-**Releases:**
-
-- **`v0.2.1` is the adoption candidate** for a provider-backed gate
-  ([provider-gate.md](haystack/provider-gate.md)). Its release notes name its commit.
-- **`v0.2.0` (`dffa495`) misnames itself:** it says `hs 0.1.0`, and its source install says `unknown`
-  (issue #4). Don't pin it.
-- **`v0.1.0` (`cad522e`)** was the first candidate (NS-276).
+**Releases:** each one, with what it closed and its commits, is in [CHANGELOG.md](../CHANGELOG.md).
 
 Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new tag.
 
-**Cutting a release** (the owner pushes the tag):
-1. Bump `version` in package.json, and the tag named in this file and in provider-gate.md. A test holds all three
-   equal.
-2. Push the tag `v<version>`. `release.yml` builds the binaries and checks two things before attaching them:
-   - each binary prints `hs <version> (<commit>)`;
-   - `bun install --global github:…#v<version>` prints the same.
-3. If either check fails, the release gets no binaries. Fix it under the next version.
+**Cutting a release** (the owner, from GitHub: Actions → release → Run workflow, or
+`gh workflow run release.yml -f version=X.Y.Z [-f summary="…"]`). One run does the whole ceremony:
+1. **Prepare** refuses unless the version is newer than package.json's, the tag does not exist yet, and main's
+   `haystack` CI passed at the commit being released. Then `bun scripts/release.ts prepare` moves every pin
+   (package.json, install.sh, this file, provider-gate.md) and writes the release's notes at the top of
+   CHANGELOG.md: the summary, the register items its commits closed, and the commits. The version test holds,
+   and the run commits `release vX.Y.Z`, tags it and pushes both.
+2. **Build** the binaries from that tag, and check each prints `hs <version> (<commit>)`, as does
+   `bun install --global github:…#v<version>`.
+3. **Publish** the release with those notes, the binaries and one SHA256SUMS, once install.sh installs them.
+
+If a check fails, nothing is attached: fix it, and release the next version. Pushing a `v*` tag by hand is
+refused straight away unless package.json already names it; the workflow is the way to release.

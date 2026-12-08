@@ -1,36 +1,105 @@
-# Binaries for a release (NS-292, NS-346): when the owner pushes a v* tag, build for each platform:
+# A release, as one run (NS-358). The owner starts it: Actions → release → Run workflow, or
+#   gh workflow run release.yml -f version=X.Y.Z [-f summary="…"]
+# prepare: refuse unless the version is newer, its tag is new, and main's CI passed here; move every pin and write the
+#          notes into CHANGELOG.md (scripts/release.ts); commit "release vX.Y.Z", tag it, push both
+# build:   for each platform from that tag
 #   hs-PLATFORM    the TypeScript hs, compiled by Bun
 #   hsr-PLATFORM   the native front door, which answers proven commands and hands the rest to hs-ts beside it
-# and attach them to the tag's GitHub release with one SHA256SUMS. install.sh installs the pair.
-# Nothing is attached unless what was built says the tag's version and commit (issue #4).
+# publish: one SHA256SUMS, install.sh checked, then the GitHub release with the CHANGELOG's notes.
+# Nothing is attached unless what was built says the tag's version and commit (issue #4). A v* tag pushed by hand
+# still builds, but is refused first, before any build, unless package.json already names it.
 name: release
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, X.Y.Z (newer than package.json's)"
+        required: true
+      summary:
+        description: "A sentence or two for the top of the notes (optional)"
+        required: false
   push:
     tags: ["v*"]
 permissions:
   contents: write
+  actions: read
+concurrency: release
 jobs:
-  typescript:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+          fetch-depth: 0
       - run: echo "BUN_VERSION=$(cat pins/bun-version)" >> "$GITHUB_ENV"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      - name: the tag names package.json's version
-        run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package.json says $(jq -r .version package.json)"; exit 1; }
+      - name: a hand-pushed tag names package.json's version
+        if: github.event_name == 'push'
+        run: |
+          test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package.json says $(jq -r .version package.json): run the release workflow with version=${GITHUB_REF_NAME#v} instead (docs/release.md)"; exit 1; }
+      - name: main's CI passed at this commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          got="$(gh run list --workflow haystack.yml --commit "$sha" --event push --json conclusion -q '.[0].conclusion')"
+          test "$got" = success || { echo "haystack CI at $(git rev-parse --short=7 HEAD) is '${got:-not run}': release a commit whose CI passed"; exit 1; }
+      - name: move the pins and write the notes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+          SUMMARY: ${{ inputs.summary }}
+        run: bun scripts/release.ts prepare "$VERSION" --summary "$SUMMARY"
+      - name: the pins agree
+        if: github.event_name == 'workflow_dispatch'
+        run: bun test ./apps/haystack/src/version.test.ts ./test/release.test.ts
+      - name: commit, tag and push, together
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "release v$VERSION"
+          git tag -a "v$VERSION" -F .release-notes.md
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
+      - id: tag
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "tag=${VERSION:+v$VERSION}${VERSION:-$GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+  typescript:
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - run: echo "BUN_VERSION=$(cat pins/bun-version)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
       - run: bun scripts/build-hs.ts --all --out dist
       - name: the binary says the tag's version and commit
         run: |
-          want="hs ${GITHUB_REF_NAME#v} ($(git rev-parse --short=7 HEAD))"
+          want="hs ${TAG#v} ($(git rev-parse --short=7 HEAD))"
           got="$(./dist/hs-linux-x64 --version)"
           test "$got" = "$want" || { echo "binary says '$got', want '$want'"; exit 1; }
       - name: a source install says the same, installed as the docs say
         run: |
-          want="hs ${GITHUB_REF_NAME#v} ($(git rev-parse --short=7 HEAD))"
-          bun install --global "github:${GITHUB_REPOSITORY}#${GITHUB_REF_NAME}"
+          want="hs ${TAG#v} ($(git rev-parse --short=7 HEAD))"
+          bun install --global "github:${GITHUB_REPOSITORY}#${TAG}"
           got="$("$HOME/.bun/bin/hs" --version)"
           test "$got" = "$want" || { echo "source install says '$got', want '$want'"; exit 1; }
       - uses: actions/upload-artifact@v4
@@ -39,6 +108,7 @@ jobs:
           path: dist/hs-*
 
   native:
+    needs: prepare
     strategy:
       matrix:
         include:
@@ -50,6 +120,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
       - if: matrix.musl
         run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
@@ -62,10 +134,14 @@ jobs:
           path: dist/${{ matrix.name }}
 
   publish:
-    needs: [typescript, native]
+    needs: [prepare, typescript, native]
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -73,11 +149,16 @@ jobs:
       - run: cd dist && sha256sum hs-* hsr-* > SHA256SUMS && cat SHA256SUMS
       - name: install.sh installs the pair, and the front door answers and hands over
         run: |
-          want="hs ${GITHUB_REF_NAME#v} ($(git rev-parse --short=7 HEAD))"
-          HS_VERSION="$GITHUB_REF_NAME" HS_DIR="$PWD/bin-test" HS_RELEASES="file://$PWD/release-test" sh -c '
+          want="hs ${TAG#v} ($(git rev-parse --short=7 HEAD))"
+          HS_VERSION="$TAG" HS_DIR="$PWD/bin-test" HS_RELEASES="file://$PWD/release-test" sh -c '
             mkdir -p release-test && ln -s "$PWD/dist" "release-test/$HS_VERSION" && sh install.sh'
           test "$(./bin-test/hs --version)" = "$want"
           ./bin-test/hs --root "$PWD" register --json | jq -e '.items | length > 0' >/dev/null
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --notes "hs $GITHUB_REF_NAME"; gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        run: |
+          # The notes are the tag's section of CHANGELOG.md; a hand-pushed tag with none says only its name.
+          awk -v h="## $TAG" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          test -s notes.md || echo "hs $TAG" > notes.md
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "hs $TAG" --notes-file notes.md
+          gh release upload "$TAG" dist/* --clobber
