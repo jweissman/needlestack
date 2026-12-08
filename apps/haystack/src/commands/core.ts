@@ -282,6 +282,24 @@ async function assessRun(call: Call): Promise<number | undefined> {
   return a.affected.some((x) => x.state === "failed") ? 1 : 0;
 }
 
+async function providerRun(call: Call): Promise<number | undefined> {
+  const { o, json, action, root } = call;
+  if (action !== "check") return undefined;
+  // NS-351: a provider is checked by its command, or by its name in .haystack.
+  let command = one(o, "command");
+  const name = one(o, "name");
+  if (!command && name) {
+    const ctx = await call.context();
+    command = ctx.config.provider?.[name]?.command;
+    if (!command) return console.error(`hs: no [provider.${name}] with a command in .haystack`), 2;
+  }
+  if (!command) return undefined;
+  const { checkProvider, renderCheck } = await import("../providercheck.ts");
+  const r = await checkProvider(root, command, { timeout: one(o, "timeout") ? Number(one(o, "timeout")) : undefined, worktree: !o.flags.has("no-worktree"), name });
+  console.log(json ? JSON.stringify(r, null, 2) : renderCheck(r));
+  return r.outcome === "holds" ? 0 : 1;
+}
+
 async function shadowRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
@@ -518,6 +536,18 @@ export const CORE: Command[] = [
     beyond: ["files"],
     context: false,
     run: initRun,
+  },
+  {
+    name: "provider",
+    group: "core",
+    mode: "check",
+    summary: "check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing",
+    usage: [
+      "provider check --command CMD | --name NAME [--timeout S] [--no-worktree] [--json]",
+      "                                      run a provider as hs will and say everything wrong with it; accepts nothing, writes no census",
+    ],
+    beyond: ["check runs", "git worktree"],
+    run: providerRun,
   },
   {
     name: "shadow",

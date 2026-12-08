@@ -1,0 +1,96 @@
+// NS-351 (issue #5): hs provider check says everything wrong with a provider before anything depends on it, and keeps
+// nothing. Each test is a small repository whose provider is written with packages/provider, then broken one way.
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkProvider, readStdout } from "./providercheck.ts";
+
+const PROVIDER = join(import.meta.dir, "../../../packages/provider/src/index.ts");
+const made: string[] = [];
+afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+/** A repository with a provider script; `body` runs after `m` (the manifest) is built and may change it. */
+function repo(body = "", extra: Record<string, string> = {}): string {
+  const root = mkdtempSync(join(tmpdir(), "hs-provider-check-"));
+  made.push(root);
+  writeFileSync(
+    join(root, "provide.ts"),
+    `import { emit, manifest, revision, note } from ${JSON.stringify(PROVIDER)};
+const m: any = manifest({ revision: revision(),
+  capabilities: [{ id: "travel", title: "Travel" }],
+  items: [{ id: "K-1", what: "roads are continuous", state: "open", capability: "travel" }],
+  pins: [{ id: "travel/continuous", capability: "travel", claim: "a road is continuous", holds: true, proofs: [{ file: "spec/travel.feature", test: "continuous" }] }] });
+note("reading features");
+${body}
+emit(m);
+`,
+  );
+  for (const [f, t] of Object.entries(extra)) writeFileSync(join(root, f), t);
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdout: "ignore", stderr: "ignore" });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "one");
+  return root;
+}
+
+const verdicts = (r: Awaited<ReturnType<typeof checkProvider>>) => Object.fromEntries(r.checks.map((c) => [c.rule, c.verdict]));
+
+test("a provider written with packages/provider holds every rule, here and from a linked worktree, and nothing is kept (NS-351)", async () => {
+  const root = repo();
+  const r = await checkProvider(root, "bun provide.ts");
+  expect(r.outcome).toBe("holds");
+  expect(Object.values(verdicts(r)).every((v) => v === "holds")).toBe(true);
+  expect(r.runs.map((x) => x.where)).toEqual(["here", "here", "worktree"]);
+  expect(r.counts).toEqual({ items: 1, pins: 1, capabilities: 1 });
+  // Nothing accepted, no census, no cache, no worktree left behind.
+  expect(existsSync(join(root, ".git", "haystack"))).toBe(false);
+  expect(Bun.spawnSync(["git", "worktree", "list"], { cwd: root }).stdout.toString().trim().split("\n")).toHaveLength(1);
+});
+
+test("stdout contamination, truncation and a failing process are told apart (NS-351)", async () => {
+  const noisy = await checkProvider(repo('console.log("building…");'), "bun provide.ts", { worktree: false });
+  expect(verdicts(noisy).stdout).toBe("fails");
+  expect(noisy.checks.find((c) => c.rule === "stdout")!.detail[0]).toContain("other output around the manifest");
+  expect(verdicts(noisy).summary).toBe("holds"); // the manifest is still read, so its other faults are found too
+  expect(noisy.next).toContain("stderr");
+
+  const cut = await checkProvider(repo('process.stdout.write(JSON.stringify(m).slice(0, 60)); process.exit(0);'), "bun provide.ts", { worktree: false });
+  expect(cut.checks.find((c) => c.rule === "stdout")!.detail[0]).toContain("truncated or malformed");
+
+  const dead = await checkProvider(repo('process.exit(3);'), "bun provide.ts", { worktree: false });
+  expect(verdicts(dead)).toEqual({ process: "fails" });
+  expect(dead.checks[0]!.detail[0]).toBe("exited 3");
+});
+
+test("identity, summary, reference and proof faults name the identities they concern (NS-351)", async () => {
+  const r = await checkProvider(
+    repo(`m.items.push({ ...m.items[0] }); m.pins[0].capability = "nowhere"; m.pins[0].proofs = [{ file: "x" }]; m.summary.items = 7; m.revision = "0000000";`),
+    "bun provide.ts",
+    { worktree: false },
+  );
+  const v = verdicts(r);
+  expect([v.ids, v.summary, v.references, v.proofs, v.revision]).toEqual(["fails", "fails", "fails", "fails", "fails"]);
+  expect(r.checks.find((c) => c.rule === "ids")!.ids).toEqual(["K-1"]);
+  expect(r.checks.find((c) => c.rule === "references")!.ids).toEqual(["travel/continuous"]);
+  expect(r.checks.find((c) => c.rule === "summary")!.detail).toContain("summary says 7 items, the manifest lists 2");
+});
+
+test("a provider whose output changes between runs, or that reads outside its checkout, fails by identity (NS-351)", async () => {
+  const flaky = await checkProvider(repo(`m.items[0].what = String(Math.random());`), "bun provide.ts", { worktree: false });
+  expect(verdicts(flaky).deterministic).toBe("fails");
+  expect(flaky.checks.find((c) => c.rule === "deterministic")!.ids).toEqual(["K-1"]);
+
+  // Reads a file that exists only in the main checkout (untracked): from a linked worktree the item disappears.
+  const local = repo(`if (require("node:fs").existsSync("local.txt")) m.items.push({ id: "K-2", what: "only here", state: "open" });`);
+  writeFileSync(join(local, "local.txt"), "x");
+  const r = await checkProvider(local, "bun provide.ts");
+  expect(verdicts(r).worktree).toBe("fails");
+  expect(r.checks.find((c) => c.rule === "worktree")!.ids).toEqual(["K-2"]);
+});
+
+test("stdout is read strictly: one JSON value and only whitespace around it (NS-351)", () => {
+  expect(readStdout('{"a":1}\n')).toEqual({ value: { a: 1 } });
+  expect(readStdout("").problem).toBe("printed nothing on stdout");
+  expect(readStdout('note\n{"a":1}').problem).toContain('"note"');
+});

@@ -1,0 +1,199 @@
+// A provider's side of the contract (NS-352, issue #5): the schema-1 manifest's types, and the helpers a repository's
+// provider script needs so it never re-implements hs's hashing, ordering, revision or wire format. The repository
+// owns its domain: which items, pins and capabilities exist, and their stable IDs.
+//
+//   import { emit, manifest, revision } from "needlestack/packages/provider/src/index.ts";
+//   emit(manifest({ revision: revision(), items, pins, capabilities }));
+//
+// Stability: this module changes only by adding. A field or function is never renamed or removed while schema is 1.
+// It imports nothing from hs, so a provider pinned to one release keeps working with the next.
+
+export const SCHEMA = 1 as const;
+
+export interface Proof {
+  /** A file in the repository, relative to its root. */
+  file: string;
+  /** The test, scenario or check in that file that proves the claim. */
+  test: string;
+}
+
+export interface Pin {
+  /** Authored and stable: never a line number, the claim's words, a file path or a test name. */
+  id: string;
+  capability: string;
+  claim: string;
+  holds: boolean;
+  proofs: Proof[];
+  /** Why it does not hold, when it does not. */
+  detail?: string[];
+}
+
+export interface Item {
+  id: string;
+  what: string;
+  state: string;
+  kind?: string;
+  pri?: string;
+  capability?: string;
+  file?: string;
+  line?: number;
+  said?: string;
+  /** When it was opened, YYYY-MM-DD. Leave it out when unknown: missing history stays unknown. */
+  date?: string;
+  section?: string;
+  owner?: string;
+  needs?: string[];
+  source?: string;
+}
+
+export interface Capability {
+  id: string;
+  title?: string;
+  description?: string;
+  /** Its place in the map, as headings from the top. */
+  path?: string[];
+}
+
+export interface Summary {
+  items: number;
+  pins: number;
+  capabilities: number;
+  item_set: string;
+  pin_set: string;
+  capability_set: string;
+}
+
+export interface Manifest {
+  schema: typeof SCHEMA;
+  revision: string;
+  summary: Summary;
+  capabilities: Capability[];
+  items: Item[];
+  pins: Pin[];
+}
+
+/** "sha256:" over a set of IDs, sorted and joined by newlines: the digest a summary carries. */
+export function setDigest(ids: string[]): string {
+  return `sha256:${new Bun.CryptoHasher("sha256").update([...new Set(ids)].sort().join("\n")).digest("hex")}`;
+}
+
+/** The commit HEAD names, for the manifest's revision. */
+export function revision(root = process.cwd()): string {
+  const r = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(`git rev-parse HEAD failed in ${root}: ${r.stderr.toString().trim()}`);
+  return r.stdout.toString().trim();
+}
+
+const byId = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+/** The summary of the lists as given: counts and set digests. */
+export function summarize(lists: { items?: { id: string }[]; pins?: { id: string }[]; capabilities?: { id: string }[] }): Summary {
+  const ids = (xs?: { id: string }[]) => (xs ?? []).map((x) => x.id);
+  return {
+    items: ids(lists.items).length,
+    pins: ids(lists.pins).length,
+    capabilities: ids(lists.capabilities).length,
+    item_set: setDigest(ids(lists.items)),
+    pin_set: setDigest(ids(lists.pins)),
+    capability_set: setDigest(ids(lists.capabilities)),
+  };
+}
+
+/** A complete manifest: lists sorted by ID, so two runs over the same repository print the same bytes. */
+export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[] }): Manifest {
+  const items = byId(parts.items ?? []);
+  const pins = byId(parts.pins ?? []).map((p) => ({ ...p, proofs: [...p.proofs].sort((a, b) => `${a.file}\n${a.test}`.localeCompare(`${b.file}\n${b.test}`)) }));
+  const capabilities = byId(parts.capabilities ?? []);
+  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins };
+}
+
+/** A fault in a manifest, with the identity it concerns when there is one. */
+export interface Fault {
+  rule: string;
+  message: string;
+  id?: string;
+}
+
+/**
+ * Everything wrong with a manifest that can be known without the repository's atlas: schema, revision, IDs, summary,
+ * capability references and proofs. hs reads a manifest by the same rules (apps/haystack/src/providers.ts).
+ */
+export function validate(value: unknown, opts: { revision?: string } = {}): Fault[] {
+  const faults: Fault[] = [];
+  const fault = (rule: string, message: string, id?: string) => faults.push({ rule, message, ...(id ? { id } : {}) });
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [{ rule: "json", message: "the manifest is not a JSON object" }];
+  const m = value as Record<string, unknown>;
+  if (m.schema !== SCHEMA) fault("schema", `schema is ${JSON.stringify(m.schema)}, not 1`);
+  const rev = typeof m.revision === "string" ? m.revision : "";
+  if (rev.length < 7) fault("revision", `revision ${JSON.stringify(m.revision)} is not a commit`);
+  else if (opts.revision) {
+    const head = opts.revision.replace(/\+dirty$/, "");
+    if (!(rev.startsWith(head) || head.startsWith(rev))) fault("revision", `the manifest is for ${rev.slice(0, 12)}, the repository is at ${head.slice(0, 12)}`);
+  }
+  const lists = { items: m.items, pins: m.pins, capabilities: m.capabilities } as Record<string, unknown>;
+  if (!["items", "pins", "capabilities"].some((k) => Array.isArray(lists[k]))) fault("lists", "the manifest has no items, pins or capabilities list");
+  const ids: Record<string, string[]> = { items: [], pins: [], capabilities: [] };
+  for (const [what, list] of Object.entries(lists)) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) {
+      fault("lists", `${what} is not a list`);
+      continue;
+    }
+    const seen = new Set<string>();
+    list.forEach((x, k) => {
+      const id = (x as { id?: unknown })?.id;
+      if (typeof id !== "string" || !id.trim()) return fault("ids", `${what}[${k}] has no id`);
+      if (seen.has(id)) fault("ids", `${what}: ${id} is listed twice`, id);
+      seen.add(id);
+      ids[what]!.push(id);
+    });
+  }
+  // The summary: counts and digests against the lists as given.
+  if (m.summary !== undefined) {
+    const s = m.summary as Record<string, unknown>;
+    if (!s || typeof s !== "object") fault("summary", "summary is not an object");
+    else
+      for (const [what, count, set] of [["items", "items", "item_set"], ["pins", "pins", "pin_set"], ["capabilities", "capabilities", "capability_set"]] as const) {
+        if (s[count] !== undefined && s[count] !== ids[what]!.length) fault("summary", `summary says ${String(s[count])} ${what}, the manifest lists ${ids[what]!.length}`);
+        if (s[set] !== undefined && s[set] !== setDigest(ids[what]!)) fault("summary", `summary's ${set} does not match the ${what} listed`);
+      }
+  }
+  // Capability references, when the manifest gives the capabilities (otherwise the atlas answers, at verify).
+  const caps = Array.isArray(m.capabilities) ? new Set(ids.capabilities) : undefined;
+  for (const item of Array.isArray(m.items) ? (m.items as Item[]) : []) {
+    if (typeof item?.what !== "string" || typeof item?.state !== "string") fault("items", `item ${item?.id ?? "?"} needs what and state`, item?.id);
+    if (item?.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(item.date))) fault("items", `item ${item.id}: date ${JSON.stringify(item.date)} is not YYYY-MM-DD`, item.id);
+    if (caps && item?.capability && !caps.has(item.capability)) fault("references", `item ${item.id}: capability ${item.capability} is not in the capabilities list`, item.id);
+  }
+  for (const pin of Array.isArray(m.pins) ? (m.pins as Pin[]) : []) {
+    if (!pin?.capability) fault("references", `pin ${pin?.id ?? "?"} names no capability`, pin?.id);
+    else if (caps && !caps.has(pin.capability)) fault("references", `pin ${pin.id}: capability ${pin.capability} is not in the capabilities list`, pin.id);
+    if (typeof pin?.holds !== "boolean") fault("proofs", `pin ${pin?.id ?? "?"}: holds is not true or false`, pin?.id);
+    if (!Array.isArray(pin?.proofs) || !pin.proofs.length) fault("proofs", `pin ${pin?.id ?? "?"} names no proof`, pin?.id);
+    else pin.proofs.forEach((p, k) => {
+      if (typeof p?.file !== "string" || !p.file || typeof p?.test !== "string" || !p.test) fault("proofs", `pin ${pin.id}: proofs[${k}] needs a file and a test`, pin.id);
+    });
+  }
+  return faults;
+}
+
+/** The manifest as one sorted, order-independent value: what "the same output" means across runs. */
+export function canonical(value: Manifest): string {
+  const sortKeys = (x: unknown): unknown =>
+    Array.isArray(x) ? x.map(sortKeys) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sortKeys((x as Record<string, unknown>)[k])])) : x;
+  const listed = <T extends { id: string }>(xs?: T[]) => (Array.isArray(xs) ? byId(xs) : xs);
+  return JSON.stringify(sortKeys({ ...value, items: listed(value.items), pins: listed(value.pins), capabilities: listed(value.capabilities) }));
+}
+
+/**
+ * Prints the manifest, and only the manifest, to stdout. Say anything else on stderr (`note`): hs reads stdout as one
+ * JSON document, and `hs provider check` calls anything around it contamination.
+ */
+export function emit(value: Manifest): void {
+  process.stdout.write(`${JSON.stringify(value)}\n`);
+}
+
+/** A diagnostic for people, on stderr, never mixed into the manifest. */
+export function note(...parts: unknown[]): void {
+  process.stderr.write(`${parts.map(String).join(" ")}\n`);
+}

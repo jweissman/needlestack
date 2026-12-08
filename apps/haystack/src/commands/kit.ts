@@ -16,7 +16,7 @@ export interface Options {
   words: string[];
 }
 
-export const BOOLEAN = new Set(["pure", "version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run"]);
+export const BOOLEAN = new Set(["pure", "version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run", "no-worktree"]);
 
 export function options(args: string[]): Options {
   const values = new Map<string, string[]>();

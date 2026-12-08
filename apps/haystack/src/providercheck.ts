@@ -1,0 +1,215 @@
+// hs provider check (NS-351, issue #5): run a provider the way hs will, and say everything wrong with it before
+// anything depends on it. It accepts nothing, writes no census and keeps no result: hs's state is untouched.
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
+import { shell } from "./execute.ts";
+
+export const CHECK_SCHEMA = 1;
+
+/** One rule's verdict. `unknown` when it could not be judged (an earlier failure, or nothing to judge). */
+export interface Check {
+  rule: string;
+  verdict: "holds" | "fails" | "unknown";
+  detail: string[];
+  /** The identities a failure concerns. */
+  ids?: string[];
+}
+
+export interface ProviderCheck {
+  schema: typeof CHECK_SCHEMA;
+  command: string;
+  revision: string;
+  runs: { where: "here" | "worktree"; ms: number; exit: number; bytes: number; timedOut?: boolean }[];
+  counts?: { items: number; pins: number; capabilities: number };
+  checks: Check[];
+  outcome: "holds" | "fails";
+  /** The smallest next step. */
+  next: string;
+}
+
+/** The order rules are reported in, and what each means in a provider's terms. */
+export const RULES: Record<string, string> = {
+  process: "the command exits 0 within its timeout",
+  stdout: "stdout is exactly one JSON manifest: diagnostics go to stderr",
+  schema: "schema is 1",
+  revision: "the manifest names the commit the repository is at",
+  lists: "it gives items, pins or capabilities as lists",
+  ids: "every item, pin and capability has a non-empty id, listed once",
+  summary: "the summary's counts and set digests match the lists",
+  references: "every capability an item or pin names is in the capabilities list",
+  items: "every item has what and state, and a date (if any) is YYYY-MM-DD",
+  proofs: "every pin says whether it holds and names a file and a test",
+  deterministic: "two runs over the same repository give the same manifest",
+  order: "lists come in a stable order (hs sorts them either way)",
+  worktree: "it gives the same manifest from a linked worktree",
+};
+
+interface Run {
+  ms: number;
+  exit: number;
+  stdout: string;
+  stderr: string[];
+  timedOut?: string;
+}
+
+async function runOnce(command: string, cwd: string, timeout: number): Promise<Run> {
+  const t = performance.now();
+  const r = await shell(command, cwd, {}, undefined, undefined, timeout);
+  return { ms: Math.round(performance.now() - t), exit: r.exitCode, stdout: r.stdout, stderr: r.stderr ?? [], timedOut: r.timedOut };
+}
+
+/** stdout read strictly: one JSON value, with nothing before or after it but whitespace. */
+export function readStdout(stdout: string): { value?: unknown; problem?: string } {
+  const text = stdout.trim();
+  if (!text) return { problem: "printed nothing on stdout" };
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    // Distinguish contamination (a manifest with other output around it) from truncation or malformed JSON.
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        const value = JSON.parse(text.slice(start, end + 1));
+        const around = [text.slice(0, start).trim(), text.slice(end + 1).trim()].filter(Boolean).join(" … ");
+        return { value, problem: `printed other output around the manifest on stdout: "${around.slice(0, 80)}"` };
+      } catch {}
+    }
+    return { problem: `stdout is not valid JSON (${text.length} bytes; truncated or malformed): ends "${text.slice(-40)}"` };
+  }
+}
+
+const head = (root: string) => Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
+
+/**
+ * Checks a provider command in `root`: twice here, once from a temporary linked worktree at HEAD (removed after).
+ * `worktree: false` skips the third run.
+ */
+export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string } = {}): Promise<ProviderCheck> {
+  const timeout = opts.timeout ?? 600;
+  const revision = head(root);
+  const checks: Check[] = [];
+  const put = (rule: string, verdict: Check["verdict"], detail: string[] = [], ids?: string[]) => checks.push({ rule, verdict, detail, ...(ids?.length ? { ids: [...new Set(ids)] } : {}) });
+  const runs: ProviderCheck["runs"] = [];
+
+  const first = await runOnce(command, root, timeout);
+  runs.push({ where: "here", ms: first.ms, exit: first.exit, bytes: first.stdout.length, ...(first.timedOut ? { timedOut: true } : {}) });
+  if (first.timedOut || first.exit !== 0) {
+    put("process", "fails", [first.timedOut ? `${first.timedOut}` : `exited ${first.exit}`, ...first.stderr.slice(-3)]);
+    return finish(command, revision, runs, checks, undefined, opts.name);
+  }
+  put("process", "holds");
+
+  const read = readStdout(first.stdout);
+  put("stdout", read.problem ? "fails" : "holds", read.problem ? [read.problem] : []);
+  if (read.value === undefined) return finish(command, revision, runs, checks, undefined, opts.name);
+
+  // The manifest's own rules, shared with every provider (packages/provider).
+  const faults = validate(read.value, { revision });
+  for (const rule of ["schema", "revision", "lists", "ids", "summary", "references", "items", "proofs"]) {
+    const mine = faults.filter((f: Fault) => f.rule === rule || (rule === "lists" && f.rule === "json"));
+    put(rule, mine.length ? "fails" : "holds", mine.map((f) => f.message), mine.flatMap((f) => (f.id ? [f.id] : [])));
+  }
+  const m = read.value as Partial<Manifest>;
+  const counts = { items: m.items?.length ?? 0, pins: m.pins?.length ?? 0, capabilities: m.capabilities?.length ?? 0 };
+
+  // Determinism: the same repository, run again, gives the same manifest (order aside).
+  const second = await runOnce(command, root, timeout);
+  runs.push({ where: "here", ms: second.ms, exit: second.exit, bytes: second.stdout.length, ...(second.timedOut ? { timedOut: true } : {}) });
+  const again = readStdout(second.stdout).value as Manifest | undefined;
+  if (second.exit !== 0 || second.timedOut || again === undefined) put("deterministic", "fails", [`the second run ${second.timedOut ?? (second.exit !== 0 ? `exited ${second.exit}` : "printed no manifest")}`]);
+  else {
+    const same = canonical(m as Manifest) === canonical(again);
+    put("deterministic", same ? "holds" : "fails", same ? [] : [differs(m as Manifest, again)], same ? [] : changedIds(m as Manifest, again));
+    const sameOrder = JSON.stringify(read.value) === JSON.stringify(again);
+    put("order", same && !sameOrder ? "unknown" : "holds", same && !sameOrder ? ["lists came in a different order on the second run; hs sorts by ID, so this is harmless, but emit(manifest(…)) keeps them sorted"] : []);
+  }
+
+  // A linked worktree: the command must not assume the main checkout's paths or state.
+  if (opts.worktree === false) put("worktree", "unknown", ["skipped (--no-worktree)"]);
+  else {
+    const dir = mkdtempSync(join(tmpdir(), "hs-provider-worktree-"));
+    const add = Bun.spawnSync(["git", "worktree", "add", "--detach", "-q", dir, "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    try {
+      if (add.exitCode !== 0) put("worktree", "unknown", [`could not add a worktree: ${add.stderr.toString().trim()}`]);
+      else {
+        const there = await runOnce(command, dir, timeout);
+        runs.push({ where: "worktree", ms: there.ms, exit: there.exit, bytes: there.stdout.length, ...(there.timedOut ? { timedOut: true } : {}) });
+        const value = readStdout(there.stdout).value as Manifest | undefined;
+        const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=no"], { cwd: root, stdout: "pipe" }).stdout.toString().trim();
+        if (there.exit !== 0 || there.timedOut || value === undefined) put("worktree", "fails", [`from a linked worktree it ${there.timedOut ?? (there.exit !== 0 ? `exited ${there.exit}` : "printed no manifest")}`, ...there.stderr.slice(-2)]);
+        else if (canonical(value) !== canonical(m as Manifest)) put("worktree", dirty ? "unknown" : "fails", [dirty ? "differs from here, but this checkout has uncommitted changes the worktree does not: commit or stash, then check again" : differs(m as Manifest, value)], dirty ? [] : changedIds(m as Manifest, value));
+        else put("worktree", "holds");
+      }
+    } finally {
+      Bun.spawnSync(["git", "worktree", "remove", "--force", dir], { cwd: root, stdout: "ignore", stderr: "ignore" });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  return finish(command, revision, runs, checks, counts, opts.name);
+}
+
+function changedIds(a: Manifest, b: Manifest): string[] {
+  const out: string[] = [];
+  for (const k of ["items", "pins", "capabilities"] as const) {
+    const left = new Map((a[k] ?? []).map((x) => [x.id, JSON.stringify(x)]));
+    const right = new Map((b[k] ?? []).map((x) => [x.id, JSON.stringify(x)]));
+    for (const id of new Set([...left.keys(), ...right.keys()])) if (left.get(id) !== right.get(id)) out.push(id);
+  }
+  return out.slice(0, 20);
+}
+
+function differs(a: Manifest, b: Manifest): string {
+  const ids = changedIds(a, b);
+  if (ids.length) return `${ids.length === 20 ? "20 or more" : ids.length} identities differ between runs: ${ids.slice(0, 5).join(", ")}`;
+  return a.revision !== b.revision ? `the revision differs: ${a.revision} ≠ ${b.revision}` : "the summary or another field differs between runs";
+}
+
+function finish(command: string, revision: string, runs: ProviderCheck["runs"], checks: Check[], counts?: ProviderCheck["counts"], name?: string): ProviderCheck {
+  const failed = checks.filter((c) => c.verdict === "fails");
+  const order = Object.keys(RULES);
+  checks.sort((a, b) => order.indexOf(a.rule) - order.indexOf(b.rule));
+  const next = failed.length
+    ? nextStep(failed[0]!)
+    : name
+      ? "hs verify (runs it, judges, accepts the first snapshot), then hs ratchets --update (writes the census)"
+      : `declare it in .haystack ([provider.NAME] command = ${JSON.stringify(command)}), then hs verify and hs ratchets --update`;
+  return { schema: CHECK_SCHEMA, command, revision, runs, ...(counts ? { counts } : {}), checks, outcome: failed.length ? "fails" : "holds", next };
+}
+
+/** The smallest corrective action for the first failure. */
+function nextStep(c: Check): string {
+  const at = c.ids?.length ? ` (${c.ids.slice(0, 3).join(", ")})` : "";
+  return (
+    {
+      process: "run the command by hand and make it exit 0; its stderr is above",
+      stdout: "print only the manifest on stdout (emit from packages/provider), and diagnostics on stderr (note)",
+      schema: 'set "schema": 1',
+      revision: "use revision() from packages/provider: the manifest must name the commit HEAD is at",
+      lists: "give items, pins or capabilities as JSON lists",
+      ids: `give each identity one authored, non-empty id${at}`,
+      summary: "build the summary with manifest(…) or summarize(…) from packages/provider rather than by hand",
+      references: `name only capabilities the manifest lists, or list them${at}`,
+      items: `give each item what and state, and dates as YYYY-MM-DD${at}`,
+      proofs: `give each pin holds (true or false) and at least one proof with a file and a test${at}`,
+      deterministic: `make the output depend only on the repository: no times, random order or environment${at}`,
+      order: "sort the lists by id (manifest(…) does)",
+      worktree: `read paths relative to the repository root it runs in, not the main checkout${at}`,
+    }[c.rule] ?? "fix the first failure above"
+  );
+}
+
+export function renderCheck(r: ProviderCheck): string {
+  const mark = { holds: "✓", fails: "✗", unknown: "?" } as const;
+  const lines = [`PROVIDER CHECK  ${r.command}  at ${r.revision.slice(0, 7)}${r.counts ? ` · ${r.counts.items} items · ${r.counts.pins} pins · ${r.counts.capabilities} capabilities` : ""}`, ""];
+  for (const c of r.checks) {
+    lines.push(`  ${mark[c.verdict]} ${c.rule.padEnd(14)} ${RULES[c.rule] ?? ""}`);
+    for (const d of c.detail.slice(0, 5)) lines.push(`      ${d}`);
+    if (c.detail.length > 5) lines.push(`      … ${c.detail.length - 5} more`);
+  }
+  lines.push("", `  runs: ${r.runs.map((x) => `${x.where} ${x.ms} ms`).join(" · ")}`, "", `${r.outcome === "holds" ? "✓ the provider is ready" : "✗ not ready"}. Next: ${r.next}`);
+  return lines.join("\n");
+}

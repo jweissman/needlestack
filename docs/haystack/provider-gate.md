@@ -39,6 +39,37 @@ with schema 1 (field by field in [providers.md](providers.md)):
 - [`examples/magpie/script/spec-pins.ts`](../../examples/magpie/script/spec-pins.ts)
   is a provider of about 40 lines.
 
+**Don't write the protocol by hand.** [`packages/provider`](../../packages/provider/src/index.ts) has the schema-1
+types and helpers: `revision()`, `manifest()` (it sorts the lists and computes the summary and set digests),
+`emit()` (only the manifest goes to stdout) and `note()` (diagnostics go to stderr). It imports nothing from hs, and
+it only gains things while the schema is 1. Your script maps your domain to items, pins and capabilities, and
+`manifest()` does the rest:
+
+```ts
+import { emit, manifest, revision } from "needlestack/packages/provider/src/index.ts";
+emit(manifest({ revision: revision(), capabilities, items, pins }));
+```
+
+**Check it before adopting it:**
+
+```sh
+hs provider check --command "bun scripts/haystack.ts provide"   # or --name NAME once it is in .haystack; --json
+```
+
+The command runs your provider twice, then once more from a temporary linked worktree. It checks:
+- the process: exit code and timeout;
+- stdout: exactly one JSON manifest, with nothing printed around it, and not truncated;
+- schema and revision;
+- unique, non-empty IDs;
+- the summary's counts and set digests;
+- capability references;
+- items and proofs;
+- that two runs agree;
+- that the worktree gives the same manifest.
+
+Each fault names the identities it concerns, and the last line gives the smallest next step. It accepts nothing,
+writes no census and keeps no result.
+
 ## 3. One `.haystack`
 
 ```toml

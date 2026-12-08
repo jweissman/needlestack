@@ -108,7 +108,8 @@ function readCapabilities(name: string, list: unknown[], faults: string[]): Prov
 }
 
 /** "sha256:" over a set of IDs, sorted and joined by newlines: what a manifest's summary may claim. */
-export const setDigest = (ids: string[]) => `sha256:${new Bun.CryptoHasher("sha256").update([...new Set(ids)].sort().join("\n")).digest("hex")}`;
+export { setDigest } from "../../../packages/provider/src/index.ts";
+import { setDigest } from "../../../packages/provider/src/index.ts";
 
 const idsIn = (list: unknown) => (Array.isArray(list) ? list.map((x) => String((x as { id?: unknown })?.id ?? "")) : []);
 
