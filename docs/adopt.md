@@ -180,6 +180,60 @@ its own command back). Lines elsewhere that call hs, such as a Makefile, are
 listed for you to edit. What remains is the register and the atlas as plain
 Markdown, and your tests, which run as they did.
 
+## When the repository already has a control plane
+
+Some repositories have no Markdown table to adopt: their authority is their own
+program (a `haystack` package script, a `scripts/haystack.ts`, a planning tool
+with a `verify` mode). `hs init` says "Existing control plane detected", names
+the evidence, proposes no table, and writes nothing with `--apply`. Adopt it as
+a provider instead, in steps that each leave the native gate in charge until the
+evidence says otherwise (issue #5; the fixture is `examples/ledger`):
+
+1. **Plan.** `hs adopt provider --command "bun scripts/haystack.ts provide"
+   --oracle "bun scripts/haystack.ts verify --json"` lists every file it would
+   write (`.haystack`, `test/haystack-adoption.test.ts`, a non-blocking
+   `.github/workflows/haystack-shadow.yml`, and `scripts/haystack-provider.ts`
+   when you give no command) and why. `--apply` writes them and never
+   overwrites. Write the provider with `packages/provider` so the digest, the
+   order and the summary are hs's own.
+2. **Check.** `hs provider check --name native` runs it twice and from a
+   linked worktree, and keeps nothing.
+3. **Census.** `hs verify`, then `hs ratchets --update` writes the provider's
+   census (`ratchets/haystack-census.json`). Adoption never writes it.
+4. **Parity.** `hs adopt parity` runs hs verify and the native gate over the
+   same mutations in a throwaway worktree: unchanged, cold, warm, a missing
+   item, pin and capability, a failed, malformed and truncated provider, a
+   changed input, a linked worktree and recovery. Each case is `agree`,
+   `disagree` or `not run`, with why. hs removes an item or a pin by its file
+   and line; anything else is a command you declare:
+
+   ```toml
+   [adopt.mutations]
+   missing_capability = "bun -e '…remove one capability from doc/feature-map.json…'"
+   ```
+5. **Observe.** In CI (the shadow workflow) or by hand, `hs shadow --adoption`
+   records, per revision, whether hs and the native gate pass, and whether the
+   provider holds.
+6. **Readiness.** `hs shadow report --gate-readiness` gives a disposition, not a
+   score: "not ready: …" with each blocker, or "no known blocker: …". It
+   needs `[adopt] revisions` (default 5) observed revisions in the window, a
+   recent parity run where every case agrees, no provider failures, and no
+   unexplained disagreement. A disagreement you understand is explained by
+   revision, and stays in the report:
+
+   ```toml
+   [adopt.explained]
+   80fa073 = "the native census held LG-99, which never existed"
+   ```
+7. **Promote.** `hs adopt promote` is refused, with the blockers, until
+   readiness holds. Then it plans `.github/workflows/haystack.yml`, removes the
+   shadow workflow (`--keep-oracle` keeps it running beside), and writes
+   `.haystack-adoption.json`, the receipt of the evidence. It never changes a
+   census. `--apply` writes it; you commit.
+
+`hs offboard` removes what adoption wrote and the provider's census; your
+control plane stays as it was.
+
 ## What hs will not do
 
 - **It won't move your register or rename your words.** Derived views are never

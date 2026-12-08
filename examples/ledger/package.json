@@ -1,0 +1,1 @@
+{"name":"ledger","private":true,"scripts":{"test":"bun test","haystack":"bun scripts/haystack.ts","verify":"bun scripts/haystack.ts verify --json"}}

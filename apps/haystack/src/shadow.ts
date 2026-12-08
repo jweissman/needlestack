@@ -37,6 +37,23 @@ export interface ShadowObservation {
   unread: string[];
   /** The repository's own checks, timed, when observed with --run. */
   checks: CheckTime[];
+  /** With --adoption (issue #5): hs verify beside the native gate at this revision. */
+  adoption?: AdoptionObservation;
+}
+
+/** One revision's adoption evidence: both gates' dispositions, the provider's health, and what hs was. */
+export interface AdoptionObservation {
+  /** hs's version@revision. */
+  tool: string;
+  /** sha256 of .haystack. */
+  config: string;
+  hs: { fails: boolean; families: string[]; ms: number };
+  oracle?: { fails: boolean; exit: number; ms: number };
+  provider: { holds: boolean; failed: string[]; nondeterministic: boolean; timedOut: boolean };
+  /** Whether hs accepted a snapshot (a failing verify accepts nothing; a provider fault rejects it). */
+  accepted: boolean;
+  /** The accepted identity sets: counts and digests. */
+  ids?: { items: number; pins: number; capabilities: number; sets: string };
 }
 
 export interface ShadowReport {
@@ -212,4 +229,148 @@ export async function observe(ctx: import("./execute.ts").RunContext, opts: { ru
     }
   }
   return { at: new Date().toISOString(), revision: ctx.revision, configured: opts.configured, read: linted.checked, findings, unread, checks };
+}
+
+/** NS-356: observe one revision for adoption: the provider check, hs verify (accepting on a pass) and the native gate. */
+export async function observeAdoption(ctx: import("./execute.ts").RunContext): Promise<AdoptionObservation> {
+  const { checkProvider } = await import("./providercheck.ts");
+  const { selfArgv } = await import("./adopt.ts");
+  const { acceptedSnapshot } = await import("./facts.ts");
+  const { toolVersion } = await import("./version.ts");
+  const name = ctx.config.adopt?.provider ?? Object.keys(ctx.config.provider ?? {}).find((n) => ctx.config.provider![n]!.command);
+  const command = name ? ctx.config.provider?.[name]?.command : undefined;
+  if (!command) throw new Error("hs shadow --adoption needs a provider: hs adopt provider plans one");
+  const check = await checkProvider(ctx.root, command, { worktree: false, name });
+  const timed = (argv: string[]) => {
+    const t = performance.now();
+    const r = Bun.spawnSync(argv, { cwd: ctx.root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+    return { exit: r.exitCode ?? 1, out: r.stdout.toString(), ms: Math.round(performance.now() - t) };
+  };
+  const v = timed([...selfArgv(), "--root", ctx.root, "verify", "--json"]);
+  let families: string[] = [];
+  try {
+    const last = v.out.trim().split("\n").reverse().find((l) => l.includes('"evidence"'));
+    families = (JSON.parse(last ?? "").outputs?.evidence?.verdicts ?? []).filter((x: { outcome: string }) => x.outcome !== "holds").map((x: { rule: string }) => x.rule);
+  } catch {}
+  const oracle = ctx.config.adopt?.oracle ? timed(["sh", "-c", ctx.config.adopt.oracle]) : undefined;
+  const snap = acceptedSnapshot(ctx.root);
+  const accepted = v.exit === 0 && !!snap && ctx.revision.startsWith(snap.revision.replace(/\+dirty$/, ""));
+  const p = snap?.providers.find((x) => x.name === name);
+  const t = toolVersion();
+  return {
+    tool: `${t.version}@${t.revision}`,
+    config: new Bun.CryptoHasher("sha256").update(await Bun.file(`${ctx.root}/.haystack`).text()).digest("hex").slice(0, 12),
+    hs: { fails: v.exit !== 0, families, ms: v.ms },
+    ...(oracle ? { oracle: { fails: oracle.exit !== 0, exit: oracle.exit, ms: oracle.ms } } : {}),
+    provider: {
+      holds: check.outcome === "holds",
+      failed: check.checks.filter((c) => c.verdict === "fails").map((c) => c.rule),
+      nondeterministic: check.checks.some((c) => c.rule === "deterministic" && c.verdict === "fails"),
+      timedOut: check.runs.some((r) => r.timedOut),
+    },
+    accepted,
+    ...(p ? { ids: { items: p.items, pins: p.pins, capabilities: p.capabilities, sets: `${p.item_set}|${p.pin_set}|${p.capability_set}` } } : {}),
+  };
+}
+
+/** The acceptance cases a parity run must have agreed on at least once before promotion. */
+export const REQUIRED_CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"];
+
+export interface Readiness {
+  days: number;
+  need: number;
+  observed: string[];
+  /** Commits on the trunk's first-parent line in the window with no observation. */
+  missing: string[];
+  disagreements: { revision: string; hs: "fails" | "passes"; native: "fails" | "passes"; explained?: string }[];
+  falseFailures: number;
+  falsePasses: number;
+  nondeterministic: string[];
+  providerFailures: { revision: string; failed: string[] }[];
+  rejected: string[];
+  identityChanges: { revision: string; what: string }[];
+  tools: string[];
+  configs: number;
+  cases: { case: string; agreed: boolean; seen: boolean; latest?: string }[];
+  blockers: string[];
+  disposition: string;
+}
+
+/**
+ * NS-356: whether the evidence is enough to make hs verify the required gate. A factual disposition from the
+ * observations and parity runs in the window; never a score. Promotion stays a person's decision.
+ */
+export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.ts").ParityRun[], opts: { days?: number; need?: number; now?: Date; trunk?: string[]; explained?: Record<string, string> } = {}): Readiness {
+  const days = opts.days ?? 14;
+  const need = opts.need ?? 5;
+  const from = (opts.now ?? new Date()).getTime() - days * 86_400_000;
+  const obs = all.filter((o) => o.adoption && Date.parse(o.at) >= from).sort((a, b) => a.at.localeCompare(b.at));
+  const byRevision = new Map<string, ShadowObservation>();
+  for (const o of obs) byRevision.set(o.revision, o); // the latest observation of each revision
+  const observed = [...byRevision.keys()];
+  const missing = (opts.trunk ?? []).filter((r) => !observed.some((o) => o.startsWith(r) || r.startsWith(o)));
+  const disagreements: Readiness["disagreements"] = [];
+  let falseFailures = 0;
+  let falsePasses = 0;
+  for (const [revision, o] of byRevision) {
+    const a = o.adoption!;
+    if (!a.oracle || a.oracle.fails === a.hs.fails) continue;
+    const why = Object.entries(opts.explained ?? {}).find(([r]) => revision.startsWith(r))?.[1];
+    disagreements.push({ revision, hs: a.hs.fails ? "fails" : "passes", native: a.oracle.fails ? "fails" : "passes", ...(why ? { explained: why } : {}) });
+    if (why) continue;
+    if (a.hs.fails) falseFailures++;
+    else falsePasses++;
+  }
+  const nondeterministic = [...byRevision].filter(([, o]) => o.adoption!.provider.nondeterministic).map(([r]) => r);
+  const providerFailures = [...byRevision].filter(([, o]) => !o.adoption!.provider.holds).map(([revision, o]) => ({ revision, failed: o.adoption!.provider.failed }));
+  const rejected = [...byRevision].filter(([, o]) => !o.adoption!.hs.fails && !o.adoption!.accepted).map(([r]) => r);
+  const identityChanges: Readiness["identityChanges"] = [];
+  let prev: AdoptionObservation["ids"] | undefined;
+  for (const [revision, o] of byRevision) {
+    const ids = o.adoption!.ids;
+    if (prev && ids && ids.sets !== prev.sets) {
+      const d = (k: "items" | "pins" | "capabilities") => (ids[k] !== prev![k] ? `${k} ${prev![k]} → ${ids[k]}` : "");
+      identityChanges.push({ revision, what: [d("items"), d("pins"), d("capabilities")].filter(Boolean).join(", ") || "the same counts, different identities" });
+    }
+    if (ids) prev = ids;
+  }
+  const tools = [...new Set(obs.map((o) => o.adoption!.tool))];
+  const configs = new Set(obs.map((o) => o.adoption!.config)).size;
+  const runs = parity.filter((r) => Date.parse(r.at) >= from);
+  const cases = REQUIRED_CASES.map((name) => {
+    const seen = runs.flatMap((r) => r.cases.filter((c) => c.case === name));
+    const latest = seen.at(-1);
+    return { case: name, seen: seen.some((c) => c.verdict !== "not run"), agreed: latest?.verdict === "agree", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
+  });
+  const blockers: string[] = [];
+  if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed`);
+  const unexplained = disagreements.filter((d) => !d.explained).length;
+  if (unexplained) blockers.push(`${unexplained} unexplained parity disagreement${unexplained === 1 ? "" : "s"} with the native gate (${falseFailures} false failure${falseFailures === 1 ? "" : "s"}, ${falsePasses} false pass${falsePasses === 1 ? "" : "es"}): explain each in [adopt] explained, or fix it`);
+  if (nondeterministic.length) blockers.push(`the provider was nondeterministic at ${nondeterministic.length} revision${nondeterministic.length === 1 ? "" : "s"}`);
+  if (providerFailures.length) blockers.push(`the provider failed its check at ${providerFailures.length} revision${providerFailures.length === 1 ? "" : "s"}`);
+  if (rejected.length) blockers.push(`hs passed without accepting a snapshot at ${rejected.length} revision${rejected.length === 1 ? "" : "s"}`);
+  const unseen = cases.filter((c) => !c.seen).map((c) => c.case);
+  const disagreeing = cases.filter((c) => c.seen && !c.agreed).map((c) => c.case);
+  if (!runs.length) blockers.push("no parity run in the window: hs adopt parity");
+  else {
+    if (unseen.length) blockers.push(`acceptance never observed: ${unseen.join(", ")}`);
+    if (disagreeing.length) blockers.push(`acceptance not agreeing in the latest run: ${disagreeing.join(", ")}`);
+  }
+  const disposition = blockers.length ? `not ready: ${blockers[0]}${blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ""}` : `no known blocker: ${observed.length} revisions agree with the native gate and every acceptance case agreed; promotion is a person's decision (hs adopt promote)`;
+  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, blockers, disposition };
+}
+
+export function renderReadiness(r: Readiness): string {
+  const out = [`GATE READINESS  last ${r.days} days`, ""];
+  out.push(`  revisions observed   ${r.observed.length} (need ${r.need})${r.missing.length ? ` · ${r.missing.length} trunk revision${r.missing.length === 1 ? "" : "s"} without evidence: ${r.missing.slice(0, 5).map((x) => x.slice(0, 7)).join(", ")}` : ""}`);
+  out.push(`  disagreements        ${r.disagreements.length}${r.disagreements.length ? ` (${r.disagreements.slice(0, 5).map((d) => `${d.revision.slice(0, 7)}: hs ${d.hs}, native ${d.native}${d.explained ? `, explained: ${d.explained}` : ""}`).join("; ")})` : ""}`);
+  out.push(`  provider             ${r.providerFailures.length} failed check${r.providerFailures.length === 1 ? "" : "s"}, ${r.nondeterministic.length} nondeterministic`);
+  out.push(`  snapshots            ${r.rejected.length} passed without acceptance`);
+  out.push(`  identities           ${r.identityChanges.length ? r.identityChanges.map((c) => `${c.revision.slice(0, 7)}: ${c.what}`).join("; ") : "no change"}`);
+  out.push(`  hs and config        ${r.tools.length} hs version${r.tools.length === 1 ? "" : "s"} (${r.tools.join(", ")}), ${r.configs} .haystack version${r.configs === 1 ? "" : "s"}`);
+  out.push("", "  acceptance cases (latest parity run):");
+  for (const c of r.cases) out.push(`    ${!c.seen ? "?" : c.agreed ? "✓" : "✗"} ${c.case.padEnd(20)} ${c.latest ?? "never observed"}`);
+  out.push("", `${r.blockers.length ? "✗" : "✓"} ${r.disposition}`);
+  for (const b of r.blockers.slice(1)) out.push(`  - ${b}`);
+  return out.join("\n");
 }

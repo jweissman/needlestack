@@ -17,7 +17,10 @@ import { haystackDir, localState } from "./state.ts";
 export function haystackFiles(root: string, config: HaystackConfig): string[] {
   const c = config as HaystackConfig & { boundary?: Record<string, { baseline?: string }> };
   const baselines = [...Object.values(c.ratchet ?? {}), ...Object.values(c.boundary ?? {})].map((r) => (r as { baseline?: string }).baseline).filter((b): b is string => !!b);
-  return [...new Set([".haystack", ...baselines, ".github/workflows/haystack.yml"])].filter((f) => existsSync(join(root, f))).sort();
+  // A provider's census, and what provider adoption wrote (issue #5): the repository's own appliance stays.
+  const census = Object.values(config.provider ?? {}).map((p) => p.census).filter((b): b is string => !!b);
+  const adoption = [".github/workflows/haystack-shadow.yml", "test/haystack-adoption.test.ts", "scripts/haystack-provider.ts", ".haystack-adoption.json"];
+  return [...new Set([".haystack", ...baselines, ...census, ".github/workflows/haystack.yml", ...adoption])].filter((f) => existsSync(join(root, f))).sort();
 }
 
 const SOURCE = /\.(m?[jt]sx?|py|go|rb|rs|java|kt|swift|c|h|cc|cpp|cs|php|ex|exs|scala)$/;
@@ -126,7 +129,15 @@ const CALLS_HS = /(^|[\s"'`;&|(])(hs|haystack|bunx\s+hs|bun\s+bin\/(hs|haystack)
 export function offboardPlan(root: string, config: HaystackConfig): Offboard {
   const files = haystackFiles(root, config);
   const why = (f: string) =>
-    f === ".haystack" ? "Haystack's configuration" : f.endsWith(".yml") ? "the workflow that runs hs verify" : "a ratchet or boundary baseline";
+    f === ".haystack"
+      ? "Haystack's configuration"
+      : f.endsWith(".yml")
+        ? "the workflow that runs hs"
+        : /census/.test(f)
+          ? "a provider's census of IDs"
+          : /adoption|haystack-provider/.test(f)
+            ? "written by hs adopt provider"
+            : "a ratchet or boundary baseline";
   const remove = files.map((path) => ({ path, why: why(path) }));
   let scripts: Offboard["scripts"] = [];
   try {

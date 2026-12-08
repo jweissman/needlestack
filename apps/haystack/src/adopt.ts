@@ -1,0 +1,502 @@
+// Provider adoption (issue #5): from a repository with its own control plane to a provider-backed hs gate, in
+// reviewed steps. Nothing here edits the repository's own planning files.
+//
+//   hs adopt provider --command CMD [--oracle CMD] [--name N] [--inputs "a/** b/**"] [--apply]   NS-353: the plan
+//   hs adopt parity [--json]      NS-354: the native gate and hs verify over the same mutations, in a throwaway worktree
+//   hs adopt promote [--apply]    NS-357: once readiness holds, the change that makes hs verify the first gate
+
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
+import { workflow } from "./init.ts";
+import { localState } from "./ledger.ts";
+import { isPure } from "./state.ts";
+import { pinnable, toolVersion } from "./version.ts";
+
+/** The hs running now, to run again as a child: a compiled hs is its own executable (its entry is embedded). */
+export function selfArgv(): string[] {
+  return Bun.main.startsWith("/$bunfs/") || /^[A-Z]:[\\/]~BUN[\\/]/.test(Bun.main) ? [process.execPath] : [process.execPath, Bun.main];
+}
+
+export const CENSUS = "ratchets/haystack-census.json";
+export const SKELETON = "scripts/haystack-provider.ts";
+export const TEST = "test/haystack-adoption.test.ts";
+export const WORKFLOW = ".github/workflows/haystack-shadow.yml";
+
+export interface PlannedFile {
+  path: string;
+  why: string;
+  text: string;
+  /** write: new; keep: it exists and is left alone (its text is what to merge by hand); remove: delete it. */
+  action: "write" | "keep" | "remove";
+}
+
+export interface AdoptPlan {
+  name: string;
+  command: string;
+  oracle?: string;
+  files: PlannedFile[];
+  notes: string[];
+  next: string[];
+}
+
+const q = (s: string) => JSON.stringify(s);
+
+function trunk(root: string): string {
+  const r = Bun.spawnSync(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  return r.exitCode === 0 ? r.stdout.toString().trim().replace(/^origin\//, "") : "main";
+}
+
+function manager(root: string): string | undefined {
+  for (const [file, m] of [["bun.lock", "bun"], ["bun.lockb", "bun"], ["package-lock.json", "npm"], ["pnpm-lock.yaml", "pnpm"], ["yarn.lock", "yarn"]] as const) if (existsSync(join(root, file))) return m;
+  return existsSync(join(root, "package.json")) ? "bun" : undefined;
+}
+
+/** NS-353: every file adoption would write, and why. Writes nothing. */
+export function planAdoption(root: string, opts: { command?: string; name?: string; oracle?: string; inputs?: string[] }): AdoptPlan {
+  const name = opts.name ?? "native";
+  const command = opts.command ?? `bun ${SKELETON}`;
+  const notes: string[] = [];
+  const files: PlannedFile[] = [];
+  const plan = (path: string, why: string, text: string) => files.push({ path, why, text, action: existsSync(join(root, path)) ? "keep" : "write" });
+
+  const inputs = opts.inputs?.length ? `inputs = [${opts.inputs.map(q).join(", ")}]` : `# inputs = ["doc/**", "features/**"]   # the files it reads: a result is reused until they change`;
+  plan(
+    ".haystack",
+    `the provider is the authority for the register and the atlas; hs reads what ${name} prints and never edits the files it reads`,
+    `# Written by hs adopt provider (issue #5). ${name} is the authority: hs reads what it prints, judges it, and keeps
+# the census of its IDs. hs provider check --name ${name} checks it; hs adopt parity compares it with the native gate.
+[register]
+sources = ["provider:${name}"]
+
+[atlas]
+source = "provider:${name}"
+
+[provider.${name}]
+description = "the repository's own control plane, read as a provider"
+command = ${q(command)}
+${inputs}
+census = ${q(CENSUS)}
+
+[adopt]
+provider = ${q(name)}
+${opts.oracle ? `oracle = ${q(opts.oracle)}   # the native gate: migration evidence, not a second authority` : `# oracle = "…"   # the repository's own gate, compared by hs adopt parity and hs shadow`}
+# How to remove one identity of each kind, for hs adopt parity (run in a throwaway worktree, never here). hs removes
+# an item by its file and line, and a pin by its proof's test line, when the provider gives them.
+# [adopt.mutations]
+# missing_capability = "…"
+`,
+  );
+  if (files[0]!.action === "keep") notes.push(".haystack exists: it is left alone; merge the sections above by hand");
+
+  if (!opts.command)
+    plan(
+      SKELETON,
+      "no provider command was given: a skeleton that prints a valid, empty manifest with packages/provider; map your own readers into it",
+      `// The repository's provider, written by hs adopt provider: map what your own readers know into items, pins and
+// capabilities with authored, stable IDs. packages/provider does the protocol (revision, sorting, summary, digests).
+// Check it with: hs provider check --name ${name}
+import { emit, manifest, note, revision, type Capability, type Item, type Pin } from "needlestack/packages/provider/src/index.ts";
+
+const capabilities: Capability[] = []; // e.g. { id: "wayfinding", title: "Wayfinding", path: ["Play", "Travel"] }
+const items: Item[] = []; // e.g. { id: "OR-162", what: "…", state: "open", capability: "wayfinding", file: "doc/bugs.md", line: 12 }
+const pins: Pin[] = []; // e.g. { id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "…", holds: true, proofs: [{ file: "features/travel.feature", test: "route is continuous" }] }
+
+note(\`${name}: \${items.length} items, \${pins.length} pins, \${capabilities.length} capabilities\`);
+emit(manifest({ revision: revision(), capabilities, items, pins }));
+`,
+    );
+
+  if (manager(root))
+    plan(
+      TEST,
+      "the provider's contract, checked in this repository's own tests (and, with HS_ADOPTION_PARITY=1, parity with the native gate)",
+      `// Written by hs adopt provider: the ${name} provider keeps hs's provider contract. Skipped where hs is not installed.
+import { expect, test } from "bun:test";
+
+const hs = (...args: string[]) => Bun.spawnSync(["hs", ...args], { stdout: "pipe", stderr: "pipe" });
+
+test.skipIf(!Bun.which("hs"))("the ${name} provider holds hs's provider contract", () => {
+  const report = JSON.parse(hs("provider", "check", "--name", ${q(name)}, "--no-worktree", "--json").stdout.toString());
+  expect(report.checks.filter((c: { verdict: string }) => c.verdict === "fails")).toEqual([]);
+});
+
+test.skipIf(!Bun.which("hs") || !process.env.HS_ADOPTION_PARITY)("hs verify and the native gate agree on every mutation", () => {
+  const report = JSON.parse(hs("adopt", "parity", "--json").stdout.toString());
+  expect(report.cases.filter((c: { verdict: string }) => c.verdict === "disagree")).toEqual([]);
+});
+`,
+    );
+  else notes.push(`no package.json: no test skeleton; run hs provider check --name ${name} in CI instead`);
+
+  const pin = pinnable();
+  if (!pin) notes.push("this hs is not a clean commit, so the workflow installs an unpinned hs: adopt from a tagged hs to pin it");
+  const deps: Record<string, string> = { bun: "bun install --frozen-lockfile", npm: "npm ci", pnpm: "npx pnpm install --frozen-lockfile", yarn: "npx yarn install --frozen-lockfile" };
+  const m = manager(root);
+  plan(
+    WORKFLOW,
+    `informational CI: on every push to ${trunk(root)} and pull request, hs checks the provider and records hs verify beside the native gate. It is never required; hs adopt promote proposes that, later`,
+    `# Written by hs adopt provider: hs watches beside the repository's own gate and decides nothing. This job is
+# informational (continue-on-error); hs shadow report --gate-readiness says when the evidence is enough.
+name: haystack-shadow
+on:
+  push:
+    branches: [${trunk(root)}]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+${m && deps[m] ? `      - run: ${deps[m]}\n` : ""}      - run: bun install --global github:jweissman/needlestack${pin ? `#${pin}   # hs ${toolVersion().version}, pinned` : "   # pin one with #REVISION (hs --version)"}
+      - run: hs --version
+      # The window's observations, kept between runs (they live in .git/haystack, outside the working tree).
+      - uses: actions/cache/restore@v4
+        with:
+          path: .git/haystack/*.ndjson
+          key: haystack-shadow-\${{ github.run_id }}
+          restore-keys: haystack-shadow-
+      - run: hs provider check --name ${name} --no-worktree
+      - run: hs shadow --adoption   # hs verify and the native gate at this revision, both kept
+      - if: github.event_name == 'push'
+        run: hs adopt parity   # the mutation matrix, in a throwaway worktree
+      - run: hs shadow report --gate-readiness || true
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .git/haystack/*.ndjson
+          key: haystack-shadow-\${{ github.run_id }}
+`,
+  );
+
+  const next = [
+    `hs provider check --name ${name}        the provider keeps the contract`,
+    "hs verify                               cold: runs it once, judges, accepts the first snapshot",
+    `hs ratchets --update                    writes the census of its IDs to ${CENSUS}: commit it`,
+    `hs adopt parity                         ${opts.oracle ? "the native gate and hs verify over the same mutations" : "needs [adopt] oracle: the native gate to compare with"}`,
+    "hs shadow --adoption, then hs shadow report --gate-readiness      evidence per revision, and what still blocks promotion",
+  ];
+  return { name, command, ...(opts.oracle ? { oracle: opts.oracle } : {}), files, notes, next };
+}
+
+export function renderPlan(p: AdoptPlan, applied = false): string {
+  const out = [`ADOPT PROVIDER  ${p.name}: ${p.command}${p.oracle ? `  ·  oracle: ${p.oracle}` : ""}`, ""];
+  for (const f of p.files) {
+    out.push(`  ${f.action === "write" ? (applied ? "wrote" : "write") : "keep "}  ${f.path}`, `         ${f.why}`);
+    if (!applied && f.action === "write") out.push(...f.text.trimEnd().split("\n").map((l) => `         │ ${l}`));
+    out.push("");
+  }
+  for (const n of p.notes) out.push(`  ! ${n}`);
+  out.push(`  The census is not written now: hs ratchets --update writes it after the first verify, on purpose.`);
+  out.push("", applied ? "next:" : "dry run: --apply writes only the files marked write. Then:", ...p.next.map((n) => `  ${n}`));
+  return out.join("\n");
+}
+
+/** Writes the planned new files (and removes those planned for removal); an existing file is never overwritten. */
+export function applyAdoption(root: string, p: { files: PlannedFile[] }): string[] {
+  const written: string[] = [];
+  for (const f of p.files) {
+    if (f.action === "remove") {
+      if (existsSync(join(root, f.path))) (rmSync(join(root, f.path)), written.push(`removed ${f.path}`));
+      continue;
+    }
+    if (f.action !== "write" || existsSync(join(root, f.path))) continue;
+    mkdirSync(dirname(join(root, f.path)), { recursive: true });
+    writeFileSync(join(root, f.path), f.text);
+    written.push(f.path);
+  }
+  return written;
+}
+
+// ── NS-354: parity with the native gate ─────────────────────────────────────────────────────────────────────────
+
+export interface Disposition {
+  exit: number;
+  /** Whether it failed. */
+  fails: boolean;
+  /** Which of the case's vanished identities its output names. */
+  names: string[];
+  /** hs: the rules that did not hold. */
+  families?: string[];
+}
+
+export interface ParityCase {
+  case: string;
+  /** source: the repository's files change; provider: only what hs reads changes; state: hs's own cache. */
+  kind: "source" | "provider" | "state";
+  /** Identities the provider stopped giving after the mutation. */
+  removed: string[];
+  hs?: Disposition;
+  oracle?: Disposition;
+  /** agree; disagree (exit differs, or a gate does not name what vanished); not run (and why). */
+  verdict: "agree" | "disagree" | "not run";
+  why: string;
+}
+
+export interface ParityRun {
+  schema: 1;
+  at: string;
+  revision: string;
+  tool: string;
+  provider: string;
+  oracle?: string;
+  cases: ParityCase[];
+  disagreements: number;
+}
+
+export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"] as const;
+
+const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
+
+function provided(cwd: string, command: string): { ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number }[]; pins?: { id: string; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string }[] } } {
+  const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "ignore" });
+  try {
+    const m = JSON.parse(r.stdout.toString());
+    return { ids: new Set([...(m.items ?? []), ...(m.pins ?? []), ...(m.capabilities ?? [])].map((x: { id: string }) => x.id)), manifest: m };
+  } catch {
+    return { ids: new Set() };
+  }
+}
+
+function run(argv: string[], cwd: string): { exit: number; out: string } {
+  const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+  return { exit: r.exitCode ?? 1, out: `${r.stdout.toString()}\n${r.stderr.toString()}` };
+}
+
+function disposition(r: { exit: number; out: string }, removed: string[], families = false): Disposition {
+  const d: Disposition = { exit: r.exit, fails: r.exit !== 0, names: removed.filter((id) => r.out.includes(id)) };
+  if (families) {
+    const last = r.out.trim().split("\n").reverse().find((l) => l.startsWith("{") && l.includes('"evidence"'));
+    try {
+      const verdicts = JSON.parse(last ?? "").outputs?.evidence?.verdicts ?? [];
+      d.families = verdicts.filter((v: { outcome: string }) => v.outcome !== "holds").map((v: { rule: string }) => v.rule);
+    } catch {}
+  }
+  return d;
+}
+
+/** Deletes one line of a file in the worktree (1-based); false when there is no such line. */
+function deleteLine(cwd: string, file: string, line: number): boolean {
+  const path = join(cwd, file);
+  if (!existsSync(path)) return false;
+  const lines = readFileSync(path, "utf8").split("\n");
+  if (line < 1 || line > lines.length) return false;
+  lines.splice(line - 1, 1);
+  writeFileSync(path, lines.join("\n"));
+  return true;
+}
+
+/** The default mutation for a kind, from what the provider says about where its identities are written. */
+function defaultMutation(cwd: string, kind: "item" | "pin" | "capability", m: ReturnType<typeof provided>["manifest"]): string | undefined {
+  if (kind === "item") {
+    const it = (m?.items ?? []).find((i) => i.file && i.line);
+    if (it && deleteLine(cwd, it.file!, it.line!)) return `deleted ${it.file}:${it.line} (item ${it.id})`;
+  }
+  if (kind === "pin")
+    for (const p of m?.pins ?? []) {
+      const proof = p.proofs?.[0];
+      if (!proof || !existsSync(join(cwd, proof.file))) continue;
+      const lines = readFileSync(join(cwd, proof.file), "utf8").split("\n");
+      const at = lines.findIndex((l) => l.includes(proof.test));
+      if (at >= 0 && deleteLine(cwd, proof.file, at + 1)) return `deleted ${proof.file}:${at + 1}, the line naming "${proof.test}" (pin ${p.id})`;
+    }
+  return undefined;
+}
+
+/**
+ * NS-354: hs verify and the native gate over the same cases, in a throwaway linked worktree at HEAD, so every
+ * mutation is undone by removing the worktree whatever happens. A case agrees when both gates give the same exit
+ * disposition and, when they fail, both name what vanished. Kept in <git-dir>/haystack/adopt.ndjson.
+ */
+export async function adoptParity(root: string, config: HaystackConfig): Promise<ParityRun> {
+  const name = config.adopt?.provider ?? Object.keys(config.provider ?? {}).find((n) => config.provider![n]!.command);
+  const provider = name ? config.provider?.[name] : undefined;
+  if (!name || !provider?.command) throw new Error("no provider to compare: hs adopt provider --command CMD, or [adopt] provider = NAME");
+  const oracle = config.adopt?.oracle;
+  const revision = git(root, "rev-parse", "HEAD").stdout.toString().trim();
+  const wt = mkdtempSync(join(tmpdir(), "hs-adopt-parity-"));
+  const cases: ParityCase[] = [];
+  const hs = (...a: string[]) => run([...selfArgv(), "--root", wt, ...a], wt);
+  const census = provider.census;
+  try {
+    const added = git(root, "worktree", "add", "--detach", "-q", wt, "HEAD");
+    if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
+    (await import("./providercheck.ts")).borrowDependencies(root, wt);
+    const wtState = git(wt, "rev-parse", "--absolute-git-dir").stdout.toString().trim();
+    // A census not yet committed is made here, in the worktree: the harness needs one; the repository's is untouched.
+    if (census && !existsSync(join(wt, census))) {
+      hs("verify");
+      hs("ratchets", "--update");
+    }
+    const keep = census ? ["-e", census] : [];
+    const restore = () => (git(wt, "checkout", "--", "."), git(wt, "clean", "-fdq", ...keep));
+    const base = provided(wt, provider.command);
+    const gates = (removed: string[]) => ({
+      hs: disposition(hs("verify", "--json"), removed, true),
+      ...(oracle ? { oracle: disposition(run(["sh", "-c", oracle], wt), removed) } : {}),
+    });
+    const judge = (c: Omit<ParityCase, "verdict" | "why">, expectFail: boolean | undefined): ParityCase => {
+      const { hs: h, oracle: o } = c;
+      if (!h) return { ...c, verdict: "not run", why: "hs did not run" };
+      if (c.kind !== "source") {
+        // Only hs reads the provider: it must fail closed (or hold, for state cases); the oracle is not affected.
+        const ok = expectFail === undefined || h.fails === expectFail;
+        return { ...c, verdict: ok ? "agree" : "disagree", why: ok ? (h.fails ? `hs fails closed (${h.families?.join(", ") || `exit ${h.exit}`})` : "hs holds") : h.fails ? "hs failed where it should hold" : "hs passed where it should fail closed" };
+      }
+      if (!o) return { ...c, verdict: "not run", why: "no oracle: set [adopt] oracle to the native gate" };
+      if (h.fails !== o.fails) return { ...c, verdict: "disagree", why: `hs ${h.fails ? "fails" : "passes"}, the native gate ${o.fails ? "fails" : "passes"}` };
+      if (h.fails && c.removed.length) {
+        const missH = c.removed.filter((id) => !h.names.includes(id));
+        const missO = c.removed.filter((id) => !o.names.includes(id));
+        if (missH.length || missO.length) return { ...c, verdict: "disagree", why: `both fail, but ${missH.length ? `hs does not name ${missH.join(", ")}` : ""}${missH.length && missO.length ? " and " : ""}${missO.length ? `the native gate does not name ${missO.join(", ")}` : ""}` };
+        return { ...c, verdict: "agree", why: `both fail and name ${c.removed.join(", ")}; hs as ${h.families?.join(", ") || "a failure"} (wording may differ)` };
+      }
+      return { ...c, verdict: "agree", why: h.fails ? "both fail" : "both pass" };
+    };
+
+    // Unchanged, cold and warm.
+    const unchanged = judge({ case: "unchanged", kind: "source", removed: [], ...gates([]) }, false);
+    cases.push(unchanged);
+    rmSync(join(wtState, "haystack"), { recursive: true, force: true });
+    cases.push(judge({ case: "cold", kind: "state", removed: [], hs: disposition(hs("verify", "--json"), [], true) }, unchanged.oracle?.fails ?? false));
+    cases.push(judge({ case: "warm", kind: "state", removed: [], hs: disposition(hs("verify", "--json"), [], true) }, unchanged.oracle?.fails ?? false));
+
+    // A missing item, pin and capability: the repository's own declared edit, or hs's default from file and line.
+    for (const kind of ["item", "pin", "capability"] as const) {
+      const label = `missing ${kind}`;
+      const declared = config.adopt?.mutations?.[`missing_${kind}`];
+      let how: string | undefined;
+      if (declared) {
+        const r = run(["sh", "-c", declared], wt);
+        how = r.exit === 0 ? declared : undefined;
+      } else how = defaultMutation(wt, kind, base.manifest);
+      if (!how) {
+        cases.push({ case: label, kind: "source", removed: [], verdict: "not run", why: declared ? `the mutation failed: ${declared}` : `no way to remove a ${kind}: add [adopt.mutations] missing_${kind} = "…" (a command run in a throwaway worktree)` });
+        restore();
+        continue;
+      }
+      const after = provided(wt, provider.command);
+      const removed = [...base.ids].filter((id) => !after.ids.has(id)).sort();
+      if (!removed.length) cases.push({ case: label, kind: "source", removed, verdict: "not run", why: `${how}: the provider still gives every identity` });
+      else cases.push(judge({ case: label, kind: "source", removed, ...gates(removed) }, true));
+      restore();
+    }
+
+    // What only hs reads: the provider fails, prints malformed JSON, or is cut short. hs must fail closed.
+    const haystack = join(wt, ".haystack");
+    const config0 = readFileSync(haystack, "utf8");
+    // The first command line under [provider.NAME] (a [support.*] table has command lines too).
+    const swap = (command: string) => {
+      const at = config0.search(new RegExp(`^\\[provider\\.${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "m"));
+      const rest = config0.slice(at).replace(/^command\s*=.*$/m, `command = ${q(command)}`);
+      writeFileSync(haystack, config0.slice(0, at) + rest);
+    };
+    const original = provider.command;
+    for (const [label, command] of [["provider failure", "echo 'the provider broke' >&2; exit 3"], ["malformed output", `echo '{"schema": 1, "revision": '`], ["truncated output", `${original} | head -c 200`]] as const) {
+      swap(command);
+      cases.push(judge({ case: label, kind: "provider", removed: [], hs: disposition(hs("verify", "--json", "--fresh"), [], true) }, true));
+      writeFileSync(haystack, config0);
+    }
+
+    // A changed declared input: both still agree, and hs runs the provider again rather than reusing it.
+    const glob = provider.inputs?.[0];
+    const file = glob ? [...new Bun.Glob(glob).scanSync({ cwd: wt })].sort()[0] : undefined;
+    if (!file) cases.push({ case: "changed input", kind: "source", removed: [], verdict: "not run", why: provider.inputs?.length ? "no file matches the first input" : "the provider declares no inputs" });
+    else {
+      writeFileSync(join(wt, file), `${readFileSync(join(wt, file), "utf8")}\n`);
+      cases.push(judge({ case: "changed input", kind: "source", removed: [], ...gates([]) }, unchanged.oracle?.fails ?? false));
+      restore();
+    }
+
+    cases.push({ case: "linked worktree", kind: "state", removed: [], verdict: unchanged.verdict, why: `every case ran in a linked worktree; unchanged there: ${unchanged.why}` });
+    cases.push({ ...judge({ case: "recovery", kind: "source", removed: [], ...gates([]) }, false), case: "recovery" });
+  } finally {
+    git(root, "worktree", "remove", "--force", wt);
+    rmSync(wt, { recursive: true, force: true });
+  }
+  const v = toolVersion();
+  const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length };
+  if (!isPure()) {
+    const path = localState(root, "adopt.ndjson");
+    mkdirSync(dirname(path), { recursive: true });
+    appendFileSync(path, `${JSON.stringify(out)}\n`);
+  }
+  return out;
+}
+
+export function parityRuns(root: string): ParityRun[] {
+  const path = localState(root, "adopt.ndjson");
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8").split("\n").filter(Boolean).flatMap((l) => {
+    try {
+      return [JSON.parse(l) as ParityRun];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function renderParity(r: ParityRun): string {
+  const mark = { agree: "✓", disagree: "✗", "not run": "?" } as const;
+  const out = [`ADOPT PARITY  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
+  for (const c of r.cases) {
+    const gates = [c.hs ? `hs ${c.hs.fails ? "fails" : "passes"}` : "", c.oracle ? `native ${c.oracle.fails ? "fails" : "passes"}` : ""].filter(Boolean).join(", ");
+    out.push(`  ${mark[c.verdict]} ${c.case.padEnd(20)} ${gates.padEnd(30)} ${c.why}`);
+  }
+  const notRun = r.cases.filter((c) => c.verdict === "not run").length;
+  out.push("", r.disagreements ? `✗ ${r.disagreements} disagreement${r.disagreements === 1 ? "" : "s"}: each is a reason not to promote yet` : `✓ no disagreement${notRun ? `; ${notRun} case${notRun === 1 ? "" : "s"} not run (see above)` : ""}`);
+  return out.join("\n");
+}
+
+// ── NS-357: the promotion patch ─────────────────────────────────────────────────────────────────────────────────
+
+export const RECEIPT = ".haystack-adoption.json";
+
+export interface Promotion {
+  ready: boolean;
+  disposition: string;
+  files: PlannedFile[];
+  notes: string[];
+}
+
+/**
+ * Once readiness holds, the change that makes hs verify the first CI gate: a verify workflow pinned to this hs,
+ * the informational job kept for an overlap or retired, and a receipt of the evidence. It never touches a census.
+ * Refused, with the reasons, while any blocker remains.
+ */
+export function planPromotion(root: string, r: import("./shadow.ts").Readiness, opts: { keepOracle?: boolean } = {}): Promotion {
+  if (r.blockers.length) return { ready: false, disposition: r.disposition, files: [], notes: r.blockers };
+  const files: PlannedFile[] = [];
+  const add = (path: string, why: string, text: string, action?: PlannedFile["action"]) => files.push({ path, why, text, action: action ?? (existsSync(join(root, path)) ? "keep" : "write") });
+  add(".github/workflows/haystack.yml", "hs verify first, pinned to this hs, on every pull request; then mark the job required in branch protection (a person's step)", workflow("hs", pinnable(), manager(root) ?? null));
+  if (existsSync(join(root, WORKFLOW)))
+    opts.keepOracle
+      ? add(WORKFLOW, "kept: the native gate stays beside hs for the overlap you chose; remove it when that ends", "", "keep")
+      : add(WORKFLOW, "retired: hs verify is now the gate; the native gate keeps running wherever the repository already runs it", "", "remove");
+  const t = toolVersion();
+  const receipt = {
+    schema: 1,
+    promoted: new Date().toISOString().slice(0, 10),
+    hs: `${t.version} (${t.revision})`,
+    window: { days: r.days, revisions: r.observed.length, disagreements: r.disagreements.length },
+    acceptance: r.cases.map((c) => ({ case: c.case, agreed: c.agreed })),
+    oracle: opts.keepOracle ? "kept for an overlap" : "retired from hs's job",
+  };
+  add(RECEIPT, "the adoption receipt: the window, the evidence and the hs that promoted it", `${JSON.stringify(receipt, null, 2)}\n`);
+  return { ready: true, disposition: r.disposition, files, notes: ["the census is not touched: promotion never widens or updates it", "making the job required is a branch-protection setting: hs does not change it"] };
+}
+
+export function renderPromotion(p: Promotion, applied = false): string {
+  if (!p.ready) return [`✗ ${p.disposition}`, ...p.notes.slice(1).map((n) => `  - ${n}`), "", "Nothing proposed: hs shadow report --gate-readiness says what remains."].join("\n");
+  const out = [`PROMOTE  ${p.disposition}`, ""];
+  for (const f of p.files) out.push(`  ${applied ? { write: "wrote ", keep: "kept  ", remove: "removed" }[f.action] : f.action.padEnd(6)} ${f.path}`, `          ${f.why}`);
+  out.push("", ...p.notes.map((n) => `  · ${n}`), "", applied ? "Review the change and commit it." : "dry run: --apply makes this change (no commit).");
+  return out.join("\n");
+}

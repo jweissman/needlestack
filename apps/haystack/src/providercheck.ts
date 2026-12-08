@@ -1,7 +1,7 @@
 // hs provider check (NS-351, issue #5): run a provider the way hs will, and say everything wrong with it before
 // anything depends on it. It accepts nothing, writes no census and keeps no result: hs's state is untouched.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
@@ -82,6 +82,14 @@ export function readStdout(stdout: string): { value?: unknown; problem?: string 
   }
 }
 
+/**
+ * A throwaway worktree borrows the checkout's installed dependencies (node_modules is ignored, so a fresh worktree
+ * has none): a provider is judged on where it reads the repository, not on whether packages were installed there.
+ */
+export function borrowDependencies(root: string, worktree: string): void {
+  if (existsSync(join(root, "node_modules")) && !existsSync(join(worktree, "node_modules"))) symlinkSync(join(root, "node_modules"), join(worktree, "node_modules"), "dir");
+}
+
 const head = (root: string) => Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
 
 /**
@@ -136,6 +144,7 @@ export async function checkProvider(root: string, command: string, opts: { timeo
     try {
       if (add.exitCode !== 0) put("worktree", "unknown", [`could not add a worktree: ${add.stderr.toString().trim()}`]);
       else {
+        borrowDependencies(root, dir);
         const there = await runOnce(command, dir, timeout);
         runs.push({ where: "worktree", ms: there.ms, exit: there.exit, bytes: there.stdout.length, ...(there.timedOut ? { timedOut: true } : {}) });
         const value = readStdout(there.stdout).value as Manifest | undefined;
@@ -197,7 +206,7 @@ function nextStep(c: Check): string {
       proofs: `give each pin holds (true or false) and at least one proof with a file and a test${at}`,
       deterministic: `make the output depend only on the repository: no times, random order or environment${at}`,
       order: "sort the lists by id (manifest(…) does)",
-      worktree: `read paths relative to the repository root it runs in, not the main checkout${at}`,
+      worktree: c.ids?.length ? `read paths relative to the repository root it runs in, not the main checkout${at}` : "make it run from a fresh linked worktree (its stderr is above): it may need a file the worktree does not have",
     }[c.rule] ?? "fix the first failure above"
   );
 }

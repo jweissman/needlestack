@@ -1,0 +1,7 @@
+{
+  "capabilities": [
+    { "id": "posting", "title": "Posting", "path": ["Books", "Entries"] },
+    { "id": "balance", "title": "Balances", "path": ["Books", "Reports"] },
+    { "id": "accounts", "title": "Accounts", "path": ["Books", "Reports"] }
+  ]
+}

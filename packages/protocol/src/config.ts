@@ -153,6 +153,19 @@ export interface HaystackConfig {
   pin?: Record<string, Pin>;
   /** Providers (NS-270, NS-274): a repository's own runner for pins hs cannot read, and its own filing rules. */
   provider?: Record<string, Provider>;
+  /**
+   * Provider adoption (issue #5): the provider that is the authority, the repository's own gate as a temporary
+   * oracle, and how to remove one identity of each kind for hs adopt parity (run in a throwaway worktree).
+   */
+  adopt?: {
+    provider?: string;
+    oracle?: string;
+    mutations?: Record<string, string>;
+    /** Agreeing revisions readiness needs before promotion (default 5). */
+    revisions?: number;
+    /** A disagreement a person has explained, by revision (a prefix): listed, no longer a blocker. */
+    explained?: Record<string, string>;
+  };
   ratchet?: Record<string, Ratchet>;
   measure?: Record<string, Measure>;
   /** The old name for [measure.NAME]; read into `measure` on load. */

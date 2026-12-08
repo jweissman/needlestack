@@ -30,14 +30,24 @@ export interface Discovery {
   wrapper: { path: string; commands: string[] } | undefined;
   /** Held numbers: JSON baselines, ratchets and censuses already checked in. */
   baselines: string[];
+  /**
+   * A planning appliance the repository already owns (issue #5, NS-355): a haystack-like script or command whose
+   * gate is the authority. Then hs offers provider adoption first and reads no table beside it as a register.
+   */
+  controlPlane?: { evidence: string[]; verify?: string; provide: string; guessed: boolean };
 }
 
 export interface Candidate {
   file: string;
   rows: number;
   open: number;
-  /** current: a live register; history: an archive or record; generated: a file that says not to edit it. */
-  kind: "current" | "history" | "generated";
+  /**
+   * current: a live register; history: an archive or record; generated: a file that says not to edit it;
+   * incidental: a sprint, report or status page, which mentions work but is not where it is kept.
+   */
+  kind: "current" | "history" | "generated" | "incidental";
+  /** high: named like a register, with stated rows; low: anything else hs would be guessing about. */
+  confidence?: "high" | "low";
   /** Rows with a state cell: a file named like a register with none is prose, never chosen over one with rows. */
   stated?: number;
   /** The file's own words that it holds no live rows ("no longer holds live rows", "superseded by"). */
@@ -60,6 +70,29 @@ const WRAPPERS = ["script/support", "scripts/support", "bin/support", "script/de
 // Commands that are the wrapper talking about itself.
 const SELF = new Set(["help", "usage", "-h", "--help", "*"]);
 const REGISTER_NAMES = /(register|backlog|bugs?|issues|defects|todo|tasks|tickets|punchlist|roadmap)/i;
+// Pages that mention work without keeping it (issue #5: Kyrie's current-sprint table and nightly report were proposed).
+const INCIDENTAL = /(^|[/._-])(sprints?|current-sprint|nightly|reports?|status|standups?|weekly|daily|retros?|minutes|release-notes)([/._-]|$)/i;
+// A planning appliance's names: a script, bin or tool named for it, or a package script.
+const APPLIANCE = /^(scripts?|bin|tools?)\/(haystack|planning|census|feature-?map)[\w.-]*$/i;
+
+/** NS-355: the repository's own control plane, if it has one: what says so, its gate, and a provider command. */
+export function controlPlane(scripts: Record<string, string>, files: string[]): Discovery["controlPlane"] {
+  const evidence: string[] = [];
+  let verify: string | undefined;
+  for (const [name, command] of Object.entries(scripts)) {
+    const planning = /haystack|census|feature-?map|planning/i.test(`${name} ${command}`);
+    if (planning) evidence.push(`package.json script "${name}": ${command}`);
+    if (/\bverify\b/.test(`${name} ${command}`) && /--json\b/.test(command) && (planning || /haystack|census|plan/i.test(command))) verify ??= command;
+  }
+  const appliance = files.filter((f) => APPLIANCE.test(f)).sort();
+  for (const f of appliance) evidence.push(`${f}: a planning appliance by its name`);
+  if (!evidence.length) return undefined;
+  const file = appliance[0];
+  const runner = file ? (/\.(ts|tsx|js|mjs)$/.test(file) ? `bun ${file}` : /\.py$/.test(file) ? `python3 ${file}` : /\.rb$/.test(file) ? `ruby ${file}` : `./${file}`) : undefined;
+  const guessed = !verify;
+  verify ??= runner ? `${runner} verify --json` : undefined;
+  return { evidence, ...(verify ? { verify } : {}), provide: runner ? `${runner} provide` : "…", guessed };
+}
 
 /** The command words of a wrapper script: shell `case` arms (`land)`, `test|t)`), else none. */
 export function wrapperCommands(text: string): string[] {
@@ -184,8 +217,9 @@ export async function discover(root: string): Promise<Discovery> {
     const open = states.filter((c) => (leadingState(c, STATE_WORDS)?.state ?? stateOf(c.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase(), STATE_WORDS)) !== "closed").length;
     const head = text.split("\n").slice(0, 20).join("\n");
     const retired = head.match(RETIRED)?.[0];
-    const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : retired || HISTORY.test(file) ? "history" : "current";
-    candidates.push({ file, rows: rows.length || all.length, open, kind, stated: rows.length, ...(retired ? { retired } : {}), chosen: false, why: "" });
+    const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : retired || HISTORY.test(file) ? "history" : INCIDENTAL.test(file) ? "incidental" : "current";
+    const confidence = REGISTER_NAMES.test(file) && rows.length ? "high" : "low";
+    candidates.push({ file, rows: rows.length || all.length, open, kind, confidence, stated: rows.length, ...(retired ? { retired } : {}), chosen: false, why: "" });
     cells.set(file, states);
   }
   // Observe one authority first: current registers, named like one, with the most still open, a few at most.
@@ -197,9 +231,12 @@ export async function discover(root: string): Promise<Discovery> {
   let taken = 0;
   // Confidence, not a quota: a register's name alone never fills a place while a file with stated rows exists.
   const anyStated = candidates.some((c) => c.kind === "current" && c.stated);
+  const plane = controlPlane(scripts, listed ?? (await count(root, "{scripts,script,bin,tools,tool}/*", 500)));
   for (const c of candidates) {
-    const facts = `${c.rows} row${c.rows === 1 ? "" : "s"}, ${c.open} open`;
-    if (c.kind === "generated") c.why = `generated: it says not to edit it (${facts})`;
+    const facts = `${c.rows} row${c.rows === 1 ? "" : "s"}, ${c.open} open${c.confidence === "low" && c.kind === "current" ? ", confidence low" : ""}`;
+    if (plane) c.why = `not read: the control plane is the authority while it is adopted as a provider (${facts})`;
+    else if (c.kind === "generated") c.why = `generated: it says not to edit it (${facts})`;
+    else if (c.kind === "incidental") c.why = `incidental: a sprint, report or status page mentions work but does not keep it (${facts}); hs init --register ${c.file} if it does`;
     else if (c.retired) c.why = `history: it says "${c.retired}" (${facts})`;
     else if (c.kind === "history") c.why = `history: its path says archive or record (${facts})`;
     else if (anyStated && !c.stated) c.why = `named like a register, but no row has a state (${facts})`;
@@ -230,7 +267,7 @@ export async function discover(root: string): Promise<Discovery> {
   const tasks = await taskSources(root, listed, wrapper?.path);
   // Held numbers: files named for it anywhere, and anything in a ratchets/ or baselines/ folder.
   const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200, listed)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200, listed))])].sort();
-  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas, tasks, wrapper, baselines };
+  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas: plane ? undefined : atlas, tasks, wrapper, baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -306,7 +343,19 @@ const str = (s: string) => JSON.stringify(s);
 export function propose(d: Discovery): string {
   const out = ["# Proposed by `hs init` from what this repository already declares. Review before keeping.", ""];
   const registers = d.registers ?? (d.register ? [d.register] : []);
-  if (!registers.length) out.push("[register]", 'sources = ["docs/register.md"]   # not there yet: hs register add --id ID --what "…" --apply starts it', "");
+  if (d.controlPlane) {
+    const p = d.controlPlane;
+    out.push(
+      `# Existing control plane detected${p.verify ? `: \`${p.verify}\`${p.guessed ? " (guessed from its name)" : ""}` : ""}.`,
+      ...p.evidence.map((e) => `#   ${e}`),
+      "# Preserve it as the authority and expose its facts through a provider; hs reads no table beside it as a register:",
+      `#   hs adopt provider --command ${str(p.provide)}${p.verify ? ` --oracle ${str(p.verify)}` : ""}`,
+      "# (without a provide mode, leave out --command: adoption writes a provider skeleton to fill in).",
+      "",
+    );
+    const seen = (d.candidates ?? []).slice(0, 20);
+    if (seen.length) out.push("# Tables found, not read:", ...seen.map((c) => `#   ${c.file}: ${c.kind}, ${c.why}`), "");
+  } else if (!registers.length) out.push("[register]", 'sources = ["docs/register.md"]   # not there yet: hs register add --id ID --what "…" --apply starts it', "");
   if (registers.length) {
     // Why each register was chosen, and what was left for a person to add (NS-268).
     for (const c of (d.candidates ?? []).filter((c) => c.chosen)) out.push(`# reading ${c.file}: ${c.why}`);
@@ -358,7 +407,8 @@ export function propose(d: Discovery): string {
   if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
   const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c));
   if (lander) out.push(`[land]`, `support = ${str(key(lander))}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
-  if (d.baselines?.length) {
+  if (d.baselines?.length && d.controlPlane) out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}. The control plane keeps them; a provider can give them to hs later.`, "");
+  else if (d.baselines?.length) {
     // Read as they are (NS-209): each number a held value, observed until a command gives today's reading.
     out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}.`, "# Each number is read as it is; add command = \"…\" (JSON in the same shape) to judge today's against it.");
     const names = new Set<string>();
@@ -486,6 +536,12 @@ export async function init(root: string, apply: boolean, only: string[] = []): P
   const wire = await wiring(root, d);
   const target = Bun.file(join(root, ".haystack"));
   const exists = await target.exists();
+  if (apply && d.controlPlane && !only.length) {
+    // NS-355: a repository with its own control plane is adopted through a provider, never by guessed tables.
+    console.log(text);
+    console.log(`wrote nothing: this repository has its own control plane. hs adopt provider${d.controlPlane.verify ? ` --oracle ${JSON.stringify(d.controlPlane.verify)}` : ""} plans the .haystack (hs init --register PATH reads a table anyway)`);
+    return 0;
+  }
   if (!apply) {
     console.log(text);
     if (wire.packageJson || wire.workflow || wire.tasks) {
