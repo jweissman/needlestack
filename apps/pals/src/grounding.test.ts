@@ -20,6 +20,8 @@ test("what counts as ungrounded: ids, paths, jobs and, in project talk, numbers 
   // Years, clock times, small counts and versions are not claims; in casual chat no number is.
   expect(ungrounded("In 2026 at 20:17, about 3 things on version 1.5.", given)).toEqual([]);
   expect(ungrounded("I read 200 pages last night.", given, { numbers: false })).toEqual([]);
+  // The clock and the date in a prompt vouch for no count: in the minute 9:23, "23 others" is still invented.
+  expect(ungrounded("It blocks 23 others, and 17 more.", "now 2026-12-08T09:23:41Z, or 9:23; 147 open")).toEqual(["23", "17"]);
 });
 
 async function room(replies: string[], say: string) {

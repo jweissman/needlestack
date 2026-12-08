@@ -5,7 +5,7 @@ import { basename } from "node:path";
 import { userInfo } from "node:os";
 import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
-import { execute, revisionOf, tightenRatchets, type RunContext } from "../execute.ts";
+import { execute, revisionNow, tightenRatchets, type RunContext } from "../execute.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
 import { report } from "../telemetry.ts";
@@ -72,12 +72,16 @@ export async function configOf(root: string, quiet = false): Promise<HaystackCon
 }
 
 export async function context(root: string, fresh = false, quiet = false): Promise<RunContext> {
+  let revision: string | undefined;
   return {
     fresh: fresh || process.env.HAYSTACK_FRESH === "1",
     root,
     config: await configOf(root, quiet),
     runner: process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`,
-    revision: await revisionOf(root),
+    // Asked of git the first time something reads it: most reading commands never do (NS-331).
+    get revision() {
+      return (revision ??= revisionNow(root));
+    },
   };
 }
 

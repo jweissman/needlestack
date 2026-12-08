@@ -154,9 +154,13 @@ export function ungrounded(text: string, given: string, opts: { numbers?: boolea
   for (const m of text.matchAll(/(?:[\w.-]+\/)+[\w.-]+\.[a-z]{1,5}\b|\b[\w-]+\.(?:ts|tsx|js|md|json|toml|py|go|rs|ya?ml)\b/g)) if (!has(m[0])) out.add(m[0]);
   for (const m of text.matchAll(/\bjob\s*#?(\d+)\b/gi)) if (!has(m[1]!)) out.add(m[0]);
   if (opts.numbers === false) return [...out];
+  // A bare number is grounded by a number in what was given, not by the clock: "23" is not vouched for by "9:23"
+  // or by today's date, which every prompt carries (it was, in any minute ending in 23).
+  const counts = given.replace(/\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z?)?\b|\b\d{1,2}:\d\d(?::\d\d)?\b/g, " ");
+  const hasNumber = (n: string) => new RegExp(`(^|[^\\w])${n.replace(".", "\\.")}($|[^\\w])`).test(counts);
   for (const m of text.matchAll(/(?<![\w.:/#-])\d{2,}(?:\.\d+)?(?![\w:/-])/g)) {
     const n = m[0];
-    if (/^(19|20)\d\d$/.test(n) || has(n) || [...out].some((o) => o.includes(n))) continue;
+    if (/^(19|20)\d\d$/.test(n) || hasNumber(n) || [...out].some((o) => o.includes(n))) continue;
     out.add(n);
   }
   return [...out];

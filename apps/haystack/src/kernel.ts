@@ -138,9 +138,11 @@ export function kernel(context: () => Promise<RunContext>) {
       const r = Bun.spawnSync(["git", "rev-parse", "--absolute-git-dir"], { cwd: ctx.root, stdout: "pipe", stderr: "ignore" });
       return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
     })();
+    // The revision first: git status refreshes the index, and marks taken before it would be stale at once.
+    const revision = ctx.revision;
     const files = [...inputsOf(ctx), ...(gitDir ? gitFiles(gitDir) : [])];
     const seen = marks(ctx.root, files);
-    const stamp = new Bun.CryptoHasher("sha256").update(`${ctx.revision}\n${seen}`).digest("hex").slice(0, 12);
+    const stamp = new Bun.CryptoHasher("sha256").update(`${revision}\n${seen}`).digest("hex").slice(0, 12);
     if (!warm || warm.stamp !== stamp) warm = { stamp, files, seen, ctx, facts: await factsOf(ctx) };
     else warm = { ...warm, files, seen };
     return warm;

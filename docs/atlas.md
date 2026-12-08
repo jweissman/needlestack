@@ -185,6 +185,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: every hs command is one entry in one registry, and help is generated from it → apps/haystack/src/commands/registry.test.ts › `one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)`; apps/haystack/src/commands/registry.test.ts › `help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)`
   - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/haystack/src/commands/registry.test.ts › `the steward and the warden name only commands the registry holds, and the read grant reaches only what reads (NS-295)`
   - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
+  - pin: a command that reads the register starts no git process → apps/haystack/src/startup.test.ts › `a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)`
 
 ### C. Agents
 - `agents` Dispatch, the actor, workspaces, patches and review

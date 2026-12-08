@@ -58,8 +58,12 @@ export const isPure = () => pure;
  * pointer file, so `root/.git/haystack` cannot be created; every per-clone store goes through here (PR #2, N0).
  * Undefined outside a git repository, and in a pure run: every writer skips and every reader finds nothing.
  */
+const gitDirs = new Map<string, string>(); // a repository's git directory does not move while hs runs (NS-331)
+
 export function haystackDir(root: string): string | undefined {
   if (pure) return undefined;
+  const known = gitDirs.get(root);
+  if (known) return known;
   let r: ReturnType<typeof Bun.spawnSync>;
   try {
     r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
@@ -68,7 +72,9 @@ export function haystackDir(root: string): string | undefined {
   }
   if (r.exitCode !== 0) return undefined;
   const dir = (r.stdout ?? "").toString().trim();
-  return join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
+  const found = join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
+  gitDirs.set(root, found);
+  return found;
 }
 
 /** A file in this clone's local state. Outside git (or in a pure run) it names a path writers create or skip. */

@@ -38,6 +38,11 @@ export type Emit = (event: RunEvent) => void;
 const TAIL = 20;
 
 export async function revisionOf(root: string): Promise<string> {
+  return revisionNow(root);
+}
+
+/** The revision, asked of git now: two processes, so a run context asks only when something reads it (NS-331). */
+export function revisionNow(root: string): string {
   const head = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stderr: "ignore" });
   if (head.exitCode !== 0) return "worktree";
   const dirty = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: root, stderr: "ignore" });

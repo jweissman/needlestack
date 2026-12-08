@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAtlas } from "./atlas.ts";
-import { discover, wiring, WORKFLOW } from "./init.ts";
+import { defaultWorkflow, discover, wiring } from "./init.ts";
 import { checkAtlasPins, declaredTests, pinsFor } from "./pins.ts";
 
 let root: string;
@@ -44,9 +44,9 @@ test("hs init wires hs verify into what the repository already runs: a script, f
   expect(pkg.scripts.check).toBe("hs verify && tsc && bun test");
   expect(pkg.scripts.test).toBe("bun test");
   // No lockfile: CI installs only hs, never a guessed package manager (a Python repository has none at all).
-  expect(w.workflow?.text).toBe(WORKFLOW.replace("      - run: bun install --frozen-lockfile\n", ""));
+  expect(w.workflow?.text).toBe(defaultWorkflow().replace("      - run: bun install --frozen-lockfile\n", ""));
   put("bun.lock", "");
-  expect((await wiring(root, await discover(root))).workflow?.text).toBe(WORKFLOW);
+  expect((await wiring(root, await discover(root))).workflow?.text).toBe(defaultWorkflow());
   rmSync(join(root, "bun.lock"));
   // Already wired: nothing to say.
   put("package.json", JSON.stringify({ scripts: { check: "hs verify && bun test" } }));
