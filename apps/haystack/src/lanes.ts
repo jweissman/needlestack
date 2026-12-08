@@ -17,6 +17,18 @@ export interface Lane {
   base: string;
   item?: string;
   created: string;
+  /** Set by hs land (NS-258): what the lane's branch held when a landing took it onto trunk. */
+  landed?: LandedMark;
+}
+
+export interface LandedMark {
+  at: string;
+  /** The landing receipt id, and the trunk commit the landing produced. */
+  landing: string;
+  trunk: string;
+  sha: string;
+  /** The lane branch's tip that landed: commits after it are new work. */
+  tip: string;
 }
 
 export interface LaneView extends Lane {
@@ -120,6 +132,8 @@ export function worktrees(root: string): Worktree[] {
   return all.slice(1);
 }
 
+const ok = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
+
 const count = (cwd: string, range: string) => Number(tryGit(cwd, "rev-list", "--count", range)?.trim() ?? NaN);
 
 /** Every lane: those Haystack recorded plus unclaimed worktrees, with ahead/behind trunk. */
@@ -148,9 +162,18 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
     }
     if (!v.base) continue;
     v.ahead = count(v.path, `${v.base}..HEAD`);
+    // A landed lane's commits are on trunk (cherry-picked, squashed or merged): only what came after the landed tip is ahead.
+    if (v.landed && ok(v.path, "merge-base", "--is-ancestor", v.landed.tip, "HEAD")) v.ahead = count(v.path, `${v.landed.tip}..HEAD`);
     v.behind = count(root, `${v.base}..${trunk}`);
   }
   return views;
+}
+
+/** Record that hs land took these lanes' branches onto trunk, so they stop showing as ahead (NS-258). */
+export async function markLanded(root: string, marks: Record<string, LandedMark>): Promise<void> {
+  const lanes = await readLanes(root);
+  if (!lanes.some((l) => marks[l.id])) return;
+  await writeLanes(root, lanes.map((l) => (marks[l.id] ? { ...l, landed: marks[l.id] } : l)));
 }
 
 /** Make a lane: branch lane/<id> from trunk, and a working copy chosen by repository size. */
@@ -215,7 +238,7 @@ export function renderLanes(lanes: LaneView[]): string {
   if (!lanes.length) return "no lanes — hs lane new ID, or hs lane adopt PATH";
   return lanes
     .map((l) => {
-      const where = l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}`;
+      const where = l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}${l.landed && l.ahead === 0 ? " landed" : ""}`;
       const kind = l.claimed ? l.kind : "unclaimed";
       return `${l.id.padEnd(16)} ${kind.padEnd(9)} ${where.padEnd(10)} ${l.branch.padEnd(20)} ${l.path}${l.item && l.item !== l.id ? `  (${l.item})` : ""}`;
     })

@@ -12,7 +12,7 @@ import type { Gate } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { planSetState, readRegister } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
-import { commonDir, readLanes } from "./lanes.ts";
+import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
 
 export type Strategy = "rebase-ff" | "squash" | "merge";
 export const STRATEGIES: Strategy[] = ["rebase-ff", "squash", "merge"];
@@ -22,11 +22,15 @@ export interface Change {
   name: string;
   branch: string;
   item?: string;
+  /** The lane's id, when the change is a lane. */
+  lane?: string;
 }
 
 export interface ChangeResult extends Change {
   status: "stacked" | "conflict" | "empty" | "deferred" | "culprit";
   commits: number;
+  /** The change's branch tip when it was stacked. */
+  tip?: string;
   detail?: string;
 }
 
@@ -68,7 +72,7 @@ export async function findChange(root: string, name: string): Promise<Change | u
   const lane = (await readLanes(root)).find((l) => l.id === name || l.item === name);
   if (lane) {
     if (lane.kind === "clone" && ok(lane.path, "rev-parse", "--verify", "--quiet", lane.branch)) git(root, "fetch", "--quiet", lane.path, `+${lane.branch}:${lane.branch}`);
-    return { name, branch: lane.branch, item: lane.item };
+    return { name, branch: lane.branch, item: lane.item, lane: lane.id };
   }
   return ok(root, "rev-parse", "--verify", "--quiet", `refs/heads/${name}`) ? { name, branch: name } : undefined;
 }
@@ -140,9 +144,10 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     for (const [i, c] of changes.entries()) {
       const base = git(root, "merge-base", from, c.branch);
       const commits = Number(git(root, "rev-list", "--count", `${base}..${c.branch}`));
-      if (i >= batch) results.push({ ...c, commits, status: "deferred", detail: `over [land] batch = ${batch}` });
-      else if (!commits) results.push({ ...c, commits, status: "empty", detail: `nothing on ${c.branch} that ${trunk} lacks` });
-      else results.push({ ...c, commits, ...stack(wt, c, base, strategy) });
+      const tip = git(root, "rev-parse", `refs/heads/${c.branch}`);
+      if (i >= batch) results.push({ ...c, commits, tip, status: "deferred", detail: `over [land] batch = ${batch}` });
+      else if (!commits) results.push({ ...c, commits, tip, status: "empty", detail: `nothing on ${c.branch} that ${trunk} lacks` });
+      else results.push({ ...c, commits, tip, ...stack(wt, c, base, strategy) });
     }
     head = git(wt, "rev-parse", "HEAD");
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
@@ -214,6 +219,10 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     const current = ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "";
     if (current === trunk) git(root, "merge", "--ff-only", "--quiet", head);
     else git(root, "update-ref", `refs/heads/${trunk}`, head, from);
+    // The lanes' branches keep their own commits (rebase-ff cherry-picks; squash and merge make new ones): record what landed so they stop showing as ahead (NS-258).
+    const marks: Record<string, LandedMark> = {};
+    for (const c of results) if (c.status === "stacked" && c.lane && c.tip) marks[c.lane] = { at: new Date().toISOString(), landing: id, trunk, sha: head, tip: c.tip };
+    await markLanded(root, marks);
   }
   const receipt = join(dir, "landings", `${id}.json`);
   const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, receipt };

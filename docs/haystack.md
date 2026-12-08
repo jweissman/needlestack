@@ -105,6 +105,17 @@ Stacking and batching are related but distinct:
 - a **batch** constructs and verifies a speculative combined revision;
 - a **landing** moves cleared work toward its authoritative destination.
 
+A landed lane is done, not deleted. A lane's branch keeps its own commits
+(`rebase-ff` cherry-picks them, `squash` and `merge` make new ones), so after a
+successful landing `hs land` records on the lane which landing took it, the
+trunk commit, and the branch tip that landed. `hs lane list` then shows the
+lane as `+0 landed`, and `hs warden` does not propose landing it again. Only
+lanes that were stacked into a landing that moved trunk are marked: a culprit,
+a conflict, a deferred lane, a dry run and a failed gate leave the lane as it
+was. Commits added after the landing count as ahead again, and the next landing
+takes only those. The working copy and branch are kept; remove them with
+`hs lane rm`.
+
 Haystack does not decide project priority. It executes the requested operation
 and reports interference, unmet preconditions, and results.
 

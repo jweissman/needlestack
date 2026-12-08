@@ -39,6 +39,9 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `landing` Batch, bisect and land changes as a repository-defined procedure
   - pin: landing needs granted write authority → e2e/needle.e2e.test.ts › authority > landing needs granted write authority, through needle run or a pilot
   - pin: the repository's own landing procedure runs with its inputs → e2e/needle.e2e.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
+  - pin: a lane that hs land took onto trunk shows +0 landed and the warden does not propose it again → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > two lanes landed with rebase-ff show +0 landed, and the warden proposes neither
+  - pin: a culprit, a deferred lane, a dry run and a failed gate leave a lane un-landed → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > a culprit from a bisected batch, a dry run and a deferred lane stay un-landed
+  - pin: a new commit on a landed lane shows it ahead again → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > a new commit on a landed lane shows it ahead again
 
 ### D. Adoption
 - `adopt` An existing repository, read in its own words: its register, its states, its support door (docs/adopt.md)
