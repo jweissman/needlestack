@@ -7,10 +7,20 @@ export type Permission =
   | "network:github"
   | (string & {});
 
+/** A permission nobody has proven: no agent, MCP, steward or warden grant reaches it, only a person at the terminal (NS-359). */
+export const UNKNOWN_PERMISSION = "unknown";
+
 export interface SupportTask {
   description?: string;
   command: string;
   permissions?: Permission[];
+  /**
+   * What `hs init` proposed for `permissions` (NS-359). While `permissions` still equals it, the permissions are
+   * inferred, not authored; a person who changes `permissions` has authored them. `["unknown"]` is reached by no grant.
+   */
+  permissions_inferred?: Permission[];
+  /** Why init proposed them: what it saw. */
+  permissions_why?: string;
   /** Declared inputs, name → description. Passed as HAYSTACK_INPUT_<NAME>. */
   inputs?: Record<string, string>;
   /** Seconds before the command's whole process group is killed (default 1200). Also on pins, measures and ratchets. */

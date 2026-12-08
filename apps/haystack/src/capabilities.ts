@@ -29,6 +29,8 @@ export interface Capability {
   description: string;
   intrinsic: boolean;
   permissions: string[];
+  /** Whether the permissions were authored by a person, inferred by init, or are unknown, and why (NS-359). */
+  basis?: { kind: "authored" | "inferred" | "unknown"; why: string };
   /** Where the definition came from and why it won. */
   source: string;
   resolution: string;
@@ -80,6 +82,15 @@ function version(definition: unknown): string {
   return `sha256:${hasher.digest("hex").slice(0, 12)}`;
 }
 
+/** NS-359: where a task's permissions came from. Unknown wins; inferred only while they still equal what init proposed. */
+export function permissionsBasis(task: { permissions?: string[]; permissions_inferred?: string[]; permissions_why?: string }): NonNullable<Capability["basis"]> {
+  const perms = task.permissions ?? [];
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((p, i) => p === b[i]);
+  if (perms.includes("unknown")) return { kind: "unknown", why: task.permissions_why ?? "declared unknown: nothing proves what it does, and no agent, MCP, steward or warden grant reaches it" };
+  if (task.permissions_inferred && same(perms, task.permissions_inferred)) return { kind: "inferred", why: `${task.permissions_why ?? "proposed by hs init"}; edit permissions to author them` };
+  return { kind: "authored", why: "declared in .haystack by a person" };
+}
+
 export function catalog(config: HaystackConfig): Capability[] {
   const out: Capability[] = [];
   for (const [name, description] of Object.entries(INTRINSICS) as [Intrinsic, string][]) {
@@ -92,6 +103,7 @@ export function catalog(config: HaystackConfig): Capability[] {
         description,
         intrinsic: true,
         permissions: task.permissions ?? [],
+        basis: permissionsBasis(task),
         source: ".haystack [land]",
         resolution: `intrinsic land → repo:${support} (repository-local definition)`,
         command: task.command,
@@ -118,6 +130,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       description: task.description ?? "",
       intrinsic: false,
       permissions: task.permissions ?? [],
+      basis: permissionsBasis(task),
       source: `.haystack [support.${name}]`,
       resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
       command: task.command,

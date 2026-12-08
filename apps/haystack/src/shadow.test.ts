@@ -61,7 +61,7 @@ test("hs shadow changes nothing in the repository; the report proposes a .haysta
   roots.push(root);
   const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString();
   git("init", "-q", "-b", "main");
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "t", scripts: { test: "true", deploy: "echo never" } }));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "t", scripts: { test: "bun test --help", deploy: "echo never" } }));
   writeFileSync(join(root, "bun.lock"), "");
   mkdirSync(join(root, "docs"));
   writeFileSync(join(root, "docs", "bugs.md"), "| id | what | state |\n| --- | --- | --- |\n| B-1 | it breaks | open |\n| B-2 | it is slow | closed |\n");

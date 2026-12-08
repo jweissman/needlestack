@@ -47,7 +47,8 @@ async function connect(c: Coordinator, runnerName: string): Promise<Runner> {
 }
 
 function permitted(perms: string[], allowed: string[]): string[] {
-  return perms.filter((p) => !allowed.includes(p));
+  // "unknown" (NS-359) is reached by no grant, not even --allow unknown: only a person at the terminal runs it.
+  return perms.filter((p) => p === "unknown" || !allowed.includes(p));
 }
 
 function finish(c: Coordinator, job: Job, status: Job["status"], summary: string, opts: JobOptions): Job {

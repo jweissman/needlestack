@@ -306,6 +306,7 @@ export function explain(ctx: RunContext, name: string, json: boolean): number {
         `  source:      ${c.source}`,
         `  version:     ${c.version}`,
         `  permissions: ${c.permissions.join(", ") || "none"}`,
+        ...(c.basis ? [`  basis:       ${c.basis.kind}: ${c.basis.why}`] : []),
         ...(c.command ? [`  command:     ${c.command}`] : []),
         ...Object.entries(c.inputs).map(([k, s]) => `  input ${k}: ${s.description}${s.values ? ` (${s.values.join(" | ")})` : ""}`),
       ].join("\n"),

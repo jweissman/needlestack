@@ -28,6 +28,8 @@ export interface Discovery {
   tasks?: { name: string; command: string; from: string }[];
   /** A support wrapper the repository already uses (script/support, bin/dev …) and its commands. */
   wrapper: { path: string; commands: string[] } | undefined;
+  /** The text of each wrapper command's case arm, so what it does can be read before it is called read-only (NS-359). */
+  wrapperBodies?: Record<string, string>;
   /** Held numbers: JSON baselines, ratchets and censuses already checked in. */
   baselines: string[];
   /**
@@ -96,20 +98,71 @@ export function controlPlane(scripts: Record<string, string>, files: string[]): 
 
 /** The command words of a wrapper script: shell `case` arms (`land)`, `test|t)`), else none. */
 export function wrapperCommands(text: string): string[] {
-  const out: string[] = [];
+  return Object.keys(wrapperArms(text));
+}
+
+/** Each command word of a wrapper and the text of its arm (the rest of its line, and the lines up to the next arm). */
+export function wrapperArms(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
   let inCase = 0;
+  let current: string[] = [];
   for (const line of text.split("\n")) {
-    if (/^\s*case\b.*\bin\s*$/.test(line)) inCase++;
-    else if (/^\s*esac\b/.test(line)) inCase = Math.max(0, inCase - 1);
-    else if (inCase === 1) {
-      const m = /^\s*([A-Za-z0-9_:*"'|-]+(?:\s*\|\s*[A-Za-z0-9_:*"'-]+)*)\)/.exec(line);
-      if (!m) continue;
-      const names = m[1]!.split("|").map((w) => w.trim().replace(/^["']|["']$/g, ""));
-      const name = names.find((w) => !SELF.has(w));
-      if (name && !names.some((w) => SELF.has(w)) && !out.includes(name)) out.push(name);
-    }
+    if (/^\s*case\b.*\bin\s*$/.test(line)) {
+      inCase++;
+      if (inCase > 1) for (const n of current) out[n] += `${line}\n`;
+    } else if (/^\s*esac\b/.test(line)) {
+      if (inCase > 1) for (const n of current) out[n] += `${line}\n`;
+      inCase = Math.max(0, inCase - 1);
+      if (!inCase) current = [];
+    } else if (inCase === 1) {
+      const m = /^\s*([A-Za-z0-9_:*"'|-]+(?:\s*\|\s*[A-Za-z0-9_:*"'-]+)*)\)(.*)$/.exec(line);
+      if (m) {
+        const names = m[1]!.split("|").map((w) => w.trim().replace(/^["']|["']$/g, ""));
+        const name = names.find((w) => !SELF.has(w));
+        current = [];
+        if (name && !names.some((w) => SELF.has(w))) {
+          if (!(name in out)) out[name] = "";
+          current = [name];
+          out[name] += `${m[2]}\n`;
+        }
+      } else for (const n of current) out[n] += `${line}\n`;
+    } else if (inCase > 1) for (const n of current) out[n] += `${line}\n`;
   }
   return out;
+}
+
+// What a support task may do is never guessed down (NS-359). A heuristic here only ever raises the authority a task
+// needs; a task is called read-only only when its name says so and what can be read of it agrees.
+const READ_NAME = /^(test|tests|spec|specs|check|lint|typecheck|type-check|tsc|format-check|fmt-check)([-:_.][A-Za-z0-9_.-]*)?$/;
+const RUNNER = /^\s*(?:(?:bun|npm|pnpm|yarn|npx|bunx)\s+(?:run\s+)?|cargo\s+|go\s+|make\s+|just\s+|rake\s+|bundle\s+exec\s+|python3?\s+-m\s+)?(?:test|tests|spec|check|lint|clippy|vet|tsc|eslint|vitest|jest|pytest|rspec|mocha|biome|prettier\s+--check|ruff\s+check|mypy)\b/;
+const RISKS: [string, RegExp][] = [
+  ["changes git history or branches", /\bgit\s+(?:-\S+\s+)*(?:push|rebase|cherry-pick|commit|merge|reset|checkout|switch|tag|stash|clean|add|am|apply|worktree|pull|fetch|branch|revert)\b/],
+  ["removes or moves files", /(?:^|[\s;&|(`])(?:rm|mv|rmdir|unlink|shred)\s/],
+  ["changes files in place", /(?:^|[\s;&|(`])(?:cp|ln|chmod|chown|dd|tee|touch|mkdir|install)\s|\bsed\s+(?:\S+\s+)*-i/],
+  ["writes a file by redirection", /(?:^|[^0-9&>])>>?\s*(?!&|\/dev\/null)[^\s&]/],
+  ["reaches the network or a remote", /(?:^|[\s;&|(`])(?:curl|wget|gh|ssh|scp|rsync|nc|hub)\s/],
+  ["runs another command it cannot see", /(?:^|[\s;&|(`])(?:eval|exec|xargs|sudo|docker|kill|pkill|nohup)\s|\|\s*(?:ba|z)?sh\b|\$\(|`/],
+  ["installs or publishes", /\b(?:npm|bun|yarn|pnpm)\s+(?:install|add|publish|link)\b|\b(?:pip|gem|brew)\s+install\b/],
+];
+const WRITES = /^(land|ship|merge|batch|release|deploy|publish|push|tag|fix|format|fmt|bump|version)\b/;
+
+export interface SupportClass {
+  permissions: string[];
+  /** Why, in a sentence: what the heuristic saw. */
+  why: string;
+}
+
+/**
+ * The permissions init proposes for one support task. `body` is what can be read of what the task does (a script's
+ * command, a wrapper's case arm); undefined where only the name is known.
+ */
+export function classifySupport(name: string, body: string | undefined): SupportClass {
+  const risks = body === undefined ? [] : RISKS.filter(([, re]) => re.test(body)).map(([what]) => what);
+  if (WRITES.test(name)) return { permissions: ["repository:write"], why: `named "${name}", which lands, merges, releases or changes files${risks.length ? `; its text also ${risks.join(", ")}` : ""}; a name only ever raises authority` };
+  if (risks.length) return { permissions: ["unknown"], why: `its text ${risks.join(", ")}, so it is not read-only, and what it does is not proven; declare its permissions to run it through an agent` };
+  if (READ_NAME.test(name) && (body === undefined || RUNNER.test(body)))
+    return { permissions: ["repository:read"], why: body === undefined ? `named "${name}", a word for a check; its body was not read, so confirm it` : `named "${name}" and runs a known check command with no write, network or history change in its text; confirm it` };
+  return { permissions: ["unknown"], why: `nothing proves "${name}" is read-only${body === undefined ? " (only its name is known)" : " (its text is not a known check command)"}; declare its permissions to run it through an agent` };
 }
 
 
@@ -258,16 +311,19 @@ export async function discover(root: string): Promise<Discovery> {
     }
   const states = [...said].map(([word, n]) => ({ word, state: stateOf(word, STATE_WORDS), count: n })).sort((a, b) => b.count - a.count);
   let wrapper: Discovery["wrapper"];
+  let wrapperBodies: Record<string, string> | undefined;
   for (const path of WRAPPERS) {
     if (!(await exists(root, path))) continue;
     if (!(statSync(join(root, path)).mode & 0o111)) continue;
-    wrapper = { path, commands: wrapperCommands(await Bun.file(join(root, path)).text()) };
+    const text = await Bun.file(join(root, path)).text();
+    wrapper = { path, commands: wrapperCommands(text) };
+    wrapperBodies = wrapperArms(text);
     break;
   }
   const tasks = await taskSources(root, listed, wrapper?.path);
   // Held numbers: files named for it anywhere, and anything in a ratchets/ or baselines/ folder.
   const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200, listed)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200, listed))])].sort();
-  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas: plane ? undefined : atlas, tasks, wrapper, baselines, ...(plane ? { controlPlane: plane } : {}) };
+  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -387,23 +443,25 @@ export function propose(d: Discovery): string {
   // The repository's own door comes first: script/support land stays the way this repository lands.
   const wrapped = d.wrapper?.commands ?? [];
   // Words after the task name (`hs land feature-x`) reach the wrapper as "$@".
-  const tasks: [string, string, string][] = wrapped.map((c) => [key(c), `${d.wrapper!.path} ${c}`, `${d.wrapper!.path} ${c} "$@"`]);
+  const tasks: [string, string, string, string | undefined][] = wrapped.map((c) => [key(c), `${d.wrapper!.path} ${c}`, `${d.wrapper!.path} ${c} "$@"`, d.wrapperBodies?.[c] ?? ""]);
   const viaWrapper = (cmd: string) => !!d.wrapper && wrapped.some((c) => cmd.trim().replace(/^\.\//, "") === `${d.wrapper!.path} ${c}`);
   for (const n of Object.keys(d.scripts).filter((n) => !LIFECYCLE.test(n))) {
     if (viaWrapper(d.scripts[n]!) || tasks.some(([k]) => k === key(n))) continue;
-    tasks.push([key(n), `package.json script "${n}": ${d.scripts[n]}`, run(n)]);
+    tasks.push([key(n), `package.json script "${n}": ${d.scripts[n]}`, run(n), d.scripts[n]]);
   }
   // The repository's other doors: make, just and rake targets, and a script per task (NS-213).
   for (const t of d.tasks ?? []) {
     if (tasks.some(([k]) => k === key(t.name)) || viaWrapper(t.command)) continue;
-    tasks.push([key(t.name), t.from, t.command]);
+    tasks.push([key(t.name), t.from, t.command, undefined]);
   }
   if (!tasks.some(([n]) => n === "test") && d.testFiles && d.manager === "bun")
-    tasks.unshift(["test", `Run the ${d.testFiles} test files with bun test`, "bun test"]);
-  // A command that lands, merges, releases or pushes changes the repository (or the world); say so.
-  const writes = (name: string) => /^(land|ship|merge|batch|release|deploy|publish|push|tag|fix|format|fmt|bump|version)\b/.test(name);
-  for (const [name, description, command] of tasks)
-    out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = [${writes(name) ? '"repository:write"' : '"repository:read"'}]`, "");
+    tasks.unshift(["test", `Run the ${d.testFiles} test files with bun test`, "bun test", "bun test"]);
+  // Permissions are proposed, never certified (NS-359): a task is read-only only where its name and text agree; else "unknown".
+  for (const [name, description, command, body] of tasks) {
+    const c = classifySupport(name, body);
+    const perms = `[${c.permissions.map(str).join(", ")}]`;
+    out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`, "");
+  }
   if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
   const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c));
   if (lander) out.push(`[land]`, `support = ${str(key(lander))}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");

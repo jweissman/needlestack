@@ -73,8 +73,19 @@ Nothing that is already there is added again.
 | `*baseline*.json`, `*ratchet*.json`, `*census*.json`, and `ratchets/` or `baselines/` folders | a note; `hs baselines` shows every held number and whether a ratchet gates it |
 | CI `run:` steps | a note on any step that nothing above covers |
 
-Commands that land, merge, release or push are marked `repository:write`;
-everything else is `repository:read`.
+Permissions are never guessed down. A task named like a check (`test`, `lint`,
+`check`, `typecheck`) whose text, where hs can read it, runs a known check command
+and has no write, network, history or redirection construct in it is proposed as
+`repository:read`, and says so as inferred. A command named land, merge, release or
+push is `repository:write`. Every other task is `permissions = ["unknown"]`, and so
+is a check whose text holds `git push`, `rebase`, `cherry-pick`, `>>`, `rm`, `gh`,
+`curl` or the like: those words only raise the authority a task needs, never
+lower it. `unknown` is reached by no agent, MCP, steward or warden grant, even one
+named `--allow unknown`; a person runs it from the terminal, or reads the task
+and declares its permissions in `.haystack`. Each proposed task carries
+`permissions_inferred` and `permissions_why`; once you change `permissions`, hs
+treats them as authored. `hs support explain NAME` shows `basis:` authored,
+inferred or unknown, and why. Existing permissions you wrote mean what they meant.
 
 ## 3. Your words, as written
 
