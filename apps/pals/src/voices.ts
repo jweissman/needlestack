@@ -258,8 +258,12 @@ const SOUNDS: Record<string, string> = { frog: "Ribbit.", owl: "Hoo.", cat: "Mrr
 export function jokes(w: Wake): Said | null {
   const sound = SOUNDS[w.name.split("-").at(-1)!] ?? "";
   const slot = Math.floor(w.now.getTime() / 3_600_000);
-  let joke = JOKES[hash(`${w.name}:${slot}`) % JOKES.length]!;
-  for (let k = 1; w.recent.some((r) => r.includes(joke)) && k < JOKES.length; k++) joke = JOKES[(hash(`${w.name}:${slot}`) + k) % JOKES.length]!;
+  // One joke per hour for the room, each animal a different step along: two pals in one chat never tell the same
+  // joke, which the room would drop as an echo (it did, in some hours: the frog's joke silenced the owl's answer).
+  const animal = Object.keys(SOUNDS).indexOf(w.name.split("-").at(-1)!);
+  const start = hash(`jokes:${slot}`) + (animal >= 0 ? 2 * animal : hash(w.name));
+  let joke = JOKES[start % JOKES.length]!;
+  for (let k = 1; w.recent.some((r) => r.includes(joke)) && k < JOKES.length; k++) joke = JOKES[(start + k) % JOKES.length]!;
   const reply = w.mail.at(-1);
   // Even a jokes pal answers "who's up?" truthfully: it can read the lobby, it just cannot act on it.
   if (reply && w.world && asksWho(reply.body)) return { to: reply.from.name, body: `${sound ? `${sound} ` : ""}Here's who's around:\n${describeWorld(w.world).join("\n")}\nAnd since you asked: ${joke}` };
