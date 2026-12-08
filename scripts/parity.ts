@@ -27,6 +27,13 @@ export const REQUESTS: { op: string; args?: Record<string, unknown> }[] = [
   { op: "pins", args: { capability: "c3" } },
   { op: "providers" },
   { op: "verify" },
+  { op: "config" },
+  { op: "config", args: { section: "register" } },
+  { op: "config", args: { section: "nope" } },
+  { op: "sprint" },
+  { op: "notes", args: { all: true, limit: 10 } },
+  { op: "readings", args: { kind: "gauge" } },
+  { op: "nominations" },
   { op: "nope" },
 ];
 

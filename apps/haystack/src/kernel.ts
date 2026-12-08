@@ -16,12 +16,16 @@ import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { factsOf, verify, type RunContext } from "./execute.ts";
 import type { Facts } from "./facts.ts";
+import { readings as readingsOf, type CheckKind } from "./measure.ts";
+import { notesPath, readNotes } from "./notes.ts";
+import { readNominations } from "./intake.ts";
+import { currentSprint, progress, sprintDir } from "./sprint.ts";
 import { expandSources, type Item } from "./register.ts";
 import { setPure } from "./state.ts";
 import { toolVersion } from "./version.ts";
 
 export const PROTOCOL = 1;
-export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify"] as const;
+export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations"] as const;
 export type Op = (typeof OPS)[number];
 
 export interface Request {
@@ -90,7 +94,8 @@ const num = (v: unknown, name: string, dflt: number): number => {
 function inputsOf(ctx: RunContext): string[] {
   const globbed = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
   const provided = globbed.flatMap((g) => [...new Bun.Glob(g).scanSync({ cwd: ctx.root, onlyFiles: true })]);
-  return [".haystack", ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), ...provided];
+  const sprints = [...new Bun.Glob(`${sprintDir(ctx.config)}/*.md`).scanSync({ cwd: ctx.root, onlyFiles: true })];
+  return [".haystack", ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided];
 }
 
 /** git's own files that move with HEAD: HEAD, the branch it names, packed refs, the index. Read, never spawned. */
@@ -123,7 +128,7 @@ function marks(root: string, files: string[]): string {
  * on every request cost 15 ms each).
  */
 export function kernel(context: () => Promise<RunContext>) {
-  let warm: { stamp: string; files: string[]; seen: string; ctx: RunContext; facts: Facts } | undefined;
+  let warm: { stamp: string; files: string[]; seen: string; ctx: RunContext; facts: Facts; notes?: Promise<Awaited<ReturnType<typeof readNotes>>> } | undefined;
   let gitDir: string | undefined;
   const views = new WeakMap<Facts, AtlasView>(); // one atlas view per snapshot
   const snapshot = async () => {
@@ -221,6 +226,47 @@ export function kernel(context: () => Promise<RunContext>) {
     },
 
     providers: (_, { facts }) => facts.providers.map((p) => ({ name: p.provider, revision: p.revision, pins: p.pins.length, faults: p.faults })),
+
+    // What .haystack declares, as hs read it (defaults filled in): the sections, or one section whole.
+    config: (a, { ctx }) => {
+      const section = str(a.section, "section");
+      const config = ctx.config as unknown as Record<string, unknown>;
+      if (!section) return { sections: Object.keys(config).filter((k) => config[k] !== undefined).sort() };
+      if (config[section] === undefined) throw new Refused("not_found", `no section ${section} in .haystack`);
+      return { section, value: config[section] };
+    },
+
+    // The running sprint and each stream's progress; null when none runs.
+    sprint: (_, { ctx, facts }) => {
+      const sp = currentSprint(ctx.root, ctx.config);
+      if (!sp) return { sprint: null };
+      return { sprint: { id: sp.id, path: sp.path, start: sp.start, end: sp.end, streams: progress(sp, facts.register.items).map((p) => ({ stream: p.stream, done: p.done, total: p.total, open: p.open })) } };
+    },
+
+    notes: async (a, w) => {
+      const all = await (w.notes ??= readNotes(w.ctx.root, w.ctx.config.register ?? {}));
+      const shown = a.all === true ? all : all.filter((n) => !n.triaged);
+      const limit = Math.min(num(a.limit, "limit", 50), MAX);
+      const offset = num(a.offset, "offset", 0);
+      return { total: shown.length, untriaged: all.filter((n) => !n.triaged).length, offset, notes: shown.slice(offset, offset + limit) };
+    },
+
+    // Local evidence (readings and nominations live under the git directory): read when asked, never part of the stamp.
+    readings: (a, { ctx }) => {
+      const name = str(a.name, "name");
+      const kind = str(a.kind, "kind") as CheckKind | undefined;
+      if (kind && !["pin", "ratchet", "measure"].includes(kind)) throw new Refused("bad_request", "kind is pin, ratchet or measure");
+      const limit = Math.min(num(a.limit, "limit", 30), MAX);
+      const all = readingsOf(ctx.root, { kind, name });
+      if (name) return { name, total: all.length, readings: all.slice(-limit) };
+      const last = new Map<string, (typeof all)[number]>();
+      for (const r of all) last.set(`${r.kind}:${r.name}`, r);
+      return { latest: [...last.values()].sort((x, y) => `${x.kind}:${x.name}`.localeCompare(`${y.kind}:${y.name}`)) };
+    },
+
+    nominations: (_, { ctx }) => ({
+      nominations: Object.fromEntries([...readNominations(ctx.root)].map(([id, ns]) => [id, ns.map((n) => ({ by: n.by, ...(n.why ? { why: n.why } : {}), at: n.at }))])),
+    }),
 
     verify: async (a) => {
       const ctx = await context(); // checks read the working tree as it is now, not the snapshot's revision

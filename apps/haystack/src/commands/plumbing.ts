@@ -125,7 +125,7 @@ export const PLUMBING: Command[] = [
     mode: "show",
     summary: "what this repository can do",
     usage: ["capabilities [--json]"],
-    beyond: ["config"],
+    reads: ["config"],
     run: capabilitiesRun,
   },
   {
@@ -134,7 +134,7 @@ export const PLUMBING: Command[] = [
     mode: "show",
     summary: "which definition of a capability wins, and why",
     usage: ["explain NAME [--json]                 which definition wins and why"],
-    beyond: ["config"],
+    reads: ["config"],
     run: explainRun,
   },
   {
@@ -151,7 +151,7 @@ export const PLUMBING: Command[] = [
     mode: "show",
     summary: "the repository's own tasks: support list, support explain NAME",
     usage: ["support list", "support explain NAME"],
-    beyond: ["config"],
+    reads: ["config"],
     run: supportRun,
   },
   {
@@ -160,7 +160,7 @@ export const PLUMBING: Command[] = [
     mode: "show",
     summary: "the repository's profile",
     usage: ["profile"],
-    beyond: ["config"],
+    reads: ["config"],
     run: profileRun,
   },
   {

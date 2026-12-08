@@ -156,8 +156,8 @@ export const PEOPLE: Command[] = [
     mode: "show",
     summary: "the meter: defects, features, debt and newcomers, from the register, pins, ratchets, notes",
     usage: ["health [--json]                       the meter: defects, features and debt, from the register, pins, ratchets, notes"],
-    reads: ["items", "atlas", "pins"],
-    beyond: ["notes", "cold reports", "readings"],
+    reads: ["items", "atlas", "pins", "notes", "readings"],
+    beyond: ["cold reports"],
     run: healthRun,
   },
   {
@@ -176,7 +176,7 @@ export const PEOPLE: Command[] = [
     mode: "show",
     summary: "which widgets this repository uses, and the next to adopt",
     usage: ["tutor [all] [--json]                  which widgets this repository uses, and the next to adopt, with a snippet"],
-    beyond: ["config"],
+    reads: ["config"],
     run: tutorRun,
   },
   {
@@ -212,8 +212,7 @@ export const PEOPLE: Command[] = [
     mode: "show",
     summary: "times a person stepped in on an agent's work, per agent and task kind",
     usage: ["handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind", "                                      (from notes \"Handoff (AGENT, ITEM): …\"), apart from agent friction"],
-    reads: ["items"],
-    beyond: ["notes"],
+    reads: ["items", "notes"],
     run: handoffsRun,
   },
   {

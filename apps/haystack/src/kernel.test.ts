@@ -28,7 +28,7 @@ test("the wire: one answer per line, in order, ids echoed; errors are codes, nev
     "{not json",
     { id: 6, op: "items", args: [] },
   );
-  expect(hello).toMatchObject({ id: "a", ok: true, result: { protocol: 1, ops: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify"] } });
+  expect(hello).toMatchObject({ id: "a", ok: true, result: { protocol: 1, ops: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations"] } });
   expect(hello.snapshot).toMatch(/^[0-9a-f]{7}(\+dirty)?:[0-9a-f]{12}$/);
   expect(unknown).toMatchObject({ id: 2, ok: false, error: { code: "unknown_op" } });
   expect(bad).toMatchObject({ id: 3, ok: false, error: { code: "bad_request" } });
@@ -131,4 +131,28 @@ test("a warm kernel starts no process to answer: git is asked again only when HE
   p.stdin.end();
   await p.exited;
   rmSync(bin, { recursive: true, force: true });
+});
+
+test("the kernel serves what the porcelain read beside it: settings, the sprint, notes, readings, nominations (NS-341)", async () => {
+  writeFileSync(join(root, "docs/notes.md"), "# Notes\n\n- 2026-12-01T10:00:00Z ann: the board is slow\n- 2026-12-02T10:00:00Z bob: lint is noisy → S-3\n");
+  const [sections, ratchets, missing, sprint, notes, all, readings, noms, badKind] = await ask(
+    { id: 1, op: "config" },
+    { id: 2, op: "config", args: { section: "register" } },
+    { id: 3, op: "config", args: { section: "nope" } },
+    { id: 4, op: "sprint" },
+    { id: 5, op: "notes" },
+    { id: 6, op: "notes", args: { all: true } },
+    { id: 7, op: "readings" },
+    { id: 8, op: "nominations" },
+    { id: 9, op: "readings", args: { kind: "gauge" } },
+  );
+  expect(sections.result.sections).toContain("register");
+  expect(ratchets.result).toMatchObject({ section: "register" });
+  expect(missing).toMatchObject({ ok: false, error: { code: "not_found" } });
+  expect(sprint.result).toEqual({ sprint: null });
+  expect(notes.result).toMatchObject({ total: 1, untriaged: 1, notes: [{ author: "ann", text: "the board is slow" }] });
+  expect(all.result.total).toBe(2);
+  expect(readings.result).toEqual({ latest: [] });
+  expect(noms.result).toEqual({ nominations: {} });
+  expect(badKind).toMatchObject({ ok: false, error: { code: "bad_request" } });
 });

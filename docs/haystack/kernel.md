@@ -1,6 +1,6 @@
 # The kernel contract
 
-Haystack's plumbing as a few questions over one snapshot (NS-339). Porcelain, models and other
+Haystack's plumbing as a few questions over one snapshot (NS-339, NS-341). Porcelain, models and other
 tools build on it. Any implementation, the TypeScript `hs kernel` or a Rust `hsr kernel`, must
 give the same answers. [scripts/parity.ts](../../scripts/parity.ts) checks that they do.
 
@@ -44,6 +44,11 @@ stdout, in the order the requests came in.
 | `pins` | `capability`, `limit` (100), `offset` | `total`, `offset`, `pins` (id, capability, claim, proofs, item) |
 | `providers` | | each provider's name, revision, pin count and faults |
 | `verify` | `pure` (true), `observations` (false) | `outcome` (holds, fails, unknown), `verdicts` (rule, outcome, explanation, causes), and the observations when asked for |
+| `config` | `section` | without a section, `sections`: the names `.haystack` declares; with one, `{section, value}` as hs reads it (old names such as `[metric.*]` appear as `measure`, defaults filled in) |
+| `sprint` | | `sprint`: the running sprint's `id`, `path`, `start`, `end` and `streams` (stream, done, total, open ids), or `null` |
+| `notes` | `all` (false), `limit` (50), `offset` | `total`, `untriaged`, `offset`, `notes` (line, at, author, text, triaged?). Untriaged only unless `all` |
+| `readings` | `name`, `kind` (pin, ratchet, measure), `limit` (30) | with a name, `{name, total, readings}`, the last `limit`; without, `latest`: the last reading of each check |
+| `nominations` | | `nominations`: item id → this week's nominations (by, why, at), one per pal |
 
 An item is `{id, what, kind, state, pri, capability?, initiative?, needs, owner?, tags?, source, line}`.
 Placement in the atlas follows `hs atlas` (aliases, families, hashtags), so counts agree with the
@@ -58,6 +63,17 @@ process. Starting git costs about 15 ms on macOS, so a kernel that asked git on 
 spend nearly all its time there. A test holds this.
 
 `verify` always reads the working tree as it is now, not the snapshot's revision.
+
+The snapshot's files are `.haystack`, the register sources, the atlas, the notes file, the sprint
+files and every provider's inputs. Readings and nominations are local evidence under git's
+directory, not repository files: `readings` and `nominations` read them when asked, and they are
+never part of the stamp.
+
+## What the porcelain is made of
+
+Each hs command records in the registry (`apps/haystack/src/commands`) which operations it reads,
+and what it reads beyond the kernel (`hs help COMMAND` shows both). A command that reads nothing
+beyond the kernel can run on any implementation that passes parity.
 
 ## Parity
 

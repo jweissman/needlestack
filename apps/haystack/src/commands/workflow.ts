@@ -288,7 +288,7 @@ export const WORKFLOW: Command[] = [
     mode: "write",
     summary: "write down a raw complaint or observation for triage",
     usage: ["note -m TEXT [--as NAME]              write down a raw complaint or observation for triage"],
-    beyond: ["notes"],
+    beyond: ["notes writes"],
     run: noteRun,
   },
   {
@@ -297,7 +297,7 @@ export const WORKFLOW: Command[] = [
     mode: "plan",
     summary: "untriaged notes; notes triage marks the ones an item carries",
     usage: ["notes [--all] [--json]                untriaged notes (--all: every note)", "notes triage --match TEXT --to ID|none [--apply]", "                                      mark the notes that say TEXT as carried by an item (or none: REASON)"],
-    beyond: ["notes"],
+    reads: ["notes"],
     run: notesRun,
   },
   {
@@ -325,7 +325,7 @@ export const WORKFLOW: Command[] = [
     mode: "show",
     summary: "items the pals think are ready this week",
     usage: ["nominations [--json]                  items the pals think are ready this week (they lift the plan; never change state)"],
-    beyond: ["outbox"],
+    reads: ["nominations"],
     run: nominationsRun,
   },
   {
@@ -344,8 +344,7 @@ export const WORKFLOW: Command[] = [
     mode: "show",
     summary: "the work streams and how many items each holds",
     usage: ["streams [--json]"],
-    reads: ["items"],
-    beyond: ["config"],
+    reads: ["items", "config"],
     run: sprintRun,
   },
   {
@@ -355,8 +354,7 @@ export const WORKFLOW: Command[] = [
     mode: "plan",
     summary: "the running sprint; sprint plan and sprint cycle start and close one",
     usage: ["sprint [--json]", "sprint plan [--stream S] [--size N] [--apply]", "sprint cycle [--size N] [--apply] [--force]"],
-    reads: ["items"],
-    beyond: ["sprint", "notes", "outbox"],
+    reads: ["items", "sprint", "notes", "nominations"],
     run: sprintRun,
   },
   {
@@ -366,8 +364,7 @@ export const WORKFLOW: Command[] = [
     mode: "show",
     summary: "the register as a board, by state, owner, initiative, stream or kind",
     usage: ["kanban [--by state|owner|initiative|stream|kind] [--sprint] [--json]", "                                      the register as a board, cards with state and priority icons"],
-    reads: ["items"],
-    beyond: ["sprint"],
+    reads: ["items", "sprint"],
     run: kanbanRun,
   },
   {
@@ -376,8 +373,8 @@ export const WORKFLOW: Command[] = [
     mode: "show",
     summary: "the work an agent may take with nobody watching, and what keeps the rest out",
     usage: ["burnzone [--where S] [--all] [--json] the tranche an agent may work with nobody watching (agent-owned, ready,", "                                      not P0, not protected, checkable), and near items with what keeps each out"],
-    reads: ["items"],
-    beyond: ["sprint", "lanes"],
+    reads: ["items", "sprint"],
+    beyond: ["lanes"],
     run: burnzoneRun,
   },
   {
