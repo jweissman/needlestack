@@ -1,0 +1,206 @@
+mod atlas;
+mod boundaries;
+mod checks;
+mod emoji;
+mod front;
+mod history;
+mod intake;
+mod javascript;
+mod kernel;
+mod lint;
+mod paths;
+mod plan;
+mod process;
+mod providers;
+mod readings;
+mod register;
+mod snapshot;
+mod sprint;
+mod state;
+mod stats;
+
+use serde_json::json;
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::{Command, ExitCode},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn git(root: &Path, args: &[&str]) -> Result<String> {
+    let result = Command::new("git").current_dir(root).args(args).output()?;
+    if !result.status.success() {
+        return Err(String::from_utf8_lossy(&result.stderr)
+            .trim()
+            .to_owned()
+            .into());
+    }
+    Ok(String::from_utf8(result.stdout)?.trim().to_owned())
+}
+
+fn run() -> Result<u8> {
+    let mut args: Vec<_> = env::args().skip(1).collect();
+    if front::active() {
+        match front::native(&args) {
+            Some(explicit) => args = explicit,
+            None => return front::hand_over(&args),
+        }
+    }
+    if args.is_empty() || args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!(
+            "Usage: hsr [--root PATH] register [show ID] | atlas | stats | lint | verify --pure | kernel [OP [JSON]]\n       Add --json for JSON output."
+        );
+        return Ok(0);
+    }
+    let explicit_root = args.first().is_some_and(|arg| arg == "--root") && args.len() > 2;
+    let start = if explicit_root {
+        let path = PathBuf::from(&args[1]).canonicalize()?;
+        args.drain(..2);
+        path
+    } else {
+        env::current_dir()?
+    };
+    let json_output = args.iter().any(|arg| arg == "--json");
+    args.retain(|arg| arg != "--json");
+    let words: Vec<_> = args.iter().map(String::as_str).collect();
+    let valid = matches!(
+        words.as_slice(),
+        ["register"]
+            | ["register", "show", _]
+            | ["atlas"]
+            | ["lint"]
+            | ["stats"]
+            | ["verify", "--pure"]
+            | ["kernel"]
+            | ["kernel", _]
+            | ["kernel", _, _]
+    );
+    if !valid {
+        return Err("invalid arguments; see hsr --help".into());
+    }
+    let mut root = start.as_path();
+    if !explicit_root {
+        for path in start.ancestors() {
+            root = path;
+            if path.join(".haystack").is_file() || path.join(".git").exists() {
+                break;
+            }
+        }
+        if !root.join(".haystack").is_file() && !root.join(".git").exists() {
+            root = &start;
+        }
+    }
+    if args[0] == "kernel" {
+        return kernel::serve(root, &args[1..]);
+    }
+    let config = snapshot::config(root)?;
+    let revision = if config["provider"]
+        .as_object()
+        .is_some_and(|table| !table.is_empty())
+    {
+        git(root, &["rev-parse", "HEAD"]).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    if words[0] == "verify" {
+        let snapshot = snapshot::Snapshot::read(root, config, &revision);
+        let verdicts = snapshot.verify(root);
+        let ok = verdicts.iter().all(|v| v["verdict"] == "holds");
+        write_json(&json!({"verdicts":verdicts}))?;
+        return Ok(u8::from(!ok));
+    }
+    let (manifests, verdicts) = providers::load(root, &config, &revision);
+    let mut facts = register::load(root, &config["register"], &manifests);
+    let provider_faults: Vec<_> = verdicts
+        .iter()
+        .filter(|v| v["verdict"] != "holds")
+        .map(|v| v["detail"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    facts.faults.extend(provider_faults);
+    let mut ok = facts.faults.is_empty();
+    let output = match words.as_slice() {
+        ["register", "show", id] => {
+            let item = facts
+                .items
+                .iter()
+                .find(|item| item.id == *id)
+                .ok_or_else(|| format!("no item {id}"))?;
+            write_json(item)?;
+            return Ok(u8::from(!ok));
+        }
+        ["register"] => {
+            if !json_output {
+                for item in &facts.items {
+                    println!("{}  {}  {}", item.id, item.state, item.what);
+                }
+                for fault in &facts.faults {
+                    eprintln!("{fault}");
+                }
+                return Ok(u8::from(!ok));
+            }
+            #[derive(serde::Serialize)]
+            struct RegisterOutput<'a> {
+                items: &'a [register::Item],
+                faults: &'a [String],
+            }
+            write_json(&RegisterOutput {
+                items: &facts.items,
+                faults: &facts.faults,
+            })?;
+            return Ok(u8::from(!ok));
+        }
+        ["stats"] => stats::read(root, &config, &facts, 7)?,
+        _ => {
+            let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);
+
+            ok = facts.faults.is_empty() && atlas.faults.is_empty();
+            match words[0] {
+                "atlas" => {
+                    atlas::write_view(
+                        &atlas,
+                        &mut facts.items,
+                        &config["atlas"]["aliases"],
+                        &manifests,
+                        |view| write_json(view),
+                    )?;
+                    return Ok(u8::from(!ok));
+                }
+                "lint" => {
+                    let output = lint::report(root, &config, &facts, &atlas);
+                    ok = output["errors"].as_array().is_some_and(Vec::is_empty)
+                        && verdicts.iter().all(|v| v["verdict"] == "holds");
+                    output
+                }
+                _ => unreachable!(),
+            }
+        }
+    };
+    write_json(&output)?;
+    Ok(u8::from(!ok))
+}
+
+/// A command's JSON, byte for byte as the TypeScript hs prints it: JSON.stringify(value, null, 2) and a newline. A reader
+/// that stops early (head) is not an error.
+fn write_json(output: &impl serde::Serialize) -> Result<()> {
+    use std::io::Write;
+    let mut stdout = std::io::BufWriter::new(std::io::stdout().lock());
+    let written = serde_json::to_writer_pretty(&mut stdout, output)
+        .map_err(std::io::Error::from)
+        .and_then(|()| writeln!(stdout))
+        .and_then(|()| stdout.flush());
+    match written {
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        other => Ok(other?),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("hsr: {error}");
+            ExitCode::from(1)
+        }
+    }
+}

@@ -38,3 +38,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr comment ${{ github.event.pull_request.number }} --body-file haystack-ci.md --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file haystack-ci.md
+  # hsr, the native hs (NS-344): its tests, and parity with the TypeScript hs on every repository shape. A native
+  # command that answers differently fails here, before any release carries it.
+  hsr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "BUN_VERSION=$(cat pins/bun-version)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: kernel parity
+        run: bun scripts/parity.ts --suite --b "$PWD/target/release/hsr kernel"
+      - name: porcelain parity, through the front door
+        run: bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"

@@ -239,6 +239,8 @@ export interface ProviderRun {
   root: string;
   revision: string;
   fresh?: boolean;
+  /** A read (the kernel): never start a provider; use the result kept for these inputs, or say there is none (NS-343). */
+  reuseOnly?: boolean;
   /** Runs the declared command (execute.ts's shell, with its timeout and process-group kill). */
   run: (command: string, timeout?: number) => Promise<{ exitCode: number; stdout: string; tail: string[]; timedOut?: string; outcome?: string }>;
 }
@@ -259,7 +261,8 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
   const out: ProviderOutput[] = [];
   for (const [name, p] of providersOf(config)) {
     // Bound to the revision and the inputs' digest: the revision is part of the key, so a new commit runs it again.
-    const { result, key, cached: reused } = await cached(o, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
+    const { result, key, cached: reused } = await cached({ ...o, peek: o.reuseOnly }, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
+      if (o.reuseOnly) return { text: "", failed: `provider ${name}: no accepted result for current inputs` };
       const r = await o.run(p.command, p.timeout);
       if (r.timedOut || r.exitCode !== 0)
         return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${r.tail.slice(-2).join(" ")}`.trim() };

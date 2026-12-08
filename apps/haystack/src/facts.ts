@@ -39,6 +39,8 @@ export interface FactsContext {
   config: HaystackConfig;
   revision: string;
   fresh?: boolean;
+  /** Never start a provider: reuse kept results or report none (the kernel's reads, NS-343). */
+  reuseOnly?: boolean;
 }
 
 const memo = new WeakMap<FactsContext, Map<boolean, Promise<Facts>>>();
@@ -58,7 +60,7 @@ export function hydrate(ctx: FactsContext, run: ProviderRun["run"], fresh = !!ct
 }
 
 async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean): Promise<Facts> {
-  const outputs = await runProviders({ root: ctx.root, revision: ctx.revision, fresh, run }, ctx.config);
+  const outputs = await runProviders({ root: ctx.root, revision: ctx.revision, fresh, run, reuseOnly: ctx.reuseOnly }, ctx.config);
   const provided = itemsOf(outputs, ctx.revision);
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, ctx.revision));

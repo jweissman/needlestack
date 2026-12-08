@@ -36,3 +36,4 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # local Space Needle store and telemetry spool
 .needle/
 .claude/worktrees/
+/target

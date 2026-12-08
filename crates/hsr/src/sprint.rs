@@ -1,0 +1,99 @@
+use crate::register::Item;
+use chrono::NaiveDate;
+use regex::Regex;
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+    sync::LazyLock,
+};
+
+pub fn directory(config: &Value) -> &str {
+    config["sprint"]["dir"].as_str().unwrap_or("docs/sprints")
+}
+
+struct Sprint {
+    id: String,
+    path: String,
+    start: String,
+    end: String,
+    streams: Vec<(String, Vec<String>)>,
+}
+
+fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^S-\d+\.md$").unwrap());
+    static HEAD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^# Sprint (S-\d+)\b.*?(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})").unwrap()
+    });
+    static CLOSED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?m)^_Closed on \d{4}-\d{2}-\d{2}").unwrap());
+    static STREAM: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^## (\S+)(?:\s+[—-]\s+(.*))?$").unwrap());
+    static ITEM: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)").unwrap());
+    let dir = directory(config);
+    let today = today.format("%Y-%m-%d").to_string();
+    fs::read_dir(root.join(dir))
+        .ok()?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            if !NAME.is_match(name) {
+                return None;
+            }
+            let text = fs::read_to_string(entry.path()).ok()?;
+            let head = HEAD.captures(&text)?;
+            if today.as_str() < &head[2] || today.as_str() > &head[3] || CLOSED.is_match(&text) {
+                return None;
+            }
+            let mut streams = Vec::<(String, Vec<String>)>::new();
+            for line in text.lines() {
+                if let Some(heading) = STREAM.captures(line) {
+                    if &heading[1] == "Review" {
+                        break;
+                    }
+                    streams.push((heading[1].to_owned(), Vec::new()));
+                }
+                if let Some((_, ids)) = streams.last_mut()
+                    && let Some(item) = ITEM.captures(line)
+                {
+                    ids.push(item[1].to_owned());
+                }
+            }
+            Some(Sprint {
+                id: head[1].to_owned(),
+                path: Path::new(dir).join(name).to_string_lossy().into_owned(),
+                start: head[2].to_owned(),
+                end: head[3].to_owned(),
+                streams,
+            })
+        })
+        .max_by_key(|sprint| sprint.id[2..].parse::<u64>().unwrap_or_default())
+}
+
+pub fn current(root: &Path, config: &Value, today: NaiveDate) -> Option<(String, HashSet<String>)> {
+    let sprint = running(root, config, today)?;
+    Some((
+        sprint.id,
+        sprint
+            .streams
+            .into_iter()
+            .flat_map(|(_, ids)| ids)
+            .collect(),
+    ))
+}
+
+pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Value {
+    let sprint = running(root, config, today).map(|sprint| {
+        let states: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item.state.as_str())).collect();
+        let streams: Vec<_> = sprint.streams.into_iter().map(|(stream, ids)| {
+            let total = ids.len();
+            let open: Vec<_> = ids.into_iter().filter(|id| states.get(id.as_str()) != Some(&"closed")).collect();
+            json!({"stream":stream,"done":total-open.len(),"total":total,"open":open})
+        }).collect();
+        json!({"id":sprint.id,"path":sprint.path,"start":sprint.start,"end":sprint.end,"streams":streams})
+    });
+    json!({"sprint":sprint})
+}

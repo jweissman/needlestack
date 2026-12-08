@@ -1,0 +1,891 @@
+use regex::Regex;
+use serde::Serialize;
+use serde_json::Value;
+use std::borrow::Cow;
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+};
+
+#[derive(Clone, Serialize)]
+pub struct Item {
+    pub id: String,
+    pub what: String,
+    pub kind: String,
+    pub state: String,
+    pub pri: String,
+    pub section: String,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub initiative: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub severity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub impact: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proof: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    pub needs: Vec<String>,
+    pub tags: Vec<String>,
+    pub line: usize,
+}
+
+pub struct Facts {
+    pub items: Vec<Item>,
+    pub faults: Vec<String>,
+    pub tables: Vec<Table>,
+    pub rows: usize,
+}
+
+pub struct Table {
+    pub source: String,
+    pub line: usize,
+    pub header: Vec<String>,
+    pub end: usize,
+}
+
+fn split_row(line: &str) -> Vec<&str> {
+    let line = line.trim().strip_prefix('|').unwrap_or(line.trim());
+    let line = line
+        .strip_suffix('|')
+        .filter(|line| !line.ends_with('\\'))
+        .unwrap_or(line);
+    let mut start = 0;
+    let mut cells = Vec::new();
+    let bytes = line.as_bytes();
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte == b'|' && (index == 0 || bytes[index - 1] != b'\\') {
+            cells.push(line[start..index].trim());
+            start = index + 1;
+        }
+    }
+    cells.push(line[start..].trim());
+    cells
+}
+
+fn decode_cell(cell: &str) -> Cow<'_, str> {
+    if cell.contains(r"\|") {
+        Cow::Owned(cell.replace(r"\|", "|"))
+    } else {
+        Cow::Borrowed(cell)
+    }
+}
+
+pub fn field(name: &str) -> Option<&str> {
+    Some(match name {
+        "title" | "summary" => "what",
+        "type" => "kind",
+        "status" => "state",
+        "priority" => "pri",
+        "area" => "capability",
+        "after" => "needs",
+        "sev" => "severity",
+        "labels" => "tags",
+        "test" | "spec" => "proof",
+        "id" | "what" | "kind" | "state" | "pri" | "capability" | "initiative" | "needs"
+        | "owner" | "severity" | "impact" | "tags" | "proof" => name,
+        _ => return None,
+    })
+}
+
+fn tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|word| !word.is_empty())
+}
+
+struct Reader {
+    words: Vec<(String, String)>,
+    kinds: HashSet<String>,
+    date: Regex,
+    tags: Regex,
+    facts: Facts,
+}
+
+impl Reader {
+    fn new(config: &Value) -> Self {
+        let mut words = Vec::new();
+        for (state, synonyms) in [
+            (
+                "open",
+                "open|new|todo|to do|triage|backlog|reopened|ready|wanted|proposed",
+            ),
+            (
+                "active",
+                "active|in progress|in-progress|doing|wip|started|review|in review",
+            ),
+            (
+                "held",
+                "held|blocked|on hold|parked|deferred|later|waiting|paused|someday",
+            ),
+            (
+                "closed",
+                "closed|fixed|done|resolved|shipped|merged|wontfix|won't fix|wont fix|duplicate|invalid|obsolete|cancelled|canceled|met|released|migrated|moved|superseded",
+            ),
+        ] {
+            words.extend(
+                synonyms
+                    .split('|')
+                    .map(|word| (word.to_owned(), state.to_owned())),
+            );
+        }
+        if let Some(custom) = config["states"].as_object() {
+            for (state, aliases) in custom {
+                words.push((state.clone(), state.clone()));
+                if let Some(aliases) = aliases.as_array() {
+                    words.extend(
+                        aliases
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(|alias| (alias.to_lowercase(), state.clone())),
+                    );
+                }
+            }
+        }
+        if let Some(custom) = config["states"].as_array() {
+            for state in custom.iter().filter_map(Value::as_str) {
+                if !words.iter().any(|(word, _)| word == state) {
+                    words.push((state.to_owned(), state.to_owned()));
+                }
+            }
+        }
+        words.sort_by_key(|(word, _)| std::cmp::Reverse(word.len()));
+        let kinds = match config["kinds"].as_array() {
+            Some(kinds) => kinds
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            None => "initiative defect requirement direction support feature debt"
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+        };
+        Self {
+            words,
+            kinds,
+            date: Regex::new(r"\((\d{4}-\d{2}-\d{2})\)").unwrap(),
+            tags: Regex::new(r"(?:^|[\s(])#([A-Za-z][A-Za-z0-9_-]*)").unwrap(),
+            facts: Facts {
+                items: Vec::new(),
+                faults: Vec::new(),
+                tables: Vec::new(),
+                rows: 0,
+            },
+        }
+    }
+
+    fn item<'a>(
+        &mut self,
+        source: &str,
+        line: usize,
+        section: &str,
+        decode_pipes: bool,
+        cells: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) {
+        self.facts.rows += 1;
+        let mut item = Item {
+            id: String::new(),
+            what: String::new(),
+            kind: "defect".to_owned(),
+            state: String::new(),
+            pri: String::new(),
+            section: section.to_owned(),
+            source: source.to_owned(),
+            capability: None,
+            initiative: None,
+            owner: None,
+            severity: None,
+            impact: None,
+            proof: None,
+            said: None,
+            since: None,
+            needs: Vec::new(),
+            tags: Vec::new(),
+            line,
+        };
+        let mut raw_state = "";
+        let mut kind = "defect";
+        for (name, value) in cells {
+            if value.is_empty() {
+                continue;
+            }
+            let field = field(name);
+            match field {
+                Some("state") => {
+                    raw_state = value;
+                    continue;
+                }
+                Some("kind") => {
+                    kind = value;
+                    continue;
+                }
+                _ => {}
+            }
+            let value = if decode_pipes {
+                decode_cell(value)
+            } else {
+                Cow::Borrowed(value)
+            };
+            match field {
+                Some("tags") => item
+                    .tags
+                    .extend(tokens(&value).map(|tag| tag.trim_start_matches('#').to_lowercase())),
+                Some("needs") => item.needs = tokens(&value).map(str::to_owned).collect(),
+                Some("id") => item.id = value.into_owned(),
+                Some("what") => item.what = value.into_owned(),
+                Some("pri") => item.pri = value.into_owned(),
+                Some("capability") => item.capability = Some(value.into_owned()),
+                Some("initiative") => item.initiative = Some(value.into_owned()),
+                Some("owner") => item.owner = Some(value.into_owned()),
+                Some("severity") => item.severity = Some(value.into_owned()),
+                Some("impact") => item.impact = Some(value.into_owned()),
+                Some("proof") => item.proof = Some(value.into_owned()),
+                _ => {}
+            }
+        }
+        let raw_state = if decode_pipes {
+            decode_cell(raw_state)
+        } else {
+            Cow::Borrowed(raw_state)
+        };
+        let kind = if decode_pipes {
+            decode_cell(kind)
+        } else {
+            Cow::Borrowed(kind)
+        };
+        let raw_state = raw_state.trim();
+        let raw = if raw_state
+            .bytes()
+            .all(|byte| !byte.is_ascii_uppercase() && byte.is_ascii())
+        {
+            Cow::Borrowed(raw_state)
+        } else {
+            Cow::Owned(raw_state.to_lowercase())
+        };
+        let (state, said) = self.state(&raw);
+        item.state = state.to_owned();
+        if let Some(word) = said {
+            if word != state {
+                item.said = Some(word.to_owned());
+            }
+        } else if !state.is_empty() && !self.words.iter().any(|(word, _)| word == state) {
+            self.facts.faults.push(format!(
+                "{source}:{line}: {} has unknown state \"{state}\"",
+                item.id
+            ));
+        }
+        if raw.contains('(')
+            && let Some(date) = self.date.captures(&raw)
+        {
+            item.since = Some(date[1].to_owned());
+        }
+        item.kind = kind.to_lowercase();
+        let id = &item.id;
+        if id.is_empty() {
+            self.facts
+                .faults
+                .push(format!("{source}:{line}: row has no id"));
+            return;
+        }
+        if !self.kinds.contains(&item.kind) {
+            self.facts.faults.push(format!(
+                "{source}:{line}: {id} has unknown kind \"{}\"",
+                item.kind
+            ));
+        }
+        if !item.tags.is_empty() || item.what.contains('#') {
+            let written = std::mem::take(&mut item.tags);
+            let mut seen = HashSet::new();
+            item.tags = self
+                .tags
+                .captures_iter(&item.what)
+                .map(|capture| capture[1].to_lowercase())
+                .chain(written)
+                .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
+                .collect();
+        }
+        self.facts.items.push(item);
+    }
+
+    fn state<'a>(&'a self, raw: &'a str) -> (&'a str, Option<&'a str>) {
+        let normalized = raw.trim_start_matches(['*', '_']);
+        if let Some((word, state)) = self.words.iter().find(|(word, _)| {
+            normalized.strip_prefix(word).is_some_and(|rest| {
+                rest.is_empty()
+                    || rest
+                        .trim_start_matches(['*', '_'])
+                        .trim_start()
+                        .starts_with(['(', ':', '·', '—', '–'])
+            })
+        }) {
+            return (state, Some(word));
+        }
+        let word = if raw.ends_with(')') {
+            raw.split('(').next().unwrap_or(raw).trim_end()
+        } else {
+            raw
+        };
+        self.words
+            .iter()
+            .find(|(alias, _)| alias == word)
+            .map_or((word, None), |(alias, state)| {
+                (state.as_str(), Some(alias.as_str()))
+            })
+    }
+
+    fn file(&mut self, text: &str, source: &str) {
+        let extra = if may_have_forms(text) {
+            forms(text)
+        } else {
+            Vec::new()
+        };
+        let front = extra
+            .first()
+            .is_some_and(|row| row.line == 1 && text.starts_with("---"));
+        let mut table: Option<Table> = None;
+        let first = self.facts.items.len();
+        if !front {
+            let decode_pipes = text.contains(r"\|");
+            scan_tables(text, |event| match event {
+                TableEvent::Header { line, header } => {
+                    self.facts.tables.extend(table.take());
+                    table = Some(Table {
+                        source: source.to_owned(),
+                        line,
+                        header: header.to_vec(),
+                        end: line + 1,
+                    });
+                }
+                TableEvent::Row {
+                    line,
+                    section,
+                    header,
+                    cells,
+                } => {
+                    if cells.len() != header.len() {
+                        self.facts.faults.push(format!(
+                            "{source}:{line}: row has {} cells, header has fewer or more",
+                            cells.len()
+                        ));
+                    }
+                    self.item(
+                        source,
+                        line,
+                        section,
+                        decode_pipes,
+                        header.iter().map(String::as_str).zip(cells),
+                    );
+                    table.as_mut().unwrap().end = line;
+                }
+            });
+        }
+        let found = table.is_some() || !extra.is_empty();
+        self.facts.tables.extend(table);
+        if !extra.is_empty() {
+            for row in extra {
+                let cells: Vec<_> = row
+                    .cells
+                    .iter()
+                    .map(|(key, value)| (key.to_ascii_lowercase(), value.as_str()))
+                    .collect();
+                self.item(
+                    source,
+                    row.line,
+                    row.section,
+                    false,
+                    cells.iter().map(|(key, value)| (key.as_str(), *value)),
+                );
+            }
+            self.facts.items[first..].sort_by_key(|item| item.line);
+        }
+        if !found {
+            self.facts
+                .faults
+                .push(format!("{source}: no Markdown table with an id column"));
+        }
+    }
+
+    fn provided(&mut self, source: &str, items: &[Value]) {
+        for (index, item) in items.iter().enumerate() {
+            let cell = |key: &str| item[key].as_str().unwrap_or_default();
+            let section = item["section"]
+                .as_str()
+                .or(item["file"].as_str())
+                .unwrap_or_default();
+            let state = match item["date"].as_str() {
+                Some(date) => format!("{} ({date})", cell("state")),
+                None => cell("state").to_owned(),
+            };
+            let needs = item["needs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(" ");
+            self.item(
+                source,
+                index + 1,
+                section,
+                false,
+                [
+                    ("id", cell("id")),
+                    ("what", cell("what")),
+                    ("state", &state),
+                    ("kind", item["kind"].as_str().unwrap_or("requirement")),
+                    ("pri", cell("pri")),
+                    ("capability", cell("capability")),
+                    ("owner", cell("owner")),
+                    ("needs", &needs),
+                ],
+            );
+        }
+    }
+
+    fn finish(mut self) -> Facts {
+        let mut seen = HashMap::new();
+        for item in &self.facts.items {
+            let id = item.id.as_str();
+            if let Some(prior) = seen.insert(id, item) {
+                self.facts.faults.push(format!(
+                    "{}: duplicate id {id} (first at {})",
+                    location(item),
+                    location(prior)
+                ));
+            }
+        }
+        let mut pending = HashMap::new();
+        let mut dependents: HashMap<&str, Vec<&str>> = HashMap::new();
+        for item in &self.facts.items {
+            let id = item.id.as_str();
+            if !std::ptr::eq(seen[id], item) {
+                continue;
+            }
+            let mut count = 0;
+            for need in item.needs.iter().map(String::as_str) {
+                if seen.contains_key(need) {
+                    dependents.entry(need).or_default().push(id);
+                    count += 1;
+                } else {
+                    self.facts
+                        .faults
+                        .push(format!("{}: {id} needs unknown {need}", location(item)));
+                }
+            }
+            pending.insert(id, count);
+            if let Some(initiative) = item.initiative.as_deref()
+                && !seen
+                    .get(initiative)
+                    .is_some_and(|parent| parent.kind == "initiative")
+            {
+                self.facts.faults.push(format!(
+                    "{}: {id} belongs to {initiative}, which is not an initiative",
+                    location(item)
+                ));
+            }
+        }
+        let mut ready: Vec<_> = pending
+            .iter()
+            .filter_map(|(&id, &count)| (count == 0).then_some(id))
+            .collect();
+        let mut completed = 0;
+        while let Some(id) = ready.pop() {
+            completed += 1;
+            for dependent in dependents.get(id).into_iter().flatten() {
+                let count = pending.get_mut(dependent).unwrap();
+                *count -= 1;
+                if *count == 0 {
+                    ready.push(dependent);
+                }
+            }
+        }
+        if completed < seen.len() {
+            let mut blocked: Vec<_> = pending
+                .into_iter()
+                .filter_map(|(id, count)| (count > 0).then_some(id))
+                .collect();
+            blocked.sort_unstable();
+            self.facts
+                .faults
+                .push(format!("dependency cycle blocks {}", blocked.join(", ")));
+        }
+        self.facts
+    }
+}
+
+fn location(item: &Item) -> String {
+    format!("{}:{}", item.source, item.line)
+}
+
+pub fn load(root: &Path, config: &Value, manifests: &super::providers::Manifests) -> Facts {
+    let mut reader = Reader::new(config);
+    if !config["sources"]
+        .as_array()
+        .is_some_and(|sources| !sources.is_empty())
+    {
+        reader
+            .facts
+            .faults
+            .push(".haystack: [register] sources is empty".to_owned());
+    }
+    for source in config["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if let Some(name) = source.strip_prefix("provider:") {
+            match manifests.get(name).and_then(|m| m["items"].as_array()) {
+                Some(items) => reader.provided(source, items),
+                None => reader
+                    .facts
+                    .faults
+                    .push(format!("{source}: the provider gave no items")),
+            }
+        } else if source.contains(['*', '?', '[', '{']) {
+            match crate::paths::expand(root, source) {
+                Ok(paths) => {
+                    let mut any = false;
+                    for path in paths {
+                        let absolute = root.join(&path);
+                        if absolute.is_file() {
+                            any = true;
+                            read_source(&mut reader, &absolute, &path);
+                        }
+                    }
+                    if !any {
+                        reader
+                            .facts
+                            .faults
+                            .push(format!("{source}: pattern matched no register files"));
+                    }
+                }
+                Err(error) => reader.facts.faults.push(format!("{source}: {error}")),
+            }
+        } else {
+            read_source(&mut reader, &root.join(source), source);
+        }
+    }
+    reader.finish()
+}
+
+fn read_source(reader: &mut Reader, path: &Path, source: &str) {
+    match fs::read_to_string(path) {
+        Ok(text) => reader.file(&text, source),
+        Err(error) => reader.facts.faults.push(format!("{source}: {error}")),
+    }
+}
+
+enum TableEvent<'a> {
+    Header {
+        line: usize,
+        header: &'a [String],
+    },
+    Row {
+        line: usize,
+        section: &'a str,
+        header: &'a [String],
+        cells: Vec<&'a str>,
+    },
+}
+
+fn scan_tables(text: &str, mut read: impl FnMut(TableEvent<'_>)) {
+    let mut lines = text.lines().enumerate().peekable();
+    let mut section = "";
+    let mut header = Vec::new();
+    while let Some((index, line)) = lines.next() {
+        let stripped = line.trim_start_matches('#');
+        if (1..=6).contains(&(line.len() - stripped.len()))
+            && stripped.starts_with(char::is_whitespace)
+        {
+            section = stripped.trim();
+            header.clear();
+        } else if !line.trim_start().starts_with('|') {
+            header.clear();
+        } else if header.is_empty() {
+            let names: Vec<_> = split_row(line).into_iter().map(str::to_lowercase).collect();
+            if names.iter().any(|name| name == "id")
+                && lines.peek().is_some_and(|(_, next)| {
+                    let divider = next
+                        .trim()
+                        .trim_start_matches('|')
+                        .trim_start()
+                        .trim_start_matches(':');
+                    divider.starts_with("--")
+                        && next.chars().all(|c| c.is_whitespace() || "|:-".contains(c))
+                })
+            {
+                header = names;
+                read(TableEvent::Header {
+                    line: index + 1,
+                    header: &header,
+                });
+                lines.next();
+            }
+        } else {
+            read(TableEvent::Row {
+                line: index + 1,
+                section,
+                header: &header,
+                cells: split_row(line),
+            });
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct HistoryItem {
+    pub id: String,
+    pub what: String,
+    pub kind: String,
+    pub state: String,
+}
+
+pub struct HistoryReader<'a> {
+    reader: Reader,
+    config: &'a Value,
+}
+
+impl<'a> HistoryReader<'a> {
+    pub fn new(config: &'a Value) -> Self {
+        Self {
+            reader: Reader::new(config),
+            config,
+        }
+    }
+
+    pub fn rows(&self, text: &str) -> Vec<HistoryItem> {
+        if may_have_forms(text) {
+            let mut reader = Reader::new(self.config);
+            reader.file(text, "");
+            return reader
+                .facts
+                .items
+                .into_iter()
+                .map(|item| HistoryItem {
+                    id: item.id,
+                    what: item.what,
+                    kind: item.kind,
+                    state: item.state,
+                })
+                .collect();
+        }
+        let mut rows = Vec::new();
+        let mut columns = Vec::new();
+        scan_tables(text, |event| match event {
+            TableEvent::Header { header, .. } => {
+                columns = header
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, name)| {
+                        let field = match field(name)? {
+                            "id" => 0,
+                            "what" => 1,
+                            "kind" => 2,
+                            "state" => 3,
+                            _ => return None,
+                        };
+                        Some((index, field))
+                    })
+                    .collect();
+            }
+            TableEvent::Row { cells, .. } => {
+                let mut fields = ["", "", "defect", ""];
+                for &(index, field) in &columns {
+                    if let Some(cell) = cells.get(index).filter(|cell| !cell.is_empty()) {
+                        fields[field] = cell;
+                    }
+                }
+                if !fields[0].is_empty() {
+                    let lower = decode_cell(fields[3]).to_lowercase();
+                    rows.push(HistoryItem {
+                        id: decode_cell(fields[0]).into_owned(),
+                        what: decode_cell(fields[1]).into_owned(),
+                        kind: decode_cell(fields[2]).to_lowercase(),
+                        state: self.reader.state(&lower).0.to_owned(),
+                    });
+                }
+            }
+        });
+        rows
+    }
+}
+
+struct Form<'a> {
+    line: usize,
+    section: &'a str,
+    cells: Vec<(&'a str, String)>,
+}
+
+fn forms(text: &str) -> Vec<Form<'_>> {
+    use std::sync::LazyLock;
+    static CHECK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\s*[-*]\s+\[([ xX])\]\s+([A-Z][A-Z0-9]*-\d+)\b[:.\s—–-]*(.*)$").unwrap()
+    });
+    static ISSUE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^(#{2,6})\s+([A-Z][A-Z0-9]*-\d+)\b[:.\s—–-]*(.*)$").unwrap());
+    static FIELD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _-]{0,24}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$").unwrap()
+    });
+    static FRONT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*?)\s*$").unwrap());
+    static PRIORITY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:^|\s)\(?(P[0-3])\)?(?:\s|$)").unwrap());
+    static OWNER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?:^|\s)@([A-Za-z0-9_.-]+)").unwrap());
+
+    if text.lines().next().is_some_and(|line| line.trim() == "---") {
+        let mut lines = text.lines().skip(1);
+        let mut form = Form {
+            line: 1,
+            section: "",
+            cells: Vec::new(),
+        };
+        let mut closed = false;
+        for line in lines.by_ref() {
+            if line.trim() == "---" {
+                closed = true;
+                break;
+            }
+            if let Some(field) = FRONT.captures(line) {
+                set_form_cell(
+                    &mut form,
+                    field.get(1).unwrap().as_str(),
+                    field[2].trim_matches(['\'', '"']).to_owned(),
+                );
+            }
+        }
+        if closed
+            && form
+                .cells
+                .iter()
+                .any(|(field, value)| field.eq_ignore_ascii_case("id") && !value.is_empty())
+        {
+            if !form.cells.iter().any(|(field, value)| {
+                matches!(field.to_ascii_lowercase().as_str(), "what" | "title") && !value.is_empty()
+            }) && let Some(title) = lines.find_map(|line| line.strip_prefix("# "))
+            {
+                set_form_cell(&mut form, "title", title.trim().to_owned());
+            }
+            return vec![form];
+        }
+    }
+    let mut forms = Vec::new();
+    let mut issue: Option<(usize, Form<'_>)> = None;
+    let mut section = "";
+    for (offset, line) in text.lines().enumerate() {
+        let line_number = offset + 1;
+        let heading = line.trim_start_matches('#');
+        let depth = line.len() - heading.len();
+        if (1..=6).contains(&depth) && heading.starts_with(char::is_whitespace) {
+            if issue
+                .as_ref()
+                .is_some_and(|(previous, _)| depth <= *previous)
+            {
+                finish_form(&mut forms, issue.take());
+            }
+            if issue.is_none() {
+                if let Some(m) = ISSUE.captures(line) {
+                    issue = Some((
+                        depth,
+                        Form {
+                            line: line_number,
+                            section,
+                            cells: vec![("id", m[2].to_owned()), ("what", m[3].trim().to_owned())],
+                        },
+                    ));
+                } else {
+                    section = heading.trim();
+                }
+            }
+            continue;
+        }
+        if let Some((_, item)) = &mut issue {
+            if let Some(m) = FIELD.captures(line) {
+                let name = m.get(1).unwrap().as_str().trim();
+                if name.eq_ignore_ascii_case("what")
+                    || !item
+                        .cells
+                        .iter()
+                        .any(|(key, _)| key.eq_ignore_ascii_case(name))
+                {
+                    set_form_cell(item, name, m[2].to_owned());
+                }
+            }
+            continue;
+        }
+        if let Some(m) = CHECK.captures(line) {
+            let original = m.get(3).unwrap().as_str();
+            let mut rest = original.to_owned();
+            let state = if &m[1] == " " { "open" } else { "closed" };
+            let mut cells = vec![("id", m[2].to_owned()), ("state", state.to_owned())];
+            if let Some(pri) = PRIORITY.captures(&rest) {
+                let matched = pri.get(0).unwrap();
+                let span = matched.start()..matched.end();
+                cells.push(("pri", pri[1].to_owned()));
+                rest.replace_range(span, " ");
+            }
+            if let Some(owner) = OWNER.captures(&rest) {
+                let matched = owner.get(0).unwrap();
+                let span = matched.start()..matched.end();
+                cells.push(("owner", owner[1].to_owned()));
+                rest.replace_range(span, "");
+            }
+            cells.push(("what", rest.trim().to_owned()));
+            forms.push(Form {
+                line: line_number,
+                section,
+                cells,
+            });
+        }
+    }
+    finish_form(&mut forms, issue);
+    forms
+}
+
+fn set_form_cell<'a>(form: &mut Form<'a>, name: &'a str, value: String) {
+    if let Some((_, cell)) = form
+        .cells
+        .iter_mut()
+        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+    {
+        *cell = value;
+    } else {
+        form.cells.push((name, value));
+    }
+}
+
+fn finish_form<'a>(forms: &mut Vec<Form<'a>>, issue: Option<(usize, Form<'a>)>) {
+    if let Some((_, item)) = issue
+        && item
+            .cells
+            .iter()
+            .any(|(key, _)| matches!(key.to_ascii_lowercase().as_str(), "state" | "status"))
+    {
+        forms.push(item);
+    }
+}
+
+fn may_have_forms(text: &str) -> bool {
+    text.starts_with("---")
+        || text.contains("[ ]")
+        || text.contains("[x]")
+        || text.contains("[X]")
+        || text.lines().any(|line| {
+            let heading = line.trim_start_matches('#');
+            line.len() - heading.len() >= 2
+                && heading.split_whitespace().next().is_some_and(|word| {
+                    word.contains('-')
+                        && word.starts_with(|ch: char| ch.is_ascii_uppercase())
+                        && word.chars().any(|ch| ch.is_ascii_digit())
+                })
+        })
+}

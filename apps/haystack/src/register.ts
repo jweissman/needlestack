@@ -141,6 +141,17 @@ export interface Item {
   line: number;
 }
 
+/**
+ * An item's fields in one order, whatever order its table's columns came in, so every implementation prints an item
+ * byte for byte the same (hsr's Item declares the same order; scripts/parity.ts --porcelain compares the bytes).
+ */
+export const ITEM_ORDER = ["id", "what", "kind", "state", "pri", "section", "source", "capability", "initiative", "owner", "severity", "impact", "proof", "said", "since", "needs", "tags", "line"] as const;
+export function inOrder(item: Item): Item {
+  const out: Record<string, unknown> = {};
+  for (const k of ITEM_ORDER) if (item[k] !== undefined) out[k] = item[k];
+  return out as unknown as Item;
+}
+
 /** Hashtags in text, in order: `#parser`, `#error-messages`; never `#14` (an issue number) or a URL fragment. */
 export function hashtags(text: string): string[] {
   return [...text.matchAll(/(?:^|[\s(])#([A-Za-z][\w-]*)/g)].map((m) => m[1]!.toLowerCase());
@@ -367,8 +378,9 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
       faults.push(`${where}: ${item.id} has unknown state "${item.state}" (${near ? `did you mean "${near}"?` : `say which state it means in .haystack: [register] states = { closed = ["${item.state}"] }, or open, active, held`})`);
     }
     if (!kinds.includes(item.kind)) faults.push(`${where}: ${item.id} has unknown kind "${item.kind}"`);
-    seen.set(item.id, item);
-    items.push(item);
+    const fixed = inOrder(item);
+    seen.set(fixed.id, fixed);
+    items.push(fixed);
   }
   // Long-horizon structure: references must resolve and dependencies must not loop.
   for (const item of items) {

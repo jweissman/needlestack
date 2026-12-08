@@ -64,6 +64,8 @@ export interface CacheOptions {
   root: string;
   revision: string;
   fresh?: boolean;
+  /** Reuse only: on a miss, `compute` answers but nothing is kept (a read that must not run anything, NS-343). */
+  peek?: boolean;
 }
 
 /** Runs `compute` unless a result for the same command and inputs is cached. */
@@ -79,6 +81,7 @@ export async function cached<T>(
   const cache = loadCache(opts.root);
   if (!opts.fresh && cache[key]) return { result: cache[key].result as T, cached: true, key };
   const result = await compute();
+  if (opts.peek) return { result, cached: false, key };
   // Keep only the newest entry per check.
   for (const k of Object.keys(cache)) if (k.startsWith(`${id}@`)) delete cache[k];
   cache[key] = { at: new Date().toISOString(), revision: opts.revision, result };

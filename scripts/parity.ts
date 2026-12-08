@@ -2,6 +2,7 @@
 //   bun scripts/parity.ts --b "hsr kernel"                      hs's kernel against hsr's, on a synthetic 1k register
 //   bun scripts/parity.ts --a "hs kernel" --b "hsr kernel" --root PATH [--requests FILE.ndjson] [--json]
 //   bun scripts/parity.ts --b "hsr kernel" --suite            the bar: synthetic 1k, every example, this repository
+//   bun scripts/parity.ts --porcelain PATH/TO/hsr             the native commands' --json, on the same repositories
 // A kernel command is run with `--root PATH` after its own words. Only the snapshot stamp and hello's tool may differ.
 // Exit 0 when every answer matches, 1 when any differs.
 
@@ -132,7 +133,63 @@ export async function suite(a: string, b: string): Promise<{ name: string; match
   }
 }
 
-if (import.meta.main && process.argv.includes("--suite")) {
+/**
+ * Commands a native hs may answer itself (NS-345, NS-346): their --json output and exit code must equal the TypeScript
+ * hs's on every repository shape. The native front door reads this list; nothing else is answered natively.
+ */
+export const NATIVE: string[][] = [
+  ["register", "--json"],
+  ["atlas", "--json"],
+  ["lint", "--json"],
+];
+
+/**
+ * Porcelain parity: each native command run by the TypeScript hs and by the native front door (HS_FALLBACK set, so it
+ * hands over what it does not answer, as an install does), on every repository shape. Bytes and exit codes must agree.
+ */
+export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ["needlestack", REPO]];
+  const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
+  const go = (argv: string[], root: string, extra: Record<string, string> = {}) => {
+    const t = performance.now();
+    const r = Bun.spawnSync(argv, { cwd: root, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
+    return { ms: performance.now() - t, code: r.exitCode, out: r.stdout.toString() };
+  };
+  const parse = (text: string) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { unparsable: text.slice(0, 200) };
+    }
+  };
+  const out = [];
+  try {
+    for (const [name, root] of roots)
+      for (const command of NATIVE) {
+        const a = go([...HS, "--root", root, ...command], root);
+        const b = go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
+        const diffs = differences(parse(a.out), parse(b.out));
+        if (!diffs.length && a.out !== b.out) diffs.push(`the same values, printed differently (${a.out.length} ≠ ${b.out.length} bytes)`);
+        if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
+        out.push({ name, command: command.join(" "), ms: [a.ms, b.ms] as [number, number], diffs });
+      }
+    return out;
+  } finally {
+    for (const [n, r] of roots) if (n !== "needlestack") rmSync(r, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main && process.argv.includes("--porcelain")) {
+  const argv = process.argv.slice(2);
+  const native = argv[argv.indexOf("--porcelain") + 1];
+  if (!native || native.startsWith("--")) throw new Error("usage: bun scripts/parity.ts --porcelain PATH/TO/hsr");
+  const results = await porcelain(native);
+  for (const r of results)
+    console.log(`${r.diffs.length ? "✗" : "✓"} ${r.name.padEnd(14)} ${r.command.padEnd(18)} ${r.ms[0].toFixed(0).padStart(5)} ms → ${r.ms[1].toFixed(0).padStart(4)} ms${r.diffs.length ? `\n    ${r.diffs.slice(0, 3).join("\n    ")}` : ""}`);
+  const bad = results.filter((r) => r.diffs.length).length;
+  console.log(`\n${results.length - bad} of ${results.length} match`);
+  process.exitCode = bad ? 1 : 0;
+} else if (import.meta.main && process.argv.includes("--suite")) {
   const argv = process.argv.slice(2);
   const opt = (name: string) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
   const results = await suite(opt("a") ?? "hs kernel", opt("b") ?? "hs kernel");

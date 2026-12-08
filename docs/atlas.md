@@ -188,6 +188,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a command that reads the register starts no git process → apps/haystack/src/startup.test.ts › `a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)`
   - pin: register history is changes per commit, cached, and always answers as git does → apps/haystack/src/history.test.ts › `a cached history answers as git does: after new commits, an amended one, and changed settings (NS-330)`; apps/haystack/src/history.test.ts › `the working tree is a version when its states differ, and a pure run keeps no cache (NS-330)`
   - pin: a release names itself: a source archive says its commit, and the docs pin package.json's version → apps/haystack/src/version.test.ts › `a source archive names the commit it was cut from; a checkout leaves it to git (issue #4)`; apps/haystack/src/version.test.ts › `the release documents name the version package.json carries (issue #4)`
+  - pin: a kernel read never starts a provider → apps/haystack/src/kernel.test.ts › `a read never starts a provider: with no kept result, the kernel says so (NS-343)`
+  - pin: the native front door answers only what porcelain parity checks → test/native.test.ts › `the front door answers exactly the commands porcelain parity checks (NS-346)`
   - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`; test/gates.test.ts › `the dashboard adds a split ratchet's parts: tests_haystack and tests_pals are the tests (NS-342)`
 
 ### C. Agents

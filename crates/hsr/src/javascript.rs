@@ -1,0 +1,318 @@
+use regex::Regex;
+use serde_json::Value;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
+
+pub fn tests(source: &str) -> HashSet<String> {
+    static CALL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(test|it|describe)((?:\.[A-Za-z][A-Za-z0-9_]*)*)\s*\(\s*").unwrap()
+    });
+    let braces = brace_depth(source.as_bytes());
+    let mut parents: Vec<(usize, String, bool)> = Vec::new();
+    let mut tests = HashMap::new();
+    for capture in CALL.captures_iter(source) {
+        let whole = capture.get(0).unwrap();
+        let Some(depth) = braces[whole.start()] else {
+            continue;
+        };
+        // Receiver methods and identifier suffixes are not test declarations.
+        if whole.start() > 0 && matches!(source.as_bytes()[whole.start() - 1], b'.' | b'$') {
+            continue;
+        }
+        let modifiers = &capture[2];
+        if modifiers.split('.').skip(1).any(|modifier| {
+            !matches!(
+                modifier,
+                "skip" | "skipIf" | "todo" | "fixme" | "only" | "concurrent" | "serial" | "each"
+            )
+        }) {
+            continue;
+        }
+        let mut offset = whole.end();
+        let rows = if modifiers.ends_with(".each") {
+            let Some((rows, end)) = literal_rows(source, offset) else {
+                continue;
+            };
+            offset = end;
+            Some(rows)
+        } else {
+            None
+        };
+        let Some((name, _)) = string_at(source, offset) else {
+            continue;
+        };
+        parents.retain(|(parent, _, _)| *parent < depth);
+        let disabled = parents.iter().any(|(_, _, disabled)| *disabled)
+            || modifiers
+                .split('.')
+                .any(|modifier| matches!(modifier, "skip" | "skipIf" | "todo" | "fixme"));
+        if &capture[1] == "describe" {
+            parents.push((depth, name, disabled));
+            continue;
+        }
+        let prefix = parents
+            .iter()
+            .map(|(_, name, _)| name.as_str())
+            .collect::<Vec<_>>();
+        if let Some(rows) = rows {
+            for row in rows {
+                let title = interpolate(&name, &row);
+                let full = prefix
+                    .iter()
+                    .copied()
+                    .chain([title.as_str()])
+                    .collect::<Vec<_>>()
+                    .join(" > ");
+                tests.insert(full, disabled);
+            }
+        } else {
+            let full = prefix
+                .iter()
+                .copied()
+                .chain([name.as_str()])
+                .collect::<Vec<_>>()
+                .join(" > ");
+            tests.insert(full, disabled);
+        }
+    }
+    tests
+        .into_iter()
+        .filter_map(|(name, disabled)| (!disabled).then_some(name))
+        .collect()
+}
+
+fn brace_depth(source: &[u8]) -> Vec<Option<usize>> {
+    let mut marks = vec![None; source.len()];
+    let mut depth = 0usize;
+    let mut index = 0;
+    while index < source.len() {
+        let next = source.get(index + 1).copied();
+        match (source[index], next) {
+            (b'/', Some(b'/')) => {
+                index = source[index + 2..]
+                    .iter()
+                    .position(|&byte| byte == b'\n')
+                    .map_or(source.len(), |found| index + 2 + found);
+                continue;
+            }
+            (b'/', Some(b'*')) => {
+                index = source[index + 2..]
+                    .windows(2)
+                    .position(|part| part == b"*/")
+                    .map_or(source.len(), |found| index + 4 + found);
+                continue;
+            }
+            (b'/', _) if regex_context(&source[..index]) => {
+                if let Some(end) = regex_end(source, index) {
+                    index = end;
+                    continue;
+                }
+                marks[index] = Some(depth);
+            }
+            (b'\'' | b'"' | b'`', _) => {
+                index = end_quote(source, index).unwrap_or(source.len());
+                continue;
+            }
+            (b'{', _) => {
+                marks[index] = Some(depth);
+                depth += 1;
+            }
+            (b'}', _) => {
+                depth = depth.saturating_sub(1);
+                marks[index] = Some(depth);
+            }
+            _ => marks[index] = Some(depth),
+        }
+        index += 1;
+    }
+    marks
+}
+
+// A slash in an expression-start position can open a regular expression.
+fn regex_context(before: &[u8]) -> bool {
+    let before = before.trim_ascii_end();
+    let Some(&last) = before.last() else {
+        return true;
+    };
+    if b"([{,;=!:?&|+-*%^~<>".contains(&last) {
+        return true;
+    }
+    let word_start = before
+        .iter()
+        .rposition(|byte| !byte.is_ascii_alphanumeric() && !matches!(byte, b'_' | b'$'))
+        .map_or(0, |index| index + 1);
+    matches!(
+        &before[word_start..],
+        b"return" | b"throw" | b"case" | b"yield" | b"typeof" | b"void" | b"delete"
+    )
+}
+
+fn regex_end(source: &[u8], start: usize) -> Option<usize> {
+    let mut in_class = false;
+    let mut index = start + 1;
+    while let Some(&byte) = source.get(index) {
+        match byte {
+            b'\n' | b'\r' => return None,
+            b'\\' => index += 1,
+            b'[' => in_class = true,
+            b']' => in_class = false,
+            b'/' if !in_class => return Some(index + 1),
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+fn end_quote(bytes: &[u8], start: usize) -> Option<usize> {
+    let quote = bytes[start];
+    let mut index = start + 1;
+    while let Some(&byte) = bytes.get(index) {
+        if byte == quote {
+            return Some(index + 1);
+        }
+        index += if byte == b'\\' { 2 } else { 1 };
+    }
+    None
+}
+
+fn string_at(source: &str, offset: usize) -> Option<(String, usize)> {
+    let bytes = source.as_bytes();
+    if !matches!(*bytes.get(offset)?, b'\'' | b'"' | b'`') {
+        return None;
+    }
+    let end = end_quote(bytes, offset)?;
+    let mut chars = source[offset + 1..end - 1].chars();
+    let mut name = String::new();
+    while let Some(ch) = chars.next() {
+        name.push(if ch == '\\' { chars.next()? } else { ch });
+    }
+    Some((name, end))
+}
+
+fn literal_rows(source: &str, offset: usize) -> Option<(Vec<Vec<Value>>, usize)> {
+    let bytes = source.as_bytes();
+    if bytes.get(offset) != Some(&b'[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut index = offset;
+    let mut normalized = String::new();
+    let mut begin = index;
+    loop {
+        match *bytes.get(index)? {
+            b'\'' => {
+                normalized.push_str(&source[begin..index]);
+                let (text, end) = string_at(source, index)?;
+                normalized.push_str(&serde_json::to_string(&text).ok()?);
+                begin = end;
+                index = end;
+                continue;
+            }
+            b'"' => {
+                index = end_quote(bytes, index)?;
+                continue;
+            }
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    normalized.push_str(&source[begin..=index]);
+    let rest = source[index + 1..].trim_start();
+    let rest = rest
+        .strip_prefix("as const")
+        .unwrap_or(rest)
+        .trim_start()
+        .strip_prefix(')')?
+        .trim_start();
+    let name = rest.strip_prefix('(')?.trim_start();
+    let offset = source.len() - name.len();
+    let rows: Vec<Value> = serde_json::from_str(&normalized).ok()?;
+    Some((
+        rows.into_iter()
+            .map(|row| match row {
+                Value::Array(values) => values,
+                other => vec![other],
+            })
+            .collect(),
+        offset,
+    ))
+}
+
+fn interpolate(name: &str, values: &[Value]) -> String {
+    static SLOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"%[idsfpj#]").unwrap());
+    let mut values = values.iter();
+    SLOT.replace_all(name, |_: &regex::Captures<'_>| match values.next() {
+        Some(Value::String(text)) => text.clone(),
+        Some(value) => value.to_string(),
+        None => "undefined".to_owned(),
+    })
+    .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn regex_literals_do_not_break_describe_scope() {
+        let names = super::tests(
+            r#"
+            describe("journeys", () => {
+              test("first", () => {
+                expect(text).toMatch(/OR-1 .* 3 steps, 1 a person's decision/);
+                expect(text).toMatch(/[/{}]describe("fake", () => {})/);
+                expect(6 / 2).toBe(3);
+              });
+              test("next journey", () => {});
+            });
+            test("outside", () => {});
+        "#,
+        );
+        assert_eq!(
+            names,
+            ["journeys > first", "journeys > next journey", "outside"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        );
+    }
+
+    #[test]
+    fn literal_parameter_rows_keep_nested_names_and_skip_state() {
+        let source = r#"
+            describe("outer", () => {
+                it.each([
+                    [1280, 'wide'],
+                    [390, "small"]
+                ] as const)("at %i: %s loads", () => {});
+                describe.skip("disabled", () => {
+                    it("does not run", () => {});
+                });
+                // it("comment", () => {});
+                const text = 'test("string", () => {})';
+            });
+            it("outside", () => {});
+        "#;
+        let names = super::tests(source);
+        assert_eq!(
+            names,
+            [
+                "outer > at 1280: wide loads",
+                "outer > at 390: small loads",
+                "outside"
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+        );
+    }
+}

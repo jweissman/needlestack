@@ -14,8 +14,8 @@ import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { factsOf, verify, type RunContext } from "./execute.ts";
-import type { Facts } from "./facts.ts";
+import { verify, type RunContext } from "./execute.ts";
+import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
 import { readNominations } from "./intake.ts";
@@ -121,6 +121,12 @@ function marks(root: string, files: string[]): string {
     .join("\n");
 }
 
+/** A read's snapshot: providers are never started; their kept results are used, or a fault says there are none (NS-343). */
+const readFacts = (ctx: RunContext, revision: string) =>
+  hydrate({ root: ctx.root, config: ctx.config, revision, reuseOnly: true }, async () => {
+    throw new Error("a kernel read never starts a provider");
+  });
+
 /**
  * A kernel over one repository. `context` builds a fresh run context (config and revision); the snapshot is kept
  * warm and rebuilt only when what it was built from changes, so a long-running kernel answers repeat questions fast.
@@ -143,7 +149,7 @@ export function kernel(context: () => Promise<RunContext>) {
     const files = [...inputsOf(ctx), ...(gitDir ? gitFiles(gitDir) : [])];
     const seen = marks(ctx.root, files);
     const stamp = new Bun.CryptoHasher("sha256").update(`${revision}\n${seen}`).digest("hex").slice(0, 12);
-    if (!warm || warm.stamp !== stamp) warm = { stamp, files, seen, ctx, facts: await factsOf(ctx) };
+    if (!warm || warm.stamp !== stamp) warm = { stamp, files, seen, ctx, facts: await readFacts(ctx, revision) };
     else warm = { ...warm, files, seen };
     return warm;
   };

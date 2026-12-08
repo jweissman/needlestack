@@ -1,0 +1,29 @@
+# hsr: the native hs
+
+hsr is hs in Rust. It answers the kernel contract ([docs/haystack/kernel.md](../../docs/haystack/kernel.md)) and,
+installed as `hs`, it is the **native front door**:
+
+- **Answered natively:** a few commands whose output is proven byte for byte equal to the TypeScript hs's:
+  `register --json`, `atlas --json` and `lint --json` (`NATIVE` in [src/front.rs](src/front.rs)).
+- **Handed over:** every other command goes to the TypeScript hs, unchanged: the same arguments, environment and
+  exit code.
+- **Repositories with providers** are always handed over. hs's views read accepted provider results, which hsr does
+  not share yet.
+
+The TypeScript hs is found through `$HS_FALLBACK`, or as `hs-ts` beside this binary.
+
+```sh
+cargo build --release
+cargo test --release
+bun scripts/parity.ts --suite --b "$PWD/target/release/hsr kernel"   # kernel parity, 150 requests
+bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"          # the native commands, through the front door
+```
+
+CI runs all four (`.github/workflows/haystack.yml`, job `hsr`). A command joins `NATIVE` only when it matches on
+every repository shape in the suite; a test keeps the Rust and TypeScript lists equal.
+
+**Measured on this machine:**
+- native register, atlas and lint answer in 5–9 ms, against 31–48 ms for the TypeScript hs;
+- at 10k items, kernel load plus the atlas plus every row takes about 21 ms.
+
+Design: [a fast hs by default](../../docs/design/2026-12-08-fast-hs-by-default.md).

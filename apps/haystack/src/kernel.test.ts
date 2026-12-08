@@ -157,3 +157,21 @@ test("the kernel serves what the porcelain read beside it: settings, the sprint,
   expect(noms.result).toEqual({ nominations: {} });
   expect(badKind).toMatchObject({ ok: false, error: { code: "bad_request" } });
 });
+
+test("a read never starts a provider: with no kept result, the kernel says so (NS-343)", async () => {
+  const repo = synthetic(20, 1);
+  try {
+    const ran = join(repo, "provider-ran");
+    writeFileSync(join(repo, ".haystack"), `${readFileSync(join(repo, ".haystack"), "utf8")}\n[provider.spy]\ncommand = "touch provider-ran && echo '{}'"\ninputs = ["docs/**"]\n`);
+    const p = Bun.spawn([process.execPath, CLI, "--root", repo, "kernel"], { cwd: repo, stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+    p.stdin.write(['{"id":1,"op":"summary"}', '{"id":2,"op":"providers"}', '{"id":3,"op":"atlas","args":{"depth":0}}'].join("\n") + "\n");
+    p.stdin.end();
+    const [summary, providers] = (await new Response(p.stdout).text()).trim().split("\n").map((l) => JSON.parse(l));
+    await p.exited;
+    expect(existsSync(ran)).toBe(false);
+    expect(summary.result.providers).toEqual([{ name: "spy", faults: 1 }]);
+    expect(providers.result[0].faults).toEqual(["provider spy: no accepted result for current inputs"]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
