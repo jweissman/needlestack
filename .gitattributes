@@ -1,0 +1,2 @@
+# A source archive (GitHub tarballs, so bun install github:…#tag) stamps the commit it was cut from (issue #4)
+apps/haystack/REVISION export-subst

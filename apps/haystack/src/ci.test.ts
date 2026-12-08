@@ -78,7 +78,7 @@ describe("hs ci", () => {
     expect(pinnable({ name: "hs", version: "0.1.0", revision: "8dc1b1a" })).toBe("8dc1b1a");
     expect(pinnable({ name: "hs", version: "0.1.0", revision: "8dc1b1a+dirty" })).toBeUndefined();
     expect(pinnable({ name: "hs", version: "0.1.0", revision: "unknown" })).toBeUndefined();
-    expect(toolVersion()).toMatchObject({ name: "hs", version: "0.1.0" });
+    expect(toolVersion()).toMatchObject({ name: "hs", version: require("../../../package.json").version });
   });
 
   test("reads changes, commits and the register at the merge base from git", () => {

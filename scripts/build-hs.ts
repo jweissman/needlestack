@@ -15,7 +15,7 @@ const home = join(import.meta.dir, "..");
 export function stamp(): string {
   const version = (require(join(home, "package.json")) as { version: string }).version;
   const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: home, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
-  const rev = git("rev-parse", "--short", "HEAD") || "unknown";
+  const rev = git("rev-parse", "--short=7", "HEAD") || "unknown";
   return `${version} ${rev}${git("status", "--porcelain", "--untracked-files=no") ? "+dirty" : ""}`;
 }
 

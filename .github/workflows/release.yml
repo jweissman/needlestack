@@ -16,7 +16,21 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      # The tag, package.json and what hs says must agree (issue #4): a release that misnames itself gets no binaries.
+      - name: the tag names package.json's version
+        run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package.json says $(jq -r .version package.json)"; exit 1; }
       - run: bun scripts/build-hs.ts --all --out dist
+      - name: the binary says the tag's version and commit
+        run: |
+          want="hs ${GITHUB_REF_NAME#v} ($(git rev-parse --short=7 HEAD))"
+          got="$(./dist/hs-linux-x64 --version)"
+          test "$got" = "$want" || { echo "binary says '$got', want '$want'"; exit 1; }
+      - name: a source install says the same, installed as the docs say
+        run: |
+          want="hs ${GITHUB_REF_NAME#v} ($(git rev-parse --short=7 HEAD))"
+          bun install --global "github:${GITHUB_REPOSITORY}#${GITHUB_REF_NAME}"
+          got="$("$HOME/.bun/bin/hs" --version)"
+          test "$got" = "$want" || { echo "source install says '$got', want '$want'"; exit 1; }
       - run: cd dist && sha256sum hs-* > SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}

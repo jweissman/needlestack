@@ -6,14 +6,16 @@ hs it is running, and to get the same one tomorrow (NS-273).
 **Which hs is this?** `hs --version` prints the version and the revision it was
 built from: `hs 0.1.0 (8dc1b1a)`. Every receipt carries the same thing as
 `tool`, and the terminal line ends with `· hs 0.1.0@8dc1b1a`. A checkout with
-uncommitted changes says `+dirty`, and a copy outside git says `unknown`. Neither
-is guessed.
+uncommitted changes says `+dirty`. A source install (`bun install github:…#tag`)
+names the commit it was cut from: git stamps it into `apps/haystack/REVISION`
+when GitHub makes the archive (`export-subst`). Any other copy outside git says
+`unknown`. Nothing is guessed.
 
 **Installing a pinned hs:**
 
 ```sh
 # from source, at an exact revision (what CI does)
-bun install --global github:jweissman/needlestack#v0.1.0    # the first release (cad522e)
+bun install --global github:jweissman/needlestack#v0.2.1    # hs --version: hs 0.2.1 (abc1234)
 # or any exact revision
 bun install --global github:jweissman/needlestack#8dc1b1a
 # or a checkout you control
@@ -25,8 +27,8 @@ bun install && bun link
 binary per platform (`hs-linux-x64`, `hs-linux-arm64`, `hs-darwin-x64`,
 `hs-darwin-arm64`, `hs-windows-x64.exe`) and a `SHA256SUMS`, built by
 `.github/workflows/release.yml` when the tag is pushed (NS-292). The binary needs
-only git, and says what it was built from (`hs --version`). `v0.1.0` predates the
-workflow, so binaries start with the next tag the owner pushes.
+only git, and says what it was built from (`hs --version`). Binaries start with
+`v0.2.0`.
 
 ```sh
 curl -fsSLo hs https://github.com/jweissman/needlestack/releases/download/<tag>/hs-linux-x64
@@ -56,7 +58,20 @@ own verify shows the change.
 **Licence:** MIT ([LICENSE](../LICENSE)), chosen by the owner on 2026-12-04, so a
 repository may vendor or redistribute hs.
 
-**Releases:** the adoption candidate for a provider-backed gate
-([provider-gate.md](haystack/provider-gate.md)) is `v0.1.0`, revision `cad522e`, green in
-CI and tagged by the owner on 2026-12-07 (NS-276). Pin a tag or a revision,
-never a branch.
+**Releases:**
+
+- **`v0.2.1` is the adoption candidate** for a provider-backed gate
+  ([provider-gate.md](haystack/provider-gate.md)). Its release notes name its commit.
+- **`v0.2.0` (`dffa495`) misnames itself:** it says `hs 0.1.0`, and its source install says `unknown`
+  (issue #4). Don't pin it.
+- **`v0.1.0` (`cad522e`)** was the first candidate (NS-276).
+
+Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new tag.
+
+**Cutting a release** (the owner pushes the tag):
+1. Bump `version` in package.json, and the tag named in this file and in provider-gate.md. A test holds all three
+   equal.
+2. Push the tag `v<version>`. `release.yml` builds the binaries and checks two things before attaching them:
+   - each binary prints `hs <version> (<commit>)`;
+   - `bun install --global github:…#v<version>` prints the same.
+3. If either check fails, the release gets no binaries. Fix it under the next version.

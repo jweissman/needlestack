@@ -8,13 +8,13 @@ import { build } from "../../../packages/protocol/src/build.ts";
 export interface ToolVersion {
   name: string;
   version: string;
-  /** The short commit, "+dirty" when it has uncommitted changes, or "unknown" outside git. */
+  /** The short commit, "+dirty" when it has uncommitted changes, or "unknown" outside git and not from a source archive. */
   revision: string;
 }
 
 let known: ToolVersion | undefined;
 
-/** Read once per process. A compiled hs says what it was built from; a copy outside git says "unknown" rather than guessing. */
+/** Read once per process. A compiled hs says what it was built from; a source archive says the commit it was cut from; any other copy outside git says "unknown" rather than guessing. */
 export function toolVersion(): ToolVersion {
   if (known) return known;
   if (build) return (known = { name: "hs", ...build }); // a compiled hs: what it was built from (NS-292)
@@ -23,10 +23,26 @@ export function toolVersion(): ToolVersion {
   try {
     version = (JSON.parse(readFileSync(join(home, "package.json"), "utf8")) as { version?: string }).version ?? "unknown";
   } catch {}
-  const r = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: home, stdout: "pipe", stderr: "ignore" });
+  const stamped = archived(home);
+  if (stamped) return (known = { name: "hs", version, revision: stamped });
+  const r = Bun.spawnSync(["git", "rev-parse", "--short=7", "HEAD"], { cwd: home, stdout: "pipe", stderr: "ignore" });
   const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=no"], { cwd: home, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
   known = { name: "hs", version, revision: r.exitCode === 0 ? `${r.stdout.toString().trim()}${dirty ? "+dirty" : ""}` : "unknown" };
   return known;
+}
+
+/**
+ * The commit a source archive was cut from. git archive, and so GitHub's tarballs and \`bun install github:…#tag\`,
+ * replace apps/haystack/REVISION's placeholder with the commit (.gitattributes export-subst). In a checkout the
+ * placeholder stays, and git answers instead.
+ */
+export function archived(home: string): string | undefined {
+  try {
+    const text = readFileSync(join(home, "apps/haystack/REVISION"), "utf8").trim();
+    return /^[0-9a-f]{40}$/.test(text) ? text.slice(0, 7) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A revision CI can install exactly: a clean commit; undefined for a dirty or unknown one. */
