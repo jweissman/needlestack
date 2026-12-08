@@ -112,14 +112,14 @@ describe("capabilities", () => {
 
 describe("register history", () => {
   test("transitions turn versions into opened, changed and closed events", async () => {
-    const { transitions } = await import("./history.ts");
+    const { asChanges, transitions } = await import("./history.ts");
     const v = (sha: string, at: string, items: [string, string][]) => ({ sha, at, subject: sha, items: items.map(([id, state]) => ({ id, state, what: id, kind: "defect" })) });
-    const { events, items } = transitions([
+    const { events, items } = transitions(asChanges([
       v("a", "2026-11-01", [["X", "open"]]),
       v("b", "2026-11-05", [["X", "open"], ["Y", "open"]]),
       v("c", "2026-11-09", [["X", "closed"], ["Y", "active"]]),
       v("d", "2026-11-10", [["X", "open"], ["Y", "active"]]),
-    ]);
+    ]));
     expect(events.map((e) => `${e.sha}:${e.id}:${e.from ?? "new"}→${e.to}`)).toEqual(["a:X:new→open", "b:Y:new→open", "c:X:open→closed", "c:Y:open→active", "d:X:closed→open"]);
     expect(items.get("X")).toEqual({ firstSeen: "2026-11-01", lastChanged: "2026-11-10" });
     expect(items.get("Y")).toEqual({ firstSeen: "2026-11-05", lastChanged: "2026-11-09" });

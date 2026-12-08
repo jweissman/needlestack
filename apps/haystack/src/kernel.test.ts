@@ -73,6 +73,7 @@ test("the kernel agrees with the porcelain: the same counts as hs stats and hs a
 test("the snapshot stays warm until what it read changes; verify is pure and leaves no state (NS-339)", async () => {
   const reg = join(root, "docs/register.md");
   const before = readFileSync(reg, "utf8");
+  rmSync(join(root, ".git", "haystack"), { recursive: true, force: true }); // porcelain run by earlier tests may keep a cache; the kernel must add none
   const p = Bun.spawn([process.execPath, CLI, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
   const reader = p.stdout.getReader();
   let buf = "";

@@ -29,6 +29,7 @@ export const STORES: Store[] = [
   { path: "evidence", class: "evidence", version: 1, what: "the last envelope of each check (verify), with its observations" },
   { path: "providers", class: "evidence", version: 1, what: "each provider's last result and attempt" },
   { path: "cache.json", class: "cache", version: 1, what: "check results, reused while their declared inputs are unchanged" },
+  { path: "history.json", class: "cache", version: 1, what: "the register's committed history as changes per commit, so a command parses only commits it has not seen" },
   { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },

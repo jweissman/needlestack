@@ -1,15 +1,29 @@
 // Register history, read from git: when each item appeared, changed state and
-// closed. Git is the register's history, so nothing here is stored separately.
+// closed. Git is the register's history, so nothing here is authority: the cache below only saves re-reading it.
+//
+// NS-330: a version is what changed since the one before (rows changed, ids gone, and how many are open), not the
+// whole register again. Committed versions never change, so they are kept in a cache under git's directory and a
+// command parses only commits it has not seen; before, every command re-read and re-parsed 200 copies of the register.
 
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { phase } from "./phase.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { haystackDir, localState } from "./state.ts";
+
+export type Row = Pick<Item, "id" | "state" | "what" | "kind">;
 
 export interface Version {
   sha: string;
   at: string;
   subject: string;
-  items: Pick<Item, "id" | "state" | "what" | "kind">[];
+  /** Rows new or different since the version before (every row, for the first). */
+  changed: Row[];
+  /** Ids in the version before and not in this one. */
+  gone: string[];
+  /** Work items not closed in this version. */
+  open: number;
 }
 
 export interface RegisterEvent {
@@ -29,15 +43,31 @@ export interface ItemHistory {
   closedAt?: string;
 }
 
-/** Pure: versions oldest → newest in, events and per-item history out. */
+const same = (a: Row, b: Row) => a.state === b.state && a.what === b.what && a.kind === b.kind;
+const openOf = (rows: Iterable<Row>) => [...rows].filter((r) => r.kind !== "initiative" && r.state !== "closed").length;
+
+/** Whole versions (each with every item) as versions of what changed: for callers and tests that have whole lists. */
+export function asChanges(versions: { sha: string; at: string; subject: string; items: Row[] }[]): Version[] {
+  let prior = new Map<string, Row>();
+  return versions.map((v) => {
+    const now = new Map(v.items.map((i) => [i.id, i]));
+    const changed = v.items.filter((i) => !prior.has(i.id) || !same(prior.get(i.id)!, i));
+    const gone = [...prior.keys()].filter((id) => !now.has(id));
+    prior = now;
+    return { sha: v.sha, at: v.at, subject: v.subject, changed, gone, open: openOf(v.items) };
+  });
+}
+
+/** Pure: versions oldest → newest in, events and per-item history out. Work is the changes, not the whole register. */
 export function transitions(versions: Version[]): { events: RegisterEvent[]; items: Map<string, ItemHistory> } {
   const events: RegisterEvent[] = [];
   const items = new Map<string, ItemHistory>();
-  let prior = new Map<string, string>();
+  const prior = new Map<string, string>();
   for (const v of versions) {
-    const now = new Map(v.items.map((i) => [i.id, i.state]));
-    for (const i of v.items) {
+    for (const id of v.gone) prior.delete(id);
+    for (const i of v.changed) {
       const was = prior.get(i.id);
+      prior.set(i.id, i.state);
       if (was === i.state) continue;
       events.push({ at: v.at, sha: v.sha, subject: v.subject, id: i.id, what: i.what, kind: i.kind, from: was ?? null, to: i.state });
       const h = items.get(i.id) ?? { firstSeen: v.at, lastChanged: v.at };
@@ -46,7 +76,6 @@ export function transitions(versions: Version[]): { events: RegisterEvent[]; ite
       else delete h.closedAt;
       items.set(i.id, h);
     }
-    prior = now;
   }
   return { events, items };
 }
@@ -83,35 +112,171 @@ export function registerVersions(root: string, config: RegisterConfig = {}, limi
   return phase(`reading the register's history in git (last ${limit} commits)`, () => readVersions(root, config, limit));
 }
 
+interface Commit {
+  sha: string;
+  at: string;
+  subject: string;
+  touched: string[];
+}
+
+/** A committed version as the cache keeps it: the full sha, and its changes since the one before it in `chain`. */
+type Link = Omit<Version, "sha"> & { sha: string };
+
+interface Cache {
+  key: string;
+  /** HEAD when `window` was read, and the window: the last `limit` commits that touched a source, oldest first. */
+  head: string;
+  limit: number;
+  window: Commit[];
+  /** Committed versions, oldest first; the first holds every row. Always contains the window's commits, in order. */
+  chain: Link[];
+}
+
+const CACHE = "history.json";
+const MAX_CHAIN = 2000;
+
+/**
+ * What the cached rows depend on: the sources and register settings, and the code that turns text into rows. The
+ * code's own text is in the key (it survives bundling), so a new hs never reuses rows an older one parsed.
+ */
+const keyOf = (sources: string[], config: RegisterConfig) =>
+  String(Bun.hash(JSON.stringify([1, sources, config, parseRegister.toString(), normalize.toString()])));
+
+function readCache(root: string, key: string): Cache | undefined {
+  if (!haystackDir(root)) return undefined;
+  try {
+    const c = JSON.parse(readFileSync(localState(root, CACHE), "utf8")) as Cache;
+    return c.key === key ? c : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeCache(root: string, c: Cache): void {
+  if (!haystackDir(root)) return; // a pure run, or outside git: nothing is kept
+  const path = localState(root, CACHE);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(`${path}.tmp`, JSON.stringify(c));
+    renameSync(`${path}.tmp`, path);
+  } catch {
+    // A cache that cannot be written is only slower next time.
+  }
+}
+
+/** HEAD's full sha, read from git's files (no process); undefined when it cannot be read that way. */
+function headOf(root: string): string | undefined {
+  const dir = haystackDir(root)?.replace(/\/haystack$/, "");
+  if (!dir) return undefined;
+  try {
+    const head = readFileSync(`${dir}/HEAD`, "utf8").trim();
+    const ref = /^ref:\s*(\S+)$/.exec(head)?.[1];
+    if (!ref) return /^[0-9a-f]{40}$/.test(head) ? head : undefined;
+    // A linked worktree keeps its refs in the common directory.
+    const common = existsSync(`${dir}/commondir`) ? `${dir}/${readFileSync(`${dir}/commondir`, "utf8").trim()}` : dir;
+    for (const d of [dir, common]) if (existsSync(`${d}/${ref}`)) return readFileSync(`${d}/${ref}`, "utf8").trim();
+    for (const line of readFileSync(`${common}/packed-refs`, "utf8").split("\n")) if (line.endsWith(` ${ref}`)) return line.split(" ")[0];
+  } catch {}
+  return undefined;
+}
+
+async function windowOf(root: string, sources: string[], limit: number): Promise<Commit[] | undefined> {
+  // Which sources each commit touched, so only those are read again.
+  const proc = Bun.spawn(["git", "log", `-n${limit}`, "--format=%x1e%H%x09%cI%x09%s", "--name-only", "--", ...sources], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  const log = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) return undefined;
+  return log
+    .split("\x1e")
+    .filter((c) => c.trim())
+    .map((c) => {
+      const [head, ...files] = c.split("\n").filter(Boolean);
+      const [sha, at, subject] = head!.split("\t") as [string, string, string];
+      return { sha, at, subject, touched: sources.filter((s) => files.includes(s)) };
+    })
+    .reverse();
+}
+
+/** The state after replaying links: every row by id. */
+function replay(links: Link[]): Map<string, Row> {
+  const rows = new Map<string, Row>();
+  for (const l of links) {
+    for (const id of l.gone) rows.delete(id);
+    for (const r of l.changed) rows.set(r.id, r);
+  }
+  return rows;
+}
+
+/** Parses commits from git, each as its changes since the one before; `from` is the state before the first. */
+async function parseCommits(root: string, sources: string[], config: RegisterConfig, commits: Commit[], before?: { sha: string; rows: Map<string, Row> }): Promise<Link[]> {
+  if (!commits.length) return [];
+  // Every source at the first commit (or at the commit before, when continuing); later only what each touched.
+  const refs = [
+    ...sources.map((s) => `${before ? before.sha : commits[0]!.sha}:${s}`),
+    ...commits.flatMap((c, k) => (k === 0 && !before ? [] : c.touched).map((s) => `${c.sha}:${s}`)),
+  ];
+  const texts = await blobs(root, refs);
+  let next = 0;
+  const bySource = new Map<string, ReturnType<typeof parseRegister>>();
+  for (const s of sources) bySource.set(s, parseRegister(texts[next++] ?? "", s));
+  let prior = before?.rows ?? new Map<string, Row>();
+  const links: Link[] = [];
+  for (const [k, c] of commits.entries()) {
+    if (k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
+    const now = new Map(normalize(sources.flatMap((s) => bySource.get(s) ?? []), config).items.map((i) => [i.id, { id: i.id, state: i.state, what: i.what, kind: i.kind }] as const));
+    const changed = [...now.values()].filter((r) => !prior.has(r.id) || !same(prior.get(r.id)!, r));
+    links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
+    prior = now;
+    // Let a phase timer speak on a long history.
+    if (k % 20 === 19) await Bun.sleep(0);
+  }
+  return links;
+}
+
 async function readVersions(root: string, config: RegisterConfig, limit: number): Promise<Version[]> {
   // A glob source reads the files it names today; history before a file existed is not asked for.
   const sources = expandSources(root, config.sources);
   if (!sources.length) return [];
-  // Which sources each commit touched, so only those are read again.
-  const proc = Bun.spawn(["git", "log", `-n${limit}`, "--format=%x1e%H%x09%cI%x09%s", "--name-only", "--", ...sources], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  const log = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return [];
-  const commits = log.split("\x1e").filter((c) => c.trim()).map((c) => {
-    const [head, ...files] = c.split("\n").filter(Boolean);
-    const [sha, at, subject] = head!.split("\t") as [string, string, string];
-    return { sha, at, subject, touched: sources.filter((s) => files.includes(s)) };
-  }).reverse();
-  // The oldest commit reads every source; later ones only what they touched.
-  const refs = commits.flatMap((c, k) => (k === 0 ? sources : c.touched).map((s) => ({ sha: c.sha, source: s })));
-  const texts = await blobs(root, refs.map((r) => `${r.sha}:${r.source}`));
-  const rows = new Map<string, ReturnType<typeof parseRegister>>();
-  const parse = (texts: [string, string][]) => normalize(texts.flatMap(([text, source]) => parseRegister(text, source)), config).items;
-  let next = 0;
-  const versions: Version[] = [];
-  for (const [k, c] of commits.entries()) {
-    for (const s of k === 0 ? sources : c.touched) rows.set(s, parseRegister(texts[next++] ?? "", s));
-    versions.push({ sha: c.sha.slice(0, 7), at: c.at, subject: c.subject, items: normalize(sources.flatMap((s) => rows.get(s) ?? []), config).items });
-    // Let a phase timer speak on a long history.
-    if (k % 20 === 19) await Bun.sleep(0);
+  const key = keyOf(sources, config);
+  const cache = readCache(root, key);
+  const head = headOf(root);
+  // HEAD has not moved: the window is the one read last time, and git is not asked.
+  const window = cache && head && cache.head === head && cache.limit === limit ? cache.window : await windowOf(root, sources, limit);
+  if (!window) return [];
+
+  // The cached chain holds the window when it holds its first commit and continues in step; anything else is a
+  // rewritten history, and the window is read again from git.
+  let chain = cache?.chain ?? [];
+  const at = window.length ? chain.findIndex((l) => l.sha === window[0]!.sha) : -1;
+  const kept = at < 0 ? 0 : window.findIndex((c, k) => chain[at + k]?.sha !== c.sha);
+  const known = at < 0 ? 0 : kept < 0 ? window.length : kept;
+  if (at < 0) chain = [];
+  else chain = chain.slice(0, at + known);
+  const fresh = await parseCommits(root, sources, config, window.slice(known), known ? { sha: chain.at(-1)!.sha, rows: replay(chain) } : undefined);
+  chain = [...chain, ...fresh];
+
+  // The window's first version holds every row; the rest are its changes.
+  const start = at < 0 ? 0 : at;
+  const first = replay(chain.slice(0, start + 1));
+  const links = chain.slice(start);
+  const versions: Version[] = links.map((l, k) => ({ ...(k === 0 ? { ...l, changed: [...first.values()], gone: [] } : l), sha: l.sha.slice(0, 7) }));
+
+  if (head && (fresh.length || cache?.head !== head || !cache)) {
+    // Keep at most MAX_CHAIN links: the oldest kept becomes a full version.
+    const trimmed = chain.length > MAX_CHAIN ? [{ ...chain[chain.length - MAX_CHAIN]!, changed: [...replay(chain.slice(0, chain.length - MAX_CHAIN + 1)).values()], gone: [] }, ...chain.slice(chain.length - MAX_CHAIN + 1)] : chain;
+    writeCache(root, { key, head, limit, window, chain: trimmed });
   }
-  const working = parse(await Promise.all(sources.map(async (s) => [await Bun.file(`${root}/${s}`).text().catch(() => ""), s] as [string, string])));
-  const last = versions.at(-1);
-  if (!last || JSON.stringify(last.items.map((i) => [i.id, i.state])) !== JSON.stringify(working.map((i) => [i.id, i.state])))
-    versions.push({ sha: "working", at: new Date().toISOString(), subject: "uncommitted changes", items: working });
+
+  // The working tree, when it differs from the last commit.
+  const working = normalize((await Promise.all(sources.map(async (s) => parseRegister(await Bun.file(`${root}/${s}`).text().catch(() => ""), s)))).flat(), config).items;
+  const last = replay(chain);
+  const rows = working.map((i) => ({ id: i.id, state: i.state, what: i.what, kind: i.kind }));
+  const now = new Set(rows.map((r) => r.id));
+  const gone = [...last.keys()].filter((id) => !now.has(id));
+  // The same ids in the same states is the same register (rows replayed from changes come back in another order).
+  const order = (xs: Iterable<Row>) => [...xs].map((r) => `${r.id}:${r.state}`).sort().join("\n");
+  if (!versions.length || order(last.values()) !== order(rows)) {
+    const whatChanged = rows.filter((r) => !last.has(r.id) || !same(last.get(r.id)!, r));
+    versions.push({ sha: "working", at: new Date().toISOString(), subject: "uncommitted changes", changed: versions.length ? whatChanged : rows, gone: versions.length ? gone : [], open: openOf(rows) });
+  }
   return versions;
 }

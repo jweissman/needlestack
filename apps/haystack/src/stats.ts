@@ -110,7 +110,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   // Flow, from the register's git history.
   const versions = await registerVersions(ctx.root, ctx.config.register);
   const { events, items: history } = transitions(versions);
-  const openSeries = versions.map((v) => ({ at: v.at, value: v.items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length }));
+  const openSeries = versions.map((v) => ({ at: v.at, value: v.open }));
   // Flow is about work; initiatives are the frame it moves in.
   const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
   // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
