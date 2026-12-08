@@ -28,19 +28,50 @@ description = "Bun matches the approved version (pins/bun-version)"
 # cmp, not diff: Apple diff cannot read stdin inside Claude Code's sandbox (NS-143).
 command = "bun --version | cmp - pins/bun-version"
 
-[ratchet.type_errors]
-description = "Type errors may not increase"
-command = "bun check 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
-baseline = "ratchets/type_errors.json"
-compare = "nonincreasing"
-inputs = ["apps/**/*.ts", "packages/**/*.ts", "e2e/**/*.ts", "examples/**/*.ts", "tsconfig.json", "package.json"]
+# Each app is gated on its own tests and types (hs gate haystack|needle|pals), so one app's failure names that
+# app and does not block work on another. hs verify still runs every ratchet: the repository's gate in CI.
 
-[ratchet.tests]
-description = "Passing tests may not decrease"
-command = "bun test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
-baseline = "ratchets/tests.json"
+[ratchet.type_errors_haystack]
+description = "Type errors in haystack and what it imports may not increase"
+command = "bun check apps/haystack/src/cli.ts 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
+baseline = "ratchets/type_errors_haystack.json"
+compare = "nonincreasing"
+inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", "examples/**/*", "e2e/**/*", "test/**/*", "package.json", "tsconfig.json"]
+
+[ratchet.tests_haystack]
+description = "Passing haystack tests may not decrease"
+command = "bun test ./apps/haystack ./packages/protocol ./packages/lang ./examples ./e2e/adopt.e2e.test.ts ./e2e/binary.e2e.test.ts ./e2e/candidate.e2e.test.ts ./e2e/journey.e2e.test.ts ./e2e/magpie.e2e.test.ts ./e2e/offboard.e2e.test.ts ./e2e/scale.e2e.test.ts ./test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
+baseline = "ratchets/tests_haystack.json"
 compare = "nondecreasing"
-inputs = ["apps/**/*", "packages/**/*", "e2e/**/*", "examples/**/*", "package.json"]
+inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", "examples/**/*", "e2e/**/*", "test/**/*", "package.json", "tsconfig.json"]
+
+[ratchet.type_errors_needle]
+description = "Type errors in needle and what it imports may not increase"
+command = "bun check apps/needle/src/cli.ts 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
+baseline = "ratchets/type_errors_needle.json"
+compare = "nonincreasing"
+inputs = ["apps/needle/**/*", "apps/haystack/**/*", "packages/**/*", "e2e/**/*", "package.json", "tsconfig.json"]
+
+[ratchet.tests_needle]
+description = "Passing needle tests may not decrease"
+command = "bun test ./apps/needle ./e2e/agents.e2e.test.ts ./e2e/defect.e2e.test.ts ./e2e/needle.e2e.test.ts ./e2e/live-pilot.e2e.test.ts ./e2e/sandbox-confine.test.ts 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
+baseline = "ratchets/tests_needle.json"
+compare = "nondecreasing"
+inputs = ["apps/needle/**/*", "apps/haystack/**/*", "packages/**/*", "e2e/**/*", "package.json", "tsconfig.json"]
+
+[ratchet.type_errors_pals]
+description = "Type errors in pals and what it imports may not increase"
+command = "bun check apps/pals/src/cli.ts 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
+baseline = "ratchets/type_errors_pals.json"
+compare = "nonincreasing"
+inputs = ["apps/pals/**/*", "packages/postbox/**/*", "packages/protocol/**/*", "e2e/pals*", "package.json", "tsconfig.json"]
+
+[ratchet.tests_pals]
+description = "Passing pals tests may not decrease"
+command = "bun test ./apps/pals ./packages/postbox ./e2e/pals.e2e.test.ts ./e2e/pals.live.test.ts 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
+baseline = "ratchets/tests_pals.json"
+compare = "nondecreasing"
+inputs = ["apps/pals/**/*", "packages/postbox/**/*", "packages/protocol/**/*", "e2e/pals*", "package.json", "tsconfig.json"]
 
 # Coding agents a listening actor (`hs listen`, or `needle serve --actor`) may
 # start for `needle dispatch`. argv only; the goal arrives on stdin. Today each
@@ -168,6 +199,18 @@ inputs = ["docs/notes.md", "docs/register.md"]
 source = "docs/atlas.md"
 
 # What must hold to call needlestack releasable (docs/ontology.md → Gates).
+[gate.haystack]
+description = "Haystack holds: register and atlas lint clean, its tests and types hold, no layer crossed"
+requires = ["lint", "ratchet: *_haystack", "boundary: layers"]
+
+[gate.needle]
+description = "Needle holds: its tests and types"
+requires = ["ratchet: *_needle"]
+
+[gate.pals]
+description = "The pals hold: their tests and types"
+requires = ["ratchet: *_pals"]
+
 [gate.release]
 description = "Releasable: clean register, all checks hold, no open security P1, tests and typecheck pass"
 requires = [

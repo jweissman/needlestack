@@ -88,8 +88,12 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "ratchets" || head === "ratchet") {
-    if (head === "ratchet" && !ctx.config.ratchet?.[arg]) return { passed: false, detail: [`no ratchet named ${arg}`] };
-    const { observations, verdict } = ratchetsVerdict(req, await measureRatchets(ctx, head === "ratchet" ? arg : undefined), ctx.config, ctx.revision, at);
+    // One ratchet, or a glob over their names, as pins take one ("ratchet: *_haystack": an app's own, NS-342).
+    const names = head === "ratchet" ? Object.keys(ctx.config.ratchet ?? {}).filter((n) => n === arg || new Bun.Glob(arg).match(n)) : undefined;
+    if (names && !names.length) return { passed: false, detail: [`no ratchet matches ${arg}`] };
+    const readings = [];
+    for (const n of names ?? [undefined]) readings.push(...(await measureRatchets(ctx, n))); // in turn: checks share the cache and the machine
+    const { observations, verdict } = ratchetsVerdict(req, readings, ctx.config, ctx.revision, at);
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "boundaries" || head === "boundary") {

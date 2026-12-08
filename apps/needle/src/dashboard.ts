@@ -59,8 +59,8 @@ export async function dashboard(c: Coordinator, maxAgeMs = 10_000): Promise<Dash
   const openDefects = punch.length;
   const p0 = punch.filter((p) => /^P0$/i.test(p.item.pri)).length;
   const p1 = punch.filter((p) => /^P1$/i.test(p.item.pri)).length;
-  const tests = stats.ratchets.find((r) => r.name === "tests");
-  const typeErrors = stats.ratchets.find((r) => r.name === "type_errors");
+  const tests = summed(stats.ratchets, "tests");
+  const typeErrors = summed(stats.ratchets, "type_errors");
   const verify = stats.gates.find((g) => g.capability === "verify");
   const working = c.store.agents().filter((a) => a.role === "agent" && a.status === "working");
   const review = c.store.awaitingReview();
@@ -118,4 +118,17 @@ export async function dashboard(c: Coordinator, maxAgeMs = 10_000): Promise<Dash
   };
   cache = { at: Date.now(), key: c.root, data };
   return data;
+}
+
+type RatchetLine = { name: string; reading?: number; baseline?: number; values?: number[] };
+
+/** A ratchet by name, or the sum of its per-app parts (tests_haystack, tests_pals, …) when a repository splits it. */
+export function summed<R extends RatchetLine>(ratchets: R[], name: string): RatchetLine | undefined {
+  const whole = ratchets.find((r) => r.name === name);
+  if (whole) return whole;
+  const parts = ratchets.filter((r) => r.name.startsWith(`${name}_`));
+  if (!parts.length) return undefined;
+  const add = (xs: (number | undefined)[]) => (xs.every((x) => x !== undefined) ? xs.reduce<number>((t, x) => t + x!, 0) : undefined);
+  const n = Math.min(...parts.map((p) => p.values?.length ?? 0));
+  return { name, reading: add(parts.map((p) => p.reading)), baseline: add(parts.map((p) => p.baseline)), values: n ? Array.from({ length: n }, (_, k) => parts.reduce((t, p) => t + p.values!.at(k - n)!, 0)) : undefined };
 }

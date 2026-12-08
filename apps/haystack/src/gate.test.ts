@@ -63,9 +63,21 @@ requires = ["ratchet:todos", "measure:lines <= 100", "register: no open P1", "re
 
 [gate.small]
 requires = ["measure:lines < 200", "repo:ok", "register: no open P0", "pin:slugify-a*"]
+
+[ratchet.tests_app]
+command = "echo 5"
+baseline = "tests_app.json"
+compare = "nondecreasing"
+
+[gate.app]
+requires = ["ratchet: *_app"]
+
+[gate.nothing]
+requires = ["ratchet: *_none"]
 `,
     );
     await Bun.write(join(root, "todos.json"), JSON.stringify({ value: 3 }));
+    await Bun.write(join(root, "tests_app.json"), JSON.stringify({ value: 4 }));
 
     const list = hs(root, "gate");
     expect(list.code).toBe(0);
@@ -82,6 +94,11 @@ requires = ["measure:lines < 200", "repo:ok", "register: no open P0", "pin:slugi
 
     expect(hs(root, "gate", "small").code).toBe(0);
     expect(hs(root, "gate", "nope").code).not.toBe(0);
+    // A ratchet requirement takes a glob, as a pin's does: an app's own ratchets (NS-342); one that matches none fails.
+    const app = hs(root, "gate", "app");
+    expect(app.code).toBe(0);
+    expect(app.out).not.toContain("todos");
+    expect(hs(root, "gate", "nothing").out).toContain("no ratchet matches *_none");
 
     // Without [gate.verify], verify means lint, pins, ratchets: the failing pin fails it.
     expect(hs(root, "verify").out).toContain("slugify-unicode does not hold");

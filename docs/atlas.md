@@ -186,6 +186,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/haystack/src/commands/registry.test.ts › `the steward and the warden name only commands the registry holds, and the read grant reaches only what reads (NS-295)`
   - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
   - pin: a command that reads the register starts no git process → apps/haystack/src/startup.test.ts › `a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)`
+  - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`; test/gates.test.ts › `the dashboard adds a split ratchet's parts: tests_haystack and tests_pals are the tests (NS-342)`
 
 ### C. Agents
 - `agents` Dispatch, the actor, workspaces, patches and review
