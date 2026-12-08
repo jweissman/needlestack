@@ -1,10 +1,12 @@
 // Kernel parity (NS-339): send the same requests to two kernels over stdio and name every difference by its JSON path.
 //   bun scripts/parity.ts --b "hsr kernel"                      hs's kernel against hsr's, on a synthetic 1k register
 //   bun scripts/parity.ts --a "hs kernel" --b "hsr kernel" --root PATH [--requests FILE.ndjson] [--json]
+//   bun scripts/parity.ts --b "hsr kernel" --suite            the bar: synthetic 1k, every example, this repository
 // A kernel command is run with `--root PATH` after its own words. Only the snapshot stamp and hello's tool may differ.
 // Exit 0 when every answer matches, 1 when any differs.
 
-import { readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { synthetic } from "./scale.ts";
 
@@ -89,7 +91,60 @@ export async function parity(a: string, b: string, root: string, requests = REQU
   return requests.map((req, k) => ({ req, diffs: differences(comparable(ra[k]), comparable(rb[k])) }));
 }
 
-if (import.meta.main) {
+const REPO = join(import.meta.dir, "..");
+const HS = [process.execPath, join(REPO, "apps/haystack/src/cli.ts")];
+
+/**
+ * An example as an adopter has it: a copy in its own git repository, with the .haystack that hs init proposes
+ * when it has none, and magpie with its provider (Kyrie's shape: claims read from its own spec files).
+ */
+export function adopted(example: string): string {
+  const root = mkdtempSync(join(tmpdir(), `parity-${example}-`));
+  cpSync(join(REPO, "examples", example), root, { recursive: true });
+  const sh = (argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+  const commit = () => (sh(["git", "add", "-A"]), sh(["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "parity"]));
+  sh(["git", "init", "-q"]);
+  commit();
+  if (!existsSync(join(root, ".haystack"))) (sh([...HS, "--root", root, "init", "--apply"]), commit());
+  if (example === "magpie") {
+    const config = readFileSync(join(root, ".haystack"), "utf8");
+    writeFileSync(join(root, ".haystack"), `${config}\n[provider.specs]\ndescription = "magpie .mag specs"\ncommand = "bun script/spec-pins.ts"\ninputs = ["spec/**", "src/**", "script/spec-pins.ts"]\n`);
+    commit();
+  }
+  return root;
+}
+
+/** The bar for replacing hs's kernel: every repository shape we have, the same answers. */
+export async function suite(a: string, b: string): Promise<{ name: string; matched: number; total: number; diffs: { req: string; diffs: string[] }[] }[]> {
+  const made: string[] = [];
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ["needlestack", REPO]];
+  made.push(...roots.filter(([n]) => n !== "needlestack").map(([, r]) => r));
+  try {
+    const out = [];
+    for (const [name, root] of roots) {
+      const results = await parity(a, b, root);
+      const bad = results.filter((r) => r.diffs.length);
+      out.push({ name, matched: results.length - bad.length, total: results.length, diffs: bad.map((r) => ({ req: `${r.req.op} ${r.req.args ? JSON.stringify(r.req.args) : ""}`.trim(), diffs: r.diffs })) });
+    }
+    return out;
+  } finally {
+    for (const r of made) rmSync(r, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main && process.argv.includes("--suite")) {
+  const argv = process.argv.slice(2);
+  const opt = (name: string) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
+  const results = await suite(opt("a") ?? "hs kernel", opt("b") ?? "hs kernel");
+  if (argv.includes("--json")) console.log(JSON.stringify(results, null, 2));
+  else {
+    for (const r of results) {
+      console.log(`${r.matched === r.total ? "✓" : "✗"} ${r.name.padEnd(14)} ${r.matched} of ${r.total}`);
+      for (const d of r.diffs) console.log(`    ${d.req}: ${d.diffs.slice(0, 2).join(" · ").slice(0, 160)}`);
+    }
+  }
+  process.exitCode = results.every((r) => r.matched === r.total) ? 0 : 1;
+} else if (import.meta.main) {
   const argv = process.argv.slice(2);
   const opt = (name: string) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : undefined);
   const a = opt("a") ?? "hs kernel";

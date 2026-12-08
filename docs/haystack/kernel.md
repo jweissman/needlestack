@@ -80,6 +80,7 @@ beyond the kernel can run on any implementation that passes parity.
 ```sh
 bun scripts/parity.ts --b "hsr kernel"                    # on a synthetic 1k register
 bun scripts/parity.ts --b "hsr kernel" --root ../kyrie   # on a real one
+bun scripts/parity.ts --b "hsr kernel" --suite           # the bar: synthetic, every example as adopted, this repository
 ```
 
 A kernel command is run with `--root PATH` inserted before the word `kernel`. Only the stamp half

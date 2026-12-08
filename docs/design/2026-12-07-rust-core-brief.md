@@ -1,5 +1,7 @@
 # Brief: a minimal Haystack core in Rust
 
+_Corrected by [the parity brief](2026-12-08-hsr-parity-brief.md) (2026-12-08): register cells decode `\|`, and declared commands run through `sh -c` as written._
+
 _For a builder starting cold: an engineer or a coding agent. It is a spike, not a rewrite. The
 TypeScript hs in this repository stays the reference, and the spike is judged by matching it._
 
