@@ -2,14 +2,14 @@
 # Installs hs from a release (NS-346, NS-347): the native front door as `hs` and the TypeScript hs beside it as
 # `hs-ts`, both checked against the release's SHA256SUMS. Nothing else is downloaded, and nothing runs as root.
 #
-#   curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.2.1/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.2.2/install.sh | sh
 #
 #   HS_VERSION   the release tag (default: this script's own, below)
 #   HS_DIR       where to install (default: ~/.local/bin)
 #   HS_RELEASES  where releases live (default: GitHub's)
 set -eu
 
-version="${HS_VERSION:-v0.2.1}"
+version="${HS_VERSION:-v0.2.2}"
 dir="${HS_DIR:-$HOME/.local/bin}"
 base="${HS_RELEASES:-https://github.com/jweissman/needlestack/releases/download}/$version"
 

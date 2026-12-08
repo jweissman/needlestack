@@ -15,9 +15,9 @@ when GitHub makes the archive (`export-subst`). Any other copy outside git says
 
 ```sh
 # the release binaries: the native front door as hs, the TypeScript hs beside it (the fastest)
-curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.2.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.2.2/install.sh | sh
 # from source, at an exact revision (what CI does)
-bun install --global github:jweissman/needlestack#v0.2.1    # hs --version: hs 0.2.1 (abc1234)
+bun install --global github:jweissman/needlestack#v0.2.2    # hs --version: hs 0.2.2 (abc1234)
 # or any exact revision
 bun install --global github:jweissman/needlestack#8dc1b1a
 # or a checkout you control
