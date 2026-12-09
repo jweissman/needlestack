@@ -324,3 +324,58 @@ test("NS-421: a source never created is a new register, and a P0 in what remains
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("NS-441: a support task with cache_inputs is reused at the same digest, and only a pass is", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-gate-cache-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, "in.txt"), "one");
+    await Bun.write(join(root, "mode"), "pass");
+    // `plain` declares no cache_inputs, so it always runs; `inputs` there would be parameters, not a cache key.
+    await Bun.write(
+      join(root, ".haystack"),
+      `[support.keyed]
+command = "echo x >> keyed.count; test \\"$(cat mode)\\" = pass"
+cache_inputs = ["in.txt"]
+
+[support.plain]
+command = "echo x >> plain.count"
+
+[gate.k]
+requires = ["repo:keyed"]
+
+[gate.p]
+requires = ["repo:plain"]
+`,
+    );
+    const runs = async (f: string) => ((await Bun.file(join(root, f)).text().catch(() => "")).match(/x/g) ?? []).length;
+    const gate = (name: string, ...more: string[]) => hs(root, "gate", name, ...more);
+    expect(gate("k").code).toBe(0);
+    expect(await runs("keyed.count")).toBe(1);
+    const again = gate("k");
+    expect(again.code).toBe(0);
+    expect(await runs("keyed.count")).toBe(1); // reused: the command did not run
+    const verdict = hs(root, "gate", "k", "--json").out;
+    expect(verdict).toMatch(/cached \(digest [^,]+, at /);
+    expect(await runs("keyed.count")).toBe(1);
+    // --fresh runs it again.
+    expect(gate("k", "--fresh").code).toBe(0);
+    expect(await runs("keyed.count")).toBe(2);
+    // A changed input runs it again.
+    await Bun.write(join(root, "in.txt"), "two");
+    expect(gate("k").code).toBe(0);
+    expect(await runs("keyed.count")).toBe(3);
+    // A failure is not kept: once it fails, the next gate runs again (and does not reuse the earlier pass).
+    await Bun.write(join(root, "in.txt"), "three");
+    await Bun.write(join(root, "mode"), "fail");
+    expect(gate("k").code).not.toBe(0);
+    expect(gate("k").code).not.toBe(0);
+    expect(await runs("keyed.count")).toBe(5);
+    // No key: always runs.
+    expect(gate("p").code).toBe(0);
+    expect(gate("p").code).toBe(0);
+    expect(await runs("plain.count")).toBe(2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -7,7 +7,7 @@
 // without inputs always runs — Haystack will not guess what it depends on.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { haystackDir } from "./ledger.ts";
 
 export type CheckKind = "pin" | "ratchet" | "measure";
@@ -31,9 +31,11 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(command);
   const files = new Set<string>();
-  for (const pattern of inputs)
+  // A pattern led by "!" takes its matches out again (NS-441), whatever order they are listed in.
+  const skip = inputs.filter((p) => p.startsWith("!")).map((p) => new Bun.Glob(p.slice(1)));
+  for (const pattern of inputs.filter((p) => !p.startsWith("!")))
     for await (const path of new Bun.Glob(pattern).scan({ cwd: root, dot: true }))
-      if (!path.includes("node_modules/") && !path.startsWith(".git/")) files.add(path);
+      if (!path.includes("node_modules/") && !path.startsWith(".git/") && !skip.some((g) => g.match(path))) files.add(path);
   for (const path of [...files].sort()) {
     hasher.update(`\0${path}\0`);
     hasher.update(await Bun.file(join(root, path)).arrayBuffer());
@@ -45,7 +47,11 @@ type CacheFile = Record<string, { at: string; revision: string; result: unknown 
 
 function loadCache(root: string): CacheFile {
   const d = dir(root);
-  if (!d || !existsSync(join(d, "cache.json"))) return {};
+  return d ? loadCacheAt(d) : {};
+}
+
+function loadCacheAt(d: string): CacheFile {
+  if (!existsSync(join(d, "cache.json"))) return {};
   try {
     return JSON.parse(readFileSync(join(d, "cache.json"), "utf8")) as CacheFile;
   } catch {
@@ -87,6 +93,50 @@ export async function cached<T>(
   cache[key] = { at: new Date().toISOString(), revision: opts.revision, result };
   saveCache(opts.root, cache);
   return { result, cached: false, key };
+}
+
+/**
+ * NS-441: a support task's passing result, kept by the digest of what it reads. Only a pass is ever kept; a failed, unknown
+ * or refused result is not. The store is the cache file of the git common directory, so a lane, the integration copy a
+ * landing is gated in and the main checkout share it (content-addressed, so sharing cannot make a result stale).
+ */
+function sharedDir(root: string): string | undefined {
+  if (!dir(root)) return undefined; // --pure: no local state
+  try {
+    const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: root, stderr: "ignore" });
+    const d = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+    return d ? join(resolve(root, d), "haystack") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface PassRecord {
+  digest: string;
+  at: string;
+  revision: string;
+}
+
+/** The digest of a support task's command (and hs version) and the files its globs match, and the pass kept for it. */
+export async function passFor(root: string, name: string, command: string, globs: string[], version: string): Promise<{ digest: string; hit?: PassRecord }> {
+  const digest = await inputsKey(root, `${command}\0hs ${version}`, globs);
+  const d = sharedDir(root);
+  const entry = d ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
+  return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision } } : {}) };
+}
+
+export function keepPass(root: string, name: string, digest: string, revision: string) {
+  const d = sharedDir(root);
+  if (!d) return;
+  try {
+    const cache = loadCacheAt(d);
+    for (const k of Object.keys(cache)) if (k.startsWith(`support:${name}@`)) delete cache[k];
+    cache[`support:${name}@${digest}`] = { at: new Date().toISOString(), revision, result: "passed" };
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, "cache.json"), JSON.stringify(cache));
+  } catch {
+    // a cache never fails a check
+  }
 }
 
 export function recordReading(root: string, r: Reading) {

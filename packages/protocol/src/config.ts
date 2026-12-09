@@ -23,6 +23,12 @@ export interface SupportTask {
   permissions_why?: string;
   /** Declared inputs, name → description. Passed as HAYSTACK_INPUT_<NAME>. */
   inputs?: Record<string, string>;
+  /**
+   * NS-441: globs of the files this task reads. With them, a gate's `repo:NAME` reuses a passing result while the digest
+   * (the content of every file they match, the command, the hs version) is unchanged. A failed, unknown or refused result,
+   * or any run under --fresh, is never reused. (Not `inputs`: those are parameters.)
+   */
+  cache_inputs?: string[];
   /** Seconds before the command's whole process group is killed (default 1200). Also on pins, measures and ratchets. */
   timeout?: number;
 }

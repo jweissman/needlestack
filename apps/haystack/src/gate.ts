@@ -4,6 +4,8 @@
 import type { Gate } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
 import { envelope, outcomeOf, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
+import { keepPass, passFor } from "./measure.ts";
+import { toolVersion } from "./version.ts";
 import { readRegister, type Item } from "./register.ts";
 
 /** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
@@ -138,10 +140,21 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     if (!ctx.config.support?.[arg]) return { passed: false, detail: [`no support task named ${arg}`] };
     // A judge-only run (run: false) observes nothing by running and reads no recorded observation: unknown, naming the command that would observe it, never dropped (NS-395).
     if (ctx.run === false) return { passed: false, detail: [`not observed: this run only judges, it does not run commands, and finds no recorded observation; \`hs run ${req}\` (${ctx.config.support[arg]!.command}) would observe it`], outcome: "unknown", causes: ["never run"], next: [`hs run ${req}`] };
+    // NS-441: a task that declares cache_inputs reuses a passing result at the same digest, never under --fresh.
+    const task = ctx.config.support[arg]!;
+    const globs = task.cache_inputs?.length ? task.cache_inputs : undefined;
+    const pass = globs ? await passFor(ctx.root, arg, task.command, globs, toolVersion().version) : undefined;
+    if (pass?.hit && !ctx.fresh) {
+      const why = `cached (digest ${pass.digest}, at ${pass.hit.revision})`;
+      return { passed: true, detail: [], observations: [{ id: req, value: why, sources: [task.command, ...globs!], revision: ctx.revision, at, execution: "reused", reused: why }], next: [`hs run ${req} --fresh`] };
+    }
     const r = await execute(ctx, { run: `gate-${gateName}-${arg}-${Date.now().toString(36)}`, capability: req, origin: "requested" }, () => {});
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
-    if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`] };
+    if (r.status === "passed") {
+      if (pass) keepPass(ctx.root, arg, pass.digest, ctx.revision);
+      return { passed: true, detail: [], next: [`hs run ${req}`] };
+    }
     // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
     const { tail = [], fails = [] } = r.outputs as { tail?: string[]; fails?: string[] };
     return { passed: false, detail: [...fails, ...tail.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };

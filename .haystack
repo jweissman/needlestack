@@ -25,6 +25,8 @@ permissions = ["repository:read"]
 description = "hsr builds, and its kernel and --json answers match hs's (scripts/parity-gate.ts)"
 command = "bun scripts/parity-gate.ts"
 permissions = ["repository:read"]
+# NS-441: a passing result is reused while none of these changed (hs gate --fresh runs it anyway).
+cache_inputs = ["crates/**", "Cargo.*", "apps/haystack/src/**/*.ts", "!apps/haystack/src/**/*.test.ts", "packages/**/*.ts", "scripts/parity*.ts", "examples/**", ".haystack"]
 
 [support.live]
 description = "End-to-end tests piloted by the local model on :1234"
