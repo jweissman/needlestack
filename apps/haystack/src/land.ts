@@ -46,10 +46,12 @@ export interface Landing {
   gate?: GateResult;
   /** How many times the gate ran: 1, plus the bisect's trials. */
   gateRuns: number;
-  status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "nothing-to-land";
+  status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items the landing commit closed. */
   closed: string[];
+  /** Set when status is ff-failed: why trunk did not move (NS-408). */
+  failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
   config?: ConfigChange;
   receipt: string;
@@ -190,6 +192,11 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const strategy = (opts.strategy ?? config.land?.strategy ?? "rebase-ff") as Strategy;
   if (!STRATEGIES.includes(strategy)) throw new Error(`unknown strategy "${strategy}" (${STRATEGIES.join(", ")})`);
   const trunk = trunkBranch(root, opts.into ?? config.land?.trunk);
+  // NS-408: the final fast-forward rewrites the main worktree's files, so refuse before stacking or gating when it has tracked changes.
+  if (!opts.dryRun && ok(root, "symbolic-ref", "--quiet", "HEAD") && git(root, "symbolic-ref", "--short", "HEAD") === trunk) {
+    const dirty = git(root, "diff", "--name-only", "HEAD").split("\n").filter(Boolean);
+    if (dirty.length) throw new Error(`the main worktree has uncommitted changes to tracked files (${dirty.join(", ")}): commit or stash them, then land again`);
+  }
   const changes: Change[] = [];
   for (const n of names) {
     const c = await findChange(root, n);
@@ -299,19 +306,29 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     rmSync(wt, { recursive: true, force: true });
   }
 
+  let failure: string | undefined;
   let status: Landing["status"] = !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
   if (status === "landed") {
     // Fast-forward the trunk; compare-and-swap so a trunk that moved meanwhile is never clobbered.
     const current = ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "";
-    if (current === trunk) git(root, "merge", "--ff-only", "--quiet", head);
-    else git(root, "update-ref", `refs/heads/${trunk}`, head, from);
+    try {
+      if (current === trunk) git(root, "merge", "--ff-only", "--quiet", head);
+      else git(root, "update-ref", `refs/heads/${trunk}`, head, from);
+    } catch (e) {
+      // NS-408: the batch passed its gate but did not land: say so, name the head (kept under a ref), and mark nothing landed.
+      status = "ff-failed";
+      failure = (e as Error).message;
+      ok(root, "update-ref", `refs/haystack/${id}`, head);
+    }
+  }
+  if (status === "landed") {
     // The lanes' branches keep their own commits (rebase-ff cherry-picks; squash and merge make new ones): record what landed so they stop showing as ahead (NS-258).
     const marks: Record<string, LandedMark> = {};
     for (const c of results) if (c.status === "stacked" && c.lane && c.tip) marks[c.lane] = { at: new Date().toISOString(), landing: id, trunk, sha: head, tip: c.tip };
     await markLanded(root, marks);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, ...(change ? { config: change } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -322,6 +339,7 @@ export function renderLanding(l: Landing): string {
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
     "gate-failed": `✗ gate ${l.gate?.name} failed; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
+    "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];

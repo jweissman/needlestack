@@ -38,6 +38,36 @@ function repo(config: HaystackConfig = CONFIG): RunContext {
 }
 
 describe("hs land", () => {
+  test("NS-408: a main worktree with tracked changes is refused before anything is stacked or gated", async () => {
+    const ctx = repo();
+    const a = await newLane(ctx.root, "NS-1");
+    commit(a.path, "b.txt");
+    writeFileSync(join(ctx.root, "a.txt"), "dirty\n");
+    writeFileSync(join(ctx.root, "untracked.txt"), "fine\n");
+    const before = sh(ctx.root, "rev-parse", "main");
+    await expect(land(ctx, ["NS-1"])).rejects.toThrow(/uncommitted changes to tracked files \(a\.txt\): commit or stash them/);
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
+    expect(sh(ctx.root, "worktree", "list")).not.toContain("integration");
+    expect((await land(ctx, ["NS-1"], { dryRun: true })).status).toBe("dry-run");
+    sh(ctx.root, "checkout", "--quiet", "--", "a.txt");
+    expect((await land(ctx, ["NS-1"])).status).toBe("landed"); // untracked files do not block
+  });
+
+  test("NS-408: a fast-forward that fails after the gate passed is not a success and names the batch head", async () => {
+    const ctx = repo();
+    // The gate itself moves trunk, so the batch head is no longer a descendant when the fast-forward runs.
+    ctx.config = { ...CONFIG, support: { test: { command: `git -C ${ctx.root} commit --quiet --allow-empty -m moved`, permissions: ["repository:read"] } } };
+    const a = await newLane(ctx.root, "NS-1");
+    commit(a.path, "b.txt");
+    const l = await land(ctx, ["NS-1"]);
+    expect(l.status).toBe("ff-failed");
+    expect(l.gate?.passed).toBe(true);
+    expect(l.failure).toBeTruthy();
+    expect(renderLanding(l)).toContain(`batch head ${l.head}`);
+    expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("moved\na.txt");
+    expect(sh(ctx.root, "rev-parse", `refs/haystack/${l.id}`)).toBe(l.head);
+  });
+
   test("a clean batch of lanes is stacked, gated once and fast-forwarded onto trunk with a receipt", async () => {
     const ctx = repo();
     const a = await newLane(ctx.root, "NS-1");
