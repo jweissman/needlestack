@@ -23,11 +23,14 @@ the other.
    default gate definition (`requires = ["register", "pins", "ratchets", "boundaries"]` or whatever they are today), not as a
    separate code path. `hs verify`, the kernel op, receipts, CI and hsr all call that function, and verdicts are named
    by requirement.
-2. **Speed is a mode, not a different program.** `--pure` (and the kernel's default) changes how a requirement is
-   *observed*, not which requirements are judged. A requirement whose observation needs a command (`repo:test`) is
-   judged from the latest recorded observation at this revision and inputs. If there is none, it is `unknown` and
-   says which command would observe it. It is never dropped or replaced by a cheaper rule.
-3. **Unknown is not passing.** A pure verify whose gate has unobserved requirements exits as `unknown`, as the
+2. **Speed is a mode, not a different program.** The kernel's `verify` op takes `run` (default false for the
+   kernel, because agents need the cheap answer). With `run: false` it judges the same requirements, but a requirement
+   whose observation needs a command (`repo:test`) is not run. It is judged from the latest recorded observation at
+   this revision and inputs, or it is `unknown` and names the command that would observe it. It is never dropped or
+   replaced by a cheaper rule. **`--pure` is not this mode.** `--pure` means "read and write no local state"
+   ([state.ts](../../apps/haystack/src/state.ts)): CI runs `hs verify --pure` (hs init writes it, and shadow proposes
+   `repo:` requirements for it), and there it must run every command. `hs verify`, pure or not, always observes.
+3. **Unknown is not passing.** A judge-only verify whose gate has unobserved requirements exits as `unknown`, as the
    formal model requires. A repository that wants a cheap gate that passes declares a cheap `[gate.verify]`.
 
 ## Why this, not the alternatives
@@ -40,7 +43,7 @@ the other.
 ## What follows
 
 - **NS-395:** one resolver from config to the verify gate. The kernel op and `hs verify` both use it, and the verdicts carry
-  requirement names. Unobserved requirements in pure mode are `unknown`, and each names the command that would observe it.
+  requirement names. With `run: false` (the kernel's default), unobserved requirements are `unknown`, and each names the command that would observe it.
 - **NS-398:** it builds on this. Judging (sources plus observations to verdicts) becomes a pure function. Part 2 is its
   first use.
 - **NS-384** is unblocked. The spec's verify is "judge the verify gate".
