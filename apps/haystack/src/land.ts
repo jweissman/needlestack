@@ -206,6 +206,14 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     changes.push(c);
   }
 
+  // A landed lane's earlier commits are on trunk, but rebased copies have other SHAs (their commit times can differ), so merge-base cannot see that.
+  // Start after the landed tip instead, or those commits are picked again and conflict as redundant (NS-409).
+  const landedTips = new Map((await readLanes(root)).flatMap((l) => (l.landed ? [[l.id, l.landed.tip] as const] : [])));
+  const baseOf = (c: Change): string => {
+    const tip = c.lane ? landedTips.get(c.lane) : undefined;
+    return tip && okGit(root, "merge-base", "--is-ancestor", tip, c.branch) ? tip : git(root, "merge-base", from, c.branch);
+  };
+
   const id = `land-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const dir = join(commonDir(root), "haystack");
   const wt = join(dir, "integration", id);
@@ -226,7 +234,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   try {
     const batch = config.land?.batch ?? Infinity;
     for (const [i, c] of changes.entries()) {
-      const base = git(root, "merge-base", from, c.branch);
+      const base = baseOf(c);
       const commits = Number(git(root, "rev-list", "--count", `${base}..${c.branch}`));
       const tip = git(root, "rev-parse", `refs/heads/${c.branch}`);
       if (i >= batch) results.push({ ...c, commits, tip, status: "deferred", detail: `over [land] batch = ${batch}` });
@@ -248,7 +256,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     };
     const trial = async (cs: ChangeResult[]): Promise<{ head: string; gate?: GateResult; change?: ConfigChange }> => {
       git(wt, "reset", "--hard", "--quiet", from);
-      for (const c of cs) if (stack(wt, c, git(root, "merge-base", from, c.branch), strategy, driver).status !== "stacked") return { head: from };
+      for (const c of cs) if (stack(wt, c, baseOf(c), strategy, driver).status !== "stacked") return { head: from };
       const h = git(wt, "rev-parse", "HEAD");
       gateRuns++;
       return { head: h, ...(await judge(h)) };
