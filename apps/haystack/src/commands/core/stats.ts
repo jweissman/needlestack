@@ -12,18 +12,21 @@ async function statsRun(call: Call): Promise<number | undefined> {
   const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
   const { phase } = await import("../../phase.ts");
   const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
-  if (json) console.log(JSON.stringify({ ...s, health }, null, 2));
+  // NS-434: when missions are configured, the mission leads (a `mission` field, or the first line); otherwise nothing changes.
+  const mission = await (await import("../../news.ts")).missionHead(ctx);
+  if (json) console.log(JSON.stringify(mission ? { mission, ...s, health } : { ...s, health }, null, 2));
   else {
     const lines = render(s).split("\n");
+    if (mission) lines.unshift(mission.line);
     // The meter goes under the title: the first thing to know is how the project is.
-    lines.splice(1, 0, `  health     ${healthLine(health)} — hs health`);
+    lines.splice(mission ? 2 : 1, 0, `  health     ${healthLine(health)} — hs health`);
     // And the sprint, if one runs: how far each stream has got.
     const S = await import("../../sprint.ts");
     const sp = S.currentSprint(ctx.root, ctx.config);
     if (sp) {
       const facts = await readRegister(ctx.root, ctx.config.register);
       const prog = S.progress(sp, facts.items);
-      lines.splice(2, 0, `  sprint     ${sp.id} to ${sp.end} · ${prog.map((p) => `${p.stream} ${p.done}/${p.total}`).join(" · ")} — hs sprint`);
+      lines.splice(mission ? 3 : 2, 0, `  sprint     ${sp.id} to ${sp.end} · ${prog.map((p) => `${p.stream} ${p.done}/${p.total}`).join(" · ")} — hs sprint`);
     }
     console.log(lines.join("\n"));
   }

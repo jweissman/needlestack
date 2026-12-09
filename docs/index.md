@@ -37,6 +37,7 @@ server) and pals (companions) are **frozen** in this repository until hs integra
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
 | [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |
 | [Missions](haystack/missions.md) | The unit of agentic work: goal, targets as a gate, scope, status and ETA from evidence |
+| [News](haystack/news.md) | `hs news`: eight lines of what matters, and the mission line that heads other reports |
 | [Providers](haystack/providers.md) and [the provider gate](haystack/provider-gate.md) | Pin providers, and how a snapshot is accepted |
 | [The kernel](haystack/kernel.md) | The native kernel contract (hsr) |
 | [The questions](haystack/questions.md) | The twenty questions a maintainer asks, each one hs line; the utilities stream closes the gaps |

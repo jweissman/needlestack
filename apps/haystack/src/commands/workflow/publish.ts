@@ -7,7 +7,8 @@ async function publishRun(call: Call): Promise<number | undefined> {
   const { o } = call;
   const ctx = await call.context();
   if (one(o, "topics")) o.values.set("input", [`topics=${one(o, "topics")}`]);
-  return runCapability(ctx, "publish", o);
+  const mission = await (await import("../../news.ts")).missionHead(ctx);
+  return runCapability(ctx, "publish", o, [], mission);
 }
 
 export const command: Command = {

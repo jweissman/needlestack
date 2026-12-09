@@ -9,7 +9,8 @@ async function attentionRun(call: Call): Promise<number | undefined> {
   // NS-322: one feed, by rules; the steward, needle and the pals read the same answer.
   const { gatherAttention, renderAttention } = await import("../../attention.ts");
   const a = await gatherAttention(ctx);
-  console.log(json ? JSON.stringify(a, null, 2) : renderAttention(a));
+  const mission = await (await import("../../news.ts")).missionHead(ctx);
+  console.log(json ? JSON.stringify(mission ? { mission, ...a } : a, null, 2) : `${mission ? `${mission.line}\n\n` : ""}${renderAttention(a)}`);
   return 0;
 }
 

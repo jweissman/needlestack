@@ -14,10 +14,12 @@ async function healthRun(call: Call): Promise<number | undefined> {
   const { readings, recordReading, series } = await import("../../measure.ts");
   if (h.word !== "unknown") recordReading(ctx.root, { kind: "measure", name: "health", at: new Date().toISOString(), revision: ctx.revision, value: h.score, cached: false });
   const trend = series(readings(ctx.root, { kind: "measure", name: "health" }), 16).map((x) => x.value);
+  const mission = await (await import("../../news.ts")).missionHead(ctx);
   const color = process.stdout.isTTY && !process.env.NO_COLOR;
+  if (mission && !json) console.log(`${mission.line}\n`);
   console.log(
     json
-      ? JSON.stringify({ ...h, trend }, null, 2)
+      ? JSON.stringify(mission ? { mission, ...h, trend } : { ...h, trend }, null, 2)
       : color
         ? renderHealthColor(h, basename(ctx.root), { trend, explain: o.flags.has("explain"), width: process.stdout.columns })
         : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes · cold: newcomer journeys`,

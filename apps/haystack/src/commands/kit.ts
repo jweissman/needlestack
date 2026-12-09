@@ -111,14 +111,15 @@ export function printReceipt(r: Receipt, spooled?: string) {
   if (spooled) console.log(`  receipt → ${spooled}`);
 }
 
-export async function runCapability(ctx: RunContext, name: string, o: Options, args: string[] = []): Promise<number> {
+export async function runCapability(ctx: RunContext, name: string, o: Options, args: string[] = [], mission?: { line: string } | null): Promise<number> {
   const json = o.flags.has("json");
+  if (mission && !json) console.log(`${mission.line}\n`);
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), args, origin: "direct" }, (e) =>
     json ? console.log(JSON.stringify(e)) : printEvent(e),
   );
   const spooled = await report(ctx.root, receipt);
-  if (json) console.log(JSON.stringify(receipt));
+  if (json) console.log(JSON.stringify(mission ? { mission, ...receipt } : receipt));
   else printReceipt(receipt, spooled);
   return receipt.status === "passed" ? 0 : 1;
 }
