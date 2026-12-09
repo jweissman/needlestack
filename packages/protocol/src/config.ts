@@ -151,6 +151,16 @@ export interface Gate {
   mode?: "fail-fast" | "collect";
 }
 
+/** Missions (docs/design/2026-12-09-ways-of-working.md section 1): the main unit of agentic work. Absent, nothing about missions exists. */
+export interface MissionsConfig {
+  /** The mission register: one Markdown table with the columns id, name, state, started, target, brief (default docs/missions.md). */
+  register?: string;
+  /** Where briefs live: `<dir>/<N>/<phase>/r<k>/brief.md` (default docs/missions). */
+  dir?: string;
+  /** The phases a mission id may name, in order (default alpha, beta, gamma). */
+  phases?: string[];
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   /** hs work: who tries an item, in order. Cheap first; the next rung only when the one before is stuck. */
@@ -165,6 +175,8 @@ export interface HaystackConfig {
     daily_usd?: number;
   };
   register?: RegisterConfig;
+  /** Missions: ids `m<N>-<phase>-r<k>`, exactly one active, a brief per revision, `hs mission` and `hs gate mission`. */
+  missions?: MissionsConfig;
   atlas?: AtlasConfig;
   punchlist?: PunchlistConfig;
   support?: Record<string, SupportTask>;

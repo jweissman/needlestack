@@ -1,0 +1,101 @@
+// hs mission (NS-433). Workflow group: a mission is the unit work is planned and advanced in, beside sprints and
+// streams; it reads evidence (gates, the register and its history) and writes only the mission register and briefs.
+
+import { one } from "../kit.ts";
+import { readRegister } from "../../register.ts";
+import type { Call, Command } from "../registry.ts";
+
+const out = (call: Call, value: unknown, text: string) => console.log(call.json ? JSON.stringify(value, null, 2) : text);
+
+async function missionRun(call: Call): Promise<number | undefined> {
+  const { o, action } = call;
+  const ctx = await call.context();
+  const M = await import("../../missions.ts");
+  const R = await import("../../mission-register.ts");
+  const m = M.requireMissions(ctx);
+  const items = async () => (await readRegister(ctx.root, ctx.config.register)).items;
+
+  if (!action) {
+    const { mission } = await M.missionReport(ctx, await items());
+    if (!mission) {
+      // Not configured is an error above; here it is configured and there is no single active mission.
+      await M.activeRow(ctx.root, m); // throws the sentence that says why
+    }
+    out(call, { mission }, M.renderMission(mission!));
+    return 0;
+  }
+
+  if (action === "list") {
+    const { rows } = await R.readMissionRegister(ctx.root, m);
+    const all = rows.map((r) => ({ id: r.id, ...(r.name ? { name: r.name } : {}), state: r.state, ...(r.started ? { started: r.started } : {}), ...(r.target ? { target: r.target } : {}), brief: R.briefOf(m, r) }));
+    out(call, { missions: all }, all.length ? all.map((r) => `${r.id.padEnd(16)} ${(r.name ?? "").padEnd(16)} ${r.state.padEnd(8)} ${r.started ?? ""}${r.target ? ` → ${r.target}` : ""}`.trimEnd()).join("\n") : `no missions in ${m.register}; hs mission new N --apply starts one`);
+    return 0;
+  }
+
+  if (action === "show") {
+    const id = call.name;
+    if (!id) throw new Error("usage: hs mission show ID");
+    const row = (await R.readMissionRegister(ctx.root, m)).rows.find((r) => r.id === id);
+    if (!row) throw new Error(`no mission ${id} in ${m.register}`);
+    const mission = await M.missionView(ctx, await items(), row);
+    out(call, { mission }, M.renderMission(mission));
+    return 0;
+  }
+
+  if (action === "new") {
+    const n = call.name;
+    if (!n) throw new Error("usage: hs mission new N [--phase PHASE] [--name adjective-animal] [--goal TEXT] [--apply]");
+    const make = () => M.planNew(ctx, n, { phase: one(o, "phase"), name: one(o, "name"), goal: one(o, "goal") });
+    const apply = o.flags.has("apply");
+    const plan = apply ? await M.applyPlan(ctx, make) : await make();
+    out(call, { id: plan.id, applied: apply, actions: plan.actions }, `${apply ? "wrote" : "would write"} mission ${plan.id}:\n${plan.actions.map((a) => `  ${a}`).join("\n")}${apply ? "" : "\n(dry run: --apply writes them)"}`);
+    return 0;
+  }
+
+  if (action === "advance") {
+    const force = o.flags.has("force");
+    const reason = one(o, "reason");
+    if (force && !reason) throw new Error("--force needs --reason: why the mission advances without its gate holding, recorded in the new brief");
+    const make = () => M.planAdvance(ctx, { revision: o.flags.has("revision"), reason: force ? reason : undefined });
+    const plan = await make();
+    // The gate decides, as every gate does: run it for real, here, before anything is written.
+    const row = await M.activeRow(ctx.root, m);
+    const { brief } = await M.readBrief(ctx.root, m, row);
+    const { runGate } = await import("../../gate.ts");
+    const gate = await runGate(M.withMissionGate(ctx, row.id, brief.targets), "mission");
+    const held = gate.passed;
+    if (!held && !force) {
+      out(call, { refused: true, from: row.id, to: plan.id, failures: gate.failures }, `refused: the mission gate does not hold for ${row.id}\n${gate.failures.map((f) => `  ${f}`).join("\n")}\n  hs gate mission shows each target; --force --reason TEXT advances anyway, and records why`);
+      return 1;
+    }
+    const apply = o.flags.has("apply");
+    const done = apply ? await M.applyPlan(ctx, make) : plan;
+    out(
+      call,
+      { from: row.id, to: done.id, applied: apply, gate: held ? "holds" : "forced", ...(force && !held ? { reason } : {}), actions: done.actions },
+      `${apply ? "advanced" : "would advance"} ${row.id} → ${done.id}${held ? "" : ` (forced: ${reason})`}:\n${done.actions.map((a) => `  ${a}`).join("\n")}${apply ? "" : "\n(dry run: --apply writes them)"}`,
+    );
+    return 0;
+  }
+
+  throw new Error(`unknown action "${action}" (hs mission [list | show ID | new N | advance])`);
+}
+
+export const command: Command = {
+  name: "mission",
+  group: "workflow",
+  order: 5,
+  mode: "plan",
+  summary: "the active mission: goal, targets, scope, status and ETA; list, show, new, advance",
+  usage: [
+    "mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA",
+    "mission list | show ID [--json]       the mission register; one mission as it stands",
+    "mission new N [--phase P] [--name adjective-animal] [--goal TEXT] [--apply]",
+    "                                      a planned mission: its register row and a brief skeleton (dry run without --apply)",
+    "mission advance [--revision] [--force --reason R] [--apply]",
+    "                                      the next phase (or revision) once `hs gate mission` holds; --force records why it did not",
+  ],
+  reads: ["mission"],
+  booleans: ["force", "revision"],
+  run: missionRun,
+};

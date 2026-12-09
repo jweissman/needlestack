@@ -25,7 +25,7 @@ import { setPure } from "./state.ts";
 import { toolVersion } from "./version.ts";
 
 export const PROTOCOL = 1;
-export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations"] as const;
+export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations", "mission"] as const;
 export type Op = (typeof OPS)[number];
 
 export interface Request {
@@ -95,7 +95,9 @@ function inputsOf(ctx: RunContext): string[] {
   const globbed = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
   const provided = globbed.flatMap((g) => [...new Bun.Glob(g).scanSync({ cwd: ctx.root, onlyFiles: true })]);
   const sprints = [...new Bun.Glob(`${sprintDir(ctx.config)}/*.md`).scanSync({ cwd: ctx.root, onlyFiles: true })];
-  return [".haystack", ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided];
+  const mission = ctx.config.missions;
+  const briefs = mission ? [mission.register ?? "docs/missions.md", ...new Bun.Glob(`${mission.dir ?? "docs/missions"}/**/brief.md`).scanSync({ cwd: ctx.root, onlyFiles: true })] : [];
+  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided];
 }
 
 /** git's own files that move with HEAD: HEAD, the branch it names, packed refs, the index. Read, never spawned. */
@@ -295,6 +297,19 @@ export function kernel(context: () => Promise<RunContext>) {
     nominations: (_, { ctx }) => ({
       nominations: Object.fromEntries([...readNominations(ctx.root)].map(([id, ns]) => [id, ns.map((n) => ({ by: n.by, ...(n.why ? { why: n.why } : {}), at: n.at }))])),
     }),
+
+    // The active mission as `hs mission --json` gives it (missions.ts); its targets are judged, never run.
+    mission: async (_, { ctx, facts }) => {
+      const M = await import("./missions.ts");
+      if (!ctx.config.missions) throw new Refused("not_found", "no [missions] in .haystack");
+      const { setPure: pure } = await import("./state.ts");
+      pure(true);
+      try {
+        return await M.missionReport({ ...ctx, run: false }, facts.register.items);
+      } finally {
+        pure(false);
+      }
+    },
 
     verify: async (a) => {
       const ctx = await context(); // checks read the working tree as it is now, not the snapshot's revision

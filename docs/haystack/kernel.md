@@ -49,6 +49,7 @@ stdout, in the order the requests came in.
 | `notes` | `all` (false), `limit` (50), `offset` | `total`, `untriaged`, `offset`, `notes` (line, at, author, text, triaged?). Untriaged only unless `all` |
 | `readings` | `name`, `kind` (pin, ratchet, measure), `limit` (30) | with a name, `{name, total, readings}`, the last `limit`; without, `latest`: the last reading of each check |
 | `nominations` | | `nominations`: item id → this week's nominations (by, why, at), one per pal |
+| `mission` | | `mission`: the active mission as `hs mission --json` gives it (id, name, phase, goal, targets judged without running commands, scope, velocity, ETA, status), or `null` when none or several are active; `not_found` when `.haystack` has no `[missions]` |
 
 An item is `{id, what, kind, state, pri, capability?, initiative?, needs, owner?, tags?, source, line}`.
 Placement in the atlas follows `hs atlas` (aliases, families, hashtags), so counts agree with the

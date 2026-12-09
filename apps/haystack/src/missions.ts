@@ -1,0 +1,321 @@
+// Missions (docs/design/2026-12-09-ways-of-working.md section 1): status and ETA from evidence, the mission gate,
+// and the writes (`new`, `advance`). The register, ids, briefs and lint are in mission-register.ts.
+// Status is never typed in: targets are judged by the ordinary gate machinery, scope is read from the register,
+// velocity from its history in git.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { RunContext } from "./execute.ts";
+import { runGate } from "./gate.ts";
+import { registerVersions, transitions } from "./history.ts";
+import { withLock, writeAtomic } from "./lock.ts";
+import {
+  briefOf, briefPathOf, missionId, missionsOf, MISSION_COLUMNS, NAME, parseBrief, parseMissionId, readMissionRegister, REGISTER_INTRO, renderBrief, TABLE_HEADER, rowLine,
+  type Brief, type MissionRow, type Missions,
+} from "./mission-register.ts";
+import { isWork, tables, type Item } from "./register.ts";
+import { itemPicker } from "./sprint.ts";
+
+const DAY = 86_400_000;
+/** How many sprints of velocity are read. */
+export const SPRINTS_READ = 3;
+/** Fewer sprints of observed history than this and the ETA is unknown. */
+export const MIN_HISTORY = 2;
+
+export type Status = "on track" | "at risk" | "off track" | "unknown";
+
+export interface TargetView {
+  requirement: string;
+  outcome: "holds" | "fails" | "unknown";
+  detail: string[];
+}
+
+export interface MissionView {
+  id: string;
+  name?: string;
+  number: number;
+  phase: string;
+  revision: number;
+  state: string;
+  started?: string;
+  goal?: string;
+  brief: string;
+  target?: string;
+  forced?: { reason: string; from?: string };
+  targets: TargetView[];
+  /** Targets that hold, of all targets. */
+  holding: { held: number; total: number };
+  /** Named, shown and not yet judged: epics and initiatives arrive in other items. */
+  epics: string[];
+  initiatives: string[];
+  scope: { selector?: string; total: number; closed: number; open: number; note?: string };
+  velocity: { sprint_days: number; observed_sprints: number; per_sprint: number[] };
+  /** Sprints to go, a range; null when unknown (see eta_why). */
+  eta: { min: number; max: number } | null;
+  eta_why?: string;
+  status: Status;
+  why: string;
+  line: string;
+}
+
+export interface MissionReport {
+  mission: MissionView | null;
+}
+
+function sprintDays(ctx: RunContext): number {
+  const d = (ctx.config as { sprint?: { days?: number } }).sprint?.days;
+  return typeof d === "number" && d > 0 ? d : 14;
+}
+
+/** A run context with the mission's targets as an ad-hoc gate named `mission` (an own [gate.mission] is replaced while it runs). */
+export function withMissionGate(ctx: RunContext, id: string, targets: string[]): RunContext {
+  return { ...ctx, config: { ...ctx.config, gate: { ...ctx.config.gate, mission: { description: `the targets of mission ${id}`, requires: targets } } } };
+}
+
+export async function readBrief(root: string, m: Missions, row: MissionRow): Promise<{ path: string; brief: Brief }> {
+  const path = briefOf(m, row);
+  const file = Bun.file(join(root, path));
+  if (!path || !(await file.exists())) throw new Error(`mission ${row.id}: brief ${path || "(none)"} does not exist`);
+  try {
+    return { path, brief: parseBrief(await file.text()) };
+  } catch (e) {
+    throw new Error(`mission ${row.id}: ${path}: ${(e as Error).message}`);
+  }
+}
+
+/** The one active mission's row; an error that says so when there is none, or when two are active. */
+export async function activeRow(root: string, m: Missions): Promise<MissionRow> {
+  const { rows } = await readMissionRegister(root, m);
+  const active = rows.filter((r) => r.state === "active");
+  if (!active.length) throw new Error(`no active mission: set one row of ${m.register} to active, or hs mission new N --apply and then edit its state`);
+  if (active.length > 1) throw new Error(`${active.length} missions are active (${active.map((r) => r.id).join(", ")}); exactly one may be (hs lint says where)`);
+  return active[0]!;
+}
+
+export function requireMissions(ctx: RunContext): Missions {
+  const m = missionsOf(ctx.config);
+  if (!m) throw new Error("missions are not configured: add [missions] register = \"docs/missions.md\" and dir = \"docs/missions\" to .haystack");
+  return m;
+}
+
+/** "3–4 sprints", "3 sprints", "unknown". */
+export const etaText = (eta: MissionView["eta"]): string => (!eta ? "unknown" : eta.min === eta.max ? `${eta.max} ${eta.max === 1 ? "sprint" : "sprints"}` : `${eta.min}–${eta.max} sprints`);
+
+/** The one line other reports will lead with (NS-434): `mission m22-beta-r3 keen-otter · on track · ETA 3–4 sprints · 14/31 scope`. */
+export const missionLine = (v: Pick<MissionView, "id" | "name" | "status" | "eta" | "scope">): string =>
+  `mission ${v.id}${v.name ? ` ${v.name}` : ""} · ${v.status} · ETA ${etaText(v.eta)} · ${v.scope.closed}/${v.scope.total} scope`;
+
+/**
+ * Pure. Velocity is scope items closed per sprint, over the last SPRINTS_READ sprints that history covers, read from
+ * observed transitions only: an item first seen already closed was not closed by anyone we watched (NS-428).
+ * Sprints are windows of the configured length ending now. The ETA is remaining / velocity as a min-max range over the
+ * sprints that closed anything; unknown below MIN_HISTORY sprints of history, or when none closed anything.
+ */
+export function forecast(o: { remaining: number; closes: Date[]; firstSeen?: Date; now: Date; days: number }): { per_sprint: number[]; observed: number; eta: MissionView["eta"]; why?: string } {
+  const span = o.firstSeen ? Math.max(0, o.now.getTime() - o.firstSeen.getTime()) : 0;
+  const observed = Math.min(SPRINTS_READ, Math.floor(span / (o.days * DAY)));
+  const per = Array.from({ length: observed }, (_, k) => o.closes.filter((d) => d.getTime() > o.now.getTime() - (k + 1) * o.days * DAY && d.getTime() <= o.now.getTime() - k * o.days * DAY).length);
+  if (o.remaining === 0) return { per_sprint: per, observed, eta: { min: 0, max: 0 } };
+  if (observed < MIN_HISTORY) return { per_sprint: per, observed, eta: null, why: `fewer than ${MIN_HISTORY} sprints of history (${observed} observed)` };
+  const live = per.filter((n) => n > 0);
+  if (!live.length) return { per_sprint: per, observed, eta: null, why: "no scope item closed in the sprints observed (zero velocity)" };
+  return { per_sprint: per, observed, eta: { min: Math.ceil(o.remaining / Math.max(...live)), max: Math.ceil(o.remaining / Math.min(...live)) } };
+}
+
+/**
+ * Pure. on track: the ETA's upper end is within the target; at risk: the range straddles it; off track: even the
+ * lower end is past it. unknown: no target, or no ETA. A target that regressed this sprint would also be off track;
+ * that is not judged here, because reading it needs the previous sprint's gate result, which hs does not keep.
+ */
+export function judge(eta: MissionView["eta"], target: string | undefined, now: Date, days: number): { status: Status; why: string } {
+  if (!target) return { status: "unknown", why: "the brief names no target date" };
+  if (!eta) return { status: "unknown", why: "there is no ETA to compare with the target" };
+  const end = Date.parse(`${target}T23:59:59Z`);
+  if (Number.isNaN(end)) return { status: "unknown", why: `target "${target}" is not a date (YYYY-MM-DD)` };
+  const by = (sprints: number) => new Date(now.getTime() + sprints * days * DAY).toISOString().slice(0, 10);
+  if (now.getTime() + eta.max * days * DAY <= end) return { status: "on track", why: `the ETA's upper end (${by(eta.max)}) is within the target ${target}` };
+  if (now.getTime() + eta.min * days * DAY > end) return { status: "off track", why: `even the ETA's lower end (${by(eta.min)}) is past the target ${target}` };
+  return { status: "at risk", why: `the ETA range ${by(eta.min)} to ${by(eta.max)} straddles the target ${target}` };
+}
+
+/** One mission as it stands: its brief, its targets judged by the gate machinery, scope, velocity, ETA and status. */
+export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date } = {}): Promise<MissionView> {
+  const m = requireMissions(ctx);
+  const now = o.now ?? new Date();
+  const { path, brief } = await readBrief(ctx.root, m, row);
+  const id = parseMissionId(row.id);
+  if (!id) throw new Error(`${row.id} is not a mission id (m<N>-<phase>-r<k>)`);
+
+  let targets: TargetView[] = [];
+  if (brief.targets.length) {
+    const g = await runGate({ ...withMissionGate(ctx, row.id, brief.targets), run: o.run ?? false }, "mission");
+    targets = g.requirements.map((r) => ({ requirement: r.requirement, outcome: r.outcome ?? (r.passed ? "holds" : "fails"), detail: r.detail }));
+  }
+
+  // Scope: epics will select it; until they exist, `scope` in the front matter is a selector in the --where language.
+  const work = items.filter(isWork);
+  let scope: MissionView["scope"] = { total: 0, closed: 0, open: 0 };
+  const inScope = brief.scope ? work.filter(itemPicker(brief.scope, ctx.config)) : [];
+  if (brief.scope) {
+    scope = { selector: brief.scope, total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length };
+  } else scope.note = brief.epics.length ? "epics are named but not read yet (they arrive with NS-435's epics); add `scope:` to the brief until then" : "the brief has no scope selector";
+  const ids = new Set(inScope.map((i) => i.id));
+
+  const days = sprintDays(ctx);
+  let closes: Date[] = [];
+  let firstSeen: Date | undefined;
+  if (brief.scope) {
+    const versions = await registerVersions(ctx.root, ctx.config.register);
+    firstSeen = versions[0] ? new Date(versions[0].at) : undefined;
+    closes = transitions(versions)
+      .events.filter((e) => e.to === "closed" && e.from !== null && e.from !== "closed" && ids.has(e.id))
+      .map((e) => new Date(e.at));
+  }
+  const f = forecast({ remaining: scope.open, closes, firstSeen, now, days });
+  const target = brief.target ?? (row.target || undefined);
+  const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now, days);
+  const held = targets.filter((t) => t.outcome === "holds").length;
+  const view: Omit<MissionView, "line"> = {
+    id: row.id,
+    ...(row.name ? { name: row.name } : {}),
+    number: id.number,
+    phase: id.phase,
+    revision: id.revision,
+    state: row.state,
+    ...(row.started ? { started: row.started } : {}),
+    ...(brief.goal ? { goal: brief.goal } : {}),
+    brief: path,
+    ...(target ? { target } : {}),
+    ...(brief.forced ? { forced: brief.forced } : {}),
+    targets,
+    holding: { held, total: targets.length },
+    epics: brief.epics,
+    initiatives: brief.initiatives,
+    scope,
+    velocity: { sprint_days: days, observed_sprints: f.observed, per_sprint: f.per_sprint },
+    eta: f.eta,
+    ...(f.why ? { eta_why: f.why } : {}),
+    ...verdict,
+  };
+  return { ...view, line: missionLine(view) };
+}
+
+/** `hs mission` and the kernel's `mission` op: the active mission, or null. */
+export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date } = {}): Promise<MissionReport> {
+  const m = requireMissions(ctx);
+  const { rows } = await readMissionRegister(ctx.root, m);
+  const active = rows.filter((r) => r.state === "active");
+  if (active.length !== 1) return { mission: null };
+  return { mission: await missionView(ctx, items, active[0]!, o) };
+}
+
+export function renderMission(v: MissionView): string {
+  const out = [v.line, ""];
+  out.push(`${v.id}${v.name ? ` (${v.name})` : ""}  phase ${v.phase}, revision ${v.revision}, ${v.state}${v.started ? `, started ${v.started}` : ""}${v.target ? `, target ${v.target}` : ""}`);
+  if (v.goal) out.push(`goal: ${v.goal}`);
+  out.push(`brief: ${v.brief}`);
+  if (v.forced) out.push(`advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}`);
+  out.push("", `targets (${v.holding.held}/${v.holding.total} hold)`);
+  if (!v.targets.length) out.push("  none: the brief lists no targets, so the mission gate holds vacuously");
+  for (const t of v.targets) out.push(`  ${t.outcome === "holds" ? "✓" : t.outcome === "fails" ? "✗" : "?"} ${t.requirement}${t.outcome === "holds" ? "" : `  (${t.outcome}${t.detail[0] ? `: ${t.detail[0]}` : ""})`}`);
+  out.push("", `scope: ${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}`);
+  if (v.epics.length) out.push(`epics: ${v.epics.join(", ")}`);
+  if (v.initiatives.length) out.push(`initiatives: ${v.initiatives.join(", ")}`);
+  out.push(`velocity: ${v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprint_days}-day sprints)` : `none observed yet (${v.velocity.sprint_days}-day sprints)`}`);
+  out.push(`ETA: ${etaText(v.eta)}${v.eta_why ? ` (${v.eta_why})` : ""}`);
+  out.push(`status: ${v.status}: ${v.why}`);
+  return out.join("\n");
+}
+
+// ---- Writes ----
+
+export interface Plan {
+  /** What would be written, as sentences. */
+  actions: string[];
+  /** Files to write, relative to the root, whole. */
+  files: { path: string; text: string }[];
+  id: string;
+  from?: string;
+}
+
+const today = (now = new Date()) => now.toISOString().slice(0, 10);
+
+/** The register text with `row` appended to its table (a new register when the file is missing or has no table). */
+function withRow(text: string, row: Omit<MissionRow, "line">): string {
+  const t = tables(text).find((x) => x.header.includes("id"));
+  if (!t) return `${text.trim() ? `${text.trimEnd()}\n\n` : REGISTER_INTRO}${TABLE_HEADER}${rowLine([...MISSION_COLUMNS], row)}\n`;
+  const lines = text.split("\n");
+  lines.splice(t.end, 0, rowLine(t.header, row));
+  return lines.join("\n");
+}
+
+/** The register text with one row's state (and nothing else) changed. */
+function withState(text: string, row: MissionRow, state: string): string {
+  const lines = text.split("\n");
+  const t = tables(text).find((x) => x.start < row.line - 1 && row.line - 1 < x.end)!;
+  lines[row.line - 1] = rowLine(t.header, { ...row, state });
+  return lines.join("\n");
+}
+
+const proseFor = (id: string, name: string | undefined, note: string) => `# ${id}${name ? ` (${name})` : ""}\n\n${note}\n`;
+
+/** Plans `hs mission new N`: refuses an id that exists, or a phase or name that is not allowed. */
+export async function planNew(ctx: RunContext, n: string, o: { phase?: string; name?: string; goal?: string }): Promise<Plan> {
+  const m = requireMissions(ctx);
+  if (!/^\d+$/.test(n)) throw new Error(`mission number must be a whole number, not "${n}"`);
+  const phase = o.phase ?? m.phases[0]!;
+  if (!m.phases.includes(phase)) throw new Error(`unknown phase "${phase}" (phases: ${m.phases.join(", ")})`);
+  if (o.name && !NAME.test(o.name)) throw new Error(`name "${o.name}" is not adjective-animal (lowercase words joined by a hyphen, for example keen-otter)`);
+  const id = missionId(Number(n), phase, 1);
+  const reg = await readMissionRegister(ctx.root, m);
+  const brief = briefPathOf(m, parseMissionId(id)!);
+  if (reg.rows.some((r) => r.id === id)) throw new Error(`${id} already exists in ${m.register}`);
+  if (existsSync(join(ctx.root, brief))) throw new Error(`${brief} already exists; refusing to overwrite it`);
+  const row = { id, name: o.name ?? "", state: "planned", started: "", target: "", brief };
+  return {
+    id,
+    actions: [`add ${id}${o.name ? ` (${o.name})` : ""} to ${m.register}, state planned`, `write the brief skeleton ${brief}`],
+    files: [
+      { path: m.register, text: withRow(reg.text, row) },
+      { path: brief, text: renderBrief({ goal: o.goal ?? "", targets: [], epics: [], initiatives: [], scope: "" }, proseFor(id, o.name, "Why this mission, what done looks like, and what is out of scope.")) },
+    ],
+  };
+}
+
+/**
+ * Plans `hs mission advance`: the active mission becomes done, and the next revision (`revision`) or the next phase
+ * (the default; the last phase continues with a new revision) becomes active, with a brief carried over from the old one.
+ */
+export async function planAdvance(ctx: RunContext, o: { revision?: boolean; reason?: string; now?: Date }): Promise<Plan> {
+  const m = requireMissions(ctx);
+  const row = await activeRow(ctx.root, m);
+  const id = parseMissionId(row.id)!;
+  const { brief } = await readBrief(ctx.root, m, row);
+  const at = m.phases.indexOf(id.phase);
+  const nextPhase = !o.revision && at >= 0 && at < m.phases.length - 1 ? m.phases[at + 1]! : id.phase;
+  const next = missionId(id.number, nextPhase, nextPhase === id.phase ? id.revision + 1 : 1);
+  const reg = await readMissionRegister(ctx.root, m);
+  if (reg.rows.some((r) => r.id === next)) throw new Error(`${next} already exists in ${m.register}`);
+  const path = briefPathOf(m, parseMissionId(next)!);
+  if (existsSync(join(ctx.root, path))) throw new Error(`${path} already exists; refusing to overwrite it`);
+  const nr = { id: next, name: row.name, state: "active", started: today(o.now), target: brief.target ?? row.target, brief: path };
+  const { forced: _old, prose: _prose, ...carried } = brief;
+  return {
+    id: next,
+    from: row.id,
+    actions: [`mark ${row.id} done in ${m.register}`, `add ${next}${row.name ? ` (${row.name})` : ""} as active`, `write ${path}, carrying over the goal, targets, scope and initiatives${o.reason ? `; forced: ${o.reason}` : ""}`],
+    files: [
+      { path: m.register, text: withRow(withState(reg.text, row, "done"), nr) },
+      { path, text: renderBrief({ ...carried, ...(o.reason ? { forced: { reason: o.reason, from: row.id } } : {}) }, proseFor(next, row.name || undefined, `Continues ${row.id}.${o.reason ? ` Advanced with --force: ${o.reason}` : ""}`)) },
+    ],
+  };
+}
+
+/** Writes a plan: the register is read and the plan made again under the NS-423 lock, so a change since the dry run is never overwritten; every file is written whole or not at all. */
+export async function applyPlan(ctx: RunContext, make: () => Promise<Plan>): Promise<Plan> {
+  return withLock(ctx.root, "missions", async () => {
+    const plan = await make();
+    for (const f of [...plan.files].reverse()) await writeAtomic(join(ctx.root, f.path), f.text); // the brief first: a row never points at nothing
+    return plan;
+  });
+}

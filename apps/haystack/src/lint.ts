@@ -170,6 +170,9 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     }
   }
 
+  // NS-433: the mission register, only when [missions] is declared.
+  issues.push(...(await (await import("./mission-register.ts")).lintMissions(root, config)));
+
   // NS-391: the census of identities (opt-in): a vanished item, capability or pin is an error, by name.
   const censusPath = config.register?.census;
   let identities: Identities | undefined;

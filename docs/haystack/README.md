@@ -21,6 +21,7 @@ right:
 | [cold tests](cold.md) | would a newcomer get anywhere? an agent that has never seen the project, judged by a rubric; a fifth of health |
 | [landing queue](landing.md) | reviewed changes waiting their turn to land: durable, ordered, exact SHAs, read-only to agents |
 | [work](work.md) | streams, sprints, the burnzone and the fire warden: motion without a project manager or flags |
+| [missions](missions.md) | the unit of agentic work: a goal, targets held as a gate, a scope, and status and ETA from evidence |
 
 Start with `hs ideas` in a terminal, or the README's "ideas" and "rungs".
 [Adopting hs](../adopt.md) walks an existing repository through it. [Haystack

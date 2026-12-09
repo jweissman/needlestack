@@ -28,7 +28,7 @@ test("the wire: one answer per line, in order, ids echoed; errors are codes, nev
     "{not json",
     { id: 6, op: "items", args: [] },
   );
-  expect(hello).toMatchObject({ id: "a", ok: true, result: { protocol: 1, ops: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations"] } });
+  expect(hello).toMatchObject({ id: "a", ok: true, result: { protocol: 1, ops: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations", "mission"] } });
   expect(hello.snapshot).toMatch(/^[0-9a-f]{7}(\+dirty)?:[0-9a-f]{12}$/);
   expect(unknown).toMatchObject({ id: 2, ok: false, error: { code: "unknown_op" } });
   expect(bad).toMatchObject({ id: 3, ok: false, error: { code: "bad_request" } });
