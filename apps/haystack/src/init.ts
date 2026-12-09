@@ -428,6 +428,7 @@ export function propose(d: Discovery): string {
       const shown = unknown.slice(0, 12).map((s) => str(s.word)).join(", ");
       if (unknown.length) out.push(`# These words are not known yet; add each under the state it means: ${shown}${unknown.length > 12 ? `, and ${unknown.length - 12} more` : ""}`);
     }
+    out.push('# census = "ratchets/identities.json"   # NS-391: hold every item, capability and pin ID; hs ratchets --update writes it, a vanished ID then fails verify by name');
     out.push("");
     const left = (d.candidates ?? []).filter((c) => !c.chosen);
     if (left.length) {

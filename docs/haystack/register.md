@@ -27,6 +27,19 @@ from git history, and what is ready.
 - the three maps ([maps](maps.md));
 - streams, sprints and the burnzone ([work](work.md)).
 
+**A census of its IDs (opt in).** `[register] census = "ratchets/identities.json"`
+holds the IDs of the register's items, the atlas's capabilities and its pins
+(`CAPABILITY/claim-slug`, or the pin's own id), as
+`{ "items": [...], "capabilities": [...], "pins": [...] }`. It follows the
+provider census's rules: an ID that disappears (a deleted row, a deleted
+`- pin:` line) fails `hs verify` and `hs lint` by name, with the commit that
+last touched it; new IDs are fine, and `hs ratchets --update` records them; it
+never removes one. To retire an ID on purpose, remove it from the census file in
+the same change. A census that was committed and is gone is an error, never
+read as empty. It sits under `[register]` because every identity in it is
+written in the register's or the atlas's Markdown; without the key nothing
+changes. `hs init` proposes it, commented out.
+
 **Merging, when several people or agents change it at once.** Two changes to
 different rows of one table (a state change here, a new row there) are a text
 conflict in git. `hs register merge BASE OURS THEIRS` is a git merge driver

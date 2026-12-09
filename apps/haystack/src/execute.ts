@@ -432,6 +432,17 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
       changed.push(`census ${r.provider}: +${grown.added} (${path})`);
     }
   }
+  // The census of Markdown identities (NS-391) grows the same way: new IDs are added, a vanished one stays and keeps failing.
+  const identityCensus = ctx.config.register?.census;
+  if (!only && identityCensus) {
+    const { identities } = await lintFacts(ctx);
+    const { grownIdentities } = await import("./identities.ts");
+    const grown = identities ? grownIdentities(ctx.root, identityCensus, identities) : undefined;
+    if (grown) {
+      await Bun.write(`${ctx.root}/${identityCensus}`, `${JSON.stringify(grown.census, null, 2)}\n`);
+      changed.push(`census identities: +${grown.added} (${identityCensus})`);
+    }
+  }
   for (const r of await measureRatchets(ctx, only)) {
     const ratchet = ctx.config.ratchet?.[r.name];
     if (!ratchet?.baseline || r.reading === undefined) continue;

@@ -3,7 +3,9 @@
 // Warnings are things a tool will silently ignore or guess about.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { parseAtlas, placer, type Atlas } from "./atlas.ts";
+import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
+import { judgeIdentities, type Identities } from "./identities.ts";
+import { atlasPins } from "./pins.ts";
 import { DEFAULT_KINDS, distance, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
@@ -17,6 +19,8 @@ export interface LintResult {
   errors: LintIssue[];
   warnings: LintIssue[];
   checked: { sources: string[]; tables: number; rows: number; atlas: string | null };
+  /** The IDs written now, when `[register] census` is set (NS-391): what `hs ratchets --update` records. */
+  identities?: Identities;
 }
 
 const SEVERITY = /^(S[0-3]|critical|major|minor|trivial|blocker|high|medium|low|\d+(\.\d+)?)$/i;
@@ -158,10 +162,29 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     }
   }
 
+  // NS-391: the census of identities (opt-in): a vanished item, capability or pin is an error, by name.
+  const censusPath = config.register?.census;
+  let identities: Identities | undefined;
+  if (censusPath) {
+    const atlasFile = atlasSource && !atlasSource.startsWith("provider:") ? atlasSource : undefined;
+    identities = {
+      items: items.map((i) => i.id),
+      capabilities: atlas && atlasFile ? [...allCapabilities(atlas).keys()] : [],
+      pins: atlas && atlasFile ? atlasPins(atlas).map((p) => p.pin.id) : [],
+    };
+    // A source that could not be read is already an error above; judging against half a register would only repeat it.
+    const unread = issues.some((i) => i.level === "error" && (i.rule === "missing-source" || i.rule === "missing-atlas" || i.rule === "no-tables"));
+    const j = judgeIdentities(root, censusPath, identities, { items: sources.join(", "), capabilities: atlasFile, pins: atlasFile });
+    if (!unread) for (const m of j.errors) add("error", censusPath, "census", m);
+    else if (j.errors.length) add("error", censusPath, "census", "not judged: a source could not be read (see above)");
+    for (const m of j.warnings) add("warning", censusPath, "census-new", m);
+  }
+
   return {
     errors: issues.filter((i) => i.level === "error"),
     warnings: issues.filter((i) => i.level === "warning"),
     checked: { sources, tables: tableCount, rows: rows.length, atlas: atlasSource },
+    ...(identities ? { identities } : {}),
   };
 }
 

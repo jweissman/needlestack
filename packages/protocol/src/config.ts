@@ -93,6 +93,12 @@ export interface RegisterConfig {
   adapter?: string;
   /** Id prefixes that may share a table (`["OR", "PG"]`): a consolidated history table is not a typo. */
   prefixes?: string[];
+  /**
+   * A census file of the IDs written in Markdown, `{ "items": [...], "capabilities": [...], "pins": [...] }` (NS-391):
+   * the register's items, the atlas's capabilities and its pins (`CAPABILITY/claim-slug` or the pin's own id).
+   * An ID that disappears fails verify by name until a person removes it from the file; `hs ratchets --update` adds new ones.
+   */
+  census?: string;
 }
 
 /**
