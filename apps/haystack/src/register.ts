@@ -154,17 +154,22 @@ export function inOrder(item: Item): Item {
 }
 
 /** The fields an item can have, as a selector reads them: the register's columns, and the ones worked out. */
-export const ITEM_FIELDS = [...ITEM_ORDER, "facet", "tag", "stream"] as const;
+export const ITEM_FIELDS = [...ITEM_ORDER, "facet", "tag", "stream", "epic"] as const;
 
 const KNOWN = [...ITEM_FIELDS];
 
-/** A selector over items: an unknown field is an error. A stream's own `where` may not use `stream` (it would recurse). */
-export function itemSelector(src: string, o: { inStream?: boolean } = {}): (get: (field: string) => string | string[] | undefined) => boolean {
-  const known = o.inStream ? KNOWN.filter((f) => f !== "stream") : KNOWN;
+/**
+ * A selector over items: an unknown field is an error. A stream's own `where` may not use `stream` or `epic`, nor an
+ * epic's: both are worked out from selectors, so one inside a selector would recurse.
+ */
+export function itemSelector(src: string, o: { inStream?: boolean; inEpic?: boolean } = {}): (get: (field: string) => string | string[] | undefined) => boolean {
+  const inside = o.inStream ? "stream" : o.inEpic ? "epic" : undefined;
+  const known = inside ? KNOWN.filter((f) => f !== "stream" && f !== "epic") : KNOWN;
   try {
     return selector(src, known);
   } catch (e) {
-    if (o.inStream && /no field "stream"/.test((e as Error).message)) throw new Error(`selector: a stream's where cannot use "stream" (it is what the stream picks): "${src}"`);
+    const bad = inside && /no field "(stream|epic)"/.exec((e as Error).message)?.[1];
+    if (bad) throw new Error(`selector: a ${inside}'s where cannot use "${bad}" (streams and epics are what selectors pick, not what they read): "${src}"`);
     throw e;
   }
 }

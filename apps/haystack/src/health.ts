@@ -2,7 +2,8 @@
 //
 //   defects   what is wrong: open defects and friction, weighted by priority (P0 hurts most)
 //   features  what was promised: how much of it is delivered, and how much of that is proven by pins
-//   debt      what slows the work down: open debt items, ratchets that slipped, notes nobody triaged
+//   debt      what slows the work down: open debt items, ratchets that slipped, initiatives missed two sprints
+//             running (each weighs as a slipped ratchet, 10), notes nobody triaged
 //
 // Every item is in one register; its facet comes from its kind (defect, friction → defects; feature,
 // requirement → features; debt → debt) or, for registers that tag rather than kind, a hashtag (#bug, #feature,
@@ -53,6 +54,8 @@ export interface HealthSignals {
   pins?: { total: number; holding: number };
   /** Ratchets by status: regressed ones are debt. */
   ratchets?: { status?: string }[];
+  /** Initiatives (initiatives.ts) missed in each of the last two closed sprints: each counts as a slipped ratchet does (10 of debt load). */
+  missedInitiatives?: string[];
   /** Raw notes waiting for triage. */
   untriaged?: number;
   /** Cold tests (cold.ts): 0–100 from each regime's current median, or unknown. */
@@ -108,11 +111,12 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   // A ratchet that could not be measured is unknown, not slipped: said, never scored (NS-296).
   const unmeasured = (signals.ratchets ?? []).filter((r) => r.status === "unknown" || r.status === "error").length;
   const pile = Math.max(0, (signals.untriaged ?? 0) - 10);
-  const tLoad = debt.reduce((n, i) => n + weightOf(i.pri), 0) + slipped * 10 + pile;
+  const missed = signals.missedInitiatives ?? [];
+  const tLoad = debt.reduce((n, i) => n + weightOf(i.pri), 0) + slipped * 10 + missed.length * 10 + pile;
   const t: FacetHealth = {
     score: ease(tLoad, 30),
     known: live.length > 0,
-    says: [debt.length ? `${debt.length} open` : "no debt items", slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", unmeasured ? `${unmeasured} unmeasured` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
+    says: [debt.length ? `${debt.length} open` : "no debt items", slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", unmeasured ? `${unmeasured} unmeasured` : "", missed.length ? `${missed.length} initiative${missed.length === 1 ? "" : "s"} missed two sprints running (${missed.join(", ")})` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
     open: debt.length,
     top: heaviest(debt),
   };
@@ -165,6 +169,10 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { currentSprint } = await import("./sprint.ts");
   const { commitmentsOf } = await import("./facets.ts");
   const commitments = commitmentsOf(items, currentSprint(root, config)?.streams.flatMap((s) => s.ids));
+  // NS-437: a standing delta missed in each of the last two closed sprints counts against debt.
+  const { missedTwice } = await import("./initiatives.ts");
+  const { readSprints } = await import("./sprint.ts");
+  const missedInitiatives = Object.keys(config.initiative ?? {}).length ? missedTwice(config, readSprints(root, config), readings(root)) : [];
   // Verify's own evidence, when it was taken at this clean HEAD: the same verdicts, never read twice (NS-296).
   const facts = await import("./facts.ts");
   const kept = facts.keptEvidence(root, "verify");
@@ -180,7 +188,7 @@ export async function projectHealth(root: string, config: import("../../../packa
       .catch(() => 0);
     const { coldFacet } = await import("./cold.ts");
     const pins = { total: pinSeen.length, holding: pinSeen.filter((o) => o.value === true).length };
-    const h = health(items, { pins, ratchets, untriaged, cold: coldFacet(root, config), commitments }, (config as { health?: HealthConfig }).health);
+    const h = health(items, { pins, ratchets, untriaged, cold: coldFacet(root, config), commitments, missedInitiatives }, (config as { health?: HealthConfig }).health);
     return { ...h, read: `verify's evidence at ${kept.revision}`, items };
   }
   // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
@@ -206,7 +214,7 @@ export async function projectHealth(root: string, config: import("../../../packa
     .catch(() => 0);
   const { coldFacet } = await import("./cold.ts");
   const cold = coldFacet(root, config);
-  return { ...health(items, { pins, ratchets, untriaged, cold, commitments }, (config as { health?: HealthConfig }).health), items };
+  return { ...health(items, { pins, ratchets, untriaged, cold, commitments, missedInitiatives }, (config as { health?: HealthConfig }).health), items };
 }
 
 // ---- The meter in colour: the health manager's face ----

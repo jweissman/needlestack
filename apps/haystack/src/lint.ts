@@ -4,6 +4,8 @@
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
+import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
+import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins } from "./pins.ts";
 import { DEFAULT_KINDS, distance, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
@@ -46,6 +48,16 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       add("error", `.haystack [stream.${name}]`, "stream-where", (e as Error).message);
     }
   }
+  // NS-436: an epic's selector parses, names only fields items have, and does not use `stream` or `epic`.
+  for (const [name, e] of Object.entries(config.epic ?? {})) {
+    try {
+      itemSelector(e.where ?? "", { inEpic: true });
+    } catch (err) {
+      add("error", `.haystack [epic.${name}]`, "epic-where", (err as Error).message);
+    }
+  }
+  // NS-437: an initiative's delta parses and names a measure or ratchet that exists.
+  for (const p of initiativeProblems(config)) add("error", `.haystack [initiative.${p.name}]`, "initiative", p.message);
   const sources = config.register?.sources ?? [];
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 
@@ -122,6 +134,13 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   for (const f of faults) {
     const m = /^(\S+:\d+): (.*)$/.exec(f);
     add("error", m?.[1] ?? "register", "structure", m?.[2] ?? f);
+  }
+
+  // NS-436: once any epic is declared, work in no epic is one warning, so coverage can be driven to zero.
+  if (Object.keys(config.epic ?? {}).length && !issues.some((x) => x.rule === "epic-where")) {
+    const member = epicMembership(config, (i) => baseFields(i, config.health));
+    const text = uncoveredText(items.filter((i) => i.kind !== "initiative" && !member(i).length).map((i) => i.id));
+    if (text) add("warning", ".haystack [epic.*]", "epic-uncovered", text);
   }
 
   const states = statesOf(config.register);

@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { unknownFields, type Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { baseFields, epicMembership } from "./epics.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate, type PlanNomination } from "./plan.ts";
 import { ITEM_FIELDS, itemSelector, type Item } from "./register.ts";
@@ -38,33 +39,29 @@ export function streamsOf(config: HaystackConfig): Stream[] {
   return Object.entries((config as { stream?: Record<string, { about?: string; where: string }> }).stream ?? {}).map(([name, s]) => ({ name, about: s.about, where: s.where }));
 }
 
-/** An item's fields as a selector reads them. `stream` needs `which` (streamOf); without it the field is unset. */
-export function itemFields(i: Item, health?: HealthConfig, which?: (i: Item) => string): Fields {
-  return (f) => {
-    if (f === "facet") return facetOf(i, health);
-    if (f === "stream") return which?.(i);
-    if (f === "tag" || f === "tags") return i.tags ?? [];
-    if (f === "needs") return i.needs;
-    const v = (i as unknown as Record<string, unknown>)[f];
-    return typeof v === "string" ? v : undefined;
-  };
+/** An item's fields as a selector reads them. `stream` needs `which` (streamOf) and `epic` needs `epics` (epicMembership); without them the field is unset. */
+export function itemFields(i: Item, health?: HealthConfig, which?: (i: Item) => string, epics?: (i: Item) => string[]): Fields {
+  const base = baseFields(i, health);
+  return (f) => (f === "stream" ? which?.(i) : f === "epic" ? epics?.(i) : base(f));
 }
 
 /** What a selector, `--by` and `--fields` read items through: the health config (facets) and the stream of each item. */
 export interface View {
   health?: HealthConfig;
   which?: (i: Item) => string;
+  /** The epics an item is in (epics.ts): a multi-valued field. */
+  epics?: (i: Item) => string[];
 }
 
 /** The view of a repository's config. */
 export function viewOf(config: HaystackConfig): View {
   const health = (config as { health?: HealthConfig }).health;
-  return { health, which: streamOf(streamsOf(config), health) };
+  return { health, which: streamOf(streamsOf(config), health), epics: epicMembership(config, (i) => baseFields(i, health)) };
 }
 
 /** One item's values for a field: a list field gives each value, a missing one gives none. */
 export function valuesOf(i: Item, field: string, view: View = {}): string[] {
-  const v = itemFields(i, view.health, view.which)(field);
+  const v = itemFields(i, view.health, view.which, view.epics)(field);
   return v === undefined ? [] : Array.isArray(v) ? v : [v];
 }
 
@@ -107,7 +104,7 @@ export function tally(items: Item[], by: string[], view: View = {}): Tally {
 export function whereOf(src: string | undefined, view: View = {}): (i: Item) => boolean {
   if (!src) return () => true;
   const pick = itemSelector(src);
-  return (i) => pick(itemFields(i, view.health, view.which));
+  return (i) => pick(itemFields(i, view.health, view.which, view.epics));
 }
 
 /** The same, from a config (hs burnzone --where). */
@@ -118,7 +115,7 @@ export function itemPicker(src: string, config: HaystackConfig): (i: Item) => bo
 /** Which stream each item is in: the first whose selector picks it, else unsorted. */
 export function streamOf(streams: Stream[], health?: HealthConfig): (i: Item) => string {
   const preds = streams.map((s) => ({ name: s.name, pick: itemSelector(s.where, { inStream: true }) }));
-  return (i) => preds.find((p) => p.pick(itemFields(i, health)))?.name ?? UNSORTED;
+  return (i) => preds.find((p) => p.pick(baseFields(i, health)))?.name ?? UNSORTED;
 }
 
 const SEV: Record<string, number> = { P0: 8, P1: 4, P2: 2, P3: 1 };

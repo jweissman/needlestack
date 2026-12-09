@@ -161,6 +161,22 @@ export interface MissionsConfig {
   phases?: string[];
 }
 
+/** An epic (docs/haystack/epics.md): a named selector over the register; an item may be in several. */
+export interface EpicConfig {
+  about?: string;
+  /** The same selector language as `--where` and `[stream.*]`; it cannot use `stream` or `epic`. */
+  where: string;
+}
+
+/** A standing delta (docs/haystack/initiatives.md): a measure that must move by this much each sprint. */
+export interface InitiativeConfig {
+  about?: string;
+  /** Any [measure.NAME] or [ratchet.NAME]. */
+  measure: string;
+  /** "-2%" or "-50" (a change down) or "+1" (a change up): relative with %, else absolute. The sign is the required direction. */
+  per_sprint: string;
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   /** hs work: who tries an item, in order. Cheap first; the next rung only when the one before is stuck. */
@@ -177,6 +193,10 @@ export interface HaystackConfig {
   register?: RegisterConfig;
   /** Missions: ids `m<N>-<phase>-r<k>`, exactly one active, a brief per revision, `hs mission` and `hs gate mission`. */
   missions?: MissionsConfig;
+  /** Epics: named selectors over the register, so coverage can be read (hs epics). */
+  epic?: Record<string, EpicConfig>;
+  /** Initiatives: standing deltas per sprint over a measure or ratchet; a sprint does not close while one is missed. */
+  initiative?: Record<string, InitiativeConfig>;
   atlas?: AtlasConfig;
   punchlist?: PunchlistConfig;
   support?: Record<string, SupportTask>;

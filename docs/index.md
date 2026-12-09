@@ -36,6 +36,8 @@ server) and pals (companions) are **frozen** in this repository until hs integra
 | [Maps](haystack/maps.md) | The atlas and what is placed where |
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
 | [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |
+| [Epics](haystack/epics.md) | Named selectors over the register: coverage by effective state, uncovered items, overlaps, `epic` as a field |
+| [Initiatives](haystack/initiatives.md) | Standing deltas per sprint over a measure: judged at sprint close, a forced close needs a reason, two misses weigh on health |
 | [Missions](haystack/missions.md) | The unit of agentic work: goal, targets as a gate, scope, status and ETA from evidence |
 | [News](haystack/news.md) | `hs news`: eight lines of what matters, and the mission line that heads other reports |
 | [Item-ID leases](haystack/leases.md) | Ranges of register ids for lanes, so parallel branches never allocate the same id |

@@ -56,17 +56,27 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
     const picks = S.rank(facts.items, streams, { lookalikes, notes, nominations: readNominations(ctx.root) }, ctx.config.health);
     const c = S.cycle(closing, facts.items, picks, streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
-    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+    // NS-437: a sprint does not close while a standing delta is missed or unknown; --force --reason closes it, recorded.
+    const I = await import("../../initiatives.ts");
+    const { readings } = await import("../../measure.ts");
+    const judged = I.judgeAll(ctx.config, closing, readings(ctx.root));
+    const blocked = I.blocking(judged);
+    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
     console.log(`CYCLE ${closing.id} → ${c.next.id}`);
     console.log(`  stable     ${stable ? "✓ verify passes" : `✗ verify fails (${v.failures.length}): ${v.failures[0]}`}`);
+    for (const j of judged) console.log(`  initiative ${j.verdict === "met" ? "✓" : j.verdict === "missed" ? "✗" : "?"} ${I.describe(j)}`);
     console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
     console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
     if (c.dropped.length) console.log(`  left       ${c.dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`);
     console.log(`  next       ${c.next.id}: ${[...c.next.sprint.entries()].map(([k, v]) => `${k} ${v.length}`).join(" · ")}`);
     if (!o.flags.has("apply")) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
     if (!stable && !o.flags.has("force")) throw new Error("get to stable first: verify must pass before a sprint closes (--force closes it anyway)");
+    const reason = one(o, "reason")?.trim();
+    if (blocked.length && !(o.flags.has("force") && reason))
+      throw new Error(`${closing.id} cannot close: ${blocked.map(I.describe).join("; ")}. ${o.flags.has("force") ? "--force needs --reason R to close anyway" : "--force --reason R closes it anyway, and the reason is recorded in the sprint file"}`);
+    const forced = blocked.length ? `- **Forced close:** ${blocked.map(I.describe).join("; ")}. Reason: ${reason}\n` : "";
     const { appendFileSync } = await import("node:fs");
-    appendFileSync(join(ctx.root, closing.path), c.review);
+    appendFileSync(join(ctx.root, closing.path), c.review.replace(/\n$/, `\n${forced}`));
     const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
     const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
     console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);
