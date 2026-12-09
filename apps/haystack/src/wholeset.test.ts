@@ -22,20 +22,20 @@ const REGISTER = "| id | what | kind | state | pri | capability |\n|---|---|---|
 const ATLAS = "## A\n- `c` C\n  - pin: works → a.test.ts › ok\n";
 const TEST = `import { expect, test } from "bun:test";\ntest("ok", () => expect(1).toBe(1));\n`;
 
-test("a held value with no command is unknown, cause unread; with a command it is judged as before", async () => {
+test("a held value with no command is observed beside the ratchets verdict, never in it; with a command it is judged as before", async () => {
   const root = repo({ "perf.json": '{"p95":42}', "register.md": REGISTER });
   try {
     const none = await runGate(ctx(root, { register: { sources: ["register.md"] }, ratchet: { perf: { source: "perf.json" } } }, ["ratchet:perf"]), "g");
-    expect(none.passed).toBe(false);
-    expect(none.evidence.verdicts[0]).toMatchObject({ outcome: "unknown", causes: ["unread"] });
-    expect(none.failures[0]).toContain("is unread");
+    expect(none.passed).toBe(true);
+    expect(none.evidence.verdicts[0]).toMatchObject({ outcome: "holds" });
     expect(none.evidence.observations[0]).toMatchObject({ id: "ratchet:perf/p95", cause: "unread" });
-    const { ratchetsVerdict } = await import("./execute.ts");
-    const { heldResults } = await import("./held.ts");
-    expect(ratchetsVerdict("ratchets", heldResults("perf", { source: "perf.json" }, '{"p95":42}', '{"p95":42}') as never, {} as never, "r", "t").verdict.outcome).toBe("holds");
-    const read = await runGate(ctx(root, { register: { sources: ["register.md"] }, ratchet: { perf: { source: "perf.json", command: `echo '{"p95":42}'` } } }, ["ratchet:perf"]), "g");
-    expect(read.passed).toBe(true);
-    expect(read.evidence.verdicts[0]).toMatchObject({ outcome: "holds" });
+    const { verify } = await import("./execute.ts");
+    const v = await verify(ctx(root, { register: { sources: ["register.md"] }, ratchet: { perf: { source: "perf.json" } } }, ["lint"]));
+    expect(v.failures).toEqual([]);
+    expect(v.notices.join("\n")).toContain("1 held value unread by hs");
+    const read = await runGate(ctx(root, { register: { sources: ["register.md"] }, ratchet: { perf: { source: "perf.json", command: `echo '{"p95":50}'` } } }, ["ratchet:perf"]), "g");
+    expect(read.passed).toBe(false);
+    expect(read.evidence.verdicts[0]).toMatchObject({ outcome: "fails" });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

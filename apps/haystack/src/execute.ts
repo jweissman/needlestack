@@ -465,8 +465,6 @@ export const pinReason = (p: PinResult) => `${p.name} does not hold${p.name.star
 export const ratchetReason = (r: RatchetResult): string | undefined =>
   r.status === "error"
     ? `${r.name} could not be measured (${r.detail || "it printed nothing"})`
-    : r.status === "observed"
-      ? `${r.name} is unread: ${r.detail || "no command reads it"} (add command = "…" to its [ratchet] to read today's value)`
     : r.status !== "regressed"
       ? undefined
       : r.existence
@@ -502,10 +500,10 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
     return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : [] }, revision, at);
   });
   const fails = ratchets.filter((r) => r.status === "regressed").map((r) => prefix + ratchetReason(r)!);
-  // Held but unread is unknown, never a pass (NS-392): the set was not wholly read.
-  const unknown = ratchets.filter((r) => r.status === "error" || r.status === "observed").map((r) => prefix + ratchetReason(r)!);
+  const unknown = ratchets.filter((r) => r.status === "error").map((r) => prefix + ratchetReason(r)!);
   const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`);
-  return { observations, verdict: verdictOf(rule, observations, fails, unknown, next) };
+  // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
+  return { observations, verdict: verdictOf(rule, observations.filter((o) => o.cause !== "unread"), fails, unknown, next) };
 }
 
 /** Each provider as observed for this command: what it gave, from which inputs, run or reused. */
@@ -566,6 +564,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const pinsV = pinsVerdict("pins", pins, ctx.revision, at, "pin: ");
   const ratchetsV = ratchetsVerdict("ratchets", ratchets, ctx.config, ctx.revision, at, "ratchet: ");
   const { observations: boundarySeen, verdict: boundariesV } = await boundariesVerdict(ctx, "boundaries", at, "boundary: ");
+  const unread = ratchets.filter((r) => r.status === "observed");
   const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
   const failures = reasons(evidence);
   keepEvidence(ctx.root, "verify", evidence);
@@ -586,7 +585,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     },
     ratchets,
     pins: pins.map((p) => ({ name: p.name, holds: p.holds })),
-    ...(await watchList(ctx)),
+    ...(await watchList(ctx).then((w) => ({ ...w, notices: [...w.notices, ...(unread.length ? [`${unread.length} held value${unread.length === 1 ? "" : "s"} unread by hs (the repository's own tools hold ${unread.length === 1 ? "it" : "them"}): add command = "…" to its [ratchet] to gate ${unread.length === 1 ? "it" : "them"}`] : [])] }))),
     evidence,
     next: nextSteps(evidence),
   };

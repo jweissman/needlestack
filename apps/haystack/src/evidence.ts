@@ -15,7 +15,7 @@ export type Outcome = "holds" | "fails" | "unknown";
 /**
  * Why a verdict is not "holds" (NS-324): the product is wrong; the check itself broke (it exited without an answer,
  * timed out, or its source is missing); the environment refused it (the sandbox); the evidence is stale; the
- * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361); or part of the set a verdict is over was not read: a held value with no command to read it, a pin whose test never ran, a register a source or provider of which could not be read ("unread" and "never run", NS-392). Only "product" is a finding about the software.
+ * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361); or part of the set a verdict is over was not read: a held value with no command to read it (observed beside the ratchets verdict, not in it), a pin whose test never ran, a register a source or provider of which could not be read ("unread" and "never run", NS-392). Only "product" is a finding about the software.
  */
 export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled" | "blocked" | "unread" | "never run";
 
