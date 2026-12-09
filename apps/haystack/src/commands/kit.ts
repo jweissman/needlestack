@@ -16,9 +16,12 @@ export interface Options {
   words: string[];
 }
 
-export const BOOLEAN = new Set(["pure", "version", "explain", "no-mind", "keep-all", "adopt", "sketch", "sprint", "json", "apply", "update", "stdio", "help", "once", "fresh", "items", "open", "why", "strict", "all", "run", "workflow", "force", "delete-branch", "dry-run", "batch", "accept-config", "no-worktree", "adoption", "gate-readiness", "keep-oracle"]);
+/** Flags every command takes without a value, and which cli.ts reads before it knows the command. A command's own go in its `booleans` (NS-407). */
+export const GLOBAL_BOOLEAN = ["help", "version", "json", "apply", "pure", "fresh"];
 
-export function options(args: string[]): Options {
+/** Parse argv. `booleans` are the flags known to take no value: the globals plus what commands declare (booleanFlags in registry.ts). */
+export function options(args: string[], booleans: Iterable<string> = []): Options {
+  const BOOLEAN = new Set([...GLOBAL_BOOLEAN, ...booleans]);
   const values = new Map<string, string[]>();
   const flags = new Set<string>();
   const words: string[] = [];

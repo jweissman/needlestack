@@ -45,6 +45,8 @@ export const command: Command = {
   group: "core",
   order: 200,
   mode: "plan",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["keep-oracle"],
   summary: "adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion",
   usage: [
     "adopt provider --command CMD [--oracle CMD] [--name N] [--inputs \"GLOB …\"] [--apply] [--json]",

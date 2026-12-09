@@ -31,6 +31,8 @@ export const command: Command = {
   group: "agents",
   order: 80,
   mode: "dispatch",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["keep-all"],
   summary: "an evolutionary cycle for the agent brief: variants work one item, scored",
   usage: ["evolve ITEM [--n 10] [--parallel 3] [--profile local] [--timeout S] [--genes a,b] [--keep-all]", "                                      an evolutionary cycle for the agent brief: N variants (genes) work ITEM in", "                                      their own lanes; gates, a hidden judge (.git/haystack/judges/ITEM.test.ts)", "                                      and the diff score them; the next cycle mutates the winner. evolve history"],
   experimental: true,

@@ -18,6 +18,8 @@ export const command: Command = {
   group: "core",
   order: 180,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["run"],
   summary: "what this change may affect, what proves it, what ran, what nothing covers",
   usage: ["assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers"],
   reads: ["atlas", "pins"],

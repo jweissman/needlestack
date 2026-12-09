@@ -26,6 +26,8 @@ export const command: Command = {
   group: "core",
   order: 210,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["no-worktree"],
   summary: "check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing",
   usage: [
     "provider check --command CMD | --name NAME [--timeout S] [--no-worktree] [--json]",

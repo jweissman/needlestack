@@ -24,6 +24,8 @@ export const command: Command = {
   group: "workflow",
   order: 130,
   mode: "land",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["dry-run", "accept-config"],
   summary: "stack lanes on trunk, gate the batch once, fast-forward, receipt",
   usage: ["land LANE... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
   beyond: ["git"],

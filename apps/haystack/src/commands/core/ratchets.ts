@@ -20,6 +20,8 @@ export const command: Command = {
   group: "core",
   order: 80,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["update"],
   summary: "numbers that may only get better; --update tightens improved baselines",
   usage: ["ratchets [--update] [--json]"],
   reads: ["verify", "readings"],

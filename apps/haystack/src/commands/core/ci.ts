@@ -44,6 +44,8 @@ export const command: Command = {
   group: "core",
   order: 160,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["workflow"],
   summary: "the pull request comment: touched pins, ratchet deltas, items since a base",
   usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment"],
   reads: ["atlas", "items", "pins", "readings"],

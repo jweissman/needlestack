@@ -50,6 +50,8 @@ export const command: Command = {
   group: "agents",
   order: 70,
   mode: "serve",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["no-mind", "once"],
   summary: "Haystack's agent with a pal's face: answers @steward by running named hs commands",
   usage: ["steward [once] [--every S] [--no-mind]", "                                      Haystack's agent with a pal's face (🧭): answers @steward in the rooms by", "                                      running hs's named commands under [steward] grant (read by default)", "steward digest [--apply]              the day in the household and the meter; --apply posts it (and to Slack)"],
   beyond: ["postbox"],

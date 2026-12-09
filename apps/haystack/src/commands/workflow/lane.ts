@@ -36,6 +36,8 @@ export const command: Command = {
   group: "workflow",
   order: 120,
   mode: "write",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["force", "delete-branch"],
   summary: "working copies for work in flight: list, new, adopt, rm",
   usage: ["lane list [--json]                    every lane: recorded lanes plus worktrees git knows, ahead/behind trunk", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force]", "                                      remove the working copy (an adopted one is only released); keeps the branch"],
   beyond: ["git worktrees"],

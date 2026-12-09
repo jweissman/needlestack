@@ -22,6 +22,8 @@ export const command: Command = {
   group: "core",
   order: 50,
   mode: "show",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["items", "open"],
   summary: "the feature map with the register rolled up onto it",
   usage: ["atlas [--items] [--open] [--depth N] [--json]", "                                      the feature map with the register rolled up onto it"],
   reads: ["atlas", "items"],

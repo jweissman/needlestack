@@ -35,6 +35,8 @@ export const command: Command = {
   group: "core",
   order: 150,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["adopt", "update", "all"],
   summary: "module boundaries: imports crossing a line, cycles, the largest knot",
   usage: ["boundaries [NAME] [--all] [--update|--adopt] [--json]", "                                      module boundaries: imports crossing a line, module cycles, the largest knot", "                                      of files; a ratchet over the set of violations (--adopt writes the first baseline)"],
   beyond: ["import graph"],

@@ -17,6 +17,8 @@ export const command: Command = {
   group: "plumbing",
   order: 20,
   mode: "serve",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["stdio"],
   summary: "runner mode (NDJSON runner protocol)",
   usage: ["serve --stdio                         runner mode (NDJSON runner protocol)"],
   run: serveRun,

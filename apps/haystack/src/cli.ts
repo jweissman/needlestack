@@ -13,7 +13,7 @@ import type { RunContext } from "./execute.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
-import { helpAll, manPage } from "./commands/registry.ts";
+import { booleanFlags, helpAll, manPage } from "./commands/registry.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
@@ -37,7 +37,7 @@ async function main(argv: string[]): Promise<number> {
     root = argv[1] ?? root;
     argv = argv.slice(2);
   }
-  const o = options(argv);
+  const o = options(argv, booleanFlags(COMMANDS));
   const [subject = o.flags.has("version") ? "version" : "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
     console.log(help(o.words));

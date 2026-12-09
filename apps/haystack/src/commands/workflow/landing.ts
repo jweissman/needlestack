@@ -37,6 +37,8 @@ export const command: Command = {
   group: "workflow",
   order: 135,
   mode: "plan",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["batch", "all"],
   summary: "the queue of changes waiting to land: queue, enqueue, hold, resume",
   usage: [
     "landing queue [--all] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",

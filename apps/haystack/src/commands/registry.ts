@@ -62,6 +62,8 @@ export interface Command {
   context?: boolean;
   /** An old name, kept working, not listed. */
   hidden?: boolean;
+  /** Its flags that take no value (NS-407). The parser runs before the command is known, so it takes the union of every command's. */
+  booleans?: string[];
   /** May change or go; not for a required gate. */
   experimental?: boolean;
   /** The exit code, or undefined when the words do not make a use of it (its page is shown, exit 2). */
@@ -88,6 +90,11 @@ export function registry(list: Command[]): Registry {
       by.set(w, c);
     }
   return { all: list, find: (w) => by.get(w) };
+}
+
+/** Every flag some command declares as boolean: what the parser is given (kit.ts adds the global ones). */
+export function booleanFlags(r: Registry): Set<string> {
+  return new Set(r.all.flatMap((c) => c.booleans ?? []));
 }
 
 /**

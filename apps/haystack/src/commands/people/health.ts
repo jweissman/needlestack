@@ -30,6 +30,8 @@ export const command: Command = {
   group: "people",
   order: 10,
   mode: "show",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["explain"],
   summary: "the meter: defects, features, debt and newcomers, from the register, pins, ratchets, notes",
   usage: ["health [--json]                       the meter: defects, features and debt, from the register, pins, ratchets, notes"],
   reads: ["items", "atlas", "pins", "notes", "readings"],

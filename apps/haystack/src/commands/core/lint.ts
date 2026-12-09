@@ -18,6 +18,8 @@ export const command: Command = {
   group: "core",
   order: 40,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["strict"],
   summary: "can every downstream tool read the register and atlas?",
   usage: ["lint [--strict] [--json]              can every downstream tool read the register and atlas?"],
   reads: ["items", "atlas"],

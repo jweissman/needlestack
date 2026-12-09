@@ -39,6 +39,8 @@ export const command: Command = {
   group: "people",
   order: 40,
   mode: "show",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["sketch"],
   summary: "critical paths through the register (--sketch asks a frontier model: experimental)",
   usage: ["guru [--sketch [QUESTION]] [--model M] [--json]", "                                      critical paths through the register; --sketch: a frontier model's plan (inference)"],
   reads: ["items"],

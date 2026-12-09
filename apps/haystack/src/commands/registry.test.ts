@@ -6,7 +6,8 @@ import { COMMANDS_DIR, commandFiles, render } from "../../../../scripts/gen-comm
 import { OPS } from "../kernel.ts";
 import { COMMANDS as STEWARD } from "../steward.ts";
 import { COMMANDS } from "./index.ts";
-import { GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, type Command } from "./registry.ts";
+import { options } from "./kit.ts";
+import { booleanFlags, GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register wake publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric agents agent work cold baselines validate burnzone warden steward evolve listen gate mcp kernel serve init verify".split(" ");
@@ -101,4 +102,16 @@ test("one new file is all a command takes: it is generated into the index, and a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a flag a command file declares in `booleans` is parsed without a value; an undeclared one takes the next word (NS-407)", () => {
+  const c = { name: "x", group: "core", mode: "show", summary: "s", usage: ["x"], booleans: ["keep-oracle"], run: async () => 0 } as Command;
+  const flags = booleanFlags(registry([c]));
+  expect(options(["x", "--keep-oracle", "word"], flags).flags.has("keep-oracle")).toBe(true);
+  expect(options(["x", "--keep-oracle", "word"], flags).words).toEqual(["x", "word"]);
+  expect(options(["x", "--keep-oracle", "word"]).values.get("keep-oracle")).toEqual(["word"]);
+  expect(options(["x", "--json", "word"]).words).toEqual(["x", "word"]);
+  // The real registry: declared flags reach the parser.
+  const real = booleanFlags(COMMANDS);
+  for (const f of ["keep-oracle", "dry-run", "accept-config", "gate-readiness"]) expect(real.has(f)).toBe(true);
 });

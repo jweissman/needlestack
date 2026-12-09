@@ -15,6 +15,8 @@ export const command: Command = {
   group: "core",
   order: 60,
   mode: "check",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["run"],
   summary: "the atlas pins: whether each claim's proof holds (--run runs them)",
   usage: ["pins [--run] [--json]"],
   reads: ["pins"],

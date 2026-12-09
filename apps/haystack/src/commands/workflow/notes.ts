@@ -31,6 +31,8 @@ export const command: Command = {
   group: "workflow",
   order: 20,
   mode: "plan",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["all"],
   summary: "untriaged notes; notes triage marks the ones an item carries",
   usage: ["notes [--all] [--json]                untriaged notes (--all: every note)", "notes triage --match TEXT --to ID|none [--apply]", "                                      mark the notes that say TEXT as carried by an item (or none: REASON)"],
   reads: ["notes"],

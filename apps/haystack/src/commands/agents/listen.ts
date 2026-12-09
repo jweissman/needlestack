@@ -28,6 +28,8 @@ export const command: Command = {
   group: "agents",
   order: 50,
   mode: "serve",
+  /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
+  booleans: ["once"],
   summary: "a persistent actor that claims agent jobs from needle serve",
   usage: ["listen [--needle URL] [--once]       persistent actor: claims agent jobs from needle serve"],
   run: listenRun,
