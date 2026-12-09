@@ -27,7 +27,11 @@ a note into a register item and marks it \`→ ID\`.
 
 `;
 
-const LINE = /^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?) ([^:]+): (.*?)(?: → (\S+))?$/;
+// Triage metadata is a trailing "→ ID" where ID is a register id or "none" / "none:REASON" (NS-425). Any other
+// trailing arrow ("Tokenizer → EOF") is part of the note's words. crates/hsr/src/intake.rs holds the same shape.
+const MARK = String.raw`[A-Za-z][A-Za-z0-9_-]*-\d+|none(?::\S*)?`;
+const LINE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?) ([^:]+): (.*?)(?: → (${MARK}))?$`);
+const MARK_TAIL = new RegExp(String.raw` → (?:${MARK})$`);
 
 export async function readNotes(root: string, config: RegisterConfig = {}): Promise<Note[]> {
   const file = Bun.file(`${root}/${notesPath(config)}`);
@@ -44,7 +48,9 @@ export async function addNote(root: string, config: RegisterConfig, text: string
 }
 
 async function addNoteLocked(root: string, config: RegisterConfig, text: string, author: string, now: Date): Promise<{ path: string; note: Note }> {
-  const clean = text.replace(/\s+/g, " ").trim();
+  let clean = text.replace(/\s+/g, " ").trim();
+  // Words that end like a triage mark would read as triaged: the writer keeps the marker its own by writing "->" there.
+  if (MARK_TAIL.test(clean)) clean = clean.replace(/ → (\S+)$/, " -> $1");
   if (!clean) throw new Error("a note needs some text (-m \"…\")");
   const path = notesPath(config);
   const full = `${root}/${path}`;

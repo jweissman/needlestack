@@ -23,7 +23,7 @@ pub struct Note<'a> {
 
 pub fn notes(text: &str) -> impl Iterator<Item = Note<'_>> {
     static LINE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?) ([^:]+): (.*?)(?: → (\S+))?$").unwrap()
+        Regex::new(r"^- (\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z)?) ([^:]+): (.*?)(?: → ([A-Za-z][A-Za-z0-9_-]*-\d+|none(?::\S*)?))?$").unwrap()
     });
     text.lines().enumerate().filter_map(|(index, line)| {
         let note = LINE.captures(line)?;
