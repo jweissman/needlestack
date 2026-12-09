@@ -6,6 +6,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { effectiveOf } from "./effective.ts";
 import { latest, read as readLedger, type LedgerEntry } from "./ledger.ts";
 import { verdictWords } from "./evidence.ts";
 import { readings, series, sparkline } from "./measure.ts";
@@ -126,7 +127,9 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const since = new Date(now.getTime() - windowDays * DAY).toISOString();
   const { items, faults } = await readRegister(ctx.root, ctx.config.register);
   const work = items.filter((i) => i.kind !== "initiative");
-  const open = work.filter((i) => i.state !== "closed");
+  const eff = effectiveOf(items);
+  const stateOf = (i: Item) => eff.get(i.id)!.state;
+  const open = work.filter((i) => stateOf(i) !== "closed" && stateOf(i) !== "held");
   const commitments = commitmentsOf(items, currentSprint(ctx.root, ctx.config, now)?.streams.flatMap((s) => s.ids));
 
   // Flow, from the register's git history.
@@ -243,7 +246,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     register: {
       sources: ctx.config.register?.sources ?? [],
       total: work.length,
-      by_state: count(work, (i) => i.state || "unset"),
+      by_state: count(work, (i) => stateOf(i) || "unset"),
       by_kind: count(work, (i) => i.kind),
       open_by_priority: count(open, (i) => i.pri || "none"),
       open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
@@ -321,8 +324,8 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   );
 
   const r = s.register;
-  const open = r.total - (r.by_state.closed ?? 0);
-  add(`REGISTER     ${r.total} work items · ${open} open · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
+  const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
+  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
   add(`  kinds      ${tally(r.by_kind)}`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);

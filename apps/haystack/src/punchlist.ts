@@ -9,6 +9,7 @@
 
 import type { Atlas } from "./atlas.ts";
 import { allCapabilities } from "./atlas.ts";
+import { effectiveOf } from "./effective.ts";
 import { DEFECT_KINDS, defectsLabel, type Item } from "./register.ts";
 
 export interface Punch {
@@ -41,12 +42,14 @@ export function punchlist(
 ): Punch[] {
   const kinds = opts.kinds ?? DEFECT_KINDS;
   const now = opts.now ?? new Date();
-  const open = (i: Item) => i.state !== "closed";
+  // Held work, own or inherited from its initiative, is not ranked (heldDefects lists it); closed work is gone.
+  const eff = effectiveOf(items);
+  const open = (i: Item) => i.state !== "closed" && eff.get(i.id)!.state !== "held";
   const defects = items.filter((i) => kinds.includes(i.kind) && open(i));
 
   // What each defect holds up, transitively, among open items.
   const dependents = new Map<string, string[]>();
-  for (const i of items) if (open(i)) for (const n of i.needs) dependents.set(n, [...(dependents.get(n) ?? []), i.id]);
+  for (const i of items) if (open(i) && i.kind !== "initiative") for (const { id: n } of eff.get(i.id)!.blockers) dependents.set(n, [...(dependents.get(n) ?? []), i.id]);
   const blocks = (id: string) => {
     const seen = new Set<string>();
     const walk = (x: string) => (dependents.get(x) ?? []).forEach((d) => !seen.has(d) && (seen.add(d), walk(d)));
@@ -91,10 +94,17 @@ export function punchlist(
   return scored.map((p, k) => ({ ...p, rank: k + 1 }));
 }
 
+/** Defects and friction left out of the ranking because they are held (own or inherited), each with its reason. */
+export function heldDefects(items: Item[], kinds: string[] = DEFECT_KINDS): { item: Item; why: string }[] {
+  const eff = effectiveOf(items);
+  return items.filter((i) => kinds.includes(i.kind) && i.state !== "closed" && eff.get(i.id)!.state === "held").map((i) => ({ item: i, why: eff.get(i.id)!.heldWhy! }));
+}
+
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function renderPunchlist(list: Punch[], opts: { why?: boolean } = {}): string {
-  if (!list.length) return `PUNCHLIST  ${defectsLabel(0)}`;
+export function renderPunchlist(list: Punch[], opts: { why?: boolean; held?: { item: Item; why: string }[] } = {}): string {
+  const tail = opts.held?.length ? ["", `  HELD, not ranked (${opts.held.length}): ${opts.held.map((h) => `${h.item.id} (${h.why.replace(/^held: /, "")})`).join(", ")}`] : [];
+  if (!list.length) return [`PUNCHLIST  ${defectsLabel(0)}`, ...tail].join("\n");
   const byPri = new Map<string, number>();
   for (const p of list) byPri.set(p.item.pri || "—", (byPri.get(p.item.pri || "—") ?? 0) + 1);
   const where = new Map<string, number>();
@@ -115,5 +125,5 @@ export function renderPunchlist(list: Punch[], opts: { why?: boolean } = {}): st
     );
     if (opts.why) out.push(`                ${p.severitySource} × ${p.impactSource.join(", ")}${p.item.kind !== "defect" ? ` · ${p.item.kind}` : ""}`);
   }
-  return out.join("\n");
+  return [...out, ...tail].join("\n");
 }

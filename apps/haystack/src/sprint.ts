@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { unknownFields, type Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { baseFields, epicMembership } from "./epics.ts";
+import { effectiveOf } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate, type PlanNomination } from "./plan.ts";
 import { ITEM_FIELDS, closedNotDelivered, isDelivered, itemSelector, type Item } from "./register.ts";
@@ -144,7 +145,8 @@ export function rank(items: Item[], streams: Stream[], s: SprintSignals = {}, he
   const which = streamOf(streams, health);
   const p = plan(items, undefined, s.nominations ?? new Map());
   const openIn = new Map<string, number>();
-  for (const i of items) if (i.state !== "closed" && i.state !== "held" && i.kind !== "initiative" && i.capability) openIn.set(i.capability, (openIn.get(i.capability) ?? 0) + 1);
+  const eff = effectiveOf(items);
+  for (const i of items) if (i.state !== "closed" && eff.get(i.id)!.state !== "held" && i.kind !== "initiative" && i.capability) openIn.set(i.capability, (openIn.get(i.capability) ?? 0) + 1);
   const notes = (s.notes ?? []).map((n) => n.toLowerCase());
   return p.next
     .map((c: Candidate) => {
@@ -285,6 +287,7 @@ export interface Cycle {
 export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: Stream[], config: HaystackConfig, o: { now?: Date; size?: number } = {}): Cycle {
   const now = o.now ?? new Date();
   const byId = new Map(items.map((i) => [i.id, i]));
+  const eff = effectiveOf(items);
   const ids = closing.streams.flatMap((x) => x.ids);
   const done = ids.filter((id) => { const i = byId.get(id); return !!i && isDelivered(i); });
   const dropped = ids
@@ -292,7 +295,7 @@ export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: St
     .flatMap((id) => {
       const i = byId.get(id);
       if (i && closedNotDelivered(i)) return [{ id, why: `closed as ${i.disposition}, not delivered` }];
-      return !i ? [{ id, why: "no longer in the register" }] : i.state === "held" ? [{ id, why: "held on purpose" }] : [];
+      return !i ? [{ id, why: "no longer in the register" }] : eff.get(id)!.state === "held" ? [{ id, why: eff.get(id)!.heldWhy!.replace("held: its own state", "held on purpose") }] : [];
     });
   const carried = ids.filter((id) => !done.includes(id) && !dropped.some((d) => d.id === id));
   // Carried items keep their place at the top of their stream; the rest is filled from the ranking.

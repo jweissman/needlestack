@@ -1,6 +1,7 @@
 // hs kanban: the register as a board. Columns by state (the default), or by owner, initiative, stream or kind,
 // with each card's state as an icon. Read-only, like everything that only shows.
 
+import { effectiveOf } from "./effective.ts";
 import type { Item } from "./register.ts";
 
 export type By = "state" | "owner" | "initiative" | "stream" | "kind";
@@ -19,9 +20,10 @@ export interface Column {
 /** Columns of cards. `streamOf` names an item's stream when grouping by stream. */
 export function board(items: Item[], o: { by?: By; streamOf?: (i: Item) => string; closed?: number; sprint?: Set<string> } = {}): Column[] {
   const by = o.by ?? "state";
+  const eff = effectiveOf(items);
   const work = items.filter((i) => i.kind !== "initiative" && (!o.sprint || o.sprint.has(i.id)));
   const key = (i: Item) =>
-    by === "state" ? i.state : by === "owner" ? (i.owner ?? "nobody") : by === "initiative" ? (i.initiative ?? "no initiative") : by === "stream" ? (o.streamOf?.(i) ?? "unsorted") : i.kind;
+    by === "state" ? eff.get(i.id)!.state : by === "owner" ? (i.owner ?? "nobody") : by === "initiative" ? (i.initiative ?? "no initiative") : by === "stream" ? (o.streamOf?.(i) ?? "unsorted") : i.kind;
   const cols = new Map<string, Item[]>();
   if (by === "state") for (const s of STATE_ORDER) cols.set(s, []);
   for (const i of work) cols.set(key(i), [...(cols.get(key(i)) ?? []), i]);

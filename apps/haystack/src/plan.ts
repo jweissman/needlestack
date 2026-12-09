@@ -2,6 +2,8 @@
 // next best thing is. Pure: register items + job state in, an explained plan
 // out. The register stays the authority; this is a projection over it.
 
+import { effectiveOf } from "./effective.ts";
+
 export interface PlanItem {
   id: string;
   what: string;
@@ -70,19 +72,15 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
   const initiatives = items.filter((i) => i.kind === "initiative");
   const tasks = items.filter((i) => i.kind !== "initiative");
 
-  // An item waits on its own needs and on its initiative's needs.
-  const unmet = (i: PlanItem): string[] => {
-    const own = i.needs.filter((n) => !isClosed(byId.get(n)));
-    const parent = i.initiative ? byId.get(i.initiative) : undefined;
-    const inherited = parent ? parent.needs.filter((n) => !isClosed(byId.get(n))) : [];
-    return [...new Set([...own, ...inherited])];
-  };
+  // An item waits on its own needs and on its initiative's needs (effective.ts); held is own or inherited.
+  const eff = effectiveOf(items);
+  const unmet = (i: PlanItem): string[] => eff.get(i.id)!.blockers.map((b) => b.id);
 
   // Who waits on whom, transitively, among open items.
   const dependents = new Map<string, Set<string>>();
   for (const t of tasks) {
     if (isClosed(t)) continue;
-    for (const n of t.needs) dependents.set(n, (dependents.get(n) ?? new Set()).add(t.id));
+    for (const n of unmet(t)) dependents.set(n, (dependents.get(n) ?? new Set()).add(t.id));
   }
   const unblocks = (id: string): string[] => {
     const out = new Set<string>();
@@ -106,7 +104,7 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
     if (isClosed(t)) continue;
     const parent = t.initiative ? byId.get(t.initiative) : undefined;
     if (parent && isClosed(parent)) continue;
-    if (t.state === "held" || parent?.state === "held") {
+    if (eff.get(t.id)!.state === "held") {
       held.push(t);
       continue;
     }

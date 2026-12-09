@@ -10,6 +10,9 @@
 import type { Finding } from "./doctor.ts";
 import { verdictWords } from "./evidence.ts";
 
+import { effectiveOf } from "./effective.ts";
+import type { Item } from "./register.ts";
+
 export interface Entry {
   says: string;
   /** The smallest command that acts on it. */
@@ -90,6 +93,12 @@ export function renderAttention(a: Attention): string {
   return out.join("\n");
 }
 
+/** Open P0 work that stops the line: not an initiative, and not held, whether by its own state or its initiative's (NS-427). */
+export function stopTheLineOf(items: Item[]): { id: string; what: string }[] {
+  const eff = effectiveOf(items);
+  return items.filter((i) => i.state !== "closed" && eff.get(i.id)!.state !== "held" && i.kind !== "initiative" && /^P0$/i.test(i.pri)).map((i) => ({ id: i.id, what: i.what }));
+}
+
 /** Reads the signals from this clone: stats (checks, decisions), the register, working copies and providers. */
 export async function gatherAttention(ctx: import("./execute.ts").RunContext, now = new Date()): Promise<Attention> {
   const { stats } = await import("./stats.ts");
@@ -104,7 +113,7 @@ export async function gatherAttention(ctx: import("./execute.ts").RunContext, no
   const verify = s.gates.find((g) => g.capability === "verify");
   return attention({
     ...(verify ? { verify } : {}),
-    stopTheLine: items.filter((i) => i.state !== "closed" && i.state !== "held" && i.kind !== "initiative" && /^P0$/i.test(i.pri)).map((i) => ({ id: i.id, what: i.what })),
+    stopTheLine: stopTheLineOf(items),
     decisions: s.decisions.ids.map((id) => ({ id, what: s.next.find((n) => n.id === id)?.what ?? items.find((i) => i.id === id)?.what ?? "", holds: s.blockers.find((b) => b.id === id)?.blocks ?? 0 })),
     constraints: programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now),
     ...(providers ? { providers } : {}),
