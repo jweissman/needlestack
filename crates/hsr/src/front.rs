@@ -59,6 +59,10 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
     if !config.get("provider").and_then(|p| p.as_object()).is_none_or(|table| table.is_empty()) {
         return None;
     }
+    // The identity census ([register] census, NS-391) is judged by hs's lint and hsr does not compute it yet: hand over.
+    if config.get("register").and_then(|r| r.get("census")).is_some() {
+        return None;
+    }
     Some([vec!["--root".to_owned(), root.to_string_lossy().into_owned()], rest.to_vec()].concat())
 }
 
