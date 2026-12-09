@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const OPS: [&str; 13] = [
+const OPS: [&str; 14] = [
     "hello",
     "summary",
     "items",
@@ -28,6 +28,7 @@ const OPS: [&str; 13] = [
     "notes",
     "readings",
     "nominations",
+    "mission",
 ];
 const MAX: usize = 500;
 
@@ -254,6 +255,16 @@ impl Kernel<'_> {
                 )
             }
             "verify" => Payload::Json(verification.unwrap()),
+            // Missions (NS-433) are hs's for now: the same not_found without [missions], an honest refusal with it.
+            "mission" => {
+                if snapshot.config.get("missions").is_none() {
+                    return Err(Refused::missing("no [missions] in .haystack".into()));
+                }
+                return Err(Refused {
+                    code: "unsupported",
+                    message: "hsr does not answer mission yet: ask hs kernel".into(),
+                });
+            }
             _ => unreachable!(),
         };
         Ok((&warm.stamp, result))
