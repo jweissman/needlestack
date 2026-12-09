@@ -244,9 +244,9 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
   if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`haystack ${kind} ${name} --command ...\``);
   if (verb === "tighten") {
     if (kind !== "ratchet") throw new Error("only a ratchet has a baseline to tighten");
-    const changed = await tightenRatchets(ctx, name);
+    const changed = await tightenRatchets(ctx, name, o.flags.has("adopt"));
     console.log(changed[0] ?? `${name}: baseline did not improve`);
-    return 0;
+    return changed[0]?.includes("lost, not new") ? 1 : 0;
   }
   if (verb === "run") {
     const result =

@@ -1,6 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
+import { existsSync } from "node:fs";
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptFacts, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { envelope, judge as verdictOf, nextSteps, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
@@ -305,6 +306,16 @@ export interface RatchetResult {
   cached?: boolean;
   /** A nonincreasing ratchet at zero: nothing it counts may exist, so any reading above zero fails. */
   existence?: boolean;
+  /** The baseline file is gone but was committed (NS-390): the short sha that last had it. Never held, never re-adopted by --update. */
+  lost?: string;
+}
+
+/** The short sha of the last commit that held `path`, when it is not on disk now; undefined if it never was committed (or no git). */
+export function lostAt(root: string, path: string): string | undefined {
+  if (existsSync(`${root}/${path}`)) return undefined;
+  const r = Bun.spawnSync(["git", "log", "-1", "--diff-filter=AM", "--format=%h", "--", path], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  const sha = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+  return sha || undefined;
 }
 
 function lastNumber(text: string): number | undefined {
@@ -378,6 +389,11 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       continue;
     }
     recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
+    const lost = ratchet.baseline ? lostAt(ctx.root, ratchet.baseline) : undefined;
+    if (lost) {
+      out.push({ ...base, reading: result.reading, status: "error", detail: `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})`, cached: hit, lost });
+      continue;
+    }
     const baseline = await readBaseline(ctx.root, ratchet);
     const existence = isExistence(compare, baseline) || undefined;
     out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence });
@@ -396,7 +412,7 @@ export function drifted(ratchets: RatchetResult[]): string[] {
 }
 
 /** Writes improved or missing baselines. Never loosens one. */
-export async function tightenRatchets(ctx: RunContext, only?: string): Promise<string[]> {
+export async function tightenRatchets(ctx: RunContext, only?: string, adopt = false): Promise<string[]> {
   const changed: string[] = [];
   // A provider's census only grows here (NS-316): new IDs are added; one that disappeared stays, and keeps failing,
   // until a person removes it from the file.
@@ -413,6 +429,15 @@ export async function tightenRatchets(ctx: RunContext, only?: string): Promise<s
   for (const r of await measureRatchets(ctx, only)) {
     const ratchet = ctx.config.ratchet?.[r.name];
     if (!ratchet?.baseline || r.reading === undefined) continue;
+    if (r.lost) {
+      if (!adopt) {
+        changed.push(`${r.name}: lost, not new: restore it (git checkout ${r.lost} -- ${ratchet.baseline}), or adopt a new baseline explicitly with hs ratchet ${r.name} --adopt`);
+        continue;
+      }
+      await Bun.write(`${ctx.root}/${ratchet.baseline}`, `${JSON.stringify({ value: r.reading }, null, 2)}\n`);
+      changed.push(`${r.name}: replaced a lost baseline (${ratchet.baseline}, committed at ${r.lost}) → ${r.reading}`);
+      continue;
+    }
     if (r.status === "improved" || r.status === "unbaselined") {
       await Bun.write(`${ctx.root}/${ratchet.baseline}`, `${JSON.stringify({ value: r.reading }, null, 2)}\n`);
       const zero = isExistence(r.compare, r.reading) ? " (now an existence test)" : "";

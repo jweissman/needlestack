@@ -10,7 +10,7 @@ export const command: Command = {
   order: 90,
   mode: "plan",
   summary: "one ratchet: its definition, baseline and last reading; add, run, --update",
-  usage: ["ratchet NAME [--json]", "ratchet NAME --run", "ratchet NAME --update", "ratchet add NAME --command C [--compare nonincreasing|nondecreasing] [--apply]"],
+  usage: ["ratchet NAME [--json]", "ratchet NAME --run", "ratchet NAME --update", "ratchet NAME --adopt   (replace a lost baseline with today's value)", "ratchet add NAME --command C [--compare nonincreasing|nondecreasing] [--apply]"],
   reads: ["config", "readings"],
   beyond: ["check runs"],
   run: pinlikeRun,

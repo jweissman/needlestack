@@ -9,6 +9,6 @@ export async function pinlikeRun(call: Call): Promise<number | undefined> {
   const kind = subject === "metric" ? "measure" : (subject as "pin" | "ratchet");
   if (action === "add" && name) return check(ctx, kind, name, o, "define");
   if (!action) return undefined;
-  const verb = one(o, "command") ? "define" : o.flags.has("update") ? "tighten" : o.flags.has("run") ? "run" : "show";
+  const verb = one(o, "command") ? "define" : o.flags.has("update") || o.flags.has("adopt") ? "tighten" : o.flags.has("run") ? "run" : "show";
   return check(ctx, kind, action, o, verb);
 }
