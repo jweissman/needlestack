@@ -19,6 +19,13 @@ description = "Typecheck the whole project"
 command = "bun check"
 permissions = ["repository:read"]
 
+# hs and hsr must answer alike (NS-420): CI's hsr job compares them, and so does the landing gate, in the lane.
+# Exit 3 means unknown (no cargo), which the gate does not take for a pass.
+[support.parity]
+description = "hsr builds, and its kernel and --json answers match hs's (scripts/parity-gate.ts)"
+command = "bun scripts/parity-gate.ts"
+permissions = ["repository:read"]
+
 [support.live]
 description = "End-to-end tests piloted by the local model on :1234"
 command = "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot"
@@ -179,8 +186,8 @@ requires = ["lint", "ratchet: *_haystack", "boundary: layers"]
 # What a lane must pass to land (hs land). A ratchet on passing tests holds while one old test breaks if new ones
 # pass, and the type ratchets read only each app's entry: so the whole suite and the whole typecheck, too.
 [gate.land]
-description = "A lane lands: register and atlas lint clean, pins and ratchets hold, no boundary crossed, every test passes, no type error anywhere"
-requires = ["lint", "pins", "ratchets", "boundaries", "repo:test", "repo:check"]
+description = "A lane lands: register and atlas lint clean, pins and ratchets hold, no boundary crossed, every test passes, no type error anywhere, hs and hsr agree"
+requires = ["lint", "pins", "ratchets", "boundaries", "repo:test", "repo:check", "repo:parity"]
 
 [gate.release]
 description = "Releasable: clean register, all checks hold, no open security P1, tests and typecheck pass"

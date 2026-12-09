@@ -74,3 +74,7 @@ would otherwise end as `ff-failed`).
   gating, landing, waiting-for-ci, landed, failed or remote-red, and resumes after a stop.
 - **NS-364:** a fixture with a fake remote CI, so the whole journey is tested without a network.
 - **NS-380:** batch suggestions, later.
+
+## The landing gate includes parity (NS-420)
+
+`[gate.land]` requires `repo:parity` (`scripts/parity-gate.ts`): it builds hsr and runs the kernel suite and the porcelain comparison against it, the same two CI's `hsr` job runs, so a change that makes hs and hsr answer differently fails in the lane, not on main. It always runs (a gate has no per-path conditions; cargo's incremental build keeps it cheap when nothing changed). Without cargo the result is exit 3, unknown, never a pass.
