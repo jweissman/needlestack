@@ -56,7 +56,7 @@ export function judgeIdentities(root: string, path: string, now: Identities, whe
     added[kind] = now[kind].filter((id) => !heldSet.has(id));
   }
   const n = added.items.length + added.capabilities.length + added.pins.length;
-  if (n) warnings.push(`${n} new ID${n === 1 ? "" : "s"} are not in ${path} yet (${added.items.length} items, ${added.capabilities.length} capabilities, ${added.pins.length} pins); hs ratchets --update records them`);
+  if (n) warnings.push(`${n} new ID${n === 1 ? " is" : "s are"} not in ${path} yet (${added.items.length} items, ${added.capabilities.length} capabilities, ${added.pins.length} pins); hs ratchets --update records them`);
   return { errors, warnings, added };
 }
 

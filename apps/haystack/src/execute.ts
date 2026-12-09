@@ -557,16 +557,24 @@ export async function boundariesVerdict(ctx: RunContext, rule: string, at: strin
   return { observations, verdict: verdictOf(rule, observations, fails, [], observations.filter((o) => fails.some((f) => f.startsWith(`${prefix}${o.id.slice("boundary:".length)}:`))).map((o) => `hs boundaries ${o.id.slice("boundary:".length)}`)) };
 }
 
+/** The one line for IDs the identity census (NS-391) does not hold yet; nothing when no census is set or nothing is new. */
+export async function censusNotice(ctx: RunContext): Promise<string | undefined> {
+  if (!ctx.config.register?.census) return undefined;
+  return (await lintFacts(ctx)).warnings.find((w) => w.rule === "census-new")?.message;
+}
+
 /** What a project watch reads beside the verdict: open P0/P1 items, and IDs a provider added that its census lacks. */
 export async function watchList(ctx: RunContext): Promise<Pick<Verification, "attention" | "notices">> {
   const facts = await factsOf(ctx);
+  const census = await censusNotice(ctx);
   return {
     attention: facts.register.items
       .filter((i) => i.state !== "closed" && i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
       .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
     notices: facts.providers
       .filter((p) => ctx.config.provider?.[p.provider]?.census && (p.added?.items.length || p.added?.pins.length))
-      .map((p) => `provider ${p.provider}: ${p.added!.items.length} items and ${p.added!.pins.length} pins are not in its census yet; hs ratchets --update adds them`),
+      .map((p) => `provider ${p.provider}: ${p.added!.items.length} items and ${p.added!.pins.length} pins are not in its census yet; hs ratchets --update adds them`)
+      .concat(census ? [census] : []),
   };
 }
 

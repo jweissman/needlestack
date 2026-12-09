@@ -5,6 +5,7 @@ profile = "bun-monorepo"
 
 [register]
 sources = ["docs/register.md"]
+census = "ratchets/identities.json"
 states = ["open", "active", "held", "closed"]
 kinds = ["initiative", "defect", "requirement", "direction", "support", "friction", "debt"]
 

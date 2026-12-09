@@ -93,3 +93,23 @@ test("the identity census: a vanished item, pin or capability fails by name; new
   expect(plain.errors.filter((e) => e.rule === "census")).toEqual([]);
   expect(plain.identities).toBeUndefined();
 });
+
+test("NS-404: new IDs are one notice in verify's watch list and in stats; offboarding removes the census file", async () => {
+  const { watchList, censusNotice } = await import("./execute.ts");
+  const { haystackFiles } = await import("./upkeep.ts");
+  expect(await censusNotice(ctx(false))).toBeUndefined();
+  await tightenRatchets(ctx());
+  commit("census");
+  expect(await censusNotice(ctx())).toBeUndefined();
+  expect((await watchList(ctx())).notices).toEqual([]);
+  w("register.md", `${REGISTER}| T-3 | third | open | P2 |\n`);
+  const notice = (await watchList(ctx())).notices;
+  expect(notice).toHaveLength(1);
+  expect(notice[0]).toContain("1 new ID is not in ratchets/identities.json yet");
+  const { stats, render } = await import("./stats.ts");
+  const s = await stats(ctx());
+  expect(s.census).toBe(notice[0]);
+  expect(render(s)).toContain(`census     ${notice[0]}`);
+  expect(haystackFiles(root, ctx().config)).toContain("ratchets/identities.json");
+  expect(haystackFiles(root, ctx(false).config)).not.toContain("ratchets/identities.json");
+});

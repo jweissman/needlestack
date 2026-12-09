@@ -65,6 +65,8 @@ export interface Stats {
   recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
   /** Raw notes not yet triaged into the register. */
   notes: { untriaged: number; oldest: string | null };
+  /** The identity census's one line, when IDs are not in it yet (NS-404). */
+  census?: string;
   /** The landing queue in a line ("2 queued · 1 held"), present only when something waits or the log has a fault (NS-362). */
   landing?: string;
   needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
@@ -273,6 +275,11 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       return { untriaged: open.length, oldest: open[0]?.at ?? null };
     })(),
     ...landingOf(ctx.root),
+    ...(await (async () => {
+      const { censusNotice } = await import("./execute.ts");
+      const census = await censusNotice(ctx);
+      return census ? { census } : {};
+    })()),
     needle: readNeedle(ctx.root),
   };
 }
@@ -317,6 +324,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);
   if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);
   if (s.landing) add(`  landing    ${s.landing} — hs landing queue`);
+  if (s.census) add(`  census     ${s.census}`);
   for (const fault of r.faults.slice(0, 3)) add(`  ✗ fault    ${fault}`);
   add("");
 

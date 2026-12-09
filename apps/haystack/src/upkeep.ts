@@ -19,8 +19,9 @@ export function haystackFiles(root: string, config: HaystackConfig): string[] {
   const baselines = [...Object.values(c.ratchet ?? {}), ...Object.values(c.boundary ?? {})].map((r) => (r as { baseline?: string }).baseline).filter((b): b is string => !!b);
   // A provider's census, and what provider adoption wrote (issue #5): the repository's own appliance stays.
   const census = Object.values(config.provider ?? {}).map((p) => p.census).filter((b): b is string => !!b);
+  const identities = config.register?.census ? [config.register.census] : [];
   const adoption = [".github/workflows/haystack-shadow.yml", "test/haystack-adoption.test.ts", "scripts/haystack-provider.ts", ".haystack-adoption.json"];
-  return [...new Set([".haystack", ...baselines, ...census, ".github/workflows/haystack.yml", ...adoption])].filter((f) => existsSync(join(root, f))).sort();
+  return [...new Set([".haystack", ...baselines, ...census, ...identities, ".github/workflows/haystack.yml", ...adoption])].filter((f) => existsSync(join(root, f))).sort();
 }
 
 const SOURCE = /\.(m?[jt]sx?|py|go|rb|rs|java|kt|swift|c|h|cc|cpp|cs|php|ex|exs|scala)$/;
