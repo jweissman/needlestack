@@ -116,6 +116,19 @@ describe("pins", () => {
     expect((await checkAtlasPins(root, atlas)).map((r) => r.holds)).toEqual([true, false]);
   });
 
+  test("a runner that leaves no report says nothing about the test: unknown (cause broke), never failed (NS-393)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pins-noreport-"));
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    writeFileSync(join(root, "a.test.ts"), `import { test } from "bun:test";\ntest("ok", () => { throw ;\n`);
+    const { atlas } = parseAtlas("## A\n- `c` C\n  - pin: works → a.test.ts › ok\n", "atlas.md");
+    const [r] = await runAtlasPins(root, atlas, "r1");
+    expect(r!.holds).toBe(false);
+    expect(r!.error).toContain("left no report");
+    expect(r!.detail.join(" ")).not.toContain("failed on its last run");
+    // No reading was recorded as a failure, so a later quasi-static check is not told the test failed.
+    expect((await checkAtlasPins(root, atlas))[0]!.detail.join(" ")).not.toContain("failed on its last run");
+  });
+
   test("the atlas shows proof coverage", () => {
     const view = atlasView(parseAtlas(ATLAS, "atlas.md").atlas, []);
     expect(view.totals).toMatchObject({ pinned: 1, pins: 3, capabilities: 2 });

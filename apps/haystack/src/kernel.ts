@@ -319,9 +319,9 @@ export function kernel(context: () => Promise<RunContext>) {
       if (pure) setPure(true);
       try {
         const { evidence } = await judgeVerify(ctx, { run: a.run === true });
-        const { outcomeOf } = await import("./evidence.ts");
+        const { outcomeOf, outcomeRow } = await import("./evidence.ts");
         return {
-          outcome: outcomeOf(evidence.verdicts),
+          outcome: outcomeRow(outcomeOf(evidence.verdicts)).kernel,
           verdicts: evidence.verdicts.map((x) => ({ rule: x.rule, outcome: x.outcome, explanation: x.explanation, ...(x.causes?.length ? { causes: x.causes } : {}) })),
           ...(a.observations === true ? { observations: evidence.observations } : {}),
         };

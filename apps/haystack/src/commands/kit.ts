@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { userInfo } from "node:os";
 import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
+import { exitOfStatus } from "../evidence.ts";
 import { execute, revisionNow, tightenRatchets, type RunContext } from "../execute.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
@@ -94,13 +95,13 @@ export function printEvent(e: RunEvent) {
 }
 
 /** Words for a cause (NS-324): only "product" says the software is wrong. */
-const CAUSE_WORDS: Record<string, string> = { product: "the product", broke: "a check broke", refused: "the environment refused", stale: "stale evidence", unauthorized: "no authority", cancelled: "cancelled" };
+const CAUSE_WORDS: Record<string, string> = { product: "the product", broke: "a check broke", refused: "the environment refused", stale: "stale evidence", unauthorized: "no authority", cancelled: "cancelled", config: "misconfigured requirement" };
 
 export function printReceipt(r: Receipt, spooled?: string) {
   const e = (r.outputs as { evidence?: { verdicts?: { outcome: string; causes?: string[]; next?: string[] }[] } } | undefined)?.evidence;
   const bad = (e?.verdicts ?? []).filter((v) => v.outcome !== "holds");
   // A run that failed only because checks could not run says "?": no verdict on the product.
-  const mark = r.status === "passed" ? "✓" : bad.length && bad.every((v) => v.outcome === "unknown") ? "?" : "✗";
+  const mark = r.status === "passed" ? "✓" : r.status === "unknown" || bad.length && bad.every((v) => v.outcome === "unknown") ? "?" : "✗";
   console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}`);
   if (bad.length) {
     const causes = [...new Set(bad.flatMap((v) => v.causes ?? []))];
@@ -121,7 +122,7 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   const spooled = await report(ctx.root, receipt);
   if (json) console.log(JSON.stringify(mission ? { mission, ...receipt } : receipt));
   else printReceipt(receipt, spooled);
-  return receipt.status === "passed" ? 0 : 1;
+  return exitOfStatus(receipt.status);
 }
 
 export async function patchFile(root: string, path: string, next: string, description: string, apply: boolean) {

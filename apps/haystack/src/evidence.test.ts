@@ -174,3 +174,12 @@ test("a fail-fast gate's receipt reads as hold, fail and not run in the CI tally
   const says = attention({ verify: { status: "failed", outcome: "fails", revision: "abc1234", at: new Date().toISOString(), behind_head: false, detail: ["repo:second: x"], counts: gate.counts }, stopTheLine: [], decisions: [], constraints: [], now: new Date() }).needs[0]!.says;
   expect(says).toContain("[1 hold · 1 fail · 0 unknown · 1 not run]");
 });
+
+test("one outcome table maps outcome and cause to receipt status, exit code, CI word and kernel answer (NS-393)", async () => {
+  const { outcomeRow } = await import("./evidence.ts");
+  expect(outcomeRow("holds")).toEqual({ status: "passed", exit: 0, ci: "holds", kernel: "holds" });
+  expect(outcomeRow("fails", ["product"])).toEqual({ status: "failed", exit: 1, ci: "fails", kernel: "fails" });
+  expect(outcomeRow("unknown", ["broke"])).toEqual({ status: "unknown", exit: 1, ci: "unknown", kernel: "unknown" });
+  expect(outcomeRow("unknown", ["config"])).toEqual({ status: "unknown", exit: 1, ci: "misconfigured", kernel: "unknown" });
+  expect(outcomeRow("unknown", ["blocked"])).toEqual({ status: "unknown", exit: 1, ci: "not run", kernel: "unknown" });
+});

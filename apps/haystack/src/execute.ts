@@ -3,7 +3,7 @@
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptFacts, hydrate, keepEvidence, type Facts } from "./facts.ts";
-import { envelope, judge as verdictOf, nextSteps, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
+import { envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
@@ -269,7 +269,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
   const files = (proofs: { file: string }[] | undefined) => [...new Set((proofs ?? []).map((p) => p.file))];
   const proved = new Map(atlasPins(atlas).map(({ pin }) => [pin.id, files(pin.proofs)]));
-  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [], proof: p.proof });
+  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [], proof: p.proof, ...(p.error ? { error: p.error } : {}) });
   // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
   if (facts.providers.length) {
     const { asPins } = await import("./providers.ts");
@@ -749,6 +749,12 @@ export async function judgeVerify(ctx: RunContext, opts: { run?: boolean } = {})
   return { evidence: built.evidence, built };
 }
 
+/** The receipt status of an envelope's outcome, from the one outcome table (evidence.ts, NS-393). `floor`: a status to keep when the envelope holds but the run still failed. */
+function statusOf(e: Envelope, floor?: RunStatus): RunStatus {
+  const status = outcomeRow(envelopeOutcome(e.verdicts), e.verdicts.flatMap((v) => v.causes ?? [])).status;
+  return status === "passed" && floor ? floor : status;
+}
+
 function env(req: Request, capability: Capability, ctx: RunContext): Record<string, string> {
   const out: Record<string, string> = {
     HAYSTACK_ROOT: ctx.root,
@@ -848,7 +854,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         if (!gates(ctx.config)[name]) return receipt("refused", { reason: `no gate named ${name}` });
         const g = await runGate(ctx, name);
         for (const r of g.requirements) event("finding", `${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${r.requirement}${r.notRun ? " (not run)" : ""}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
-        return receipt(g.passed ? "passed" : "failed", { ...g });
+        return receipt(statusOf(g.evidence), { ...g });
       }
       case "verify": {
         const j = await judgeVerify(ctx);
@@ -858,21 +864,23 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           // The same watch list the intrinsic verify gives, so needle's orient reads either (attention, notices).
           const watch = await watchList(ctx);
           for (const n of watch.notices) event("notice", n);
-          return receipt(g.passed ? "passed" : "failed", { ...g, ...watch });
+          return receipt(statusOf(g.evidence), { ...g, ...watch });
         }
         const v = j.built!;
         for (const f of v.failures) event("finding", f);
         // A gain not held is a gate that guards less than it seems (NS-290): tests held at 149 while 352 passed.
         for (const d of drifted(v.ratchets)) event("notice", d);
         for (const n of v.notices) event("notice", n);
-        return receipt(v.failures.length ? "failed" : "passed", { ...v, drifted: drifted(v.ratchets) });
+        return receipt(v.failures.length ? statusOf(v.evidence, "failed") : "passed", { ...v, drifted: drifted(v.ratchets) });
       }
       case "pins": {
         const pins = await checkPins(ctx, undefined, req.inputs?.run === "true");
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.holds ? "" : `: ${p.detail.join("; ")}`}`, p);
         // Every pin holds over this snapshot: it is accepted, whole (facts.ts).
         if (pins.every((p) => p.holds) && ctx.config.provider) acceptFacts(ctx.root, await factsOf(ctx, req.inputs?.run === "true"), "pins");
-        return receipt(pins.every((p) => p.holds) ? "passed" : "failed", { pins });
+        const bad = pins.filter((p) => !p.holds);
+        // A pin that could not run (its runner left no report, a timeout) is unknown, not failed (NS-393).
+        return receipt(!bad.length ? "passed" : bad.every((p) => p.error) ? "unknown" : "failed", { pins });
       }
       case "ratchets": {
         const ratchets = await measureRatchets(ctx);

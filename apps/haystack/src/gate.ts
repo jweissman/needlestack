@@ -3,17 +3,13 @@
 
 import type { Gate } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, providedRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
-import { envelope, outcomeOf, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
+import { envelope, outcomeOf, outcomeRow, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
 import { keepPass, passFor } from "./measure.ts";
 import { toolVersion } from "./version.ts";
 import { readRegister, type Item } from "./register.ts";
 
-/** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
-export const DEFAULT_VERIFY: Gate = { description: "The register and atlas lint clean, every pin holds, every ratchet holds, no import crosses a boundary", requires: ["lint", "pins", "ratchets", "boundaries"] };
-
-export function gates(config: RunContext["config"]): Record<string, Gate> {
-  return { verify: DEFAULT_VERIFY, ...config.gate };
-}
+import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerShape, requirementProblem, type Declared } from "./requirements.ts";
+export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
 
 export interface RequirementResult {
   requirement: string;
@@ -51,7 +47,7 @@ const OPS: Record<string, (a: number, b: number) => boolean> = {
 
 /** `no open P0|P1|<kind> [in <capability>]` over the register's items; returns the offenders. */
 export function registerRule(rule: string, items: Item[]): Item[] {
-  const m = rule.trim().match(/^no open (\S+)(?: in (\S+))?$/i);
+  const m = rule.trim().match(REGISTER_RULE);
   if (!m) throw new Error(`unknown register rule "${rule}" (no open P0|P1|<kind> [in <capability>])`);
   const [, what, capability] = m as unknown as [string, string, string | undefined];
   const byPri = /^P\d$/i.test(what);
@@ -74,7 +70,14 @@ const rules: Rule[] = [];
 
 export function rule(r: Rule): void {
   rules.push(r);
+  registerShape(r.match);
 }
+
+
+/** A requirement that cannot be judged because it is misconfigured: unknown, cause config (NS-393). */
+const misconfigured = (problem: string): Omit<RequirementResult, "requirement"> => ({ passed: false, detail: [problem], outcome: "unknown", causes: ["config"], next: ["hs lint"] });
+
+const EMPTY: Declared = { pin: [], ratchet: [], measure: [], boundary: [], support: [] };
 
 async function requirement(ctx: RunContext, req: string, gateName: string): Promise<Omit<RequirementResult, "requirement">> {
   const [head, ...rest] = req.split(":");
@@ -88,7 +91,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (req === "pins" || req === "pins:ran" || head === "pin") {
     const glob = head === "pin" ? new Bun.Glob(arg) : undefined;
     const pins = (await checkPins(ctx)).filter((p) => !glob || glob.match(p.name));
-    if (glob && !pins.length) return { passed: false, detail: [`no pin matches ${arg}`] };
+    if (glob && !pins.length) return misconfigured(requirementProblem(req, { ...EMPTY, pin: (await checkPins(ctx)).map((p) => p.name) }) ?? `no pin matches ${arg}`);
     const { observations, verdict } = pinsVerdict(req, pins, ctx.revision, at, "", req === "pins:ran");
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
@@ -97,22 +100,23 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const names = head === "ratchet" ? Object.keys(ctx.config.ratchet ?? {}).filter((n) => n === arg || new Bun.Glob(arg).match(n)) : undefined;
     // A provider's numeric ratchets are `PROVIDER/NAME` (NS-333); one it should give and does not is an error, not "no match".
     const provided = head === "ratchet" ? await providedRatchets(ctx, arg) : [];
-    if (names && !names.length && !provided.length) return { passed: false, detail: [`no ratchet matches ${arg}`] };
+    if (names && !names.length && !provided.length)
+      return misconfigured(requirementProblem(req, { ...EMPTY, ratchet: Object.keys(ctx.config.ratchet ?? {}), provider: Object.keys(ctx.config.provider ?? {}) }) ?? `no ratchet matches ${arg}`);
     const readings = [...provided];
     for (const n of head === "ratchet" ? names! : [undefined]) readings.push(...(await measureRatchets(ctx, n))); // in turn: checks share the cache and the machine
     const { observations, verdict } = ratchetsVerdict(req, readings, ctx.config, ctx.revision, at);
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "boundaries" || head === "boundary") {
-    if (head === "boundary" && !ctx.config.boundary?.[arg]) return { passed: false, detail: [`no boundary named ${arg}`] };
+    if (head === "boundary" && !ctx.config.boundary?.[arg]) return misconfigured(requirementProblem(req, { ...EMPTY, boundary: Object.keys(ctx.config.boundary ?? {}) })!);
     const { observations, verdict } = await boundariesVerdict(ctx, req, at, "", head === "boundary" ? arg : undefined);
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (head === "measure") {
     const m = arg.match(/^(\S+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/);
-    if (!m) return { passed: false, detail: [`cannot read "${req}" (measure:NAME OP N, OP one of <, <=, >, >=, ==)`] };
+    if (!m) return misconfigured(`cannot read "${req}" (measure:NAME OP N, OP one of <, <=, >, >=, ==)`);
     const [, name, op, bound] = m as unknown as [string, string, string, string];
-    if (!ctx.config.measure?.[name]) return { passed: false, detail: [`no measure named ${name}`] };
+    if (!ctx.config.measure?.[name]) return misconfigured(requirementProblem(req, { ...EMPTY, measure: Object.keys(ctx.config.measure ?? {}) })!);
     const [r] = await takeMeasures(ctx, name);
     const m0 = ctx.config.measure[name]!;
     const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [m0.command, ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
@@ -130,7 +134,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
       if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"] };
       return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`) };
     } catch (e) {
-      return { passed: false, detail: [(e as Error).message] };
+      return misconfigured((e as Error).message);
     }
   }
   // A rule a higher layer owns (cold tests, the meter): registered by handlers.ts, so core never imports upward.
@@ -139,7 +143,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     if (m) return r.judge(ctx, req, m);
   }
   if (head === "repo") {
-    if (!ctx.config.support?.[arg]) return { passed: false, detail: [`no support task named ${arg}`] };
+    if (!ctx.config.support?.[arg]) return misconfigured(requirementProblem(req, { ...EMPTY, support: Object.keys(ctx.config.support ?? {}) })!);
     // A judge-only run (run: false) observes nothing by running and reads no recorded observation: unknown, naming the command that would observe it, never dropped (NS-395).
     if (ctx.run === false) return { passed: false, detail: [`not observed: this run only judges, it does not run commands, and finds no recorded observation; \`hs run ${req}\` (${ctx.config.support[arg]!.command}) would observe it`], outcome: "unknown", causes: ["never run"], next: [`hs run ${req}`] };
     // NS-441: a task that declares cache_inputs reuses a passing result at the same digest, never under --fresh.
@@ -161,7 +165,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const { tail = [], fails = [] } = r.outputs as { tail?: string[]; fails?: string[] };
     return { passed: false, detail: [...fails, ...tail.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };
   }
-  return { passed: false, detail: [`unknown requirement "${req}"`] };
+  return misconfigured(requirementProblem(req, EMPTY) ?? `unknown requirement "${req}"`);
 }
 
 /** Runs each requirement in order (sequential: checks share the cache file and the machine). */

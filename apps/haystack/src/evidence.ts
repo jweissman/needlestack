@@ -15,12 +15,12 @@ export type Outcome = "holds" | "fails" | "unknown";
 /**
  * Why a verdict is not "holds" (NS-324): the product is wrong; the check itself broke (it exited without an answer,
  * timed out, or its source is missing); the environment refused it (the sandbox); the evidence is stale; the
- * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361); or part of the set a verdict is over was not read: a held value with no command to read it (observed beside the ratchets verdict, not in it), a pin whose test never ran, a register a source or provider of which could not be read ("unread" and "never run", NS-392). Only "product" is a finding about the software.
+ * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361); or part of the set a verdict is over was not read: a held value with no command to read it (observed beside the ratchets verdict, not in it), a pin whose test never ran, a register a source or provider of which could not be read ("unread" and "never run", NS-392). Only "product" is a finding about the software. "config" (NS-393): the requirement itself is wrong (a typo, a name nothing has), so nothing could be judged.
  */
-export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled" | "blocked" | "unread" | "never run";
+export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled" | "blocked" | "unread" | "never run" | "config";
 
 /** The cause a not-run check's own words give: refused, cancelled, unauthorized, or broke. */
-export function causeOf(words: string): Exclude<Cause, "product" | "stale" | "blocked" | "unread" | "never run"> {
+export function causeOf(words: string): Exclude<Cause, "product" | "stale" | "blocked" | "unread" | "never run" | "config"> {
   if (/refused by the sandbox|operation not permitted|\bEPERM\b|\bEACCES\b/i.test(words)) return "refused";
   if (/killed by|\bsignal\b|cancel/i.test(words)) return "cancelled";
   if (/\bgrant\b|not allowed|unauthori[sz]ed|permission denied|refused: /i.test(words)) return "unauthorized";
@@ -76,11 +76,42 @@ export function outcomeOf(verdicts: Pick<Verdict, "outcome">[]): Outcome {
   return verdicts.some((v) => v.outcome === "unknown") ? "unknown" : "holds";
 }
 
+/** The words a receipt, a process, a CI line and the kernel use for one outcome (NS-393). */
+export interface OutcomeRow {
+  /** The receipt's status: "unknown" is never written as "failed". */
+  status: "passed" | "failed" | "unknown";
+  /** The process exit code: only a hold is 0; unknown fails closed, as 1. */
+  exit: number;
+  /** The CI tally's word for it. */
+  ci: "holds" | "fails" | "unknown" | "misconfigured" | "not run";
+  /** The kernel's answer. */
+  kernel: Outcome;
+}
+
+/**
+ * The one table, Outcome x Cause -> receipt status, exit code, CI word and kernel answer. Every projection reads it;
+ * none chooses its own words. The cause only refines the CI word (a misconfigured requirement is not "unknown"
+ * in the sense of "could not be measured"; a blocked one was not run); status, exit and kernel follow the outcome.
+ */
+export const OUTCOME_TABLE: Record<Outcome, Pick<OutcomeRow, "status" | "exit" | "kernel">> = {
+  holds: { status: "passed", exit: 0, kernel: "holds" },
+  fails: { status: "failed", exit: 1, kernel: "fails" },
+  unknown: { status: "unknown", exit: 1, kernel: "unknown" },
+};
+
+export function outcomeRow(outcome: Outcome, causes: readonly Cause[] = []): OutcomeRow {
+  const ci = outcome !== "unknown" ? outcome : causes.includes("config") ? "misconfigured" : causes.includes("blocked") ? "not run" : "unknown";
+  return { ...OUTCOME_TABLE[outcome], ci };
+}
+
+/** The exit code of a receipt status (the table's, by status): a hold is 0, everything else 1. */
+export const exitOfStatus = (status: string): number => (status === OUTCOME_TABLE.holds.status ? OUTCOME_TABLE.holds.exit : 1);
+
 /** Every reason a verdict gives, in order: what verify and gates print as failures. */
 export const reasons = (e: Pick<Envelope, "verdicts">): string[] => e.verdicts.flatMap((v) => v.explanation);
 
 /** Counts for a one-line report: verdicts by outcome, and observations reused or not run. */
-export function tally(e: Envelope): { holds: number; fails: number; unknown: number; notRun: number; observations: number; reused: number; errors: number } {
+export function tally(e: Envelope): { holds: number; fails: number; unknown: number; notRun: number; misconfigured: number; observations: number; reused: number; errors: number } {
   const n = (o: Outcome) => e.verdicts.filter((v) => v.outcome === o).length;
   return {
     holds: n("holds"),
@@ -88,6 +119,8 @@ export function tally(e: Envelope): { holds: number; fails: number; unknown: num
     unknown: n("unknown"),
     // Of the unknown, those that never ran: blocked by an earlier failure in a fail-fast gate.
     notRun: e.verdicts.filter((v) => v.causes?.includes("blocked")).length,
+    // Of the unknown, those whose requirement is itself wrong (cause config, NS-393).
+    misconfigured: e.verdicts.filter((v) => v.causes?.includes("config")).length,
     observations: e.observations.length,
     reused: e.observations.filter((o) => o.execution === "reused").length,
     errors: e.observations.filter((o) => o.execution === "error").length,
@@ -103,9 +136,10 @@ export const digestOf = (e: Envelope) => ({
 });
 
 /** The verdict counts as words. Not-run is its own count, apart from unknown (could not tell) and never a pass or a fail. */
-export const verdictWords = (t: { holds: number; fails: number; unknown: number; notRun?: number }, noun = ""): string => {
+export const verdictWords = (t: { holds: number; fails: number; unknown: number; notRun?: number; misconfigured?: number }, noun = ""): string => {
   const n = t.notRun ?? 0;
-  return `${t.holds}${noun} hold · ${t.fails} fail · ${t.unknown - n} unknown${n ? ` · ${n} not run` : ""}`;
+  const c = t.misconfigured ?? 0;
+  return `${t.holds}${noun} hold · ${t.fails} fail · ${t.unknown - n - c} unknown${c ? ` · ${c} ${outcomeRow("unknown", ["config"]).ci}` : ""}${n ? ` · ${n} ${outcomeRow("unknown", ["blocked"]).ci}` : ""}`;
 };
 
 /** An envelope; an observation taken at its revision and time leaves those to it, so a receipt stays small. */

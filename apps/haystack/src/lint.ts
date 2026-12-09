@@ -9,6 +9,7 @@ import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins } from "./pins.ts";
+import { gateProblems } from "./requirements.ts";
 import { DEFAULT_KINDS, distance, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
@@ -51,6 +52,10 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       if (beyond.length) add("warning", `.haystack [support.${name}]`, "support-effects-exceed", `support task ${name} declares effects ${beyond.join(", ")} that its permissions ${task.permissions.join(", ")} do not cover; a grant that covers its permissions still refuses it`);
     }
   }
+  // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
+  const lintGates = (atlasPinIds: string[]) => {
+        for (const p of gateProblems(config, atlasPinIds)) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
+  };
   // NS-410: a stream's selector must parse, name only fields items have, and not use `stream`.
   for (const [name, st] of Object.entries((config as { stream?: Record<string, { where?: string }> }).stream ?? {})) {
     try {
@@ -199,6 +204,8 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       if (without.length) add("warning", sources[0] ?? "register", "no-capability", `${without.length} open item(s) have no capability and cannot be placed: ${without.map((i) => i.id).slice(0, 8).join(" ")}`);
     }
   }
+
+  lintGates(atlas ? atlasPins(atlas).map((p) => p.pin.id) : []);
 
   // NS-433: the mission register, only when [missions] is declared.
   issues.push(...(await (await import("./mission-register.ts")).lintMissions(root, config)));

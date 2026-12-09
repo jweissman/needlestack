@@ -379,3 +379,60 @@ requires = ["repo:plain"]
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a misconfigured requirement is cause config, unknown, and names the nearest valid name (NS-393)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-gate-config-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, "docs/register.md"), "# Register\n\n| id | what | kind | state | pri |\n|---|---|---|---|---|\n| T-1 | a | defect | closed | P2 |\n");
+    await Bun.write(
+      join(root, ".haystack"),
+      `[register]
+sources = ["docs/register.md"]
+
+[pin.slugify-ascii]
+command = "true"
+
+[ratchet.todos]
+command = "echo 2"
+baseline = "todos.json"
+compare = "nonincreasing"
+
+[gate.typos]
+requires = ["pin:nosuch/*", "ratchet:todoz", "boundary:nope", "measure:nope < 3", "repo:nope", "frobnicate", "pin:slugify-ascii"]
+`,
+    );
+    await Bun.write(join(root, "todos.json"), JSON.stringify({ value: 3 }));
+    const r = hs(root, "gate", "typos", "--json");
+    expect(r.code).toBe(1);
+    const receipt = JSON.parse(r.out.trim().split("\n").filter((l) => l.includes('"type":"receipt"')).at(-1)!);
+    const verdicts = receipt.outputs.evidence.verdicts as { rule: string; outcome: string; causes?: string[]; explanation: string[] }[];
+    for (const rule of ["pin:nosuch/*", "ratchet:todoz", "boundary:nope", "measure:nope < 3", "repo:nope", "frobnicate"]) {
+      const v = verdicts.find((x) => x.rule === rule)!;
+      expect([rule, v.outcome, v.causes]).toEqual([rule, "unknown", ["config"]]);
+    }
+    expect(verdicts.find((x) => x.rule === "ratchet:todoz")!.explanation.join(" ")).toContain("ratchet:todos");
+    expect(verdicts.find((x) => x.rule === "pin:slugify-ascii")!.outcome).toBe("holds");
+    // Unknown is not failed: the receipt says so, and the exit code stays 1 (fail closed).
+    expect(receipt.status).toBe("unknown");
+
+    // hs lint checks every gate's requirements before any run, with the nearest name.
+    const lint = hs(root, "lint");
+    expect(lint.code).toBe(1);
+    expect(lint.out).toContain("[gate.typos]");
+    expect(lint.out).toContain("did you mean ratchet:todos");
+    expect(lint.out).toContain("pin:nosuch/*");
+    expect(lint.out).toContain("frobnicate");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a provider's ratchet (PROVIDER/NAME) is not a typo to lint while that provider is declared; an undeclared provider's is", async () => {
+  const { requirementProblem } = await import("./requirements.ts");
+  const have = { pin: [], ratchet: ["todos"], measure: [], boundary: [], support: [], provider: ["specs"] };
+  expect(requirementProblem("ratchet:specs/route_lines", have)).toBeUndefined();
+  expect(requirementProblem("ratchet:specs/*", have)).toBeUndefined();
+  expect(requirementProblem("ratchet:other/route_lines", have)).toContain("no ratchet matches other/route_lines");
+  expect(requirementProblem("ratchet:todoz", have)).toContain("did you mean ratchet:todos");
+});

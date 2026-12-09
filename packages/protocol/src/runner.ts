@@ -55,7 +55,8 @@ export interface RunEvent {
   data?: unknown;
 }
 
-export type RunStatus = "passed" | "failed" | "refused" | "cancelled" | "error";
+/** "unknown" (NS-393): the check could not judge (a misconfigured requirement, a runner that left no report); never written as "failed". */
+export type RunStatus = "passed" | "failed" | "unknown" | "refused" | "cancelled" | "error";
 
 export interface Receipt {
   type: "receipt";

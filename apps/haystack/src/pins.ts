@@ -158,6 +158,8 @@ export interface AtlasPinResult {
   detail: string[];
   /** reference: declared and present, no recorded passing run; runner: every proof passed on its last recorded run (NS-300, NS-392). */
   proof?: "reference" | "runner";
+  /** Why it could not be run at all (the runner left no report): no verdict on the claim, so unknown, never "failed" (NS-393). */
+  error?: string;
 }
 
 export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[] {
@@ -260,6 +262,7 @@ export function pytestResults(xml: string): Map<string, boolean> {
 export async function runAtlasPins(root: string, atlas: Atlas, revision: string, only?: (capability: string, pin: AtlasPin) => boolean, quarantineFile?: string): Promise<AtlasPinResult[]> {
   const chosen = atlasPins(atlas).filter(({ capability, pin }) => !only || only(capability, pin));
   const proofs = chosen.flatMap(({ pin }) => pin.proofs);
+  const noReport = new Map<string, string>();
   const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Date.now()}.xml`);
   for (const file of new Set(proofs.map((p) => p.file))) {
     if (!(await Bun.file(join(root, file)).exists())) continue;
@@ -270,14 +273,25 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
     const proc = Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" });
     await proc.exited;
     const report = Bun.file(tmp);
-    const results = (await report.exists()) ? (py ? pytestResults : junitResults)(await report.text()) : new Map<string, boolean>();
+    // A runner that exited without writing its report (a syntax error, a missing interpreter) has said nothing about the tests: record nothing, say so (NS-393).
+    if (!(await report.exists())) {
+      noReport.set(file, `${py ? "pytest" : "bun test"} left no report for ${file} (exit ${proc.exitCode}): the tests did not run`);
+      continue;
+    }
+    const results = (py ? pytestResults : junitResults)(await report.text());
     await report.delete().catch(() => {});
     const at = new Date().toISOString();
     for (const p of proofs.filter((p) => p.file === file))
       recordReading(root, { kind: "pin", name: runName(p), at, revision, holds: results.get(p.test) ?? false, cached: false });
   }
   const ids = new Set(chosen.map(({ pin }) => pin.id));
-  return (await checkAtlasPins(root, atlas, quarantineFile)).filter((r) => !only || ids.has(r.name));
+  const pinFiles = new Map(chosen.map(({ pin }) => [pin.id, pin.proofs.map((p) => p.file)]));
+  return (await checkAtlasPins(root, atlas, quarantineFile))
+    .filter((r) => !only || ids.has(r.name))
+    .map((r) => {
+      const why = (pinFiles.get(r.name) ?? []).map((f) => noReport.get(f)).find((w) => w);
+      return why ? { ...r, holds: false, detail: [why, ...r.detail], error: why, proof: "reference" as const } : r;
+    });
 }
 
 /**
