@@ -6,7 +6,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import type { RatchetResult } from "./execute.ts";
 import { atlasPins, type AtlasPinResult } from "./pins.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, type Envelope } from "./evidence.ts";
+import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, verdictWords, type Envelope } from "./evidence.ts";
 import { pinNext } from "./execute.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
@@ -115,7 +115,6 @@ function delta(r: RatchetResult): string {
 export function renderComment(r: CiReport): string {
   const e = evidenceOf(r);
   const outcome = outcomeOf(e.verdicts);
-  const t = tally(e);
   const out = [MARKER, `### ${outcome === "holds" ? "✓" : outcome === "unknown" ? "?" : "✗"} Haystack`, "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
   out.push("**Touched pins**", "");
   if (!r.pins.length) out.push("No pin's proving test changed.", "");
@@ -147,8 +146,14 @@ export function renderComment(r: CiReport): string {
   // The envelope in one line: what was judged, and how much of it was run rather than reused.
   const next = nextSteps(e);
   if (next.length) out.push("", `**Next:** ${next.map((n) => `\`${n}\``).join(" · ")}`);
-  out.push("", `<sub>${t.holds} verdicts hold · ${t.fails} fail · ${t.unknown} unknown — over ${t.observations} observations, ${t.reused} reused, ${t.errors} not run</sub>`);
+  out.push("", renderTally(e));
   return out.join("\n") + "\n";
+}
+
+/** The comment's last line: holds, fails, unknown and not run (a fail-fast gate's blocked requirements), then what was read. */
+export function renderTally(e: Envelope): string {
+  const t = tally(e);
+  return `<sub>${verdictWords(t, " verdicts")} — over ${t.observations} observations, ${t.reused} reused, ${t.errors} not run</sub>`;
 }
 
 // The workflow template is written by hs init as well, so it lives with init in core (NS-308: core never imports up).

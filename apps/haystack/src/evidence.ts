@@ -93,7 +93,18 @@ export function tally(e: Envelope): { holds: number; fails: number; unknown: num
 }
 
 /** What a receipt keeps: each verdict's rule and outcome, and the tally. Never the observations' values. */
-export const digestOf = (e: Envelope) => ({ outcome: outcomeOf(e.verdicts), verdicts: e.verdicts.map((v) => ({ rule: v.rule, outcome: v.outcome })), ...tally(e) });
+export const digestOf = (e: Envelope) => ({
+  outcome: outcomeOf(e.verdicts),
+  // A requirement a fail-fast gate never ran keeps that word and its blocker, so a later reader can say "not run", not "unknown" (NS-368).
+  verdicts: e.verdicts.map((v) => ({ rule: v.rule, outcome: v.outcome, ...(v.causes?.includes("blocked") ? { notRun: true, why: v.explanation[0] } : {}) })),
+  ...tally(e),
+});
+
+/** The verdict counts as words. Not-run is its own count, apart from unknown (could not tell) and never a pass or a fail. */
+export const verdictWords = (t: { holds: number; fails: number; unknown: number; notRun?: number }, noun = ""): string => {
+  const n = t.notRun ?? 0;
+  return `${t.holds}${noun} hold · ${t.fails} fail · ${t.unknown - n} unknown${n ? ` · ${n} not run` : ""}`;
+};
 
 /** An envelope; an observation taken at its revision and time leaves those to it, so a receipt stays small. */
 export const envelope = (revision: string, observations: Observation[], verdicts: Verdict[], created = new Date().toISOString()): Envelope => ({

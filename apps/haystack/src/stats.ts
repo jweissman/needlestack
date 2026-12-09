@@ -6,7 +6,8 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { latest, read as readLedger } from "./ledger.ts";
+import { latest, read as readLedger, type LedgerEntry } from "./ledger.ts";
+import { verdictWords } from "./evidence.ts";
 import { readings, series, sparkline } from "./measure.ts";
 import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
@@ -15,6 +16,13 @@ import { readNominations } from "./intake.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import type { RunContext } from "./execute.ts";
+
+/** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
+export interface NotRun {
+  rule: string;
+  why?: string;
+  prior?: { outcome: string; revision: string; at: string };
+}
 
 export interface Stats {
   generated_at: string;
@@ -46,7 +54,7 @@ export interface Stats {
   blockers: { id: string; what: string; owner: string; pri: string; blocks: number; state: string }[];
   decisions: { waiting: number; unblock: number; ids: string[] };
   next: { id: string; what: string; for: string; owner?: string; reasons: string[] }[];
-  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[]; outcome?: string; reused?: number }[];
+  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[]; outcome?: string; reused?: number; counts?: { holds: number; fails: number; unknown: number; notRun: number }; notRun?: NotRun[] }[];
   ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
   measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
   /** The last accepted provider snapshot (facts.ts), and whether it is behind HEAD. */
@@ -154,6 +162,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       detail: [...((e.digest.failures as string[]) ?? []), ...((e.digest.result as string[]) ?? []), ...(e.digest.reason ? [String(e.digest.reason)] : [])].slice(0, 3),
       // The envelope's word (NS-296): a gate that could not run is unknown, not failed.
       ...(evidenceOf(e) ? { outcome: evidenceOf(e)!.outcome, reused: evidenceOf(e)!.reused } : {}),
+      ...notRunOf(e, entries),
     }));
   const ratchetReceipt = [...entries].reverse().find((e) => Array.isArray(e.digest.ratchets));
   const ratchets = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
@@ -331,6 +340,8 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
     const unknown = g.status !== "passed" && g.outcome === "unknown";
     const mark = g.status === "passed" ? "✓" : unknown ? "?" : "✗";
     add(`  ${mark} ${g.capability.padEnd(14)} ${(unknown ? "unknown" : g.status).padEnd(9)} ${ago(g.at, now).padEnd(8)} at ${g.revision}${g.behind_head ? "  (not at HEAD)" : ""}${g.reused ? `  (${g.reused} reused)` : ""}`);
+    if (g.counts) add(`      ${verdictWords({ ...g.counts, unknown: g.counts.unknown + g.counts.notRun }, "")}`);
+    for (const r of g.notRun ?? []) add(`      not run: ${r.rule}${r.why ? ` (${r.why})` : ""}${r.prior ? `; prior, not this run: ${r.prior.outcome} at ${r.prior.revision}, ${ago(r.prior.at, now)}` : ""}`);
     if (g.status !== "passed") for (const d of g.detail) add(`      ${cut(d, 100)}`);
   }
   if (s.ratchets.length)
@@ -354,6 +365,28 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
     for (const m of s.needle.messages.slice(-4)) add(`  ${ago(m.at, now).padEnd(8)} ${cut(m.author, 22).padEnd(22)} ${cut(m.body.split("\n")[0]!, 78)}`);
   }
   return out.join("\n");
+}
+
+type Digested = { rule: string; outcome: string; notRun?: boolean; why?: string };
+const verdictsOf = (e: { digest: Record<string, unknown> }) => ((e.digest.evidence as { verdicts?: Digested[] } | undefined)?.verdicts ?? []) as Digested[];
+
+/** For a receipt whose gate skipped requirements: the counts, and each skipped one with the newest earlier verdict for it, as prior. */
+function notRunOf(e: LedgerEntry, entries: LedgerEntry[]): { counts?: { holds: number; fails: number; unknown: number; notRun: number }; notRun?: NotRun[] } {
+  const skipped = verdictsOf(e).filter((v) => v.notRun);
+  if (!skipped.length) return {};
+  const vs = verdictsOf(e);
+  const n = (o: string) => vs.filter((v) => v.outcome === o && !v.notRun).length;
+  const before = entries.filter((x) => x.capability === e.capability && x.finished_at < e.finished_at).reverse();
+  return {
+    counts: { holds: n("holds"), fails: n("fails"), unknown: n("unknown"), notRun: skipped.length },
+    notRun: skipped.map((v) => {
+      for (const x of before) {
+        const old = verdictsOf(x).find((o) => o.rule === v.rule && !o.notRun);
+        if (old) return { rule: v.rule, ...(v.why ? { why: v.why } : {}), prior: { outcome: old.outcome, revision: x.revision, at: x.finished_at } };
+      }
+      return { rule: v.rule, ...(v.why ? { why: v.why } : {}) };
+    }),
+  };
 }
 
 /** A receipt's envelope digest (ledger.ts), when the run kept one. */

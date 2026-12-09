@@ -139,3 +139,38 @@ test("a failing check says why in its own stderr, not a tail buried under stdout
   const [pin] = await checkPins(ctx(c), "noisy");
   expect(pin!.detail).toEqual(["diff: Operation timed out reading fixtures"]);
 });
+
+test("a fail-fast gate's receipt reads as hold, fail and not run in the CI tally, hs stats and attention; earlier evidence is labelled prior (NS-368)", async () => {
+  const c = config({}, {
+    support: { first: { command: "true" }, second: { command: `test -f ${root}/fixed` }, third: { command: "true" } },
+    gate: { fast: { mode: "fail-fast", requires: ["repo:first", "repo:second", "repo:third"] } },
+  });
+  const { execute } = await import("./execute.ts");
+  writeFileSync(join(root, "fixed"), "");
+  await execute(ctx(c), { run: "g1", capability: "gate", inputs: { name: "fast" } }, () => {});
+  rmSync(join(root, "fixed"));
+  await new Promise((r) => setTimeout(r, 5));
+  await execute(ctx(c), { run: "g2", capability: "gate", inputs: { name: "fast" } }, () => {});
+
+  const g = await runGate(ctx(c), "fast");
+  expect(g.evidence.verdicts.map((v) => `${v.rule} ${v.outcome}`)).toEqual(["repo:first holds", "repo:second fails", "repo:third unknown"]);
+  // The CI comment's tally: not run is its own count, not folded into unknown, fail or hold.
+  const { renderTally } = await import("./ci.ts");
+  expect(renderTally(g.evidence)).toContain("1 verdicts hold · 1 fail · 0 unknown · 1 not run");
+  expect(tally(g.evidence)).toMatchObject({ holds: 1, fails: 1, unknown: 1, notRun: 1 });
+  // Collect mode's wording is unchanged: no "not run" verdicts.
+  expect(renderTally({ ...g.evidence, verdicts: g.evidence.verdicts.slice(0, 2) })).toContain("1 verdicts hold · 1 fail · 0 unknown — over");
+
+  const { stats, render: renderStats } = await import("./stats.ts");
+  const s = await stats(ctx(c), {});
+  const gate = s.gates.find((x) => x.capability === "gate")!;
+  expect(gate.counts).toEqual({ holds: 1, fails: 1, unknown: 0, notRun: 1 });
+  expect(gate.notRun).toMatchObject([{ rule: "repo:third", why: "blocked by repo:second", prior: { outcome: "holds", revision: "abc1234" } }]);
+  const text = renderStats(s);
+  expect(text).toContain("1 hold · 1 fail · 0 unknown · 1 not run");
+  expect(text).toMatch(/not run: repo:third \(blocked by repo:second\); prior, not this run: holds at abc1234/);
+
+  const { attention } = await import("./attention.ts");
+  const says = attention({ verify: { status: "failed", outcome: "fails", revision: "abc1234", at: new Date().toISOString(), behind_head: false, detail: ["repo:second: x"], counts: gate.counts }, stopTheLine: [], decisions: [], constraints: [], now: new Date() }).needs[0]!.says;
+  expect(says).toContain("[1 hold · 1 fail · 0 unknown · 1 not run]");
+});

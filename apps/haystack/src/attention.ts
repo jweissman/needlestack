@@ -8,6 +8,7 @@
 // working copies. Everything else is quiet, and the feed says so.
 
 import type { Finding } from "./doctor.ts";
+import { verdictWords } from "./evidence.ts";
 
 export interface Entry {
   says: string;
@@ -22,7 +23,7 @@ export interface Attention {
 
 export interface Signals {
   /** The newest verify this clone recorded. */
-  verify?: { status: string; outcome?: string; revision: string; at: string; behind_head: boolean; detail: string[] };
+  verify?: { status: string; outcome?: string; revision: string; at: string; behind_head: boolean; detail: string[]; counts?: { holds: number; fails: number; unknown: number; notRun: number } };
   /** Open P0 work (not initiatives, not held). */
   stopTheLine: { id: string; what: string }[];
   /** Decisions a person owns that hold agent work back. */
@@ -45,12 +46,14 @@ export function attention(s: Signals): Attention {
   const needs: Entry[] = [];
   const watching: Entry[] = [];
   const v = s.verify;
+  // A fail-fast gate's skipped requirements are said as not run, apart from what held, failed or could not be told.
+  const split = v?.counts?.notRun ? ` [${verdictWords({ ...v.counts, unknown: v.counts.unknown + v.counts.notRun })}]` : "";
   if (v && v.status !== "passed" && !v.behind_head) {
     const first = v.detail[0] ? `: ${cut(v.detail[0])}` : "";
     needs.push(
       v.outcome === "unknown"
-        ? { says: `The checks could not run at this revision${first}`, next: "hs verify" }
-        : { says: `Checks fail at this revision${first}${v.detail.length > 1 ? ` (and ${v.detail.length - 1} more)` : ""}`, next: "hs verify" },
+        ? { says: `The checks could not run at this revision${first}${split}`, next: "hs verify" }
+        : { says: `Checks fail at this revision${first}${v.detail.length > 1 ? ` (and ${v.detail.length - 1} more)` : ""}${split}`, next: "hs verify" },
     );
   }
   for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs register --where "id = ${i.id}"` });
