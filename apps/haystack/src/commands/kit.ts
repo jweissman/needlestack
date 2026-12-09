@@ -243,7 +243,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
             },
           }
         : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
-    const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
+    const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
+    const { seeRegister, commitChange } = await import("../register-write.ts");
+    const seen = await seeRegister(ctx.root, ctx.config);
+    const plan = await planChange(ctx.root, ctx.config, change, run);
     if (change.op === "add") {
       const { similar, LOOKALIKE } = await import("../tidy.ts");
       const like = similar(change.item.what, facts.items.filter((i) => i.state !== "closed"), 1)[0];
@@ -257,8 +260,9 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       console.log("re-run with --apply");
       return 0;
     }
-    for (const f of plan.files) await Bun.write(`${ctx.root}/${f.path}`, f.next);
-    console.log(plan.description);
+    // The warnings above may be slow (embeddings); the lock is taken only now, and the id reported is the one written (NS-423).
+    const written = await commitChange(ctx.root, ctx.config, change, plan, seen, run);
+    console.log(written.description);
     return 0;
   }
   throw new Error(`unknown register action ${action}`);

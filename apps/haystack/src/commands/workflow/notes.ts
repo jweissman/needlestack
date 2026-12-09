@@ -7,14 +7,14 @@ import type { Call, Command } from "../registry.ts";
 async function notesRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
-  const { readNotes, planTriage } = await import("../../notes.ts");
+  const { readNotes, planTriage, applyTriage } = await import("../../notes.ts");
   if (action === "triage") {
     const id = need(o, "to");
     if (/^[A-Za-z][\w-]*-\d+$/.test(id) && !(await readRegister(ctx.root, ctx.config.register)).items.some((i) => i.id === id)) throw new Error(`no item ${id}`);
     const plan = await planTriage(ctx.root, ctx.config.register ?? {}, need(o, "match"), id);
     for (const n of plan.marked) console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text.slice(0, 90)}  → ${id}`);
     if (!plan.marked.length) console.log("no untriaged note matches");
-    else if (o.flags.has("apply")) (await Bun.write(`${ctx.root}/${plan.path}`, plan.next), console.log(`triaged ${plan.marked.length} note(s)`));
+    else if (o.flags.has("apply")) console.log(`triaged ${(await applyTriage(ctx.root, ctx.config.register ?? {}, need(o, "match"), id)).marked.length} note(s)`);
     else console.log(`dry run: ${plan.marked.length} note(s); re-run with --apply`);
     return 0;
   }

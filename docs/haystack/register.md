@@ -19,6 +19,7 @@ from git history, and what is ready.
 - **`hs lint` says** whether every tool can read it: duplicate ids, unknown
   states, broken `needs`, unknown capabilities.
 - **`hs register add` and `set`** write a patch, and only with `--apply`.
+- **Concurrent writers in one checkout are serialized (NS-423).** `add`, `set`, `hs note` and `notes triage --apply` take a lock under the git common directory, re-read the file, and write it atomically. A second `add` that planned from the same read is planned again and gets the next id; a `set` whose row changed underneath is refused. A lock left by a dead process, or older than 30 seconds, is broken with a note. Separate clones are not serialized: git's merge driver (NS-95) handles those.
 - **`--where` takes a selector:** `hs register --where "facet = defects and pri <= P1"`.
 
 **What it carries:** kind, state, priority, capability, initiative, needs

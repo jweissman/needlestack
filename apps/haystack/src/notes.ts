@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { mkdirSync } from "node:fs";
+import { withLock, writeAtomic } from "./lock.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 
 export interface Note {
@@ -39,6 +40,10 @@ export async function readNotes(root: string, config: RegisterConfig = {}): Prom
 
 /** Appends a note. Intake is immediate: writing it down should never wait on a decision. */
 export async function addNote(root: string, config: RegisterConfig, text: string, author: string, now = new Date()): Promise<{ path: string; note: Note }> {
+  return withLock(root, "notes", () => addNoteLocked(root, config, text, author, now));
+}
+
+async function addNoteLocked(root: string, config: RegisterConfig, text: string, author: string, now: Date): Promise<{ path: string; note: Note }> {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) throw new Error("a note needs some text (-m \"…\")");
   const path = notesPath(config);
@@ -52,12 +57,12 @@ export async function addNote(root: string, config: RegisterConfig, text: string
     const lines = prior.split("\n");
     const times = repeated(same.text).times + 1;
     lines[same.line - 1] = lines[same.line - 1]!.replace(same.text, `${clean} (×${times}, last at ${at.slice(11, 16)})`);
-    await Bun.write(full, lines.join("\n"));
+    await writeAtomic(full, lines.join("\n"));
     const notes = await readNotes(root, config);
     return { path, note: notes.find((n) => n.line === same.line)! };
   }
   const line = `- ${at} ${author.replace(/:/g, "")}: ${clean}`;
-  await Bun.write(full, `${prior.trimEnd()}\n${line}\n`);
+  await writeAtomic(full, `${prior.trimEnd()}\n${line}\n`);
   const notes = await readNotes(root, config);
   return { path, note: notes.at(-1)! };
 }
@@ -83,4 +88,13 @@ export async function planTriage(root: string, config: RegisterConfig, match: st
   const lines = text.split("\n");
   for (const n of marked) lines[n.line - 1] = `${lines[n.line - 1]!.trimEnd()} → ${to.replace(/\s+/g, "-")}`;
   return { path, next: lines.join("\n"), marked };
+}
+
+/** Applies a triage under the notes lock, from a fresh read: the notes marked are the ones there now (NS-423). */
+export async function applyTriage(root: string, config: RegisterConfig, match: string, to: string): Promise<{ path: string; marked: Note[] }> {
+  return withLock(root, "notes", async () => {
+    const plan = await planTriage(root, config, match, to);
+    if (plan.marked.length) await writeAtomic(`${root}/${plan.path}`, plan.next);
+    return { path: plan.path, marked: plan.marked };
+  });
 }

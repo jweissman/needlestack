@@ -1,0 +1,97 @@
+// Same-checkout write discipline (NS-423): one writer at a time, and a file is replaced whole or not at all.
+// The lock is a file created with O_EXCL under <git common dir>/haystack/locks/ (outside the work tree, so it never
+// shows in git status), named for the checkout and the thing locked. Separate clones are not covered: git's merge
+// driver (NS-95) handles those. A lock is stale when its process is gone or it is older than the TTL; it is broken
+// with a note on stderr. Never hold it across a network call.
+
+import { createHash } from "node:crypto";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+export const LOCK_TTL_MS = 30_000;
+const WAIT_MS = 15_000;
+
+function lockDir(root: string): string {
+  const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  const common = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+  return join(common ? resolve(root, common) : join(root, ".haystack"), common ? "haystack/locks" : "locks");
+}
+
+/** Where the lock for `name` in this checkout lives. */
+export function lockPath(root: string, name: string): string {
+  return join(lockDir(root), `${createHash("sha1").update(resolve(root)).digest("hex").slice(0, 10)}-${name}.lock`);
+}
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/** Runs `fn` holding the exclusive lock `name`; released in `finally`. */
+export async function withLock<T>(root: string, name: string, fn: () => Promise<T>, opts: { ttlMs?: number; waitMs?: number } = {}): Promise<T> {
+  const path = lockPath(root, name);
+  mkdirSync(dirname(path), { recursive: true });
+  const ttl = opts.ttlMs ?? LOCK_TTL_MS;
+  const until = Date.now() + (opts.waitMs ?? WAIT_MS);
+  for (;;) {
+    try {
+      const fd = openSync(path, "wx");
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      closeSync(fd);
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+    let held: { pid?: number; at?: number } = {};
+    try {
+      held = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      // Empty or half-written: its owner is mid-create; judged by the clock below.
+    }
+    const dead = typeof held.pid === "number" && !alive(held.pid);
+    const old = typeof held.at === "number" && Date.now() - held.at > ttl;
+    if (dead || old) {
+      // Renaming is atomic: of two breakers only one succeeds.
+      try {
+        renameSync(path, `${path}.stale.${process.pid}`);
+        unlinkSync(`${path}.stale.${process.pid}`);
+        console.error(`note: broke a stale lock ${path} (${dead ? `pid ${held.pid} is gone` : `older than ${Math.round(ttl / 1000)}s`})`);
+      } catch {
+        // Someone else broke it first.
+      }
+      continue;
+    }
+    if (Date.now() > until) throw new Error(`could not take ${path}: held by pid ${held.pid ?? "?"}; try again, or remove it if that process is gone`);
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      unlinkSync(path);
+    } catch {
+      // Already gone (broken as stale): nothing to release.
+    }
+  }
+}
+
+/** Replaces a file whole or not at all: a temp file beside it, then a rename. */
+export async function writeAtomic(path: string, text: string): Promise<void> {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    await Bun.write(tmp, text);
+    renameSync(tmp, path);
+  } catch (e) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // Never written.
+    }
+    throw e;
+  }
+}
