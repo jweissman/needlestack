@@ -20,7 +20,7 @@
 
 import { isAbsolute, normalize as normalizePath } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetState, readRegister, SETTABLE, stateOf, stateWords, type FilePatch } from "./register.ts";
+import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetState, readRegister, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
 
 export type Change =
   | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[] } }
@@ -33,6 +33,30 @@ export interface ChangePlan {
   description: string;
   /** The adapter that planned it, when one did. */
   adapter?: string;
+  /** What changes, line by line, per file: the destination and the lines removed and added (NS-424). */
+  diff: FileDiff[];
+}
+
+export interface FileDiff {
+  path: string;
+  /** 1-based line of the first changed line. */
+  line: number;
+  /** The section the item sits in, when it has one. */
+  section?: string;
+  created?: boolean;
+  removed: string[];
+  added: string[];
+}
+
+/** The changed lines of one file: what is common at both ends is left out. */
+export function diffText(path: string, before: string | undefined, next: string): FileDiff {
+  const a = before === undefined ? [] : before.split("\n");
+  const b = next.split("\n");
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let q = 0;
+  while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  return { path, line: p + 1, removed: a.slice(p, a.length - q), added: b.slice(p, b.length - q), ...(before === undefined ? { created: true } : {}) };
 }
 
 export type Runner = (command: string, env: Record<string, string>, timeout?: number) => Promise<{ exitCode: number; stdout: string; tail: string[]; timedOut?: string }>;
@@ -43,7 +67,7 @@ export async function planChange(root: string, config: HaystackConfig, change: C
   if (adapter) return planByAdapter(root, config, adapter, change, run);
   if (change.op === "add") {
     const p = await planAdd(root, config.register, { ...change.item, id: change.item.id ?? "" });
-    return { files: [{ path: p.path, next: p.next }], ids: [/add (\S+)/.exec(p.description)?.[1] ?? change.item.id ?? ""], description: p.description };
+    return checked(root, config, change, [{ path: p.path, next: p.next }], [/add (\S+)/.exec(p.description)?.[1] ?? change.item.id ?? ""], p.description);
   }
   let patch: FilePatch | undefined = change.fields.state ? await planSetState(root, config.register, change.id, change.fields.state, undefined, change.fields.reason) : undefined;
   for (const field of SETTABLE) {
@@ -53,7 +77,41 @@ export async function planChange(root: string, config: HaystackConfig, change: C
     patch = { ...next, description: patch ? `${patch.description}; ${next.description.replace(`set ${change.id} `, "")}` : next.description };
   }
   if (!patch) throw new Error("a change sets --state, --pri, --capability, --owner or --what (and --reason, or --duplicate-of ID, with a state)");
-  return { files: [{ path: patch.path, next: patch.next }], ids: [change.id], description: patch.description };
+  return checked(root, config, change, [{ path: patch.path, next: patch.next }], [change.id], patch.description);
+}
+
+/**
+ * The one place a planned change is checked before it is shown or written (NS-424): the patched files are read back in
+ * memory, every field the person asked for must read back as asked, and every other item must be as it was. A field the
+ * format cannot hold is refused, with what to do about it; nothing is dropped silently.
+ */
+async function checked(root: string, config: HaystackConfig, change: Change, files: { path: string; next: string }[], ids: string[], description: string, adapter?: string): Promise<ChangePlan> {
+  const { rows, items } = await readAfter(root, config, files);
+  const before = await readRegister(root, config.register);
+  const problem = readBack(change, ids, before.items, items, config, rows, !!adapter);
+  if (problem) throw new Error(adapter ? `adapter ${adapter}'s patch does not read back as asked: ${problem}; nothing written` : `${problem}; nothing written`);
+  const touched = items.find((i) => i.id === (change.op === "add" ? ids[0] : change.id));
+  const diff = await Promise.all(
+    files.map(async (f) => {
+      const d = diffText(f.path, await Bun.file(`${root}/${f.path}`).text().catch(() => undefined), f.next);
+      return touched?.source === f.path && touched.section ? { ...d, section: touched.section } : d;
+    }),
+  );
+  return { files, ids, description, diff, ...(adapter ? { adapter } : {}) };
+}
+
+/** The register as the patched files would leave it, read in memory. */
+async function readAfter(root: string, config: HaystackConfig, files: { path: string; next: string }[]): Promise<{ rows: RegisterRow[]; items: Item[] }> {
+  const sources = [...new Set([...expandSources(root, config.register?.sources), ...files.filter((f) => (config.register?.sources ?? []).some((g) => new Bun.Glob(g).match(f.path))).map((f) => f.path)])];
+  // A provider's items are read as they were: the provider re-reads its own files when it next runs.
+  const rows = (
+    await Promise.all(
+      sources.map(async (s) =>
+        s.startsWith("provider:") ? ((await providerRows(root, s)) ?? []) : parseRegister(files.find((f) => f.path === s)?.next ?? (await Bun.file(`${root}/${s}`).text().catch(() => "")), s),
+      ),
+    )
+  ).flat();
+  return { rows, items: normalize(rows, config.register).items };
 }
 
 async function planByAdapter(root: string, config: HaystackConfig, name: string, change: Change, run?: Runner): Promise<ChangePlan> {
@@ -79,32 +137,54 @@ async function planByAdapter(root: string, config: HaystackConfig, name: string,
     return { path: clean, next: f.next };
   });
   const ids = Array.isArray(answer.ids) ? answer.ids.map(String) : change.op === "set" ? [change.id] : [];
-  // Read the patched register back, in memory: it must say what was asked.
-  const sources = [...new Set([...expandSources(root, config.register?.sources), ...files.filter((f) => (config.register?.sources ?? []).some((g) => new Bun.Glob(g).match(f.path))).map((f) => f.path)])];
-  // A provider's items are read as they were: the provider re-reads its own files when it next runs.
-  const rows = await Promise.all(
-    sources.map(async (s) =>
-      s.startsWith("provider:") ? ((await providerRows(root, s)) ?? []) : parseRegister(files.find((f) => f.path === s)?.next ?? (await Bun.file(`${root}/${s}`).text().catch(() => "")), s),
-    ),
-  );
-  const after = normalize(rows.flat(), config.register);
-  const before = await readRegister(root, config.register);
-  const problem = readBack(change, ids, before.items, after.items, config);
-  if (problem) throw new Error(`adapter ${name}'s patch does not read back as asked: ${problem}; nothing written`);
-  return { files, ids, description: `${change.op === "add" ? `add ${ids.join(" ")}` : `set ${change.id} ${Object.entries(change.fields).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} ${v}`).join(", ")}`} through adapter ${name}: ${files.map((f) => f.path).join(", ")}`, adapter: name };
+  return checked(root, config, change, files, ids, `${change.op === "add" ? `add ${ids.join(" ")}` : `set ${change.id} ${Object.entries(change.fields).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} ${v}`).join(", ")}`} through adapter ${name}: ${files.map((f) => f.path).join(", ")}`, name);
 }
 
-type Read = { id: string; state: string; what: string; pri?: string; capability?: string; owner?: string };
+const flat = (v: string) => v.replace(/\s+/g, " ").trim();
+const words = (v: string | undefined) => (v ?? "").split(/[\s,]+/).filter(Boolean).sort().join(" ");
 
-/** What a change must look like once read back; undefined when it does. */
-export function readBack(change: Change, ids: string[], before: Read[], after: Read[], config: HaystackConfig): string | undefined {
-  for (const b of before) if (!after.some((a) => a.id === b.id) && !(change.op === "set" && b.id === change.id)) return `${b.id} went missing`;
+/** Why a requested field did not survive, in terms of the shape it was written into. */
+function cannotHold(id: string, flag: string, row: RegisterRow | undefined, got: string, want: string): string {
+  if (row?.shape === "checklist") return `--${flag}: a checklist line holds only a state, a priority (P0-P3) and an owner (@name); use a table, or leave --${flag} out`;
+  if (!row?.shape || row.shape === "table") {
+    const column = Object.keys(row?.cells ?? {}).some((h) => h !== "__width" && (h === flag || ALIAS_OF(h) === flag));
+    if (!column) return `--${flag}: this table has no \`${flag}\` column; add one (| ${flag} |) or leave --${flag} out`;
+  }
+  return `${id} ${flag} reads ${got || "nothing"}, not ${want}`;
+}
+
+/**
+ * What a change must look like once read back; undefined when it does. Every field asked for must read back with the
+ * value asked for, and every item the change did not touch must be as it was (NS-424).
+ */
+export function readBack(change: Change, ids: string[], before: Item[], after: Item[], config: HaystackConfig, rows: RegisterRow[] = [], viaAdapter = false): string | undefined {
+  const touched = new Set(change.op === "add" ? ids : [change.id]);
+  const rowOf = (id: string) => rows.find((r) => r.cells.id === id);
+  const keep = (xs: Item[]) => xs.filter((i) => !touched.has(i.id)).map(({ line: _line, ...rest }) => rest);
+  const was = keep(before);
+  const now = keep(after);
+  for (let k = 0; k < was.length; k++) {
+    if (JSON.stringify(was[k]) === JSON.stringify(now[k])) continue;
+    return now.some((n) => n.id === was[k]!.id) ? `${was[k]!.id} changed, and nobody asked for that` : `${was[k]!.id} went missing`;
+  }
+  if (now.length > was.length) return `${now[was.length]!.id} appeared that nobody asked for`;
   if (change.op === "add") {
     if (ids.length !== 1) return "an add names one new id";
     const found = after.filter((a) => a.id === ids[0]);
     if (found.length !== 1) return `${ids[0]} appears ${found.length} times`;
     if (before.some((b) => b.id === ids[0])) return `${ids[0]} was already there`;
-    if (found[0]!.what.trim() !== change.item.what.trim()) return `${ids[0]} does not say what was asked`;
+    const it = found[0]!;
+    const row = rowOf(it.id);
+    const asked = change.item;
+    if (it.what.trim() !== asked.what.trim()) return `${ids[0]} does not say what was asked`;
+    const text: [string, string | undefined, string | undefined][] = [
+      ["kind", asked.kind, it.kind], ["pri", asked.pri, it.pri], ["capability", asked.capability, it.capability], ["initiative", asked.initiative, it.initiative], ["owner", asked.owner, it.owner],
+    ];
+    for (const [flag, want, got] of text) if (want && (got ?? "").toLowerCase() !== want.toLowerCase()) return cannotHold(it.id, flag, row, got ?? "", want);
+    if (asked.needs && words(asked.needs) !== words(it.needs.join(" "))) return cannotHold(it.id, "needs", row, it.needs.join(" "), asked.needs);
+    if (asked.section && !it.section.toLowerCase().includes(asked.section.trim().toLowerCase()))
+      return `--section: ${ids[0]} landed in ${it.section ? `"${it.section}"` : "no section"}, not "${asked.section}"; this ${row?.shape ?? "table"} file has no such section to put it in, so leave --section out`;
+    if (asked.source && it.source !== asked.source) return `--source: ${ids[0]} was written to ${it.source}, not ${asked.source}`;
     return undefined;
   }
   const item = after.find((a) => a.id === change.id);
@@ -112,8 +192,18 @@ export function readBack(change: Change, ids: string[], before: Read[], after: R
   if (item && (item as { source?: string }).source?.startsWith("provider:")) return undefined;
   // An item moved out of the register's sources (a record of closed items) counts as closed.
   if (!item) return change.fields.state && stateOf(change.fields.state, stateWords(config.register)) === "closed" ? undefined : `${change.id} is gone`;
-  const { state, reason: _reason, ...rest } = change.fields;
+  const row = rowOf(change.id);
+  const { state, reason, ...rest } = change.fields;
   if (state && item.state !== stateOf(state, stateWords(config.register))) return `${change.id} reads ${item.state}, not ${state}`;
-  for (const [k, v] of Object.entries(rest)) if (v !== undefined && (item as Record<string, unknown>)[k] !== v) return `${change.id} ${k} reads ${String((item as Record<string, unknown>)[k])}, not ${v}`;
+  if (reason) {
+    if (row?.shape === "checklist") return `--reason: a checklist line cannot hold a reason (the line is only a box, a priority and an owner); close it without --reason, or say why in the commit or a note`;
+    const cell = flat(row?.cells.state ?? row?.cells.status ?? "");
+    if (!viaAdapter && !cell.includes(flat(reason).replace(/\|/g, "/"))) return `--reason: ${change.id}'s state cell would not keep the reason`;
+  }
+  for (const [k, v] of Object.entries(rest)) {
+    if (v === undefined) continue;
+    const got = String((item as unknown as Record<string, unknown>)[k] ?? "");
+    if (k === "what" ? flat(got) !== flat(v).replace(/\|/g, "/") : got !== v) return cannotHold(change.id, k, row, got, v);
+  }
   return undefined;
 }

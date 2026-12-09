@@ -220,6 +220,9 @@ const ALIASES: Record<string, keyof Item> = {
   spec: "proof",
 };
 
+/** The field a column name stands for, when it stands for one. */
+export const aliasOf = (column: string): string | undefined => ALIASES[column];
+
 /** Column names the register understands (any alias). */
 export const KNOWN_COLUMNS = Object.keys(ALIASES);
 
@@ -237,6 +240,10 @@ const CHECK = /^\s*[-*]\s+\[([ xX])\]\s+([A-Z][A-Z0-9]*-\d+)\b[:.\s—–-]*(.*)
 const ISSUE_HEADING = /^(#{2,6})\s+([A-Z][A-Z0-9]*-\d+)\b[:.\s—–-]*(.*)$/;
 const FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _-]{0,24}?)(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$/;
 
+/** Words in a checklist title that would read as metadata, and the escape that keeps them words (NS-424). */
+const META_ESCAPE = /(^|\s)\\(?=\(?P[0-3]\)?(?:\s|$)|@[\w.-]+)/g;
+export const escapeMeta = (text: string) => text.replace(/(^|\s)(\(?P[0-3]\)?(?=\s|$)|@[\w.-]+)/g, "$1\\$2");
+
 /** `- [ ] KS-1 what #tag P1 @dana`: the box is the state; a P-token is the priority; an @name the owner. */
 function checklistRow(line: string, n: number, source: string, section: string): RegisterRow | undefined {
   const m = CHECK.exec(line);
@@ -245,6 +252,8 @@ function checklistRow(line: string, n: number, source: string, section: string):
   const pri = /(?:^|\s)\(?(P[0-3])\)?(?=\s|$)/.exec(rest)?.[1];
   const owner = /(?:^|\s)@([\w.-]+)/.exec(rest)?.[1];
   rest = rest.replace(/(?:^|\s)\(?P[0-3]\)?(?=\s|$)/, "").replace(/(?:^|\s)@[\w.-]+/, "").trim();
+  // A backslash before a P-token or @name keeps it as words (`\@scope/pkg`, `\P0`): the writer escapes them, and old lines have none.
+  rest = rest.replace(META_ESCAPE, "$1");
   const cells: Record<string, string> = { id: m[2]!, what: rest, state: m[1] === " " ? "open" : "closed" };
   if (pri) cells.pri = pri;
   if (owner) cells.owner = owner;
@@ -550,13 +559,25 @@ export function expandSources(root: string, sources: string[] = []): string[] {
   return sources.flatMap((s) => (/[*?[{]/.test(s) ? [...new Glob(s).scanSync({ cwd: root, dot: false })].sort() : [s]));
 }
 
+/** The table a `--section` names: the exact section wins; else one substring match; several are refused by name (NS-424). */
+function pickTable(all: Table[], section?: string): Table | undefined {
+  if (!section) return all.at(-1);
+  const want = section.trim().toLowerCase();
+  const exact = all.filter((t) => t.section.toLowerCase() === want);
+  if (exact.length) return exact.at(-1);
+  const some = all.filter((t) => t.section.toLowerCase().includes(want));
+  const names = [...new Set(some.map((t) => t.section))];
+  if (names.length > 1) throw new Error(`--section "${section}" matches ${names.map((n) => `"${n}"`).join(", ")}; name one exactly`);
+  return some.at(-1);
+}
+
 /** Appends an item in the file's own shape: a table row, a checklist line, or a heading with its fields. */
 export function insertRow(text: string, source: string, values: Record<string, string>, section?: string): string {
   if (!tables(text).length) {
     const rows = parseRegister(text, source);
     const last = rows.at(-1);
     if (last?.shape === "checklist") {
-      const line = `- [ ] ${values.id} ${values.what}${values.pri ? ` ${values.pri}` : ""}${values.owner ? ` @${values.owner}` : ""}`;
+      const line = `- [ ] ${values.id} ${escapeMeta(values.what!)}${values.pri ? ` ${values.pri}` : ""}${values.owner ? ` @${values.owner}` : ""}`;
       const lines = text.split("\n");
       lines.splice(last.line, 0, line);
       return lines.join("\n");
@@ -572,9 +593,7 @@ export function insertRow(text: string, source: string, values: Record<string, s
       return `${text.trimEnd()}\n\n${hashes} ${values.id} ${values.what}\n${[field("Status", values.state ?? "open"), ...extra].join("\n")}\n`;
     }
   }
-  const target = tables(text)
-    .filter((t) => !section || t.section.toLowerCase().includes(section.toLowerCase()))
-    .at(-1);
+  const target = pickTable(tables(text), section);
   if (!target) throw new Error(section ? `no register table in section "${section}" of ${source}` : `no register table in ${source}`);
   const row = `| ${target.header.map((h) => escapeCell(values[ALIASES[h] ?? h] ?? values[h] ?? "")).join(" | ")} |`;
   const lines = text.split("\n");
@@ -704,11 +723,13 @@ export async function planAdd(
   if (!kinds.includes(kind)) throw new Error(`unknown kind ${kind} (expected ${kinds.join(", ")})`);
   const source = values.source ?? config.sources?.find((s) => !s.startsWith("provider:"));
   if (!source) throw new Error("no register source configured in .haystack [register]");
+  for (const ref of [values.initiative, ...(values.needs ?? "").split(/[\s,]+/)].filter(Boolean))
+    if (!facts.items.some((i) => i.id === ref)) throw new Error(`${values.id} refers to unknown ${ref}`);
   if (/[*?[{]/.test(source)) {
     // One item per file: a new file beside the others, in their front matter style (NS-218).
     const dir = source.slice(0, source.search(/[*?[{]/)).replace(/\/[^/]*$/, "");
     const path = `${dir ? `${dir}/` : ""}${values.id}.md`;
-    const front = [["id", values.id], ["title", values.what], ["kind", kind], ["status", "open"], ["priority", values.pri ?? "P2"], ["capability", values.capability], ["owner", values.owner]]
+    const front = [["id", values.id], ["title", values.what], ["kind", kind], ["status", "open"], ["priority", values.pri ?? "P2"], ["capability", values.capability], ["initiative", values.initiative], ["needs", (values.needs ?? "").split(/[\s,]+/).filter(Boolean).join(" ")], ["owner", values.owner]]
       .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
     return { path, next: `---\n${front.join("\n")}\n---\n\n# ${values.what}\n`, description: `add ${values.id} as ${path}` };
   }
@@ -717,8 +738,6 @@ export async function planAdd(
   const text = (await file.exists())
     ? await file.text()
     : "# Register\n\nOne table per area, or one for everything. States: open, active, held, closed, or your own words named in .haystack ([register] states).\n\n| id | what | kind | state | pri | capability | owner |\n|---|---|---|---|---|---|---|\n";
-  for (const ref of [values.initiative, ...(values.needs ?? "").split(/[\s,]+/)].filter(Boolean))
-    if (!facts.items.some((i) => i.id === ref)) throw new Error(`${values.id} refers to unknown ${ref}`);
   const row = {
     id: values.id, what: values.what, kind, state: "open", pri: values.pri ?? "P2", capability: values.capability ?? "",
     initiative: values.initiative ?? "", needs: (values.needs ?? "").split(/[\s,]+/).filter(Boolean).join(" "), owner: values.owner ?? "",

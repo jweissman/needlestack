@@ -26,8 +26,10 @@ test("without an adapter hs edits in place; with one, the adapter files the chan
   let asked: Record<string, unknown> = {};
   const plan = await planChange(root, config, { op: "add", item: { what: "Ferry late", kind: "defect", capability: "sea" } }, answering((req) => {
     asked = req;
-    return { files: [{ path: "bugs.md", next: `${BUGS}| B-2 | Ferry late | open | P2 |\n` }], ids: ["B-2"] };
+    return { files: [{ path: "bugs.md", next: `| id | what | status | pri | capability |\n|---|---|---|---|---|\n| B-1 | Roads loop | open (2026-11-20): acceptance: one test | P1 | |\n| B-2 | Ferry late | open | P2 | sea |\n` }], ids: ["B-2"] };
   }));
+  // An adapter that drops a field it was asked to keep is refused, as in place (NS-424).
+  await expect(planChange(root, config, { op: "add", item: { what: "Ferry late", capability: "sea" } }, answering({ files: [{ path: "bugs.md", next: `${BUGS}| B-2 | Ferry late | open | P2 |\n` }], ids: ["B-2"] }))).rejects.toThrow("no `capability` column");
   expect(asked).toEqual({ schema: 1, op: "add", item: { what: "Ferry late", kind: "defect", capability: "sea" } });
   expect([plan.ids, plan.adapter, plan.description]).toEqual([["B-2"], "filing", "add B-2 through adapter filing: bugs.md"]);
   // Closing may move a row out of the register's sources (a record of closed items).

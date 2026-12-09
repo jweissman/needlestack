@@ -260,6 +260,11 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     if (!o.flags.has("apply")) {
       console.log(`dry run: ${plan.description}`);
       if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
+      for (const d of plan.diff) {
+        console.log(`  ${d.created ? "new file " : ""}${d.path}:${d.line}${d.section ? ` (section "${d.section}")` : ""}`);
+        for (const l of d.removed) console.log(`  - ${l}`);
+        for (const l of d.added) console.log(`  + ${l}`);
+      }
       console.log("re-run with --apply");
       return 0;
     }
