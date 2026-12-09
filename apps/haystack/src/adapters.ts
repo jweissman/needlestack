@@ -20,7 +20,7 @@
 
 import { isAbsolute, normalize as normalizePath } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetState, readRegister, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
+import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetState, readRegister, checkClosure, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
 
 export type Change =
   | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[] } }
@@ -64,6 +64,7 @@ export type Runner = (command: string, env: Record<string, string>, timeout?: nu
 /** Plans a register change: through the repository's adapter when it names one, else in place. Writes nothing. */
 export async function planChange(root: string, config: HaystackConfig, change: Change, run?: Runner): Promise<ChangePlan> {
   const adapter = (config.register as { adapter?: string } | undefined)?.adapter;
+  if (change.op === "set" && change.fields.reason) checkClosure(change.id, change.fields.state ?? "", change.fields.reason, stateWords(config.register));
   if (adapter) return planByAdapter(root, config, adapter, change, run);
   if (change.op === "add") {
     const p = await planAdd(root, config.register, { ...change.item, id: change.item.id ?? "" });

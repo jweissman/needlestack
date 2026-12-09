@@ -32,6 +32,8 @@ pub struct Item {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub disposition: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
     pub needs: Vec<String>,
     pub tags: Vec<String>,
@@ -90,10 +92,51 @@ pub fn field(name: &str) -> Option<&str> {
         "sev" => "severity",
         "labels" => "tags",
         "test" | "spec" => "proof",
+        "resolution" => "disposition",
         "id" | "what" | "kind" | "state" | "pri" | "capability" | "initiative" | "needs"
-        | "owner" | "severity" | "impact" | "tags" | "proof" => name,
+        | "owner" | "severity" | "impact" | "tags" | "proof" | "disposition" => name,
         _ => return None,
     })
+}
+
+/// A closure disposition a word names ("won't fix" is wontfix), mirroring register.ts `dispositionWord`.
+fn disposition_word(word: &str) -> Option<&'static str> {
+    Some(match word.trim().to_lowercase().as_str() {
+        "delivered" => "delivered",
+        "duplicate" => "duplicate",
+        "wontfix" | "won't fix" | "wont fix" | "invalid" | "obsolete" | "cancelled"
+        | "canceled" => "wontfix",
+        "superseded" => "superseded",
+        _ => return None,
+    })
+}
+
+/// What a narrative says about how an item closed, only when it opens with it (register.ts `dispositionOfReason`).
+fn disposition_of_reason(text: &str) -> Option<&'static str> {
+    let t = text.trim().to_lowercase();
+    for (lead, name) in [
+        ("duplicate of", "duplicate"),
+        ("superseded by", "superseded"),
+    ] {
+        if let Some(rest) = t.strip_prefix(lead)
+            && rest.starts_with(char::is_whitespace)
+            && rest
+                .trim_start()
+                .chars()
+                .next()
+                .is_some_and(|c| !c.is_whitespace() && !",;:".contains(c))
+        {
+            return Some(name);
+        }
+    }
+    for lead in ["wontfix", "won't fix", "wont fix"] {
+        if let Some(rest) = t.strip_prefix(lead)
+            && !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '\'')
+        {
+            return Some("wontfix");
+        }
+    }
+    None
 }
 
 fn tokens(text: &str) -> impl Iterator<Item = &str> {
@@ -206,6 +249,7 @@ impl Reader {
             impact: None,
             proof: None,
             said: None,
+            disposition: None,
             since: None,
             needs: Vec::new(),
             tags: Vec::new(),
@@ -213,6 +257,7 @@ impl Reader {
         };
         let mut raw_state = "";
         let mut kind = "defect";
+        let mut column = String::new();
         for (name, value) in cells {
             if value.is_empty() {
                 continue;
@@ -248,6 +293,7 @@ impl Reader {
                 Some("severity") => item.severity = Some(value.into_owned()),
                 Some("impact") => item.impact = Some(value.into_owned()),
                 Some("proof") => item.proof = Some(value.into_owned()),
+                Some("disposition") => column = value.into_owned(),
                 _ => {}
             }
         }
@@ -271,6 +317,31 @@ impl Reader {
             Cow::Owned(raw_state.to_lowercase())
         };
         let (state, said) = self.state(&raw);
+        if state == "closed" {
+            let after = match said {
+                Some(word) => raw
+                    .trim_start_matches(['*', '_'])
+                    .strip_prefix(word)
+                    .map(|rest| {
+                        let rest = rest.trim_start_matches(['*', '_']).trim_start();
+                        let rest = match rest.strip_prefix('(') {
+                            Some(tail) if self.date.is_match(rest) => {
+                                tail.split_once(')').map_or("", |(_, t)| t)
+                            }
+                            _ => rest,
+                        };
+                        rest.trim_start()
+                            .trim_start_matches([':', '·', '—', '–'])
+                            .trim_start()
+                    })
+                    .unwrap_or(""),
+                None => "",
+            };
+            item.disposition = disposition_word(&column)
+                .or_else(|| said.and_then(disposition_word))
+                .or_else(|| disposition_of_reason(after))
+                .map(str::to_owned);
+        }
         item.state = state.to_owned();
         if let Some(word) = said {
             if word != state {

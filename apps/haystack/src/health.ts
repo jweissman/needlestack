@@ -12,7 +12,7 @@
 // The meter is read-only and cheap (no tests are run): `hs health`, a line in `hs stats`, a sheet on the shelf
 // for the pals (`hs publish`), and a column in `hs fleet`.
 
-import type { Item } from "./register.ts";
+import { closedNotDelivered, isDelivered, type Item } from "./register.ts";
 import { FACETS, commitsAnything, committed, facetOf, type Commitments, type Facet, type HealthConfig } from "./facets.ts";
 
 // Facets are read below the meter (sprints, plans), so they live in core (facets.ts, NS-308).
@@ -89,9 +89,9 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   // every item not held is promised.
   const c = signals.commitments;
   const roles = !!c && commitsAnything(live, c);
-  const promised = of("features").filter((i) => i.state !== "held" && (!roles || i.state === "closed" || committed(i, c!)));
+  const promised = of("features").filter((i) => i.state !== "held" && !closedNotDelivered(i) && (!roles || isDelivered(i) || committed(i, c!)));
   const candidates = roles ? of("features").filter((i) => i.state !== "closed" && i.state !== "held" && !committed(i, c!)).length : 0;
-  const delivered = promised.filter((i) => i.state === "closed").length;
+  const delivered = promised.filter(isDelivered).length;
   const share = promised.length ? delivered / promised.length : 1;
   const proven = signals.pins && signals.pins.total ? signals.pins.holding / signals.pins.total : undefined;
   const fOpen = open(promised);

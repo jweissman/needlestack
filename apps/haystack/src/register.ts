@@ -39,6 +39,45 @@ export function stateWords(config: RegisterConfig = {}): Record<string, string[]
   return words;
 }
 
+/** A closure disposition a word names ("won't fix" → wontfix), or undefined. */
+export function dispositionWord(word: string): string | undefined {
+  const w = word.trim().toLowerCase();
+  if (w === "delivered" || w === "duplicate" || w === "wontfix" || w === "superseded") return w;
+  if (w === "won't fix" || w === "wont fix" || w === "invalid" || w === "obsolete" || w === "cancelled" || w === "canceled") return "wontfix";
+  return undefined;
+}
+
+/**
+ * What a reason or narrative says about how an item closed, only when it opens with it: "duplicate of NS-12",
+ * "wontfix: not our bug", "superseded by NS-9". `of` is the item it names, for duplicates and supersessions.
+ */
+export function dispositionOfReason(text: string): { disposition: string; of?: string } | undefined {
+  const t = text.trim().toLowerCase();
+  const named = /^(duplicate of|superseded by)\s+([^\s,;:]+)/.exec(t);
+  if (named) return { disposition: named[1] === "duplicate of" ? "duplicate" : "superseded", of: named[2]!.replace(/\.$/, "") };
+  if (/^(wontfix|won't fix|wont fix)(?![\w'])/.test(t)) return { disposition: "wontfix" };
+  return undefined;
+}
+
+/**
+ * The one answer to "was it delivered?" (NS-426): a closed item whose source does not say it was dropped. A bare closed
+ * row counts as delivered work; duplicate, wontfix and superseded rows are closed and not delivered.
+ */
+export const isDelivered = (i: Pick<Item, "state" | "disposition">) => i.state === "closed" && (!i.disposition || i.disposition === "delivered");
+/** Closed, and the source says it was not delivered (a duplicate, a wontfix, superseded). */
+export const closedNotDelivered = (i: Pick<Item, "state" | "disposition">) => i.state === "closed" && !isDelivered(i);
+
+/**
+ * Refuses a closure that contradicts itself (NS-426): a duplicate of itself, or a duplicate/wontfix/superseded reason
+ * on an item that is not being closed. Pure; nothing is written.
+ */
+export function checkClosure(id: string, state: string, reason: string | undefined, words: Record<string, string[]> = stateWords()): void {
+  const said = reason ? dispositionOfReason(reason) : undefined;
+  if (!said) return;
+  if (said.of && said.of.toLowerCase() === id.toLowerCase()) throw new Error(`${id} cannot be ${said.disposition === "duplicate" ? "a duplicate of" : "superseded by"} itself: name the other item (--duplicate-of ID)`);
+  if (stateOf(state, words) !== "closed") throw new Error(`${id}: "${reason}" says why an item is closed, but the state is ${state}: close it (--state closed), or leave the reason out`);
+}
+
 /** Which state a word means ("fixed" → closed), or undefined when nobody said. */
 export function stateOf(word: string, words: Record<string, string[]>): string | undefined {
   const w = word.trim().toLowerCase();
@@ -119,6 +158,12 @@ export interface Item {
   state: string;
   /** The repository's own word for the state, when it is not the state's name ("fixed", "wontfix"). */
   said?: string;
+  /**
+   * Why a closed item is closed, where the source says (NS-426): delivered, duplicate, wontfix or superseded, from a
+   * disposition column, the repository's word ("wontfix"), or a reason that opens the state cell ("closed: duplicate of
+   * NS-12"). A bare closed row has none: closed, and nothing invented about delivery.
+   */
+  disposition?: string;
   /** The date the state cell carries ("open (2026-11-02)"), when it carries one. */
   since?: string;
   pri: string;
@@ -146,7 +191,7 @@ export interface Item {
  * An item's fields in one order, whatever order its table's columns came in, so every implementation prints an item
  * byte for byte the same (hsr's Item declares the same order; scripts/parity.ts --porcelain compares the bytes).
  */
-export const ITEM_ORDER = ["id", "what", "kind", "state", "pri", "section", "source", "capability", "initiative", "owner", "severity", "impact", "proof", "said", "since", "needs", "tags", "line"] as const;
+export const ITEM_ORDER = ["id", "what", "kind", "state", "pri", "section", "source", "capability", "initiative", "owner", "severity", "impact", "proof", "said", "disposition", "since", "needs", "tags", "line"] as const;
 export function inOrder(item: Item): Item {
   const out: Record<string, unknown> = {};
   for (const k of ITEM_ORDER) if (item[k] !== undefined) out[k] = item[k];
@@ -218,6 +263,8 @@ const ALIASES: Record<string, keyof Item> = {
   proof: "proof",
   test: "proof",
   spec: "proof",
+  disposition: "disposition",
+  resolution: "disposition",
 };
 
 /** The field a column name stands for, when it stands for one. */
@@ -404,6 +451,13 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     const state = read?.state ?? stateOf(word, words);
     item.state = state ?? word;
     if (state && (read?.said ?? word) !== state) item.said = read?.said ?? word;
+    if (item.state === "closed") {
+      const lead = read?.said ?? word;
+      const after = read ? rawState.trim().toLowerCase().replace(/^[*_]+/, "").slice(lead.length).replace(/^[*_]*\s*(\(\d{4}-\d{2}-\d{2}\))?\s*[:·—–]?\s*/, "") : "";
+      const d = (item.disposition && dispositionWord(item.disposition)) || (item.said && dispositionWord(item.said)) || dispositionOfReason(after)?.disposition;
+      if (d) item.disposition = d;
+      else delete item.disposition;
+    } else delete item.disposition;
     item.kind = (item.kind || "defect").toLowerCase();
     if (row.cells.__width) faults.push(`${where}: row has ${row.cells.__width} cells, header has fewer or more`);
     if (!item.id) {
@@ -785,6 +839,7 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   const words = stateWords(config);
   const meant = stateOf(state, words);
   if (!meant) throw new Error(`unknown state ${state} (expected ${Object.keys(words).join(", ")}, or a word for one in [register] states)`);
+  checkClosure(id, state, reason, words);
   // Written in the repository's words: "closed" becomes its first word for closed ("fixed"), and a cell that carried
   // a date ("open (2026-11-02)") carries today's.
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());

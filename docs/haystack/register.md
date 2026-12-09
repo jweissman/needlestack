@@ -4,7 +4,13 @@
 what is wrong and what is wanted, in a file you already have. Haystack reads it
 as written. It takes your state words ("fixed", "wontfix", "in progress") as one
 of four states, keeps your columns and your id scheme, and reads hashtags as
-tags. With no configuration, `hs stats` already shows the register, its flow
+tags. Closed is not delivered: where the source says how an item closed (a
+`disposition` column, a word like "wontfix", or a state cell that opens with
+"duplicate of NS-12" or "superseded by NS-9") the item carries a `disposition`,
+and health and sprints count only delivered or bare closed rows as done; a bare
+closed row is closed, with nothing invented about delivery. `hs register set`
+refuses a duplicate of itself, and a duplicate or wontfix reason on an item that
+is not being closed. With no configuration, `hs stats` already shows the register, its flow
 from git history, and what is ready.
 
 ```markdown

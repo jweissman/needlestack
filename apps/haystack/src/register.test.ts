@@ -4,7 +4,7 @@ import { invalidInputs, judge } from "./execute.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { insertRow, leadingState, normalize, parseRegister, planSetField, planSetState, readRegister, select, setCell, stateOf, stateWords } from "./register.ts";
+import { closedNotDelivered, insertRow, isDelivered, leadingState, normalize, parseRegister, planSetField, planSetState, readRegister, select, setCell, stateOf, stateWords } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -230,6 +230,47 @@ test("grooming by command: reword an item, close it with a reason, or as a dupli
     expect(hs("register", "set", "X-2", "--duplicate-of", "X-9").stderr.toString()).toContain("no such item");
     expect(hs("register", "set", "X-2", "--state", "held", "--reason", "waits on the parser rewrite", "--apply").exitCode).toBe(0);
     expect(await Bun.file(join(root, "register.md")).text()).toContain(`| X-2 | The parser / crashes on trailing commas | defect | held (${today}): waits on the parser rewrite | P1 |`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("NS-426: closure is not delivery: self-duplicates and contradictory reasons are refused, dispositions are read where the source says them", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-closure-"));
+  try {
+    const table = "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | one | defect | open | P2 |\n| X-2 | two | defect | closed | P2 |\n| X-3 | three | defect | closed (2026-12-01): duplicate of X-1 | P2 |\n| X-4 | four | defect | wontfix | P2 |\n| X-5 | five | defect | closed: superseded by X-2 | P2 |\n| X-6 | six | defect | closed (2026-12-01): fixed the parser, not a duplicate of X-1 | P2 |\n";
+    writeFileSync(join(root, "register.md"), table);
+    writeFileSync(join(root, ".haystack"), '[register]\nsources = ["register.md"]\n');
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    const hs = (...a: string[]) => Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, ...a], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+    for (const args of [["--duplicate-of", "X-1"], ["--state", "closed", "--reason", "duplicate of X-1"], ["--state", "closed", "--reason", "superseded by X-1"]]) {
+      const r = hs("register", "set", "X-1", ...args, "--apply");
+      expect(r.exitCode).not.toBe(0);
+      expect(r.stderr.toString()).toContain("cannot be");
+    }
+    for (const args of [["--state", "active", "--reason", "duplicate of X-2"], ["--state", "open", "--reason", "wontfix"], ["--state", "held", "--duplicate-of", "X-2"], ["--state", "active", "--duplicate-of", "X-2"]]) {
+      const r = hs("register", "set", "X-1", ...args, "--apply");
+      expect(r.exitCode).not.toBe(0);
+      expect(r.stderr.toString()).toContain("says why an item is closed");
+    }
+    expect(await Bun.file(join(root, "register.md")).text()).toBe(table);
+    // A closing reason that is not about disposition, and a duplicate of another item, are fine.
+    expect(hs("register", "set", "X-1", "--state", "closed", "--reason", "fixed in the parser", "--apply").exitCode).toBe(0);
+    const { items } = await readRegister(root, { sources: ["register.md"] });
+    const by = Object.fromEntries(items.map((i) => [i.id, i]));
+    expect(by["X-2"]!.disposition).toBeUndefined(); // a bare closed row: nothing invented
+    expect(by["X-3"]!.disposition).toBe("duplicate");
+    expect(by["X-4"]!.disposition).toBe("wontfix");
+    expect(by["X-5"]!.disposition).toBe("superseded");
+    expect(by["X-6"]!.disposition).toBeUndefined(); // only a reason that opens the cell says how it closed
+    expect(by["X-1"]!.disposition).toBeUndefined();
+    expect(by["X-3"]!.state).toBe("closed");
+    expect(items.filter(isDelivered).map((i) => i.id)).toEqual(["X-1", "X-2", "X-6"]);
+    expect(items.filter(closedNotDelivered).map((i) => i.id)).toEqual(["X-3", "X-4", "X-5"]);
+    // A disposition column says it outright, only for closed rows.
+    writeFileSync(join(root, "register.md"), "| id | what | state | disposition |\n|---|---|---|---|\n| Y-1 | a | closed | duplicate |\n| Y-2 | b | closed | delivered |\n| Y-3 | c | open | wontfix |\n");
+    const cols = (await readRegister(root, { sources: ["register.md"] })).items;
+    expect(cols.map((i) => i.disposition)).toEqual(["duplicate", "delivered", undefined]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

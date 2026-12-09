@@ -104,3 +104,9 @@ test("roles are read from what the register says: observations, candidates, comm
   const none = items.filter((i) => i.kind !== "initiative").map((i) => ({ ...i, state: i.state === "active" ? "open" : i.state, tags: [] }) as Item);
   expect(health(none, { commitments: commitmentsOf(none, []) }).facets.features.says).toBe("1 of 7 delivered");
 });
+
+test("NS-426: health counts a closed duplicate or wontfix feature as closed, not delivered or promised; a bare closed row is delivered", () => {
+  const closed = (id: string, disposition?: string) => ({ ...item(id, "feature", "closed"), ...(disposition ? { disposition } : {}) }) as Item;
+  const h = health([closed("F-1"), closed("F-2", "duplicate"), closed("F-3", "wontfix"), closed("F-4", "delivered"), item("F-5", "feature", "open")]);
+  expect(h.facets.features.says).toBe("2 of 3 delivered");
+});

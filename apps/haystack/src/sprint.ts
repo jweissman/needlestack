@@ -25,7 +25,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { baseFields, epicMembership } from "./epics.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate, type PlanNomination } from "./plan.ts";
-import { ITEM_FIELDS, itemSelector, type Item } from "./register.ts";
+import { ITEM_FIELDS, closedNotDelivered, isDelivered, itemSelector, type Item } from "./register.ts";
 
 export interface Stream {
   name: string;
@@ -254,8 +254,8 @@ export function writeSprint(root: string, config: HaystackConfig, text: string):
 export function progress(s: Sprint, items: Item[]) {
   const byId = new Map(items.map((i) => [i.id, i]));
   return s.streams.map((st) => {
-    const done = st.ids.filter((id) => byId.get(id)?.state === "closed");
-    return { stream: st.name, done: done.length, total: st.ids.length, open: st.ids.filter((id) => !done.includes(id)) };
+    const done = st.ids.filter((id) => { const i = byId.get(id); return !!i && isDelivered(i); });
+    return { stream: st.name, done: done.length, total: st.ids.length, open: st.ids.filter((id) => !done.includes(id) && !(byId.get(id) && closedNotDelivered(byId.get(id)!))) };
   });
 }
 
@@ -286,11 +286,12 @@ export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: St
   const now = o.now ?? new Date();
   const byId = new Map(items.map((i) => [i.id, i]));
   const ids = closing.streams.flatMap((x) => x.ids);
-  const done = ids.filter((id) => byId.get(id)?.state === "closed");
+  const done = ids.filter((id) => { const i = byId.get(id); return !!i && isDelivered(i); });
   const dropped = ids
     .filter((id) => !done.includes(id))
     .flatMap((id) => {
       const i = byId.get(id);
+      if (i && closedNotDelivered(i)) return [{ id, why: `closed as ${i.disposition}, not delivered` }];
       return !i ? [{ id, why: "no longer in the register" }] : i.state === "held" ? [{ id, why: "held on purpose" }] : [];
     });
   const carried = ids.filter((id) => !done.includes(id) && !dropped.some((d) => d.id === id));
