@@ -1,13 +1,13 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
-import { existsSync } from "node:fs";
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptFacts, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { envelope, judge as verdictOf, nextSteps, notRun, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
+import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 export { toolVersion } from "./version.ts";
 import { cached, readings, recordReading, series } from "./measure.ts";
@@ -308,14 +308,6 @@ export interface RatchetResult {
   existence?: boolean;
   /** The baseline file is gone but was committed (NS-390): the short sha that last had it. Never held, never re-adopted by --update. */
   lost?: string;
-}
-
-/** The short sha of the last commit that held `path`, when it is not on disk now; undefined if it never was committed (or no git). */
-export function lostAt(root: string, path: string): string | undefined {
-  if (existsSync(`${root}/${path}`)) return undefined;
-  const r = Bun.spawnSync(["git", "log", "-1", "--diff-filter=AM", "--format=%h", "--", path], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  const sha = r.exitCode === 0 ? r.stdout.toString().trim() : "";
-  return sha || undefined;
 }
 
 function lastNumber(text: string): number | undefined {

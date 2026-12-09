@@ -67,7 +67,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     const file = Bun.file(`${root}/${source}`);
     if (!(await file.exists())) {
       // Once committed, gone is a loss, not a beginning (NS-390): moved or deleted, nothing reads it.
-      const { lostAt } = await import("./execute.ts");
+      const { lostAt } = await import("./lost.ts");
       const lost = lostAt(root, source);
       if (lost) {
         add("error", source, "missing-source", `${source} was committed (last at ${lost}) and is gone; restore it (git checkout ${lost} -- ${source}) or point [register] sources at its new path`);
