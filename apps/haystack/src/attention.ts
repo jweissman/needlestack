@@ -32,6 +32,8 @@ export interface Signals {
   constraints: Finding[];
   /** What read-only views say about providers: behind HEAD, or the last attempt failed. */
   providers?: string;
+  /** Register sources committed before and unreadable now (NS-421): the rest of this feed is read over partial data. */
+  partial?: { source: string; why: string; restore: string }[];
   now: Date;
 }
 
@@ -56,6 +58,7 @@ export function attention(s: Signals): Attention {
         : { says: `Checks fail at this revision${first}${v.detail.length > 1 ? ` (and ${v.detail.length - 1} more)` : ""}${split}`, next: "hs verify" },
     );
   }
+  for (const p of s.partial ?? []) needs.push({ says: `The register is partial: ${p.source} is ${p.why}, so open work in it is not shown`, next: p.restore });
   for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs register --where "id = ${i.id}"` });
   const words = (s.providers ?? "").split("; ").filter(Boolean);
   for (const w of words.filter((w) => w.includes("the last attempt failed"))) needs.push({ says: cut(w, 140), next: "hs verify" });
@@ -95,7 +98,7 @@ export async function gatherAttention(ctx: import("./execute.ts").RunContext, no
   const { readAtlas } = await import("./facts.ts");
   const { readRegister } = await import("./register.ts");
   const s = await stats(ctx, { now });
-  const { items } = await readRegister(ctx.root, ctx.config.register);
+  const { items, partial } = await readRegister(ctx.root, ctx.config.register);
   const lanes = await listLanes(ctx.root).catch(() => []);
   const providers = Object.keys(ctx.config.provider ?? {}).length ? (await readAtlas(ctx.root, ctx.config, items)).stale : undefined;
   const verify = s.gates.find((g) => g.capability === "verify");
@@ -105,6 +108,7 @@ export async function gatherAttention(ctx: import("./execute.ts").RunContext, no
     decisions: s.decisions.ids.map((id) => ({ id, what: s.next.find((n) => n.id === id)?.what ?? items.find((i) => i.id === id)?.what ?? "", holds: s.blockers.find((b) => b.id === id)?.blocks ?? 0 })),
     constraints: programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now),
     ...(providers ? { providers } : {}),
+    ...(partial.length ? { partial } : {}),
     now,
   });
 }

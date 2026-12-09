@@ -174,9 +174,18 @@ export function hashtags(text: string): string[] {
   return [...text.matchAll(/(?:^|[\s(])#([A-Za-z][\w-]*)/g)].map((m) => m[1]!.toLowerCase());
 }
 
+/** A configured source that held items once and cannot be read now (NS-421): what is missing, and how to restore it. */
+export interface PartialSource {
+  source: string;
+  why: "missing" | "unreadable";
+  restore: string;
+}
+
 export interface RegisterFacts {
   items: Item[];
   faults: string[];
+  /** Sources that were committed and cannot be read: the items are partial, so an absence is not known. A never-created source is not here. */
+  partial: PartialSource[];
 }
 
 const ALIASES: Record<string, keyof Item> = {
@@ -420,7 +429,7 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     done.add(id);
   };
   for (const item of items) visit(item.id, []);
-  return { items, faults };
+  return { items, faults, partial: [] };
 }
 
 /** Items providers gave in this command, by provider name (facts.ts); undefined for one that gave none. */
@@ -436,6 +445,7 @@ export type Provided = Record<
 export async function readRegister(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   const rows: RegisterRow[] = [];
   const unread: string[] = [];
+  const partial: PartialSource[] = [];
   for (const source of expandSources(root, config.sources)) {
     if (source.startsWith("provider:")) {
       const got = await providerRows(root, source, provided);
@@ -444,12 +454,26 @@ export async function readRegister(root: string, config: RegisterConfig = {}, pr
       continue;
     }
     const file = Bun.file(`${root}/${source}`);
-    // A source that is not there yet holds nothing (lint says so); the first `hs register add` writes it.
-    if (!(await file.exists())) continue;
-    rows.push(...parseRegister(await file.text(), source));
+    if (!(await file.exists())) {
+      // Never committed: a new register, holding nothing (lint says so); the first `hs register add` writes it.
+      // Committed once and gone: partial data, so no absence over it is known (NS-390 lostAt, NS-421).
+      const { lostAt } = await import("./lost.ts");
+      const lost = lostAt(root, source);
+      if (lost) partial.push({ source, why: "missing", restore: `git checkout ${lost} -- ${source}` });
+      continue;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      partial.push({ source, why: "unreadable", restore: `make ${source} readable again` });
+      continue;
+    }
+    rows.push(...parseRegister(text, source));
   }
   const facts = normalize(rows, config);
   facts.faults.push(...unread);
+  facts.partial = partial;
   return facts;
 }
 

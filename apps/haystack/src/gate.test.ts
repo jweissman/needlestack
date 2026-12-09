@@ -273,3 +273,54 @@ test("verify without [gate.verify]: the kernel and hs verify keep the built-in r
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// NS-421: a register file committed and then deleted leaves nothing in the faults; the absence claim is still not known.
+async function twoFileRepo(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "hs-partial-"));
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root });
+  git("init", "-q");
+  const table = (row: string) => `| id | what | kind | state | pri |\n|---|---|---|---|---|\n${row}\n`;
+  await Bun.write(join(root, "a.md"), table("| A-1 | fine | defect | open | P2 |"));
+  await Bun.write(join(root, "b.md"), table("| B-1 | the stop | defect | open | P0 |"));
+  await Bun.write(join(root, ".haystack"), `[register]\nsources = ["a.md", "b.md"]\n\n[gate.verify]\nrequires = ["register: no open P0"]\n`);
+  git("add", "-A");
+  git("commit", "-qm", "init");
+  return root;
+}
+
+test("NS-421: a committed register source that is gone makes 'no open P0' unknown, with no lint requirement", async () => {
+  const root = await twoFileRepo();
+  try {
+    expect(hs(root, "verify", "--pure").out).toContain("B-1");
+    await rm(join(root, "b.md"));
+    const v = hs(root, "gate", "verify");
+    expect(v.code).not.toBe(0);
+    expect(v.out).toContain("b.md");
+    expect(v.out).toContain("git checkout");
+    const json = JSON.parse(hs(root, "register", "--json").out);
+    expect(json.partial).toEqual([expect.objectContaining({ source: "b.md", why: "missing" })]);
+    expect(hs(root, "register").out).toContain("PARTIAL: b.md is missing");
+    expect(hs(root, "register", "--by", "pri").out).toContain("PARTIAL: b.md");
+    const a = hs(root, "attention");
+    expect(a.out).toContain("b.md is missing");
+    expect(a.out).not.toContain("Nothing needs you.");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("NS-421: a source never created is a new register, and a P0 in what remains still fails", async () => {
+  const root = await twoFileRepo();
+  try {
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["a.md", "never.md"]\n\n[gate.verify]\nrequires = ["register: no open P0"]\n`);
+    expect(JSON.parse(hs(root, "register", "--json").out).partial).toBeUndefined();
+    expect(hs(root, "gate", "verify").code).toBe(0);
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["a.md", "b.md"]\n\n[gate.verify]\nrequires = ["register: no open P0"]\n`);
+    await rm(join(root, "a.md"));
+    const v = hs(root, "gate", "verify");
+    expect(v.code).not.toBe(0);
+    expect(v.out).toContain("B-1 P0 defect open");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -117,9 +117,11 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
   }
   if (head === "register") {
-    const { items, faults } = (await factsOf(ctx)).register;
+    const { items, faults, partial } = (await factsOf(ctx)).register;
     try {
       const bad = registerRule(arg, items);
+      // A source committed before and unreadable now: the absence is not known, whatever lint requires (NS-421). Items found are still failures.
+      if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore) };
       // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.
       if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"] };
       return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`) };

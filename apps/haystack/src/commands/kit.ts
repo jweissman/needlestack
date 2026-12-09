@@ -133,6 +133,9 @@ export async function patchFile(root: string, path: string, next: string, descri
   return 0;
 }
 
+/** One line a read-only view adds when a committed source cannot be read (NS-421). */
+const partialWords = (p: { source: string; why: string; restore: string }[]) => (p.length ? ` · PARTIAL: ${p.map((x) => `${x.source} is ${x.why} (${x.restore})`).join("; ")}` : "");
+
 export async function register(ctx: RunContext, o: Options): Promise<number> {
   const [, action, id] = o.words;
   const facts = await readRegister(ctx.root, ctx.config.register);
@@ -155,10 +158,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       pri: one(o, "pri"),
       capability: one(o, "capability"),
     }).filter(pick);
-    const faults = facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "";
+    const faults = (facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "") + partialWords(facts.partial);
     if (by.length) {
       const t = tally(items, by, view);
-      if (json) console.log(JSON.stringify(t, null, 2));
+      if (json) console.log(JSON.stringify(facts.partial.length ? { ...t, partial: facts.partial } : t, null, 2));
       else {
         const rows = t.counts.map((c) => [...by.map((f) => c.key[f]!), String(c.n)]);
         const wide = [...by, "n"].map((h, k) => Math.max(h.length, ...rows.map((r) => r[k]!.length)));
@@ -168,7 +171,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       }
       return 0;
     }
-    if (json) console.log(JSON.stringify({ items, faults: facts.faults }, null, 2));
+    if (json) console.log(JSON.stringify({ items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}) }, null, 2));
     else {
       // A terminal cuts a line at its width; a pipe and --json never do.
       const cols = process.stdout.isTTY ? process.stdout.columns : undefined;
