@@ -97,10 +97,12 @@ test("without missions the output is unchanged: no mission line, no mission fiel
     expect(JSON.parse((await hs(cmd, "--json")).stdout).mission).toBeUndefined();
   }
   // And the text equals the with-missions text minus its first line(s).
-  const bare = (await hs("stats")).stdout.replace(/@ \w+( \(\+\d+ uncommitted\))?/, "@ X");
+  // The revision and the relative ages ("1s ago" then "2s ago") may differ between the two runs; nothing else may.
+  const same = (s: string) => s.replace(/@ \w+( \(\+\d+ uncommitted\))?/, "@ X").replace(/\b\d+[smhd] ago\b/g, "N ago");
+  const bare = same((await hs("stats")).stdout);
   put(".haystack", config());
   const led = (await hs("stats")).stdout;
-  expect(led.slice(led.indexOf("\n") + 1).replace(/@ \w+( \(\+\d+ uncommitted\))?/, "@ X")).toBe(bare);
+  expect(same(led.slice(led.indexOf("\n") + 1))).toBe(bare);
 });
 
 test("pure: decisions and the initiative seam", () => {
