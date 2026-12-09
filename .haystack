@@ -266,22 +266,35 @@ ignore = ["**/*.test.ts"]
 baseline = "ratchets/layers.json"
 
 # Work streams (hs streams, hs sprint): an item is in the first stream whose selector picks it. Debt goes to
-# architecture wherever it lives; the rest by capability (docs/atlas.md).
+# architecture wherever it lives; the rest by capability (docs/atlas.md). Since 2026-12-09 the streams are the
+# workstreams that make hs ready to integrate (docs/decisions/2026-12-09-haystack-alone.md); needle and pals are held.
+[stream.architecture]
+about = "maturity and structure: debt, the code pulled apart along its boundaries, the repository's own housekeeping"
+where = "facet = debt or capability in (repo, e2e, store, agents, postbox, pals, page, lobby, report, sessions)"
+
 [stream.adoption]
-about = "migrating a real repository onto hs without rewriting it: providers, adapters, other shapes, a release it can pin (docs/design/2026-12-04-kyrie-adoption.md)"
+about = "migrating a real repository onto hs without rewriting it: providers, adapters, Kyrie at scale, a release it can pin"
 where = "capability in (adopt, integration, cold)"
 
-[stream.architecture]
-about = "maturity, performance, reliability and trust; the code pulled apart along its boundaries"
-where = "facet = debt or capability in (runner, security, store, repo, e2e, agents, observe, postbox)"
+[stream.trust]
+about = "grants and effects that tell the truth: support permissions, effects, receipts of what was enforced"
+where = "capability in (security)"
 
-[stream.experience]
-about = "pals, the page and the terminals: how it all feels"
-where = "capability in (pals, page, lobby, orient, report, sessions) or tag = ux"
+[stream.landing]
+about = "landing traffic, not single landings: the durable queue, red-main and mend policy, the register merge driver"
+where = "capability in (landing)"
 
-[stream.development]
-about = "hs building itself: the register, gates, sprints, landing"
-where = "capability in (register, haystack, ci, landing, health, plan, intake, cli)"
+[stream.commands]
+about = "the command catalogue: one file per command, help and MCP from the registry, porcelain and plumbing contracts"
+where = "capability in (cli)"
+
+[stream.evidence]
+about = "what holds and how we know: gates, pins, proofs, receipts, cost, the native kernel and its spec"
+where = "capability in (haystack, ci, health, observe, runner)"
+
+[stream.planning]
+about = "the register and the plan: what to do next and why, closing on proof, the operator's briefing"
+where = "capability in (register, plan, intake, orient)"
 
 [sprint]
 dir = "docs/sprints"
