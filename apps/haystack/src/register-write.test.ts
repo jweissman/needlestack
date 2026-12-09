@@ -93,3 +93,15 @@ test("the lock is released when the work throws, and no temp file is left", asyn
   await change({ op: "add", item: { what: "Delta" } });
   expect(readdirSync(root).filter((f) => f.endsWith(".tmp"))).toEqual([]);
 });
+
+test("outside a git repository the lock lives in the temp dir, never under .haystack (the config file)", async () => {
+  const { lockPath } = await import("./lock.ts");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "hs-nogit-"));
+  writeFileSync(join(dir, ".haystack"), "[register]\n");
+  const p = lockPath(dir, "register");
+  expect(p.startsWith(join(dir, ".haystack"))).toBe(false);
+  expect(p.includes("haystack-locks")).toBe(true);
+});
