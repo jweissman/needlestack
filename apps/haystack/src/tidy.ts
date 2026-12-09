@@ -16,13 +16,26 @@ export function overlap(a: string, b: string): number {
   return [...x].filter((w) => y.has(w)).length / Math.min(x.size, y.size);
 }
 
+/** NS-417: the items most like TEXT by shared words, best first (score above 0 only). Initiatives are not compared. */
+export function similar(text: string, items: Item[], top = 5): { id: string; what: string; state: string; score: number }[] {
+  return items
+    .filter((i) => !i.id.startsWith("I-") && i.kind !== "initiative")
+    .map((i) => ({ id: i.id, what: i.what, state: i.state, score: Math.round(overlap(text, i.what) * 100) / 100 }))
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || Number(a.state === "closed") - Number(b.state === "closed"))
+    .slice(0, top);
+}
+
+/** The bar `hs tidy` uses for "reads alike", and `hs register add` warns above. */
+export const LOOKALIKE = 0.4;
+
 export interface Tidy {
   lookalikes: { a: string; b: string; overlap: number }[];
   ownerless: string[];
   unplaced: string[];
 }
 
-export function tidy(items: Item[], threshold = 0.4): Tidy {
+export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
   const open = items.filter((i) => i.state !== "closed" && !i.id.startsWith("I-") && i.kind !== "initiative");
   const lookalikes: Tidy["lookalikes"] = [];
   for (let x = 0; x < open.length; x++)

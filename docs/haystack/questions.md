@@ -29,8 +29,8 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 | 8 | Which items carry GitHub issue N, and are they done? | `hs register --where 'what ~ "issue #8"' --by state` | none |
 | 9 | Which items mention a word (Kyrie, a file, a command)? | `hs register --where 'what ~ Kyrie'` | none |
 | 10 | Show me these few items. | `hs register show NS-362 NS-363 NS-364` | none |
-| 11 | Where did this item come from, what changed it, what closed it, and who cites it? | `hs register history NS-362` | NS-414 |
-| 12 | Is there already an item like the one I am about to file? | `hs register similar "landing queue run"` | NS-417 |
+| 11 | Where did this item come from, what changed it, what closed it, and who cites it? | `hs register history NS-362` | none |
+| 12 | Is there already an item like the one I am about to file? | `hs register similar "landing queue run"` | none |
 | 13 | What ID does a new item get, and which capabilities exist? | `hs register add --what …` (assigns the next ID); `hs register --by capability` | none |
 
 ## Flow

@@ -196,6 +196,27 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     for (const m of missing) console.error(`hs: no item ${m}`);
     return missing.length ? 1 : 0;
   }
+  if (action === "history") {
+    if (!id) throw new Error("hs register history ID [--json]");
+    const { registerHistory, renderRegisterHistory } = await import("../register-history.ts");
+    const h = await registerHistory(ctx.root, ctx.config.register ?? {}, id);
+    if (!h) {
+      console.error(`hs: no item ${id}, and nothing in git, landings, lanes or files mentions it`);
+      return 1;
+    }
+    console.log(json ? JSON.stringify(h, null, 2) : renderRegisterHistory(h));
+    return 0;
+  }
+  if (action === "similar") {
+    const text = o.words.slice(2).join(" ").trim();
+    if (!text) throw new Error("hs register similar TEXT [--json]");
+    const { similar } = await import("../tidy.ts");
+    const found = similar(text, facts.items);
+    if (json) console.log(JSON.stringify(found, null, 2));
+    else if (!found.length) console.log("no item shares enough words with that text (three or more meaningful words are compared)");
+    else for (const f of found) console.log(`${f.score.toFixed(2)}  ${f.id.padEnd(8)} ${f.state === "closed" ? "closed" : "open  "}  ${f.what.length > 80 ? `${f.what.slice(0, 79)}…` : f.what}`);
+    return 0;
+  }
   if (action === "add" || action === "set") {
     // One way to change the register: in place, or through the repository's adapter (NS-274).
     const { planChange } = await import("../adapters.ts");
@@ -221,6 +242,9 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
         : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
     const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
     if (change.op === "add") {
+      const { similar, LOOKALIKE } = await import("../tidy.ts");
+      const like = similar(change.item.what, facts.items.filter((i) => i.state !== "closed"), 1)[0];
+      if (like && like.score >= LOOKALIKE) console.error(`warning: reads like open item ${like.id} (score ${like.score.toFixed(2)}): ${like.what.length > 70 ? `${like.what.slice(0, 69)}…` : like.what}; hs register similar shows more`);
       await warnNearby(change.item.what, facts.items);
       await warnCapability(ctx, change.item.capability, facts.items);
     }
