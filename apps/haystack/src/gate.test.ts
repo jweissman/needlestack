@@ -215,3 +215,61 @@ requires = ["repo:first", "repo:second", "repo:third"]
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// NS-395: verify is one gate. hs verify, the kernel's verify op and the receipts judge the same requirements.
+async function kernelVerify(root: string, args: Record<string, unknown> = {}) {
+  const p = Bun.spawn(["bun", BIN, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: "" } });
+  p.stdin.write(`${JSON.stringify({ id: 1, op: "verify", args })}\n`);
+  p.stdin.end();
+  const line = (await new Response(p.stdout).text()).trim().split("\n")[0]!;
+  await p.exited;
+  return JSON.parse(line).result as { outcome: string; verdicts: { rule: string; outcome: string; explanation: string[] }[] };
+}
+
+test("verify is one gate: with [gate.verify] hs verify and the kernel name the same rules; run:false judges a command requirement unknown, run:true and --pure run it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-onegate-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, "docs/register.md"), "# Register\n\n| id | what | kind | state | pri |\n|---|---|---|---|---|\n| T-1 | a thing | defect | closed | P2 |\n");
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["docs/register.md"]\n\n[support.test]\ncommand = "touch ran-it"\npermissions = ["repository:write"]\n\n[gate.verify]\nrequires = ["lint", "repo:test"]\n`);
+    const ran = () => Bun.file(join(root, "ran-it")).exists();
+
+    // The kernel's default is judge-only: not dropped, not run: unknown, naming the command.
+    const kernel = await kernelVerify(root);
+    expect(kernel.verdicts.map((v) => v.rule)).toEqual(["lint", "repo:test"]);
+    expect(kernel.outcome).toBe("unknown");
+    expect(kernel.verdicts[1]!.outcome).toBe("unknown");
+    expect(kernel.verdicts[1]!.explanation.join(" ")).toContain("touch ran-it");
+    expect(await ran()).toBe(false);
+
+    // --pure means no local state, not no commands: CI runs it, and it observes.
+    const cli = JSON.parse(hs(root, "verify", "--pure", "--json").out.trim().split("\n").at(-1)!).outputs.evidence;
+    expect(cli.verdicts.map((v: { rule: string }) => v.rule)).toEqual(["lint", "repo:test"]);
+    expect(await ran()).toBe(true);
+    await rm(join(root, "ran-it"));
+
+    const kernelRun = await kernelVerify(root, { run: true });
+    expect(kernelRun.verdicts.map((v) => v.rule)).toEqual(["lint", "repo:test"]);
+    expect(kernelRun.verdicts.map((v) => v.outcome)).toEqual(cli.verdicts.map((v: { outcome: string }) => v.outcome));
+    expect(await ran()).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("verify without [gate.verify]: the kernel and hs verify keep the built-in rule names", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-onegate-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, "docs/register.md"), "# Register\n\n| id | what | kind | state | pri |\n|---|---|---|---|---|\n| T-1 | a thing | defect | closed | P2 |\n");
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["docs/register.md"]\n`);
+    const cli = JSON.parse(hs(root, "verify", "--pure", "--json").out.trim().split("\n").at(-1)!).outputs.evidence;
+    const kernel = await kernelVerify(root);
+    const names = ["register", "pins", "ratchets", "boundaries"];
+    expect(kernel.verdicts.map((v) => v.rule)).toEqual(names);
+    expect(cli.verdicts.map((v: { rule: string }) => v.rule)).toEqual(names);
+    expect(kernel.outcome).toBe("holds");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

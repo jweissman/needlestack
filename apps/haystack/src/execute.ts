@@ -7,6 +7,7 @@ import { envelope, judge as verdictOf, nextSteps, notRun, pinObservation, provid
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
+import type { GateResult } from "./gate.ts";
 import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 export { toolVersion } from "./version.ts";
@@ -20,6 +21,8 @@ export interface RunContext {
   revision: string;
   /** Ignore cached results and re-run every check. */
   fresh?: boolean;
+  /** false: judge only. A requirement that needs a command is unknown, naming it, and the command is not run (NS-395). Default: run. */
+  run?: boolean;
 }
 
 export interface Request {
@@ -622,6 +625,22 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   };
 }
 
+/**
+ * The one resolver from config to the verify gate (NS-395): `[gate.verify]` when configured, else the built-in
+ * checks (the default gate, DEFAULT_VERIFY in gate.ts, judged under their long-standing names). `hs verify`, its
+ * receipts and the kernel's verify op all call this; `run: false` changes how a requirement is observed (judge only,
+ * gate.ts), not which are judged. (`--pure` is a different thing: no local state.)
+ */
+export async function judgeVerify(ctx: RunContext, opts: { run?: boolean } = {}): Promise<{ evidence: Envelope; gate?: GateResult; built?: Verification }> {
+  if (ctx.config.gate?.verify) {
+    const { runGate } = await import("./gate.ts");
+    const gate = await runGate(opts.run === undefined ? ctx : { ...ctx, run: opts.run }, "verify");
+    return { evidence: gate.evidence, gate };
+  }
+  const built = await verify(ctx);
+  return { evidence: built.evidence, built };
+}
+
 function env(req: Request, capability: Capability, ctx: RunContext): Record<string, string> {
   const out: Record<string, string> = {
     HAYSTACK_ROOT: ctx.root,
@@ -723,17 +742,16 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         return receipt(g.passed ? "passed" : "failed", { ...g });
       }
       case "verify": {
-        // `verify` is a gate; a [gate.verify] replaces its default of lint, pins, ratchets.
-        if (ctx.config.gate?.verify) {
-          const { runGate } = await import("./gate.ts");
-          const g = await runGate(ctx, "verify");
+        const j = await judgeVerify(ctx);
+        if (j.gate) {
+          const g = j.gate;
           for (const f of g.failures) event("finding", f);
           // The same watch list the intrinsic verify gives, so needle's orient reads either (attention, notices).
           const watch = await watchList(ctx);
           for (const n of watch.notices) event("notice", n);
           return receipt(g.passed ? "passed" : "failed", { ...g, ...watch });
         }
-        const v = await verify(ctx);
+        const v = j.built!;
         for (const f of v.failures) event("finding", f);
         // A gain not held is a gate that guards less than it seems (NS-290): tests held at 149 while 352 passed.
         for (const d of drifted(v.ratchets)) event("notice", d);

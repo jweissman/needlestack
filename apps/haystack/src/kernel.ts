@@ -14,7 +14,7 @@ import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { verify, type RunContext } from "./execute.ts";
+import { judgeVerify, type RunContext } from "./execute.ts";
 import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
@@ -299,15 +299,16 @@ export function kernel(context: () => Promise<RunContext>) {
     verify: async (a) => {
       const ctx = await context(); // checks read the working tree as it is now, not the snapshot's revision
       if (a.pure !== undefined && typeof a.pure !== "boolean") throw new Refused("bad_request", "pure must be true or false");
+      if (a.run !== undefined && typeof a.run !== "boolean") throw new Refused("bad_request", "run must be true or false");
       const pure = a.pure !== false;
       if (pure) setPure(true);
       try {
-        const v = await verify(ctx);
+        const { evidence } = await judgeVerify(ctx, { run: a.run === true });
         const { outcomeOf } = await import("./evidence.ts");
         return {
-          outcome: outcomeOf(v.evidence.verdicts),
-          verdicts: v.evidence.verdicts.map((x) => ({ rule: x.rule, outcome: x.outcome, explanation: x.explanation, ...(x.causes?.length ? { causes: x.causes } : {}) })),
-          ...(a.observations === true ? { observations: v.evidence.observations } : {}),
+          outcome: outcomeOf(evidence.verdicts),
+          verdicts: evidence.verdicts.map((x) => ({ rule: x.rule, outcome: x.outcome, explanation: x.explanation, ...(x.causes?.length ? { causes: x.causes } : {}) })),
+          ...(a.observations === true ? { observations: evidence.observations } : {}),
         };
       } finally {
         if (pure) setPure(false);

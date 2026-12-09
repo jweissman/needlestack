@@ -43,7 +43,7 @@ stdout, in the order the requests came in.
 | `atlas` | `depth` (1), `path` | `source`, `totals`, `unmapped` (ids), `nodes`. Each node has `path`, `title`, `key`, `rollup`; nodes within `depth` also have `direct` (ids), `capabilities` (id, title, pins, rollup, items as ids) and `children`. Deeper nodes give only the number of children |
 | `pins` | `capability`, `limit` (100), `offset` | `total`, `offset`, `pins` (id, capability, claim, proofs, item) |
 | `providers` | | each provider's name, revision, pin count and faults |
-| `verify` | `pure` (true), `observations` (false) | `outcome` (holds, fails, unknown), `verdicts` (rule, outcome, explanation, causes), and the observations when asked for |
+| `verify` | `pure` (true), `run` (false), `observations` (false) | `outcome` (holds, fails, unknown), `verdicts` (rule, outcome, explanation, causes), and the observations when asked for |
 | `config` | `section` | without a section, `sections`: the names `.haystack` declares; with one, `{section, value}` as hs reads it (old names such as `[metric.*]` appear as `measure`, defaults filled in) |
 | `sprint` | | `sprint`: the running sprint's `id`, `path`, `start`, `end` and `streams` (stream, done, total, open ids), or `null` |
 | `notes` | `all` (false), `limit` (50), `offset` | `total`, `untriaged`, `offset`, `notes` (line, at, author, text, triaged?). Untriaged only unless `all` |
@@ -62,7 +62,13 @@ sizes and times: its inputs, plus git's HEAD, branch ref, packed refs and index.
 process. Starting git costs about 15 ms on macOS, so a kernel that asked git on every request would
 spend nearly all its time there. A test holds this.
 
-`verify` always reads the working tree as it is now, not the snapshot's revision.
+`verify` always reads the working tree as it is now, not the snapshot's revision. It judges the verify gate, the
+same one `hs verify` runs (NS-395): `[gate.verify]` when `.haystack` configures one, else the built-in checks
+(`register`, `pins`, `ratchets`, `boundaries`). Verdicts are named by requirement. `run` (default false here, because agents
+need the cheap answer) changes how a requirement is observed, not which are judged: with `run: false` one that
+needs a command (`repo:test`) is not run and is `unknown`, and says which command would observe it. Recorded
+observations are not read yet, so it never passes such a requirement. With `run: true` the command runs, as in
+`hs verify`. `pure` is a different thing: it keeps no local state, and `hs verify --pure` still runs every command.
 
 The snapshot's files are `.haystack`, the register sources, the atlas, the notes file, the sprint
 files and every provider's inputs. Readings and nominations are local evidence under git's

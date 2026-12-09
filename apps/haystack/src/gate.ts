@@ -134,6 +134,8 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   }
   if (head === "repo") {
     if (!ctx.config.support?.[arg]) return { passed: false, detail: [`no support task named ${arg}`] };
+    // A judge-only run (run: false) observes nothing by running and reads no recorded observation: unknown, naming the command that would observe it, never dropped (NS-395).
+    if (ctx.run === false) return { passed: false, detail: [`not observed: this run only judges, it does not run commands, and finds no recorded observation; \`hs run ${req}\` (${ctx.config.support[arg]!.command}) would observe it`], outcome: "unknown", causes: ["never run"], next: [`hs run ${req}`] };
     const r = await execute(ctx, { run: `gate-${gateName}-${arg}-${Date.now().toString(36)}`, capability: req, origin: "requested" }, () => {});
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
