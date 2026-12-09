@@ -135,5 +135,6 @@ Rules:
 
 - Make the smallest complete change, with tests. Tier-0 tests never use the network.
 - Live tests are opt-in: `test:live`, `test:pals:local` and `test:pals:frontier`.
+- needle and pals are frozen ([docs/decisions/2026-12-09-haystack-alone.md](docs/decisions/2026-12-09-haystack-alone.md)): `bun test` skips them, no gate counts them, and their items are held. Work on hs; `bun run test:frozen` runs them by path if you must touch them.
 - If a test fails and you suspect it was already failing, say so. Don't hide it.
 - Never add a "run any command" path to workers or pals. Capabilities are named, and pals take no actions.

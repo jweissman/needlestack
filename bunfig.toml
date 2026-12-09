@@ -1,2 +1,15 @@
 [test]
 preload = ["./test/setup.ts"]
+# needle and pals are frozen (docs/decisions/2026-12-09-haystack-alone.md): bun test skips them; bun run test:frozen
+# runs them by path. packages/postbox stays: hs publishes and reads through it.
+pathIgnorePatterns = [
+  "apps/needle/**",
+  "apps/pals/**",
+  "e2e/agents.e2e.test.ts",
+  "e2e/defect.e2e.test.ts",
+  "e2e/needle.e2e.test.ts",
+  "e2e/live-pilot.e2e.test.ts",
+  "e2e/sandbox-confine.test.ts",
+  "e2e/pals.e2e.test.ts",
+  "e2e/pals.live.test.ts",
+]
