@@ -16,6 +16,7 @@ import { command as core_atlas } from "./core/atlas.ts";
 import { command as core_baselines } from "./core/baselines.ts";
 import { command as core_boundaries } from "./core/boundaries.ts";
 import { command as core_ci } from "./core/ci.ts";
+import { command as core_domains } from "./core/domains.ts";
 import { command as core_gate } from "./core/gate.ts";
 import { command as core_init } from "./core/init.ts";
 import { command as core_lint } from "./core/lint.ts";
@@ -68,4 +69,4 @@ import { command as workflow_streams } from "./workflow/streams.ts";
 import { command as workflow_tidy } from "./workflow/tidy.ts";
 import { command as workflow_wake } from "./workflow/wake.ts";
 
-export const ALL: Command[] = [agents_agent, agents_agents, agents_cold, agents_evolve, agents_listen, agents_steward, agents_warden, agents_work, core_adopt, core_assess, core_atlas, core_baselines, core_boundaries, core_ci, core_gate, core_init, core_lint, core_measure, core_metric, core_offboard, core_pin, core_pins, core_provider, core_ratchet, core_ratchets, core_register, core_shadow, core_stats, core_trend, core_upkeep, core_validate, core_verify, people_doctor, people_fleet, people_guru, people_handoffs, people_health, people_ideas, people_recon, people_tutor, plumbing_capabilities, plumbing_explain, plumbing_kernel, plumbing_mcp, plumbing_profile, plumbing_run, plumbing_serve, plumbing_state, plumbing_support, workflow_attention, workflow_burnzone, workflow_intake, workflow_kanban, workflow_land, workflow_landing, workflow_lane, workflow_nominations, workflow_note, workflow_notes, workflow_publish, workflow_punchlist, workflow_sprint, workflow_streams, workflow_tidy, workflow_wake];
+export const ALL: Command[] = [agents_agent, agents_agents, agents_cold, agents_evolve, agents_listen, agents_steward, agents_warden, agents_work, core_adopt, core_assess, core_atlas, core_baselines, core_boundaries, core_ci, core_domains, core_gate, core_init, core_lint, core_measure, core_metric, core_offboard, core_pin, core_pins, core_provider, core_ratchet, core_ratchets, core_register, core_shadow, core_stats, core_trend, core_upkeep, core_validate, core_verify, people_doctor, people_fleet, people_guru, people_handoffs, people_health, people_ideas, people_recon, people_tutor, plumbing_capabilities, plumbing_explain, plumbing_kernel, plumbing_mcp, plumbing_profile, plumbing_run, plumbing_serve, plumbing_state, plumbing_support, workflow_attention, workflow_burnzone, workflow_intake, workflow_kanban, workflow_land, workflow_landing, workflow_lane, workflow_nominations, workflow_note, workflow_notes, workflow_publish, workflow_punchlist, workflow_sprint, workflow_streams, workflow_tidy, workflow_wake];

@@ -218,6 +218,8 @@ intake = ["ready", "note", "lookalike"]
 modules = { haystack = "apps/haystack/**", needle = "apps/needle/**", pals = ["apps/pals/src/*.ts", "apps/pals/src/page/**"], postbox = "packages/postbox/**", protocol = "packages/protocol/**", lang = "packages/lang/**" }
 # pals may read with selectors (packages/lang): a selector is data, parsed and never run (NS-279).
 allow = { haystack = ["protocol", "postbox", "lang"], needle = ["protocol", "postbox", "lang"], pals = ["postbox", "lang"], postbox = [], protocol = [], lang = [] }
+# Items that cite no file are placed by capability (hs domains).
+capabilities = { haystack = ["haystack", "agents", "register", "landing", "plan", "adopt", "cli", "security", "orient", "observe", "ci", "health", "boundaries", "runner", "cold", "intake", "lobby", "store", "report", "sessions", "repo", "e2e"], pals = ["pals", "page"], postbox = ["postbox"] }
 ignore = ["**/*.test.ts"]
 baseline = "ratchets/architecture.json"
 

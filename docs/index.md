@@ -32,6 +32,7 @@ server) and pals (companions) are **frozen** in this repository until hs integra
 | [Pins](haystack/pins.md) | A claim joined to the test that proves it |
 | [Ratchets](haystack/ratchets.md) | Numbers that only move one way |
 | [Boundaries](haystack/boundaries.md) | Architecture as a check |
+| [Domains](haystack/domains.md) | A boundary's modules with open work, violations, churn and a stated risk |
 | [Maps](haystack/maps.md) | The atlas and what is placed where |
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
 | [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |

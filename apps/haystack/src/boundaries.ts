@@ -33,6 +33,8 @@ export interface BoundaryConfig {
   language?: string;
   /** Python: the directories absolute imports resolve from (default ["", "src"]). */
   roots?: string[];
+  /** Module → register capabilities placed in it, for items that cite no file (hs domains). */
+  capabilities?: Record<string, string[]>;
 }
 
 /** What a boundary needs from an ecosystem: which files are source, and what each one imports. */

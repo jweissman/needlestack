@@ -213,7 +213,9 @@ export interface HaystackConfig {
   /** Other repositories this one keeps an eye on, read-only (`hs fleet`); paths relative to this root. */
   fleet?: { projects?: string[] };
   /** Module boundaries: which parts may import which, and cycles; a ratchet over the set of violations (hs boundaries). */
-  boundary?: Record<string, { modules: Record<string, string | string[]>; allow?: Record<string, string[]>; files?: string[]; ignore?: string[]; types?: boolean; baseline?: string; language?: string; roots?: string[] }>;
+  boundary?: Record<string, { modules: Record<string, string | string[]>; allow?: Record<string, string[]>; files?: string[]; ignore?: string[]; types?: boolean; baseline?: string; language?: string; roots?: string[];
+    /** Which register capabilities belong to which module, for placing an item that cites no file (hs domains): `{ haystack = ["register", "atlas"] }`. */
+    capabilities?: Record<string, string[]> }>;
 }
 
 export type Posture = "observe" | "recommend" | "dispatch";
