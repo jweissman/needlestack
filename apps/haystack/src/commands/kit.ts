@@ -138,15 +138,17 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
   const facts = await readRegister(ctx.root, ctx.config.register);
   const json = o.flags.has("json");
   if (!action) {
-    const { tally, valuesOf, whereOf, checkFields } = await import("../sprint.ts");
-    const health = ctx.config.health;
+    const { tally, valuesOf, whereOf, checkFields, viewOf } = await import("../sprint.ts");
+    const view = viewOf(ctx.config);
     const by = (one(o, "by") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
     const fields = (one(o, "fields") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
     if ((o.flags.has("by") || o.values.has("by")) && !by.length) throw new Error("--by needs a field, or fields separated by commas");
     if ((o.flags.has("fields") || o.values.has("fields")) && !fields.length) throw new Error("--fields needs a field, or fields separated by commas");
-    checkFields(facts.items, fields, health);
+    checkFields(fields);
+    // Checked before anything is read: an unknown --by is the same error.
+    checkFields(by);
     // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
-    const pick = whereOf(one(o, "where"), health);
+    const pick = whereOf(one(o, "where"), view);
     const items = select(facts.items, {
       state: one(o, "state"),
       kind: one(o, "kind"),
@@ -155,7 +157,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     }).filter(pick);
     const faults = facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "";
     if (by.length) {
-      const t = tally(items, by, health);
+      const t = tally(items, by, view);
       if (json) console.log(JSON.stringify(t, null, 2));
       else {
         const rows = t.counts.map((c) => [...by.map((f) => c.key[f]!), String(c.n)]);
@@ -173,7 +175,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       const cut = (l: string) => (cols && l.length > cols ? `${l.slice(0, Math.max(0, cols - 1))}…` : l);
       let lines: string[];
       if (fields.length) {
-        const cells = items.map((i) => fields.map((f) => valuesOf(i, f, health).join(",")));
+        const cells = items.map((i) => fields.map((f) => valuesOf(i, f, view).join(",")));
         const wide = fields.map((_, k) => Math.max(...cells.map((r) => r[k]!.length)));
         lines = cells.map((r) => r.map((c, k) => (k === r.length - 1 ? c : c.padEnd(wide[k]!))).join(" ").trimEnd());
       } else lines = items.map(itemLine);

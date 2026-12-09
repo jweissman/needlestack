@@ -12,11 +12,9 @@ async function burnzoneRun(call: Call): Promise<number | undefined> {
   const z = await W.burnzone(ctx);
   const where = one(o, "where");
   if (where) {
-    const { selector } = await import("../../../../../packages/lang/src/select.ts");
-    const { itemFields } = await import("../../sprint.ts");
-    const pick = selector(where);
+    const pick = (await import("../../sprint.ts")).itemPicker(where, ctx.config);
     const { items } = await readRegister(ctx.root, ctx.config.register);
-    const ok = new Set(items.filter((i) => pick(itemFields(i, ctx.config.health))).map((i) => i.id));
+    const ok = new Set(items.filter(pick).map((i) => i.id));
     z.in = z.in.filter((b) => ok.has(b.id));
     z.near = z.near.filter((n) => ok.has(n.id));
   }

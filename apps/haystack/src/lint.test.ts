@@ -51,3 +51,10 @@ test("a family named by a heading's key or an alias is placed; a bad alias and a
     'unmapped-capability: capability "pages" (A-3) is not in the atlas',
   ]);
 });
+
+test("NS-410: a stream whose where names no item field, or uses stream, is a lint error", async () => {
+  writeFileSync(join(root, "r.md"), "| id | what | status | pri |\n|---|---|---|---|\n| A-1 | x | open | P1 |\n");
+  const stream = { ok: { where: "capability = cli" }, typo: { where: "capabilty = cli" }, loop: { where: "stream = ok" } };
+  const r = await lint(root, { register: { sources: ["r.md"] }, stream } as never);
+  expect(r.errors.map((e) => `${e.where} ${e.rule}`)).toEqual([".haystack [stream.typo] stream-where", ".haystack [stream.loop] stream-where"]);
+});

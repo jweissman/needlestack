@@ -19,7 +19,7 @@ import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
 import { readNominations } from "./intake.ts";
-import { currentSprint, progress, sprintDir, tally, whereOf } from "./sprint.ts";
+import { currentSprint, progress, sprintDir, tally, viewOf, whereOf } from "./sprint.ts";
 import { expandSources, type Item } from "./register.ts";
 import { setPure } from "./state.ts";
 import { toolVersion } from "./version.ts";
@@ -181,10 +181,10 @@ export function kernel(context: () => Promise<RunContext>) {
       const where = str(a.where, "where");
       const by = a.by === undefined ? undefined : typeof a.by === "string" ? a.by.split(",").map((f) => f.trim()).filter(Boolean) : Array.isArray(a.by) && a.by.every((x) => typeof x === "string" && x) ? (a.by as string[]) : (() => { throw new Refused("bad_request", "by must be a field name or a list of them"); })();
       if (by && !by.length) throw new Refused("bad_request", "by must name a field");
-      const health = w.ctx.config.health;
+      const view = viewOf(w.ctx.config);
       const pick = (() => {
         try {
-          return whereOf(where, health);
+          return whereOf(where, view);
         } catch (e) {
           throw new Refused("bad_request", `where: ${(e as Error).message}`);
         }
@@ -195,7 +195,7 @@ export function kernel(context: () => Promise<RunContext>) {
       // With `by` the answer is the counts of every hit, not a page of them.
       if (by) {
         try {
-          return { total: hits.length, ...tally(hits, by, health) };
+          return { total: hits.length, ...tally(hits, by, view) };
         } catch (e) {
           throw new Refused("bad_request", (e as Error).message);
         }

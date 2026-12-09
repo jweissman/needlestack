@@ -20,11 +20,11 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { selector, type Fields } from "../../../packages/lang/src/select.ts";
+import { unknownFields, type Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate, type PlanNomination } from "./plan.ts";
-import type { Item } from "./register.ts";
+import { ITEM_FIELDS, itemSelector, type Item } from "./register.ts";
 
 export interface Stream {
   name: string;
@@ -38,10 +38,11 @@ export function streamsOf(config: HaystackConfig): Stream[] {
   return Object.entries((config as { stream?: Record<string, { about?: string; where: string }> }).stream ?? {}).map(([name, s]) => ({ name, about: s.about, where: s.where }));
 }
 
-/** An item's fields as a selector reads them. */
-export function itemFields(i: Item, health?: HealthConfig): Fields {
+/** An item's fields as a selector reads them. `stream` needs `which` (streamOf); without it the field is unset. */
+export function itemFields(i: Item, health?: HealthConfig, which?: (i: Item) => string): Fields {
   return (f) => {
     if (f === "facet") return facetOf(i, health);
+    if (f === "stream") return which?.(i);
     if (f === "tag" || f === "tags") return i.tags ?? [];
     if (f === "needs") return i.needs;
     const v = (i as unknown as Record<string, unknown>)[f];
@@ -49,20 +50,27 @@ export function itemFields(i: Item, health?: HealthConfig): Fields {
   };
 }
 
-/** The names `--by` and `--fields` always accept; any other must be a field some item answers. */
-const KNOWN_FIELDS = ["id", "what", "kind", "state", "pri", "capability", "initiative", "owner", "severity", "impact", "facet", "tag", "needs", "source"];
+/** What a selector, `--by` and `--fields` read items through: the health config (facets) and the stream of each item. */
+export interface View {
+  health?: HealthConfig;
+  which?: (i: Item) => string;
+}
+
+/** The view of a repository's config. */
+export function viewOf(config: HaystackConfig): View {
+  const health = (config as { health?: HealthConfig }).health;
+  return { health, which: streamOf(streamsOf(config), health) };
+}
 
 /** One item's values for a field: a list field gives each value, a missing one gives none. */
-export function valuesOf(i: Item, field: string, health?: HealthConfig): string[] {
-  const v = itemFields(i, health)(field);
+export function valuesOf(i: Item, field: string, view: View = {}): string[] {
+  const v = itemFields(i, view.health, view.which)(field);
   return v === undefined ? [] : Array.isArray(v) ? v : [v];
 }
 
-/** A field the items do not have is an error that names the fields there are (never silence). */
-export function checkFields(items: Item[], fields: string[], health?: HealthConfig): void {
-  for (const f of fields)
-    if (!KNOWN_FIELDS.includes(f) && !items.some((i) => itemFields(i, health)(f) !== undefined))
-      throw new Error(`no field "${f}"; the fields are ${KNOWN_FIELDS.join(", ")}`);
+/** A field items cannot have is an error that names the fields there are (never silence): one list, ITEM_FIELDS. */
+export function checkFields(fields: string[]): void {
+  unknownFields(fields, ITEM_FIELDS);
 }
 
 export interface Tally {
@@ -73,14 +81,14 @@ export interface Tally {
 const PRIORITY = /^P(\d+)$/;
 
 /** Counts the items by one field or more (NS-412); a multi-valued field counts each value, a missing one is "(none)". */
-export function tally(items: Item[], by: string[], health?: HealthConfig): Tally {
+export function tally(items: Item[], by: string[], view: View = {}): Tally {
   if (!by.length) throw new Error("by needs at least one field");
-  checkFields(items, by, health);
+  checkFields(by);
   const counts = new Map<string, { key: Record<string, string>; n: number }>();
   for (const i of items) {
     let keys: Record<string, string>[] = [{}];
     for (const f of by) {
-      const vs = valuesOf(i, f, health);
+      const vs = valuesOf(i, f, view);
       keys = keys.flatMap((k) => (vs.length ? vs : ["(none)"]).map((v) => ({ ...k, [f]: v })));
     }
     for (const key of keys) {
@@ -95,16 +103,21 @@ export function tally(items: Item[], by: string[], health?: HealthConfig): Tally
   return { by, counts: list };
 }
 
-/** The `where` selector over items, as the kernel and the command both read it. */
-export function whereOf(src: string | undefined, health?: HealthConfig): (i: Item) => boolean {
+/** The `where` selector over items, as the kernel and the command both read it: any item field, `stream` included. */
+export function whereOf(src: string | undefined, view: View = {}): (i: Item) => boolean {
   if (!src) return () => true;
-  const pick = selector(src);
-  return (i) => pick(itemFields(i, health));
+  const pick = itemSelector(src);
+  return (i) => pick(itemFields(i, view.health, view.which));
+}
+
+/** The same, from a config (hs burnzone --where). */
+export function itemPicker(src: string, config: HaystackConfig): (i: Item) => boolean {
+  return whereOf(src, viewOf(config));
 }
 
 /** Which stream each item is in: the first whose selector picks it, else unsorted. */
 export function streamOf(streams: Stream[], health?: HealthConfig): (i: Item) => string {
-  const preds = streams.map((s) => ({ name: s.name, pick: selector(s.where) }));
+  const preds = streams.map((s) => ({ name: s.name, pick: itemSelector(s.where, { inStream: true }) }));
   return (i) => preds.find((p) => p.pick(itemFields(i, health)))?.name ?? UNSORTED;
 }
 

@@ -18,7 +18,7 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 | 2 | How much open work is there, by priority? | `hs register --where "state in (open, active)" --by pri` | none |
 | 3 | What is urgent and open? | `hs register --where "pri <= P1 and state in (open, active) and kind != initiative"` | none |
 | 4 | How big is each workstream? | `hs streams` | none |
-| 5 | What is in one stream, or in none? | `hs register --where "stream = landing"`, `"stream = unsorted"` | NS-410 |
+| 5 | What is in one stream, or in none? | `hs register --where "stream = landing"`, `"stream = unsorted"` | none |
 | 6 | What needs me, a person, now? | `hs attention`, or `hs register --where "owner = human and state = open"` | none |
 | 7 | What should be worked next? | `hs punchlist --why`, `hs burnzone` | none |
 

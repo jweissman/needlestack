@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSelector, selector } from "../../../packages/lang/src/select.ts";
 import { plan } from "./plan.ts";
-import type { Item } from "./register.ts";
-import { currentSprint, itemFields, planSprint, progress, rank, renderSprintFile, sprintLift, streamOf, writeSprint, type Stream } from "./sprint.ts";
+import { itemSelector, type Item } from "./register.ts";
+import { currentSprint, itemFields, itemPicker, planSprint, progress, rank, renderSprintFile, sprintLift, streamOf, writeSprint, type Stream } from "./sprint.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-sprint-"))));
@@ -66,4 +66,18 @@ test("streams and sprints: each stream ranked by severity × prevalence; the spr
   const lifted = plan(items, undefined, undefined, lift).next.find((c) => c.item.id === "E-3")!;
   expect(lifted.reasons).toContain("in sprint S-1");
   expect(progress(s, items.map((i) => (i.id === "E-2" ? { ...i, state: "closed" } : i))).find((p) => p.stream === "experience")).toMatchObject({ done: 1, total: 2, open: ["E-3"] });
+});
+
+test("NS-410: an unknown selector field is an error naming the fields; stream is a field, and a stream's own where cannot use it", () => {
+  expect(() => itemSelector("strem = landing")).toThrow(/no field "strem".*the fields are id, what, kind.*facet, tag, stream/);
+  expect(() => itemSelector("stream = landing")).not.toThrow();
+  expect(() => itemSelector("stream = landing", { inStream: true })).toThrow(/cannot use "stream"/);
+  expect(() => streamOf([{ name: "a", where: "stream = b" }])).toThrow(/cannot use "stream"/);
+  expect(() => streamOf([{ name: "a", where: "colour = b" }])).toThrow(/no field "colour"/);
+  const config = { stream: { landing: { where: "capability = landing" } } } as never;
+  const items = [item("L-1", "defect", "P1", "landing"), item("C-1", "defect", "P1", "cli")];
+  const ids = (w: string) => items.filter(itemPicker(w, config)).map((i) => i.id);
+  expect(ids("stream = landing")).toEqual(["L-1"]);
+  expect(ids("stream = unsorted")).toEqual(["C-1"]);
+  expect(() => itemPicker("stream = a and nope = 1", config)).toThrow(/no field "nope"/);
 });

@@ -7,6 +7,7 @@
 // repository can keep its own words (status/state, title/what, priority/pri).
 
 import { Glob } from "bun";
+import { selector } from "../../../packages/lang/src/select.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 
 export const DEFAULT_STATES = ["open", "active", "held", "closed"];
@@ -150,6 +151,22 @@ export function inOrder(item: Item): Item {
   const out: Record<string, unknown> = {};
   for (const k of ITEM_ORDER) if (item[k] !== undefined) out[k] = item[k];
   return out as unknown as Item;
+}
+
+/** The fields an item can have, as a selector reads them: the register's columns, and the ones worked out. */
+export const ITEM_FIELDS = [...ITEM_ORDER, "facet", "tag", "stream"] as const;
+
+const KNOWN = [...ITEM_FIELDS];
+
+/** A selector over items: an unknown field is an error. A stream's own `where` may not use `stream` (it would recurse). */
+export function itemSelector(src: string, o: { inStream?: boolean } = {}): (get: (field: string) => string | string[] | undefined) => boolean {
+  const known = o.inStream ? KNOWN.filter((f) => f !== "stream") : KNOWN;
+  try {
+    return selector(src, known);
+  } catch (e) {
+    if (o.inStream && /no field "stream"/.test((e as Error).message)) throw new Error(`selector: a stream's where cannot use "stream" (it is what the stream picks): "${src}"`);
+    throw e;
+  }
 }
 
 /** Hashtags in text, in order: `#parser`, `#error-messages`; never `#14` (an issue number) or a URL fragment. */

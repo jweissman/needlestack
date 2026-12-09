@@ -6,7 +6,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins } from "./pins.ts";
-import { DEFAULT_KINDS, distance, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
+import { DEFAULT_KINDS, distance, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
   level: "error" | "warning";
@@ -38,6 +38,14 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.permissions === undefined) add("warning", `.haystack [support.${name}]`, "support-permissions", `support task ${name} declares no permissions: agents and MCP cannot run it; add permissions = [...]`);
+  // NS-410: a stream's selector must parse, name only fields items have, and not use `stream`.
+  for (const [name, st] of Object.entries((config as { stream?: Record<string, { where?: string }> }).stream ?? {})) {
+    try {
+      itemSelector(st.where ?? "", { inStream: true });
+    } catch (e) {
+      add("error", `.haystack [stream.${name}]`, "stream-where", (e as Error).message);
+    }
+  }
   const sources = config.register?.sources ?? [];
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 

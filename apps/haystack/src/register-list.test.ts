@@ -12,7 +12,7 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "hs-reglist-"));
   Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: root });
   mkdirSync(join(root, "docs"));
-  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["docs/register.md"]\n\n[atlas]\nsource = "docs/atlas.md"\n');
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["docs/register.md"]\n\n[atlas]\nsource = "docs/atlas.md"\n\n[stream.parsing]\nwhere = "capability = parser"\n');
   writeFileSync(join(root, "docs/atlas.md"), "# Atlas\n\n## Product\n\n### Parts\n\n- `parser` the parser\n- `report` the report\n");
   writeFileSync(
     join(root, "docs/register.md"),
@@ -106,4 +106,17 @@ test("the kernel's items op takes where and by, and answers as the command does 
   expect(out[1].result).toEqual({ total: 3, by: ["pri"], counts: [{ key: { pri: "P1" }, n: 2 }, { key: { pri: "P3" }, n: 1 }] });
   expect(out[2].result.by).toEqual(["capability", "state"]);
   for (const k of [3, 4, 5, 6]) expect(out[k]).toMatchObject({ ok: false, error: { code: "bad_request" } });
+});
+
+test("stream is a field everywhere, and an unknown field is one error everywhere (NS-410)", () => {
+  expect(hs("register", "--where", "stream = parsing", "--fields", "id,stream").out).toBe("T-1 parsing\nT-3 parsing\n2 items\n");
+  expect(hs("register", "--where", "stream = unsorted", "--fields", "id").out).toBe("T-2\nT-4\n2 items\n");
+  const by = JSON.parse(hs("register", "--by", "stream", "--json").out).counts as Count[];
+  expect(by.map((c) => [c.key.stream, c.n])).toEqual([["parsing", 2], ["unsorted", 2]]);
+  const want = 'no field "nosuch"; the fields are id, what';
+  for (const args of [["--where", "nosuch = 1"], ["--by", "nosuch"], ["--fields", "nosuch"]]) {
+    const r = hs("register", ...args);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(want);
+  }
 });

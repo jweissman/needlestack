@@ -130,8 +130,22 @@ export function matches(node: Node, get: Fields): boolean {
   }
 }
 
-/** A selector, parsed once, as a predicate. */
-export function selector(src: string): (get: Fields) => boolean {
+/** The fields a parsed selector reads. */
+export function fieldsOf(node: Node): string[] {
+  if ("left" in node) return [...fieldsOf(node.left), ...fieldsOf(node.right)];
+  if ("of" in node) return fieldsOf(node.of);
+  return [node.field];
+}
+
+/** The one unknown-field error: names the first field not in `known`, and the fields there are. */
+export function unknownFields(fields: readonly string[], known: readonly string[]): void {
+  const bad = fields.find((f) => !known.includes(f));
+  if (bad !== undefined) throw new Error(`no field "${bad}"; the fields are ${known.join(", ")}`);
+}
+
+/** A selector, parsed once, as a predicate. With `known`, a field outside it is an error that lists the fields there are. */
+export function selector(src: string, known?: readonly string[]): (get: Fields) => boolean {
   const tree = parseSelector(src);
+  if (known) unknownFields(fieldsOf(tree), known);
   return (get) => matches(tree, get);
 }
