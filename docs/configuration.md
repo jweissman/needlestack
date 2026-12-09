@@ -84,6 +84,12 @@ run = "verify"                   # or: task = "summarize open defects", pilot = 
 model pilot without editing the Needlefile. `HAYSTACK_TELEMETRY` is a spool path,
 an HTTP URL, or `off`.
 
+On a terminal, register ids in hs's text output are links to their row (an OSC 8
+hyperlink to `vscode://file/…/docs/register.md:LINE`; the text stays `NS-42`).
+Piped output and `--json` stay plain. `HAYSTACK_LINKS=off` turns links off, `on`
+forces them (for `| less -R`), and any other word is the editor's URL scheme
+(`HAYSTACK_LINKS=cursor`).
+
 ## Open questions
 
 - Whether organization support definitions are fetched as a Git repository or

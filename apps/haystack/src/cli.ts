@@ -15,6 +15,7 @@ import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
 import { booleanFlags, helpAll, manPage } from "./commands/registry.ts";
 import { IDEAS, START } from "./commands/texts.ts";
+import { linkScheme, linkStdout } from "./links.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -38,6 +39,9 @@ async function main(argv: string[]): Promise<number> {
     argv = argv.slice(2);
   }
   const o = options(argv, booleanFlags(COMMANDS));
+  // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.
+  const scheme = linkScheme(o.flags.has("json"));
+  if (scheme) linkStdout(root, scheme);
   const [subject = o.flags.has("version") ? "version" : "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
     console.log(help(o.words));
