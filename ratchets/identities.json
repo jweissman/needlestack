@@ -705,6 +705,7 @@
     "postbox/the-shelf-keeps-the-latest-document-per-publisher-topic",
     "register/a-narrative-status-cell-is-read-by-its-leading-state",
     "register/closing-a-narrative-cell-keeps-its-evidence",
+    "register/every-line-in-docs-haystack-questions-md-runs-on-a-fixture-repository-and-answers-read-from-the-doc-so-a-new-row-must-be-run-and-a-line-that-cannot-run-is-allow-listed-with-its-reason",
     "register/grooming-is-a-command-reword-close-with-a-reason-or-as-a-duplicate",
     "register/history-turns-versions-into-opened-changed-and-closed-events",
     "register/initiatives-and-needs-resolve-and-never-loop",
