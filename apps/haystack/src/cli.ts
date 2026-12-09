@@ -55,7 +55,7 @@ async function main(argv: string[]): Promise<number> {
   // This process only: the checks it starts (bun test, providers) keep their own state as usual.
   if (o.flags.has("pure") && command?.context !== false) (await import("./state.ts")).setPure(true);
   let ctx: Promise<RunContext> | undefined;
-  const call = { root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
+  const call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
 
   if (command) {
     const code = await command.run(call);

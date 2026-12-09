@@ -1,0 +1,43 @@
+// hs stats (NS-295: one file per command, NS-382: the directory is the registry).
+
+import { readRegister } from "../../register.ts";
+import { one, register } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+
+async function statsRun(call: Call): Promise<number | undefined> {
+  const { o, json } = call;
+  const ctx = await call.context();
+  const { stats, render } = await import("../../stats.ts");
+  const { projectHealth, healthLine } = await import("../../health.ts");
+  const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
+  const { phase } = await import("../../phase.ts");
+  const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
+  if (json) console.log(JSON.stringify({ ...s, health }, null, 2));
+  else {
+    const lines = render(s).split("\n");
+    // The meter goes under the title: the first thing to know is how the project is.
+    lines.splice(1, 0, `  health     ${healthLine(health)} — hs health`);
+    // And the sprint, if one runs: how far each stream has got.
+    const S = await import("../../sprint.ts");
+    const sp = S.currentSprint(ctx.root, ctx.config);
+    if (sp) {
+      const facts = await readRegister(ctx.root, ctx.config.register);
+      const prog = S.progress(sp, facts.items);
+      lines.splice(2, 0, `  sprint     ${sp.id} to ${sp.end} · ${prog.map((p) => `${p.stream} ${p.done}/${p.total}`).join(" · ")} — hs sprint`);
+    }
+    console.log(lines.join("\n"));
+  }
+  return 0;
+}
+
+export const command: Command = {
+  name: "stats",
+  group: "core",
+  order: 20,
+  mode: "show",
+  summary: "where things stand: open work, flow, plan, blockers, the last gates",
+  usage: ["stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates (reads only: never runs a gate;", "                                      a slow step says so on stderr, HS_PHASES=all shows every step)"],
+  reads: ["summary", "items", "sprint"],
+  beyond: ["history", "receipts", "health"],
+  run: statsRun,
+};

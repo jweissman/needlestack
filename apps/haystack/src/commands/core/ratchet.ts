@@ -1,0 +1,17 @@
+// hs ratchet (NS-295: one file per command, NS-382: the directory is the registry).
+
+import { one, check } from "../kit.ts";
+import { pinlikeRun } from "./_pinlike.ts";
+import type { Command } from "../registry.ts";
+
+export const command: Command = {
+  name: "ratchet",
+  group: "core",
+  order: 90,
+  mode: "plan",
+  summary: "one ratchet: its definition, baseline and last reading; add, run, --update",
+  usage: ["ratchet NAME [--json]", "ratchet NAME --run", "ratchet NAME --update", "ratchet add NAME --command C [--compare nonincreasing|nondecreasing] [--apply]"],
+  reads: ["config", "readings"],
+  beyond: ["check runs"],
+  run: pinlikeRun,
+};

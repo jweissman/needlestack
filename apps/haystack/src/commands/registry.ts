@@ -39,6 +39,8 @@ export interface Call {
   subject: string;
   action?: string;
   name?: string;
+  /** The registry itself, for a command that must name other commands (the warden), so it need not import the index. */
+  commands: Registry;
   context(): Promise<RunContext>;
 }
 
@@ -47,6 +49,8 @@ export interface Command {
   aliases?: string[];
   group: Group;
   mode: Mode;
+  /** Where it sits among its group's commands in help (ascending); commands without one follow, by name. */
+  order?: number;
   summary: string;
   /** Its lines in the full help: a synopsis, then what it does (continuation lines are indented). */
   usage: string[];
@@ -67,6 +71,12 @@ export interface Command {
 export interface Registry {
   all: readonly Command[];
   find(word: string): Command | undefined;
+}
+
+/** The registry's order: by group as GROUPS lists them, then `order`, then name. The directory has no order of its own. */
+export function ordered(list: readonly Command[]): Command[] {
+  const rank = (c: Command) => Object.keys(GROUPS).indexOf(c.group);
+  return [...list].sort((a, b) => rank(a) - rank(b) || (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name));
 }
 
 /** A registry over a list; a name or alias used twice is a programming error, refused at once. */

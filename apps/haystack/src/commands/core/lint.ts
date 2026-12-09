@@ -1,0 +1,26 @@
+// hs lint (NS-295: one file per command, NS-382: the directory is the registry).
+
+import { register, check } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+
+async function lintRun(call: Call): Promise<number | undefined> {
+  const { o, json } = call;
+  const ctx = await call.context();
+  const { renderLint } = await import("../../lint.ts");
+  const { lintFacts } = await import("../../execute.ts");
+  const r = await lintFacts(ctx);
+  console.log(json ? JSON.stringify(r, null, 2) : renderLint(r));
+  return r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
+}
+
+export const command: Command = {
+  name: "lint",
+  group: "core",
+  order: 40,
+  mode: "check",
+  summary: "can every downstream tool read the register and atlas?",
+  usage: ["lint [--strict] [--json]              can every downstream tool read the register and atlas?"],
+  reads: ["items", "atlas"],
+  beyond: ["lint"],
+  run: lintRun,
+};

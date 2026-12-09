@@ -1,0 +1,23 @@
+// hs pins (NS-295: one file per command, NS-382: the directory is the registry).
+
+import { runCapability, check } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+
+async function pinsRun(call: Call): Promise<number | undefined> {
+  const { o } = call;
+  const ctx = await call.context();
+  if (o.flags.has("run")) o.values.set("input", [...(o.values.get("input") ?? []), "run=true"]);
+  return runCapability(ctx, "pins", o);
+}
+
+export const command: Command = {
+  name: "pins",
+  group: "core",
+  order: 60,
+  mode: "check",
+  summary: "the atlas pins: whether each claim's proof holds (--run runs them)",
+  usage: ["pins [--run] [--json]"],
+  reads: ["pins"],
+  beyond: ["proof runs"],
+  run: pinsRun,
+};

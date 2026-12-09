@@ -1,0 +1,88 @@
+// Shared by more than one hs command; a file whose name starts with _ is not itself a command.
+
+import { join } from "node:path";
+import { readRegister } from "../../register.ts";
+import { one } from "../kit.ts";
+import type { Call } from "../registry.ts";
+
+export async function sprintRun(call: Call): Promise<number | undefined> {
+  const { o, json, subject, action } = call;
+  const ctx = await call.context();
+  // Work streams and sprints (sprint.ts): the register by stream, a sprint by severity × prevalence.
+  const S = await import("../../sprint.ts");
+  const { readNotes } = await import("../../notes.ts");
+  const { tidy } = await import("../../tidy.ts");
+  const { readNominations } = await import("../../intake.ts");
+  const facts = await readRegister(ctx.root, ctx.config.register);
+  const streams = S.streamsOf(ctx.config);
+  if (!streams.length) throw new Error('no streams: add [stream.NAME] where = "capability in (…)" to .haystack');
+  const which = S.streamOf(streams, ctx.config.health);
+  if (subject === "streams" || action === "streams") {
+    const open = facts.items.filter((i) => i.state !== "closed" && i.kind !== "initiative");
+    const out = streams.map((s) => ({ ...s, open: open.filter((i) => which(i) === s.name).length }));
+    const unsorted = open.filter((i) => which(i) === S.UNSORTED);
+    if (json) console.log(JSON.stringify({ streams: out, unsorted: unsorted.map((i) => i.id) }, null, 2));
+    else {
+      for (const s of out) console.log(`${s.name.padEnd(14)} ${String(s.open).padStart(3)} open  ${s.about ?? ""}\n${" ".repeat(19)}where ${s.where}`);
+      if (unsorted.length) console.log(`${S.UNSORTED.padEnd(14)} ${String(unsorted.length).padStart(3)} open  ${unsorted.slice(0, 12).map((i) => i.id).join(" ")}${unsorted.length > 12 ? " …" : ""}`);
+    }
+    return 0;
+  }
+  if (action === "plan") {
+    const lookalikes = new Map<string, number>();
+    for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
+    const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
+    const picks = S.rank(facts.items, streams, { lookalikes, notes, nominations: readNominations(ctx.root) }, ctx.config.health);
+    const only = one(o, "stream");
+    const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, Number(one(o, "size") ?? 6));
+    if (json) return console.log(JSON.stringify(Object.fromEntries(sprint), null, 2)), 0;
+    const text = S.renderSprintFile("S-?", new Date(), ctx.config, streams, sprint);
+    if (o.flags.has("apply")) {
+      const path = S.writeSprint(ctx.root, ctx.config, text);
+      console.log(`wrote ${path}: ${[...sprint.values()].flat().length} items in ${sprint.size} streams. Edit it freely; hs reads the ids.`);
+    } else console.log(`${text}\n(dry run: --apply writes it to ${S.sprintDir(ctx.config)}/)`);
+    return 0;
+  }
+  if (action === "cycle") {
+    // The ceremony: get to stable, close and freeze the running sprint with a review, tag it, plan the next
+    // with what carries over first. A dry run unless --apply.
+    const closing = S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1);
+    if (!closing) throw new Error("no sprint to cycle: hs sprint plan --apply starts one");
+    const { verify } = await import("../../execute.ts");
+    const v = await verify(ctx);
+    const stable = !v.failures.length;
+    const lookalikes = new Map<string, number>();
+    for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
+    const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
+    const picks = S.rank(facts.items, streams, { lookalikes, notes, nominations: readNominations(ctx.root) }, ctx.config.health);
+    const c = S.cycle(closing, facts.items, picks, streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
+    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+    console.log(`CYCLE ${closing.id} → ${c.next.id}`);
+    console.log(`  stable     ${stable ? "✓ verify passes" : `✗ verify fails (${v.failures.length}): ${v.failures[0]}`}`);
+    console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
+    console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
+    if (c.dropped.length) console.log(`  left       ${c.dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`);
+    console.log(`  next       ${c.next.id}: ${[...c.next.sprint.entries()].map(([k, v]) => `${k} ${v.length}`).join(" · ")}`);
+    if (!o.flags.has("apply")) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
+    if (!stable && !o.flags.has("force")) throw new Error("get to stable first: verify must pass before a sprint closes (--force closes it anyway)");
+    const { appendFileSync } = await import("node:fs");
+    appendFileSync(join(ctx.root, closing.path), c.review);
+    const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
+    const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
+    console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);
+    return 0;
+  }
+  const sp = S.currentSprint(ctx.root, ctx.config);
+  if (!sp) {
+    console.log("no sprint running: hs sprint plan shows one, --apply starts it");
+    return 0;
+  }
+  const prog = S.progress(sp, facts.items);
+  if (json) console.log(JSON.stringify({ ...sp, progress: prog }, null, 2));
+  else {
+    const { meter } = await import("../../health.ts");
+    console.log(`SPRINT ${sp.id}  ${sp.start} → ${sp.end}  (${sp.path})`);
+    for (const p of prog) console.log(`  ${p.stream.padEnd(14)} ${meter(p.total ? (100 * p.done) / p.total : 0)} ${p.done}/${p.total}  ${p.open.join(" ")}`);
+  }
+  return 0;
+}

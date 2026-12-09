@@ -1,0 +1,28 @@
+// hs register (NS-295: one file per command, NS-382: the directory is the registry).
+
+import { one, register } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+
+async function registerRun(call: Call): Promise<number | undefined> {
+  const { o } = call;
+  if (call.action === "merge") {
+    // The git merge driver (NS-95): plumbing, no repository needed, and it writes its answer to OURS.
+    const [, , base, ours, theirs] = o.words;
+    if (!base || !ours || !theirs) throw new Error("hs register merge BASE OURS THEIRS (git passes %O %A %B)");
+    return (await import("../../register-merge.ts")).registerMerge(base, ours, theirs);
+  }
+  const ctx = await call.context();
+  return register(ctx, o);
+}
+
+export const command: Command = {
+  name: "register",
+  group: "core",
+  order: 30,
+  mode: "plan",
+  summary: "the register: list, show one, add or set (dry run unless --apply)",
+  usage: ["register [--state S] [--kind K] [--pri P] [--capability C] [--json]", "register show ID [--json]", "register add --id ID --what TEXT [--kind K] [--pri P] [--capability C] [--section S]", "             [--initiative I] [--needs \"A B\"] [--owner agent|human] [--apply]", "register set ID [--state S [--reason WHY]] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--apply]", "register merge BASE OURS THEIRS       git merge driver: merge a register by row id into OURS; exit 1 on a row both sides changed (docs/haystack/register.md)"],
+  reads: ["items", "item"],
+  beyond: ["register writes"],
+  run: registerRun,
+};

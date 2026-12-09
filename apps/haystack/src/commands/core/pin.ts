@@ -1,0 +1,17 @@
+// hs pin (NS-295: one file per command, NS-382: the directory is the registry).
+
+import { one, check } from "../kit.ts";
+import { pinlikeRun } from "./_pinlike.ts";
+import type { Command } from "../registry.ts";
+
+export const command: Command = {
+  name: "pin",
+  group: "core",
+  order: 70,
+  mode: "plan",
+  summary: "one pin: its definition and last reading; add, run",
+  usage: ["pin NAME [--json]", "pin NAME --run", "pin add NAME --command C [--description D] [--inputs \"glob,glob\"] [--apply]"],
+  reads: ["config", "readings"],
+  beyond: ["check runs"],
+  run: pinlikeRun,
+};

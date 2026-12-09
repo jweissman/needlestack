@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { COMMANDS_DIR, commandFiles, render } from "../../../../scripts/gen-commands.ts";
 import { OPS } from "../kernel.ts";
 import { COMMANDS as STEWARD } from "../steward.ts";
 import { COMMANDS } from "./index.ts";
-import { GROUPS, helpAll, manPage, MODES, plumbingGaps, readsOnly, registry, type Command } from "./registry.ts";
+import { GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register wake publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric agents agent work cold baselines validate burnzone warden steward evolve listen gate mcp kernel serve init verify".split(" ");
@@ -59,4 +63,42 @@ test("each command says what it is made of: kernel operations, and what it reads
   expect(onKernel).toContain("atlas");
   expect(onKernel).toContain("tidy");
   expect(gaps.get("history")).toContain("punchlist");
+});
+
+test("the registry is the directory: every file under commands/<group>/ is registered, and nothing else is (NS-382)", async () => {
+  const files = commandFiles(COMMANDS_DIR);
+  expect(files.length).toBeGreaterThan(50);
+  // index.gen.ts is what the directory says; if this fails, run `bun scripts/gen-commands.ts`.
+  expect(await Bun.file(join(COMMANDS_DIR, "index.gen.ts")).text()).toBe(render(files));
+  for (const f of files) {
+    const { command } = await import(join(COMMANDS_DIR, f));
+    expect(f).toBe(`${command.group}/${command.name}.ts`);
+    expect(COMMANDS.all).toContain(command);
+  }
+  expect(COMMANDS.all.length).toBe(files.length);
+});
+
+test("one new file is all a command takes: it is generated into the index, and appears in the registry and in help (NS-382)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-gen-"));
+  try {
+    for (const g of ["core", "workflow"]) mkdirSync(join(dir, g));
+    writeFileSync(join(dir, "core", "hello.ts"), `export const command = { name: "hello", group: "core", mode: "show", summary: "says hello, as a fixture", usage: ["hello [--json]   says hello"], run: async () => 0 };\n`);
+    writeFileSync(join(dir, "core", "_shared.ts"), "export const x = 1;\n");
+    writeFileSync(join(dir, "core", "hello.test.ts"), "");
+    const files = commandFiles(dir);
+    expect(files).toEqual(["core/hello.ts"]);
+    const gen = render(files);
+    expect(gen).toContain('import { command as core_hello } from "./core/hello.ts";');
+    writeFileSync(join(dir, "index.gen.ts"), gen.replace(/^import type .*\n/m, ""));
+    const { ALL } = await import(join(dir, "index.gen.ts"));
+    const both = registry(ordered([...COMMANDS.all, ...ALL]));
+    expect(both.find("hello")).toBeDefined();
+    expect(helpAll(both)).toContain("  hello [--json]   says hello");
+    expect(manPage(both.find("hello")!)).toStartWith("hs hello — ");
+    // Unordered commands follow their group's ordered ones, by name.
+    const core = both.all.filter((c) => c.group === "core");
+    expect(core.at(-1)!.name).toBe("hello");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
