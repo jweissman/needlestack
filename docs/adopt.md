@@ -85,7 +85,14 @@ named `--allow unknown`; a person runs it from the terminal, or reads the task
 and declares its permissions in `.haystack`. Each proposed task carries
 `permissions_inferred` and `permissions_why`; once you change `permissions`, hs
 treats them as authored. `hs support explain NAME` shows `basis:` authored,
-inferred or unknown, and why. Existing permissions you wrote mean what they meant.
+inferred, unknown or absent, and why. Existing permissions you wrote mean what they meant.
+
+A task with no `permissions` key at all is `absent`, and absent means unknown: no agent,
+MCP, steward or warden grant reaches it (it once reached every grant). A person still
+runs it from the terminal (`hs NAME`, `hs run NAME`, `hs support NAME`). `hs lint`
+warns once per such task, "support task NAME declares no permissions"; to migrate, read
+the task and add `permissions = ["repository:read"]` (or what it truly needs) under its
+`[support.NAME]`. Nothing is rewritten for you.
 
 ## 3. Your words, as written
 

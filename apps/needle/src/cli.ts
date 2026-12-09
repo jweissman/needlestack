@@ -373,7 +373,7 @@ async function main(argv: string[]): Promise<number> {
         const [name] = rest;
         if (!name) {
           const { readHaystackConfig: readHs } = await import("../../../packages/protocol/src/index.ts");
-          for (const [n, t] of Object.entries((await readHs(root)).support ?? {})) console.log(`${n.padEnd(14)} ${(t.permissions ?? []).join(",").padEnd(36)} ${t.description ?? ""}`);
+          for (const [n, t] of Object.entries((await readHs(root)).support ?? {})) console.log(`${n.padEnd(14)} ${(t.permissions ?? ["unknown"]).join(",").padEnd(36)} ${t.description ?? ""}`);
           return 0;
         }
         const inputs = Object.fromEntries(list(o, "input").map((p) => p.split(/=(.*)/s, 2) as [string, string]));

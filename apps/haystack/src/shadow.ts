@@ -222,7 +222,7 @@ export async function observe(ctx: import("./execute.ts").RunContext, opts: { ru
     // Only the repository's own read-only checks, by name: never a command hs made up.
     const CHECK = /^(test|tests|check|lint|typecheck|types|verify|ci)([:-].*)?$/;
     for (const [name, s] of Object.entries(ctx.config.support ?? {})) {
-      if (!CHECK.test(name) || (s.permissions ?? []).some((p) => p !== "repository:read")) continue;
+      if (!CHECK.test(name) || !s.permissions || s.permissions.some((p) => p !== "repository:read")) continue;
       const t0 = performance.now();
       const r = await execute(ctx, { run: `shadow-${Date.now().toString(36)}-${name}`, capability: `repo:${name}` }, () => {});
       checks.push({ name, passed: r.status === "passed", seconds: Math.round((performance.now() - t0) / 100) / 10 });

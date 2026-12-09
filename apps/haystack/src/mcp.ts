@@ -130,7 +130,7 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
         if (!c) throw new Error(`unknown capability: ${a.name}`);
         // "unknown" (NS-359) is reached by no grant; only a person at the terminal runs such a task.
         const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
-        if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack or runs it from the terminal`);
+        if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);
         if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
         let pattern: RegExp | undefined;
         try {

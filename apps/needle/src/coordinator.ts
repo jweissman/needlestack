@@ -51,6 +51,13 @@ function permitted(perms: string[], allowed: string[]): string[] {
   return perms.filter((p) => p === "unknown" || !allowed.includes(p));
 }
 
+/** What to do about a refusal: unknown (declared or absent, NS-367) is reached by no --allow, so name the real fix. */
+function remedy(missing: string[]): string {
+  return missing.includes("unknown")
+    ? "its permissions are unknown (none declared in .haystack, or declared unknown) and no --allow reaches it; add permissions = [...] to its [support.NAME] in .haystack, or run it with hs from the terminal"
+    : `re-run with --allow ${missing.join(",")}`;
+}
+
 function finish(c: Coordinator, job: Job, status: Job["status"], summary: string, opts: JobOptions): Job {
   c.store.updateJob(job.id, { status, summary });
   const done = c.store.job(job.id)!;
@@ -90,7 +97,7 @@ export async function runCapability(c: Coordinator, capability: string, inputs: 
     if (!ad) return finish(c, job, "failed", `${runner.hello.runner} does not advertise ${capability}`, opts);
     const missing = permitted(ad.permissions, allowed);
     if (missing.length) {
-      const text = `${capability} needs ${missing.join(", ")}; re-run with --allow ${missing.join(",")}`;
+      const text = `${capability} needs ${missing.join(", ")}; ${remedy(missing)}`;
       c.store.trace(job.id, "coordinator", "held", text);
       opts.onProgress?.({ type: "held", text });
       return finish(c, job, "needs-decision", text, opts);
@@ -164,7 +171,7 @@ export async function runTask(c: Coordinator, goal: string, opts: JobOptions = {
         c.store.trace(job.id, "coordinator", "held", refused);
         opts.onProgress?.({ type: "held", text: refused });
         // A refused effect stops for a person; the pilot cannot talk its way past it.
-        if (ad) return finish(c, job, "needs-decision", `${refused}. Re-run with --allow ${missing.join(",")} to grant it.`, opts);
+        if (ad) return finish(c, job, "needs-decision", `${refused}. ${remedy(missing)}`, opts);
         history.push({ decision, refused });
         continue;
       }

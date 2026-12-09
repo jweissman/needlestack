@@ -6,8 +6,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { catalog } from "./capabilities.ts";
-import type { RunContext } from "./execute.ts";
+import { advertise, catalog } from "./capabilities.ts";
+import { runCapability } from "../../needle/src/coordinator.ts";
+import { Store } from "../../needle/src/store.ts";
+import { lint } from "./lint.ts";
+import { execute, type RunContext } from "./execute.ts";
 import { classifySupport, discover, propose, wrapperArms } from "./init.ts";
 import { serveMcp } from "./mcp.ts";
 
@@ -103,6 +106,36 @@ test("authored permissions mean what they meant: no basis fields, and a read gra
   const config = { support: { t: { command: "x", permissions: ["repository:read"] }, bare: { command: "x" } } };
   const caps = catalog(config as never);
   expect(caps.find((c) => c.name === "repo:t")!.basis!.kind).toBe("authored");
-  // Unchanged: a task that declares nothing still declares nothing (a gap to close later, not reinterpreted here).
-  expect(caps.find((c) => c.name === "repo:bare")!.permissions).toEqual([]);
+  // NS-367: a task that declares nothing is unknown, not granted everything.
+  expect(caps.find((c) => c.name === "repo:bare")!.permissions).toEqual(["unknown"]);
+});
+
+test("a support task with no permissions key is unknown to MCP and the coordinator, lints once, explains as absent, and still runs from the terminal (NS-367)", async () => {
+  await withRepo({ ".haystack": `[support.bare]\ncommand = "echo hi"\n\n[support.declared]\ncommand = "echo hi"\npermissions = ["repository:read"]\n` }, async (root) => {
+    const config = await readHaystackConfig(root);
+    const ctx: RunContext = { fresh: true, root, config, runner: "test", revision: "test" };
+    const bare = catalog(config).find((c) => c.name === "repo:bare")!;
+    expect(bare.basis!.kind).toBe("absent");
+    expect(bare.permissions).toEqual(["unknown"]);
+    const refused = await rpc(ctx, "repo:bare");
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toContain("declares its permissions in .haystack");
+    // The coordinator's check, over what the runner advertises.
+    const ad = advertise(bare);
+    const held = await runCapability(
+      { root, config: { repository: { id: "t/p" } }, store: new Store(":memory:"), connect: async () => ({ hello: { type: "hello", protocol: 1, runner: "f:1", project: "t/p", revision: "r", capabilities: [ad], slots: 1 }, async run() { throw new Error("must not run"); }, cancel() {}, async close() {} }) },
+      "repo:bare",
+      {},
+      { allow: ["unknown", "repository:write"] },
+    );
+    expect(held.status).toBe("needs-decision");
+    expect(held.summary).toContain("add permissions = [...]");
+    // A person at the terminal still runs it; an explicit grant behaves as before.
+    const receipt = await execute(ctx, { run: "r1", capability: "repo:bare" }, () => {});
+    expect(receipt.status).toBe("passed");
+    const ran = await rpc(ctx, "repo:declared");
+    expect(ran.isError).toBeUndefined();
+    const lines = (await lint(root, config)).warnings.filter((w) => w.rule === "support-permissions");
+    expect(lines.map((w) => w.message)).toEqual(["support task bare declares no permissions: agents and MCP cannot run it; add permissions = [...]"]);
+  });
 });

@@ -30,7 +30,7 @@ export interface Capability {
   intrinsic: boolean;
   permissions: string[];
   /** Whether the permissions were authored by a person, inferred by init, or are unknown, and why (NS-359). */
-  basis?: { kind: "authored" | "inferred" | "unknown"; why: string };
+  basis?: { kind: "authored" | "inferred" | "unknown" | "absent"; why: string };
   /** Where the definition came from and why it won. */
   source: string;
   resolution: string;
@@ -84,7 +84,8 @@ function version(definition: unknown): string {
 
 /** NS-359: where a task's permissions came from. Unknown wins; inferred only while they still equal what init proposed. */
 export function permissionsBasis(task: { permissions?: string[]; permissions_inferred?: string[]; permissions_why?: string }): NonNullable<Capability["basis"]> {
-  const perms = task.permissions ?? [];
+  if (task.permissions === undefined) return { kind: "absent", why: "declares no permissions, so it is unknown to agents, MCP, steward and warden (NS-367); add permissions = [...] in .haystack to let them run it. A person still runs it from the terminal" };
+  const perms = task.permissions;
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((p, i) => p === b[i]);
   if (perms.includes("unknown")) return { kind: "unknown", why: task.permissions_why ?? "declared unknown: nothing proves what it does, and no agent, MCP, steward or warden grant reaches it" };
   if (task.permissions_inferred && same(perms, task.permissions_inferred)) return { kind: "inferred", why: `${task.permissions_why ?? "proposed by hs init"}; edit permissions to author them` };
@@ -102,7 +103,7 @@ export function catalog(config: HaystackConfig): Capability[] {
         name,
         description,
         intrinsic: true,
-        permissions: task.permissions ?? [],
+        permissions: task.permissions ?? ["unknown"], // absent is unknown, never "all granted" (NS-367)
         basis: permissionsBasis(task),
         source: ".haystack [land]",
         resolution: `intrinsic land → repo:${support} (repository-local definition)`,
@@ -129,7 +130,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       name: `repo:${name}`,
       description: task.description ?? "",
       intrinsic: false,
-      permissions: task.permissions ?? [],
+      permissions: task.permissions ?? ["unknown"], // absent is unknown, never "all granted" (NS-367)
       basis: permissionsBasis(task),
       source: `.haystack [support.${name}]`,
       resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
