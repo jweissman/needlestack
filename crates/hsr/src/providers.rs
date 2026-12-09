@@ -51,11 +51,11 @@ pub(crate) fn manifest(root: &Path, config: &Value, revision: &str, output: &str
         Value::Null
     };
     if !value.is_object()
-        || !["items", "pins", "capabilities"]
+        || !["items", "pins", "capabilities", "ratchets"]
             .iter()
             .any(|key| value[key].is_array())
     {
-        return Err("manifest has no pins, items or capabilities list".into());
+        return Err("manifest has no pins, items, capabilities or ratchets list".into());
     }
     if value
         .get("summary")

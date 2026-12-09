@@ -325,6 +325,10 @@ export interface RatchetResult {
   existence?: boolean;
   /** The baseline file is gone but was committed (NS-390): the short sha that last had it. Never held, never re-adopted by --update. */
   lost?: string;
+  /** A numeric ratchet a provider supplies (NS-333): the provider, and the file and line its held value lives in. */
+  provider?: string;
+  file?: string;
+  line?: number;
 }
 
 function lastNumber(text: string): number | undefined {
@@ -407,6 +411,39 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
     const existence = isExistence(compare, baseline) || undefined;
     out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence });
   }
+  if (!only) out.push(...(await providedRatchets(ctx)));
+  return out;
+}
+
+/**
+ * The numeric ratchets providers supply (NS-333), judged as .haystack ratchets are and named `PROVIDER/NAME`. Fail
+ * closed: one a provider gave before and omits, or whose provider errored, is an error, never held. A glob in `only`
+ * picks several; an exact `provider/name` a declared provider does not give is an error too.
+ */
+export async function providedRatchets(ctx: RunContext, only?: string): Promise<RatchetResult[]> {
+  if (!ctx.config.provider) return [];
+  const { providersOf } = await import("./providers.ts");
+  const facts = await factsOf(ctx);
+  const wanted = (full: string) => !only || full === only || new Bun.Glob(only).match(full);
+  const out: RatchetResult[] = [];
+  for (const r of facts.providers) {
+    for (const x of r.ratchets ?? []) {
+      const name = `${r.provider}/${x.name}`;
+      if (!wanted(name)) continue;
+      const compare = x.direction === "lower" ? "nonincreasing" : "nondecreasing";
+      recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: x.value, cached: false });
+      out.push({ name, provider: r.provider, file: x.file, line: x.line, compare, reading: x.value, baseline: x.held, status: judge(compare, x.value, x.held), existence: isExistence(compare, x.held) || undefined });
+    }
+    for (const [n, why] of Object.entries(r.ratchetErrors ?? {})) {
+      const name = `${r.provider}/${n}`;
+      if (wanted(name)) out.push({ name, provider: r.provider, compare: "", status: "error", detail: `provider ${r.provider}: ${why}` });
+    }
+  }
+  const exact = only && /^[^*?[{]+\/[^*?[{]+$/.test(only) ? only : undefined;
+  if (exact && !out.length) {
+    const [p, ...n] = exact.split("/");
+    if (providersOf(ctx.config).some(([name]) => name === p)) out.push({ name: exact, provider: p, compare: "", status: "error", detail: `provider ${p} does not give a ratchet ${n.join("/")}` });
+  }
   return out;
 }
 
@@ -446,6 +483,7 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
       changed.push(`census identities: +${grown.added} (${identityCensus})`);
     }
   }
+  if (!only) changed.push(...(await tightenProvided(ctx)));
   for (const r of await measureRatchets(ctx, only)) {
     const ratchet = ctx.config.ratchet?.[r.name];
     if (!ratchet?.baseline || r.reading === undefined) continue;
@@ -465,6 +503,76 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
     }
   }
   return changed;
+}
+
+/**
+ * Tightens the numeric ratchets providers supply (NS-333). A provider that declares `tighten` is asked, by that one
+ * named command, to write the better values; hs checks the files stay inside the repository, runs the provider again,
+ * and puts every file back unless each asked value now reads as held and no other held value got looser. Without
+ * `tighten`, it says which file and line to change. A value that did not improve is never offered: nothing loosens.
+ */
+async function tightenProvided(ctx: RunContext): Promise<string[]> {
+  const out: string[] = [];
+  const { readManifest } = await import("./providers.ts");
+  const better = (await providedRatchets(ctx)).filter((r) => r.status === "improved" && r.provider);
+  for (const [provider, p] of Object.entries(ctx.config.provider ?? {})) {
+    const mine = better.filter((r) => r.provider === provider);
+    if (!mine.length) continue;
+    const ask = mine.map((r) => ({ name: r.name.slice(provider.length + 1), to: r.reading!, held: r.baseline!, direction: r.compare === "nonincreasing" ? "lower" : "higher", file: r.file, line: r.line }));
+    const manual = (why: string) => mine.map((r) => `${r.name}: ${r.baseline} → ${r.reading}: change ${r.file}:${r.line} by hand (${why})`);
+    if (!p.tighten) {
+      out.push(...manual(`provider ${provider} declares no tighten command`));
+      continue;
+    }
+    const r = await shell(p.tighten, ctx.root, { HAYSTACK_REQUEST: JSON.stringify({ schema: 1, op: "tighten", ratchets: ask }) }, undefined, undefined, p.timeout);
+    let answer: { schema?: unknown; files?: unknown; error?: unknown } = {};
+    try {
+      answer = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
+    } catch {}
+    const refuse = (why: string) => out.push(...mine.map((x) => `${x.name}: not tightened: ${why}; change ${x.file}:${x.line} by hand`));
+    if (r.timedOut || r.exitCode !== 0) {
+      refuse(`provider ${provider}'s tighten ${r.timedOut ?? `exited ${r.exitCode}`}`);
+      continue;
+    }
+    if (answer.schema !== 1 || !Array.isArray(answer.files) || !answer.files.length) {
+      refuse(typeof answer.error === "string" ? `provider ${provider} refused: ${answer.error}` : `provider ${provider}'s tighten gave no schema-1 files`);
+      continue;
+    }
+    const { isAbsolute, normalize } = await import("node:path");
+    const files = (answer.files as { path?: unknown; next?: unknown }[]).map((f) => ({ path: normalize(String(f.path ?? "")), next: f.next }));
+    const bad = files.find((f) => !f.path || f.path === "." || isAbsolute(f.path) || f.path.startsWith("..") || /^(\.git|\.haystack)(\/|$)/.test(f.path) || typeof f.next !== "string");
+    if (bad) {
+      refuse(`provider ${provider} may not write ${bad.path || "a file with no path"}`);
+      continue;
+    }
+    const was = await Promise.all(files.map(async (f) => ({ path: f.path, text: await Bun.file(`${ctx.root}/${f.path}`).text().catch(() => undefined) })));
+    for (const f of files) await Bun.write(`${ctx.root}/${f.path}`, f.next as string);
+    // Read it back: the provider, run again, must hold each asked value, and no held value may be looser than it was.
+    const undo = async () => {
+      for (const w of was) {
+        if (w.text === undefined) await Bun.file(`${ctx.root}/${w.path}`).delete().catch(() => {});
+        else await Bun.write(`${ctx.root}/${w.path}`, w.text);
+      }
+    };
+    const again = await shell(p.command ?? "", ctx.root, {}, undefined, undefined, p.timeout);
+    const read = again.exitCode === 0 && !again.timedOut ? readManifest(provider, again.stdout, ctx.revision) : undefined;
+    const now = new Map((read?.ratchets ?? []).map((x) => [x.name, x]));
+    const wasHeld = new Map(((await providedRatchets(ctx)).filter((x) => x.provider === provider)).map((x) => [x.name.slice(provider.length + 1), x]));
+    const problem = !read || read.faults.length
+      ? "the provider no longer reads cleanly after the change"
+      : ask.map((a) => (now.get(a.name)?.held === a.to ? "" : `${a.name} reads ${now.get(a.name)?.held ?? "nothing"}, not ${a.to}`)).find(Boolean) ??
+        [...wasHeld].map(([n, w]) => {
+          const h = now.get(n)?.held;
+          return h === undefined ? `${n} went missing` : (w.compare === "nonincreasing" ? h > w.baseline! : h < w.baseline!) ? `${n} got looser (${w.baseline} → ${h})` : "";
+        }).find(Boolean);
+    if (problem) {
+      await undo();
+      refuse(`${problem}; the files were put back`);
+      continue;
+    }
+    out.push(...mine.map((x) => `${x.name}: ${x.baseline} → ${x.reading} (${x.file}:${x.line}, by provider ${provider})`));
+  }
+  return out;
 }
 
 export interface Verification {
@@ -495,7 +603,7 @@ export const ratchetReason = (r: RatchetResult): string | undefined =>
       ? undefined
       : r.existence
         ? `${r.name} must stay at zero; found ${r.reading}`
-        : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})`;
+        : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})${r.file ? `; held at ${r.file}:${r.line} by provider ${r.provider}` : ""}`;
 
 /** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. */
 export const pinNext = (p: Pick<PinResult, "name">): string =>
@@ -523,11 +631,11 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
 export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config: HaystackConfig, revision: string, at: string, prefix = "") {
   const observations = ratchets.map((r) => {
     const c = config.ratchet?.[r.name];
-    return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : [] }, revision, at);
+    return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
   });
   const fails = ratchets.filter((r) => r.status === "regressed").map((r) => prefix + ratchetReason(r)!);
   const unknown = ratchets.filter((r) => r.status === "error").map((r) => prefix + ratchetReason(r)!);
-  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`);
+  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider ? "hs verify" : `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
   // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
   return { observations, verdict: verdictOf(rule, observations.filter((o) => o.cause !== "unread"), fails, unknown, next) };
 }
@@ -768,7 +876,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       }
       case "ratchets": {
         const ratchets = await measureRatchets(ctx);
-        for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}`, r);
+        for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.provider ? ` (provider ${r.provider}: ${r.status === "error" ? r.detail : `${r.file}:${r.line}`})` : ""}`, r);
         const bad = ratchets.some((r) => r.status === "regressed" || r.status === "error");
         return receipt(bad ? "failed" : "passed", { ratchets });
       }
@@ -777,7 +885,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const ratchets = await measureRatchets(ctx);
         const measures = await takeMeasures(ctx);
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.cached ? " (cached)" : ""}`);
-        for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.cached ? " (cached)" : ""}`);
+        for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.provider ? ` (provider ${r.provider}: ${r.status === "error" ? r.detail : `${r.file}:${r.line}`})` : ""}${r.cached ? " (cached)" : ""}`);
         for (const m of measures) event("finding", `measure ${m.name} ${m.value ?? m.error}${m.unit ? ` ${m.unit}` : ""}${m.cached ? " (cached)" : ""}`);
         const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
         return receipt(bad ? "failed" : "passed", { pins, ratchets, measures });

@@ -27,6 +27,12 @@ Scenarios that name an item (`item: MG-20`) are also register items, kept where
 they live. Add `"provider:specs"` to `[register] sources` and hs reads them:
 met when the scenario holds, wanted while it only says `wanted:`.
 
+**Numbers it holds.** `spec/limits.mag` keeps magpie's own limits (a ceiling on
+the route's lines, a floor on scenarios). The provider lists them as `ratchets`,
+so `hs verify` gates them (`specs/route_lines`) and `hs ratchets --update`
+tightens them through `script/spec-tighten.ts`. Without a provider, hs reads no
+number from that file and nothing gates it.
+
 **Its own filing rules.** `script/register-adapter.ts` is magpie's register
 adapter. A new item's ID comes from its area. Wanted behaviour belongs in
 `spec/`, not the buglist. Closing an item moves its row to the record. See

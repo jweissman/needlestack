@@ -2,7 +2,7 @@
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
 import type { Gate } from "../../../packages/protocol/src/index.ts";
-import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
+import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, providedRatchets, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
 import { envelope, outcomeOf, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
 import { keepPass, passFor } from "./measure.ts";
 import { toolVersion } from "./version.ts";
@@ -95,9 +95,11 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (req === "ratchets" || head === "ratchet") {
     // One ratchet, or a glob over their names, as pins take one ("ratchet: *_haystack": an app's own, NS-342).
     const names = head === "ratchet" ? Object.keys(ctx.config.ratchet ?? {}).filter((n) => n === arg || new Bun.Glob(arg).match(n)) : undefined;
-    if (names && !names.length) return { passed: false, detail: [`no ratchet matches ${arg}`] };
-    const readings = [];
-    for (const n of names ?? [undefined]) readings.push(...(await measureRatchets(ctx, n))); // in turn: checks share the cache and the machine
+    // A provider's numeric ratchets are `PROVIDER/NAME` (NS-333); one it should give and does not is an error, not "no match".
+    const provided = head === "ratchet" ? await providedRatchets(ctx, arg) : [];
+    if (names && !names.length && !provided.length) return { passed: false, detail: [`no ratchet matches ${arg}`] };
+    const readings = [...provided];
+    for (const n of head === "ratchet" ? names! : [undefined]) readings.push(...(await measureRatchets(ctx, n))); // in turn: checks share the cache and the machine
     const { observations, verdict } = ratchetsVerdict(req, readings, ctx.config, ctx.revision, at);
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }

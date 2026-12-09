@@ -56,6 +56,10 @@ repository's own tools`. With one, each value is judged in its own direction.
 hs never rewrites the file; the repository's own commands do. `hs init`
 proposes a source for every baseline file it finds (NS-209).
 
+A provider can supply held numbers its repository keeps in its own format, with the
+file and line each lives in: they gate and tighten the same way, named
+`PROVIDER/NAME` ([providers](providers.md)).
+
 **How it composes:**
 - a slipped ratchet weighs on the **debt** facet of `hs health`;
 - the doctor names it;

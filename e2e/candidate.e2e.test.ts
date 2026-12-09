@@ -56,7 +56,7 @@ describe("the adoption candidate, from a fresh clone", () => {
     const s = snapshot();
     expect([s.by, s.providers[0].items, s.providers[0].pins]).toEqual(["verify", 4, 2]);
     // A census starts from what the provider gave, and is checked in like any baseline.
-    expect((await hs(clone, "ratchets", "--update")).stdout).toContain("census specs: +6");
+    expect((await hs(clone, "ratchets", "--update")).stdout).toContain("census specs: +8");
     git(clone, "add", "-A");
     git(clone, "commit", "-qm", "hold the census");
     expect((await hs(clone, "verify")).code).toBe(0);

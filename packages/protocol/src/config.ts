@@ -63,6 +63,11 @@ export interface Provider {
    * person's edit to this file, never an update's.
    */
   census?: string;
+  /**
+   * A named capability (NS-333): asked, with HAYSTACK_REQUEST `{ schema: 1, op: "tighten", ratchets: [{ name, to, held, file, line }] }`,
+   * to answer with whole files that hold the better numeric ratchets. hs reads it back and refuses a loosening.
+   */
+  tighten?: string;
 }
 
 export interface Pin {

@@ -1,0 +1,12 @@
+# Numbers magpie holds in its own spec language, read by script/spec-pins.ts (hs ratchets, NS-333).
+# `held` is the limit; `direction` says which way is better. script/spec-tighten.ts rewrites a held line.
+
+limit route_lines
+  measure: lines src/route.ts
+  direction: lower
+  held: 3
+
+limit scenarios
+  measure: scenarios
+  direction: higher
+  held: 2

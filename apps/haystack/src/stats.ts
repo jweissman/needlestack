@@ -56,7 +56,7 @@ export interface Stats {
   decisions: { waiting: number; unblock: number; ids: string[] };
   next: { id: string; what: string; for: string; owner?: string; reasons: string[] }[];
   gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[]; outcome?: string; reused?: number; counts?: { holds: number; fails: number; unknown: number; notRun: number }; notRun?: NotRun[] }[];
-  ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[] }[];
+  ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[]; provider?: string; file?: string; line?: number }[];
   measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
   /** The last accepted provider snapshot (facts.ts), and whether it is behind HEAD. */
   snapshot?: { revision: string; tool: string; by: string; accepted: string; behind_head: boolean; items: number; pins: number; capabilities: number };
@@ -179,7 +179,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       ...notRunOf(e, entries),
     }));
   const ratchetReceipt = [...entries].reverse().find((e) => Array.isArray(e.digest.ratchets));
-  const ratchets = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
+  const ratchets: Stats["ratchets"] = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
     const seen = (ratchetReceipt?.digest.ratchets as { name: string; reading?: number; baseline?: number; status?: string }[] | undefined)?.find((x) => x.name === name);
     let baseline = seen?.baseline;
     if (baseline === undefined && r.baseline && existsSync(`${ctx.root}/${r.baseline}`)) {
@@ -190,6 +190,17 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     return { name, reading: seen?.reading, baseline, compare: r.compare ?? "nonincreasing", status: seen?.status, at: ratchetReceipt?.finished_at };
   });
 
+  // Numeric ratchets providers supply (NS-333), from each provider's last accepted result (reading runs nothing).
+  const { lastProvided } = await import("./providers.ts");
+  const { judge } = await import("./execute.ts");
+  for (const r of lastProvided(ctx.root, ctx.config)) {
+    for (const x of r.ratchets ?? []) {
+      const compare = x.direction === "lower" ? "nonincreasing" : "nondecreasing";
+      ratchets.push({ name: `${r.provider}/${x.name}`, reading: x.value, baseline: x.held, compare, status: judge(compare, x.value, x.held), at: r.at, provider: r.provider, file: x.file, line: x.line });
+    }
+    for (const n of Object.keys(r.ratchetErrors ?? {})) ratchets.push({ name: `${r.provider}/${n}`, compare: "", status: "error", at: r.at, provider: r.provider });
+  }
+
   const measures = Object.entries(ctx.config.measure ?? {}).map(([name, m]) => {
     const s = series(readings(ctx.root, { kind: "measure", name }));
     return { name, unit: m.unit, value: s.at(-1)?.value, trend: sparkline(s.map((x) => x.value)), first: s[0]?.value, revisions: s.length, values: s.map((x) => x.value) };
@@ -197,7 +208,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   // Prefer the reading history for ratchets too: it is newer than any one receipt.
   for (const r of ratchets) {
     const s = series(readings(ctx.root, { kind: "ratchet", name: r.name }));
-    if (s.length && (!r.at || s.at(-1)!.at > r.at)) Object.assign(r, { reading: s.at(-1)!.value, at: s.at(-1)!.at, status: undefined });
+    if (!r.provider && s.length && (!r.at || s.at(-1)!.at > r.at)) Object.assign(r, { reading: s.at(-1)!.value, at: s.at(-1)!.at, status: undefined });
     (r as { values?: number[] }).values = s.map((x) => x.value);
   }
 
@@ -369,7 +380,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   if (s.ratchets.length)
     add(
       `  ratchets   ${s.ratchets
-        .map((x) => `${x.name} ${x.reading ?? "?"}${x.compare?.includes("nondecreasing") ? " ≥ " : " ≤ "}${x.baseline ?? "—"}${x.status && x.status !== "held" ? ` (${x.status})` : ""}`)
+        .map((x) => `${x.name} ${x.reading ?? "?"}${x.compare?.includes("nondecreasing") ? " ≥ " : " ≤ "}${x.baseline ?? "—"}${x.status && x.status !== "held" ? ` (${x.status})` : ""}${x.provider ? ` [${x.provider}]` : ""}`)
         .join(" · ")}`,
     );
   for (const m of s.measures)

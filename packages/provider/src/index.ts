@@ -54,6 +54,22 @@ export interface Capability {
   path?: string[];
 }
 
+/** A numeric limit the repository holds in its own files (NS-333): gated like a .haystack ratchet, as `PROVIDER/NAME`. */
+export interface Ratchet {
+  /** Authored and stable, like an ID. */
+  name: string;
+  /** Today's reading. */
+  value: number;
+  /** The limit the repository holds. */
+  held: number;
+  /** Which way is better: "lower" is a ceiling, "higher" a floor. */
+  direction: "lower" | "higher";
+  /** Where the held value is written. */
+  file: string;
+  line: number;
+  unit?: string;
+}
+
 export interface Summary {
   items: number;
   pins: number;
@@ -70,6 +86,8 @@ export interface Manifest {
   capabilities: Capability[];
   items: Item[];
   pins: Pin[];
+  /** Optional: the repository's held numbers (NS-333). */
+  ratchets?: Ratchet[];
 }
 
 /** "sha256:" over a set of IDs, sorted and joined by newlines: the digest a summary carries. */
@@ -100,11 +118,12 @@ export function summarize(lists: { items?: { id: string }[]; pins?: { id: string
 }
 
 /** A complete manifest: lists sorted by ID, so two runs over the same repository print the same bytes. */
-export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[] }): Manifest {
+export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[]; ratchets?: Ratchet[] }): Manifest {
   const items = byId(parts.items ?? []);
   const pins = byId(parts.pins ?? []).map((p) => ({ ...p, proofs: [...p.proofs].sort((a, b) => `${a.file}\n${a.test}`.localeCompare(`${b.file}\n${b.test}`)) }));
   const capabilities = byId(parts.capabilities ?? []);
-  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins };
+  const ratchets = parts.ratchets && [...parts.ratchets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins, ...(ratchets ? { ratchets } : {}) };
 }
 
 /** A fault in a manifest, with the identity it concerns when there is one. */
@@ -131,7 +150,7 @@ export function validate(value: unknown, opts: { revision?: string } = {}): Faul
     if (!(rev.startsWith(head) || head.startsWith(rev))) fault("revision", `the manifest is for ${rev.slice(0, 12)}, the repository is at ${head.slice(0, 12)}`);
   }
   const lists = { items: m.items, pins: m.pins, capabilities: m.capabilities } as Record<string, unknown>;
-  if (!["items", "pins", "capabilities"].some((k) => Array.isArray(lists[k]))) fault("lists", "the manifest has no items, pins or capabilities list");
+  if (!["items", "pins", "capabilities"].some((k) => Array.isArray(lists[k])) && !Array.isArray(m.ratchets)) fault("lists", "the manifest has no items, pins, capabilities or ratchets list");
   const ids: Record<string, string[]> = { items: [], pins: [], capabilities: [] };
   for (const [what, list] of Object.entries(lists)) {
     if (list === undefined) continue;
@@ -173,6 +192,17 @@ export function validate(value: unknown, opts: { revision?: string } = {}): Faul
     else pin.proofs.forEach((p, k) => {
       if (typeof p?.file !== "string" || !p.file || typeof p?.test !== "string" || !p.test) fault("proofs", `pin ${pin.id}: proofs[${k}] needs a file and a test`, pin.id);
     });
+  }
+  if (m.ratchets !== undefined && !Array.isArray(m.ratchets)) fault("ratchets", "ratchets is not a list");
+  const names = new Set<string>();
+  for (const r of Array.isArray(m.ratchets) ? (m.ratchets as Partial<Ratchet>[]) : []) {
+    const n = typeof r?.name === "string" ? r.name : "";
+    if (!n) fault("ratchets", "a ratchet has no name");
+    else if (names.has(n)) fault("ratchets", `ratchet ${n} is listed twice`, n);
+    names.add(n);
+    if (typeof r?.value !== "number" || !Number.isFinite(r.value) || typeof r?.held !== "number" || !Number.isFinite(r.held)) fault("ratchets", `ratchet ${n}: value and held must be numbers`, n);
+    if (r?.direction !== "lower" && r?.direction !== "higher") fault("ratchets", `ratchet ${n}: direction is "lower" or "higher"`, n);
+    if (typeof r?.file !== "string" || !r.file || !Number.isInteger(r?.line) || (r.line as number) < 1) fault("ratchets", `ratchet ${n}: names no file and line`, n);
   }
   return faults;
 }

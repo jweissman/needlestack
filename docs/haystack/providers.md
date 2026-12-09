@@ -159,3 +159,49 @@ Health, publish, MCP, `hs validate` and `hs ci`'s touched-pin report read the
 same relation; a changed file named as a proof touches a provided pin. Views
 that read the accepted result say so when it is older than HEAD, or when the
 last attempt failed.
+
+**Numbers the repository already holds** (NS-333). A repository may keep numeric
+limits in its own files: a ceiling on lines, a floor on scenarios, in whatever
+format it likes (magpie's are `spec/limits.mag`). A manifest may list them as
+`ratchets`, and they gate like the ratchets in `.haystack`:
+
+```json
+"ratchets": [{ "name": "route_lines", "value": 3, "held": 3, "direction": "lower",
+               "file": "spec/limits.mag", "line": 7, "unit": "lines" }]
+```
+
+- `value` is today's reading, `held` the limit the repository keeps, `direction`
+  `lower` (a ceiling) or `higher` (a floor). `file` and `line` say where the held
+  value is written. Every field is checked: a bad one is a fault, naming the
+  ratchet.
+- **Named `PROVIDER/NAME`** (`specs/route_lines`), so no provider can shadow a
+  `.haystack` ratchet. A gate may require `ratchets` (all, `.haystack`'s and
+  providers'), `ratchet:specs/route_lines`, or a glob (`ratchet:specs/*`). A
+  slip fails and says where the limit is written. `hs ratchets` and `hs stats`
+  list them beside `.haystack`'s, marked with their provider.
+- **It fails closed.** A provider that errors, times out or prints output hs
+  cannot believe leaves every ratchet it gave before unknown (not held). So does
+  one that omits a ratchet it gave before: that is its census's `ratchets` list
+  (without a census, its last accepted result). A gate that names
+  `ratchet:specs/ghost` fails when a declared provider does not give it. A
+  ratchet is retired by removing it from the census, a person's edit.
+- **Tightening.** `hs ratchets --update` adds new names to the census, and
+  tightens a held value only when today's reading is strictly better. A provider
+  that declares `tighten` (one named command, never a shell hs invents) is asked:
+
+  ```toml
+  [provider.specs]
+  tighten = "bun script/spec-tighten.ts"   # reads HAYSTACK_REQUEST, answers with whole files
+  ```
+
+  ```json
+  { "schema": 1, "op": "tighten", "ratchets": [{ "name": "route_lines", "to": 2, "held": 3, "direction": "lower", "file": "spec/limits.mag", "line": 7 }] }
+  ```
+
+  It answers `{"schema": 1, "files": [{"path", "next"}]}` as an adapter does
+  (paths stay inside the repository). hs writes them, runs the provider again,
+  and **puts every file back** unless each asked value now reads as held and no
+  held value anywhere got looser. Without `tighten`, `--update` prints
+  `specs/route_lines: 3 → 2: change spec/limits.mag:7 by hand`. Nothing is ever
+  loosened by hs.
+

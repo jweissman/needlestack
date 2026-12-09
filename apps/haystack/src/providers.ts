@@ -28,6 +28,8 @@ export interface ProviderConfig {
   inputs?: string[];
   timeout?: number;
   census?: string;
+  /** A named capability (NS-333): answers a request to tighten held ratchets with whole files, as an adapter's patch does. */
+  tighten?: string;
 }
 
 /** A census of IDs a provider gave (NS-316): disappearance is decided by identity, never by a count. */
@@ -35,6 +37,23 @@ export interface Census {
   items?: string[];
   pins?: string[];
   capabilities?: string[];
+  /** Names of the numeric ratchets the provider gave (NS-333): one that goes missing fails closed. */
+  ratchets?: string[];
+}
+
+/** A numeric limit the repository holds in its own files, supplied by a provider (NS-333). */
+export interface ProvidedRatchet {
+  name: string;
+  /** Today's reading. */
+  value: number;
+  /** The limit held in the repository's own file. */
+  held: number;
+  /** Which way is better: lower (a ceiling) or higher (a floor). */
+  direction: "lower" | "higher";
+  /** Where the held value is written. */
+  file: string;
+  line: number;
+  unit?: string;
 }
 
 export interface ProvidedPin {
@@ -61,7 +80,11 @@ export interface ProviderResult {
   /** The capability tree the provider gives (NS-317), for `[atlas] source = "provider:NAME"`. */
   capabilities?: ProvidedCapability[];
   /** IDs the provider gave that its census does not hold yet: a notice until `hs ratchets --update` adds them. */
-  added?: { items: string[]; pins: string[]; capabilities?: string[] };
+  added?: { items: string[]; pins: string[]; capabilities?: string[]; ratchets?: string[] };
+  /** Numeric ratchets the provider supplies (NS-333): they gate like .haystack ratchets, as `PROVIDER/NAME`. */
+  ratchets?: ProvidedRatchet[];
+  /** Ratchets that cannot be believed in this result, by name, and why: unreadable, or supplied before and now gone. */
+  ratchetErrors?: Record<string, string>;
 }
 
 export interface ProvidedItem {
@@ -131,14 +154,14 @@ function checkSummary(name: string, summary: unknown, items: unknown, pins: unkn
  */
 export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set()): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
-  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown };
+  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown; ratchets?: unknown };
   try {
     m = JSON.parse(text.slice(text.indexOf("{")));
   } catch {
     return { ...base, faults: [`provider ${name} printed no JSON manifest`] };
   }
   if (m.schema !== 1) return { ...base, faults: [`provider ${name}: manifest schema ${JSON.stringify(m.schema)} is not 1`] };
-  if (!Array.isArray(m.pins) && !Array.isArray(m.items) && !Array.isArray(m.capabilities)) return { ...base, faults: [`provider ${name}: manifest has no pins, items or capabilities list`] };
+  if (!Array.isArray(m.pins) && !Array.isArray(m.items) && !Array.isArray(m.capabilities) && !Array.isArray(m.ratchets)) return { ...base, faults: [`provider ${name}: manifest has no pins, items, capabilities or ratchets list`] };
   m.pins ??= [];
   // Stale results prove nothing about this revision (a dirty tree is checked against its HEAD).
   const head = revision.replace(/\+dirty$/, "");
@@ -172,6 +195,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
   // because the atlas may be made from them.
   const capabilities = Array.isArray(m.capabilities) ? readCapabilities(name, m.capabilities, base.faults) : undefined;
   if (capabilities) Object.assign(base, { capabilities });
+  if (m.ratchets !== undefined) Object.assign(base, readRatchets(name, m.ratchets, base.faults));
   // Items: each needs an id, what it is, and a state; one that lacks them is a fault, not a silent drop.
   if (Array.isArray(m.items)) {
     const items: ProvidedItem[] = [];
@@ -195,6 +219,37 @@ export function readManifest(name: string, text: string, revision: string, atlas
     return { ...base, items };
   }
   return base;
+}
+
+/** Numeric ratchets (NS-333), read strictly: one that cannot be read is an error by name, never a quiet drop. */
+function readRatchets(name: string, list: unknown, faults: string[]): { ratchets: ProvidedRatchet[]; ratchetErrors: Record<string, string> } {
+  const ratchets: ProvidedRatchet[] = [];
+  const ratchetErrors: Record<string, string> = {};
+  if (!Array.isArray(list)) {
+    faults.push(`provider ${name}: ratchets is not a list`);
+    return { ratchets, ratchetErrors };
+  }
+  const seen = new Set<string>();
+  for (const raw of list as Partial<Record<keyof ProvidedRatchet, unknown>>[]) {
+    const id = typeof raw?.name === "string" ? raw.name : "";
+    const problems: string[] = [];
+    if (!id) problems.push("a ratchet with no name");
+    else if (seen.has(id)) problems.push(`ratchet ${id} is listed twice`);
+    if (typeof raw?.value !== "number" || !Number.isFinite(raw.value)) problems.push(`ratchet ${id}: value is not a number`);
+    if (typeof raw?.held !== "number" || !Number.isFinite(raw.held)) problems.push(`ratchet ${id}: held is not a number`);
+    if (raw?.direction !== "lower" && raw?.direction !== "higher") problems.push(`ratchet ${id}: direction is not "lower" or "higher"`);
+    if (typeof raw?.file !== "string" || !raw.file) problems.push(`ratchet ${id}: names no file`);
+    if (!Number.isInteger(raw?.line) || (raw?.line as number) < 1) problems.push(`ratchet ${id}: line is not a line number`);
+    if (raw?.unit !== undefined && typeof raw.unit !== "string") problems.push(`ratchet ${id}: unit is not text`);
+    if (id) seen.add(id);
+    if (problems.length) {
+      faults.push(...problems.map((p) => `provider ${name}: ${p}`));
+      if (id && !ratchetErrors[id]) ratchetErrors[id] = problems.join("; ");
+      continue;
+    }
+    ratchets.push({ name: id, value: raw.value as number, held: raw.held as number, direction: raw.direction as "lower" | "higher", file: raw.file as string, line: raw.line as number, ...(raw.unit ? { unit: raw.unit as string } : {}) });
+  }
+  return { ratchets, ratchetErrors };
 }
 
 /** The items a `provider:NAME` source names, from that provider's last accepted result (reading runs nothing). */
@@ -307,6 +362,7 @@ export function judgeProviders(
     }
     const census = config.provider?.[r.name]?.census;
     if (census && !r.failed) takeCensus(root, census, done);
+    expectRatchets(root, census, r.name, r.failed, done);
     // Attempted, then accepted: every attempt is kept beside the last accepted result, and only an attempt with no
     // fault replaces it, whole (written aside, then renamed). A failed attempt never overwrites what was accepted, so
     // read-only views show the last good result with its revision, and the attempt says what went wrong.
@@ -325,12 +381,38 @@ export function judgeProviders(
   });
 }
 
+/**
+ * Fail closed (NS-333): a ratchet the provider gave before (named in its census, else in its last accepted result) is an
+ * error by name when this result omits it or could not be read at all. It never holds by absence.
+ */
+function expectRatchets(root: string, censusPath: string | undefined, name: string, failed: string, r: ProviderResult) {
+  let before: string[] | undefined;
+  try {
+    if (censusPath) before = readCensus(root, censusPath)?.ratchets;
+  } catch {}
+  if (!before) {
+    try {
+      const saved = providerSavedPath(root, name);
+      before = existsSync(saved) ? ((JSON.parse(readFileSync(saved, "utf8")) as ProviderResult).ratchets ?? []).map((x) => x.name) : [];
+    } catch {
+      before = [];
+    }
+  }
+  const have = new Set((r.ratchets ?? []).map((x) => x.name));
+  const other = r.faults.find((f) => !/ratchet/.test(f));
+  for (const n of before) {
+    if (have.has(n) || r.ratchetErrors?.[n]) continue;
+    (r.ratchetErrors ??= {})[n] = failed || (other ? `the provider's output could not be believed (${other})` : "the provider no longer gives it");
+    if (!failed && !other && !r.faults.length) r.faults.push(`provider ${name}: ratchet ${n} was given before and is missing now (retire it by removing it from its census)`);
+  }
+}
+
 /** Reads a census file; undefined when there is none yet. A census that cannot be read is an error, not empty. */
 export function readCensus(root: string, path: string): Census | undefined {
   const file = join(root, path);
   if (!existsSync(file)) return undefined;
   const c = JSON.parse(readFileSync(file, "utf8")) as Census;
-  if ([c.items, c.pins, c.capabilities].some((l) => l !== undefined && !Array.isArray(l))) throw new Error(`${path}: items, pins and capabilities must be lists of IDs`);
+  if ([c.items, c.pins, c.capabilities, c.ratchets].some((l) => l !== undefined && !Array.isArray(l))) throw new Error(`${path}: items, pins, capabilities and ratchets must be lists of IDs`);
   return c;
 }
 
@@ -345,13 +427,13 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
     r.faults.push(`provider ${r.provider}: census ${path} cannot be read (${(e as Error).message})`);
     return;
   }
-  const now = { items: (r.items ?? []).map((i) => i.id), pins: r.pins.map((p) => p.name), capabilities: (r.capabilities ?? []).map((c) => c.id) };
+  const now = { items: (r.items ?? []).map((i) => i.id), pins: r.pins.map((p) => p.name), capabilities: (r.capabilities ?? []).map((c) => c.id), ratchets: (r.ratchets ?? []).map((x) => x.name) };
   if (!census) {
     r.added = now;
     return;
   }
-  r.added = { items: [], pins: [], capabilities: [] };
-  for (const what of ["items", "pins", "capabilities"] as const) {
+  r.added = { items: [], pins: [], capabilities: [], ratchets: [] };
+  for (const what of ["items", "pins", "capabilities", "ratchets"] as const) {
     const have = new Set(now[what]);
     const held = new Set(census[what] ?? []);
     const gone = [...held].filter((id) => !have.has(id));
@@ -364,12 +446,13 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
 /** The census after an update: what it held, plus what the provider added. Nothing is ever removed here. */
 export function grownCensus(root: string, path: string, r: ProviderResult): { census: Census; added: number } | undefined {
   const old = readCensus(root, path) ?? {};
-  const add = { items: r.added?.items ?? [], pins: r.added?.pins ?? [], capabilities: r.added?.capabilities ?? [] };
-  const n = add.items.length + add.pins.length + add.capabilities.length;
+  const add = { items: r.added?.items ?? [], pins: r.added?.pins ?? [], capabilities: r.added?.capabilities ?? [], ratchets: r.added?.ratchets ?? [] };
+  const n = add.items.length + add.pins.length + add.capabilities.length + add.ratchets.length;
   if (!n && existsSync(join(root, path))) return undefined;
   const grow = (a: string[] = [], b: string[]) => [...new Set([...a, ...b])].sort();
   const census: Census = { items: grow(old.items, add.items), pins: grow(old.pins, add.pins) };
   if (old.capabilities?.length || add.capabilities.length) census.capabilities = grow(old.capabilities, add.capabilities);
+  if (old.ratchets?.length || add.ratchets.length) census.ratchets = grow(old.ratchets, add.ratchets);
   return { census, added: n };
 }
 
