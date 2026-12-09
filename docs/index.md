@@ -47,6 +47,7 @@ adds reach and continuity without changing the underlying work model.
 | [Retro and the waist](decisions/2026-12-04-retro-and-the-waist.md) | Five days read against the gists, Kyrie and an outside review: what held, what grew, the negative space, the freeze and the layers |
 | [Haystack as a product](design/2026-12-04-haystack-maturity.md) | One sentence, the waist, the review point by point, maturity rungs for adopters and phases for us |
 | [What Kyrie taught us](design/2026-12-04-kyrie-adoption.md) | The first outside adoption (PR #1): bronze/silver/gold, pin providers as the one new noun, our path reordered for the first five minutes |
+| [Where Rust saves time](design/2026-12-09-where-rust-saves-time.md) | Measured: hs against hsr per command, scale and phase; the share hsr answers; keep, grow narrowly (warm kernel, stats and verify) or drop (NS-383) |
 | [Pals clusters](design/2026-12-03-pals-clusters.md) | Design: one invitation to a room; lend a spare machine for named runs; test shards first (the deeptest idea), work orders are register items |
 | [Register review](design/2026-12-03-register-review.md) | Review: the register against pals-first, DX-first, user-first, simplicity-first, measured with hs; proposals for S-5 |
 | [hs academy](design/2026-12-03-academy.md) | Design, speculative: the same system pointed at teaching; tasks stay with robots, exercises go to the learner |
