@@ -1,5 +1,7 @@
 # Haystack and the gists: what we kept, what we added, what we owe
 
+> Historical review: the "owed" list was taken up by NS-208, NS-210, NS-250 and NS-296, and by docs/decisions/2026-12-04-retro-and-the-waist.md. What remains unfiled: docs/design/2026-12-09-ideas-the-register-lost.md.
+
 _Status: review, 2026-12-03. A check of today's Haystack against its origin: the
 three Haystack gists (1/3 the single-file control plane, 2/3 the medallion
 design, 3/3 proof, ratchet and CI integration), written for Kyrie._

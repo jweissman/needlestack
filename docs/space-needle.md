@@ -1,5 +1,7 @@
 # Space Needle
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: product and component sketch._
 
 Space Needle is the durable coordination service. It watches projects, builds a

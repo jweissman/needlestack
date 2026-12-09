@@ -1,5 +1,7 @@
 # Pals: use flows
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: accepted, 2026-12-01. It drives the pals page and terminal. Each flow
 lists what a person needs to see, and what was missing when this was written._
 

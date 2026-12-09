@@ -1,5 +1,7 @@
 # What Kyrie taught us: the first outside adoption
 
+> Historical: the first adoption report. What the next attempt must satisfy is docs/design/2026-12-04-kyrie-next-attempt.md.
+
 _Status: the director's reading, 2026-12-04, of the adoption report on
 [PR #1](https://github.com/jweissman/needlestack/pull/1). That PR's narrow
 parser fix is merged. This page weighs the rest of the report and orders our

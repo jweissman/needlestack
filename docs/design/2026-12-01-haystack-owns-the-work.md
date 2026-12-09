@@ -1,5 +1,7 @@
 # Haystack owns the work: lanes, agents, landing, and the ladder
 
+> Current for lanes and landing. The agent ladder and agent-driving work are held (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: accepted, 2026-12-01. NS-24 is decided ([decision record](../decisions/2026-12-01-landing.md)). Only the frontier budget is still open._
 
 ## The shift

@@ -1,5 +1,7 @@
 # Workstations: a small open plan instead of a copy per job
 
+> Current for working copies. Agent-driving work (`hs work`, `hs agent run`) is held (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: accepted direction, 2026-12-01. Simplifies NS-96 (lanes), NS-97
 (`hs agent run`) and NS-133 (`hs work`). Fixes NS-101._
 

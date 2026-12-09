@@ -1,5 +1,7 @@
 # Blind spots, pull, and a reply to the strategic review
 
+> Historical: the director's view of 2026-12-03, answered by docs/decisions/2026-12-04-retro-and-the-waist.md; its pals and needle parts are frozen (docs/decisions/2026-12-09-haystack-alone.md). Ideas not yet in the register: docs/design/2026-12-09-ideas-the-register-lost.md.
+
 _Status: the director's view, 2026-12-03, in answer to three questions:
 - "What are we not asking ourselves in terms of design?"
 - "How can we give it an obvious pull factor?"

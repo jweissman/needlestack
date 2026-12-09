@@ -1,5 +1,7 @@
 # `needle` CLI sketch
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: interaction sketch; command spelling is not yet a stable contract._
 
 The golden thread is a person standing in a repository and asking `needle`

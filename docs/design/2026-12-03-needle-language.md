@@ -1,5 +1,7 @@
 # The needle language: sentences about a project
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: design, level 4 in the [precedence](../index.md#precedence). Layers 1 and 2
 exist. Layer 3 is NS-238. Layers 4 and 5 wait on a person's decision (NS-240)._
 

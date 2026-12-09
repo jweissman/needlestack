@@ -1,5 +1,7 @@
 # Pals, end to end
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: product direction, 2026-12-03. It consolidates what pals are, what
 they are for, and where they could go. It follows [pals never act](../decisions/2026-12-01-pals.md),
 [pals propose](../decisions/2026-12-02-pals-propose.md) and

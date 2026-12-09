@@ -1,5 +1,7 @@
 # The shape of the tools: haystack, needle, pals
 
+> Historical: the first three-tool design. Superseded in part by docs/decisions/2026-12-03-each-tool-alone.md, docs/decisions/2026-12-04-hs-owns-local-work.md and docs/decisions/2026-12-09-haystack-alone.md (needle and pals are frozen).
+
 _Status: design. Captures the direction given on 2026-11-30, says what exists today,
 and orders what is missing. Decisions that are a person's to make are marked
 **decide**. They are also in the register as `owner = human`._

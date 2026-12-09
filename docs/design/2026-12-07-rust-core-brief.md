@@ -1,5 +1,7 @@
 # Brief: a minimal Haystack core in Rust
 
+> Superseded in part by docs/design/2026-12-08-hsr-parity-brief.md; how far hsr grows is set by docs/design/2026-12-09-where-rust-saves-time.md.
+
 _Corrected by [the parity brief](2026-12-08-hsr-parity-brief.md) (2026-12-08): register cells decode `\|`, and declared commands run through `sh -c` as written._
 
 _For a builder starting cold: an engineer or a coding agent. It is a spike, not a rewrite. The

@@ -1,5 +1,7 @@
 # Register review: pals-first, DX-first, user-first, simplicity-first
 
+> Historical review: its pals-first lens is superseded by docs/decisions/2026-12-04-retro-and-the-waist.md and docs/decisions/2026-12-09-haystack-alone.md.
+
 _Status: review, 2026-12-03, by the director, measured with hs itself
 (`hs register --where`, `hs tidy`, `hs burnzone`, `hs streams`). The proposals
 here are a person's to accept; the two applied moves only carry out decisions

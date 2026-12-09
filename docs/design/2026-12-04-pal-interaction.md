@@ -1,5 +1,7 @@
 # How pals should talk with you, and with each other
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: design, 2026-12-04, with a first slice built. It follows [pals never
 act](../decisions/2026-12-01-pals.md) and [pals propose](../decisions/2026-12-02-pals-propose.md).
 Register items NS-277 to NS-284._

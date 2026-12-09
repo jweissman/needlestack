@@ -1,5 +1,7 @@
 # Pals clusters: spare machines, shared rooms, one invitation
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: design, exploratory, level 4 in the [precedence](../index.md#precedence).
 It answers the person's prompt of 2026-12-03:
 - "a work-order queue any node can add to and any node can run";

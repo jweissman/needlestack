@@ -1,5 +1,7 @@
 # A fast hs by default: packaging
 
+> Scope narrowed by docs/design/2026-12-09-where-rust-saves-time.md: the native list grows only where measured savings hold.
+
 **Status:** accepted and under way, 8 December 2026.
 - **Done:** hsr is in this repository (NS-344); porcelain parity (NS-345); the front door and its release builds
   (NS-346); `install.sh`.

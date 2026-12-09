@@ -1,5 +1,7 @@
 # Architecture review, 2026-12-07
 
+> Historical snapshot of 2026-12-07. Its needle and local-model findings are frozen (docs/decisions/2026-12-09-haystack-alone.md); the debt table has moved on with the register.
+
 After N0–N5 (the Kyrie adoption spine), NS-307, NS-308 and NS-296. This review covers what is now sound, what
 the work broke or hid, the debt that remains in priority order, and what the owner has to decide.
 

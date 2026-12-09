@@ -1,5 +1,7 @@
 # Brief: hsr, from fast to a drop-in kernel
 
+> Scope narrowed by docs/design/2026-12-09-where-rust-saves-time.md: keep hsr, grow it narrowly, do not grow into reports or landing.
+
 _For the builder of `hsr` (../hsr), continuing from where the spike is now. It follows
 [the first brief](2026-12-07-rust-core-brief.md), which this one corrects in two places._
 

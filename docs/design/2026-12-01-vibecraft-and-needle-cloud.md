@@ -1,5 +1,7 @@
 # vibecraft and needle cloud: the products around the free tools
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: proposed direction, 2026-12-01. It builds on NS-92 (product shape) and
 NS-116 (needle's user stories)._
 

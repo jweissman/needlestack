@@ -1,5 +1,7 @@
 # `.hs` and needle-lang: a language for knowing, and one for acting
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: design, exploratory, level 4 in the [precedence](../index.md#precedence).
 It extends [the needle language](2026-12-03-needle-language.md): selectors
 exist, and these are layers 3 to 5 given a shape. First slice: NS-251._

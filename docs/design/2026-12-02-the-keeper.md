@@ -1,5 +1,7 @@
 # The keeper: a front desk for the pals household
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: accepted, 2026-12-02 (the owner's idea, shaped by the director). It
 works within [decision 2026-12-01: pals never act](../decisions/2026-12-01-pals.md):
 the keeper only proposes, and the person confirms._

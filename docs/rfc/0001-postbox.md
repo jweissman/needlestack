@@ -1,5 +1,7 @@
 # RFC 0001: the postbox — a local exchange for tools, agents and pals
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: draft, implemented as `postbox/0.1` in `packages/postbox/src/postbox.ts`._
 
 ## Problem

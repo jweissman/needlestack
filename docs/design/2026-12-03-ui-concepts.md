@@ -1,5 +1,7 @@
 # UI concepts: haystack-web and needle
 
+> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+
 _Status: sketch, level 4 in the [precedence](../index.md#precedence). Drawn as
 three boards on a design canvas: haystack-web (one repository), needle (the
 operator), and the `.hs` console with a needle play. The canvas is the
