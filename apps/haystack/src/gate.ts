@@ -83,11 +83,11 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const facts = await factsOf(ctx);
     return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`), observations: [lintObservation(ctx, r, at), ...providerObservations(facts, ctx.config)], next: ["hs lint"] };
   }
-  if (req === "pins" || head === "pin") {
+  if (req === "pins" || req === "pins:ran" || head === "pin") {
     const glob = head === "pin" ? new Bun.Glob(arg) : undefined;
     const pins = (await checkPins(ctx)).filter((p) => !glob || glob.match(p.name));
     if (glob && !pins.length) return { passed: false, detail: [`no pin matches ${arg}`] };
-    const { observations, verdict } = pinsVerdict(req, pins, ctx.revision, at);
+    const { observations, verdict } = pinsVerdict(req, pins, ctx.revision, at, "", req === "pins:ran");
     return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "ratchets" || head === "ratchet") {
@@ -117,9 +117,11 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
   }
   if (head === "register") {
-    const { items } = (await factsOf(ctx)).register;
+    const { items, faults } = (await factsOf(ctx)).register;
     try {
       const bad = registerRule(arg, items);
+      // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.
+      if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"] };
       return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`) };
     } catch (e) {
       return { passed: false, detail: [(e as Error).message] };

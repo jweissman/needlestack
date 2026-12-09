@@ -215,6 +215,8 @@ export interface PinResult {
   error?: string;
   /** The command and inputs, or the proving files. */
   sources?: string[];
+  /** How it was proved (NS-300): reference (declared and present, no recorded run), runner (it ran and passed) or provider (vouched). */
+  proof?: "reference" | "runner" | "provider";
 }
 
 /** Every entry, or only the one named. */
@@ -242,7 +244,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
       return { holds: r.exitCode === 0 && !r.timedOut, detail: r.exitCode === 0 ? r.tail.slice(-5) : why(r, 5), ...(error ? { error } : {}) };
     });
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
-    out.push({ name, description: pin.description, ...result, cached: hit, sources: [pin.command, ...(pin.inputs ?? [])] });
+    out.push({ name, description: pin.description, ...result, cached: hit, sources: [pin.command, ...(pin.inputs ?? [])], proof: "runner" });
   }
   // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first). The atlas is the command's
   // snapshot (facts.ts), so a projected atlas reads the same register every other requirement reads.
@@ -252,14 +254,14 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
   const files = (proofs: { file: string }[] | undefined) => [...new Set((proofs ?? []).map((p) => p.file))];
   const proved = new Map(atlasPins(atlas).map(({ pin }) => [pin.id, files(pin.proofs)]));
-  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [] });
+  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [], proof: p.proof });
   // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
   if (facts.providers.length) {
     const { asPins } = await import("./providers.ts");
     const vouched = new Map(facts.providers.flatMap((r) => Object.entries(r.proofs).map(([name, ps]) => [name, files(ps)] as const)));
     for (const p of asPins(facts.providers).filter((p) => !only || p.name === only)) {
       const error = p.name.startsWith("provider:") ? p.detail.find(notRun) : undefined;
-      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: vouched.get(p.name) ?? [], ...(error ? { error } : {}) });
+      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: vouched.get(p.name) ?? [], proof: "provider", ...(error ? { error } : {}) });
     }
   }
   return out;
@@ -463,6 +465,8 @@ export const pinReason = (p: PinResult) => `${p.name} does not hold${p.name.star
 export const ratchetReason = (r: RatchetResult): string | undefined =>
   r.status === "error"
     ? `${r.name} could not be measured (${r.detail || "it printed nothing"})`
+    : r.status === "observed"
+      ? `${r.name} is unread: ${r.detail || "no command reads it"} (add command = "…" to its [ratchet] to read today's value)`
     : r.status !== "regressed"
       ? undefined
       : r.existence
@@ -473,11 +477,22 @@ export const ratchetReason = (r: RatchetResult): string | undefined =>
 export const pinNext = (p: Pick<PinResult, "name">): string =>
   p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pin ${p.name} --run --fresh`;
 
-/** The observations a set of pins gives, and the verdict over them: a pin that could not run is unknown, not false. */
-export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "") {
-  const observations = pins.map((p) => pinObservation(p, revision, at));
+/**
+ * The observations a set of pins gives, and the verdict over them: a pin that could not run is unknown, not false.
+ * A pin held by reference alone (declared and present, never run) holds as the ontology defines (quasi-statically) and
+ * says so in its observation; `ran` asks for more (the gate rule "pins:ran", NS-392): each such pin is unknown, cause "never run".
+ */
+export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "", ran = false) {
+  const neverRun = (p: PinResult) => ran && p.holds && p.proof === "reference";
+  const observations = pins.map((p) => ({ ...pinObservation(p, revision, at), ...(neverRun(p) ? { cause: "never run" as const } : {}) }));
   const bad = pins.filter((p) => !p.holds);
-  const verdict = verdictOf(rule, observations, bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)), bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), bad.map(pinNext));
+  const verdict = verdictOf(
+    rule,
+    observations,
+    bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)),
+    [...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} was never run: it holds by reference only, no recorded run`)],
+    [...bad.map(pinNext), ...pins.filter(neverRun).map(pinNext)],
+  );
   return { observations, verdict };
 }
 
@@ -487,7 +502,8 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
     return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : [] }, revision, at);
   });
   const fails = ratchets.filter((r) => r.status === "regressed").map((r) => prefix + ratchetReason(r)!);
-  const unknown = ratchets.filter((r) => r.status === "error").map((r) => prefix + ratchetReason(r)!);
+  // Held but unread is unknown, never a pass (NS-392): the set was not wholly read.
+  const unknown = ratchets.filter((r) => r.status === "error" || r.status === "observed").map((r) => prefix + ratchetReason(r)!);
   const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`);
   return { observations, verdict: verdictOf(rule, observations, fails, unknown, next) };
 }

@@ -15,12 +15,12 @@ export type Outcome = "holds" | "fails" | "unknown";
 /**
  * Why a verdict is not "holds" (NS-324): the product is wrong; the check itself broke (it exited without an answer,
  * timed out, or its source is missing); the environment refused it (the sandbox); the evidence is stale; the
- * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361). Only "product" is a finding about the software.
+ * authority to run it was absent; it was cancelled (a signal); or it never ran because an earlier requirement of a fail-fast gate failed ("blocked", NS-361); or part of the set a verdict is over was not read: a held value with no command to read it, a pin whose test never ran, a register a source or provider of which could not be read ("unread" and "never run", NS-392). Only "product" is a finding about the software.
  */
-export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled" | "blocked";
+export type Cause = "product" | "broke" | "refused" | "stale" | "unauthorized" | "cancelled" | "blocked" | "unread" | "never run";
 
 /** The cause a not-run check's own words give: refused, cancelled, unauthorized, or broke. */
-export function causeOf(words: string): Exclude<Cause, "product" | "stale" | "blocked"> {
+export function causeOf(words: string): Exclude<Cause, "product" | "stale" | "blocked" | "unread" | "never run"> {
   if (/refused by the sandbox|operation not permitted|\bEPERM\b|\bEACCES\b/i.test(words)) return "refused";
   if (/killed by|\bsignal\b|cancel/i.test(words)) return "cancelled";
   if (/\bgrant\b|not allowed|unauthori[sz]ed|permission denied|refused: /i.test(words)) return "unauthorized";
@@ -44,6 +44,8 @@ export interface Observation {
   error?: string;
   /** The class of that failure (set with error). */
   cause?: Cause;
+  /** Set on a pin: how its claim was proved (NS-300): reference (declared, never run), runner (a recorded passing run) or provider (vouched). */
+  proof?: "reference" | "runner" | "provider";
 }
 
 export interface Verdict {
@@ -144,6 +146,7 @@ interface PinShape {
   cached?: boolean;
   error?: string;
   sources?: string[];
+  proof?: "reference" | "runner" | "provider";
 }
 
 export function pinObservation(p: PinShape, revision: string, at: string): Observation {
@@ -156,6 +159,7 @@ export function pinObservation(p: PinShape, revision: string, at: string): Obser
     execution: p.error ? "error" : p.cached ? "reused" : "ran",
     ...(p.cached && !p.error ? { reused: "its declared inputs are unchanged" } : {}),
     ...(p.error ? { error: p.error, cause: causeOf(p.error) } : {}),
+    ...(p.proof ? { proof: p.proof } : {}),
   };
 }
 
@@ -180,6 +184,8 @@ export function ratchetObservation(r: RatchetShape, revision: string, at: string
     execution: error ? "error" : r.cached ? "reused" : "ran",
     ...(r.cached && !error ? { reused: "its declared inputs are unchanged" } : {}),
     ...(error ? { error, cause: causeOf(error) } : {}),
+    // A held value with no command that reads it was seen, never read today: its cause says so (NS-392).
+    ...(r.status === "observed" ? { cause: "unread" as const } : {}),
   };
 }
 

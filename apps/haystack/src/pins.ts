@@ -156,6 +156,8 @@ export interface AtlasPinResult {
   claim: string;
   holds: boolean;
   detail: string[];
+  /** reference: declared and present, no recorded passing run; runner: every proof passed on its last recorded run (NS-300, NS-392). */
+  proof?: "reference" | "runner";
 }
 
 export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[] {
@@ -188,7 +190,8 @@ export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
       else if (last.get(runName(proof)) === false) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
     }
-    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail });
+    const proof = pin.proofs.length && pin.proofs.every((p) => last.get(runName(p)) === true) ? "runner" : "reference";
+    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof });
   }
   return out;
 }
