@@ -71,6 +71,10 @@ jobs:
           gh run watch "$run" --interval 20 >/dev/null 2>&1 || true
           got="$(gh run view "$run" --json conclusion -q .conclusion)"
           test "$got" = success || { echo "haystack CI at $short concluded '$got' (run $run): release a commit whose CI passed"; exit 1; }
+      # [gate.release] (.haystack): no open P0, no open security P1, every check holds. Declared, so enforced here.
+      - name: the release gate holds
+        if: github.event_name == 'workflow_dispatch' && steps.mode.outputs.resume != 'true'
+        run: bun bin/hs gate release
       - name: move the pins and write the notes
         if: github.event_name == 'workflow_dispatch' && steps.mode.outputs.resume != 'true'
         env:

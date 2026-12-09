@@ -112,3 +112,12 @@ test("release.yml names the tag it built: v + the version asked for, or the push
   // A tag that does not exist stops prepare, before any build tries to check it out.
   expect(run({ VERSION: "9.9.9", GITHUB_REF_NAME: "main" }).code).not.toBe(0);
 });
+
+test("release.yml runs the release gate before it moves pins, tags or pushes: [gate.release] is enforced, not only declared", () => {
+  const wf = Bun.YAML.parse(readFileSync(join(REPO, ".github/workflows/release.yml"), "utf8")) as { jobs: { prepare: { steps: { name?: string; run?: string }[] } } };
+  const steps = wf.jobs.prepare.steps;
+  const gate = steps.findIndex((s) => s.run?.trim() === "bun bin/hs gate release");
+  const prepare = steps.findIndex((s) => s.run?.includes("scripts/release.ts prepare"));
+  expect(gate).toBeGreaterThan(-1);
+  expect(gate).toBeLessThan(prepare);
+});

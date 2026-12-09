@@ -126,8 +126,8 @@ permissions = ["workspace:write", "network:local"]
 grant = ["read", "message"]
 
 [measure.source_lines]
-description = "Lines of TypeScript under apps/ and packages/ (excluding tests)"
-command = "find apps packages -name '*.ts' ! -name '*.test.ts' | xargs cat | wc -l"
+description = "Lines of TypeScript that ship: apps/ and packages/ without tests or the frozen needle and pals (docs/decisions/2026-12-09-haystack-alone.md)"
+command = "find apps packages -name '*.ts' ! -name '*.test.ts' ! -path 'apps/needle/*' ! -path 'apps/pals/*' | xargs cat | wc -l"
 unit = "lines"
 inputs = ["apps/**/*.ts", "packages/**/*.ts"]
 
