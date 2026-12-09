@@ -1,0 +1,225 @@
+// The landing queue (NS-362): reviewed changes waiting their turn to land, as an append-only log. Not Needle's queue
+// of work for an agent: this one holds exact commits. The log lives beside the lanes in <git common dir>/haystack, so
+// the main checkout and every linked worktree see one queue. Two kinds of line: an `entry` (what was enqueued, by whom,
+// resolved to exact SHAs at that moment) and a `transition` (at, by, from, to, reason). An entry's state is what
+// replaying its transitions gives; nothing is rewritten. A line that does not parse, or a transition that does not
+// follow from the state before it, is a fault the view reports; it is never dropped quietly.
+//
+// This module is the state and its verbs. Running the queue is NS-363, a fake remote CI is NS-364.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { dirname, join } from "node:path";
+import { commonDir, readLanes, trunkOf } from "./lanes.ts";
+import { isPure } from "./state.ts";
+
+export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red"] as const;
+export type QueueState = (typeof STATES)[number];
+
+/** Where an entry may go next. Held is a pause from any state before landing; remote-red stops the queue until a person acts. */
+export const NEXT: Record<QueueState, QueueState[]> = {
+  queued: ["held", "gating", "failed"],
+  held: ["queued"],
+  gating: ["landing", "failed", "held", "queued"],
+  landing: ["waiting-for-ci", "landed", "failed"],
+  "waiting-for-ci": ["landed", "remote-red", "failed"],
+  landed: [],
+  failed: ["queued"],
+  "remote-red": ["queued"],
+};
+
+export interface QueueRef {
+  /** What was asked for: a lane id, a branch or a SHA. */
+  name: string;
+  /** The exact commit it named when it was enqueued. */
+  sha: string;
+  /** How it was understood. */
+  kind: "lane" | "ref";
+}
+
+export interface QueueEntry {
+  kind: "entry";
+  id: string;
+  at: string;
+  by: string;
+  refs: QueueRef[];
+  /** True when the refs are one ordered batch, stacked and gated together; else each ref is its own entry's only ref. */
+  batch: boolean;
+  trunk: string;
+  /** Declared by the person enqueueing, never inferred from a name (a `mend` may proceed against a red trunk, NS-363). */
+  tags: string[];
+  /** Why this one, and why in this place. */
+  reason?: string;
+}
+
+export interface Transition {
+  kind: "transition";
+  id: string;
+  at: string;
+  by: string;
+  from: QueueState;
+  to: QueueState;
+  reason?: string;
+}
+
+export interface QueueItem extends QueueEntry {
+  state: QueueState;
+  /** When it entered that state, and why. */
+  since: string;
+  why?: string;
+  history: Transition[];
+}
+
+export interface Queue {
+  items: QueueItem[];
+  /** Lines that are not what they should be: reported, never skipped silently. */
+  faults: string[];
+}
+
+export const queueFile = (root: string) => join(commonDir(root), "haystack", "landing-queue.ndjson");
+
+export const submitter = () => process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`;
+
+/** Replays the log. */
+export function readQueue(root: string): Queue {
+  const queue: Queue = { items: [], faults: [] };
+  if (isPure()) return queue;
+  let text: string;
+  try {
+    text = readFileSync(queueFile(root), "utf8");
+  } catch {
+    return queue; // no log yet, or no repository
+  }
+  const by = new Map<string, QueueItem>();
+  text.split("\n").forEach((line, i) => {
+    if (!line.trim()) return;
+    const at = `landing queue line ${i + 1}`;
+    let v: any;
+    try {
+      v = JSON.parse(line);
+    } catch {
+      return void queue.faults.push(`${at}: not JSON (truncated or edited by hand): ${line.slice(0, 60)}`);
+    }
+    if (v?.kind === "entry") {
+      const ok = typeof v.id === "string" && typeof v.at === "string" && Array.isArray(v.refs) && v.refs.length > 0 && v.refs.every((r: any) => typeof r?.name === "string" && /^[0-9a-f]{40}$/.test(r?.sha ?? ""));
+      if (!ok) return void queue.faults.push(`${at}: an entry without an id, a time, or refs with full SHAs`);
+      if (by.has(v.id)) return void queue.faults.push(`${at}: entry ${v.id} appears twice; the first stands`);
+      const item: QueueItem = { ...(v as QueueEntry), tags: v.tags ?? [], batch: !!v.batch, state: "queued", since: v.at, history: [] };
+      by.set(v.id, item);
+      queue.items.push(item);
+    } else if (v?.kind === "transition") {
+      const item = by.get(v.id);
+      if (!item) return void queue.faults.push(`${at}: a transition of ${v.id}, which was never enqueued`);
+      if (!STATES.includes(v.from) || !STATES.includes(v.to)) return void queue.faults.push(`${at}: ${v.id} moves ${v.from} → ${v.to}, and one is not a state`);
+      if (v.from !== item.state) return void queue.faults.push(`${at}: ${v.id} is ${item.state}, not ${v.from}; this transition is not applied`);
+      if (!NEXT[item.state].includes(v.to)) return void queue.faults.push(`${at}: ${v.id} cannot go ${item.state} → ${v.to}; this transition is not applied`);
+      item.state = v.to;
+      item.since = v.at;
+      item.why = v.reason;
+      item.history.push(v as Transition);
+    } else queue.faults.push(`${at}: neither an entry nor a transition`);
+  });
+  return queue;
+}
+
+function append(root: string, ...lines: object[]): void {
+  const file = queueFile(root);
+  mkdirSync(dirname(file), { recursive: true });
+  // A log whose last line was cut short has no newline: start a new line so the next record is not glued to it.
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const cut = before.length > 0 && !before.endsWith("\n");
+  appendFileSync(file, (cut ? "\n" : "") + lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+}
+
+const tryGit = (cwd: string, ...args: string[]) => {
+  const r = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+};
+
+/** A lane id (or its register item), else a branch, tag or SHA, as the commit it names now. Nothing is fetched or written. */
+export async function resolveRef(root: string, name: string): Promise<QueueRef> {
+  const lane = (await readLanes(root)).find((l) => l.id === name || l.item === name);
+  if (lane) {
+    const sha = tryGit(lane.kind === "clone" ? lane.path : root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}^{commit}`);
+    if (!sha) throw new Error(`lane ${name}: its branch ${lane.branch} names no commit`);
+    return { name, sha, kind: "lane" };
+  }
+  const sha = tryGit(root, "rev-parse", "--verify", "--quiet", `${name}^{commit}`);
+  if (!sha) throw new Error(`${name} is not a lane, a branch or a commit here`);
+  return { name, sha, kind: "ref" };
+}
+
+export interface EnqueueOptions {
+  batch?: boolean;
+  tags?: string[];
+  reason?: string;
+  trunk?: string;
+  apply?: boolean;
+  now?: Date;
+}
+
+/** Entries this call would add (a dry run adds none): one per ref, or one for all of them with --batch. */
+export async function enqueue(root: string, names: string[], opts: EnqueueOptions = {}): Promise<{ entries: QueueEntry[]; applied: boolean }> {
+  if (!names.length) throw new Error("usage: hs landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--apply]");
+  const refs = await Promise.all(names.map((n) => resolveRef(root, n)));
+  const known = readQueue(root);
+  const at = (opts.now ?? new Date()).toISOString();
+  const by = submitter();
+  const trunk = trunkOf(root, opts.trunk);
+  const ids = new Set(known.items.map((i) => i.id));
+  const fresh = () => {
+    for (;;) {
+      const id = `Q-${crypto.randomUUID().slice(0, 6)}`;
+      if (!ids.has(id)) return ids.add(id), id;
+    }
+  };
+  const groups = opts.batch ? [refs] : refs.map((r) => [r]);
+  const entries = groups.map((g): QueueEntry => ({ kind: "entry", id: fresh(), at, by, refs: g, batch: !!opts.batch && g.length > 1, trunk, tags: [...new Set(opts.tags ?? [])], ...(opts.reason ? { reason: opts.reason } : {}) }));
+  if (opts.apply) append(root, ...entries);
+  return { entries, applied: !!opts.apply };
+}
+
+/** Moves one entry to another state, appending the transition; refuses what the state machine does not allow. */
+export function transition(root: string, id: string, to: QueueState, opts: { reason?: string; apply?: boolean; now?: Date }): Transition {
+  const q = readQueue(root);
+  const item = q.items.find((i) => i.id === id);
+  if (!item) throw new Error(`no queue entry ${id}`);
+  if (!NEXT[item.state].includes(to)) throw new Error(`${id} is ${item.state}; it cannot go to ${to}`);
+  const t: Transition = { kind: "transition", id, at: (opts.now ?? new Date()).toISOString(), by: submitter(), from: item.state, to, ...(opts.reason ? { reason: opts.reason } : {}) };
+  if (opts.apply) append(root, t);
+  return t;
+}
+
+const short = (sha: string) => sha.slice(0, 8);
+
+export function age(iso: string, now: Date): string {
+  const s = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`;
+}
+
+/** The ordered view: enqueue order, one block per entry. Landed entries are counted, shown with --all. */
+export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}): string {
+  const now = opts.now ?? new Date();
+  const shown = q.items.filter((i) => opts.all || i.state !== "landed");
+  const out: string[] = [];
+  if (!q.items.length) out.push("landing queue is empty (hs landing enqueue REF --apply)");
+  shown.forEach((i, n) => {
+    const refs = i.refs.map((r) => `${r.name}@${short(r.sha)}`).join(" → ");
+    out.push(`${String(n + 1).padStart(2)}. ${i.id}  ${i.state.padEnd(14)} ${i.batch ? "batch " : ""}${refs}${i.tags.length ? `  [${i.tags.join(", ")}]` : ""}  ${age(i.since, now)} in state, ${age(i.at, now)} old`);
+    const why = [i.why && `${i.state}: ${i.why}`, i.reason && `order: ${i.reason}`].filter(Boolean);
+    if (why.length) out.push(`      ${why.join(" · ")}`);
+  });
+  const hidden = q.items.length - shown.length;
+  if (hidden) out.push(`(${hidden} landed hidden; --all shows them)`);
+  for (const f of q.faults) out.push(`✗ fault  ${f}`);
+  return out.join("\n");
+}
+
+/** "2 queued · 1 held", for hs stats; undefined when nothing is waiting or faulty. */
+export function queueLine(q: Queue): string | undefined {
+  const by: Record<string, number> = {};
+  for (const i of q.items) if (i.state !== "landed") by[i.state] = (by[i.state] ?? 0) + 1;
+  const parts = Object.entries(by).map(([k, n]) => `${n} ${k}`);
+  if (q.faults.length) parts.push(`${q.faults.length} fault${q.faults.length === 1 ? "" : "s"}`);
+  return parts.length ? parts.join(" · ") : undefined;
+}

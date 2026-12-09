@@ -1,0 +1,43 @@
+# The landing queue
+
+`hs land` lands a batch you hand it in one invocation. The landing queue is the other half: reviewed changes
+*waiting their turn*, kept durably, so what is next to land, and why, is something you can read rather than
+remember. It is not Needle's queue: that holds work waiting for an agent; this holds exact commits waiting to land.
+Its commands are `hs landing ...`, to keep the two apart.
+
+## What is there now (NS-362)
+
+```sh
+hs landing enqueue alpha --tag mend --reason "repairs main" --apply
+hs landing enqueue beta,gamma --batch --reason "gamma needs beta" --apply
+hs landing queue                    # in order: id, state, refs at exact SHAs, tags, age, reason
+hs landing hold Q-3f9a1c --reason "waiting on review" --apply
+hs landing resume Q-3f9a1c --apply
+```
+
+- **Entries.** Each has a stable id, the time, who enqueued it, its refs, the trunk, its tags and a reason. A ref is
+  a lane id (or its register item), a branch, a tag or a SHA, resolved to the exact commit *when it is enqueued*; the
+  queue shows the SHA, so a branch that moves later is not what the entry means. Several refs with `--batch` are one
+  ordered entry, stacked and gated together; without it each ref is its own entry. Tags are declared with `--tag`,
+  never inferred from a name.
+- **States.** queued, held, gating, landing, waiting-for-ci, landed, failed, remote-red. Today only queued and held
+  are reached (by enqueue, hold and resume); the rest are the states `hs landing run` will move entries through.
+  The transitions each state allows are in `landing-queue.ts` (`NEXT`).
+- **The log.** `<git common dir>/haystack/landing-queue.ndjson`, appended, never rewritten, so the main checkout and
+  every linked worktree see one queue. An entry's state is what replaying its transitions (`at`, `by`, `from`, `to`,
+  `reason`) gives. A line that is cut short or edited by hand, or a transition that does not follow from the state
+  before it, is reported as a fault by `hs landing queue` (exit 1), `--json`, the MCP tool and `hs stats`; it is
+  never dropped quietly, and a transition that does not follow is not applied.
+- **Order** is enqueue order. `--reason` records why an entry sits where it does.
+- **Read only where it should be.** `queue` reads. `enqueue`, `hold` and `resume` are dry runs unless `--apply`, and
+  `hs steward`'s read grant reaches only the reads. The MCP server has a `landing_queue` read tool and no way to
+  enqueue. `hs stats` adds one line (`landing  2 queued · 1 held`) only when something waits. Enqueueing, running
+  and landing are separate grants.
+
+## What is coming
+
+- **NS-363, `hs landing run`:** takes a lease, checks trunk status before each entry, lets a `mend`-tagged entry
+  proceed against a red trunk, hands each entry to the repository's declared landing capability, moves it through
+  gating, landing, waiting-for-ci, landed, failed or remote-red, and resumes after a stop.
+- **NS-364:** a fixture with a fake remote CI, so the whole journey is tested without a network.
+- **NS-380:** batch suggestions, later.

@@ -64,7 +64,7 @@ test("initializes, lists its tools and ignores notifications", async () => {
     { jsonrpc: "2.0", id: 2, method: "tools/list" },
   ]);
   expect(init.result.serverInfo.name).toBe("haystack");
-  expect(list.result.tools.map((t: any) => t.name)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "stats", "run_capability"]);
+  expect(list.result.tools.map((t: any) => t.name)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "stats", "landing_queue", "run_capability"]);
 });
 
 test("reads and orders the register", async () => {

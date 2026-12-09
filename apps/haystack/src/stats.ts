@@ -16,6 +16,7 @@ import { readNominations } from "./intake.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import type { RunContext } from "./execute.ts";
+import { queueLine, readQueue } from "./landing-queue.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
 export interface NotRun {
@@ -64,6 +65,8 @@ export interface Stats {
   recent: { commits: { sha: string; at: string; subject: string }[]; register: RegisterEvent[] };
   /** Raw notes not yet triaged into the register. */
   notes: { untriaged: number; oldest: string | null };
+  /** The landing queue in a line ("2 queued · 1 held"), present only when something waits or the log has a fault (NS-362). */
+  landing?: string;
   needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
 }
 
@@ -79,6 +82,15 @@ function count<T>(xs: T[], key: (x: T) => string): Record<string, number> {
 function git(root: string, ...args: string[]): string | null {
   const r = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore" });
   return r.exitCode === 0 ? r.stdout.toString().trim() : null;
+}
+
+function landingOf(root: string): { landing?: string } {
+  try {
+    const line = queueLine(readQueue(root));
+    return line ? { landing: line } : {};
+  } catch {
+    return {};
+  }
 }
 
 function readNeedle(root: string): Stats["needle"] {
@@ -260,6 +272,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       const open = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged);
       return { untriaged: open.length, oldest: open[0]?.at ?? null };
     })(),
+    ...landingOf(ctx.root),
     needle: readNeedle(ctx.root),
   };
 }
@@ -303,6 +316,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);
   if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);
+  if (s.landing) add(`  landing    ${s.landing} — hs landing queue`);
   for (const fault of r.faults.slice(0, 3)) add(`  ✗ fault    ${fault}`);
   add("");
 

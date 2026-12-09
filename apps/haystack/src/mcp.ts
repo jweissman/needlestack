@@ -5,7 +5,7 @@
 // when the server starts (--grant), not negotiated by the client.
 //
 // Grants:
-//   read      capabilities, register_list, register_show, plan, punchlist, stats, run_capability (read-only)
+//   read      capabilities, register_list, register_show, plan, punchlist, stats, landing_queue, run_capability (read-only)
 //   register  run_capability may also run register:write capabilities (register-add, register-set)
 
 import { catalog, resolve } from "./capabilities.ts";
@@ -119,6 +119,16 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
       call: async (a) => {
         const { stats } = await import("./stats.ts");
         return stats(ctx, { windowDays: a.days });
+      },
+    },
+    {
+      name: "landing_queue",
+      description: "The landing queue, read only: changes waiting to land in order, each with id, state, exact SHAs, tags, reason and age, and any faults in the log. Enqueueing, holding and landing are not reachable from here.",
+      inputSchema: obj({ all: { type: "boolean", description: "include landed entries" } }),
+      call: async (a) => {
+        const { readQueue } = await import("./landing-queue.ts");
+        const q = readQueue(ctx.root);
+        return a.all ? q : { ...q, items: q.items.filter((i) => i.state !== "landed") };
       },
     },
     {

@@ -33,6 +33,7 @@ export const STORES: Store[] = [
   { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },
+  { path: "landing-queue.ndjson", class: "history", version: 1, what: "the landing queue: entries and their state transitions, appended" },
   { path: "trials.ndjson", class: "history", version: 1, what: "each agent attempt on the ladder, and its cost" },
   { path: "evolution.ndjson", class: "history", version: 1, what: "evolution runs" },
   { path: "evolution", class: "personal", version: 1, what: "evolution run logs" },
