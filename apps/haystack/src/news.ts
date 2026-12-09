@@ -2,7 +2,9 @@
 // A section with nothing to say is omitted; one that should have evidence and has none says `unknown`.
 // The mission line also heads stats, attention, health and publish when missions are configured (missionHead).
 
+import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import type { RunContext } from "./execute.ts";
+import { describe, judgeAll, type ReadingLike, type SprintLike } from "./initiatives.ts";
 import type { Item } from "./register.ts";
 
 export const NEWS_MAX = 8;
@@ -10,7 +12,7 @@ export const NEWS_MAX = 8;
 export interface News {
   mission?: { line: string; view: unknown };
   riskiest?: { line: string };
-  initiatives?: { line: string; declared: number };
+  initiatives?: { line: string; declared: number; met: string[]; missed: string[]; unknown: string[] };
   landed?: { line: string; count: number; closed: string[]; since: string };
   decision?: { line: string; count: number; first?: { id: string; what: string } };
   trunk?: { line: string; status: string };
@@ -41,12 +43,24 @@ export function decisionsOf(items: Item[]): { count: number; first?: { id: strin
   return { count: all.length, ...(all[0] ? { first: { id: all[0].id, what: all[0].what } } : {}), human: human.length, held: held.length };
 }
 
-/** The seam for NS-437: `[initiative.*]` tables, when the config has them. Missed ones are not judged until that item says how. */
-export function initiativesOf(config: unknown): { line: string; declared: number } | undefined {
-  const t = (config as { initiative?: unknown }).initiative;
-  const names = t && typeof t === "object" ? Object.keys(t) : [];
+/**
+ * The standing deltas (NS-437), judged over the running sprint the way sprint close judges them: how many are met,
+ * missed and unknown, and the words for the first one that is not met. Undefined when none are declared.
+ */
+export function initiativesOf(
+  config: HaystackConfig,
+  sprint: SprintLike | undefined,
+  rs: ReadingLike[],
+): { line: string; declared: number; met: string[]; missed: string[]; unknown: string[] } | undefined {
+  const names = Object.keys(config.initiative ?? {});
   if (!names.length) return undefined;
-  return { declared: names.length, line: `initiatives: ${names.length} declared (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", …" : ""}); missed: unknown, not judged yet` };
+  if (!sprint) return { declared: names.length, met: [], missed: [], unknown: names, line: `initiatives: ${names.length} declared; no sprint is running, so none is judged (hs sprint plan --apply starts one)` };
+  const js = judgeAll(config, sprint, rs);
+  const by = (v: string) => js.filter((j) => j.verdict === v).map((j) => j.initiative);
+  const [met, missed, unknown] = [by("met"), by("missed"), by("unknown")];
+  const first = js.find((j) => j.verdict === "missed") ?? js.find((j) => j.verdict === "unknown");
+  const counts = [`${met.length} met`, missed.length && `${missed.length} missed`, unknown.length && `${unknown.length} unknown`].filter(Boolean).join(", ");
+  return { declared: names.length, met, missed, unknown, line: `initiatives in ${sprint.id} so far: ${counts}${first ? `; ${cut(describe(first), 110)}` : ""}` };
 }
 
 export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: string; now?: Date } = {}): Promise<News> {
@@ -66,7 +80,12 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const pick = D.pickBoundary(all, undefined);
   if (pick) news.riskiest = { line: D.riskiestLine(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, items)) };
 
-  const ini = initiativesOf(ctx.config);
+  const { currentSprint, readSprints } = await import("./sprint.ts");
+  const { readings } = await import("./measure.ts");
+  const running = Object.keys(ctx.config.initiative ?? {}).length
+    ? (currentSprint(ctx.root, ctx.config) ?? readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1))
+    : undefined;
+  const ini = initiativesOf(ctx.config, running, running ? readings(ctx.root) : []);
   if (ini) news.initiatives = ini;
 
   const { landingHistory } = await import("./landing-history.ts");

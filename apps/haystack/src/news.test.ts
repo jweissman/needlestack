@@ -56,7 +56,7 @@ test("news: the lines in order, each from evidence", async () => {
   expect(lines.map((l) => l.split(":")[0]!.split(" ")[0])).toEqual(["mission", "riskiest", "initiatives", "landed", "needs", "trunk"]);
   expect(lines[0]).toMatch(/^mission m1-alpha-r1 keen-otter · .* · ETA unknown · 1\/4 scope$/);
   expect(lines[1]).toContain("riskiest domain: lib");
-  expect(lines[2]).toContain("1 declared (speed); missed: unknown");
+  expect(lines[2]).toBe("initiatives: 1 declared; no sprint is running, so none is judged (hs sprint plan --apply starts one)");
   expect(lines[3]).toBe("landed the last day: 1 landing, 1 item closed (R-2)");
   expect(lines[4]).toContain("needs a decision: 2 (1 owned by a human, 1 held P0/P1); first R-4 held urgent");
   expect(lines[5]).toBe("trunk: green at abc1234");
@@ -109,6 +109,23 @@ test("pure: decisions and the initiative seam", () => {
   const it = (id: string, o: Partial<Item>): Item => ({ id, what: id, kind: "feature", state: "open", pri: "P2", needs: [], section: "s", source: "r", line: 1, ...o });
   expect(decisionsOf([it("A-1", {})]).count).toBe(0);
   expect(decisionsOf([it("A-2", { owner: "human" }), it("A-3", { state: "held", pri: "P1" }), it("A-4", { state: "held", pri: "P3" })])).toMatchObject({ count: 2, first: { id: "A-3" } });
-  expect(initiativesOf({})).toBeUndefined();
-  expect(initiativesOf({ initiative: { a: {}, b: {} } })?.declared).toBe(2);
+  expect(initiativesOf({}, undefined, [])).toBeUndefined();
+  const config = { initiative: { lean: { measure: "lines", per_sprint: "-2%" }, faster: { measure: "secs", per_sprint: "-1" } } } as never;
+  expect(initiativesOf(config, undefined, [])).toMatchObject({ declared: 2, unknown: ["lean", "faster"] });
+  expect(initiativesOf(config, undefined, [])!.line).toContain("no sprint is running");
+  // Judged as sprint close judges them: lean fell 3% (met); faster has no reading after the start (unknown).
+  const sprint = { id: "S-3", start: "2026-12-01", end: "2026-12-14" };
+  const rs = [
+    { name: "lines", kind: "measure", at: "2026-12-01T09:00:00Z", value: 1000 },
+    { name: "lines", kind: "measure", at: "2026-12-08T09:00:00Z", value: 970 },
+    { name: "secs", kind: "measure", at: "2026-11-30T09:00:00Z", value: 90 },
+  ];
+  const judged = initiativesOf(config, sprint, rs)!;
+  expect(judged).toMatchObject({ met: ["lean"], missed: [], unknown: ["faster"] });
+  expect(judged.line).toStartWith("initiatives in S-3 so far: 1 met, 1 unknown; faster (secs -1) is unknown");
+  // Missed comes first in the words.
+  const missed = initiativesOf(config, sprint, [...rs.slice(0, 1), { name: "lines", kind: "measure", at: "2026-12-08T09:00:00Z", value: 995 }, ...rs.slice(2)])!;
+  expect(missed.missed).toEqual(["lean"]);
+  expect(missed.line).toContain("1 missed");
+  expect(missed.line).toContain("lean (lines -2%) missed");
 });
