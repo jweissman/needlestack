@@ -233,6 +233,10 @@ baseline = "ratchets/layers.json"
 # Work streams (hs streams, hs sprint): an item is in the first stream whose selector picks it. Debt goes to
 # architecture wherever it lives; the rest by capability (docs/atlas.md). Since 2026-12-09 the streams are the
 # workstreams that make hs ready to integrate (docs/decisions/2026-12-09-haystack-alone.md); needle and pals are held.
+[stream.utilities]
+about = "the questions a maintainer asks every day, each one hs line instead of a script over --json (docs/haystack/questions.md)"
+where = "tag = utilities"
+
 [stream.architecture]
 about = "maturity and structure: debt, the code pulled apart along its boundaries, the repository's own housekeeping"
 where = "facet = debt or capability in (repo, e2e, store, agents, postbox, pals, page, lobby, report, sessions)"

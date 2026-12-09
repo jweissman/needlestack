@@ -37,6 +37,7 @@ server) and pals (companions) are **frozen** in this repository until hs integra
 | [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |
 | [Providers](haystack/providers.md) and [the provider gate](haystack/provider-gate.md) | Pin providers, and how a snapshot is accepted |
 | [The kernel](haystack/kernel.md) | The native kernel contract (hsr) |
+| [The questions](haystack/questions.md) | The twenty questions a maintainer asks, each one hs line; the utilities stream closes the gaps |
 | [Cold tests](haystack/cold.md) | Outside regimes |
 
 ## 4. The ontology
@@ -52,6 +53,7 @@ where they say so.
 
 | Decision | What it settled |
 | --- | --- |
+| [2026-12-09: verify is one gate](decisions/2026-12-09-verify-is-one-gate.md) | **In force:** verify means the verify gate everywhere (hs, kernel, receipts, hsr); pure mode judges the same requirements from recorded observations, unknown where none |
 | [2026-12-09: haystack alone](decisions/2026-12-09-haystack-alone.md) | **In force:** needle and pals are frozen in this repository; hs is the product until it integrates. The workstreams are `hs streams` |
 | [2026-12-07: maturity is dependable promises](decisions/2026-12-07-maturity-is-dependable-promises.md) | Six promises becoming dependable, not more of the vision implemented |
 | [2026-12-07: surfaces, registry and scale](decisions/2026-12-07-surfaces-registry-and-scale.md) | Hold needle and pals; one command registry; plumbing under porcelain; measured scale |
