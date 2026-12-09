@@ -3,8 +3,10 @@
 Twenty questions that came up again and again while one person and a director agent ran this repository on 9 December 2026.
 Each was answered at the time with a script over `hs register --json`, a `grep` of `docs/register.md` or `git log`.
 Each should be one hs line. This page lists them, with the line that answers each today and the item that closes any gap.
-The utilities stream (`hs streams`, items tagged `#utilities`) carries the gaps. When NS-418 is done, every line here is
-pinned by a test that runs it on a fixture.
+The utilities stream (`hs streams`, items tagged `#utilities`) carries the gaps. Every line here is pinned by
+[questions.test.ts](../../apps/haystack/src/questions.test.ts), which reads this page and runs each backticked line on a
+fixture repository. Add a row and it must run: a row with no case fails the test. A line that cannot run on a fixture
+(`hs attention` reads remote state) is allow-listed in the test with its reason.
 
 Every list reads the same selector everywhere: `--where` on the command line, `where` in a stream, and the kernel's
 `items` op ([packages/lang/src/select.ts](../../packages/lang/src/select.ts)). Its fields include `state`, `pri`, `kind`,
