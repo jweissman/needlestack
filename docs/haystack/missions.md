@@ -23,7 +23,9 @@ A Markdown table with the columns `id`, `name`, `state`, `started`, `target`, `b
 ```
 
 - **Ids** are `m<N>-<phase>-r<k>`: mission number, a phase from the configured list, revision. The id is the
-  authority; a **name** is an optional label shaped `adjective-animal` (lowercase, one hyphen).
+  authority; a **name** is a label shaped `adjective-animal` (lowercase, one hyphen). `hs mission new` mints one
+  when `--name` is left out, the way pals are named (alliterative, the same for the same mission number,
+  never one the register already uses); `--name` overrides it.
 - **States** are `planned`, `active`, `done`, `dropped`. Exactly one mission is active. To start a planned mission,
   change its state by hand (this page's `new` only plans).
 - An empty `brief` cell means the default place, `<dir>/<N>/<phase>/r<k>/brief.md`.

@@ -193,6 +193,22 @@ test("hs gate mission runs the targets as a gate; hs mission new is a dry run un
   expect((await hs("mission", "new", "3", "--name", "Keen_Otter")).stderr).toContain("adjective-animal");
 });
 
+test("hs mission new mints an adjective-animal name when --name is left out: the same each time, never one the register uses", async () => {
+  fixture();
+  const mint = async () => JSON.parse((await hs("mission", "new", "3", "--json")).stdout);
+  const first = await mint();
+  expect(first.name).toMatch(/^[a-z]+-[a-z]+$/);
+  const [adj, animal] = first.name.split("-");
+  expect(adj[0]).toBe(animal[0]);
+  expect((await mint()).name).toBe(first.name);
+  const taken = readFileSync(join(root, "docs/missions.md"), "utf8");
+  expect(taken).not.toContain(`| ${first.name} |`);
+  expect((await hs("mission", "new", "3", "--apply")).code).toBe(0);
+  expect(readFileSync(join(root, "docs/missions.md"), "utf8")).toContain(`| m3-alpha-r1 | ${first.name} | planned |`);
+  // The next mission number mints a name of its own, not the one now taken.
+  expect(JSON.parse((await hs("mission", "new", "4", "--json")).stdout).name).not.toBe(first.name);
+});
+
 test("hs mission advance: dry run, then apply to the next phase; refused when the gate fails, allowed with --force --reason, recorded", async () => {
   fixture({ target: day(-70) });
   const before = readFileSync(join(root, "docs/missions.md"), "utf8");

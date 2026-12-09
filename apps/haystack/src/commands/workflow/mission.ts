@@ -44,11 +44,11 @@ async function missionRun(call: Call): Promise<number | undefined> {
 
   if (action === "new") {
     const n = call.name;
-    if (!n) throw new Error("usage: hs mission new N [--phase PHASE] [--name adjective-animal] [--goal TEXT] [--apply]");
+    if (!n) throw new Error("usage: hs mission new N [--phase PHASE] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]");
     const make = () => M.planNew(ctx, n, { phase: one(o, "phase"), name: one(o, "name"), goal: one(o, "goal") });
     const apply = o.flags.has("apply");
     const plan = apply ? await M.applyPlan(ctx, make) : await make();
-    out(call, { id: plan.id, applied: apply, actions: plan.actions }, `${apply ? "wrote" : "would write"} mission ${plan.id}:\n${plan.actions.map((a) => `  ${a}`).join("\n")}${apply ? "" : "\n(dry run: --apply writes them)"}`);
+    out(call, { id: plan.id, name: plan.name, applied: apply, actions: plan.actions }, `${apply ? "wrote" : "would write"} mission ${plan.id}:\n${plan.actions.map((a) => `  ${a}`).join("\n")}${apply ? "" : "\n(dry run: --apply writes them)"}`);
     return 0;
   }
 
@@ -90,7 +90,7 @@ export const command: Command = {
   usage: [
     "mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA",
     "mission list | show ID [--json]       the mission register; one mission as it stands",
-    "mission new N [--phase P] [--name adjective-animal] [--goal TEXT] [--apply]",
+    "mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]",
     "                                      a planned mission: its register row and a brief skeleton (dry run without --apply)",
     "mission advance [--revision] [--force --reason R] [--apply]",
     "                                      the next phase (or revision) once `hs gate mission` holds; --force records why it did not",

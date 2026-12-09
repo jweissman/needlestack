@@ -15,6 +15,7 @@ import {
 } from "./mission-register.ts";
 import { isWork, tables, type Item } from "./register.ts";
 import { itemPicker } from "./sprint.ts";
+import { mintName } from "../../../packages/postbox/src/names.ts";
 
 const DAY = 86_400_000;
 /** How many sprints of velocity are read. */
@@ -234,6 +235,8 @@ export interface Plan {
   actions: string[];
   /** Files to write, relative to the root, whole. */
   files: { path: string; text: string }[];
+  /** The mission's name, when the plan gives it one (`new` mints it when --name is left out). */
+  name?: string;
   id: string;
   from?: string;
 }
@@ -271,13 +274,17 @@ export async function planNew(ctx: RunContext, n: string, o: { phase?: string; n
   const brief = briefPathOf(m, parseMissionId(id)!);
   if (reg.rows.some((r) => r.id === id)) throw new Error(`${id} already exists in ${m.register}`);
   if (existsSync(join(ctx.root, brief))) throw new Error(`${brief} already exists; refusing to overwrite it`);
-  const row = { id, name: o.name ?? "", state: "planned", started: "", target: "", brief };
+  // No --name: mint one the way pals are named (packages/postbox/src/names.ts): alliterative adjective-animal,
+  // the same for the same mission number, never one this register already uses. --name overrides it.
+  const name = o.name ?? mintName(`mission-${n}`, new Set(reg.rows.map((r) => r.name).filter(Boolean))).name;
+  const row = { id, name, state: "planned", started: "", target: "", brief };
   return {
     id,
-    actions: [`add ${id}${o.name ? ` (${o.name})` : ""} to ${m.register}, state planned`, `write the brief skeleton ${brief}`],
+    name,
+    actions: [`add ${id} (${name}) to ${m.register}, state planned`, `write the brief skeleton ${brief}`],
     files: [
       { path: m.register, text: withRow(reg.text, row) },
-      { path: brief, text: renderBrief({ goal: o.goal ?? "", targets: [], epics: [], initiatives: [], scope: "" }, proseFor(id, o.name, "Why this mission, what done looks like, and what is out of scope.")) },
+      { path: brief, text: renderBrief({ goal: o.goal ?? "", targets: [], epics: [], initiatives: [], scope: "" }, proseFor(id, name, "Why this mission, what done looks like, and what is out of scope.")) },
     ],
   };
 }
