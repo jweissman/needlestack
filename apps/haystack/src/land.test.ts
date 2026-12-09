@@ -133,6 +133,27 @@ describe("hs land", () => {
     expect(l.gateRuns).toBeGreaterThan(1);
   });
 
+  test("NS-419: a stacked commit's leading ids close their items; mid-sentence mentions, closed and unknown ids do not", async () => {
+    const ctx = repo({ ...CONFIG, register: { sources: ["register.md"] } });
+    const rows = [1, 2, 3, 4, 5, 6, 7].map((n) => `| NS-${n} | item ${n} | ${n === 6 ? "closed" : "open"} |`).join("\n");
+    commit(ctx.root, "register.md", `| id | what | state |\n|---|---|---|\n${rows}\n`);
+    const a = await newLane(ctx.root, "NS-1");
+    commit(a.path, "b.txt");
+    sh(a.path, "commit", "--quiet", "--allow-empty", "-m", "NS-2, NS-3 and NS-9: a list, one unknown");
+    sh(a.path, "commit", "--quiet", "--allow-empty", "-m", "NS-4: first; NS-6: already closed");
+    sh(a.path, "commit", "--quiet", "--allow-empty", "-m", "Fix a thing (blocks NS-5), found landing NS-7");
+    const l = await land(ctx, ["NS-1"]);
+    expect(l.closed).toEqual(["NS-1", "NS-4", "NS-2", "NS-3"]);
+    expect(l.warnings).toEqual(["NS-9"]);
+    const out = renderLanding(l);
+    expect(out).toContain("closed: NS-1 NS-4 NS-2 NS-3");
+    expect(out).toContain("warning: a commit subject leads with NS-9");
+    expect(sh(ctx.root, "log", "-1", "--format=%s", "main")).toBe("Land NS-1 NS-4 NS-2 NS-3: close their register items");
+    const register = sh(ctx.root, "show", "main:register.md");
+    expect(register).toContain("| NS-5 | item 5 | open |");
+    expect(register).toContain("| NS-7 | item 7 | open |");
+  });
+
   test("the landing commit closes the landed lanes' register items, not the culprit's, and not on a dry run", async () => {
     const ctx = repo({ ...CONFIG, register: { sources: ["register.md"] } });
     commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| NS-1 | one | open |\n| NS-2 | two | open |\n| NS-3 | three | active |\n");

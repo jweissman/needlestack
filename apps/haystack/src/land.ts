@@ -50,6 +50,8 @@ export interface Landing {
   changes: ChangeResult[];
   /** Register items the landing commit closed. */
   closed: string[];
+  /** Ids a stacked commit subject led with that the register does not have (NS-419): ignored, and said. */
+  warnings?: string[];
   /** Set when status is ff-failed: why trunk did not move (NS-408). */
   failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
@@ -220,6 +222,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let head = from;
   let change: ConfigChange | undefined;
   const closed: string[] = [];
+  const warnings: string[] = [];
   try {
     const batch = config.land?.batch ?? Infinity;
     for (const [i, c] of changes.entries()) {
@@ -288,8 +291,19 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // Haystack owns the lifecycle (NS-135): the landing commit closes the landed lanes' register items.
       git(wt, "reset", "--hard", "--quiet", head);
       const { items } = await readRegister(wt, config.register);
-      for (const c of results.filter((r) => r.status === "stacked")) {
-        const item = items.find((i) => i.id === (c.item ?? c.name));
+      const stacked = results.filter((r) => r.status === "stacked");
+      // NS-419: also the items a stacked commit's subject leads with, in the register's own id prefixes.
+      const prefixes = new Set([...(config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
+      const wanted = stacked.map((c) => c.item ?? c.name);
+      for (const c of stacked) {
+        for (const subject of git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n"))
+          for (const id of leadingIds(subject, prefixes)) {
+            if (items.some((i) => i.id === id)) wanted.push(id);
+            else if (!warnings.includes(id)) warnings.push(id);
+          }
+      }
+      for (const id of new Set(wanted)) {
+        const item = items.find((i) => i.id === id);
         if (!item || item.state === "closed") continue;
         const patch = await planSetState(wt, config.register, item.id, "closed");
         await Bun.write(join(wt, patch.path), patch.next);
@@ -328,9 +342,25 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     await markLanded(root, marks);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, ...(warnings.length ? { warnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
+}
+
+const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
+
+/**
+ * The register ids a commit subject leads with (NS-419): a leading list ("NS-1, NS-2 and NS-3: ...") and the same
+ * after each "; " ("NS-1: ...; NS-2: ..."). An id mentioned mid-sentence is not led with and is not returned, and
+ * only ids in one of the register's own prefixes count.
+ */
+export function leadingIds(subject: string, prefixes: Set<string>): string[] {
+  const ids: string[] = [];
+  for (const clause of subject.split("; ")) {
+    const m = /^\s*([A-Za-z]+-\d+(?:\s*(?:,\s*and|,|and|&)\s*[A-Za-z]+-\d+)*)\s*:/.exec(clause);
+    if (m) ids.push(...m[1]!.match(/[A-Za-z]+-\d+/g)!.filter((id) => prefixes.has(idPrefix(id))));
+  }
+  return ids;
 }
 
 export function renderLanding(l: Landing): string {
@@ -353,6 +383,7 @@ export function renderLanding(l: Landing): string {
     if (c.loosened.length) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
   if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
+  for (const w of l.warnings ?? []) lines.push(`  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   lines.push(`  receipt → ${l.receipt}`);

@@ -48,6 +48,13 @@ stacked, the register items it closed, the gate's name and verdict, and the head
 committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
 (`at`); the receipt does not record how long the gate took. A receipt that cannot be read is skipped. Nothing is written.
 
+## What closes (NS-419)
+
+`hs land` closes the register item of each landed lane, and every open item that a landed commit's subject *leads
+with*: a leading list (`NS-411, NS-412 and NS-413: ...`) or a clause after `; ` (`NS-388: ...; NS-389: ...`), in the
+register's own id prefixes. An id mentioned mid-sentence is never closed; an id the register lacks is ignored and
+reported as a `warning:` line. The landing commit, the receipt's `closed` list and the `closed:` line name them all.
+
 ## What is coming
 
 - **NS-363, `hs landing run`:** takes a lease, checks trunk status before each entry, lets a `mend`-tagged entry
