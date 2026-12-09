@@ -48,8 +48,12 @@ export interface Landing {
   gateRuns: number;
   status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
-  /** Register items the landing commit closed. */
+  /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
   closed: string[];
+  /** Register items the candidate closes: staged in the judged head, not yet on trunk unless status is landed (NS-397, NS-422). */
+  proposed: string[];
+  /** The revision the gate judged. It equals head: what is published is what was judged (NS-397). */
+  judged?: string;
   /** Ids a stacked commit subject led with that the register does not have (NS-419): ignored, and said. */
   warnings?: string[];
   /** Set when status is ff-failed: why trunk did not move (NS-408). */
@@ -229,8 +233,37 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let gateRuns = 0;
   let head = from;
   let change: ConfigChange | undefined;
-  const closed: string[] = [];
-  const warnings: string[] = [];
+  let proposed: string[] = [];
+  let warnings: string[] = [];
+  /**
+   * NS-397: stage the register closures (the stacked changes' items, and the ids their commit subjects lead with, NS-419)
+   * as a commit on the worktree's head, so the gate judges the very revision that is published. Used by the full batch and
+   * by every bisect trial, so each tested subset carries only its own closures.
+   */
+  const stage = async (cs: ChangeResult[]): Promise<{ head: string; proposed: string[]; warnings: string[] }> => {
+    const { items } = await readRegister(wt, config.register);
+    const prefixes = new Set([...(config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
+    const wanted = cs.map((c) => c.item ?? c.name);
+    const unknown: string[] = [];
+    for (const c of cs) {
+      for (const subject of git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n"))
+        for (const id of leadingIds(subject, prefixes)) {
+          if (items.some((i) => i.id === id)) wanted.push(id);
+          else if (!unknown.includes(id)) unknown.push(id);
+        }
+    }
+    const ids: string[] = [];
+    for (const id of new Set(wanted)) {
+      const item = items.find((i) => i.id === id);
+      if (!item || item.state === "closed") continue;
+      const patch = await planSetState(wt, config.register, item.id, "closed");
+      await Bun.write(join(wt, patch.path), patch.next);
+      git(wt, "add", "--", patch.path);
+      ids.push(item.id);
+    }
+    if (ids.length) git(wt, "commit", "--quiet", "-m", `Land ${ids.join(" ")}: close ${ids.length === 1 ? "its register item" : "their register items"}`);
+    return { head: git(wt, "rev-parse", "HEAD"), proposed: ids, warnings: unknown };
+  };
   try {
     const batch = config.land?.batch ?? Infinity;
     for (const [i, c] of changes.entries()) {
@@ -242,6 +275,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       else results.push({ ...c, commits, tip, ...stack(wt, c, base, strategy, driver) });
     }
     head = git(wt, "rev-parse", "HEAD");
+    if (head !== from) ({ head, proposed, warnings } = await stage(results.filter((r) => r.status === "stacked")));
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
     const judge = async (h: string): Promise<{ gate: GateResult; change?: ConfigChange }> => {
@@ -254,12 +288,12 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const { name, gate: g } = landGate(cfg);
       return { gate: await runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name), change: found };
     };
-    const trial = async (cs: ChangeResult[]): Promise<{ head: string; gate?: GateResult; change?: ConfigChange }> => {
+    const trial = async (cs: ChangeResult[]): Promise<{ head: string; proposed: string[]; warnings: string[]; gate?: GateResult; change?: ConfigChange }> => {
       git(wt, "reset", "--hard", "--quiet", from);
-      for (const c of cs) if (stack(wt, c, baseOf(c), strategy, driver).status !== "stacked") return { head: from };
-      const h = git(wt, "rev-parse", "HEAD");
+      for (const c of cs) if (stack(wt, c, baseOf(c), strategy, driver).status !== "stacked") return { head: from, proposed: [], warnings: [] };
+      const staged = await stage(cs);
       gateRuns++;
-      return { head: h, ...(await judge(h)) };
+      return { ...staged, ...(await judge(staged.head)) };
     };
     if (head !== from) {
       gateRuns++;
@@ -279,7 +313,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         const t = await trial([...good, ...left]);
         if (t.gate?.passed) {
           good.push(...left);
-          [head, gate, change] = [t.head, t.gate, t.change];
+          [head, gate, change, proposed, warnings] = [t.head, t.gate, t.change, t.proposed, t.warnings];
           // good + right is the set that just failed: no need to gate it again.
           return bisect(right, failed);
         }
@@ -287,7 +321,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         const u = await trial([...good, ...right]);
         if (u.gate?.passed) {
           good.push(...right);
-          [head, gate, change] = [u.head, u.gate, u.change];
+          [head, gate, change, proposed, warnings] = [u.head, u.gate, u.change, u.proposed, u.warnings];
         } else await bisect(right, u.gate);
       };
       await bisect(results.filter((c) => c.status === "stacked"), gate);
@@ -296,31 +330,11 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     if (gate?.passed && change?.loosened.length && opts.acceptConfig) change.accepted = { by: whoAmI(root), at: new Date().toISOString() };
     const refused = !!(gate?.passed && change?.loosened.length && !change.accepted);
     if (gate?.passed && !refused && !opts.dryRun) {
-      // Haystack owns the lifecycle (NS-135): the landing commit closes the landed lanes' register items.
-      git(wt, "reset", "--hard", "--quiet", head);
-      const { items } = await readRegister(wt, config.register);
-      const stacked = results.filter((r) => r.status === "stacked");
-      // NS-419: also the items a stacked commit's subject leads with, in the register's own id prefixes.
-      const prefixes = new Set([...(config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
-      const wanted = stacked.map((c) => c.item ?? c.name);
-      for (const c of stacked) {
-        for (const subject of git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n"))
-          for (const id of leadingIds(subject, prefixes)) {
-            if (items.some((i) => i.id === id)) wanted.push(id);
-            else if (!warnings.includes(id)) warnings.push(id);
-          }
-      }
-      for (const id of new Set(wanted)) {
-        const item = items.find((i) => i.id === id);
-        if (!item || item.state === "closed") continue;
-        const patch = await planSetState(wt, config.register, item.id, "closed");
-        await Bun.write(join(wt, patch.path), patch.next);
-        git(wt, "add", "--", patch.path);
-        closed.push(item.id);
-      }
-      if (closed.length) {
-        git(wt, "commit", "--quiet", "-m", `Land ${closed.join(" ")}: close ${closed.length === 1 ? "its register item" : "their register items"}`);
-        head = git(wt, "rev-parse", "HEAD");
+      // NS-422: an untracked file the candidate would write blocks the fast-forward; say so before anything is published.
+      if (ok(root, "symbolic-ref", "--quiet", "HEAD") && git(root, "symbolic-ref", "--short", "HEAD") === trunk) {
+        const untracked = new Set(git(root, "ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean));
+        const blocking = git(root, "diff", "--name-only", from, head).split("\n").filter((f) => untracked.has(f));
+        if (blocking.length) throw new Error(`untracked files in the main worktree are in the way of this landing (${blocking.join(", ")}): move or remove them, then land again`);
       }
     }
   } finally {
@@ -343,6 +357,9 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       ok(root, "update-ref", `refs/haystack/${id}`, head);
     }
   }
+  // NS-397: what is published is what the gate judged. NS-422: closures are closed only once trunk moved.
+  const judged = gate ? head : undefined;
+  const closed = status === "landed" ? proposed : [];
   if (status === "landed") {
     // The lanes' branches keep their own commits (rebase-ff cherry-picks; squash and merge make new ones): record what landed so they stop showing as ahead (NS-258).
     const marks: Record<string, LandedMark> = {};
@@ -350,7 +367,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     await markLanded(root, marks);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, ...(warnings.length ? { warnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -369,6 +386,16 @@ export function leadingIds(subject: string, prefixes: Set<string>): string[] {
     if (m) ids.push(...m[1]!.match(/[A-Za-z]+-\d+/g)!.filter((id) => prefixes.has(idPrefix(id))));
   }
   return ids;
+}
+
+/** The closures a receipt proposed. Old receipts only have `closed`, which was never true unless the status is landed (NS-422). */
+export function proposedOf(l: Pick<Landing, "status" | "closed" | "proposed">): string[] {
+  return l.proposed ?? (l.status === "landed" ? [] : l.closed ?? []);
+}
+
+/** The closures actually applied to trunk. */
+export function closedOf(l: Pick<Landing, "status" | "closed">): string[] {
+  return l.status === "landed" ? l.closed ?? [] : [];
 }
 
 export function renderLanding(l: Landing): string {
@@ -390,7 +417,10 @@ export function renderLanding(l: Landing): string {
     if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)`);
     if (c.loosened.length) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
-  if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
+  const attempted = proposedOf(l);
+  if (l.status === "landed") {
+    if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
+  } else if (attempted.length) lines.push(`  proposed (not closed; ${l.status}): ${attempted.join(" ")}`);
   for (const w of l.warnings ?? []) lines.push(`  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);

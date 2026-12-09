@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { configChange, land, landGate, renderLanding } from "./land.ts";
-import { newLane } from "./lanes.ts";
+import { commonDir, newLane } from "./lanes.ts";
+import { landingHistory, renderHistory } from "./landing-history.ts";
+import { registerHistory, renderRegisterHistory } from "./register-history.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";
@@ -298,5 +300,99 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
     expect(lines).toContain("(fail) the flaky one");
     expect(lines).toContain("expect(");
     expect(JSON.stringify(await Bun.file(l.receipt).json())).toContain("the flaky one");
+  });
+
+  // NS-397 / NS-422: the gate judges the candidate that is published, closures included; closures count only once trunk moved.
+  const SENSITIVE: HaystackConfig = {
+    support: { test: { command: `! grep -q "TK-1 | .* | closed" register.md`, permissions: ["repository:read"] } },
+    gate: { land: { requires: ["repo:test"] } },
+    register: { sources: ["register.md"], prefixes: ["TK"] },
+  };
+  const tkRepo = (config: HaystackConfig = SENSITIVE) => {
+    const ctx = repo(config);
+    commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| TK-1 | one | open |\n");
+    return ctx;
+  };
+  const subjectBranch = async (ctx: RunContext, lane: string, subject: string, file = "b.txt") => {
+    const a = await newLane(ctx.root, lane);
+    writeFileSync(join(a.path, file), "x\n");
+    sh(a.path, "add", ".");
+    sh(a.path, "commit", "--quiet", "-m", subject);
+  };
+
+  test("NS-397: a landing never publishes a head its own gate rejects, and the receipt's judged revision is the published head", async () => {
+    const ctx = tkRepo();
+    await subjectBranch(ctx, "TK-9", "TK-1: do the thing");
+    const before = sh(ctx.root, "rev-parse", "main");
+    const l = await land(ctx, ["TK-9"]);
+    expect(l.status).toBe("gate-failed"); // the gate judged the closure, and it rejects it
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
+    expect(l.closed).toEqual([]);
+    expect(l.judged).toBe(l.head);
+  });
+
+  test("NS-397: a gate that does not mind the closure passes, and the published head is the judged one with the closure in it", async () => {
+    const ctx = tkRepo({ ...SENSITIVE, support: { test: { command: `grep -q "TK-1 | .* | closed" register.md`, permissions: ["repository:read"] } } });
+    await subjectBranch(ctx, "TK-9", "TK-1: do the thing");
+    const l = await land(ctx, ["TK-9"]);
+    expect(l.status).toBe("landed");
+    expect(l.judged).toBe(l.head);
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(l.head);
+    expect(l.closed).toEqual(["TK-1"]);
+    expect(l.proposed).toEqual(["TK-1"]);
+    expect(sh(ctx.root, "show", "main:register.md")).toContain("| TK-1 | one | closed |");
+  });
+
+  test("NS-397: a bisect trial carries only its own closures", async () => {
+    const ctx = tkRepo({ ...SENSITIVE, support: { test: { command: `test ! -f bad.txt && ! grep -q "TK-1 | .* | closed" register.md`, permissions: ["repository:read"] } } });
+    commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| TK-1 | one | open |\n| TK-2 | two | open |\n");
+    await subjectBranch(ctx, "TK-2", "TK-2: fine", "c.txt");
+    await subjectBranch(ctx, "TK-9", "TK-1: closes what the gate forbids", "d.txt");
+    const l = await land(ctx, ["TK-2", "TK-9"]);
+    expect(l.status).toBe("landed");
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "culprit"]);
+    expect(l.closed).toEqual(["TK-2"]);
+    expect(l.judged).toBe(l.head);
+    expect(sh(ctx.root, "show", "main:register.md")).toContain("| TK-1 | one | open |");
+  });
+
+  test("NS-422: an ff-failed landing proposes its closures and closes nothing, in the receipt and in both histories", async () => {
+    const ctx = tkRepo();
+    ctx.config = { ...SENSITIVE, support: { test: { command: `git -C ${ctx.root} commit --quiet --allow-empty -m moved`, permissions: ["repository:read"] } } };
+    await subjectBranch(ctx, "TK-9", "TK-1: do the thing");
+    const l = await land(ctx, ["TK-9"]);
+    expect(l.status).toBe("ff-failed");
+    expect(l.proposed).toEqual(["TK-1"]);
+    expect(l.closed).toEqual([]);
+    expect(renderLanding(l)).toContain("proposed (not closed; ff-failed): TK-1");
+    expect(renderLanding(l)).not.toContain("closed: TK-1");
+    const hist = renderHistory(await landingHistory(ctx.root, new Date(0)));
+    expect(hist).toContain("proposed: TK-1");
+    expect(hist).not.toContain("closed: TK-1");
+    const rh = renderRegisterHistory((await registerHistory(ctx.root, { sources: ["register.md"] }, "TK-1"))!);
+    expect(rh).toContain("proposed by (not closed) landing");
+    expect(rh).not.toContain("closed by landing");
+  });
+
+  test("NS-422: an untracked file the candidate would write is refused before anything is published", async () => {
+    const ctx = tkRepo({ ...SENSITIVE, support: { test: { command: "true", permissions: ["repository:read"] } } });
+    await subjectBranch(ctx, "TK-9", "TK-1: do the thing");
+    writeFileSync(join(ctx.root, "b.txt"), "in the way\n");
+    const before = sh(ctx.root, "rev-parse", "main");
+    await expect(land(ctx, ["TK-9"])).rejects.toThrow(/untracked files in the main worktree are in the way.*b\.txt/);
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
+    expect(sh(ctx.root, "show", "main:register.md")).toContain("| TK-1 | one | open |");
+  });
+
+  test("NS-422: an old receipt (not landed, closed: [X]) reads as an attempt", async () => {
+    const ctx = tkRepo();
+    const dir = join(commonDir(ctx.root), "haystack", "landings");
+    mkdirSync(dir, { recursive: true });
+    const old = { id: "land-old", at: new Date().toISOString(), trunk: "main", strategy: "rebase-ff", from: "a".repeat(40), head: "b".repeat(40), gateRuns: 1, status: "ff-failed", changes: [], closed: ["X-1"], receipt: "" };
+    writeFileSync(join(dir, "land-old.json"), JSON.stringify(old));
+    expect(renderHistory(await landingHistory(ctx.root, new Date(0)))).toContain("proposed: X-1");
+    expect(renderHistory(await landingHistory(ctx.root, new Date(0)))).not.toContain("closed: X-1");
+    const rh = renderRegisterHistory((await registerHistory(ctx.root, { sources: ["register.md"] }, "X-1"))!);
+    expect(rh).toContain("proposed by (not closed) landing land-old");
   });
 });

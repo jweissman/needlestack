@@ -3,6 +3,7 @@
 // the repository's text. Nothing is written.
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
+import { closedOf, proposedOf } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
@@ -27,7 +28,7 @@ export interface History {
   examined: number;
   capped: boolean;
   events: Change[];
-  landings: { id: string; at: string; head: string; status: string }[];
+  landings: { id: string; at: string; head: string; status: string; closed: boolean }[];
   lanes: { id: string; branch: string; created: string; landed?: boolean }[];
   commits: Commit[];
   commitsMore: number;
@@ -98,9 +99,9 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
   }
 
   const landings = (await landingHistory(root, new Date(0)))
-    .filter((l) => (l.closed ?? []).includes(id))
+    .filter((l) => closedOf(l).includes(id) || proposedOf(l).includes(id))
     .reverse()
-    .map((l) => ({ id: l.id, at: l.at, head: l.head, status: l.status }));
+    .map((l) => ({ id: l.id, at: l.at, head: l.head, status: l.status, closed: closedOf(l).includes(id) }));
   const lanes = (await readLanes(root)).filter((l) => l.item === id).map((l) => ({ id: l.id, branch: l.branch, created: l.created, landed: l.landed ? true : undefined }));
 
   const bound = `(^|[^A-Za-z0-9-])${idPattern(id)}($|[^A-Za-z0-9-])`;
@@ -147,7 +148,7 @@ export function renderRegisterHistory(h: History): string {
     else if (e.event === "removed") out.push(`  removed    ${at}  ${e.subject}`);
     else out.push(`  changed    ${at}  ${e.changes.map((c) => `${c.field} ${cut(c.from)} → ${cut(c.to)}`).join("; ")}  (${cut(e.subject, 50)})`);
   }
-  for (const l of h.landings) out.push(`  closed by landing ${l.id}  ${day(l.at)}  ${l.head.slice(0, 7)}  ${l.status}`);
+  for (const l of h.landings) out.push(`  ${l.closed ? "closed by" : "proposed by (not closed)"} landing ${l.id}  ${day(l.at)}  ${l.head.slice(0, 7)}  ${l.status}`);
   for (const l of h.lanes) out.push(`  lane       ${l.id}  ${l.branch}  ${day(l.created)}${l.landed ? "  landed" : ""}`);
   if (h.commits.length || h.files.length) out.push("  cited in");
   if (h.commitsMore) out.push(`    ... and ${h.commitsMore} earlier commits`);

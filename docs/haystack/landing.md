@@ -44,7 +44,7 @@ hs landing history --since v0.4 --json
 
 Read from the landing receipts, `<git common dir>/haystack/landings/*.json`, which `hs land` writes for every
 landing, landed or not. Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
-stacked, the register items it closed, the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the
+stacked, the register items it closed (or, when it did not land, proposed), the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the
 committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
 (`at`); the receipt does not record how long the gate took. A receipt that cannot be read is skipped. Nothing is written.
 
@@ -54,6 +54,18 @@ committer time of a branch, tag or SHA) set the start; `--json` gives the same f
 with*: a leading list (`NS-411, NS-412 and NS-413: ...`) or a clause after `; ` (`NS-388: ...; NS-389: ...`), in the
 register's own id prefixes. An id mentioned mid-sentence is never closed; an id the register lacks is ignored and
 reported as a `warning:` line. The landing commit, the receipt's `closed` list and the `closed:` line name them all.
+
+**The gate judges what is published (NS-397).** The closures are staged as a commit on the candidate *before* the
+gate runs, so the landing gate sees the register as it will be on trunk, and trunk moves to exactly that judged head.
+Every bisect trial stages only its own subset's closures. The receipt's `judged` is the revision the gate ran on and
+equals `head`; `hs land` aborts rather than publish a head that differs.
+
+**Proposed is not closed (NS-422).** The receipt keeps `proposed` (the closures staged in the candidate) apart from
+`closed` (applied to trunk), which is set only after trunk actually moved, so it is empty unless the status is
+`landed`. `hs landing history` and `hs register history` show a closure on a landing that did not land as
+`proposed`, never `closed`; an older receipt with a `closed` list and another status is read the same way. Before
+publishing, `hs land` also refuses when an untracked file in the main worktree is one the candidate would write (it
+would otherwise end as `ff-failed`).
 
 ## What is coming
 

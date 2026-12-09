@@ -31,12 +31,13 @@ async function landingRun(call: Call): Promise<number | undefined> {
   }
   if (action === "history") {
     const h = await import("../../landing-history.ts");
+    const { closedOf, proposedOf } = await import("../../land.ts");
     const since = o.values.get("since")?.[0];
     const days = Number(one(o, "days") ?? 7);
     if (!Number.isFinite(days) || days < 0) throw new Error("--days wants a number of days");
     const from = since ? h.refTime(root, since) : new Date(Date.now() - days * 86_400_000);
     const ls = await h.landingHistory(root, from);
-    const view = ls.map((l) => ({ at: l.at, status: l.status, id: l.id, head: l.head, trunk: l.trunk, stacked: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: l.closed, gate: l.gate ? { name: l.gate.name, passed: l.gate.passed } : undefined, gateRuns: l.gateRuns }));
+    const view = ls.map((l) => ({ at: l.at, status: l.status, id: l.id, head: l.head, trunk: l.trunk, stacked: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: closedOf(l), proposed: proposedOf(l), gate: l.gate ? { name: l.gate.name, passed: l.gate.passed } : undefined, gateRuns: l.gateRuns }));
     console.log(json ? JSON.stringify(view, null, 2) : h.renderHistory(ls));
     return 0;
   }
