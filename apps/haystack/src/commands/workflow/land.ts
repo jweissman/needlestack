@@ -11,7 +11,7 @@ async function landRun(call: Call): Promise<number | undefined> {
   const names = o.words.slice(1);
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
   if (!ctx.config.land?.support || names.length > 1 || (await landing.findChange(root, action))) {
-    const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run") });
+    const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run"), acceptConfig: o.flags.has("accept-config") });
     console.log(json ? JSON.stringify(l, null, 2) : landing.renderLanding(l));
     return l.status === "landed" || l.status === "dry-run" ? 0 : 1;
   }
@@ -25,7 +25,7 @@ export const command: Command = {
   order: 130,
   mode: "land",
   summary: "stack lanes on trunk, gate the batch once, fast-forward, receipt",
-  usage: ["land LANE... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
+  usage: ["land LANE... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
   beyond: ["git"],
   run: landRun,
 };

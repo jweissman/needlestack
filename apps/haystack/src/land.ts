@@ -6,9 +6,9 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/.
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Gate } from "../../../packages/protocol/src/index.ts";
+import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
@@ -46,17 +46,39 @@ export interface Landing {
   gate?: GateResult;
   /** How many times the gate ran: 1, plus the bisect's trials. */
   gateRuns: number;
-  status: "landed" | "dry-run" | "gate-failed" | "nothing-to-land";
+  status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "nothing-to-land";
   changes: ChangeResult[];
   /** Register items the landing commit closed. */
   closed: string[];
+  /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
+  config?: ConfigChange;
   receipt: string;
+}
+
+/**
+ * What a batch that changes .haystack does to the landing gate (NS-388). The gate that runs is the integration
+ * head's; trunk's is the baseline a lane may not quietly loosen. Loosening is: a requirement trunk's gate has that
+ * the batch's gate lacks (removed), or one both have whose definition the batch changed or deleted (changed).
+ * New requirements, and new entries in a ratchet, boundary, measure or support table, tighten and need no flag.
+ */
+export interface ConfigChange {
+  /** The .haystack diff, trunk to integration head. */
+  diff: string;
+  removed: string[];
+  changed: string[];
+  added: string[];
+  /** Removed and changed: the requirements that make this batch need --accept-config. */
+  loosened: string[];
+  /** Set when a person passed --accept-config. */
+  accepted?: { by: string; at: string };
 }
 
 export interface LandOptions {
   into?: string;
   strategy?: string;
   dryRun?: boolean;
+  /** A person approves what the batch's .haystack change loosens in the landing gate (NS-388). */
+  acceptConfig?: boolean;
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -95,6 +117,36 @@ export function landGate(config: RunContext["config"]): { name: string; gate: Ga
   const offload = config.land?.offload;
   return { name, gate: offload ? { ...base, requires: [...base.requires, `repo:${offload}`] } : base };
 }
+
+/** The named definitions a requirement judges by, so "changed" can be told from "unchanged" (NS-388). */
+function definitions(config: RunContext["config"], req: string): Record<string, unknown> {
+  const [head, ...rest] = req.split(":");
+  const arg = rest.join(":").trim();
+  const table = (t: Record<string, unknown> | undefined, only?: string) => Object.fromEntries(Object.entries(t ?? {}).filter(([k]) => !only || k === only || new Bun.Glob(only).match(k)));
+  if (req === "ratchets") return table(config.ratchet);
+  if (head === "ratchet") return table(config.ratchet, arg);
+  if (req === "boundaries") return table(config.boundary);
+  if (head === "boundary") return table(config.boundary, arg);
+  if (head === "measure") return table(config.measure, arg.split(/\s/)[0]);
+  if (head === "repo") return table(config.support, arg);
+  return {};
+}
+
+/** Trunk's landing gate against the batch's: see ConfigChange. Pure. */
+export function configChange(trunk: RunContext["config"], head: RunContext["config"], diff = ""): ConfigChange {
+  const [a, b] = [landGate(trunk).gate.requires, landGate(head).gate.requires];
+  const removed = a.filter((r) => !b.includes(r));
+  const added = b.filter((r) => !a.includes(r));
+  const changed: string[] = [];
+  for (const r of a.filter((r) => b.includes(r))) {
+    const [was, now] = [definitions(trunk, r), definitions(head, r)];
+    const gone = Object.keys(was).filter((k) => !(k in now) || JSON.stringify(was[k]) !== JSON.stringify(now[k]));
+    if (gone.length) changed.push(`${r} (${gone.join(", ")})`);
+  }
+  return { diff, removed, changed, added, loosened: [...removed, ...changed] };
+}
+
+const whoAmI = (root: string) => Bun.spawnSync(["git", "config", "user.name"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || process.env.USER || "unknown";
 
 const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
@@ -153,10 +205,13 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   git(root, "worktree", "add", "--quiet", "--detach", wt, from);
 
   const driver = registerDriver(wt, config, dir);
+  // Trunk's own committed config is the baseline a batch that changes .haystack is judged against (NS-388).
+  const trunkConfig = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt).catch(() => config) : config;
   const results: ChangeResult[] = [];
   let gate: GateResult | undefined;
   let gateRuns = 0;
   let head = from;
+  let change: ConfigChange | undefined;
   const closed: string[] = [];
   try {
     const batch = config.land?.batch ?? Infinity;
@@ -170,18 +225,27 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     }
     head = git(wt, "rev-parse", "HEAD");
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
-    const { name, gate: g } = landGate(config);
-    const gateCtx = { ...ctx, root: wt, config: { ...config, gate: { ...config.gate, [name]: g } } };
-    const trial = async (cs: ChangeResult[]): Promise<{ head: string; gate?: GateResult }> => {
+    // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
+    const judge = async (h: string): Promise<{ gate: GateResult; change?: ConfigChange }> => {
+      let cfg = config;
+      let found: ConfigChange | undefined;
+      if (!okGit(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
+        cfg = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt) : ({} as typeof config);
+        found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"));
+      }
+      const { name, gate: g } = landGate(cfg);
+      return { gate: await runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name), change: found };
+    };
+    const trial = async (cs: ChangeResult[]): Promise<{ head: string; gate?: GateResult; change?: ConfigChange }> => {
       git(wt, "reset", "--hard", "--quiet", from);
       for (const c of cs) if (stack(wt, c, git(root, "merge-base", from, c.branch), strategy, driver).status !== "stacked") return { head: from };
       const h = git(wt, "rev-parse", "HEAD");
       gateRuns++;
-      return { head: h, gate: await runGate({ ...gateCtx, revision: h.slice(0, 12) }, name) };
+      return { head: h, ...(await judge(h)) };
     };
     if (head !== from) {
       gateRuns++;
-      gate = await runGate({ ...gateCtx, revision: head.slice(0, 12) }, name);
+      ({ gate, change } = await judge(head));
     }
     if (gate && !gate.passed) {
       // Bisect: `good` only grows on a passing gate, so what lands is exactly what was last gated.
@@ -197,7 +261,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         const t = await trial([...good, ...left]);
         if (t.gate?.passed) {
           good.push(...left);
-          [head, gate] = [t.head, t.gate];
+          [head, gate, change] = [t.head, t.gate, t.change];
           // good + right is the set that just failed: no need to gate it again.
           return bisect(right, failed);
         }
@@ -205,12 +269,15 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         const u = await trial([...good, ...right]);
         if (u.gate?.passed) {
           good.push(...right);
-          [head, gate] = [u.head, u.gate];
+          [head, gate, change] = [u.head, u.gate, u.change];
         } else await bisect(right, u.gate);
       };
       await bisect(results.filter((c) => c.status === "stacked"), gate);
     }
-    if (gate?.passed && !opts.dryRun) {
+    // A lane cannot loosen its own gate: what it removed or changed lands only with a person's --accept-config.
+    if (gate?.passed && change?.loosened.length && opts.acceptConfig) change.accepted = { by: whoAmI(root), at: new Date().toISOString() };
+    const refused = !!(gate?.passed && change?.loosened.length && !change.accepted);
+    if (gate?.passed && !refused && !opts.dryRun) {
       // Haystack owns the lifecycle (NS-135): the landing commit closes the landed lanes' register items.
       git(wt, "reset", "--hard", "--quiet", head);
       const { items } = await readRegister(wt, config.register);
@@ -232,7 +299,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     rmSync(wt, { recursive: true, force: true });
   }
 
-  let status: Landing["status"] = !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : opts.dryRun ? "dry-run" : "landed";
+  let status: Landing["status"] = !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
   if (status === "landed") {
     // Fast-forward the trunk; compare-and-swap so a trunk that moved meanwhile is never clobbered.
     const current = ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "";
@@ -244,7 +311,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     await markLanded(root, marks);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, gate, gateRuns, status, changes: results, closed, ...(change ? { config: change } : {}), receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -254,9 +321,19 @@ export function renderLanding(l: Landing): string {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})`,
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
     "gate-failed": `✗ gate ${l.gate?.name} failed; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
+    "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
+  if (l.config) {
+    const c = l.config;
+    lines.push(`  .haystack changed by this batch: the gate that ran is the integration head's`);
+    for (const r of c.removed) lines.push(`  removed by this batch: ${r}`);
+    for (const r of c.changed) lines.push(`  changed by this batch: ${r}`);
+    for (const r of c.added) lines.push(`  added by this batch: ${r}`);
+    if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)`);
+    if (c.loosened.length) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
+  }
   if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);

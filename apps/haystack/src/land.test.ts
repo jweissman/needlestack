@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { land, landGate, renderLanding } from "./land.ts";
+import { configChange, land, landGate, renderLanding } from "./land.ts";
 import { newLane } from "./lanes.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -143,5 +143,109 @@ describe("hs land", () => {
   test("the default landing gate is verify plus repo:test; offload appends its support task", () => {
     expect(landGate({ support: { test: { command: "bun test" } } }).gate.requires).toEqual(["lint", "pins", "ratchets", "boundaries", "repo:test"]);
     expect(landGate({ ...CONFIG, land: { offload: "ci" } }).gate.requires).toEqual(["repo:test", "repo:ci"]);
+  });
+});
+
+// NS-388: a lane that changes .haystack is judged by the integration head's gate; what it loosens needs --accept-config.
+const TOML = (requires: string[], extra = "") => `[support.test]
+command = "test ! -f bad.txt"
+permissions = ["repository:read"]
+
+[support.strict]
+command = "test ! -f nostrict.txt"
+permissions = ["repository:read"]
+
+[support.extra]
+command = "test -f extra.txt"
+permissions = ["repository:read"]
+${extra}
+[gate.land]
+requires = [${requires.map((r) => `"${r}"`).join(", ")}]
+`;
+
+async function configRepo(): Promise<RunContext> {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-land-cfg-")));
+  sh(root, "init", "--quiet", "-b", "main");
+  writeFileSync(join(root, ".haystack"), TOML(["repo:test", "repo:strict"]));
+  commit(root, "a.txt", "one\n");
+  return { root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
+}
+
+describe("hs land, a lane that changes the gate (NS-388)", () => {
+  test("a lane that removes a requirement is refused without --accept-config, shown with its diff, and lands with it, recorded in the receipt", async () => {
+    const ctx = await configRepo();
+    const lane = await newLane(ctx.root, "NS-9");
+    writeFileSync(join(lane.path, ".haystack"), TOML(["repo:test"]));
+    writeFileSync(join(lane.path, "nostrict.txt"), "trunk's strict requirement would fail this\n");
+    sh(lane.path, "add", ".");
+    sh(lane.path, "commit", "--quiet", "-m", "loosen");
+    const before = sh(ctx.root, "rev-parse", "main");
+
+    const refused = await land(ctx, ["NS-9"]);
+    expect(refused.status).toBe("config-refused");
+    expect(refused.config?.removed).toEqual(["repo:strict"]);
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
+    const text = renderLanding(refused);
+    expect(text).toContain("removed by this batch: repo:strict");
+    expect(text).toContain('-requires = ["repo:test", "repo:strict"]');
+    expect(text).toContain("--accept-config");
+
+    const l = await land(ctx, ["NS-9"], { acceptConfig: true });
+    expect(l.status).toBe("landed");
+    expect(l.gate?.requirements.map((r) => r.requirement)).toEqual(["repo:test"]); // trunk's removed requirement was not run
+    const receipt = await Bun.file(l.receipt).json();
+    expect(receipt.config.removed).toEqual(["repo:strict"]);
+    expect(receipt.config.accepted.by).toBeTruthy();
+    expect(receipt.config.accepted.at).toBeTruthy();
+    expect(sh(ctx.root, "rev-parse", "main")).not.toBe(before);
+  });
+
+  test("a lane that adds a requirement lands without the flag, and the new requirement ran; a lane that leaves .haystack alone carries no config note", async () => {
+    const ctx = await configRepo();
+    const a = await newLane(ctx.root, "NS-1");
+    writeFileSync(join(a.path, ".haystack"), TOML(["repo:test", "repo:strict", "repo:extra"]));
+    writeFileSync(join(a.path, "extra.txt"), "x\n");
+    sh(a.path, "add", ".");
+    sh(a.path, "commit", "--quiet", "-m", "tighten");
+    const l = await land(ctx, ["NS-1"]);
+    expect(l.status).toBe("landed");
+    expect(l.config?.added).toEqual(["repo:extra"]);
+    expect(l.config?.loosened).toEqual([]);
+    expect(l.gate?.requirements.map((r) => r.requirement)).toContain("repo:extra");
+
+    const b = await newLane(ctx.root, "NS-2");
+    commit(b.path, "c.txt");
+    const m = await land({ ...ctx, config: await readHaystackConfig(ctx.root) }, ["NS-2"]);
+    expect(m.status).toBe("landed");
+    expect(m.config).toBeUndefined();
+  });
+
+  test("a changed definition loosens; a new entry in a table does not (configChange)", () => {
+    const base: HaystackConfig = { support: { test: { command: "a", permissions: ["repository:read"] } }, gate: { land: { requires: ["repo:test", "ratchets"] } }, ratchet: { r1: { command: "x", baseline: "b.json" } } } as HaystackConfig;
+    const tighter = { ...base, ratchet: { ...base.ratchet, r2: { command: "y", baseline: "c.json" } } } as HaystackConfig;
+    expect(configChange(base, tighter).loosened).toEqual([]);
+    const changed = { ...base, support: { test: { command: "true", permissions: ["repository:read"] } } } as HaystackConfig;
+    expect(configChange(base, changed).changed).toEqual(["repo:test (test)"]);
+    const dropped = { ...base, ratchet: {} } as HaystackConfig;
+    expect(configChange(base, dropped).changed).toEqual(["ratchets (r1)"]);
+  });
+});
+
+describe("a failed repo:test names the failing test (NS-389)", () => {
+  test("the landing's output and receipt keep the (fail) line and its error, though the last lines are bun's summary", async () => {
+    const config: HaystackConfig = {
+      support: { test: { command: "bun test ./t.test.ts", permissions: ["repository:read"] } },
+      gate: { land: { requires: ["repo:test"] } },
+    };
+    const ctx = repo(config);
+    const lane = await newLane(ctx.root, "NS-7");
+    const passing = Array.from({ length: 30 }, (_, i) => `test("fine ${i}", () => {});`).join("\n");
+    commit(lane.path, "t.test.ts", `import { test, expect } from "bun:test";\ntest("the flaky one", () => { expect(1 + 1).toBe(3); });\n${passing}\n`);
+    const l = await land(ctx, ["NS-7"]);
+    expect(l.status).toBe("gate-failed");
+    const lines = (l.gate?.failures ?? []).join("\n");
+    expect(lines).toContain("(fail) the flaky one");
+    expect(lines).toContain("expect(");
+    expect(JSON.stringify(await Bun.file(l.receipt).json())).toContain("the flaky one");
   });
 });

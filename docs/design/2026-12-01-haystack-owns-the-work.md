@@ -80,7 +80,7 @@ now.
 ## Landing: a pure procedure first
 
 ```
-hs land NS-77 NS-81 NS-83 [--into main] [--dry-run]
+hs land NS-77 NS-81 NS-83 [--into main] [--dry-run] [--accept-config]
 ```
 
 The landing procedure is deterministic, with no model involved:
@@ -90,6 +90,12 @@ The landing procedure is deterministic, with no model involved:
    landing gate (`[gate.land]`, defaulting to `verify` plus `repo:test`) once.
 3. **If the gate passes,** land on the trunk with the configured strategy (default: fast-forward to
    a linear history) and close the lanes' register items.
+   When the batch changes `.haystack` (NS-388) the gate that runs is the integration head's, and trunk's
+   is the baseline: a requirement the batch removes, or one both have whose definition it changes
+   (a deleted or edited ratchet, boundary, measure or support entry), is shown as "removed by this
+   batch" / "changed by this batch" with the `.haystack` diff, and the landing is refused (`config-refused`)
+   unless a person passes `--accept-config`; the receipt records who and when. New requirements and new
+   table entries tighten the gate and need no flag.
 4. **If the gate fails, bisect.** Split the batch in half, gate each half, and recurse until it finds
    the culprit lane or lanes. Land the rest.
 5. **When a rebase conflicts,** try the cheap repairs in order:

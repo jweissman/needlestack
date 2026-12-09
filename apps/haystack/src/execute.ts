@@ -37,6 +37,8 @@ export interface Request {
 export type Emit = (event: RunEvent) => void;
 
 const TAIL = 20;
+const FAIL_BLOCK = 20;
+const FAIL_LINES = 200;
 
 export async function revisionOf(root: string): Promise<string> {
   return revisionNow(root);
@@ -55,6 +57,8 @@ export interface ShellResult {
   exitCode: number;
   stdout: string;
   tail: string[];
+  /** Every `(fail) …` line with the error block before it, bounded (NS-389): what bun test says went wrong, however far back. */
+  fails?: string[];
   /** Set when the command ran past its timeout and its process group was killed. */
   timedOut?: string;
   /** stderr alone (NS-153): what usually says why ("diff: Operation not permitted"), not buried under stdout. */
@@ -157,6 +161,8 @@ export async function shell(
   void proc.exited.then(() => killGroup(proc.pid));
   const tail: string[] = [];
   const stderr: string[] = [];
+  const fails: string[] = [];
+  const block: string[] = [];
   let stdout = "";
   const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
     const decoder = new TextDecoder();
@@ -165,6 +171,12 @@ export async function shell(
       tail.push(line);
       if (tail.length > TAIL) tail.shift();
       if (name === "stderr" && line.trim() && stderr.push(line) > TAIL) stderr.shift();
+      if (/^\s*\((pass|skip|todo)\)/.test(line)) block.length = 0;
+      else if (/^\s*\(fail\)/.test(line)) {
+        // The summary at the end repeats each (fail) line without its block: keep the first, fuller one.
+        if (!fails.includes(line) && fails.length < FAIL_LINES) fails.push(...block.slice(-FAIL_BLOCK), line);
+        block.length = 0;
+      } else if (block.push(line) > FAIL_BLOCK) block.shift();
       onLine?.(line, name);
     };
     for await (const chunk of stream) {
@@ -187,7 +199,7 @@ export async function shell(
     const outcome = outcomeOf(exitCode, tail, timedOut, sig);
     const ended = endedBy({ outcome, timedOut }, sig);
     if (ended && !timedOut && tail.push(ended) > TAIL) tail.shift();
-    return { exitCode, stdout, tail, timedOut, outcome, stderr };
+    return { exitCode, stdout, tail, timedOut, outcome, stderr, ...(fails.length ? { fails: fails.slice(0, FAIL_LINES) } : {}) };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -756,7 +768,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           req.origin === "direct" ? (req.args ?? []) : [],
         );
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
-        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail }, r.exitCode);
+        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.fails ? { fails: r.fails } : {}) }, r.exitCode);
       }
     }
   } catch (error) {

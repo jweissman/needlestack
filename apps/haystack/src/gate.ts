@@ -137,7 +137,10 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const r = await execute(ctx, { run: `gate-${gateName}-${arg}-${Date.now().toString(36)}`, capability: req, origin: "requested" }, () => {});
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
-    return { passed: r.status === "passed", detail: r.status === "passed" ? [] : ((r.outputs as { tail?: string[] }).tail ?? []).slice(-5), next: [`hs run ${req}`] };
+    if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`] };
+    // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
+    const { tail = [], fails = [] } = r.outputs as { tail?: string[]; fails?: string[] };
+    return { passed: false, detail: [...fails, ...tail.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };
   }
   return { passed: false, detail: [`unknown requirement "${req}"`] };
 }
