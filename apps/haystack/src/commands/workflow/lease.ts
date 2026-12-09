@@ -1,0 +1,50 @@
+// hs lease (NS-438): item-ID leases for lanes, so parallel branches never allocate the same register id.
+
+import { one } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+
+async function leaseRun(call: Call): Promise<number | undefined> {
+  const { o, json, action } = call;
+  const ctx = await call.context();
+  const leases = await import("../../leases.ts");
+  const range = (l: { prefix: string; from: number; to: number }) => `${l.prefix}-${l.from}..${l.prefix}-${l.to}`;
+  if (action === "ids") {
+    const lane = one(o, "lane");
+    if (!lane) throw new Error("hs lease ids --lane L [--count N] [--prefix P] [--apply]");
+    const count = one(o, "count") === undefined ? undefined : Number(one(o, "count"));
+    const apply = o.flags.has("apply");
+    const lease = await leases.leaseIds(ctx.root, ctx.config.register, { lane, count, prefix: one(o, "prefix"), apply });
+    if (json) console.log(JSON.stringify({ ...lease, applied: apply }, null, 2));
+    else console.log(apply ? `leased ${range(lease)} to ${lane}` : `dry run: would lease ${range(lease)} to ${lane}\nre-run with --apply`);
+    return 0;
+  }
+  if (!action || action === "list") {
+    const { live, all } = leases.readLeases(ctx.root);
+    const rows = [];
+    for (const l of all) {
+      const seen = await leases.idsSeen(ctx.root, ctx.config.register, l.prefix);
+      const used = [...seen].filter((n) => n >= l.from && n <= l.to).length;
+      rows.push({ ...l, used, size: l.to - l.from + 1, live: live.includes(l) });
+    }
+    if (json) console.log(JSON.stringify(rows, null, 2));
+    else if (!rows.length) console.log("no leases — hs lease ids --lane L --apply");
+    else for (const r of rows) console.log(`${r.lane.padEnd(16)} ${range(r).padEnd(24)} ${`${r.used}/${r.size} used`.padEnd(12)} ${r.live ? "live" : "released"}`);
+    return 0;
+  }
+  return undefined;
+}
+
+export const command: Command = {
+  name: "lease",
+  group: "workflow",
+  order: 125,
+  mode: "plan",
+  summary: "item-id ranges for lanes: parallel lanes never allocate the same id",
+  usage: [
+    "lease ids --lane L [--count N] [--prefix P] [--apply]",
+    "                                      reserve N ids (default 50) above every id on any branch and every lease; dry run without --apply",
+    "lease list [--json]                   the leases, and how many ids of each are used",
+  ],
+  beyond: ["git branches", "lease file"],
+  run: leaseRun,
+};

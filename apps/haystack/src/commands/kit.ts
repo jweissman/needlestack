@@ -241,6 +241,8 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
               initiative: one(o, "initiative"),
               needs: one(o, "needs"),
               owner: one(o, "owner"),
+              // In a lane that holds an id lease the id comes from its range (NS-438); otherwise nothing changes.
+              ...(one(o, "id") ? {} : { lease: await laneLease(ctx.root, ctx.config.register, facts.items) }),
             },
           }
         : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
@@ -267,6 +269,17 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     return 0;
   }
   throw new Error(`unknown register action ${action}`);
+}
+
+/** The lane's live leases in the register's main prefix, when this checkout is a lane that holds any (NS-438). */
+async function laneLease(root: string, config: HaystackConfig["register"], items: Item[]) {
+  const [{ laneHere }, { readLeases }, { mainPrefix }] = await Promise.all([import("../lanes.ts"), import("../leases.ts"), import("../register.ts")]);
+  const lane = await laneHere(root);
+  if (!lane) return undefined;
+  const mine = readLeases(root).live.filter((l) => l.lane === lane);
+  const prefix = mainPrefix(items) ?? config?.prefixes?.[0];
+  const fits = mine.filter((l) => l.prefix === prefix);
+  return fits.length ? fits : undefined;
 }
 
 /** What `hs register set` changes (NS-190): --duplicate-of closes with the other item named, which must exist. */

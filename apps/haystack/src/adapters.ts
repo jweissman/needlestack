@@ -23,7 +23,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetState, readRegister, SETTABLE, stateOf, stateWords, type FilePatch } from "./register.ts";
 
 export type Change =
-  | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string } }
+  | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[] } }
   | { op: "set"; id: string; fields: { state?: string; pri?: string; capability?: string; owner?: string; what?: string; reason?: string } };
 
 export interface ChangePlan {
@@ -60,7 +60,7 @@ async function planByAdapter(root: string, config: HaystackConfig, name: string,
   const p = (config as { provider?: Record<string, { patch?: string; timeout?: number }> }).provider?.[name];
   if (!p?.patch) throw new Error(`[register] adapter = "${name}", but [provider.${name}] has no patch command`);
   if (!run) throw new Error("an adapter needs a runner");
-  const r = await run(p.patch, { HAYSTACK_REQUEST: JSON.stringify({ schema: 1, ...change }) }, p.timeout);
+  const r = await run(p.patch, { HAYSTACK_REQUEST: JSON.stringify({ schema: 1, ...(change.op === "add" ? { op: "add", item: { ...change.item, lease: undefined } } : change) }) }, p.timeout);
   if (r.timedOut || r.exitCode !== 0) throw new Error(`adapter ${name} ${r.timedOut ?? `exited ${r.exitCode}`}: ${r.tail.slice(-2).join(" ")}`);
   let answer: { schema?: unknown; files?: unknown; ids?: unknown; error?: unknown };
   try {

@@ -12,6 +12,7 @@ import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/in
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
+import { addedIds, judgeIds, readLeases } from "./leases.ts";
 import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
 
 export type Strategy = "rebase-ff" | "squash" | "merge";
@@ -46,7 +47,7 @@ export interface Landing {
   gate?: GateResult;
   /** How many times the gate ran: 1, plus the bisect's trials. */
   gateRuns: number;
-  status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "nothing-to-land" | "ff-failed";
+  status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
   closed: string[];
@@ -56,6 +57,10 @@ export interface Landing {
   judged?: string;
   /** Ids a stacked commit subject led with that the register does not have (NS-419): ignored, and said. */
   warnings?: string[];
+  /** Item ids a stacked change added to the register that sit inside another lane's live id lease (NS-438): status lease-refused. */
+  leaseRefusals?: string[];
+  /** Ids a lane added outside the lease it holds (NS-438): said, not refused. */
+  leaseWarnings?: string[];
   /** Set when status is ff-failed: why trunk did not move (NS-408). */
   failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
@@ -235,6 +240,8 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let change: ConfigChange | undefined;
   let proposed: string[] = [];
   let warnings: string[] = [];
+  const leaseRefusals: string[] = [];
+  const leaseWarnings: string[] = [];
   /**
    * NS-397: stage the register closures (the stacked changes' items, and the ids their commit subjects lead with, NS-419)
    * as a commit on the worktree's head, so the gate judges the very revision that is published. Used by the full batch and
@@ -266,7 +273,16 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   };
   try {
     const batch = config.land?.batch ?? Infinity;
-    for (const [i, c] of changes.entries()) {
+    // NS-438: the ids each change added to the register against the id leases. An id inside another lane's lease refuses the whole batch
+    // (nothing is stacked or gated): a lease is a promise to that lane, and two items with one id is the harm. Outside its own lease only warns.
+    const { live } = readLeases(root);
+    if (live.length)
+      for (const c of changes) {
+        const verdict = judgeIds(await addedIds(root, config.register, baseOf(c), c.branch), c.lane, live);
+        leaseRefusals.push(...verdict.refused.map((r) => `${c.name}: ${r}`));
+        leaseWarnings.push(...verdict.warned.map((r) => `${c.name}: ${r}`));
+      }
+    for (const [i, c] of leaseRefusals.length ? [] : changes.entries()) {
       const base = baseOf(c);
       const commits = Number(git(root, "rev-list", "--count", `${base}..${c.branch}`));
       const tip = git(root, "rev-parse", `refs/heads/${c.branch}`);
@@ -343,7 +359,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   }
 
   let failure: string | undefined;
-  let status: Landing["status"] = !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
+  let status: Landing["status"] = leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
   if (status === "landed") {
     // Fast-forward the trunk; compare-and-swap so a trunk that moved meanwhile is never clobbered.
     const current = ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "";
@@ -367,7 +383,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     await markLanded(root, marks);
   }
   const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
   await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -404,6 +420,7 @@ export function renderLanding(l: Landing): string {
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
     "gate-failed": `✗ gate ${l.gate?.name} failed; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
+    "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lease list; renumber the item, or release that lease)`,
     "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
@@ -422,6 +439,8 @@ export function renderLanding(l: Landing): string {
     if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
   } else if (attempted.length) lines.push(`  proposed (not closed; ${l.status}): ${attempted.join(" ")}`);
   for (const w of l.warnings ?? []) lines.push(`  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
+  for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
+  for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   lines.push(`  receipt → ${l.receipt}`);

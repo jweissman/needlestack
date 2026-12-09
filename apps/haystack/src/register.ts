@@ -656,27 +656,42 @@ export interface FilePatch {
  * number. AB-3, AB-12, AB-7 → AB-13. An empty register starts at ITEM-1.
  */
 export function nextId(items: Pick<Item, "id" | "kind">[]): string {
+  const prefix = mainPrefix(items);
+  return prefix ? `${prefix}-${highestOf(items.filter((i) => i.kind !== "initiative"), prefix) + 1}` : "ITEM-1";
+}
+
+/** The most common id prefix among the items (initiatives aside), or undefined for an empty register. */
+export function mainPrefix(items: Pick<Item, "id" | "kind">[]): string | undefined {
   const counts = new Map<string, number>();
-  const highest = new Map<string, number>();
   for (const i of items) {
-    if (i.kind === "initiative") continue;
-    const m = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(i.id);
-    if (!m) continue;
-    counts.set(m[1]!, (counts.get(m[1]!) ?? 0) + 1);
-    highest.set(m[1]!, Math.max(highest.get(m[1]!) ?? 0, Number(m[2])));
+    const m = i.kind === "initiative" ? undefined : /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(i.id);
+    if (m) counts.set(m[1]!, (counts.get(m[1]!) ?? 0) + 1);
   }
-  const prefix = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-  return prefix ? `${prefix}-${highest.get(prefix)! + 1}` : "ITEM-1";
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+const highestOf = (items: Pick<Item, "id">[], prefix: string) =>
+  Math.max(0, ...items.map((i) => (i.id.startsWith(`${prefix}-`) && /^\d+$/.test(i.id.slice(prefix.length + 1)) ? Number(i.id.slice(prefix.length + 1)) : 0)));
+
+/** The next id from a lane's lease (NS-438): one past the highest used in the first range with room. */
+export function nextLeasedId(items: Pick<Item, "id">[], leases: { lane: string; prefix: string; from: number; to: number }[]): string {
+  for (const l of leases) {
+    const used = highestOf(items.filter((i) => i.id.startsWith(`${l.prefix}-`) && Number(i.id.slice(l.prefix.length + 1)) >= l.from && Number(i.id.slice(l.prefix.length + 1)) <= l.to), l.prefix);
+    const n = used ? used + 1 : l.from;
+    if (n <= l.to) return `${l.prefix}-${n}`;
+  }
+  const l = leases.at(-1)!;
+  throw new Error(`lane ${l.lane}'s lease ${l.prefix}-${l.from}..${l.prefix}-${l.to} is used up: lease more with hs lease ids --lane ${l.lane} --apply`);
 }
 
 export async function planAdd(
   root: string,
   config: RegisterConfig = {},
-  values: { id: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string },
+  values: { id: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; lease?: { lane: string; prefix: string; from: number; to: number }[] },
 ): Promise<FilePatch> {
   const facts = await readRegister(root, config);
   // No id given: the next free one, in the register's usual prefix (NS-177).
-  if (!values.id && values.what) values = { ...values, id: nextId(facts.items) };
+  if (!values.id && values.what) values = { ...values, id: values.lease?.length ? nextLeasedId(facts.items, values.lease) : nextId(facts.items) };
   if (!values.id || !values.what) throw new Error("id and what are required");
   if (facts.items.some((i) => i.id === values.id)) throw new Error(`${values.id} already exists`);
   const kind = values.kind ?? "defect";

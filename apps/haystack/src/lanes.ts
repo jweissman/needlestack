@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { releaseLeases } from "./leases.ts";
 
 export type LaneKind = "clone" | "worktree" | "adopted";
 
@@ -51,6 +52,23 @@ export interface LaneOptions {
 }
 
 export const CLONE_UNDER_MB = 10;
+
+/**
+ * The lane whose working copy this is (NS-438): a clone knows itself (haystack.lane, set by `hs lane new`), every other
+ * lane is found by its path in lanes.json.
+ */
+export async function laneHere(root: string): Promise<string | undefined> {
+  const own = Bun.spawnSync(["git", "config", "--get", "haystack.lane"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
+  if (own) return own;
+  const real = (p: string) => {
+    try {
+      return realpathSync(resolve(p));
+    } catch {
+      return resolve(p);
+    }
+  };
+  return (await readLanes(root)).find((l) => real(l.path) === real(root))?.id;
+}
 
 function git(cwd: string, ...args: string[]): string {
   const r = Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
@@ -206,6 +224,9 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
     // An isolated clone with no remote: the agent never touches the real .git (hooks, config, remotes).
     git(root, "clone", "--quiet", "--local", "--no-checkout", root, path);
     git(path, "remote", "remove", "origin");
+    // The clone's .git is its own: tell it whose lane it is and where the shared state (id leases, NS-438) lives.
+    git(path, "config", "haystack.lane", id);
+    git(path, "config", "haystack.parent", root);
     git(path, "checkout", "--quiet", "-b", branch, base);
   } else git(root, "worktree", "add", "--quiet", path, branch);
   // A lane lives outside the repository, so installed dependencies no longer resolve from it: share them (NS-178).
@@ -246,6 +267,7 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
   }
   if (opts.deleteBranch && lane.kind !== "adopted") git(root, "branch", "-D", lane.branch);
   await writeLanes(root, lanes.filter((l) => l !== lane));
+  await releaseLeases(root, lane.id);
   return lane;
 }
 
