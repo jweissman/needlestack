@@ -21,7 +21,7 @@ hs landing resume Q-3f9a1c --apply
   ordered entry, stacked and gated together; without it each ref is its own entry. Tags are declared with `--tag`,
   never inferred from a name.
 - **States.** queued, held, gating, landing, waiting-for-ci, landed, failed, remote-red. Today only queued and held
-  are reached (by enqueue, hold and resume); the rest are the states `hs landing run` will move entries through.
+  are reached by enqueue, hold and resume; `hs landing run` (below) moves entries through the rest.
   The transitions each state allows are in `landing-queue.ts` (`NEXT`).
 - **The log.** `<git common dir>/haystack/landing-queue.ndjson`, appended, never rewritten, so the main checkout and
   every linked worktree see one queue. An entry's state is what replaying its transitions (`at`, `by`, `from`, `to`,
@@ -67,11 +67,47 @@ equals `head`; `hs land` aborts rather than publish a head that differs.
 publishing, `hs land` also refuses when an untracked file in the main worktree is one the candidate would write (it
 would otherwise end as `ff-failed`).
 
+## Running the queue (NS-363)
+
+```sh
+hs landing run                     # the plan: what would run, in order; writes nothing, runs no task
+hs landing run --apply             # land the queue, then exit
+hs landing run --apply --watch --idle 60   # keep taking new entries; exit after 60s with nothing to do
+```
+
+```toml
+[land]
+trunk_status  = "trunk"            # a [support.trunk] task: exit 0 green, exit 1 red, anything else unknown
+queue_support = "land-one"         # a [support.land-one] task that lands one entry, given its ref names as "$@"; default: hs land
+```
+
+- **One runner per trunk.** The run holds a lease (the NS-423 lock, under the main checkout, so every worktree
+  contends for the same one) for as long as it runs. A second `hs landing run --apply` is refused, naming the holder's
+  pid and how long it has held it. A dead holder's lease is broken; the plan takes no lease.
+- **Before each entry, trunk status.** Read from the `trunk_status` task. Red stops the queue: entries wait, nothing is
+  failed, and the run says why. Only an entry tagged `mend` goes ahead on a red trunk. With no `trunk_status`
+  declared, or a task that cannot answer (exit other than 0 or 1, refused, timed out), the status is *unknown*: the
+  run proceeds and says so, and never reports green it has not seen.
+- **Each entry lands once, by a named route.** `queue_support` if declared (the repository's own procedure stays the
+  executor; hs governs and records), else `hs land` (stack, gate once, fast-forward, receipt). Nothing else runs: there
+  is no way to hand the run a command. Before it lands, each ref is re-resolved; one that moved since it was enqueued
+  fails the entry ("enqueue it again") rather than landing something nobody reviewed.
+- **Failure continues; a red landing stops.** A gate or task failure moves that entry to `failed`, with the reason in
+  the transition, and the run goes on to the next. After a landing the trunk status is read again: green or unknown
+  lands the entry; red, where it was not red before, moves it to `remote-red` and stops the run. While any entry is
+  `remote-red` no run proceeds; mend trunk, then `hs landing resume ID --apply`.
+- **Resume from evidence.** Before it runs an entry, `hs landing run` asks whether its commits are already on trunk
+  (ancestors of it or of `origin/TRUNK`, or stacked by a landed `hs land` receipt). If so the entry is marked landed
+  and nothing is pushed again. An entry left in `gating` by a crash with nothing on trunk goes back to `queued`; one
+  left in `landing` or `waiting-for-ci` with nothing on trunk is failed for a person to check, since something may
+  have been published. Rerunning converges.
+- **`--watch`.** After the queue drains the run keeps polling for newly enqueued entries and exits (status `idle`)
+  once `--idle` seconds (default 30) pass with nothing to do. A red trunk with only non-mend entries waiting stops it.
+- **Output.** Text lines as entries move, then a summary; `--json` gives `{trunk, apply, status, stopped, steps,
+  notes}`. Status is drained, idle, stopped or refused; the exit is 1 when stopped, refused, or any entry failed.
+
 ## What is coming
 
-- **NS-363, `hs landing run`:** takes a lease, checks trunk status before each entry, lets a `mend`-tagged entry
-  proceed against a red trunk, hands each entry to the repository's declared landing capability, moves it through
-  gating, landing, waiting-for-ci, landed, failed or remote-red, and resumes after a stop.
 - **NS-364:** a fixture with a fake remote CI, so the whole journey is tested without a network.
 - **NS-380:** batch suggestions, later.
 

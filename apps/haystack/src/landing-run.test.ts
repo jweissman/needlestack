@@ -1,0 +1,226 @@
+// NS-363: hs landing run. Temp git repositories, a fake trunk-status task (a script reading a file the test flips) and a
+// fake land task; no network.
+import { describe, expect, test } from "bun:test";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { commonDir } from "./lanes.ts";
+import { readQueue, transition } from "./landing-queue.ts";
+import { leaseName } from "./landing-run.ts";
+import { withLock } from "./lock.ts";
+
+for (const k of ["AUTHOR", "COMMITTER"]) {
+  process.env[`GIT_${k}_NAME`] = "t";
+  process.env[`GIT_${k}_EMAIL`] = "t@t";
+}
+
+const sh = (cwd: string, ...args: string[]) => {
+  const r = Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+};
+
+const CLI = join(import.meta.dir, "..", "..", "..", "bin", "hs");
+const hs = (cwd: string, ...args: string[]) => {
+  const r = Bun.spawnSync(["bun", CLI, "--root", cwd, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+};
+
+/**
+ * main plus branches alpha, beta, gamma. Beside it a control directory D: `status` (green or red) is what the trunk-status
+ * task reads; the land task merges the branch and appends it to landed.log, unless `fail-<branch>` exists, and turns the
+ * status red afterwards if `red-after-<branch>` exists.
+ */
+function repo(opts: { declared?: boolean } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-lr-")));
+  const D = realpathSync(mkdtempSync(join(tmpdir(), "hs-lr-ctl-")));
+  writeFileSync(join(D, "status"), "green");
+  sh(root, "init", "--quiet", "-b", "main");
+  const declared = opts.declared ?? true;
+  writeFileSync(
+    join(root, ".haystack"),
+    `[register]\nsources = ["register.md"]\n[land]\n${declared ? 'trunk_status = "trunk"\nqueue_support = "fakeland"\n' : ""}` +
+      (declared
+        ? `[support.trunk]\ncommand = 'if [ "$(cat ${D}/status)" = green ]; then exit 0; else exit 1; fi'\n` +
+          `[support.fakeland]\ncommand = 'b="$1"; if [ -f ${D}/fail-$b ]; then echo "gate broke on $b" >&2; exit 1; fi; git merge --no-edit "$b" >/dev/null && echo "$b" >> ${D}/landed.log; if [ -f ${D}/red-after-$b ]; then echo red > ${D}/status; fi'\n`
+        : `[gate.land]\nrequires = ["repo:ok"]\n[support.ok]\ncommand = "true"\n`),
+  );
+  writeFileSync(join(root, "register.md"), "# Register\n");
+  sh(root, "add", ".");
+  sh(root, "commit", "--quiet", "-m", "base");
+  for (const b of ["alpha", "beta", "gamma"]) {
+    sh(root, "checkout", "--quiet", "-b", b, "main");
+    writeFileSync(join(root, `${b}.txt`), b);
+    sh(root, "add", ".");
+    sh(root, "commit", "--quiet", "-m", b);
+  }
+  sh(root, "checkout", "--quiet", "main");
+  const enqueue = (name: string, ...more: string[]) => expect(hs(root, "landing", "enqueue", name, ...more, "--apply").code).toBe(0);
+  const states = () => Object.fromEntries(readQueue(root).items.map((i) => [i.refs[0]!.name, i.state]));
+  const set = (file: string, text = "") => writeFileSync(join(D, file), text);
+  const landed = () => (existsSync(join(D, "landed.log")) ? readFileSync(join(D, "landed.log"), "utf8").split("\n").filter(Boolean) : []);
+  const run = (...args: string[]) => hs(root, "landing", "run", "--apply", "--json", ...args);
+  return { root, D, enqueue, states, set, landed, run };
+}
+
+describe("hs landing run (NS-363)", () => {
+  test("the default plan writes nothing, runs no task, and says what it would do", () => {
+    const { root, enqueue, states, landed } = repo();
+    enqueue("alpha");
+    const bytes = readFileSync(join(commonDir(root), "haystack", "landing-queue.ndjson"), "utf8");
+    const r = hs(root, "landing", "run");
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("dry run");
+    expect(r.out).toContain("would land via repo:fakeland");
+    expect(readFileSync(join(commonDir(root), "haystack", "landing-queue.ndjson"), "utf8")).toBe(bytes);
+    expect(states()).toEqual({ alpha: "queued" });
+    expect(landed()).toEqual([]);
+  });
+
+  test("lands the queue in order, each entry through queued, gating, landing, waiting-for-ci and landed", () => {
+    const { root, enqueue, states, landed, run } = repo();
+    enqueue("alpha");
+    enqueue("beta");
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out).status).toBe("drained");
+    expect(landed()).toEqual(["alpha", "beta"]);
+    expect(states()).toEqual({ alpha: "landed", beta: "landed" });
+    expect(readQueue(root).items[0]!.history.map((t) => t.to)).toEqual(["gating", "landing", "waiting-for-ci", "landed"]);
+    expect(sh(root, "log", "--format=%s", "-n", "5")).toContain("alpha");
+  });
+
+  test("a red trunk stops the queue before the entry; nothing lands and nothing is failed", () => {
+    const { enqueue, states, set, landed, run } = repo();
+    set("status", "red");
+    enqueue("alpha");
+    enqueue("beta");
+    const r = run();
+    expect(r.code).toBe(1);
+    const j = JSON.parse(r.out);
+    expect(j.status).toBe("stopped");
+    expect(j.stopped).toContain("trunk is red");
+    expect(states()).toEqual({ alpha: "queued", beta: "queued" });
+    expect(landed()).toEqual([]);
+  });
+
+  test("an entry tagged mend proceeds on a red trunk; the others wait", () => {
+    const { enqueue, states, set, landed, run } = repo();
+    set("status", "red");
+    enqueue("alpha");
+    enqueue("beta", "--tag", "mend");
+    const r = run();
+    expect(landed()).toEqual(["beta"]);
+    expect(states()).toEqual({ alpha: "queued", beta: "landed" });
+    expect(JSON.parse(r.out).status).toBe("stopped");
+    // the mend landed but trunk is still red: that is not a landing that turned it red, so no remote-red
+  });
+
+  test("a gate failure fails that entry with its reason and the run continues", () => {
+    const { root, enqueue, states, set, landed, run } = repo();
+    set("fail-alpha");
+    enqueue("alpha");
+    enqueue("beta");
+    const r = run();
+    expect(r.code).toBe(1); // something failed
+    expect(JSON.parse(r.out).status).toBe("drained");
+    expect(states()).toEqual({ alpha: "failed", beta: "landed" });
+    expect(readQueue(root).items[0]!.why).toContain("gate broke on alpha");
+    expect(landed()).toEqual(["beta"]);
+  });
+
+  test("a landing after which trunk reads red stops the queue: remote-red, the rest untouched, and a rerun stays stopped", () => {
+    const { root, enqueue, states, set, landed, run } = repo();
+    set("red-after-alpha");
+    enqueue("alpha");
+    enqueue("beta");
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(JSON.parse(r.out).status).toBe("stopped");
+    expect(states()).toEqual({ alpha: "remote-red", beta: "queued" });
+    expect(readQueue(root).items[0]!.why).toContain("reads red after this landed");
+    expect(landed()).toEqual(["alpha"]);
+    const again = JSON.parse(run().out);
+    expect(again.status).toBe("stopped");
+    expect(again.stopped).toContain("remote-red");
+    expect(landed()).toEqual(["alpha"]);
+    // a person mends trunk and resumes: the entry is already on trunk, so it is marked landed and not landed again
+    set("status", "green");
+    expect(hs(root, "landing", "resume", readQueue(root).items[0]!.id, "--apply").code).toBe(0);
+    run();
+    expect(states()).toEqual({ alpha: "landed", beta: "landed" });
+    expect(landed()).toEqual(["alpha", "beta"]);
+  });
+
+  test("resumes from evidence: an entry already on trunk, even left mid-gating by a crash, is marked landed and never landed again", () => {
+    const { root, enqueue, states, landed, run } = repo();
+    enqueue("alpha");
+    enqueue("beta");
+    // a runner that died after trunk moved for alpha (gating), and for beta before anything happened (gating)
+    sh(root, "merge", "--no-edit", "alpha");
+    const q = readQueue(root).items;
+    for (const i of q) transition(root, i.id, "gating", { reason: "crashed here", apply: true });
+    const r = JSON.parse(run().out);
+    expect(r.steps.map((s: any) => `${s.id === q[0]!.id ? "alpha" : "beta"}:${s.outcome}`)).toEqual(["alpha:already-landed", "beta:landed"]);
+    expect(states()).toEqual({ alpha: "landed", beta: "landed" });
+    expect(landed()).toEqual(["beta"]); // alpha was not landed by the task
+    // and a second run changes nothing
+    const bytes = readFileSync(join(commonDir(root), "haystack", "landing-queue.ndjson"), "utf8");
+    run();
+    expect(readFileSync(join(commonDir(root), "haystack", "landing-queue.ndjson"), "utf8")).toBe(bytes);
+    expect(landed()).toEqual(["beta"]);
+  });
+
+  test("a second runner for the same trunk is refused and told who holds the lease", async () => {
+    const { root, enqueue, states, landed, run } = repo();
+    enqueue("alpha");
+    let r: ReturnType<typeof run> | undefined;
+    await withLock(dirname(commonDir(root)), leaseName("main"), async () => {
+      r = run();
+    }, { waitMs: 0 });
+    const j = JSON.parse(r!.out);
+    expect(r!.code).toBe(1);
+    expect(j.status).toBe("refused");
+    expect(j.stopped).toContain("holds the lease for main");
+    expect(j.stopped).toContain(`pid ${process.pid}`);
+    expect(states()).toEqual({ alpha: "queued" });
+    expect(landed()).toEqual([]);
+    // released: the next runner lands it
+    expect(JSON.parse(run().out).status).toBe("drained");
+    expect(states()).toEqual({ alpha: "landed" });
+  });
+
+  test("--watch takes an entry enqueued while it runs, then exits after the idle window", async () => {
+    const { root, enqueue, states, landed } = repo();
+    enqueue("alpha");
+    const p = Bun.spawn(["bun", CLI, "--root", root, "landing", "run", "--apply", "--watch", "--idle", "2.5", "--json"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    for (let i = 0; i < 100 && states().alpha !== "landed"; i++) await Bun.sleep(100);
+    expect(states().alpha).toBe("landed");
+    enqueue("beta"); // late, inside the window
+    const out = await new Response(p.stdout).text();
+    expect(await p.exited).toBe(0);
+    expect(JSON.parse(out).status).toBe("idle");
+    expect(states()).toEqual({ alpha: "landed", beta: "landed" });
+    expect(landed()).toEqual(["alpha", "beta"]);
+  }, 30_000);
+
+  test("with no trunk_status declared it proceeds, says the status is unknown, and lands through hs land", () => {
+    const { root, enqueue, states } = repo({ declared: false });
+    enqueue("alpha");
+    const r = hs(root, "landing", "run", "--apply");
+    expect(r.out).toContain("trunk status unknown (no [land] trunk_status declared)");
+    expect(r.out).not.toContain("trunk green");
+    expect(states()).toEqual({ alpha: "landed" });
+    expect(existsSync(join(root, "alpha.txt"))).toBe(true);
+    expect(readQueue(root).items[0]!.history[0]!.reason).toContain("unknown");
+  });
+
+  test("a task [land] names but [support] lacks is a configuration error, not a pass", () => {
+    const { root, enqueue } = repo();
+    enqueue("alpha");
+    writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8").replace('trunk_status = "trunk"', 'trunk_status = "nope"'));
+    const r = hs(root, "landing", "run", "--apply");
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("names no [support.nope] task");
+  });
+});

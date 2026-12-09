@@ -255,6 +255,10 @@ export interface HaystackConfig {
     batch?: number;
     /** A support task appended to the landing gate, e.g. one that pushes the batch and waits for CI. */
     offload?: string;
+    /** A support task `hs landing run` reads before each entry (NS-363): exit 0 is green, exit 1 red, anything else unknown. */
+    trunk_status?: string;
+    /** A support task `hs landing run` lands each entry with, given the ref names as "$@" (default: hs land). */
+    queue_support?: string;
   };
   agent?: Record<string, AgentProfile>;
   /**

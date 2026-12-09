@@ -20,7 +20,7 @@ export type QueueState = (typeof STATES)[number];
 export const NEXT: Record<QueueState, QueueState[]> = {
   queued: ["held", "gating", "failed"],
   held: ["queued"],
-  gating: ["landing", "failed", "held", "queued"],
+  gating: ["landing", "failed", "held", "queued", "landed"],
   landing: ["waiting-for-ci", "landed", "failed"],
   "waiting-for-ci": ["landed", "remote-red", "failed"],
   landed: [],

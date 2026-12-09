@@ -29,6 +29,16 @@ async function landingRun(call: Call): Promise<number | undefined> {
     console.log(json ? JSON.stringify({ transition: t, applied: apply }, null, 2) : `${apply ? "" : "would "}${action} ${t.id}: ${t.from} → ${t.to}${t.reason ? ` (${t.reason})` : ""}${note(action)}`);
     return 0;
   }
+  if (action === "run") {
+    const ctx = await call.context();
+    const run = await import("../../landing-run.ts");
+    const { trunkOf } = await import("../../lanes.ts");
+    const idle = Number(one(o, "idle") ?? 30);
+    if (!Number.isFinite(idle) || idle < 0) throw new Error("--idle wants a number of seconds");
+    const report = await run.runQueue(ctx, trunkOf(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
+    console.log(json ? JSON.stringify(report, null, 2) : run.renderRun(report));
+    return report.status === "drained" || report.status === "idle" ? (report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;
+  }
   if (action === "history") {
     const h = await import("../../landing-history.ts");
     const { closedOf, proposedOf } = await import("../../land.ts");
@@ -50,8 +60,8 @@ export const command: Command = {
   order: 135,
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["batch", "all"],
-  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, history",
+  booleans: ["batch", "all", "watch"],
+  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, run, history",
   usage: [
     "landing queue [--all] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
     "landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--apply]",
@@ -59,6 +69,9 @@ export const command: Command = {
     "landing hold ID --reason R [--apply]  keep an entry out of the run until resumed",
     "landing history [--days N | --since REF] [--json]",
     "                                      what landed, newest first (default 7 days): status, lanes stacked, items closed, gate, head",
+    "landing run [--watch] [--idle SECONDS] [--apply] [--json]",
+    "                                      the one runner for trunk, under a lease: lands queued entries in order (declared [land] queue_support, else hs land),",
+    "                                      reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run",
     "landing resume ID [--apply]           put a held (or failed, or remote-red) entry back in the queue",
   ],
   beyond: ["git"],
