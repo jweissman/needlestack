@@ -37,6 +37,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### C. Landing
 - `landing` Batch, bisect and land changes as a repository-defined procedure
+  - pin: the register merges by row id, so a state change and a new row never conflict, and `hs land` stacks lanes that touch different rows → apps/haystack/src/register-merge.test.ts › `hs register merge (NS-95) > a state change on one side and a new row on the other merge by row id, in place`; apps/haystack/src/register-merge.test.ts › `the driver under git > hs land stacks two lanes that each touch a different register row without conflict`
   - pin: landing needs granted write authority → e2e/needle.e2e.test.ts › authority > landing needs granted write authority, through needle run or a pilot
   - pin: the repository's own landing procedure runs with its inputs → e2e/needle.e2e.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
   - pin: a lane that hs land took onto trunk shows +0 landed and the warden does not propose it again → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > two lanes landed with rebase-ff show +0 landed, and the warden proposes neither

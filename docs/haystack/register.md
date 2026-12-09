@@ -27,6 +27,31 @@ from git history, and what is ready.
 - the three maps ([maps](maps.md));
 - streams, sprints and the burnzone ([work](work.md)).
 
+**Merging, when several people or agents change it at once.** Two changes to
+different rows of one table (a state change here, a new row there) are a text
+conflict in git. `hs register merge BASE OURS THEIRS` is a git merge driver
+that merges by row id: each side's change to a row is taken, new rows land
+beside their neighbours, headings, prose and table headers come from OURS, and
+only a row both sides changed differently conflicts, with the usual markers
+around that row alone (exit 1). When THEIRS changed anything that is not a row,
+or the file has no table with an `id` column, the driver does what git would
+have done: `git merge-file` over the whole text.
+
+`hs land` uses it by itself for the register sources, for its integration
+worktree's cherry-picks and merges only, and writes nothing to your
+configuration. To have it in your own checkout, install it once per clone, with
+hs on the PATH (`hs` below is however you run it):
+
+```sh
+git config merge.hs-register.name "hs register merge"
+git config merge.hs-register.driver "hs register merge %O %A %B"
+echo "docs/register.md merge=hs-register" >> .gitattributes   # one line per [register] source
+```
+
+Commit `.gitattributes` only if everyone who merges has hs installed: git
+uses its ordinary text merge in a clone where the driver is not configured,
+but a configured driver that cannot start fails the merge.
+
 **Notes** are the step before an item: `hs note -m "…"` writes raw friction to
 `docs/notes.md`, and a person triages it.
 

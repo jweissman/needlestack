@@ -6,11 +6,11 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/.
 
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Gate } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { planSetState, readRegister } from "./register.ts";
+import { expandSources, planSetState, readRegister } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
 
@@ -65,7 +65,8 @@ function git(cwd: string, ...args: string[]): string {
   return r.stdout.toString().trim();
 }
 
-const ok = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
+const okGit = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
+const ok = okGit;
 
 /** A lane id (or its register item), else a local branch; a clone lane's commits are fetched home first. */
 export async function findChange(root: string, name: string): Promise<Change | undefined> {
@@ -95,8 +96,25 @@ export function landGate(config: RunContext["config"]): { name: string; gate: Ga
   return { name, gate: offload ? { ...base, requires: [...base.requires, `repo:${offload}`] } : base };
 }
 
+const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+/**
+ * git's own options for the integration worktree's cherry-picks and merges (NS-95): register sources
+ * merge by row id (hs register merge), so a state change and a new row never conflict. Nothing is
+ * written to the repository's config or attributes; the options live as long as the command.
+ */
+export function registerDriver(root: string, config: RunContext["config"], dir: string): string[] {
+  const sources = expandSources(root, config.register?.sources);
+  if (!sources.length) return [];
+  const attributes = join(dir, "register-attributes");
+  writeFileSync(attributes, `${sources.map((s) => `/${s.replace(/^\.?\//, "")} merge=hs-register`).join("\n")}\n`);
+  const cli = join(import.meta.dir, "cli.ts");
+  return ["-c", `core.attributesFile=${attributes}`, "-c", `merge.hs-register.name=hs register merge`, "-c", `merge.hs-register.driver=${sq(process.execPath)} ${sq(cli)} register merge %O %A %B`];
+}
+
 /** Put one change on top of the integration head; leaves the worktree clean either way. */
-function stack(wt: string, change: Change, base: string, strategy: Strategy): Pick<ChangeResult, "status" | "detail"> {
+function stack(wt: string, change: Change, base: string, strategy: Strategy, driver: string[] = []): Pick<ChangeResult, "status" | "detail"> {
+  const ok = (cwd: string, ...args: string[]) => okGit(cwd, ...driver, ...args);
   const range = `${base}..${change.branch}`;
   if (strategy === "rebase-ff") {
     if (ok(wt, "cherry-pick", "--allow-empty", range)) return { status: "stacked" };
@@ -134,6 +152,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   mkdirSync(join(dir, "integration"), { recursive: true });
   git(root, "worktree", "add", "--quiet", "--detach", wt, from);
 
+  const driver = registerDriver(wt, config, dir);
   const results: ChangeResult[] = [];
   let gate: GateResult | undefined;
   let gateRuns = 0;
@@ -147,7 +166,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const tip = git(root, "rev-parse", `refs/heads/${c.branch}`);
       if (i >= batch) results.push({ ...c, commits, tip, status: "deferred", detail: `over [land] batch = ${batch}` });
       else if (!commits) results.push({ ...c, commits, tip, status: "empty", detail: `nothing on ${c.branch} that ${trunk} lacks` });
-      else results.push({ ...c, commits, tip, ...stack(wt, c, base, strategy) });
+      else results.push({ ...c, commits, tip, ...stack(wt, c, base, strategy, driver) });
     }
     head = git(wt, "rev-parse", "HEAD");
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
@@ -155,7 +174,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     const gateCtx = { ...ctx, root: wt, config: { ...config, gate: { ...config.gate, [name]: g } } };
     const trial = async (cs: ChangeResult[]): Promise<{ head: string; gate?: GateResult }> => {
       git(wt, "reset", "--hard", "--quiet", from);
-      for (const c of cs) if (stack(wt, c, git(root, "merge-base", from, c.branch), strategy).status !== "stacked") return { head: from };
+      for (const c of cs) if (stack(wt, c, git(root, "merge-base", from, c.branch), strategy, driver).status !== "stacked") return { head: from };
       const h = git(wt, "rev-parse", "HEAD");
       gateRuns++;
       return { head: h, gate: await runGate({ ...gateCtx, revision: h.slice(0, 12) }, name) };
