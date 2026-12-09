@@ -19,7 +19,7 @@ import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
 import { readNominations } from "./intake.ts";
-import { currentSprint, progress, sprintDir } from "./sprint.ts";
+import { currentSprint, progress, sprintDir, tally, whereOf } from "./sprint.ts";
 import { expandSources, type Item } from "./register.ts";
 import { setPure } from "./state.ts";
 import { toolVersion } from "./version.ts";
@@ -171,15 +171,35 @@ export function kernel(context: () => Promise<RunContext>) {
       };
     },
 
-    items: (a, { facts }) => {
+    items: (a, w) => {
+      const { facts } = w;
       const want = (k: string) => str(a[k], k);
       const [state, kind, capability, initiative, pri] = ["state", "kind", "capability", "initiative", "pri"].map(want);
       const ids = a.ids === undefined ? undefined : Array.isArray(a.ids) && a.ids.every((x) => typeof x === "string") ? new Set(a.ids as string[]) : (() => { throw new Refused("bad_request", "ids must be a list of strings"); })();
       const limit = Math.min(num(a.limit, "limit", 50), MAX);
       const offset = num(a.offset, "offset", 0);
+      const where = str(a.where, "where");
+      const by = a.by === undefined ? undefined : typeof a.by === "string" ? a.by.split(",").map((f) => f.trim()).filter(Boolean) : Array.isArray(a.by) && a.by.every((x) => typeof x === "string" && x) ? (a.by as string[]) : (() => { throw new Refused("bad_request", "by must be a field name or a list of them"); })();
+      if (by && !by.length) throw new Refused("bad_request", "by must name a field");
+      const health = w.ctx.config.health;
+      const pick = (() => {
+        try {
+          return whereOf(where, health);
+        } catch (e) {
+          throw new Refused("bad_request", `where: ${(e as Error).message}`);
+        }
+      })();
       const hits = facts.register.items.filter(
-        (i) => (!state || i.state === state) && (!kind || i.kind === kind) && (!capability || i.capability === capability) && (!initiative || i.initiative === initiative) && (!pri || i.pri === pri) && (!ids || ids.has(i.id)),
+        (i) => (!state || i.state === state) && (!kind || i.kind === kind) && (!capability || i.capability === capability) && (!initiative || i.initiative === initiative) && (!pri || i.pri === pri) && (!ids || ids.has(i.id)) && pick(i),
       );
+      // With `by` the answer is the counts of every hit, not a page of them.
+      if (by) {
+        try {
+          return { total: hits.length, ...tally(hits, by, health) };
+        } catch (e) {
+          throw new Refused("bad_request", (e as Error).message);
+        }
+      }
       return { total: hits.length, offset, items: hits.slice(offset, offset + limit).map(itemOf) };
     },
 

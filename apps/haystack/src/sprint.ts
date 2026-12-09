@@ -49,6 +49,59 @@ export function itemFields(i: Item, health?: HealthConfig): Fields {
   };
 }
 
+/** The names `--by` and `--fields` always accept; any other must be a field some item answers. */
+const KNOWN_FIELDS = ["id", "what", "kind", "state", "pri", "capability", "initiative", "owner", "severity", "impact", "facet", "tag", "needs", "source"];
+
+/** One item's values for a field: a list field gives each value, a missing one gives none. */
+export function valuesOf(i: Item, field: string, health?: HealthConfig): string[] {
+  const v = itemFields(i, health)(field);
+  return v === undefined ? [] : Array.isArray(v) ? v : [v];
+}
+
+/** A field the items do not have is an error that names the fields there are (never silence). */
+export function checkFields(items: Item[], fields: string[], health?: HealthConfig): void {
+  for (const f of fields)
+    if (!KNOWN_FIELDS.includes(f) && !items.some((i) => itemFields(i, health)(f) !== undefined))
+      throw new Error(`no field "${f}"; the fields are ${KNOWN_FIELDS.join(", ")}`);
+}
+
+export interface Tally {
+  by: string[];
+  counts: { key: Record<string, string>; n: number }[];
+}
+
+const PRIORITY = /^P(\d+)$/;
+
+/** Counts the items by one field or more (NS-412); a multi-valued field counts each value, a missing one is "(none)". */
+export function tally(items: Item[], by: string[], health?: HealthConfig): Tally {
+  if (!by.length) throw new Error("by needs at least one field");
+  checkFields(items, by, health);
+  const counts = new Map<string, { key: Record<string, string>; n: number }>();
+  for (const i of items) {
+    let keys: Record<string, string>[] = [{}];
+    for (const f of by) {
+      const vs = valuesOf(i, f, health);
+      keys = keys.flatMap((k) => (vs.length ? vs : ["(none)"]).map((v) => ({ ...k, [f]: v })));
+    }
+    for (const key of keys) {
+      const id = JSON.stringify(by.map((f) => key[f]));
+      const c = counts.get(id) ?? counts.set(id, { key, n: 0 }).get(id)!;
+      c.n++;
+    }
+  }
+  const text = (k: Record<string, string>) => by.map((f) => k[f]!).join("\u0000");
+  const rank = (k: Record<string, string>) => (by.length === 1 && by[0] === "pri" ? Number(PRIORITY.exec(k.pri!)?.[1] ?? 99) : 0);
+  const list = [...counts.values()].sort((a, b) => (by.length === 1 && by[0] === "pri" ? rank(a.key) - rank(b.key) : b.n - a.n) || text(a.key).localeCompare(text(b.key)));
+  return { by, counts: list };
+}
+
+/** The `where` selector over items, as the kernel and the command both read it. */
+export function whereOf(src: string | undefined, health?: HealthConfig): (i: Item) => boolean {
+  if (!src) return () => true;
+  const pick = selector(src);
+  return (i) => pick(itemFields(i, health));
+}
+
 /** Which stream each item is in: the first whose selector picks it, else unsorted. */
 export function streamOf(streams: Stream[], health?: HealthConfig): (i: Item) => string {
   const preds = streams.map((s) => ({ name: s.name, pick: selector(s.where) }));

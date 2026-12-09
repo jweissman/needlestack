@@ -137,34 +137,62 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
   const [, action, id] = o.words;
   const facts = await readRegister(ctx.root, ctx.config.register);
   const json = o.flags.has("json");
-  const find = (want: string): Item => {
-    const item = facts.items.find((i) => i.id === want);
-    if (!item) throw new Error(`no item ${want}`);
-    return item;
-  };
   if (!action) {
+    const { tally, valuesOf, whereOf, checkFields } = await import("../sprint.ts");
+    const health = ctx.config.health;
+    const by = (one(o, "by") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
+    const fields = (one(o, "fields") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
+    if ((o.flags.has("by") || o.values.has("by")) && !by.length) throw new Error("--by needs a field, or fields separated by commas");
+    if ((o.flags.has("fields") || o.values.has("fields")) && !fields.length) throw new Error("--fields needs a field, or fields separated by commas");
+    checkFields(facts.items, fields, health);
     // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
-    const where = one(o, "where");
-    const pick = where ? (await import("../../../../packages/lang/src/select.ts")).selector(where) : null;
-    const { itemFields } = await import("../sprint.ts");
+    const pick = whereOf(one(o, "where"), health);
     const items = select(facts.items, {
       state: one(o, "state"),
       kind: one(o, "kind"),
       pri: one(o, "pri"),
       capability: one(o, "capability"),
-    }).filter((i) => !pick || pick(itemFields(i, ctx.config.health)));
+    }).filter(pick);
+    const faults = facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "";
+    if (by.length) {
+      const t = tally(items, by, health);
+      if (json) console.log(JSON.stringify(t, null, 2));
+      else {
+        const rows = t.counts.map((c) => [...by.map((f) => c.key[f]!), String(c.n)]);
+        const wide = [...by, "n"].map((h, k) => Math.max(h.length, ...rows.map((r) => r[k]!.length)));
+        const line = (r: string[]) => r.map((c, k) => (k === r.length - 1 ? c.padStart(wide[k]!) : c.padEnd(wide[k]!))).join("  ");
+        for (const l of [line([...by, "n"]), ...rows.map(line)]) console.log(l);
+        console.log(`${items.length} items${faults}`);
+      }
+      return 0;
+    }
     if (json) console.log(JSON.stringify({ items, faults: facts.faults }, null, 2));
     else {
-      for (const i of items) console.log(itemLine(i));
-      console.log(`${items.length} items${facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : ""}`);
+      // A terminal cuts a line at its width; a pipe and --json never do.
+      const cols = process.stdout.isTTY ? process.stdout.columns : undefined;
+      const cut = (l: string) => (cols && l.length > cols ? `${l.slice(0, Math.max(0, cols - 1))}…` : l);
+      let lines: string[];
+      if (fields.length) {
+        const cells = items.map((i) => fields.map((f) => valuesOf(i, f, health).join(",")));
+        const wide = fields.map((_, k) => Math.max(...cells.map((r) => r[k]!.length)));
+        lines = cells.map((r) => r.map((c, k) => (k === r.length - 1 ? c : c.padEnd(wide[k]!))).join(" ").trimEnd());
+      } else lines = items.map(itemLine);
+      for (const l of lines) console.log(cut(l));
+      console.log(`${items.length} items${faults}`);
     }
     return 0;
   }
   if (action === "show") {
-    const item = find(id ?? "");
-    if (json) console.log(JSON.stringify(item, null, 2));
-    else console.log(`${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}`);
-    return 0;
+    const ids = o.words.slice(2);
+    if (!ids.length) throw new Error("hs register show ID [ID ...]");
+    const found = ids.map((want) => ({ want, item: facts.items.find((i) => i.id === want) }));
+    const items = found.flatMap((f) => (f.item ? [f.item] : []));
+    // One id prints the item as before; several print each, or a list in --json.
+    if (json) console.log(JSON.stringify(ids.length === 1 ? items[0] : items, null, 2));
+    else items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}`));
+    const missing = found.filter((f) => !f.item).map((f) => f.want);
+    for (const m of missing) console.error(`hs: no item ${m}`);
+    return missing.length ? 1 : 0;
   }
   if (action === "add" || action === "set") {
     // One way to change the register: in place, or through the repository's adapter (NS-274).
@@ -190,7 +218,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
           }
         : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
     const plan = await planChange(ctx.root, ctx.config, change, (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
-    if (change.op === "add") await warnNearby(change.item.what, facts.items);
+    if (change.op === "add") {
+      await warnNearby(change.item.what, facts.items);
+      await warnCapability(ctx, change.item.capability, facts.items);
+    }
     if (!o.flags.has("apply")) {
       console.log(`dry run: ${plan.description}`);
       if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
@@ -223,6 +254,16 @@ function setFields(o: Options, items: Item[]) {
 export async function warnNearby(text: string, items: Item[]): Promise<void> {
   const { embedderOf, nearby, nearbyLines } = await import("../nearby.ts");
   for (const line of nearbyLines(await nearby(text, items, embedderOf()))) console.error(line);
+}
+
+/** A capability the atlas does not place is a warning on stderr (NS-411), as lint's unmapped-capability; nothing is refused. */
+export async function warnCapability(ctx: RunContext, capability: string | undefined, items: Item[]): Promise<void> {
+  if (!capability || !ctx.config.atlas?.source) return;
+  const { loadAtlas, placer } = await import("../atlas.ts");
+  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, items);
+  // A provider's map is not read here: with no capabilities to compare to there is nothing to say.
+  if (!atlas.roots.length) return;
+  if (!placer(atlas, ctx.config.atlas.aliases)(capability)) console.error(`warning: capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); hs register --by capability lists those in use`);
 }
 
 type CheckVerb = "define" | "show" | "run" | "tighten";

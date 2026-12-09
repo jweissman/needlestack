@@ -38,7 +38,7 @@ stdout, in the order the requests came in.
 | --- | --- | --- |
 | `hello` | | `protocol` (1), `tool`, `revision`, `ops` |
 | `summary` | | work-item counts `items`, `initiatives`, `by_state`, `by_kind`, `capabilities`, `pins`, `providers` (name, fault count) |
-| `items` | `state`, `kind`, `pri`, `capability`, `initiative`, `ids`, `limit` (50), `offset` | `total`, `offset`, `items`: every register row that matches, initiatives included |
+| `items` | `state`, `kind`, `pri`, `capability`, `initiative`, `ids`, `where`, `by`, `limit` (50), `offset` | `total`, `offset`, `items`: every register row that matches, initiatives included. `where` is a selector ([packages/lang](../../packages/lang/src/select.ts)) read as `hs register --where` reads it; a selector that does not parse is `bad_request`. `by` is a field or a list of fields (`pri`, `["capability", "state"]`, or `"capability,state"`): the answer is then `total`, `by` and `counts` (`[{key: {FIELD: value}, n}]`, the same as `hs register --by --json`) of every match, with no `items`. A multi-valued field (tag) counts each value, a missing one is `(none)`, an unknown field is `bad_request` |
 | `item` | `id` | the item, plus `blocks`: ids of the items that need it |
 | `atlas` | `depth` (1), `path` | `source`, `totals`, `unmapped` (ids), `nodes`. Each node has `path`, `title`, `key`, `rollup`; nodes within `depth` also have `direct` (ids), `capabilities` (id, title, pins, rollup, items as ids) and `children`. Deeper nodes give only the number of children |
 | `pins` | `capability`, `limit` (100), `offset` | `total`, `offset`, `pins` (id, capability, claim, proofs, item) |

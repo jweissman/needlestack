@@ -14,9 +14,9 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 
 | # | Question | One line | Gap |
 | --- | --- | --- | --- |
-| 1 | How many items in each state? | `hs register --by state` | NS-412 |
-| 2 | How much open work is there, by priority? | `hs register --where "state in (open, active)" --by pri` | NS-412 |
-| 3 | What is urgent and open? | `hs register --where "pri <= P1 and state in (open, active) and kind != initiative"` | width: NS-413 |
+| 1 | How many items in each state? | `hs register --by state` | none |
+| 2 | How much open work is there, by priority? | `hs register --where "state in (open, active)" --by pri` | none |
+| 3 | What is urgent and open? | `hs register --where "pri <= P1 and state in (open, active) and kind != initiative"` | none |
 | 4 | How big is each workstream? | `hs streams` | none |
 | 5 | What is in one stream, or in none? | `hs register --where "stream = landing"`, `"stream = unsorted"` | NS-410 |
 | 6 | What needs me, a person, now? | `hs attention`, or `hs register --where "owner = human and state = open"` | none |
@@ -26,12 +26,12 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 
 | # | Question | One line | Gap |
 | --- | --- | --- | --- |
-| 8 | Which items carry GitHub issue N, and are they done? | `hs register --where 'what ~ "issue #8"' --by state` | NS-412 |
+| 8 | Which items carry GitHub issue N, and are they done? | `hs register --where 'what ~ "issue #8"' --by state` | none |
 | 9 | Which items mention a word (Kyrie, a file, a command)? | `hs register --where 'what ~ Kyrie'` | none |
-| 10 | Show me these few items. | `hs register show NS-362 NS-363 NS-364` | NS-411 |
+| 10 | Show me these few items. | `hs register show NS-362 NS-363 NS-364` | none |
 | 11 | Where did this item come from, what changed it, what closed it, and who cites it? | `hs register history NS-362` | NS-414 |
 | 12 | Is there already an item like the one I am about to file? | `hs register similar "landing queue run"` | NS-417 |
-| 13 | What ID does a new item get, and which capabilities exist? | `hs register add --what …` (assigns the next ID); `hs register --by capability` | NS-413 (usage), NS-411 (unknown capability) |
+| 13 | What ID does a new item get, and which capabilities exist? | `hs register add --what …` (assigns the next ID); `hs register --by capability` | none |
 
 ## Flow
 
