@@ -309,3 +309,50 @@ export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): st
   if (o.all && r.knot.size) out.push("", `  largest knot: ${r.knot.files.join(", ")}`);
   return out.join("\n");
 }
+
+/** Keys of a [boundary.*] table that no gate enforces: changing them never loosens (NS-440). */
+const INFORMATIONAL_KEYS = new Set(["capabilities"]);
+const ENFORCED_KEYS = new Set(["modules", "allow", "files", "ignore", "types", "baseline", "language", "roots"]);
+
+const globsOf = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+const dropped = (was: string[] | undefined, now: string[] | undefined) => (was ?? []).filter((x) => !(now ?? []).includes(x));
+
+/**
+ * What a change to one boundary's table loosens, judged by what the gate enforces rather than by table equality
+ * (NS-440). Loosening: the boundary removed; an allow edge added or a module's allow list dropped (no list means
+ * anything goes); a module removed or a glob leaving it (to none, or to a module that allows more); an ignore added;
+ * a scan list narrowed; types turned off; the baseline pointer, language or roots changed; any key this function
+ * does not know (conservative, named). Not loosening: files added to a module, allow edges or ignores removed,
+ * informational keys, order. Pure; the baseline's contents are not visible here, so only its pointer is judged.
+ */
+export function boundaryLoosening(was: Partial<BoundaryConfig> | undefined, now: Partial<BoundaryConfig> | undefined): string[] {
+  if (!was) return [];
+  if (!now) return ["boundary removed"];
+  const out: string[] = [];
+  const [wm, nm, wa, na] = [was.modules ?? {}, now.modules ?? {}, was.allow ?? {}, now.allow ?? {}];
+  for (const mod of Object.keys(wm)) {
+    if (!(mod in nm)) {
+      out.push(`module ${mod} removed`);
+      continue;
+    }
+    for (const g of dropped(globsOf(wm[mod]), globsOf(nm[mod]))) {
+      const into = Object.keys(nm).find((o) => o !== mod && globsOf(nm[o]).includes(g));
+      if (!into) out.push(`module ${mod} lost ${g}`);
+      else if (dropped(na[into] ?? ["*"], wa[mod] ?? ["*"]).length || (!na[into] && wa[mod])) out.push(`${g} moved from ${mod} to ${into}, which allows more`);
+    }
+  }
+  for (const mod of Object.keys(wa)) if (!(mod in na) && mod in nm) out.push(`allow list of ${mod} dropped`);
+  for (const mod of Object.keys(na)) for (const to of dropped(na[mod], wa[mod])) if (mod in wa) out.push(`allow ${mod} -> ${to} added`);
+  for (const g of dropped(now.ignore, was.ignore)) out.push(`ignore ${g} added`);
+  if (was.files) {
+    if (!now.files) out.push("files list dropped");
+    else for (const f of dropped(was.files, now.files)) out.push(`files lost ${f}`);
+  } else if (now.files) out.push("files list narrows the scan");
+  if (was.types !== false && now.types === false) out.push("types turned off");
+  for (const k of ["baseline", "language"] as const) if (was[k] !== now[k]) out.push(`${k} changed`);
+  if (JSON.stringify(was.roots ?? null) !== JSON.stringify(now.roots ?? null)) out.push("roots changed");
+  const keys = new Set([...Object.keys(was), ...Object.keys(now)]);
+  for (const k of keys)
+    if (!ENFORCED_KEYS.has(k) && !INFORMATIONAL_KEYS.has(k) && JSON.stringify((was as Record<string, unknown>)[k]) !== JSON.stringify((now as Record<string, unknown>)[k])) out.push(`unknown key ${k} changed`);
+  return out;
+}

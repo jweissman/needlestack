@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
+import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import { configChange, land, landGate, renderLanding } from "./land.ts";
 import { commonDir, newLane } from "./lanes.ts";
 import { landingHistory, renderHistory } from "./landing-history.ts";
@@ -281,6 +282,39 @@ describe("hs land, a lane that changes the gate (NS-388)", () => {
     expect(configChange(base, changed).changed).toEqual(["repo:test (test)"]);
     const dropped = { ...base, ratchet: {} } as HaystackConfig;
     expect(configChange(base, dropped).changed).toEqual(["ratchets (r1)"]);
+  });
+});
+
+describe("boundary loosening is judged by what the gate enforces (NS-440)", () => {
+  const base = { modules: { a: ["src/a/**"], b: ["src/b/**", "src/x.ts"] }, allow: { a: ["b"], b: [] }, ignore: ["**/*.test.ts"], baseline: "r/x.json", capabilities: { a: ["cap"] } } as Partial<BoundaryConfig>;
+  const l = (over: Partial<BoundaryConfig>) => boundaryLoosening(base, { ...base, ...over });
+  test("not loosening", () => {
+    expect(l({ capabilities: { a: ["cap", "more"], b: ["x"] } })).toEqual([]);
+    expect(l({ modules: { ...base.modules!, a: ["src/a/**", "src/y.ts"] } })).toEqual([]);
+    expect(l({ allow: { a: [], b: [] } })).toEqual([]);
+    expect(l({ ignore: [] })).toEqual([]);
+    expect(l({ modules: { b: ["src/x.ts", "src/b/**"], a: ["src/a/**"] } })).toEqual([]);
+  });
+  test("loosening names what", () => {
+    expect(l({ allow: { a: ["b"], b: ["a"] } })).toEqual(["allow b -> a added"]);
+    expect(l({ allow: { a: ["b"] } })).toEqual(["allow list of b dropped"]);
+    expect(l({ modules: { a: ["src/a/**"], b: ["src/b/**"] } })).toEqual(["module b lost src/x.ts"]);
+    expect(l({ modules: { a: ["src/a/**"] } })).toEqual(["module b removed"]);
+    expect(l({ ignore: ["**/*.test.ts", "legacy/**"] })).toEqual(["ignore legacy/** added"]);
+    expect(l({ baseline: "r/y.json" })).toEqual(["baseline changed"]);
+    expect(l({ types: false })).toEqual(["types turned off"]);
+    expect(l({ files: ["src/a/1.ts"] })).toEqual(["files list narrows the scan"]);
+    expect(l({ mode: "warn" } as never)).toEqual(["unknown key mode changed"]);
+    expect(boundaryLoosening(base, undefined)).toEqual(["boundary removed"]);
+  });
+  test("a glob moved to a module that allows more loosens; to one that allows less does not", () => {
+    expect(l({ modules: { a: ["src/a/**", "src/x.ts"], b: ["src/b/**"] } })).toEqual(["src/x.ts moved from b to a, which allows more"]);
+    expect(l({ modules: { a: ["src/a/**"], b: ["src/b/**", "src/x.ts", "src/a/**"] } })).toEqual([]);
+  });
+  test("configChange: an informational map and added files do not need --accept-config; a new allow edge does", () => {
+    const cfg = (b: Partial<BoundaryConfig>) => ({ gate: { land: { requires: ["boundary: architecture"] } }, boundary: { architecture: b } }) as unknown as HaystackConfig;
+    expect(configChange(cfg(base), cfg({ ...base, capabilities: { a: ["z"] }, modules: { ...base.modules!, a: ["src/a/**", "n.ts"] } })).loosened).toEqual([]);
+    expect(configChange(cfg(base), cfg({ ...base, allow: { a: ["b"], b: ["a"] } })).loosened).toEqual(["boundary: architecture (architecture: allow b -> a added)"]);
   });
 });
 

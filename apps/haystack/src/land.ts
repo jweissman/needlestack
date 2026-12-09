@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
+import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister } from "./register.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
@@ -153,7 +154,10 @@ export function configChange(trunk: RunContext["config"], head: RunContext["conf
   const changed: string[] = [];
   for (const r of a.filter((r) => b.includes(r))) {
     const [was, now] = [definitions(trunk, r), definitions(head, r)];
-    const gone = Object.keys(was).filter((k) => !(k in now) || JSON.stringify(was[k]) !== JSON.stringify(now[k]));
+    const isBoundary = r === "boundaries" || r.split(":")[0] === "boundary";
+    const gone = isBoundary
+      ? Object.keys(was).flatMap((k) => boundaryLoosening(was[k] as BoundaryConfig, now[k] as BoundaryConfig | undefined).map((why) => `${k}: ${why}`))
+      : Object.keys(was).filter((k) => !(k in now) || JSON.stringify(was[k]) !== JSON.stringify(now[k]));
     if (gone.length) changed.push(`${r} (${gone.join(", ")})`);
   }
   return { diff, removed, changed, added, loosened: [...removed, ...changed] };
