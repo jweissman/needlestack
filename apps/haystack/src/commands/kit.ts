@@ -403,6 +403,7 @@ export function explain(ctx: RunContext, name: string, json: boolean): number {
         `  version:     ${c.version}`,
         `  permissions: ${c.permissions.join(", ") || "none"}`,
         ...(c.basis ? [`  basis:       ${c.basis.kind}: ${c.basis.why}`] : []),
+        ...(c.effects_basis ? [`  effects:     ${c.effects ? c.effects.join(", ") : "undeclared"}`, `  effects from: ${c.effects_basis.kind}: ${c.effects_basis.why}`] : []),
         ...(c.command ? [`  command:     ${c.command}`] : []),
         ...Object.entries(c.inputs).map(([k, s]) => `  input ${k}: ${s.description}${s.values ? ` (${s.values.join(" | ")})` : ""}`),
       ].join("\n"),

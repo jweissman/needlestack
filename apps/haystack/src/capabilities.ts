@@ -31,6 +31,9 @@ export interface Capability {
   permissions: string[];
   /** Whether the permissions were authored by a person, inferred by init, or are unknown, and why (NS-359). */
   basis?: { kind: "authored" | "inferred" | "unknown" | "absent"; why: string };
+  /** NS-360: the effects the task declares, if it does (absent: undeclared). */
+  effects?: string[];
+  effects_basis?: { kind: "authored" | "inferred" | "undeclared"; why: string };
   /** Where the definition came from and why it won. */
   source: string;
   resolution: string;
@@ -92,6 +95,30 @@ export function permissionsBasis(task: { permissions?: string[]; permissions_inf
   return { kind: "authored", why: "declared in .haystack by a person" };
 }
 
+/**
+ * NS-360: which effects a grant covers. Minimal and explicit: repository:read covers only reading the repository;
+ * nothing covers remote writes, external state or delegation (a later, explicit grant would).
+ */
+export const GRANT_COVERS: Record<string, readonly string[]> = {
+  "repository:read": ["repo:read"],
+  "repository:write": ["repo:read", "worktree:write", "history:write"],
+  "network:github": ["remote:read"],
+};
+
+/** The declared effects the held permissions do not cover; empty where the task declares none. */
+export function effectsUncovered(effects: string[] | undefined, held: string[]): string[] {
+  const covered = new Set(held.flatMap((p) => GRANT_COVERS[p] ?? []));
+  return (effects ?? []).filter((e) => !covered.has(e));
+}
+
+/** NS-360: where a task's effects came from. */
+export function effectsBasis(task: { effects?: string[]; effects_inferred?: string[]; effects_why?: string }): NonNullable<Capability["effects_basis"]> | undefined {
+  if (task.effects === undefined) return { kind: "undeclared", why: "declares no effects (unknown, not none); add effects = [...] in .haystack beside the command" };
+  const same = task.effects_inferred && task.effects.length === task.effects_inferred.length && task.effects.every((e, i) => e === task.effects_inferred![i]);
+  if (same) return { kind: "inferred", why: `${task.effects_why ?? "proposed by hs init"}; edit effects to author them` };
+  return { kind: "authored", why: "declared in .haystack by a person" };
+}
+
 export function catalog(config: HaystackConfig): Capability[] {
   const out: Capability[] = [];
   for (const [name, description] of Object.entries(INTRINSICS) as [Intrinsic, string][]) {
@@ -132,6 +159,8 @@ export function catalog(config: HaystackConfig): Capability[] {
       intrinsic: false,
       permissions: task.permissions ?? ["unknown"], // absent is unknown, never "all granted" (NS-367)
       basis: permissionsBasis(task),
+      ...(task.effects ? { effects: task.effects } : {}),
+      effects_basis: effectsBasis(task),
       source: `.haystack [support.${name}]`,
       resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
       command: task.command,

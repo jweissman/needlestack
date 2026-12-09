@@ -2,7 +2,8 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
-import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
@@ -40,6 +41,16 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.permissions === undefined) add("warning", `.haystack [support.${name}]`, "support-permissions", `support task ${name} declares no permissions: agents and MCP cannot run it; add permissions = [...]`);
+  // NS-360: effects come from one vocabulary; a typo is an error, and effects beyond the declared permissions are said.
+  for (const [name, task] of Object.entries(config.support ?? {})) {
+    if (task.effects === undefined) continue;
+    const bad = task.effects.filter((e) => !(EFFECTS as readonly string[]).includes(e));
+    if (bad.length) add("error", `.haystack [support.${name}]`, "support-effects", `support task ${name} declares unknown effect${bad.length > 1 ? "s" : ""} ${bad.join(", ")}; the vocabulary is ${EFFECTS.join(", ")}`);
+    else if (task.permissions && !task.permissions.includes("unknown")) {
+      const beyond = effectsUncovered(task.effects, task.permissions);
+      if (beyond.length) add("warning", `.haystack [support.${name}]`, "support-effects-exceed", `support task ${name} declares effects ${beyond.join(", ")} that its permissions ${task.permissions.join(", ")} do not cover; a grant that covers its permissions still refuses it`);
+    }
+  }
   // NS-410: a stream's selector must parse, name only fields items have, and not use `stream`.
   for (const [name, st] of Object.entries((config as { stream?: Record<string, { where?: string }> }).stream ?? {})) {
     try {

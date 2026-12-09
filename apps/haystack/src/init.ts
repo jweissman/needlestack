@@ -6,6 +6,7 @@
 import { Glob } from "bun";
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import { EFFECTS } from "../../../packages/protocol/src/index.ts";
 import { pinnable } from "./version.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
@@ -165,6 +166,44 @@ export function classifySupport(name: string, body: string | undefined): Support
   return { permissions: ["unknown"], why: `nothing proves "${name}" is read-only${body === undefined ? " (only its name is known)" : " (its text is not a known check command)"}; declare its permissions to run it through an agent` };
 }
 
+export interface EffectsClass {
+  effects: string[];
+  why: string;
+}
+
+const GIT_EFFECTS: Record<string, string[]> = {
+  status: ["repo:read"], diff: ["repo:read"], log: ["repo:read"], show: ["repo:read"], "rev-parse": ["repo:read"], "ls-files": ["repo:read"],
+  push: ["remote:write", "history:write"], fetch: ["remote:read"], pull: ["remote:read", "history:write", "worktree:write"],
+  commit: ["history:write"], add: ["history:write"], tag: ["history:write"], branch: ["history:write"], rebase: ["history:write", "worktree:write"],
+  merge: ["history:write", "worktree:write"], reset: ["history:write", "worktree:write"], "cherry-pick": ["history:write", "worktree:write"],
+  revert: ["history:write", "worktree:write"], checkout: ["history:write", "worktree:write"], switch: ["history:write", "worktree:write"],
+};
+
+/**
+ * NS-360: the effects init proposes for one support task, only when its text proves them (the same conservative rules as
+ * permissions). undefined means unknown: effects stay absent. Anything init cannot read (a network client, a
+ * substituted or hidden command, an install, an unlisted git verb) proves nothing.
+ */
+export function classifyEffects(name: string, body: string | undefined): EffectsClass | undefined {
+  if (body === undefined) return undefined;
+  const found = new Set<string>(["repo:read"]);
+  const saw: string[] = [];
+  for (const m of body.matchAll(/\bgit\s+(?:-\S+\s+)*([a-z-]+)/g)) {
+    const e = GIT_EFFECTS[m[1]!];
+    if (!e) return undefined;
+    for (const x of e) found.add(x);
+    saw.push(`git ${m[1]}`);
+  }
+  if (/\bgit\b/.test(body) && !saw.length) return undefined;
+  for (const [what, re] of RISKS) {
+    if (!re.test(body)) continue;
+    if (what === "removes or moves files" || what === "changes files in place" || what === "writes a file by redirection") { found.add("worktree:write"); saw.push(what); }
+    else if (what !== "changes git history or branches") return undefined;
+  }
+  if (!saw.length && !(READ_NAME.test(name) && RUNNER.test(body))) return undefined; // nothing seen, nothing proven
+  const effects = EFFECTS.filter((e) => found.has(e)) as string[];
+  return { effects, why: saw.length ? `its text ${[...new Set(saw)].join(", ")}` : `named "${name}" and runs a known check command with nothing else in its text` };
+}
 
 const LOCKFILES = [
   ["bun.lock", "bun"],
@@ -461,7 +500,13 @@ export function propose(d: Discovery): string {
   for (const [name, description, command, body] of tasks) {
     const c = classifySupport(name, body);
     const perms = `[${c.permissions.map(str).join(", ")}]`;
-    out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`, "");
+    out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`);
+    const fx = classifyEffects(name, body);
+    if (fx) {
+      const list = `[${fx.effects.map(str).join(", ")}]`;
+      out.push(`effects = ${list}`, `effects_inferred = ${list}`, `effects_why = ${str(fx.why)}`);
+    }
+    out.push("");
   }
   if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
   const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c));

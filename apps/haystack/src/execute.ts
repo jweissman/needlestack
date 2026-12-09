@@ -708,6 +708,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       name: capability?.name ?? req.capability,
       version: capability?.version ?? "unknown",
       source: capability?.source ?? "unresolved",
+      ...(capability?.effects ? { effects: capability.effects, definition: capability.version } : {}),
     },
     revision: ctx.revision,
     runner: ctx.runner,

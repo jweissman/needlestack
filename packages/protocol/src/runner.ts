@@ -61,7 +61,8 @@ export interface Receipt {
   type: "receipt";
   run: string;
   status: RunStatus;
-  capability: { name: string; version: string; source: string };
+  /** NS-360: a support task's declared effects and the digest of the definition used (version is that digest); absent where none declared. */
+  capability: { name: string; version: string; source: string; effects?: string[]; definition?: string };
   revision: string;
   runner: string;
   started_at: string;

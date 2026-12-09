@@ -8,7 +8,7 @@
 //   read      capabilities, register_list, register_show, plan, punchlist, stats, landing_queue, run_capability (read-only)
 //   register  run_capability may also run register:write capabilities (register-add, register-set)
 
-import { catalog, resolve } from "./capabilities.ts";
+import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
 import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
@@ -142,6 +142,9 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
         const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
         if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);
         if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
+        // NS-360: a task's declared effects must each be covered by a grant; permissions alone keep their meaning.
+        const exceeding = effectsUncovered(c.effects, allowed);
+        if (exceeding.length) throw new Error(`${c.name} declares effects ${exceeding.join(", ")} that no grant on this server covers (--grant ${grants.join(",")}); a person runs it from the terminal`);
         let pattern: RegExp | undefined;
         try {
           pattern = a.grep ? new RegExp(a.grep) : undefined;

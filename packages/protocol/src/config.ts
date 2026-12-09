@@ -7,6 +7,13 @@ export type Permission =
   | "network:github"
   | (string & {});
 
+/**
+ * NS-360: what a support task does to the world, in words finer than a permission. Declared beside the task's command
+ * (`effects = [...]`); never a copy of it. A grant covers an effect only by the mapping in capabilities.ts.
+ */
+export const EFFECTS = ["repo:read", "worktree:write", "history:write", "remote:read", "remote:write", "external:write", "delegate"] as const;
+export type Effect = (typeof EFFECTS)[number];
+
 /** A permission nobody has proven: no agent, MCP, steward or warden grant reaches it, only a person at the terminal (NS-359). */
 export const UNKNOWN_PERMISSION = "unknown";
 
@@ -21,6 +28,15 @@ export interface SupportTask {
   permissions_inferred?: Permission[];
   /** Why init proposed them: what it saw. */
   permissions_why?: string;
+  /**
+   * NS-360: the effects the task declares (see EFFECTS). Absent means undeclared, not "none": permissions keep their
+   * meaning, and a task with effects is refused by any grant that does not cover every one of them.
+   */
+  effects?: string[];
+  /** What `hs init` proposed for `effects`; while `effects` equals it they are inferred, not authored. */
+  effects_inferred?: string[];
+  /** Why init proposed them: what it saw in the task text. */
+  effects_why?: string;
   /** Declared inputs, name → description. Passed as HAYSTACK_INPUT_<NAME>. */
   inputs?: Record<string, string>;
   /**

@@ -94,6 +94,13 @@ warns once per such task, "support task NAME declares no permissions"; to migrat
 the task and add `permissions = ["repository:read"]` (or what it truly needs) under its
 `[support.NAME]`. Nothing is rewritten for you.
 
+`hs init` also proposes `effects` (`repo:read`, `worktree:write`, `history:write`,
+`remote:read`, `remote:write`, `external:write`, `delegate`) for a task, but only when its
+text proves them: `git push` is `remote:write` and `history:write`, `rm` or `>` is
+`worktree:write`. A task that reaches out through `gh`, `curl`, `$(…)` or anything init
+cannot read gets no `effects`, which means undeclared. Effects are additional to
+permissions and a grant must cover each one; see docs/configuration.md.
+
 ## 3. Your words, as written
 
 `hs` thinks in four states: open, active, held and closed. Your register keeps

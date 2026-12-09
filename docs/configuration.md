@@ -50,6 +50,11 @@ command = "bun test"
 permissions = ["repository:read"]
 inputs = { filter = "Only tests whose name matches" }   # → HAYSTACK_INPUT_FILTER
 
+[support.refresh]
+command = "script/support refresh"
+permissions = ["unknown"]
+effects = ["repo:read", "worktree:write", "history:write", "remote:read"]   # NS-360, beside the command
+
 [pin.exports]                    # holds when the command exits 0
 command = "bun script/exports.ts | cmp - pins/exports.txt"   # not `diff -`: sandboxes may block it reading stdin
 
@@ -58,6 +63,22 @@ command = "grep -rho TODO src | wc -l"
 baseline = "ratchets/todos.json" # { "value": n }; `hs ratchets --update` only tightens
 compare = "nonincreasing"
 ```
+
+Support task `effects` (NS-360) say what a task does, finer than a permission. The
+vocabulary is closed, and an unknown word is a `hs lint` error: `repo:read`,
+`worktree:write`, `history:write`, `remote:read`, `remote:write`, `external:write`,
+`delegate`. They live in `.haystack` next to the task's `command`; the command is never
+copied. Absent `effects` means undeclared (unknown), not none. `permissions` mean exactly
+what they meant; effects are additional. A task whose declared effects are not all covered
+by a grant is refused for that grant (MCP `run_capability` today). The mapping is minimal:
+`repository:read` covers `repo:read`; `repository:write` covers `repo:read`,
+`worktree:write`, `history:write`; `network:github` covers `remote:read`; nothing covers
+`remote:write`, `external:write` or `delegate`. Nothing is migrated for you: `hs init`
+proposes `effects` (with `effects_inferred` and `effects_why`) only where the task's text
+proves them, and `hs lint` warns where effects go beyond the task's own permissions.
+`hs support explain NAME` shows `effects:` and `effects from:` (authored, inferred or
+undeclared). A receipt for a task with effects records `capability.effects` and
+`capability.definition`, the digest of the task definition used (the same as `version`).
 
 `Needlefile`:
 
