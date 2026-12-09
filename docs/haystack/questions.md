@@ -37,8 +37,8 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 
 | # | Question | One line | Gap |
 | --- | --- | --- | --- |
-| 14 | Which lanes are open, for which items, and which can go? | `hs lane list` | NS-415 |
-| 15 | What landed today, and what did it close? | `hs landing history --days 1` | NS-416 |
+| 14 | Which lanes are open, for which items, and which can go? | `hs lane list` | none |
+| 15 | What landed today, and what did it close? | `hs landing history --days 1` | none |
 | 16 | What is waiting to land, in what order? | `hs landing queue` | none |
 | 17 | Which notes has nobody triaged? | `hs notes` | none |
 | 18 | Which items look alike, or have no owner or capability? | `hs tidy` | none |

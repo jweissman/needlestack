@@ -29,6 +29,17 @@ async function landingRun(call: Call): Promise<number | undefined> {
     console.log(json ? JSON.stringify({ transition: t, applied: apply }, null, 2) : `${apply ? "" : "would "}${action} ${t.id}: ${t.from} → ${t.to}${t.reason ? ` (${t.reason})` : ""}${note(action)}`);
     return 0;
   }
+  if (action === "history") {
+    const h = await import("../../landing-history.ts");
+    const since = o.values.get("since")?.[0];
+    const days = Number(one(o, "days") ?? 7);
+    if (!Number.isFinite(days) || days < 0) throw new Error("--days wants a number of days");
+    const from = since ? h.refTime(root, since) : new Date(Date.now() - days * 86_400_000);
+    const ls = await h.landingHistory(root, from);
+    const view = ls.map((l) => ({ at: l.at, status: l.status, id: l.id, head: l.head, trunk: l.trunk, stacked: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: l.closed, gate: l.gate ? { name: l.gate.name, passed: l.gate.passed } : undefined, gateRuns: l.gateRuns }));
+    console.log(json ? JSON.stringify(view, null, 2) : h.renderHistory(ls));
+    return 0;
+  }
   return undefined;
 }
 
@@ -39,12 +50,14 @@ export const command: Command = {
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["batch", "all"],
-  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume",
+  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, history",
   usage: [
     "landing queue [--all] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
     "landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--apply]",
     "                                      lane ids, branches or SHAs, resolved to commits now; --batch is one ordered entry",
     "landing hold ID --reason R [--apply]  keep an entry out of the run until resumed",
+    "landing history [--days N | --since REF] [--json]",
+    "                                      what landed, newest first (default 7 days): status, lanes stacked, items closed, gate, head",
     "landing resume ID [--apply]           put a held (or failed, or remote-red) entry back in the queue",
   ],
   beyond: ["git"],

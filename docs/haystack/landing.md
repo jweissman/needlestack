@@ -34,6 +34,20 @@ hs landing resume Q-3f9a1c --apply
   enqueue. `hs stats` adds one line (`landing  2 queued · 1 held`) only when something waits. Enqueueing, running
   and landing are separate grants.
 
+## What landed (NS-416)
+
+```sh
+hs landing history                  # the last 7 days, newest first
+hs landing history --days 1         # what landed today
+hs landing history --since v0.4 --json
+```
+
+Read from the landing receipts, `<git common dir>/haystack/landings/*.json`, which `hs land` writes for every
+landing, landed or not. Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
+stacked, the register items it closed, the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the
+committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
+(`at`); the receipt does not record how long the gate took. A receipt that cannot be read is skipped. Nothing is written.
+
 ## What is coming
 
 - **NS-363, `hs landing run`:** takes a lease, checks trunk status before each entry, lets a `mend`-tagged entry

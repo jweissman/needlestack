@@ -11,7 +11,9 @@ async function laneRun(call: Call): Promise<number | undefined> {
   const show = (l: { id: string; kind: string; branch: string; path: string }) =>
     console.log(json ? JSON.stringify(l, null, 2) : `${l.id}: ${l.kind} on ${l.branch}\n${l.path}`);
   if (!action || action === "list") {
-    const all = await lanes.listLanes(root, opts);
+    const { readRegister } = await import("../../register.ts");
+    const facts = await readRegister(root, ctx.config.register).catch(() => ({ items: [] }));
+    const all = lanes.annotateLanes(await lanes.listLanes(root, opts), new Map(facts.items.map((i) => [i.id, i.state])));
     console.log(json ? JSON.stringify(all, null, 2) : lanes.renderLanes(all));
     return 0;
   }
@@ -39,7 +41,7 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["force", "delete-branch"],
   summary: "working copies for work in flight: list, new, adopt, rm",
-  usage: ["lane list [--json]                    every lane: recorded lanes plus worktrees git knows, ahead/behind trunk", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force]", "                                      remove the working copy (an adopted one is only released); keeps the branch"],
+  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force]", "                                      remove the working copy (an adopted one is only released); keeps the branch"],
   beyond: ["git worktrees"],
   run: laneRun,
 };

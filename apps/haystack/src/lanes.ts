@@ -38,6 +38,10 @@ export interface LaneView extends Lane {
   ahead?: number;
   behind?: number;
   missing?: boolean;
+  /** The recorded item's register state, when the register has it (NS-415). */
+  itemState?: string;
+  /** Set when `hs lane rm` can take the lane without losing work: its item is closed, or its commits landed. */
+  done?: "item closed" | "landed";
 }
 
 export interface LaneOptions {
@@ -169,6 +173,17 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
   return views;
 }
 
+/** Add each lane's item state and its done mark (NS-415). `states` maps item id to register state. Removes nothing. */
+export function annotateLanes(views: LaneView[], states: Map<string, string>): LaneView[] {
+  for (const v of views) {
+    const state = v.item ? states.get(v.item) : undefined;
+    if (state) v.itemState = state;
+    if (v.claimed && state === "closed") v.done = "item closed";
+    else if (v.claimed && v.landed && v.ahead === 0) v.done = "landed";
+  }
+  return views;
+}
+
 /** Record that hs land took these lanes' branches onto trunk, so they stop showing as ahead (NS-258). */
 export async function markLanded(root: string, marks: Record<string, LandedMark>): Promise<void> {
   const lanes = await readLanes(root);
@@ -240,7 +255,8 @@ export function renderLanes(lanes: LaneView[]): string {
     .map((l) => {
       const where = l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}${l.landed && l.ahead === 0 ? " landed" : ""}`;
       const kind = l.claimed ? l.kind : "unclaimed";
-      return `${l.id.padEnd(16)} ${kind.padEnd(9)} ${where.padEnd(10)} ${l.branch.padEnd(20)} ${l.path}${l.item && l.item !== l.id ? `  (${l.item})` : ""}`;
+      const item = `${l.item ?? "-"}${l.itemState ? ` ${l.itemState}` : ""}`;
+      return `${l.id.padEnd(16)} ${kind.padEnd(9)} ${where.padEnd(10)} ${item.padEnd(16)} ${(l.done ? `done: ${l.done}` : "").padEnd(18)} ${l.branch.padEnd(20)} ${l.path}`.replace(/ +$/, "");
     })
     .join("\n");
 }
