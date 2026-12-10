@@ -1,7 +1,7 @@
 // hs pins (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { runCapability, check } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
+import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function pinsRun(call: Call): Promise<number | undefined> {
   const { o } = call;
@@ -19,6 +19,7 @@ export const command: Command = {
   booleans: ["run"],
   summary: "the atlas pins: whether each claim's proof holds (--run runs them)",
   usage: ["pins [--run] [--json]"],
+  plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins"],
   beyond: ["proof runs"],
   run: pinsRun,

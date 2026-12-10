@@ -1,7 +1,7 @@
 // hs run (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { runCapability } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
+import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function runRun(call: Call): Promise<number | undefined> {
   const { o, action } = call;
@@ -17,5 +17,6 @@ export const command: Command = {
   mode: "run",
   summary: "run a capability by name (also: hs NAME)",
   usage: ["run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)"],
+  plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS, probe: ["run", "verify"] },
   run: runRun,
 };

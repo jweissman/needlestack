@@ -1,0 +1,116 @@
+// The plumbing contract (NS-335, docs/haystack/plumbing.md): every plumbing command's --json carries its declared
+// schema number and exits with a declared code, and hs's own porcelain never parses another hs command's prose.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { COMMANDS } from "./index.ts";
+import { AWAITING_SCHEMA, manPage, plumbingFaults, type Command } from "./registry.ts";
+
+const CLI = join(import.meta.dir, "../cli.ts");
+const SRC = join(import.meta.dir, "..");
+let root: string;
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "hs-plumbing-"));
+  const put = (path: string, text: string) => (mkdirSync(join(root, path, ".."), { recursive: true }), writeFileSync(join(root, path), text));
+  put("docs/register.md", "# Register\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | slugify drops unicode | defect | open | P1 | slugify |\n| T-2 | done thing | defect | closed | P2 | slugify |\n");
+  put("docs/atlas.md", "## I. Core\n### A. Parts\n- `slugify` Slugify\n  - pin: ascii holds → test/a.test.ts › one\n");
+  put("test/a.test.ts", 'import { test } from "bun:test";\ntest("one", () => {});\n');
+  put(".haystack", '[register]\nsources = ["docs/register.md"]\n\n[pin.slugify-ascii]\ncommand = "true"\n\n[ratchet.zero]\ncommand = "echo 0"\ndirection = "down"\n');
+  const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root });
+  git("init", "-q");
+  git("-c", "user.email=a@b", "-c", "user.name=a", "add", "-A");
+  git("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", "fixture");
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const hs = (...args: string[]) => {
+  const p = Bun.spawnSync([process.execPath, CLI, "--root", root, ...args], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "", NO_COLOR: "1" }, stdout: "pipe", stderr: "pipe" });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+
+const plumbing = COMMANDS.all.filter((c) => c.plumbing);
+
+test("the registry declares plumbing: a schema number and exits for each, and a plumbing command with --json cannot omit them", () => {
+  expect(plumbing.map((c) => c.name).sort()).toEqual(["explain", "gate", "measure", "pins", "ratchets", "run", "state", "stats", "verify"]);
+  expect(plumbingFaults(COMMANDS.all)).toEqual([]);
+  const base = { name: "newone", group: "plumbing", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
+  expect(plumbingFaults([base])[0]).toContain("declares no schema number and exits");
+  expect(plumbingFaults([{ ...base, plumbing: { schema: 0, json: "object", exits: { 0: "ok" } } }])[0]).toContain("schema must be a whole number");
+  expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: {} } }])[0]).toContain("exits must be declared");
+  expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 1: "no" } } }])[0]).toContain("including 0");
+  expect(plumbingFaults([{ ...base, usage: ["newone"], plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])[0]).toContain("does not show --json");
+  expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])).toEqual([]);
+  // The group's other commands speak a wire protocol or have no --json: they carry no contract.
+  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["capabilities", "kernel", "mcp", "profile", "serve", "support"]);
+  // The one that advertises --json and has no number yet is named, with why; it cannot grow unnoticed.
+  expect(Object.keys(AWAITING_SCHEMA)).toEqual(["capabilities"]);
+  expect(hs("capabilities", "--json").out.trimStart()).toStartWith("[");
+});
+
+test("each plumbing command's --json carries its schema number, and it exits with a declared code", () => {
+  for (const c of plumbing) {
+    const p = c.plumbing!;
+    const r = hs(...(p.probe ?? [c.name]), "--json");
+    expect(Object.keys(p.exits).map(Number)).toContain(r.code!);
+    const lines = r.out.split("\n").filter((l) => l.trim());
+    // An object is one document; a stream's schema is on its final line, the receipt.
+    const doc = JSON.parse(p.json === "object" ? r.out : lines.at(-1)!) as Record<string, unknown>;
+    expect([c.name, doc.schema]).toEqual([c.name, p.schema]);
+    if (p.json === "ndjson") {
+      expect(doc.type).toBe("receipt");
+      for (const l of lines.slice(0, -1)) expect(JSON.parse(l).schema).toBeUndefined();
+    }
+  }
+});
+
+test("gate --json lists the gates with the schema beside their names", () => {
+  const r = hs("gate", "--json");
+  expect(r.code).toBe(0);
+  const doc = JSON.parse(r.out) as Record<string, unknown>;
+  expect(doc.schema).toBe(COMMANDS.find("gate")!.plumbing!.schema);
+  expect(doc.verify).toBeDefined();
+});
+
+test("a failing check exits 1, a refused use exits 2, an unknown capability exits 1; each is a declared code", () => {
+  writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8") + '\n[pin.always-fails]\ncommand = "false"\n');
+  try {
+    const bad = hs("pins", "--run", "--json");
+    expect(bad.code).toBe(1);
+    expect(JSON.parse(bad.out.trim().split("\n").at(-1)!).schema).toBe(COMMANDS.find("pins")!.plumbing!.schema);
+    expect(Object.keys(COMMANDS.find("pins")!.plumbing!.exits).map(Number)).toContain(1);
+  } finally {
+    writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8").replace('\n[pin.always-fails]\ncommand = "false"\n', ""));
+  }
+  expect(hs("run", "--json").code).toBe(2);
+  expect(hs("explain", "nope", "--json").code).toBe(1);
+});
+
+test("the page of a plumbing command (hs help NAME) shows its schema number and every exit code", () => {
+  for (const c of plumbing) {
+    const page = manPage(c);
+    expect(page).toContain(`"schema": ${c.plumbing!.schema}`);
+    for (const [code, what] of Object.entries(c.plumbing!.exits)) expect(page).toContain(`${code}  ${what}`);
+  }
+  expect(hs("help", "verify").out).toContain("exits     0  ");
+});
+
+test("docs/haystack/plumbing.md names every plumbing command", () => {
+  const doc = readFileSync(join(import.meta.dir, "../../../../docs/haystack/plumbing.md"), "utf8");
+  for (const c of plumbing) expect(doc).toContain(`\`${c.name}\``);
+});
+
+test("hs's own porcelain does not read another hs command's prose: the files that start hs are known, and none parses what it prints", () => {
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") ? [join(dir, e.name)] : []));
+  const starters = files(SRC).filter((f) => /join\([^)]*"cli\.ts"\)/.test(readFileSync(f, "utf8"))).map((f) => f.slice(SRC.length + 1)).sort();
+  // land: git's merge driver (hs register merge, no stdout read). steward and cold: relay or check the exit code, never parse.
+  // warden and the steward command pass the child's output through. A new starter must be added here after review.
+  expect(starters).toEqual(["cold.ts", "commands/agents/steward.ts", "commands/agents/warden.ts", "land.ts"]);
+  for (const f of ["cold.ts", "steward.ts"]) {
+    const text = readFileSync(join(SRC, f), "utf8");
+    const out = text.split("\n").filter((l) => /\bp\.stdout\b|\bp\.stderr\b/.test(l));
+    for (const l of out) expect(l).not.toMatch(/\.match\(|\.exec\(|\.test\(|matchAll|JSON\.parse/);
+  }
+});

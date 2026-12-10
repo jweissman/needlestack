@@ -1,7 +1,7 @@
 // hs measure (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { one, runCapability, check } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one, RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
+import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function measureRun(call: Call): Promise<number | undefined> {
   const { o, json, action, name } = call;
@@ -45,6 +45,7 @@ export const command: Command = {
   mode: "run",
   summary: "pins, ratchets and measures with trends (cached by inputs)",
   usage: ["measure [--fresh] [--json]", "measure NAME", "measure add NAME --command C [--unit U] [--apply]"],
+  plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
   beyond: ["check runs"],
   run: measureRun,

@@ -44,6 +44,28 @@ export interface Call {
   context(): Promise<RunContext>;
 }
 
+/**
+ * The plumbing contract (NS-335, docs/haystack/plumbing.md): what a script may rely on from `hs NAME --json`.
+ * A command that has one is plumbing; the contract test (plumbing.test.ts) runs each against a fixture repository.
+ */
+export interface Plumbing {
+  /** The schema number its --json output carries as a top-level `"schema"`. Bumped only for a breaking reshape. */
+  schema: number;
+  /** Where it sits: "object" is one JSON document on stdout; "ndjson" is a stream of records whose final line is the receipt, and that line carries it. */
+  json: "object" | "ndjson";
+  /** Every exit code it may return, and what each means. These appear on its page (hs help NAME). */
+  exits: Record<number, string>;
+  /** The words after `hs` that the contract test runs (without --json); default: the command's name. */
+  probe?: string[];
+}
+
+/** The exits of a command that runs checks as a capability and ends with a receipt (verify, gate, ratchets, pins, measure, run). */
+export const RECEIPT_EXITS: Record<number, string> = {
+  0: "the receipt's status is passed: every check holds",
+  1: "the receipt's status is failed or unknown: a check fails, or could not be run",
+  2: "not a use of the command, or hs itself failed (a message on stderr, no receipt)",
+};
+
 export interface Command {
   name: string;
   aliases?: string[];
@@ -64,6 +86,8 @@ export interface Command {
   hidden?: boolean;
   /** Its flags that take no value (NS-407). The parser runs before the command is known, so it takes the union of every command's. */
   booleans?: string[];
+  /** Present on plumbing commands only: their --json schema number and declared exit codes. */
+  plumbing?: Plumbing;
   /** May change or go; not for a required gate. */
   experimental?: boolean;
   /** The exit code, or undefined when the words do not make a use of it (its page is shown, exit 2). */
@@ -131,7 +155,43 @@ export function manPage(c: Command): string {
     `  mode      ${c.mode}: ${MODES[c.mode]}`,
     `  needs     ${made}${c.beyond?.length ? ` · beyond the kernel: ${c.beyond.join(", ")}` : ""}`,
     ...(c.aliases?.length ? [`  aliases   ${c.aliases.join(", ")}`] : []),
+    ...(c.plumbing
+      ? [
+          `  surface   plumbing: --json carries "schema": ${c.plumbing.schema}${c.plumbing.json === "ndjson" ? " on its final line (the receipt)" : " at the top level"}`,
+          ...Object.entries(c.plumbing.exits).map(([code, what], i) => `  ${(i ? "" : "exits").padEnd(10)}${code}  ${what}`),
+        ]
+      : []),
   ].join("\n");
+}
+
+/**
+ * Plumbing-group commands whose --json is a bare array: an array cannot carry a schema number without being wrapped,
+ * and wrapping reshapes what scripts read today. Each waits on that decision, named here so it is seen (NS-335).
+ */
+export const AWAITING_SCHEMA: Record<string, string> = {
+  capabilities: "--json is a bare array of capabilities; it needs a wrapper object to carry a schema number",
+};
+
+/**
+ * What is wrong with the plumbing contracts in this list (NS-335): empty when sound. A plumbing-group command that
+ * advertises --json needs a contract; a contract needs a schema number, a --json in its usage, and exits that include 0.
+ */
+export function plumbingFaults(list: readonly Command[]): string[] {
+  const faults: string[] = [];
+  for (const c of list) {
+    const p = c.plumbing;
+    const advertises = c.usage.some((l) => l.includes("--json"));
+    if (!p) {
+      if (c.group === "plumbing" && advertises && !AWAITING_SCHEMA[c.name]) faults.push(`${c.name}: a plumbing command with --json declares no schema number and exits (add \`plumbing\`)`);
+      continue;
+    }
+    if (!Number.isInteger(p.schema) || p.schema < 1) faults.push(`${c.name}: schema must be a whole number from 1`);
+    if (!advertises) faults.push(`${c.name}: declares a plumbing contract but its usage does not show --json`);
+    const codes = Object.entries(p.exits);
+    if (!codes.length || !(0 in p.exits)) faults.push(`${c.name}: its exits must be declared, including 0`);
+    for (const [code, what] of codes) if (!Number.isInteger(Number(code)) || !what.trim()) faults.push(`${c.name}: exit ${code} needs a whole-number code and a meaning`);
+  }
+  return faults;
 }
 
 /** How far the porcelain is from the plumbing: commands made only of kernel answers, and the gaps of the rest. */

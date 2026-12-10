@@ -4,6 +4,8 @@ import { readRegister } from "../../register.ts";
 import { one, register } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
+const STATS_SCHEMA = 1;
+
 async function statsRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
@@ -14,7 +16,7 @@ async function statsRun(call: Call): Promise<number | undefined> {
   const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
   // NS-434: when missions are configured, the mission leads (a `mission` field, or the first line); otherwise nothing changes.
   const mission = await (await import("../../news.ts")).missionHead(ctx);
-  if (json) console.log(JSON.stringify(mission ? { mission, ...s, health } : { ...s, health }, null, 2));
+  if (json) console.log(JSON.stringify(mission ? { schema: STATS_SCHEMA, mission, ...s, health } : { schema: STATS_SCHEMA, ...s, health }, null, 2));
   else {
     const lines = render(s).split("\n");
     if (mission) lines.unshift(mission.line);
@@ -40,6 +42,7 @@ export const command: Command = {
   mode: "show",
   summary: "where things stand: open work, flow, plan, blockers, the last gates",
   usage: ["stats [--days N] [--json]             what is happening: register, flow, plan, blockers, gates (reads only: never runs a gate;", "                                      a slow step says so on stderr, HS_PHASES=all shows every step)"],
+  plumbing: { schema: STATS_SCHEMA, json: "object", exits: { 0: "the report was written", 2: "hs failed (a message on stderr)" } },
   reads: ["summary", "items", "sprint"],
   beyond: ["history", "receipts", "health"],
   run: statsRun,

@@ -25,6 +25,7 @@ right:
 | [epics](epics.md) | named selectors over the register: coverage, uncovered items, overlaps |
 | [initiatives](initiatives.md) | standing deltas per sprint over a measure; a sprint does not close while one is missed |
 | [missions](missions.md) | the unit of agentic work: a goal, targets held as a gate, a scope, and status and ETA from evidence |
+| [the plumbing contract](plumbing.md) | what scripts may rely on: `--json` with a schema number, declared exit codes, and when the number bumps |
 | [item-id leases](leases.md) | ranges of register ids for lanes, so parallel branches never allocate the same id |
 
 Start with `hs ideas` in a terminal, or the README's "ideas" and "rungs".

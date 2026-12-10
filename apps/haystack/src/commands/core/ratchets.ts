@@ -1,8 +1,8 @@
 // hs ratchets (NS-295: one file per command, NS-382: the directory is the registry).
 
 import { tightenRatchets } from "../../execute.ts";
-import { runCapability, check } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
+import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function ratchetsRun(call: Call): Promise<number | undefined> {
   const { o } = call;
@@ -24,6 +24,7 @@ export const command: Command = {
   booleans: ["update"],
   summary: "numbers that may only get better; --update tightens improved baselines",
   usage: ["ratchets [--update] [--json]"],
+  plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["verify", "readings"],
   beyond: ["baseline writes"],
   run: ratchetsRun,

@@ -1,6 +1,6 @@
 // hs explain (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { explain } from "../kit.ts";
+import { EXPLAIN_SCHEMA, explain } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function explainRun(call: Call): Promise<number | undefined> {
@@ -17,6 +17,7 @@ export const command: Command = {
   mode: "show",
   summary: "which definition of a capability wins, and why",
   usage: ["explain NAME [--json]                 which definition wins and why"],
+  plumbing: { schema: EXPLAIN_SCHEMA, json: "object", exits: { 0: "the capability was found and explained", 1: "no capability by that name", 2: "not a use of the command, or hs failed (a message on stderr)" }, probe: ["explain", "verify"] },
   reads: ["config"],
   run: explainRun,
 };

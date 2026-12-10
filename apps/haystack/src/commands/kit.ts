@@ -112,6 +112,9 @@ export function printReceipt(r: Receipt, spooled?: string) {
   if (spooled) console.log(`  receipt → ${spooled}`);
 }
 
+/** The schema number on the final (receipt) line of every capability run's --json stream (NS-335, docs/haystack/plumbing.md). */
+export const RECEIPT_SCHEMA = 1;
+
 export async function runCapability(ctx: RunContext, name: string, o: Options, args: string[] = [], mission?: { line: string } | null): Promise<number> {
   const json = o.flags.has("json");
   if (mission && !json) console.log(`${mission.line}\n`);
@@ -120,7 +123,7 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
     json ? console.log(JSON.stringify(e)) : printEvent(e),
   );
   const spooled = await report(ctx.root, receipt);
-  if (json) console.log(JSON.stringify(mission ? { mission, ...receipt } : receipt));
+  if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
   else printReceipt(receipt, spooled);
   return exitOfStatus(receipt.status);
 }
@@ -408,13 +411,15 @@ export async function projectId(root: string): Promise<string> {
   }
 }
 
+export const EXPLAIN_SCHEMA = 1;
+
 export function explain(ctx: RunContext, name: string, json: boolean): number {
   const c = resolve(ctx.config, name);
   if (!c) {
     console.error(`unknown capability: ${name}`);
     return 1;
   }
-  if (json) console.log(JSON.stringify(c, null, 2));
+  if (json) console.log(JSON.stringify({ schema: EXPLAIN_SCHEMA, ...c }, null, 2));
   else
     console.log(
       [

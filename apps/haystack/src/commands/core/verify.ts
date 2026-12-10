@@ -1,7 +1,7 @@
 // hs verify (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { runCapability, register, check } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { RECEIPT_SCHEMA, runCapability, register, check } from "../kit.ts";
+import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 /** The intrinsic gate is a capability like any other; it is a command so that it has a page. */
 async function verifyRun(call: Call): Promise<number | undefined> {
@@ -15,6 +15,7 @@ export const command: Command = {
   mode: "check",
   summary: "the cheap first gate: register, pins, ratchets, boundaries (CI runs it first, with --pure)",
   usage: ["verify [--pure] [--json]"],
+  plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["verify"],
   run: verifyRun,
 };
