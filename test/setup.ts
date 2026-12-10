@@ -25,3 +25,8 @@ const { spawnSync } = await import("node:child_process");
 const has = (key: string) => spawnSync("git", ["config", "--get", key]).stdout?.toString().trim();
 if (!process.env.GIT_AUTHOR_NAME && !has("user.name")) process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = "needlestack tests";
 if (!process.env.GIT_AUTHOR_EMAIL && !has("user.email")) process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = "tests@needlestack.invalid";
+
+// A loaded machine (several suites at once, a landing beside lane agents) ran git-heavy tests past bun's 5 s
+// default and failed landings that had nothing wrong with them (NS-486). A test that truly hangs still fails, later.
+const { setDefaultTimeout } = await import("bun:test");
+setDefaultTimeout(20_000);
