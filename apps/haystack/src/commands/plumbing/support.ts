@@ -1,7 +1,42 @@
 // hs support (NS-295: one file per command, NS-382: the directory is the registry).
 
+import { read as readLedger, type LedgerEntry } from "../../ledger.ts";
 import { explain } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
+
+const seconds = (ms: number) => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`);
+
+const ENDINGS: Record<string, string> = {
+  passed: "passed",
+  failed: "failed",
+  timeout: "timed out (its process group was killed)",
+  signal: "killed by a signal, not a failing test",
+  refused: "refused by the sandbox",
+  cancelled: "cancelled",
+  error: "could not run",
+};
+
+/** NS-372: a support run's receipt in words a person can act on; the same facts are in --json. */
+export function lastReceipt(name: string, e: LedgerEntry | undefined): { lines: string[]; next: string } {
+  const run = `hs ${name}`;
+  const s = e?.support;
+  if (!e || !s) return { lines: [`repo:${name} has not run here yet (no receipt in this clone).`], next: run };
+  const dirty = e.revision.endsWith("+dirty") || (e.inputs ?? "").startsWith("dirty:");
+  const code = s.exit_code != null && s.ending !== "passed" ? ` (exit ${s.exit_code})` : "";
+  const lines = [
+    `repo:${name}: ${ENDINGS[s.ending] ?? s.ending}${code}`,
+    `  what: ${name}, definition ${s.definition}`,
+    `  revision: ${e.revision.replace(/\+dirty$/, "")}${dirty ? ", with uncommitted changes (worktree dirty)" : ", worktree clean"}`,
+    ...(s.inputs_digest ? [`  inputs: ${s.inputs_digest}`] : []),
+    `  when: ${s.started_at}, ${seconds(s.duration_ms)}`,
+    s.execution === "cached"
+      ? `  ran: no, cached (a pass at the same inputs, taken ${s.cached_from?.at ?? "earlier"} at ${s.cached_from?.revision ?? "an earlier revision"})`
+      : `  ran: yes, ${s.retries} retries (hs does not retry a support task)`,
+  ];
+  if (s.ending !== "passed" && s.tail?.length) lines.push(`  last ${s.tail.length} lines of output:`, ...s.tail.map((l) => `    ${l}`));
+  const next = s.execution === "cached" ? `hs run repo:${name} --fresh` : run;
+  return { lines, next };
+}
 
 async function supportRun(call: Call): Promise<number | undefined> {
   const { action, name } = call;
@@ -11,6 +46,18 @@ async function supportRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (action === "explain" && name) return explain(ctx, name, true);
+  // hs support NAME --last: the last receipt for the task, from the local ledger (NS-372).
+  if (action && call.o.flags.has("last")) {
+    if (!ctx.config.support?.[action]) {
+      console.error(`hs: no support task "${action}" (tasks: ${Object.keys(ctx.config.support ?? {}).join(", ") || "none declared"})`);
+      return 2;
+    }
+    const e = readLedger(ctx.root).filter((x) => x.capability === `repo:${action}`).at(-1);
+    const { lines, next } = lastReceipt(action, e);
+    if (call.json) console.log(JSON.stringify({ task: `repo:${action}`, receipt: e ?? null, next }, null, 2));
+    else console.log([...lines, `  next: ${next}`].join("\n"));
+    return 0;
+  }
   return undefined;
 }
 
@@ -19,8 +66,9 @@ export const command: Command = {
   group: "plumbing",
   order: 70,
   mode: "show",
-  summary: "the repository's own tasks: support list, support explain NAME",
-  usage: ["support list", "support explain NAME"],
+  summary: "the repository's own tasks: support list, support explain NAME, support NAME --last",
+  usage: ["support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
+  booleans: ["last"],
   reads: ["config"],
   run: supportRun,
 };

@@ -61,7 +61,18 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
   const globs = task.cache_inputs?.length ? task.cache_inputs : undefined;
   const go = async (useCache: boolean): Promise<TaskRun> => {
     const pass = globs ? await passFor(ctx.root, name, task.command, globs, toolVersion().version) : undefined;
-    if (useCache && pass?.hit && !ctx.fresh && !(needOutput && pass.hit.output === undefined)) return { hit: pass.hit, output: pass.hit.output, globs };
+    if (useCache && pass?.hit && !ctx.fresh && !(needOutput && pass.hit.output === undefined)) {
+      // NS-372: a reused pass leaves a receipt too, so `hs support NAME --last` can say the command did not run.
+      const at = new Date().toISOString();
+      const resolved = resolve(ctx.config, `repo:${name}`);
+      record(ctx.root, {
+        type: "receipt", run: `gate-${gateName}-${name}-${Date.now().toString(36)}`, status: "passed",
+        capability: { name: `repo:${name}`, version: resolved?.version ?? "unknown", source: resolved?.source ?? "unresolved" },
+        revision: ctx.revision, runner: ctx.runner, started_at: at, finished_at: at, exit_code: 0,
+        outputs: { cached: { at: pass.hit.at, revision: pass.hit.revision }, inputs_digest: pass.digest }, origin: "requested", tool: toolVersion(),
+      });
+      return { hit: pass.hit, output: pass.hit.output, globs };
+    }
     const lines: string[] = [];
     const receipt = await execute(ctx, { run: `gate-${gateName}-${name}-${Date.now().toString(36)}`, capability: `repo:${name}`, origin: "requested" }, (e) => {
       if (e.kind === "output" && e.message !== undefined) lines.push(e.message);
@@ -1014,6 +1025,9 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const handler = handlers.get(capability.name);
         if (handler) return await handler({ ctx, req, capability, event, receipt, signal });
         if (!capability.command) return receipt("error", { reason: `${capability.name} has no command, and no handler is loaded for it in this process (handlers.ts)` });
+        // NS-372: a support task's receipt says what its inputs were, when it declares them (the digest a cached pass is kept by).
+        const task = capability.name.startsWith("repo:") ? ctx.config.support?.[capability.name.slice(5)] : undefined;
+        const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version)).digest : undefined;
         const r = await shell(capability.command, ctx.root, env(req, capability, ctx), (line, stream) =>
           event("output", line, { stream }),
           signal,
@@ -1021,7 +1035,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           req.origin === "direct" ? (req.args ?? []) : [],
         );
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
-        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.fails ? { fails: r.fails } : {}) }, r.exitCode);
+        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
       }
     }
   } catch (error) {

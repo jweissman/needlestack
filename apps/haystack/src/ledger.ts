@@ -9,6 +9,49 @@ import type { Receipt } from "../../../packages/protocol/src/index.ts";
 import { digestOf, type Envelope } from "./evidence.ts";
 
 const KEEP = 500;
+/** A support receipt keeps this many output lines, each cut at this many characters: the receipt stays small. */
+export const SUPPORT_TAIL = 20;
+const LINE = 300;
+
+/** What a person needs of one support run (NS-372): the definition, the inputs, the time, the ending and the output's tail. */
+export interface SupportReceipt {
+  /** The digest of the task's definition (command, timeout, permissions) the run used. */
+  definition: string;
+  started_at: string;
+  duration_ms: number;
+  /** ran: the command ran; cached: a passing result at the same inputs digest was reused (the command did not run). */
+  execution: "ran" | "cached";
+  /** The digest of the files the task declares it reads (cache_inputs), when it declares any. */
+  inputs_digest?: string;
+  /** hs does not retry a support task: always 0, so a reader need not wonder. */
+  retries: number;
+  exit_code?: number;
+  /** How it ended: passed, failed (a nonzero exit), timeout, signal (killed), refused (the sandbox), cancelled, error. */
+  ending: string;
+  /** For a cached run: where the reused pass was taken. */
+  cached_from?: { at: string; revision: string };
+  /** The last lines of output, kept when it did not pass. */
+  tail?: string[];
+}
+
+function supportOf(r: Receipt): SupportReceipt | undefined {
+  if (!r.capability.name.startsWith("repo:")) return undefined;
+  const o = r.outputs as { tail?: unknown; outcome?: string; inputs_digest?: string; cached?: { at: string; revision: string }; reason?: string };
+  const lines = Array.isArray(o.tail) ? o.tail.map((l) => String(l).slice(0, LINE)).slice(-SUPPORT_TAIL) : typeof o.reason === "string" ? [o.reason.slice(0, LINE)] : [];
+  const ending = o.cached ? "passed" : r.status === "passed" ? "passed" : o.outcome === "timeout" || o.outcome === "signal" || o.outcome === "refused" ? o.outcome : r.status === "failed" ? "failed" : r.status;
+  return {
+    definition: r.capability.version,
+    started_at: r.started_at,
+    duration_ms: Math.max(0, Date.parse(r.finished_at) - Date.parse(r.started_at)),
+    execution: o.cached ? "cached" : "ran",
+    ...(o.inputs_digest ? { inputs_digest: o.inputs_digest } : {}),
+    retries: 0,
+    ...(typeof r.exit_code === "number" ? { exit_code: r.exit_code } : {}),
+    ending,
+    ...(o.cached ? { cached_from: o.cached } : {}),
+    ...(r.status !== "passed" && lines.length ? { tail: lines } : {}),
+  };
+}
 
 export interface LedgerEntry {
   run: string;
@@ -20,6 +63,8 @@ export interface LedgerEntry {
   finished_at: string;
   /** The worktree's input digest when the run finished (worktree.ts, NS-429): "clean" or "dirty:…". Absent on older receipts. */
   inputs?: string;
+  /** NS-372: a support task's receipt for a person (supportReceipt); absent on other capabilities and older receipts. */
+  support?: SupportReceipt;
   /** A small digest of outputs: failures, stats, pins, ratchet readings. Never logs or patches. */
   digest: Record<string, unknown>;
 }
@@ -64,6 +109,8 @@ export function record(root: string, r: Receipt): void {
       run: r.run, capability: r.capability.name, status: r.status, revision: r.revision, runner: r.runner,
       origin: r.origin, finished_at: r.finished_at, inputs: worktreeDigest(root), digest: digest(r),
     };
+    const support = supportOf(r);
+    if (support) entry.support = support;
     appendFileSync(path, `${JSON.stringify(entry)}\n`);
     // Keep it bounded; trim rarely.
     if (Math.random() < 0.05) {
