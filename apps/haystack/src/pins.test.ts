@@ -82,7 +82,7 @@ describe("pins", () => {
     const root = mkdtempSync(join(tmpdir(), "pins-"));
     mkdirSync(join(root, "src"));
     writeFileSync(join(root, "src/widget.test.ts"), TESTS);
-    const results = await checkAtlasPins(root, parseAtlas(ATLAS, "atlas.md").atlas);
+    const results = await checkAtlasPins(root, parseAtlas(ATLAS, "atlas.md").atlas, "r1");
     expect(results.map((r) => [r.name, r.holds])).toEqual([
       ["slugify/keeps-unicode-letters", false],
       ["slugify/joins-words-with-dashes", true],
@@ -109,11 +109,11 @@ describe("pins", () => {
     Bun.spawnSync(["git", "init", "-q"], { cwd: root });
     writeFileSync(join(root, "a.test.ts"), `import { expect, test } from "bun:test";\ntest("ok", () => expect(1).toBe(1));\ntest("broken", () => expect(1).toBe(2));\n`);
     const { atlas } = parseAtlas("## A\n- `c` C\n  - pin: works → a.test.ts › ok\n  - pin: breaks → a.test.ts › broken\n", "atlas.md");
-    expect((await checkAtlasPins(root, atlas)).map((r) => r.holds)).toEqual([true, true]);
+    expect((await checkAtlasPins(root, atlas, "r1")).map((r) => r.holds)).toEqual([true, true]);
     const ran = await runAtlasPins(root, atlas, "r1");
     expect(ran.map((r) => r.holds)).toEqual([true, false]);
     expect(ran[1]!.detail[0]).toContain("failed on its last run");
-    expect((await checkAtlasPins(root, atlas)).map((r) => r.holds)).toEqual([true, false]);
+    expect((await checkAtlasPins(root, atlas, "r1")).map((r) => r.holds)).toEqual([true, false]);
   });
 
   test("a runner that leaves no report says nothing about the test: unknown (cause broke), never failed (NS-393)", async () => {
@@ -126,7 +126,7 @@ describe("pins", () => {
     expect(r!.error).toContain("left no report");
     expect(r!.detail.join(" ")).not.toContain("failed on its last run");
     // No reading was recorded as a failure, so a later quasi-static check is not told the test failed.
-    expect((await checkAtlasPins(root, atlas))[0]!.detail.join(" ")).not.toContain("failed on its last run");
+    expect((await checkAtlasPins(root, atlas, "r1"))[0]!.detail.join(" ")).not.toContain("failed on its last run");
   });
 
   test("the atlas shows proof coverage", () => {
@@ -136,5 +136,43 @@ describe("pins", () => {
     expect(text).toContain("1/2 pinned (3 pins)");
     expect(text).toMatch(/slugify .*3 pins/);
     expect(text).toMatch(/count .*no pins/);
+  });
+});
+
+describe("a recorded run counts only at its revision (NS-394)", () => {
+  const setup = () => {
+    const root = mkdtempSync(join(tmpdir(), "pins-stale-"));
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    writeFileSync(join(root, "a.test.ts"), `import { expect, test } from "bun:test";\ntest("ok", () => expect(1).toBe(1));\ntest("broken", () => expect(1).toBe(2));\n`);
+    const { atlas } = parseAtlas("## A\n- `c` C\n  - pin: works → a.test.ts › ok\n  - pin: breaks → a.test.ts › broken\n", "atlas.md");
+    return { root, atlas };
+  };
+
+  test("a passing run from an older revision is stale at HEAD: reference only, with a cause and a way forward", async () => {
+    const { root, atlas } = setup();
+    await runAtlasPins(root, atlas, "old");
+    const [works] = await checkAtlasPins(root, atlas, "new");
+    expect(works!.proof).toBe("reference");
+    expect(works!.stale).toContain("another revision");
+    const { pinsVerdict } = await import("./execute.ts");
+    const v = pinsVerdict("pins:ran", [{ name: works!.name, holds: works!.holds, detail: works!.detail, proof: works!.proof, stale: works!.stale }], "new", "t", "", true);
+    expect(v.verdict.outcome).toBe("unknown");
+    expect(v.verdict.causes).toContain("stale");
+    expect(v.verdict.next?.join(" ")).toContain("hs validate");
+  });
+
+  test("a failing run from an older revision does not fail the pin at HEAD", async () => {
+    const { root, atlas } = setup();
+    await runAtlasPins(root, atlas, "old");
+    expect((await checkAtlasPins(root, atlas, "old")).map((r) => r.holds)).toEqual([true, false]);
+    expect((await checkAtlasPins(root, atlas, "new")).map((r) => r.holds)).toEqual([true, true]);
+  });
+
+  test("a run at the same revision still counts", async () => {
+    const { root, atlas } = setup();
+    await runAtlasPins(root, atlas, "same");
+    const [works] = await checkAtlasPins(root, atlas, "same");
+    expect(works!.proof).toBe("runner");
+    expect(works!.stale).toBeUndefined();
   });
 });

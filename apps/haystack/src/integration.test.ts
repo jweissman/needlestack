@@ -20,7 +20,7 @@ test("a quarantined spec's proofs do not hold, and say why; validate picks the p
   put("test/a.test.ts", `test("one", () => {});\ntest("two", () => {});`);
   put("test/quarantine.json", JSON.stringify({ files: { "test/a.test.ts": "flaky on CI" } }));
   const { atlas } = parseAtlas("## I. Core\n### A. Parts\n- `parts` The parts\n  - pin: one holds → test/a.test.ts › one (XX-1)\n## II. Edges\n### A. Rims\n- `rims` The rims\n  - pin: two holds → test/a.test.ts › two\n", "atlas.md");
-  const [r] = await checkAtlasPins(root, atlas);
+  const [r] = await checkAtlasPins(root, atlas, "r1");
   expect(r!.holds).toBe(false);
   expect(r!.detail[0]).toBe("test/a.test.ts is quarantined: flaky on CI");
   const ids = (target: string) => {

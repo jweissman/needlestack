@@ -2,7 +2,7 @@
 // bound to the capability version, inputs, runner and revision.
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
-import { acceptFacts, hydrate, keepEvidence, type Facts } from "./facts.ts";
+import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
@@ -232,6 +232,8 @@ export interface PinResult {
   sources?: string[];
   /** How it was proved (NS-300): reference (declared and present, no recorded run), runner (it ran and passed) or provider (vouched). */
   proof?: "reference" | "runner" | "provider";
+  /** Held by reference, with a recorded passing run only from another revision (NS-394): unknown to `pins:ran`, cause stale. */
+  stale?: string;
 }
 
 /** Every entry, or only the one named. */
@@ -266,10 +268,10 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const facts = await factsOf(ctx, run);
   const atlas = facts.atlas;
   const quarantine = (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine;
-  const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, quarantine);
+  const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, ctx.revision, quarantine);
   const files = (proofs: { file: string }[] | undefined) => [...new Set((proofs ?? []).map((p) => p.file))];
   const proved = new Map(atlasPins(atlas).map(({ pin }) => [pin.id, files(pin.proofs)]));
-  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [], proof: p.proof, ...(p.error ? { error: p.error } : {}) });
+  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [], proof: p.proof, ...(p.stale ? { stale: p.stale } : {}), ...(p.error ? { error: p.error } : {}) });
   // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
   if (facts.providers.length) {
     const { asPins } = await import("./providers.ts");
@@ -616,13 +618,13 @@ export const pinNext = (p: Pick<PinResult, "name">): string =>
  */
 export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "", ran = false) {
   const neverRun = (p: PinResult) => ran && p.holds && p.proof === "reference";
-  const observations = pins.map((p) => ({ ...pinObservation(p, revision, at), ...(neverRun(p) ? { cause: "never run" as const } : {}) }));
+  const observations = pins.map((p) => ({ ...pinObservation(p, revision, at), ...(neverRun(p) ? { cause: p.stale ? ("stale" as const) : ("never run" as const) } : {}) }));
   const bad = pins.filter((p) => !p.holds);
   const verdict = verdictOf(
     rule,
     observations,
     bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)),
-    [...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} was never run: it holds by reference only, no recorded run`)],
+    [...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
     [...bad.map(pinNext), ...pins.filter(neverRun).map(pinNext)],
   );
   return { observations, verdict };
@@ -713,8 +715,8 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   // Work items, not initiatives; and defects means defects and friction (NS-148).
   const work = register.items.filter(isWork);
   const open = work.filter((i) => i.state !== "closed");
-  // The verdict passed over this snapshot: accept it, whole (facts.ts). A failed one leaves the last accepted.
-  if (!failures.length) acceptFacts(ctx.root, facts, "verify");
+  // The verify verdict passed over this snapshot: it accepts it (facts.ts). A failed one leaves the last accepted.
+  acceptSnapshot(ctx.root, facts, "verify", envelopeOutcome(evidence.verdicts));
   return {
     dimensions: { register: registerV.explanation.length, pins: pinsV.verdict.explanation.length, ratchets: ratchetsV.verdict.explanation.length, boundaries: boundariesV.explanation.length },
     failures,
@@ -876,8 +878,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "pins": {
         const pins = await checkPins(ctx, undefined, req.inputs?.run === "true");
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.holds ? "" : `: ${p.detail.join("; ")}`}`, p);
-        // Every pin holds over this snapshot: it is accepted, whole (facts.ts).
-        if (pins.every((p) => p.holds) && ctx.config.provider) acceptFacts(ctx.root, await factsOf(ctx, req.inputs?.run === "true"), "pins");
+        // Pins alone never accept a snapshot: only the verify gate's passing verdict does (acceptSnapshot, NS-394).
         const bad = pins.filter((p) => !p.holds);
         // A pin that could not run (its runner left no report, a timeout) is unknown, not failed (NS-393).
         return receipt(!bad.length ? "passed" : bad.every((p) => p.error) ? "unknown" : "failed", { pins });

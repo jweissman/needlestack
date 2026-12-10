@@ -91,10 +91,19 @@ export interface AcceptedSnapshot {
 const snapshotPath = (root: string) => localState(root, "snapshot.json");
 
 /**
- * Accepts a command's snapshot after its verdict passed: every provider's result and the identity record replace the
+ * The one acceptance rule (NS-394): a provider snapshot is accepted only by the verify gate's passing verdict, whole.
+ * Any other gate, and `hs pins` alone, run the same checks over the same snapshot but never accept it. Returns the
+ * accepted snapshot, or undefined when nothing was accepted.
+ */
+export function acceptSnapshot(root: string, facts: Facts, gate: string, outcome: string): AcceptedSnapshot | undefined {
+  return gate === "verify" && outcome === "holds" ? acceptFacts(root, facts, "verify") : undefined;
+}
+
+/**
+ * Writes a command's snapshot as the accepted one (only acceptSnapshot calls this): every provider's result and the identity record replace the
  * accepted ones together (each written aside, then renamed). A snapshot with any provider fault is never accepted.
  */
-export function acceptFacts(root: string, facts: Facts, by: string): AcceptedSnapshot | undefined {
+function acceptFacts(root: string, facts: Facts, by: string): AcceptedSnapshot | undefined {
   if (!facts.providers.length || facts.providers.some((p) => p.faults.length) || !haystackDir(root)) return undefined;
   const t = toolVersion();
   let config = "";

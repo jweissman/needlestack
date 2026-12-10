@@ -249,3 +249,32 @@ test("identity is authored: a pin whose claim and proof move keeps its ID, and i
   expect(v.failures).toEqual([]);
   expect(v.notices).toEqual([]);
 });
+
+// NS-394: one acceptance rule. Only the verify gate's passing verdict accepts a provider snapshot.
+const snapshotFile = () => join(root, ".git", "haystack", "snapshot.json");
+
+test("a non-verify gate that passes does not accept a provider snapshot", async () => {
+  const g = await runGate(context(), "lintFirst");
+  expect(g.passed).toBe(true);
+  expect(existsSync(snapshotFile())).toBe(false);
+});
+
+test("hs pins alone does not accept a provider snapshot", async () => {
+  const { execute } = await import("./execute.ts");
+  const r = await execute(context(), { run: "r", capability: "pins", inputs: {} } as never, () => {});
+  expect(r.status).toBe("passed");
+  expect(existsSync(snapshotFile())).toBe(false);
+});
+
+test("only the verify gate's passing verdict accepts: a failed verify leaves the last accepted", async () => {
+  const { acceptSnapshot } = await import("./facts.ts");
+  const { factsOf } = await import("./execute.ts");
+  const facts = await factsOf(context());
+  expect(acceptSnapshot(root, facts, "pins", "holds")).toBeUndefined();
+  expect(acceptSnapshot(root, facts, "lintFirst", "holds")).toBeUndefined();
+  expect(acceptSnapshot(root, facts, "verify", "fails")).toBeUndefined();
+  expect(acceptSnapshot(root, facts, "verify", "unknown")).toBeUndefined();
+  expect(existsSync(snapshotFile())).toBe(false);
+  expect((await verify(context())).failures).toEqual([]);
+  expect(JSON.parse(readFileSync(snapshotFile(), "utf8")).by).toBe("verify");
+});

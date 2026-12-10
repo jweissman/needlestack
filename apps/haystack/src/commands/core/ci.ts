@@ -30,7 +30,7 @@ async function ciRun(call: Call): Promise<number | undefined> {
   const report = {
     base,
     changed,
-    pins: ci.touchedPins(atlas, [...(await checkAtlasPins(root, atlas)), ...asPins(read.providers)], changed, atlasChanged),
+    pins: ci.touchedPins(atlas, [...(await checkAtlasPins(root, atlas, ctx.revision)), ...asPins(read.providers)], changed, atlasChanged),
     ratchets: await measureRatchets(ctx),
     items: ci.registerChanges(ci.registerAt(root, ctx.config.register ?? {}, base), items, ci.commitMessages(root, base)),
     unclaimed: (await (await import("../../assess.ts")).gather(ctx, { base })).unclaimed,

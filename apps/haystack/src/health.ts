@@ -195,7 +195,7 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { asPins, lastProvided } = await import("./providers.ts");
   const pins = await facts
     .readAtlas(root, config, items)
-    .then(({ atlas }) => checkAtlasPins(root, atlas))
+    .then(async ({ atlas }) => checkAtlasPins(root, atlas, (await import("./execute.ts")).revisionNow(root)))
     .then((rs) => [...rs, ...asPins(lastProvided(root, config))])
     .then((rs) => ({ total: rs.length, holding: rs.filter((r) => r.holds).length }))
     .catch(() => undefined);

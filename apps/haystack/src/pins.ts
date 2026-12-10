@@ -158,6 +158,8 @@ export interface AtlasPinResult {
   detail: string[];
   /** reference: declared and present, no recorded passing run; runner: every proof passed on its last recorded run (NS-300, NS-392). */
   proof?: "reference" | "runner";
+  /** A recorded passing run exists, but at another revision: it proves nothing about this one (NS-394). Run the pin again. */
+  stale?: string;
   /** Why it could not be run at all (the runner left no report): no verdict on the claim, so unknown, never "failed" (NS-393). */
   error?: string;
 }
@@ -168,13 +170,21 @@ export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[]
 
 export const runName = (p: PinProof) => `${p.file} › ${p.test}`;
 
-/** The quasi-static check: cheap, no tests run. Recorded results are read back. */
-export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?: string): Promise<AtlasPinResult[]> {
+/**
+ * The quasi-static check: cheap, no tests run. Recorded results are read back, but a run counts only at the revision
+ * it was recorded at (NS-394): a pin has no inputs key, so a run at another revision is stale, never a verdict here.
+ */
+export async function checkAtlasPins(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
   const last = new Map<string, boolean>();
-  for (const r of readings(root, { kind: "pin" })) if (typeof r.holds === "boolean") last.set(r.name, r.holds);
+  const elsewhere = new Set<string>();
+  for (const r of readings(root, { kind: "pin" })) {
+    if (typeof r.holds !== "boolean") continue;
+    if (r.revision === revision) last.set(r.name, r.holds);
+    else if (r.holds) elsewhere.add(r.name);
+  }
   const out: AtlasPinResult[] = [];
   for (const { capability, pin } of atlasPins(atlas)) {
     const detail: string[] = [];
@@ -193,7 +203,8 @@ export async function checkAtlasPins(root: string, atlas: Atlas, quarantineFile?
       else if (last.get(runName(proof)) === false) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
     }
     const proof = pin.proofs.length && pin.proofs.every((p) => last.get(runName(p)) === true) ? "runner" : "reference";
-    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof });
+    const stale = proof === "reference" && !detail.length && pin.proofs.some((p) => last.get(runName(p)) === undefined && elsewhere.has(runName(p)));
+    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof, ...(stale ? { stale: `its last recorded passing run was at another revision, not ${revision}` } : {}) });
   }
   return out;
 }
@@ -286,7 +297,7 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
   }
   const ids = new Set(chosen.map(({ pin }) => pin.id));
   const pinFiles = new Map(chosen.map(({ pin }) => [pin.id, pin.proofs.map((p) => p.file)]));
-  return (await checkAtlasPins(root, atlas, quarantineFile))
+  return (await checkAtlasPins(root, atlas, revision, quarantineFile))
     .filter((r) => !only || ids.has(r.name))
     .map((r) => {
       const why = (pinFiles.get(r.name) ?? []).map((f) => noReport.get(f)).find((w) => w);

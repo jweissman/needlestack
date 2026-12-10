@@ -52,7 +52,7 @@ test("a pin held by reference is labelled reference and holds; pins:ran makes it
     expect(strict.passed).toBe(false);
     expect(strict.evidence.verdicts[0]).toMatchObject({ outcome: "unknown", causes: ["never run"] });
     expect(strict.failures[0]).toContain("was never run");
-    await runAtlasPins(root, parseAtlas(ATLAS, "atlas.md").atlas, "r1");
+    await runAtlasPins(root, parseAtlas(ATLAS, "atlas.md").atlas, "abc1234");
     const ran = await runGate(ctx(root, config, ["pins:ran"]), "g");
     expect(ran.passed).toBe(true);
     expect(ran.evidence.observations[0]).toMatchObject({ proof: "runner" });
