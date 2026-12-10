@@ -120,6 +120,25 @@ Piped output and `--json` stay plain. `HAYSTACK_LINKS=off` turns links off, `on`
 forces them (for `| less -R`), and any other word is the editor's URL scheme
 (`HAYSTACK_LINKS=cursor`).
 
+### `[assess]`
+
+```toml
+[assess]
+timings = "test/timings.json"    # JSON map: spec path -> seconds (the repository's own file)
+ceiling = 10                     # seconds a spec may take to run locally (default 10)
+
+[assess.lanes]                   # glob = lane, first match wins; unmatched specs are "local"
+"test/push/**" = "ci"
+"test/e2e/**" = "nightly"
+```
+
+With `[assess]` declared, `hs assess` splits the specs a change would run: **run
+locally** (lane `local`, timed, at or under `ceiling`), **deferred** (any other lane,
+or timed over the ceiling, with the reason) and **no timing** (named, with the command
+that measures them, derived from `[support.test]`; never guessed). A deferred spec is
+never in the local command, and `hs assess --run` does not run it. A timings file that
+is declared but missing or malformed is an error in `hs lint` and a note in the report.
+
 ### `[sprint]`
 
 ```toml

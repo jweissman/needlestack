@@ -7,6 +7,7 @@
 //
 // Then the smallest next command. The atlas calls promises pins; this report never needs the word.
 
+import type { AssessConfig } from "../../../packages/protocol/src/index.ts";
 import type { Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 
@@ -50,6 +51,76 @@ export interface Assessment {
   /** Changed code we cannot trace (no import reader for its language): named, not judged. */
   untraced: string[];
   next: string[];
+  /** Present when [assess] is declared: the specs to run here, the specs deferred, and the specs nobody has timed. */
+  lanes?: LaneAdvice;
+}
+
+export interface LaneAdvice {
+  ceiling: number;
+  /** Specs in the local lane, timed, at or under the ceiling. */
+  local: { file: string; seconds: number }[];
+  /** Specs not to run here, with the reason: the lane policy gives them elsewhere, or they exceed the ceiling. */
+  deferred: { file: string; lane: string; why: string }[];
+  /** Local-lane specs with no recorded timing: named, never guessed. */
+  untimed: { file: string }[];
+  /** The one command that runs the local specs; absent when there are none or no test command is declared. */
+  command?: string;
+  /** The command that measures an untimed spec (its file name ends it); absent, with `measureWhy`, when it cannot be derived. */
+  measure?: string;
+  measureWhy?: string;
+  /** Where measurements belong. */
+  timings?: string;
+  /** Said when the timings file is declared but missing or unreadable. */
+  problem?: string;
+}
+
+/** Reads a timings file: a JSON map of spec path to seconds. A missing or malformed file is a problem to say, not a crash. */
+export async function readTimings(root: string, path: string): Promise<{ seconds: Map<string, number>; problem?: string }> {
+  const seconds = new Map<string, number>();
+  const file = Bun.file(`${root}/${path}`);
+  if (!(await file.exists())) return { seconds, problem: `[assess] timings = "${path}": no such file` };
+  let data: unknown;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (e) {
+    return { seconds, problem: `[assess] timings = "${path}": not JSON (${(e as Error).message})` };
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { seconds, problem: `[assess] timings = "${path}": expected a JSON map of spec path to seconds` };
+  const bad: string[] = [];
+  for (const [k, v] of Object.entries(data)) typeof v === "number" && v >= 0 && Number.isFinite(v) ? seconds.set(k.replace(/^\.\//, ""), v) : bad.push(k);
+  return { seconds, ...(bad.length ? { problem: `[assess] timings = "${path}": not seconds for ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? " …" : ""}` } : {}) };
+}
+
+/** Splits the specs a change would run into local, deferred and untimed, by the repository's lanes and recorded timings. */
+export function laneAdvice(input: { specs: string[]; config: AssessConfig; seconds: Map<string, number>; testCommand?: string; problem?: string }): LaneAdvice {
+  const ceiling = input.config.ceiling ?? 10;
+  const globs = Object.entries(input.config.lanes ?? {}).filter(([, lane]) => typeof lane === "string").map(([g, lane]) => ({ glob: new Bun.Glob(g), g, lane: lane.trim() }));
+  const local: LaneAdvice["local"] = [];
+  const deferred: LaneAdvice["deferred"] = [];
+  const untimed: LaneAdvice["untimed"] = [];
+  for (const file of [...new Set(input.specs)].sort()) {
+    const hit = globs.find((x) => x.glob.match(file));
+    const lane = hit?.lane ?? "local";
+    const t = input.seconds.get(file);
+    if (lane !== "local") deferred.push({ file, lane, why: `lane ${lane} (${hit!.g}): policy gives it to ${lane === "ci" ? "CI" : `the ${lane} lane`}${t !== undefined ? `; recorded ${t}s` : ""}` });
+    else if (t === undefined) untimed.push({ file });
+    else if (t > ceiling) deferred.push({ file, lane: "ci", why: `recorded ${t}s, over the ${ceiling}s local ceiling` });
+    else local.push({ file, seconds: t });
+  }
+  const advice: LaneAdvice = { ceiling, local, deferred, untimed, ...(input.config.timings ? { timings: input.config.timings } : {}), ...(input.problem ? { problem: input.problem } : {}) };
+  const cmd = input.testCommand?.trim();
+  if (cmd && local.length) advice.command = `${cmd} ${local.map((l) => `./${l.file}`).join(" ")}`;
+  if (untimed.length) {
+    if (cmd) advice.measure = `time ${cmd} ./<spec>`;
+    else advice.measureWhy = "no [support.test] command is declared to derive a measuring command from";
+  }
+  return advice;
+}
+
+/** The spec files a change would run: the proofs of affected promises not yet proved, as test files this repository can run. */
+export function specsOf(a: Assessment, promises: Promise_[]): string[] {
+  const open = new Set(a.affected.filter((x) => x.state !== "proved" && !x.provider).map((x) => x.id));
+  return promises.filter((p) => open.has(p.id)).flatMap((p) => p.proofs.map((proof) => proof.file));
 }
 
 const TEST = /(\.|_)(test|spec)\.[a-z]+$|(^|\/)tests?\/|_test\.(go|py)$|(^|\/)test_[^/]+\.py$/;
@@ -124,6 +195,24 @@ export function promisesOf(atlas: Atlas, provided: { provider: string; revision:
 
 const MARK: Record<State, string> = { proved: "✓", failed: "✗", "not run": "?" };
 
+function renderLanes(l: LaneAdvice): string[] {
+  const out = [`Run locally (lane local, timed, at most ${l.ceiling}s)`];
+  if (l.problem) out.push(`  ! ${l.problem}`);
+  if (!l.local.length) out.push("  nothing");
+  for (const x of l.local) out.push(`  ${x.file}  ${x.seconds}s`);
+  if (l.command) out.push(`  command: ${l.command}`);
+  if (l.deferred.length) {
+    out.push("", `Deferred, not for here (${l.deferred.length})`);
+    for (const x of l.deferred) out.push(`  ${x.file}: ${x.why}`);
+  }
+  if (l.untimed.length) {
+    out.push("", `No timing recorded (${l.untimed.length}); not proposed until measured`);
+    for (const x of l.untimed) out.push(`  ${x.file}`);
+    out.push(l.measure ? `  measure each with: ${l.measure}${l.timings ? `, then record the seconds in ${l.timings}` : "; set [assess] timings to a JSON map to record them"}` : `  cannot say how to measure: ${l.measureWhy}`);
+  }
+  return out;
+}
+
 /** The assessment for a person: what it may affect, what proves it, what ran, what nothing covers, what to do. */
 export function renderAssessment(a: Assessment): string {
   const out = [`Change since ${a.base.slice(0, 7)}: ${a.changed.length} file${a.changed.length === 1 ? "" : "s"}`, ""];
@@ -138,6 +227,7 @@ export function renderAssessment(a: Assessment): string {
     for (const f of a.unclaimed) out.push(`  ! ${f}`);
   }
   if (a.untraced.length) out.push("", `Changed, not traced (no import reader for its language): ${a.untraced.join(", ")}`);
+  if (a.lanes) out.push("", ...renderLanes(a.lanes));
   const open = a.affected.filter((x) => x.state !== "proved").length;
   out.push("", open ? `Next: ${a.next.join("  ·  ")}   (${open} not proved at this revision)` : a.affected.length ? "Every affected promise is proved at this revision." : "Nothing to run.");
   return out.join("\n");
@@ -184,10 +274,23 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
     for (const r of readings(ctx.root, { kind: "pin" })) if (r.holds !== undefined) newest.set(r.name, { holds: r.holds, revision: r.revision, at: r.at });
     return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun: (p) => newest.get(runName(p)), exists: (f) => existsSync(`${ctx.root}/${f}`) });
   };
-  const first = answer();
+  // NS-370: with [assess] declared, the repository's lanes and timings decide what runs here.
+  const cfg = ctx.config.assess;
+  let timed: { seconds: Map<string, number>; problem?: string } = { seconds: new Map() };
+  if (cfg?.timings) timed = await readTimings(ctx.root, cfg.timings);
+  const withLanes = (a: Assessment): Assessment => {
+    if (!cfg) return a;
+    const lanes = laneAdvice({ specs: specsOf(a, promises), config: cfg, seconds: timed.seconds, testCommand: ctx.config.support?.test?.command, ...(timed.problem ? { problem: timed.problem } : {}) });
+    const local = lanes.local.length ? [`hs assess --run`] : [];
+    // Never offer the plain run when nothing affected may run here.
+    return { ...a, lanes, next: a.next.filter((n) => n !== "hs assess --run").concat(local) };
+  };
+  const first = withLanes(answer());
   if (!opts.run) return first;
-  // Run only the proofs that matter: the affected promises not yet proved at this revision.
-  const want = new Set(first.affected.filter((a) => a.state !== "proved" && !a.provider).map((a) => a.id));
+  // Run only the proofs that matter: the affected promises not yet proved at this revision, and never one the lanes defer.
+  const allowed = first.lanes ? new Set(first.lanes.local.map((l) => l.file)) : undefined;
+  const byId = new Map(promises.map((p) => [p.id, p]));
+  const want = new Set(first.affected.filter((a) => a.state !== "proved" && !a.provider && (!allowed || byId.get(a.id)!.proofs.every((p) => allowed.has(p.file)))).map((a) => a.id));
   if (want.size) await runAtlasPins(ctx.root, atlas, ctx.revision, (_cap, pin) => want.has(pin.id));
-  return answer();
+  return withLanes(answer());
 }

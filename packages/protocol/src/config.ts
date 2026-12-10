@@ -230,6 +230,16 @@ export interface SprintConfig {
   retro?: SprintRetroConfig;
 }
 
+/** [assess] (NS-370): the repository's own test lanes and recorded timings, so hs assess never proposes what policy gives to CI. */
+export interface AssessConfig {
+  /** A JSON file mapping spec path to seconds, e.g. test/timings.json. */
+  timings?: string;
+  /** The local ceiling in seconds (default 10): a timed spec above it is deferred. */
+  ceiling?: number;
+  /** [assess.lanes]: glob to lane name, first match wins. "local" runs here; any other lane is deferred. Unmatched specs are local. */
+  lanes?: Record<string, string>;
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   /** hs work: who tries an item, in order. Cheap first; the next rung only when the one before is stuck. */
@@ -247,6 +257,7 @@ export interface HaystackConfig {
   /** Missions: ids `m<N>-<phase>-r<k>`, exactly one active, a brief per revision, `hs mission` and `hs gate mission`. */
   missions?: MissionsConfig;
   sprint?: SprintConfig;
+  assess?: AssessConfig;
   /** Epics: named selectors over the register, so coverage can be read (hs epics). */
   epic?: Record<string, EpicConfig>;
   /** Initiatives: standing deltas per sprint over a measure or ratchet; a sprint does not close while one is missed. */

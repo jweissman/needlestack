@@ -70,6 +70,8 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       add("error", where, "ratchet-pattern", `ratchet ${name}: pattern is not a regular expression (${(e as Error).message})`);
     }
   }
+  // NS-370: [assess] lanes and timings must be well formed; a declared timings file that is missing or unreadable is reported.
+  issues.push(...(await lintAssess(root, config)));
   // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
   const lintGates = (atlasPinIds: string[]) => {
         for (const p of gateProblems(config, atlasPinIds)) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
@@ -276,4 +278,24 @@ export function renderLint(r: LintResult): string {
   }
   if (!r.errors.length && !r.warnings.length) out.push("  ✓ every downstream tool can read this register");
   return out.join("\n");
+}
+
+async function lintAssess(root: string, config: HaystackConfig): Promise<LintIssue[]> {
+  const a = config.assess;
+  if (!a) return [];
+  const out: LintIssue[] = [];
+  const add = (level: LintIssue["level"], rule: string, message: string) => out.push({ level, where: ".haystack [assess]", rule, message });
+  const { readTimings } = await import("./assess.ts");
+  for (const k of Object.keys(a)) if (!["timings", "ceiling", "lanes"].includes(k)) add("error", "assess-key", `[assess] ${k} is not a key; the keys are timings, ceiling and lanes`);
+  if (a.ceiling !== undefined && !(typeof a.ceiling === "number" && a.ceiling > 0)) add("error", "assess-ceiling", `[assess] ceiling = ${JSON.stringify(a.ceiling)}: expected a number of seconds above 0`);
+  if (a.lanes !== undefined && (typeof a.lanes !== "object" || a.lanes === null)) add("error", "assess-lanes", "[assess.lanes] must be a table of glob = \"lane\"");
+  else for (const [glob, lane] of Object.entries(a.lanes ?? {})) if (typeof lane !== "string" || !lane.trim()) add("error", "assess-lanes", `[assess.lanes] "${glob}": expected a lane name such as "local" or "ci"`);
+  if (a.timings !== undefined) {
+    if (typeof a.timings !== "string") add("error", "assess-timings", "[assess] timings: expected a file path");
+    else {
+      const t = await readTimings(root, a.timings);
+      if (t.problem) add("error", "assess-timings", t.problem);
+    }
+  }
+  return out;
 }
