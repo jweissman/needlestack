@@ -5,14 +5,27 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-const config = Bun.TOML.parse(await Bun.file(".haystack").text()) as { ratchet: Record<string, { command: string }> };
+const config = Bun.TOML.parse(await Bun.file(".haystack").text()) as {
+  ratchet: Record<string, { command?: string; from?: string }>;
+  support: Record<string, { command: string }>;
+};
+
+// NS-450: a tests ratchet reads repo:test's output, and a plain `bun test` counts every file bunfig.toml does not ignore, so the
+// files it counts are the files the suite runs. Any other ratchet lists the paths it counts, each starting with ./.
+const countedBy = (r: { command?: string; from?: string }): string[] => {
+  if (r.from) {
+    expect(config.support[r.from.replace(/^repo:/, "")]!.command).toBe("bun test");
+    return ["."];
+  }
+  return /bun test (.*?) 2>&1/.exec(r.command!)![1]!.split(" ");
+};
 
 test("every test file is counted by exactly one app's tests ratchet (NS-342)", () => {
   const sets = Object.entries(config.ratchet)
     .filter(([n]) => n.startsWith("tests_"))
-    .map(([n, r]) => [n, /bun test (.*?) 2>&1/.exec(r.command)![1]!.split(" ").map((p) => p.replace(/^\.\//, ""))] as const);
+    .map(([n, r]) => [n, countedBy(r).map((p) => p.replace(/^\.\//, "").replace(/^\.$/, ""))] as const);
   // Bun reads a bare word as a substring of the path ("test" is every test file); a path starts with ./ .
-  for (const [, r] of Object.entries(config.ratchet).filter(([n]) => n.startsWith("tests_"))) for (const p of /bun test (.*?) 2>&1/.exec(r.command)![1]!.split(" ")) expect(p).toStartWith("./");
+  for (const [, r] of Object.entries(config.ratchet).filter(([n]) => n.startsWith("tests_"))) for (const p of countedBy(r)) expect(p).toStartWith(".");
   expect(sets.map(([n]) => n).sort()).toEqual(["tests_haystack"]);
   const frozen = (Bun.TOML.parse(readFileSync("bunfig.toml", "utf8")) as { test: { pathIgnorePatterns: string[] } }).test.pathIgnorePatterns.map((p) => new Bun.Glob(p));
   const files = [...new Bun.Glob("**/*.test.ts").scanSync({ cwd: "." })].filter((f) => !f.includes("node_modules") && !f.includes("/fixtures/") && !frozen.some((g) => g.match(f)));

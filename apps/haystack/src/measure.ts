@@ -43,7 +43,7 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   return `${files.size}:${hasher.digest("hex").slice(0, 24)}`;
 }
 
-type CacheFile = Record<string, { at: string; revision: string; result: unknown }>;
+type CacheFile = Record<string, { at: string; revision: string; result: unknown; output?: string }>;
 
 function loadCache(root: string): CacheFile {
   const d = dir(root);
@@ -115,6 +115,8 @@ export interface PassRecord {
   digest: string;
   at: string;
   revision: string;
+  /** The end of the passing run's output (NS-450), so a ratchet that reads the task can be answered from the cache. */
+  output?: string;
 }
 
 /** The digest of a support task's command (and hs version) and the files its globs match, and the pass kept for it. */
@@ -122,16 +124,16 @@ export async function passFor(root: string, name: string, command: string, globs
   const digest = await inputsKey(root, `${command}\0hs ${version}`, globs);
   const d = sharedDir(root);
   const entry = d ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
-  return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision } } : {}) };
+  return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }) } } : {}) };
 }
 
-export function keepPass(root: string, name: string, digest: string, revision: string) {
+export function keepPass(root: string, name: string, digest: string, revision: string, output?: string) {
   const d = sharedDir(root);
   if (!d) return;
   try {
     const cache = loadCacheAt(d);
     for (const k of Object.keys(cache)) if (k.startsWith(`support:${name}@`)) delete cache[k];
-    cache[`support:${name}@${digest}`] = { at: new Date().toISOString(), revision, result: "passed" };
+    cache[`support:${name}@${digest}`] = { at: new Date().toISOString(), revision, result: "passed", ...(output === undefined ? {} : { output }) };
     mkdirSync(d, { recursive: true });
     writeFileSync(join(d, "cache.json"), JSON.stringify(cache));
   } catch {

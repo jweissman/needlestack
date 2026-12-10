@@ -11,7 +11,7 @@ import type { GateResult } from "./gate.ts";
 import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 export { toolVersion } from "./version.ts";
-import { cached, readings, recordReading, series } from "./measure.ts";
+import { cached, keepPass, passFor, readings, recordReading, series, type PassRecord } from "./measure.ts";
 import { isDefect, isWork, readRegister, select } from "./register.ts";
 
 export interface RunContext {
@@ -23,6 +23,56 @@ export interface RunContext {
   fresh?: boolean;
   /** false: judge only. A requirement that needs a command is unknown, naming it, and the command is not run (NS-395). Default: run. */
   run?: boolean;
+  /** The support tasks this gate run has already run, by name (NS-450): a task runs once however many requirements read it. Set by runGate. */
+  tasks?: Map<string, Promise<TaskRun>>;
+}
+
+/** What one run of a support task left: its receipt (none when the cache answered) and its output, stdout and stderr together. */
+export interface TaskRun {
+  receipt?: Receipt;
+  /** The whole output of a run; from the cache, the end of the passing run's. Undefined when a cached pass kept none. */
+  output?: string;
+  /** Answered from the cache, not run: the key's digest and the pass. */
+  hit?: PassRecord;
+  /** The cache key's globs, when the task declares cache_inputs. */
+  globs?: string[];
+  /** Read from this gate run's earlier run of the same task. */
+  again?: boolean;
+}
+
+/** The lines of a pass a cache entry keeps: enough for a summary at the end. */
+const KEPT_LINES = 120;
+const KEPT_CHARS = 16000;
+
+/**
+ * Runs a support task through the capability path, once per `tasks` memo (NS-450): a second request for the same task in the
+ * same gate run returns the first's answer instead of running again. A passing task that declares cache_inputs is reused
+ * at an unchanged digest (never under --fresh); its output is kept so a ratchet reading it can be answered from the cache.
+ * `needOutput` refuses a cached pass that kept none.
+ */
+export async function supportRun(ctx: RunContext, name: string, gateName: string, needOutput = false): Promise<TaskRun> {
+  const memo = (ctx.tasks ??= new Map());
+  const earlier = memo.get(name);
+  if (earlier) {
+    const r = await earlier;
+    if (!(needOutput && r.output === undefined)) return { ...r, again: true };
+  }
+  const task = ctx.config.support![name]!;
+  const globs = task.cache_inputs?.length ? task.cache_inputs : undefined;
+  const go = async (useCache: boolean): Promise<TaskRun> => {
+    const pass = globs ? await passFor(ctx.root, name, task.command, globs, toolVersion().version) : undefined;
+    if (useCache && pass?.hit && !ctx.fresh && !(needOutput && pass.hit.output === undefined)) return { hit: pass.hit, output: pass.hit.output, globs };
+    const lines: string[] = [];
+    const receipt = await execute(ctx, { run: `gate-${gateName}-${name}-${Date.now().toString(36)}`, capability: `repo:${name}`, origin: "requested" }, (e) => {
+      if (e.kind === "output" && e.message !== undefined) lines.push(e.message);
+    });
+    const output = lines.join("\n");
+    if (pass && receipt.status === "passed") keepPass(ctx.root, name, pass.digest, ctx.revision, lines.slice(-KEPT_LINES).join("\n").slice(-KEPT_CHARS));
+    return { receipt, output, globs };
+  };
+  const run = go(true);
+  memo.set(name, run);
+  return run;
 }
 
 export interface Request {
@@ -333,6 +383,34 @@ export interface RatchetResult {
   line?: number;
 }
 
+/** A ratchet that reads a support task's output (NS-450): the task runs once in this gate run, the pattern's last match is the reading. */
+async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, base: { name: string; compare: string; description?: string }, tasks: RunContext): Promise<RatchetResult> {
+  const fail = (detail: string): RatchetResult => ({ ...base, status: "error", detail });
+  const task = ratchet.from!.replace(/^repo:/, "");
+  if (!ctx.config.support?.[task]) return fail(`from = "${ratchet.from}": no support task named ${task}`);
+  let re: RegExp;
+  try {
+    re = new RegExp(ratchet.pattern ?? "", "gm");
+  } catch (e) {
+    return fail(`pattern is not a regular expression: ${(e as Error).message}`);
+  }
+  if (!ratchet.pattern) return fail(`from = "${ratchet.from}" needs a pattern: a regular expression whose one capture group is the number`);
+  const r = await supportRun(tasks, task, `ratchet-${name}`, true);
+  const outputs = (r.receipt?.outputs ?? {}) as { reason?: string; tail?: string[] };
+  if (r.receipt && (r.receipt.status === "refused" || r.receipt.status === "error" || r.receipt.status === "cancelled")) return fail(`repo:${task} did not run: ${outputs.reason ?? r.receipt.status}`);
+  if (outputs.tail?.some((l) => /^timed out after/.test(l))) return fail(`repo:${task} ${outputs.tail.find((l) => /^timed out after/.test(l))}`);
+  if (r.output === undefined) return fail(`repo:${task} kept no output to read`);
+  const found = [...r.output.matchAll(re)].map((m) => Number(m[1] ?? m[0])).filter((n) => Number.isFinite(n));
+  if (!found.length) return fail(`repo:${task} output has no match for /${ratchet.pattern}/ with a number in its capture group`);
+  const reading = found.at(-1)!;
+  recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: reading, cached: !!r.hit });
+  const lost = ratchet.baseline ? lostAt(ctx.root, ratchet.baseline) : undefined;
+  if (lost) return { ...base, reading, status: "error", detail: `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})`, lost };
+  const baseline = await readBaseline(ctx.root, ratchet);
+  const existence = isExistence(base.compare, baseline) || undefined;
+  return { ...base, reading, baseline, status: judge(base.compare, reading, baseline), cached: !!r.hit, existence };
+}
+
 function lastNumber(text: string): number | undefined {
   const all = text.match(/-?\d+(?:\.\d+)?/g);
   return all ? Number(all.at(-1)) : undefined;
@@ -359,6 +437,8 @@ export const isExistence = (compare: string, baseline: number | undefined) => ba
 
 export async function measureRatchets(ctx: RunContext, only?: string): Promise<RatchetResult[]> {
   const out: RatchetResult[] = [];
+  // Ratchets that read one task share its single run; outside a gate run the memo lives for this call only.
+  const tasks: RunContext = ctx.tasks ? ctx : { ...ctx, tasks: new Map() };
   for (const [name, ratchet] of named(ctx.config.ratchet, only)) {
     const compare = ratchet.compare ?? "nonincreasing";
     const base = { name, compare, description: ratchet.description };
@@ -384,8 +464,12 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       out.push(...results);
       continue;
     }
+    if (ratchet.from) {
+      out.push(await readFromTask(ctx, name, ratchet, base, tasks));
+      continue;
+    }
     if (!ratchet.command) {
-      out.push({ ...base, status: "error", detail: "a ratchet needs a command, or a source of held numbers" });
+      out.push({ ...base, status: "error", detail: "a ratchet needs a command, a source of held numbers, or a support task to read (from)" });
       continue;
     }
     const command = ratchet.command;
@@ -648,7 +732,7 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
 export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config: HaystackConfig, revision: string, at: string, prefix = "") {
   const observations = ratchets.map((r) => {
     const c = config.ratchet?.[r.name];
-    return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
+    return ratchetObservation({ ...r, sources: c ? [c.command, c.from ? `${c.from} /${c.pattern}/` : undefined, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
   });
   const fails = ratchets.filter((r) => ratchetOutcome(r) === "fails").map((r) => prefix + ratchetReason(r)!);
   const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);

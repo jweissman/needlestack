@@ -9,7 +9,11 @@ use std::{
 };
 
 /// Commands answered natively: keep equal to NATIVE in scripts/parity.ts (a test holds them together).
-pub const NATIVE: &[&[&str]] = &[&["register", "--json"], &["atlas", "--json"], &["lint", "--json"]];
+pub const NATIVE: &[&[&str]] = &[
+    &["register", "--json"],
+    &["atlas", "--json"],
+    &["lint", "--json"],
+];
 
 /// The TypeScript hs to hand a command to: $HS_FALLBACK, else `hs-ts` beside this binary (a release archive).
 pub fn fallback() -> Option<PathBuf> {
@@ -32,7 +36,12 @@ pub fn active() -> bool {
 
 /// hs's own root rule (apps/haystack/src/cli.ts): the nearest directory with a .haystack, else the nearest with .git.
 fn discover(start: &Path) -> PathBuf {
-    let nearest = |marker: &str| start.ancestors().find(|d| d.join(marker).exists()).map(Path::to_path_buf);
+    let nearest = |marker: &str| {
+        start
+            .ancestors()
+            .find(|d| d.join(marker).exists())
+            .map(Path::to_path_buf)
+    };
     start
         .ancestors()
         .find(|d| d.join(".haystack").is_file())
@@ -52,18 +61,35 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
             Err(_) => return None,
         },
     };
-    if !NATIVE.iter().any(|command| command.len() == rest.len() && command.iter().zip(rest).all(|(a, b)| a == b)) {
+    if !NATIVE
+        .iter()
+        .any(|command| command.len() == rest.len() && command.iter().zip(rest).all(|(a, b)| a == b))
+    {
         return None;
     }
     let config = crate::snapshot::config(&root).ok()?;
-    if !config.get("provider").and_then(|p| p.as_object()).is_none_or(|table| table.is_empty()) {
+    if !config
+        .get("provider")
+        .and_then(|p| p.as_object())
+        .is_none_or(|table| table.is_empty())
+    {
         return None;
     }
     // The identity census ([register] census, NS-391) is judged by hs's lint and hsr does not compute it yet: hand over.
-    if config.get("register").and_then(|r| r.get("census")).is_some() {
+    if config
+        .get("register")
+        .and_then(|r| r.get("census"))
+        .is_some()
+    {
         return None;
     }
-    Some([vec!["--root".to_owned(), root.to_string_lossy().into_owned()], rest.to_vec()].concat())
+    Some(
+        [
+            vec!["--root".to_owned(), root.to_string_lossy().into_owned()],
+            rest.to_vec(),
+        ]
+        .concat(),
+    )
 }
 
 /// Hands the command to the TypeScript hs; returns its exit code (on Unix this process becomes it).

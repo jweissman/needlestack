@@ -39,6 +39,26 @@ hs verify                       # passes at today's value
 hs ratchet any_casts --update   # after a cleanup: the baseline only tightens
 ```
 
+**A number a test run already printed.** A ratchet on passing tests should not run the suite a second time just to
+count. Name the support task and a pattern instead of a command (NS-450):
+
+```toml
+[ratchet.tests]
+from = "repo:test"                       # a support task
+pattern = '^\s*(\d+) pass'               # one capture group; the last match in the output is the reading
+baseline = "ratchets/tests.json"
+compare = "nondecreasing"
+```
+
+Within one gate run the task runs once, whether a requirement (`repo:test`) or this ratchet asks first, and every
+reader gets its whole output, stdout and stderr together. A task with `cache_inputs` keeps the end of a passing run's
+output, so a later gate that finds the cache fresh reads the number without running anything (`--fresh` runs it
+anyway). A ratchet that asks outside a gate (`hs ratchets`, `hs verify`) runs the task itself, once per command. A
+failing task still gives its count (the task's own requirement judges the failure); output without a match, a task that
+timed out or was refused, or no cached output leaves the ratchet *unknown*, never failed and never held. `hs lint`
+checks that the task exists and the pattern has exactly one capture group. List the task before `ratchets` in a
+fail-fast gate, so a red suite blocks the ratchet and does not hide behind it.
+
 **Numbers you already hold.** A repository often keeps its baselines already:
 `test/perf-baseline.json`, a census, a ratchet file of its own. Name the file
 and every number in it is a held value, named by its path:

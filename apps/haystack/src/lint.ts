@@ -52,6 +52,24 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       if (beyond.length) add("warning", `.haystack [support.${name}]`, "support-effects-exceed", `support task ${name} declares effects ${beyond.join(", ")} that its permissions ${task.permissions.join(", ")} do not cover; a grant that covers its permissions still refuses it`);
     }
   }
+  // NS-450: a ratchet that reads a support task names a task that exists and a pattern with one capture group.
+  for (const [name, r] of Object.entries(config.ratchet ?? {})) {
+    if (r.from === undefined && r.pattern === undefined) continue;
+    const where = `.haystack [ratchet.${name}]`;
+    if (r.from === undefined) add("error", where, "ratchet-from", `ratchet ${name} has a pattern but no from (the support task whose output it reads)`);
+    else if (!config.support?.[r.from.replace(/^repo:/, "")]) add("error", where, "ratchet-from", `ratchet ${name} reads ${r.from}, which is not a declared support task`);
+    else if (r.command || r.source) add("error", where, "ratchet-from", `ratchet ${name} has from and a ${r.command ? "command" : "source"}: it reads the task's output, or runs its own command, not both`);
+    if (r.pattern === undefined) {
+      if (r.from !== undefined) add("error", where, "ratchet-pattern", `ratchet ${name} reads ${r.from} and needs a pattern: a regular expression with one capture group for the number`);
+      continue;
+    }
+    try {
+      const groups = new RegExp(`${r.pattern}|`).exec("")!.length - 1;
+      if (groups !== 1) add("error", where, "ratchet-pattern", `ratchet ${name}: pattern needs exactly one capture group (it has ${groups})`);
+    } catch (e) {
+      add("error", where, "ratchet-pattern", `ratchet ${name}: pattern is not a regular expression (${(e as Error).message})`);
+    }
+  }
   // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
   const lintGates = (atlasPinIds: string[]) => {
         for (const p of gateProblems(config, atlasPinIds)) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);

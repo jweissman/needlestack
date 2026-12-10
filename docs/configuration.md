@@ -65,6 +65,12 @@ command = "bun script/exports.ts | cmp - pins/exports.txt"   # not `diff -`: san
 command = "grep -rho TODO src | wc -l"
 baseline = "ratchets/todos.json" # { "value": n }; `hs ratchets --update` only tightens
 compare = "nonincreasing"
+
+[ratchet.tests]                  # NS-450: read a support task's output instead of running a command
+from = "repo:test"               # the task runs once per gate run, whoever asks first
+pattern = '^\s*(\d+) pass'       # one capture group; the last match is the reading
+baseline = "ratchets/tests.json"
+compare = "nondecreasing"
 ```
 
 Support task `effects` (NS-360) say what a task does, finer than a permission. The

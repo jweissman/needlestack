@@ -92,6 +92,13 @@ export interface Ratchet {
   description?: string;
   /** Prints the current reading; the last number on stdout is the measurement (with a source: JSON in its shape). */
   command?: string;
+  /**
+   * Instead of a command (NS-450): read the number from a support task's output, as `repo:test`. Within one gate run
+   * the task runs at most once, whether a requirement or this ratchet asks first; the output is stdout and stderr.
+   */
+  from?: string;
+  /** With `from`: a regular expression with one capture group; the last match in the output is the reading. */
+  pattern?: string;
   /** A JSON file of held numbers the repository already keeps, read as it is: each number a held value (NS-209). */
   source?: string;
   /** Per-path directions for a source (`{ throughput = "nondecreasing" }`); the rest follow `compare`. */

@@ -384,7 +384,7 @@ pub fn verify(
     }
     for (name, check) in config["ratchet"].as_object().into_iter().flatten() {
         let Some(source) = check["source"].as_str() else {
-            result.push(match compare(root, name, check) {
+            result.push(match compare(root, name, check, &config["support"]) {
                 Ok(check) => check,
                 Err(error) => ratchet_error(name, check, error.to_string()),
             });
@@ -475,9 +475,46 @@ fn ratchet(
     Ok(result)
 }
 
-fn compare(root: &Path, name: &str, check: &Value) -> Result<Value> {
+/// NS-450: a ratchet that reads a support task's output (stdout and stderr together): the pattern's last match is the reading.
+fn from_task(root: &Path, check: &Value, support: &Value) -> Result<f64> {
+    let from = check["from"]
+        .as_str()
+        .ok_or("from must be a support task")?;
+    let task = from.strip_prefix("repo:").unwrap_or(from);
+    let command = support[task]["command"]
+        .as_str()
+        .ok_or_else(|| format!("from = \"{from}\": no support task named {task}"))?;
+    let pattern = check["pattern"].as_str().ok_or("from needs a pattern")?;
+    let pattern = Regex::new(&format!("(?m){pattern}"))?;
+    let mut task_check = json!({"command": format!("( {command}\n) 2>&1")});
+    if let Some(timeout) = support[task].get("timeout").filter(|t| !t.is_null()) {
+        task_check["timeout"] = timeout.clone();
+    }
+    let (output, _) = crate::process::check(root, &task_check)?;
+    pattern
+        .captures_iter(&output)
+        .filter_map(|m| m.get(1)?.as_str().parse::<f64>().ok())
+        .last()
+        .ok_or_else(|| {
+            format!(
+                "repo:{task} output has no match for /{}/ with a number in its capture group",
+                check["pattern"].as_str().unwrap_or("")
+            )
+            .into()
+        })
+}
+
+fn compare(root: &Path, name: &str, check: &Value, support: &Value) -> Result<Value> {
     let baseline = check["baseline"].as_str().ok_or("missing baseline path")?;
     let baseline: Value = serde_json::from_str(&fs::read_to_string(root.join(baseline))?)?;
+    if check["from"].is_string() {
+        let old = baseline["value"]
+            .as_f64()
+            .ok_or("baseline has no numeric value")?;
+        let new = from_task(root, check, support)?;
+        let direction = check["compare"].as_str().unwrap_or("nonincreasing");
+        return ratchet(name, check, old, Some(new), direction, 0.0);
+    }
     let (output, code) = crate::process::check(root, check)?;
     if code != 0 {
         return Err(format!("command exited {code}").into());

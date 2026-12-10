@@ -1,0 +1,163 @@
+// NS-450: a ratchet may read a support task's output instead of running its own command, and a gate runs that task once.
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const BIN = join(import.meta.dir, "../../../bin/haystack");
+
+function hs(root: string, ...args: string[]) {
+  const p = Bun.spawnSync(["bun", BIN, "--root", root, ...args], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "" } });
+  return { code: p.exitCode, out: p.stdout.toString() + p.stderr.toString() };
+}
+
+/** A repo whose support task counts its own runs in `runs` and prints `${n} pass` on stderr (as bun test does). */
+async function fixture(opts: { passes?: number; baseline?: number; print?: string; extra?: string } = {}) {
+  const root = await mkdtemp(join(tmpdir(), "hs-from-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  await Bun.write(join(root, "docs/register.md"), "# Register\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n");
+  await Bun.write(join(root, "ratchets/passing.json"), JSON.stringify({ value: opts.baseline ?? 7 }));
+  await Bun.write(
+    join(root, ".haystack"),
+    `[register]
+sources = ["docs/register.md"]
+
+[support.test]
+command = "echo run >> runs; ${opts.print ?? `echo ' ${opts.passes ?? 7} pass' >&2; echo ' 0 fail' >&2`}"
+permissions = ["repository:read"]
+
+[ratchet.passing]
+from = "repo:test"
+pattern = '^\\s*(\\d+) pass'
+baseline = "ratchets/passing.json"
+compare = "nondecreasing"
+${opts.extra ?? ""}
+[gate.both]
+requires = ["repo:test", "ratchets"]
+
+[gate.ratchet_first]
+requires = ["ratchets", "repo:test"]
+
+[gate.ratchet_only]
+requires = ["ratchet:passing"]
+`,
+  );
+  const runs = async () => ((await Bun.file(join(root, "runs")).text().catch(() => "")).match(/run/g) ?? []).length;
+  return { root, runs };
+}
+
+test("a gate that requires the task and a ratchet from it runs the task once", async () => {
+  const f = await fixture();
+  try {
+    const g = hs(f.root, "gate", "both");
+    expect(g.out).toContain("✓ ratchets");
+    expect(g.code).toBe(0);
+    expect(await f.runs()).toBe(1);
+    // the ratchet read 7: the baseline 7 held (a nondecreasing ratchet at 7 would regress at a smaller reading)
+    const r = JSON.parse(hs(f.root, "gate", "both", "--json").out.trim().split("\n").at(-1)!);
+    const seen = r.outputs.evidence.observations.find((o: { id: string }) => o.id === "ratchet:passing");
+    expect(seen.value.reading).toBe(7);
+    expect(await f.runs()).toBe(2); // one more gate, one more run, not two
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("the ratchet may come first: the task still runs once, and the later repo requirement shares it", async () => {
+  const f = await fixture();
+  try {
+    const g = hs(f.root, "gate", "ratchet_first");
+    expect(g.code).toBe(0);
+    expect(await f.runs()).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a ratchet alone runs the task itself, once", async () => {
+  const f = await fixture();
+  try {
+    const g = hs(f.root, "gate", "ratchet_only");
+    expect(g.code).toBe(0);
+    expect(await f.runs()).toBe(1);
+    // hs ratchets outside any gate answers the same, one run
+    const r = hs(f.root, "ratchets");
+    expect(r.out).toContain("passing");
+    expect(await f.runs()).toBe(2);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a regression of the count fails the ratchet", async () => {
+  const f = await fixture({ passes: 5, baseline: 7 });
+  try {
+    const g = hs(f.root, "gate", "both");
+    expect(g.code).toBe(1);
+    expect(g.out).toMatch(/✗ ratchets/);
+    expect(g.out).toContain("passing");
+    expect(await f.runs()).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("output without the pattern leaves the ratchet unknown, not failed and not holding", async () => {
+  const f = await fixture({ print: "echo nothing to count" });
+  try {
+    const g = hs(f.root, "gate", "both", "--json");
+    const r = JSON.parse(g.out.trim().split("\n").at(-1)!);
+    const verdict = r.outputs.evidence.verdicts.find((v: { rule: string }) => v.rule === "ratchets");
+    expect(verdict.outcome).toBe("unknown");
+    expect(JSON.stringify(verdict.explanation)).toContain("no match");
+    expect(g.code).not.toBe(0);
+    expect(await f.runs()).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("fail-fast: a failing task blocks the ratchet after it, and the task still ran once", async () => {
+  const f = await fixture({ print: "echo ' 7 pass' >&2; exit 1" });
+  try {
+    await Bun.write(join(f.root, ".haystack"), (await Bun.file(join(f.root, ".haystack")).text()) + `\n[gate.fast]\nmode = "fail-fast"\nrequires = ["repo:test", "ratchets"]\n`);
+    const g = hs(f.root, "gate", "fast");
+    expect(g.code).toBe(1);
+    expect(g.out).toContain("not run");
+    expect(await f.runs()).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a task with cache_inputs answers a later gate's ratchet from the cache without running", async () => {
+  const f = await fixture({ extra: "" });
+  try {
+    const cfg = await Bun.file(join(f.root, ".haystack")).text();
+    await Bun.write(join(f.root, ".haystack"), cfg.replace('permissions = ["repository:read"]', 'permissions = ["repository:read"]\ncache_inputs = ["src/**"]'));
+    await Bun.write(join(f.root, "src/a.txt"), "a");
+    Bun.spawnSync(["git", "add", "-A"], { cwd: f.root });
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], { cwd: f.root });
+    expect(hs(f.root, "gate", "both").code).toBe(0);
+    expect(await f.runs()).toBe(1);
+    const again = hs(f.root, "gate", "both");
+    expect(again.code).toBe(0);
+    expect(await f.runs()).toBe(1); // cached task and its output answered the ratchet
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("lint: from needs a declared task and a pattern with exactly one capture group", async () => {
+  const f = await fixture({ extra: "" });
+  try {
+    const cfg = await Bun.file(join(f.root, ".haystack")).text();
+    await Bun.write(join(f.root, ".haystack"), cfg + `\n[ratchet.nosuch]\nfrom = "repo:nope"\npattern = '(\\d+)'\n\n[ratchet.nogroup]\nfrom = "repo:test"\npattern = '\\d+ pass'\n\n[ratchet.nopattern]\nfrom = "repo:test"\n`);
+    const l = hs(f.root, "lint");
+    expect(l.out).toContain("nope");
+    expect(l.out).toContain("exactly one capture group");
+    expect(l.out).toContain("needs a pattern");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
