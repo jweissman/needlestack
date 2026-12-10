@@ -90,6 +90,19 @@ describe("hs landing run (NS-363)", () => {
     expect(sh(root, "log", "--format=%s", "-n", "5")).toContain("alpha");
   });
 
+  test("an entry is waiting-for-ci while the trunk status is being read, not after (a crash during CI leaves it there)", () => {
+    const { root, D, enqueue, states } = repo();
+    // the status task records what state the queue shows for the entry at the moment it runs after the landing
+    const file = join(commonDir(root), "haystack", "landing-queue.ndjson");
+    writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8").replace(/(\[support\.trunk\]\ncommand = ')/, `$1grep -c waiting-for-ci ${file} >> ${D}/seen; `));
+    sh(root, "commit", "--quiet", "-am", "probe");
+    enqueue("alpha");
+    expect(hs(root, "landing", "run", "--apply").code).toBe(0);
+    // read before the entry (0 lines) and after the landing (1 line)
+    expect(readFileSync(join(D, "seen"), "utf8").trim().split("\n")).toEqual(["0", "1"]);
+    expect(states()).toEqual({ alpha: "landed" });
+  });
+
   test("a red trunk stops the queue before the entry; nothing lands and nothing is failed", () => {
     const { enqueue, states, set, landed, run } = repo();
     set("status", "red");

@@ -108,7 +108,7 @@ queue_support = "land-one"         # a [support.land-one] task that lands one en
 
 ## What is coming
 
-- **NS-364:** a fixture with a fake remote CI, so the whole journey is tested without a network.
+- **NS-364 (done):** `e2e/landing-queue.e2e.test.ts` walks the whole journey on a fixture with a bare file remote and a fake remote CI, without a network.
 - **NS-380:** batch suggestions, later.
 
 ## The landing gate includes parity (NS-420)

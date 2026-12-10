@@ -199,8 +199,9 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           continue;
         }
         move(item.id, "landing", "gate passed");
+        // The entry waits for CI while the status is read (a status task may block until CI answers), so a crash then leaves it waiting-for-ci.
+        if (ctx.config.land?.trunk_status) move(item.id, "waiting-for-ci", "landed; reading trunk status");
         const after = await trunkStatus(ctx);
-        if (after.declared) move(item.id, "waiting-for-ci", "landed; reading trunk status");
         if (after.state === "red" && before!.state !== "red") {
           const why = `trunk reads red after this landed: ${after.why}`;
           move(item.id, "remote-red", why);
