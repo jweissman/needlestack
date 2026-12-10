@@ -62,7 +62,7 @@ export interface Plumbing {
 /** The exits of a command that runs checks as a capability and ends with a receipt (verify, gate, ratchets, pins, measure, run). */
 export const RECEIPT_EXITS: Record<number, string> = {
   0: "the receipt's status is passed: every check holds",
-  1: "the receipt's status is failed or unknown: a check fails, or could not be run",
+  1: "the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run",
   2: "not a use of the command, or hs itself failed (a message on stderr, no receipt)",
 };
 

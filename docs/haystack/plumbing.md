@@ -27,7 +27,7 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | Exit | Meaning, for the commands that run checks (`verify`, `gate NAME`, `ratchets`, `pins`, `measure`, `run`) |
 | --- | --- |
 | 0 | the receipt's status is `passed`: every check holds |
-| 1 | the receipt's status is `failed` or `unknown`: a check fails, or could not be run |
+| 1 | the receipt's status is `failed`, `unknown` or `refused`: a check fails, could not be run, or was not allowed to run |
 | 2 | not a use of the command, or hs itself failed (message on stderr, no receipt) |
 
 `explain` also exits 1 for a name it does not know; `state` and `stats` exit 0 or 2.
