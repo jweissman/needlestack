@@ -13,6 +13,12 @@ kinds = ["initiative", "defect", "requirement", "direction", "support", "frictio
 description = "Unit and end-to-end tests (no network)"
 command = "bun test"
 permissions = ["repository:read"]
+# NS-472: hs verify reads tests_haystack from this task's output (NS-450), so without a key every verify ran the whole suite
+# (3 to 7 minutes). A passing run is reused while nothing it can read changed (NS-441). The suite reads the code, the docs, the
+# register and ratchets and the bun and ts config, so the key is the whole worktree, tests included (unlike repo:parity, which
+# leaves *.test.ts out): a stale pass that hides a failure costs more than a slow run. hs gate --fresh runs it anyway. The land
+# gate runs the suite on the integration head, whose files differ from every earlier run, so it never reuses a lane's pass.
+cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**"]
 
 [support.check]
 description = "Typecheck the whole project"
