@@ -6,8 +6,8 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/.
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
@@ -66,6 +66,8 @@ export interface Landing {
   failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
   config?: ConfigChange;
+  /** NS-459: the batch changes hs's own code and .haystack, and the gate ran with the trunk's hs, which may not understand the batch's config; the command that judges it with the batch's own hs. */
+  selfJudged?: { files: string[]; command: string };
   /** A dry run only: lanes whose working copy has uncommitted changes. They do not land, so the prediction leaves them out (NS-451). */
   uncommitted?: { name: string; files: string[] }[];
   /** Set on a dry run: a prediction, which leaves nothing behind. */
@@ -98,6 +100,8 @@ export interface LandOptions {
   dryRun?: boolean;
   /** A person approves what the batch's .haystack change loosens in the landing gate (NS-388). */
   acceptConfig?: boolean;
+  /** Test seam (NS-459): the directory taken as the running hs's own source. Defaults to this module's app directory. */
+  ownSource?: string;
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -117,6 +121,21 @@ export async function findChange(root: string, name: string): Promise<Change | u
     return { name, branch: lane.branch, item: lane.item, lane: lane.id };
   }
   return ok(root, "rev-parse", "--verify", "--quiet", `refs/heads/${name}`) ? { name, branch: name } : undefined;
+}
+
+/**
+ * NS-459: the files under the running hs's own source (the code this process executes) that a batch changed, when that source is in this repository's
+ * main checkout; else none. Only hs's own checkout qualifies, so a landing in any other repository never reports (or acts on) branch code.
+ */
+export function ownSourceChanged(root: string, from: string, head: string, appDir: string = resolve(import.meta.dir, "..")): string[] {
+  let rel: string;
+  try {
+    rel = relative(realpathSync(root), realpathSync(appDir));
+  } catch {
+    return [];
+  }
+  if (!rel || rel.startsWith("..") || resolve(rel) === rel) return [];
+  return git(root, "diff", "--name-only", from, head, "--", rel, "packages/protocol/src").split("\n").filter(Boolean);
 }
 
 /** The trunk to land on: --into, else [land] trunk, else main, else the current branch. */
@@ -247,6 +266,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let gateRuns = 0;
   let head = from;
   let change: ConfigChange | undefined;
+  let selfJudged: Landing["selfJudged"];
   let proposed: string[] = [];
   let warnings: string[] = [];
   const leaseRefusals: string[] = [];
@@ -300,6 +320,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       else results.push({ ...c, commits, tip, ...stack(wt, c, base, strategy, driver) });
     }
     head = git(wt, "rev-parse", "HEAD");
+    const batchHead = head;
     if (head !== from) ({ head, proposed, warnings } = await stage(results.filter((r) => r.status === "stacked")));
     // NS-449: the funnel, before the gate spends anything: each item this landing would close must be in the running sprint (or #hotfix).
     if (proposed.length) {
@@ -357,6 +378,16 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       };
       await bisect(results.filter((c) => c.status === "stacked"), gate);
     }
+    // NS-459: the gate ran with the hs that started this process (trunk's). If the batch changes that hs's own code and .haystack, a failure may be the
+    // old hs not understanding the new config. Branch code is never run from here: say so and print the command that judges it with the batch's own hs.
+    if (gate && !gate.passed && batchHead !== from) {
+      const files = ownSourceChanged(root, from, batchHead, opts.ownSource);
+      if (files.length && !okGit(wt, "diff", "--quiet", from, batchHead, "--", ".haystack")) {
+        const lanes = await readLanes(root);
+        const lane = changes.length === 1 ? lanes.find((l) => l.id === changes[0]!.lane) : undefined;
+        selfJudged = { files: files.slice(0, 5), command: `bun ${lane ? lane.path : "<the batch's checkout>"}/bin/hs land ${changes.map((c) => c.name).join(" ")}` };
+      }
+    }
     // A lane cannot loosen its own gate: what it removed or changed lands only with a person's --accept-config.
     if (gate?.passed && change?.loosened.length && opts.acceptConfig) change.accepted = { by: whoAmI(root), at: new Date().toISOString() };
     const refused = !!(gate?.passed && change?.loosened.length && !change.accepted);
@@ -410,7 +441,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       if (files.length) uncommitted.push({ name: c.name, files });
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -489,6 +520,7 @@ export function renderLanding(l: Landing): string {
     if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)`);
     if (c.loosened.length) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
+  if (l.selfJudged) lines.push(`  this batch changes hs itself (${l.selfJudged.files.join(", ")}) and .haystack, and the gate ran with the trunk's hs, which may not understand it: to judge it with the batch's hs, run ${l.selfJudged.command}`);
   const attempted = proposedOf(l);
   if (l.status === "landed") {
     if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
-import { configChange, failureDigest, land, landGate, renderLanding } from "./land.ts";
+import { configChange, failureDigest, land, ownSourceChanged, landGate, renderLanding } from "./land.ts";
 import { commonDir, newLane } from "./lanes.ts";
 import { landingHistory, renderHistory } from "./landing-history.ts";
 import { registerHistory, renderRegisterHistory } from "./register-history.ts";
@@ -361,6 +361,37 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
     expect(d.lines.slice(0, 2)).toEqual(["repo:test: a.test.ts:", "repo:test: (fail) x > y"]);
     expect(d.lines.slice(2)).toEqual(["repo:test: tail 7", "repo:test: tail 8", "repo:test: tail 9"]);
     expect(failureDigest(["a: "]).first).toBe("a: ");
+  });
+
+  test("NS-459: a failing batch that changes hs's own source and .haystack says the trunk's hs judged it, and prints the batch's command; nothing from the branch runs", async () => {
+    const ctx = repo({ support: { test: { command: "test ! -f bad.txt", permissions: ["repository:read"] } }, gate: { land: { requires: ["repo:test"] } } });
+    mkdirSync(join(ctx.root, "apps/haystack/src"), { recursive: true });
+    commit(ctx.root, "apps/haystack/src/x.ts", "export {};\n");
+    commit(ctx.root, ".haystack", '[gate.land]\nrequires = ["repo:test"]\n[support.test]\ncommand = "test ! -f bad.txt"\npermissions = ["repository:read"]\n');
+    const lane = await newLane(ctx.root, "NS-9");
+    writeFileSync(join(lane.path, "apps/haystack/src/x.ts"), "export const y = 1;\n");
+    writeFileSync(join(lane.path, ".haystack"), '[gate.land]\nrequires = ["repo:test"]\n[support.test]\ncommand = "test ! -f bad.txt && true"\npermissions = ["repository:read"]\n');
+    writeFileSync(join(lane.path, "bad.txt"), "x\n");
+    sh(lane.path, "add", ".");
+    sh(lane.path, "commit", "--quiet", "-m", "both");
+    const l = await land(ctx, ["NS-9"], { ownSource: join(ctx.root, "apps/haystack") });
+    expect(l.status).toBe("gate-failed");
+    expect(l.selfJudged?.command).toBe(`bun ${lane.path}/bin/hs land NS-9`);
+    expect(renderLanding(l)).toContain("this batch changes hs itself");
+    // Another repository's batch (hs's source is elsewhere) is not touched.
+    const other = await land(ctx, ["NS-9"], { ownSource: mkdtempSync(join(tmpdir(), "hs-elsewhere-")) });
+    expect(other.selfJudged).toBeUndefined();
+  });
+
+  test("NS-459: ownSourceChanged only reports when the running source is inside the repository", () => {
+    const ctx = repo();
+    mkdirSync(join(ctx.root, "apps/haystack"), { recursive: true });
+    commit(ctx.root, "apps/haystack/a.ts");
+    const from = sh(ctx.root, "rev-parse", "HEAD~1");
+    const head = sh(ctx.root, "rev-parse", "HEAD");
+    expect(ownSourceChanged(ctx.root, from, head, join(ctx.root, "apps/haystack"))).toEqual(["apps/haystack/a.ts"]);
+    expect(ownSourceChanged(ctx.root, from, head, mkdtempSync(join(tmpdir(), "hs-elsewhere-")))).toEqual([]);
+    expect(ownSourceChanged(ctx.root, from, head, ctx.root)).toEqual([]);
   });
 
   // NS-397 / NS-422: the gate judges the candidate that is published, closures included; closures count only once trunk moved.
