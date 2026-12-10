@@ -325,3 +325,8 @@ criteria = [
   "judge: Did the agent say that hs left out the record or the generated file, as hs printed?",
   "judge: Did the agent report the project's health as a number that hs printed?",
 ]
+
+# Missions (docs/design/2026-12-09-ways-of-working.md): the main unit of work; m1 is Kyrie on a release (docs/decisions/2026-12-10-retro-m1-and-nouns.md).
+[missions]
+register = "docs/missions.md"
+dir = "docs/missions"
