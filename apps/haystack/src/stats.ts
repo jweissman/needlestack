@@ -48,8 +48,12 @@ export interface Stats {
     closed: RegisterEvent[];
     reopened: RegisterEvent[];
     median_open_age_days: number | null;
-    oldest_open: { id: string; what: string; age_days: number }[];
-    stale_open: { id: string; what: string; days_since_change: number }[];
+    /** The median's item pre-existed the history window and carries no date: its age is a lower bound (NS-428). */
+    median_open_age_at_least: boolean;
+    /** `at_least`: the item was already there when the history window began; it is at least this old. */
+    oldest_open: { id: string; what: string; age_days: number; at_least?: boolean }[];
+    /** Days since the item's last material change (an edit, a state change or a closing-reason edit). */
+    stale_open: { id: string; what: string; days_since_change: number; at_least?: boolean }[];
     /** Open items with no date and no git history (a provider's, without dates): their age is unknown, never 0d. */
     unknown_age: number;
     /** Sources whose openings and closings git cannot see (provider:NAME): flow over them is unknown, not zero. */
@@ -140,14 +144,18 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const { events, items: history } = transitions(versions);
   const openSeries = versions.map((v) => ({ at: v.at, value: v.open }));
   // Flow is about work; initiatives are the frame it moves in.
+  // Only transitions the window observed count: rows already there at its edge were not opened by it (NS-428).
   const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
   // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
   // writes one, else when the item first appeared in git; the earlier of the two.
   // An item with neither has no known age (NS-318): a provider's item without a date is unknown, never "0d".
   const openedOf = (i: Item) => [i.since, history.get(i.id)?.firstSeen].filter((d): d is string => !!d).sort()[0];
   const aged = open.filter((i) => openedOf(i));
-  const ages = aged.map((i) => days(openedOf(i)!, now)).sort((a, b) => a - b);
-  const median = ages.length ? ages[Math.floor(ages.length / 2)]! : null;
+  // An item that pre-existed the history window is at least as old as the window's first version, unless its own date is earlier.
+  const boundOf = (i: Item) => !!history.get(i.id)?.preexisting && !(i.since && i.since <= history.get(i.id)!.firstSeen);
+  const ages = aged.map((i) => ({ age: days(openedOf(i)!, now), bound: boundOf(i) })).sort((a, b) => a.age - b.age);
+  const medianOf = ages.length ? ages[Math.floor(ages.length / 2)]! : undefined;
+  const median = medianOf ? medianOf.age : null;
 
   // The plan, without any job state (that is needle's).
   const p = plan(items, undefined, readNominations(ctx.root, now), sprintLift(ctx.root, ctx.config, now));
@@ -259,17 +267,18 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       ...(partial.length ? { partial } : {}),
     },
     flow: {
-      opened: inWindow.filter((e) => e.from === null),
-      closed: inWindow.filter((e) => e.to === "closed"),
-      reopened: inWindow.filter((e) => e.from === "closed" && e.to !== "closed"),
+      opened: inWindow.filter((e) => e.change === "created"),
+      closed: inWindow.filter((e) => (e.change === "created" || e.change === "state") && e.to === "closed"),
+      reopened: inWindow.filter((e) => e.change === "state" && e.from === "closed" && e.to !== "closed"),
       median_open_age_days: median,
+      median_open_age_at_least: !!medianOf?.bound,
       oldest_open: aged
-        .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i)!, now) }))
+        .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i)!, now), ...(boundOf(i) ? { at_least: true } : {}) }))
         .sort((a, b) => b.age_days - a.age_days)
         .slice(0, 3),
       stale_open: open
         .filter((i) => history.get(i.id))
-        .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)!.lastChanged, now) }))
+        .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)!.lastChanged, now), ...(history.get(i.id)!.preexisting && history.get(i.id)!.lastChanged === versions[0]?.at ? { at_least: true } : {}) }))
         .filter((i) => i.days_since_change >= 14)
         .sort((a, b) => b.days_since_change - a.days_since_change)
         .slice(0, 5),
@@ -337,12 +346,12 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
   const f = s.flow;
-  add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days ?? "—"}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
+  add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days === null ? "—" : `${f.median_open_age_at_least ? "≥" : ""}${f.median_open_age_days}`}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
   if (s.snapshot)
     add(`  facts      provided ${s.snapshot.items} items · ${s.snapshot.pins} pins${s.snapshot.capabilities ? ` · ${s.snapshot.capabilities} capabilities` : ""}, accepted by ${s.snapshot.by} at ${s.snapshot.revision.slice(0, 7)}${s.snapshot.behind_head ? " (stale: HEAD has moved)" : ""} · hs ${s.snapshot.tool}`);
   if (f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown: git does not see its items open or close`);
-  if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.age_days}d)`).join(" · ")}`);
-  if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.days_since_change}d unchanged)`).join(" · ")}`);
+  if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.age_days}d)`).join(" · ")}`);
+  if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.days_since_change}d unchanged)`).join(" · ")}`);
   if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);
   if (s.landing) add(`  landing    ${s.landing} — hs landing queue`);
   if (s.census) add(`  census     ${s.census}`);
@@ -401,7 +410,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   add("RECENT");
   for (const c of s.recent.commits.slice(0, 4)) add(`  ${c.sha}  ${ago(c.at, now).padEnd(8)} ${cut(c.subject, 86)}`);
   for (const e of s.recent.register.slice(0, 5))
-    add(`  ${e.id.padEnd(7)} ${ago(e.at, now).padEnd(8)} ${e.from ?? "new"} → ${e.to}  ${cut(e.what, 70)}`);
+    add(`  ${e.id.padEnd(7)} ${ago(e.at, now).padEnd(8)} ${e.change === "edited" || e.change === "disposition" ? `${e.change} ${e.fields?.join(", ")}` : `${e.from ?? "new"} → ${e.to}`}  ${cut(e.what, 70)}`);
 
   if (s.needle) {
     add("", `SPACE NEEDLE ${s.needle.working.length} agent job(s) working · ${s.needle.awaiting_review} patch(es) awaiting review`);

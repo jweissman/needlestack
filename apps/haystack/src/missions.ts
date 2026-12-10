@@ -169,7 +169,7 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
     const versions = await registerVersions(ctx.root, ctx.config.register);
     firstSeen = versions[0] ? new Date(versions[0].at) : undefined;
     closes = transitions(versions)
-      .events.filter((e) => e.to === "closed" && e.from !== null && e.from !== "closed" && ids.has(e.id))
+      .events.filter((e) => e.change === "state" && e.to === "closed" && e.from !== "closed" && ids.has(e.id))
       .map((e) => new Date(e.at));
   }
   const f = forecast({ remaining: scope.open, closes, firstSeen, now, days });

@@ -13,6 +13,14 @@ refuses a duplicate of itself, and a duplicate or wontfix reason on an item that
 is not being closed. With no configuration, `hs stats` already shows the register, its flow
 from git history, and what is ready.
 
+**The history window** (NS-428). Flow and `hs register history` read the last 200 commits that touched the register.
+One event model serves both: an item is *created*, *edited* (a material field changed: what, kind, pri, owner,
+capability, severity, impact), changes *state*, or has its closing *disposition* (the reason or the disposition column
+of an item that stays closed) edited. Only transitions the window observed count as throughput. When older commits
+fall outside the window, the rows in its first snapshot were already there: they are not opened or closed by it, and
+their ages and "unchanged" times print as lower bounds (`≥12d`, `at_least` in `--json`). An item's last change is its
+last event of any kind, so an edit today is not "unchanged for 38 days".
+
 ```markdown
 | id | what | kind | state | pri | capability | owner |
 | --- | --- | --- | --- | --- | --- | --- |

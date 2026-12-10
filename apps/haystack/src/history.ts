@@ -9,10 +9,17 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { phase } from "./phase.ts";
-import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { closingText, expandSources, normalize, parseRegister, type Item } from "./register.ts";
 import { haystackDir, localState } from "./state.ts";
 
-export type Row = Pick<Item, "id" | "state" | "what" | "kind">;
+/** What history keeps of a row: enough to tell a material edit from a prose-only commit (NS-428). */
+export type Row = Pick<Item, "id" | "state" | "what" | "kind"> & Partial<Pick<Item, "pri" | "owner" | "capability" | "severity" | "impact" | "disposition">> & {
+  /** The words a closed row gives for its closing (its state cell and disposition cell, undated); absent unless closed. */
+  reason?: string;
+};
+
+/** Fields whose change is a material edit (state, disposition and reason have events of their own). */
+const EDITED = ["what", "kind", "pri", "owner", "capability", "severity", "impact"] as const;
 
 export interface Version {
   sha: string;
@@ -24,6 +31,11 @@ export interface Version {
   gone: string[];
   /** Work items not closed in this version. */
   open: number;
+  /**
+   * The window's first version, when older commits exist outside it (NS-428): its rows were already there, and what
+   * happened to them before is unknown. They are baseline, not creations, and their dates are bounds.
+   */
+  boundary?: boolean;
 }
 
 export interface RegisterEvent {
@@ -33,17 +45,29 @@ export interface RegisterEvent {
   id: string;
   what: string;
   kind: string;
+  /** The state before (null when created); for an edit, the state it stayed in. */
   from: string | null;
   to: string;
+  /**
+   * One model for what happens to an item (NS-428): created, state (a transition), disposition (the closing reason or
+   * disposition of an item that stays closed) or edited (a material field changed; `fields` names them).
+   */
+  change: "created" | "state" | "disposition" | "edited";
+  fields?: string[];
 }
 
 export interface ItemHistory {
+  /** When the window first saw the item; a bound (it is at least this old) when `preexisting`. */
   firstSeen: string;
+  /** The last event of any kind. */
   lastChanged: string;
+  /** Closed inside the window: a closing the window observed. */
   closedAt?: string;
+  /** Already there when the window began: its creation was not observed. */
+  preexisting?: boolean;
 }
 
-const same = (a: Row, b: Row) => a.state === b.state && a.what === b.what && a.kind === b.kind;
+const same = (a: Row, b: Row) => a.state === b.state && a.disposition === b.disposition && (a.reason ?? "") === (b.reason ?? "") && EDITED.every((f) => (a[f] ?? "") === (b[f] ?? ""));
 const openOf = (rows: Iterable<Row>) => [...rows].filter((r) => r.kind !== "initiative" && r.state !== "closed").length;
 
 /** Whole versions (each with every item) as versions of what changed: for callers and tests that have whole lists. */
@@ -58,23 +82,42 @@ export function asChanges(versions: { sha: string; at: string; subject: string; 
   });
 }
 
-/** Pure: versions oldest → newest in, events and per-item history out. Work is the changes, not the whole register. */
+/**
+ * Pure: versions oldest → newest in, events and per-item history out. Work is the changes, not the whole register.
+ * Rows of a boundary version are baseline: no event, and their history says they pre-existed (NS-428).
+ */
 export function transitions(versions: Version[]): { events: RegisterEvent[]; items: Map<string, ItemHistory> } {
   const events: RegisterEvent[] = [];
   const items = new Map<string, ItemHistory>();
-  const prior = new Map<string, string>();
+  const prior = new Map<string, Row>();
   for (const v of versions) {
     for (const id of v.gone) prior.delete(id);
     for (const i of v.changed) {
       const was = prior.get(i.id);
-      prior.set(i.id, i.state);
-      if (was === i.state) continue;
-      events.push({ at: v.at, sha: v.sha, subject: v.subject, id: i.id, what: i.what, kind: i.kind, from: was ?? null, to: i.state });
+      prior.set(i.id, i);
+      if (was && same(was, i)) continue;
+      const base = { at: v.at, sha: v.sha, subject: v.subject, id: i.id, what: i.what, kind: i.kind };
       const h = items.get(i.id) ?? { firstSeen: v.at, lastChanged: v.at };
       h.lastChanged = v.at;
-      if (i.state === "closed") h.closedAt = v.at;
-      else delete h.closedAt;
       items.set(i.id, h);
+      if (!was && v.boundary) {
+        h.preexisting = true;
+        continue;
+      }
+      if (!was) {
+        events.push({ ...base, from: null, to: i.state, change: "created" });
+        if (i.state === "closed") h.closedAt = v.at;
+        continue;
+      }
+      if (was.state !== i.state) {
+        events.push({ ...base, from: was.state, to: i.state, change: "state" });
+        if (i.state === "closed") h.closedAt = v.at;
+        else delete h.closedAt;
+      } else if (i.state === "closed" && (was.disposition !== i.disposition || (was.reason ?? "") !== (i.reason ?? ""))) {
+        events.push({ ...base, from: was.state, to: i.state, change: "disposition", fields: [was.disposition !== i.disposition ? "disposition" : "reason"] });
+      }
+      const fields = EDITED.filter((f) => (was[f] ?? "") !== (i[f] ?? ""));
+      if (fields.length) events.push({ ...base, from: i.state, to: i.state, change: "edited", fields });
     }
   }
   return { events, items };
@@ -140,7 +183,7 @@ const MAX_CHAIN = 2000;
  * code's own text is in the key (it survives bundling), so a new hs never reuses rows an older one parsed.
  */
 const keyOf = (sources: string[], config: RegisterConfig) =>
-  String(Bun.hash(JSON.stringify([1, sources, config, parseRegister.toString(), normalize.toString()])));
+  String(Bun.hash(JSON.stringify([2, sources, config, parseRegister.toString(), normalize.toString()])));
 
 function readCache(root: string, key: string): Cache | undefined {
   if (!haystackDir(root)) return undefined;
@@ -206,6 +249,15 @@ function replay(links: Link[]): Map<string, Row> {
   return rows;
 }
 
+/** The row history keeps of an item: only the fields that are set, so a cached row stays small. */
+export function rowOf(i: Item, cells?: Record<string, string>): Row {
+  const r: Row = { id: i.id, state: i.state, what: i.what, kind: i.kind };
+  for (const f of ["pri", "owner", "capability", "severity", "impact", "disposition"] as const) if (i[f]) r[f] = i[f];
+  const reason = cells ? closingText(cells, i.state) : "";
+  if (reason) r.reason = reason;
+  return r;
+}
+
 /** Parses commits from git, each as its changes since the one before; `from` is the state before the first. */
 async function parseCommits(root: string, sources: string[], config: RegisterConfig, commits: Commit[], before?: { sha: string; rows: Map<string, Row> }): Promise<Link[]> {
   if (!commits.length) return [];
@@ -222,7 +274,9 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
   const links: Link[] = [];
   for (const [k, c] of commits.entries()) {
     if (k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
-    const now = new Map(normalize(sources.flatMap((s) => bySource.get(s) ?? []), config).items.map((i) => [i.id, { id: i.id, state: i.state, what: i.what, kind: i.kind }] as const));
+    const parsed = sources.flatMap((s) => bySource.get(s) ?? []);
+    const cells = new Map(parsed.map((r) => [`${r.source}:${r.line}`, r.cells] as const));
+    const now = new Map(normalize(parsed, config).items.map((i) => [i.id, rowOf(i, cells.get(`${i.source}:${i.line}`))] as const));
     const changed = [...now.values()].filter((r) => !prior.has(r.id) || !same(prior.get(r.id)!, r));
     links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
     prior = now;
@@ -259,6 +313,8 @@ async function readVersions(root: string, config: RegisterConfig, limit: number)
   const first = replay(chain.slice(0, start + 1));
   const links = chain.slice(start);
   const versions: Version[] = links.map((l, k) => ({ ...(k === 0 ? { ...l, changed: [...first.values()], gone: [] } : l), sha: l.sha.slice(0, 7) }));
+  // A window that filled to its limit left older commits out: its first version is a baseline, not a beginning (NS-428).
+  if (versions[0] && window.length >= limit) versions[0].boundary = true;
 
   if (head && (fresh.length || cache?.head !== head || !cache)) {
     // Keep at most MAX_CHAIN links: the oldest kept becomes a full version.
@@ -267,14 +323,17 @@ async function readVersions(root: string, config: RegisterConfig, limit: number)
   }
 
   // The working tree, when it differs from the last commit.
-  const working = normalize((await Promise.all(sources.map(async (s) => parseRegister(await Bun.file(`${root}/${s}`).text().catch(() => ""), s)))).flat(), config).items;
+  const parsed = (await Promise.all(sources.map(async (s) => parseRegister(await Bun.file(`${root}/${s}`).text().catch(() => ""), s)))).flat();
+  const working = normalize(parsed, config).items;
   const last = replay(chain);
-  const rows = working.map((i) => ({ id: i.id, state: i.state, what: i.what, kind: i.kind }));
+  const workingCells = new Map(parsed.map((r) => [`${r.source}:${r.line}`, r.cells] as const));
+  const rows = working.map((i) => rowOf(i, workingCells.get(`${i.source}:${i.line}`)));
   const now = new Set(rows.map((r) => r.id));
   const gone = [...last.keys()].filter((id) => !now.has(id));
   // The same ids in the same states is the same register (rows replayed from changes come back in another order).
   const order = (xs: Iterable<Row>) => [...xs].map((r) => `${r.id}:${r.state}`).sort().join("\n");
-  if (!versions.length || order(last.values()) !== order(rows)) {
+  const material = (xs: Iterable<Row>) => [...xs].map((r) => JSON.stringify(r)).sort().join("\n");
+  if (!versions.length || order(last.values()) !== order(rows) || material(last.values()) !== material(rows)) {
     const whatChanged = rows.filter((r) => !last.has(r.id) || !same(last.get(r.id)!, r));
     versions.push({ sha: "working", at: new Date().toISOString(), subject: "uncommitted changes", changed: versions.length ? whatChanged : rows, gone: versions.length ? gone : [], open: openOf(rows) });
   }

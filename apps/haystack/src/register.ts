@@ -270,6 +270,21 @@ const ALIASES: Record<string, keyof Item> = {
 /** The field a column name stands for, when it stands for one. */
 export const aliasOf = (column: string): string | undefined => ALIASES[column];
 
+/**
+ * The words a closed row gives for its closing (NS-428): its state cell without the date, and its disposition cell.
+ * "closed: duplicate of NS-12" → "closed: duplicate of NS-12"; an edit of the reason is an edit of this text. Empty for
+ * a row that is not closed.
+ */
+export function closingText(cells: Record<string, string>, state: string): string {
+  if (state !== "closed") return "";
+  const part = (field: string) =>
+    Object.entries(cells)
+      .filter(([name]) => ALIASES[name] === field && cells[name])
+      .map(([, v]) => v.replace(/\(\d{4}-\d{2}-\d{2}\)/g, "").replace(/\s+/g, " ").trim())
+      .join(" ");
+  return [part("state"), part("disposition")].filter(Boolean).join(" | ");
+}
+
 /** Column names the register understands (any alias). */
 export const KNOWN_COLUMNS = Object.keys(ALIASES);
 

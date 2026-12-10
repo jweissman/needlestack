@@ -6,11 +6,14 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
-import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { closingText, expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 export const HISTORY_COMMITS = 300;
 const LIST_CAP = 15;
-const WATCHED = ["state", "pri", "what", "kind", "capability", "owner"] as const;
+const WATCHED = ["state", "pri", "what", "kind", "capability", "owner", "severity", "impact", "disposition", "reason"] as const;
+
+/** An item with the words of its closing (its state and disposition cells), so an edit of the reason shows as a change (NS-428). */
+type Watched = Item & { reason?: string };
 
 export interface Commit {
   sha: string;
@@ -63,10 +66,12 @@ function blobs(root: string, keys: string[]): Map<string, string> {
 const idPattern = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The row for `id` at one revision of one source, else undefined. */
-function rowAt(text: string, source: string, id: string, config: RegisterConfig): Item | undefined {
+function rowAt(text: string, source: string, id: string, config: RegisterConfig): Watched | undefined {
   if (!text.includes(id)) return undefined;
   const rows = parseRegister(text, source).filter((r) => (r.cells.id ?? "").includes(id));
-  return normalize(rows, config).items.find((i) => i.id === id);
+  const item = normalize(rows, config).items.find((i) => i.id === id);
+  const cells = item && rows.find((r) => r.source === item.source && r.line === item.line)?.cells;
+  return item && { ...item, reason: cells ? closingText(cells, item.state) : "" };
 }
 
 export async function registerHistory(root: string, config: RegisterConfig, id: string): Promise<History | undefined> {
@@ -82,9 +87,9 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
   const text = blobs(root, keys);
   // Oldest first; the row is looked for in each source, and the first source that has it speaks for the revision.
   const events: Change[] = [];
-  let prev: Item | undefined;
+  let prev: Watched | undefined;
   for (const c of [...commits].reverse()) {
-    let row: Item | undefined;
+    let row: Watched | undefined;
     for (const s of sources) {
       const t = text.get(`${c.sha}:${s}`);
       if (t !== undefined && (row = rowAt(t, s, id, config))) break;
