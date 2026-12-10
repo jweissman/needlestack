@@ -105,3 +105,14 @@ test("outside a git repository the lock lives in the temp dir, never under .hays
   expect(p.startsWith(join(dir, ".haystack"))).toBe(false);
   expect(p.includes("haystack-locks")).toBe(true);
 });
+
+test("an --apply plans only under the lock: a writer that lands between a plan's reads cannot split them (NS-430)", async () => {
+  const add = (what: string): Change => ({ op: "add", item: { what } });
+  // Both writers see the register before either writes, as concurrent processes do; neither has a plan yet.
+  const [seenA, seenB] = [await seeRegister(root, config), await seeRegister(root, config)];
+  const [a, b] = await Promise.all([commitChange(root, config, add("writer a"), undefined, seenA), commitChange(root, config, add("writer b"), undefined, seenB)]);
+  expect(a.ids[0]).not.toBe(b.ids[0]);
+  const items = (await readRegister(root, config.register)).items;
+  expect(items.filter((i) => i.what.startsWith("writer")).map((i) => i.what).sort()).toEqual(["writer a", "writer b"]);
+  expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+});

@@ -33,18 +33,21 @@ const rowOf = (items: Item[], id: string) => {
   return JSON.stringify(rest);
 };
 
-/** Writes the plan under the lock, planning again if the register moved. Returns the plan actually written. */
-export async function commitChange(root: string, config: HaystackConfig, change: Change, plan: ChangePlan, seen: Seen, run?: Runner): Promise<ChangePlan> {
+/**
+ * Writes the change under the lock, planning again if the register moved, and returns the plan actually written.
+ * With no plan, it plans only under the lock (an --apply): planning reads the register more than once, and a writer
+ * that commits between those reads would leave them disagreeing (the id from one read, the row inserted into another).
+ */
+export async function commitChange(root: string, config: HaystackConfig, change: Change, plan: ChangePlan | undefined, seen: Seen, run?: Runner): Promise<ChangePlan> {
   return withLock(root, "register", async () => {
     let use = plan;
-    if ((await fingerprint(root, seen.paths)) !== seen.text) {
-      if (change.op === "set") {
-        const now = (await readRegister(root, config.register)).items;
-        if (rowOf(now, change.id) !== rowOf(seen.items, change.id)) throw new Error(`${change.id} changed since it was read; nothing written. Look at it (hs register show ${change.id}) and run the set again`);
-      }
-      use = await planChange(root, config, change, run);
+    const moved = (await fingerprint(root, seen.paths)) !== seen.text;
+    if (moved && change.op === "set") {
+      const now = (await readRegister(root, config.register)).items;
+      if (rowOf(now, change.id) !== rowOf(seen.items, change.id)) throw new Error(`${change.id} changed since it was read; nothing written. Look at it (hs register show ${change.id}) and run the set again`);
     }
-    for (const f of use.files) await writeAtomic(join(root, f.path), f.next);
-    return use;
+    if (!use || moved) use = await planChange(root, config, change, run);
+    for (const f of use!.files) await writeAtomic(join(root, f.path), f.next);
+    return use!;
   });
 }
