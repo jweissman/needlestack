@@ -3,6 +3,7 @@
 // broad claims of the feature map (docs/atlas.md, "Journeys"), where unit tests prove the parts.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { assertUnderTmp, safeGit } from "../test/safe-git.ts";
 import { fixture, type Fixture } from "./harness.ts";
 
 let f: Fixture;
@@ -130,11 +131,11 @@ describe("journeys", () => {
     f.git("commit", "-qam", "groom OR-5");
     // Two lanes carry work: the P1 lands before the P2, and each holds its stream's slot.
     for (const id of ["OR-6", "OR-5"]) {
-      const lane = await f.hs("lane", "new", id);
-      const path = lane.stdout.trim().split("\n").at(-1)!;
+      const { path } = (await f.hs("lane", "new", id, "--json")).json<{ path: string }>();
+      assertUnderTmp(path);
       await Bun.write(`${path}/NOTES-${id}.md`, `${id}\n`);
-      Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", "add", "-A"], { cwd: path });
-      Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", "commit", "-qm", id], { cwd: path });
+      safeGit(path, "add", "-A");
+      safeGit(path, "commit", "-qm", id);
     }
     const r = JSON.parse((await f.hs("warden", "--json")).stdout) as { base: string; steps: { argv: string[] }[] };
     expect(r.base).toBe("green");

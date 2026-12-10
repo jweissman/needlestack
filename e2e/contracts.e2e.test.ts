@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { assertUnderTmp, safeGit } from "../test/safe-git.ts";
 import { fixture, type Fixture } from "./harness.ts";
 
 const TABLE = (rows: string[]) => `| id | what | kind | state | pri | initiative |\n|---|---|---|---|---|---|\n${rows.join("\n")}\n`;
@@ -202,9 +203,10 @@ describe("a landing's published commit is the one whose evidence is shown (NS-39
   async function lane(id: string): Promise<void> {
     expect((await f.hs("lane", "new", id, "--item", id)).code).toBe(0);
     const { path } = ((await f.hs("lane", "list", "--json")).json() as { id: string; path: string }[]).find((l) => l.id === id)!;
+    assertUnderTmp(path);
     writeFileSync(join(path, "landed.txt"), `${id}\n`);
-    sh(path, "add", "-A");
-    sh(path, "commit", "-qm", `${id}: work`);
+    safeGit(path, "add", "-A");
+    safeGit(path, "commit", "-qm", `${id}: work`);
   }
 
   test("--json: head == judged == main, the gate's evidence is for it, and the closure was judged", async () => {

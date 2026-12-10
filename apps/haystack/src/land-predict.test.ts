@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assertUnderTmp } from "../../../test/safe-git.ts";
 import { commonDir, newLane, readLanes } from "./lanes.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -22,6 +23,7 @@ const hs = (cwd: string, ...args: string[]) => {
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 };
 const commit = (cwd: string, file: string) => {
+  assertUnderTmp(cwd);
   writeFileSync(join(cwd, file), file);
   sh(cwd, "add", ".");
   sh(cwd, "commit", "--quiet", "-m", file);

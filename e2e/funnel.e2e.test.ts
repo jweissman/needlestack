@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { assertUnderTmp } from "../test/safe-git.ts";
 import { HS, run } from "./harness";
 
 const roots: string[] = [];
@@ -141,7 +142,7 @@ function expectRefusal(out: { code: number; stdout: string; stderr: string }, id
 async function laneWithCommit(r: Repo, laneId: string, subject: string, item?: string) {
   const out = await r.hs("lane", "new", laneId, ...(item ? ["--item", item] : []));
   expect(out.code).toBe(0);
-  const path = r.lanePath(laneId);
+  const path = assertUnderTmp(r.lanePath(laneId));
   writeFileSync(join(path, `${laneId}.txt`), `${laneId}\n`);
   Bun.spawnSync(["git", "add", "-A"], { cwd: path });
   const c = Bun.spawnSync(["git", "-c", "user.email=acc@example.invalid", "-c", "user.name=acc", "commit", "-qm", subject], { cwd: path });

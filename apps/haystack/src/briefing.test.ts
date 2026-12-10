@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { assertUnderTmp } from "../../../test/safe-git.ts";
 import { briefing, renderBriefing, type BriefingSignals } from "./briefing.ts";
 import { commonDir } from "./lanes.ts";
 import { lockPath } from "./lock.ts";
@@ -168,6 +169,7 @@ describe("hs attention runs nothing heavy (NS-369)", () => {
     const r = repo();
     expect(hs(r.root, "lane", "new", "alpha").code).toBe(0);
     const lane = JSON.parse(hs(r.root, "lane", "list", "--json").out).find((l: { id: string }) => l.id === "alpha");
+    assertUnderTmp(lane.path);
     writeFileSync(join(lane.path, "a.txt"), "a");
     sh(lane.path, "add", ".");
     sh(lane.path, "commit", "--quiet", "-m", "alpha work");

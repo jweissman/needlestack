@@ -49,7 +49,7 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["force", "delete-branch", "discard"],
   summary: "working copies for work in flight: list, new, adopt, rm",
-  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
+  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P] [--json]   (--json: {id, kind, branch, path}, for scripts)", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
     "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
   beyond: ["git worktrees"],
   run: laneRun,
