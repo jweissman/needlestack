@@ -65,3 +65,12 @@ test("a committed Markdown register that moved is a lint error naming its last c
   expect(fresh.errors.filter((e) => e.rule === "missing-source")).toEqual([]);
   expect(fresh.warnings.some((w) => w.rule === "missing-source")).toBe(true);
 });
+
+test("NS-430: stats over a committed register that is gone says partial, never a bare zero", async () => {
+  const { stats, render } = await import("./stats.ts");
+  expect((await stats(ctx())).register.partial).toBeUndefined();
+  rmSync(join(root, "register.md"));
+  const s = await stats(ctx());
+  expect(s.register.partial).toMatchObject([{ source: "register.md", why: "missing" }]);
+  expect(render(s)).toMatch(/PARTIAL, absence unknown: register\.md is missing \(git checkout \w+ -- register\.md\)/);
+});

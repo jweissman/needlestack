@@ -39,6 +39,8 @@ export interface Stats {
     /** Open items by role (NS-302): observations, candidates, commitments. */
     open_by_role: Record<string, number>;
     faults: string[];
+    /** Sources committed once and unreadable now (NS-421, NS-430): the counts above are partial and an absence is unknown. Absent when whole. */
+    partial?: { source: string; why: string; restore: string }[];
   };
   flow: {
     opened: RegisterEvent[];
@@ -125,7 +127,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const now = opts.now ?? new Date();
   const windowDays = opts.windowDays ?? 7;
   const since = new Date(now.getTime() - windowDays * DAY).toISOString();
-  const { items, faults } = await readRegister(ctx.root, ctx.config.register);
+  const { items, faults, partial } = await readRegister(ctx.root, ctx.config.register);
   const work = items.filter((i) => i.kind !== "initiative");
   const eff = effectiveOf(items);
   const stateOf = (i: Item) => eff.get(i.id)!.state;
@@ -251,6 +253,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       open_by_priority: count(open, (i) => i.pri || "none"),
       open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
       faults,
+      ...(partial.length ? { partial } : {}),
     },
     flow: {
       opened: inWindow.filter((e) => e.from === null),
@@ -325,7 +328,8 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
 
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
-  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`}`);
+  const lostWhy = r.partial?.length ? `  · PARTIAL, absence unknown: ${r.partial.map((p) => `${p.source} is ${p.why} (${p.restore})`).join("; ")}` : "";
+  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${lostWhy || (r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`)}`);
   add(`  kinds      ${tally(r.by_kind)}`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
