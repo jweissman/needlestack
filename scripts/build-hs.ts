@@ -25,7 +25,7 @@ export async function compile(out: string, target?: string): Promise<string> {
   const file = join(out, name);
   mkdirSync(out, { recursive: true });
   const p = Bun.spawnSync(
-    [process.execPath, "build", "--compile", "--minify", `--define`, `HS_BUILD=${JSON.stringify(stamp())}`, ...(target ? [`--target=${target}`] : []), join(home, "apps/haystack/src/cli.ts"), "--outfile", file],
+    [process.execPath, "build", "--compile", "--no-compile-autoload-bunfig", "--minify", `--define`, `HS_BUILD=${JSON.stringify(stamp())}`, ...(target ? [`--target=${target}`] : []), join(home, "apps/haystack/src/cli.ts"), "--outfile", file],
     { cwd: home, stdout: "pipe", stderr: "pipe" },
   );
   if (p.exitCode !== 0) throw new Error(`bun build ${target ?? ""} failed:\n${p.stderr.toString()}`);
