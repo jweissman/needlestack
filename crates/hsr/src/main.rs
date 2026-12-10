@@ -3,21 +3,17 @@ mod boundaries;
 mod checks;
 mod emoji;
 mod front;
-mod history;
 mod intake;
 mod javascript;
 mod kernel;
 mod lint;
 mod paths;
-mod plan;
 mod process;
 mod providers;
-mod readings;
 mod register;
 mod snapshot;
 mod sprint;
 mod state;
-mod stats;
 
 use serde_json::json;
 use std::{
@@ -49,7 +45,7 @@ fn run() -> Result<u8> {
     }
     if args.is_empty() || args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: hsr [--root PATH] register [show ID] | atlas | stats | lint | verify --pure | kernel [OP [JSON]]\n       Add --json for JSON output."
+            "Usage: hsr [--root PATH] register [show ID] | atlas | lint | verify --pure | kernel [OP [JSON]]\n       Add --json for JSON output."
         );
         return Ok(0);
     }
@@ -70,12 +66,14 @@ fn run() -> Result<u8> {
             | ["register", "show", _]
             | ["atlas"]
             | ["lint"]
-            | ["stats"]
             | ["verify", "--pure"]
             | ["kernel"]
             | ["kernel", _]
             | ["kernel", _, _]
     );
+    if words.first() == Some(&"stats") {
+        return Err("stats is not native: it reads register history, which only hs (the TypeScript hs, with its history cache) answers; run `hs stats`".into());
+    }
     if !valid {
         return Err("invalid arguments; see hsr --help".into());
     }
@@ -150,7 +148,6 @@ fn run() -> Result<u8> {
             })?;
             return Ok(u8::from(!ok));
         }
-        ["stats"] => stats::read(root, &config, &facts, 7)?,
         _ => {
             let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);
 

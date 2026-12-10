@@ -3,7 +3,7 @@ use chrono::NaiveDate;
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs,
     path::Path,
     sync::LazyLock,
@@ -71,18 +71,6 @@ fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
             })
         })
         .max_by_key(|sprint| sprint.id[2..].parse::<u64>().unwrap_or_default())
-}
-
-pub fn current(root: &Path, config: &Value, today: NaiveDate) -> Option<(String, HashSet<String>)> {
-    let sprint = running(root, config, today)?;
-    Some((
-        sprint.id,
-        sprint
-            .streams
-            .into_iter()
-            .flat_map(|(_, ids)| ids)
-            .collect(),
-    ))
 }
 
 pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Value {

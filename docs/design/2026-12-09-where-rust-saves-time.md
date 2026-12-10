@@ -24,8 +24,9 @@ generating reports or answering gold fact-dimension queries be genuinely better 
   3 to 9 times faster at the stats report, and `verify --pure` bookkeeping at 10k drops from 190 ms to 24 ms. For gold
   queries, the **warm kernel**, not the language, gives the big win: a warm request takes 0.1 ms in either
   implementation up to 10k items.
-- **Grow:** (1) finish stats and `verify --pure` on the native list (NS-350), but only after profiling hsr stats on this
-  repository, where it is not faster today; (2) make a warm `kernel` session the default way agents ask gold queries.
+- **Grow:** (1) `verify --pure` on the native list (NS-350). **`stats` is no longer an hsr command (NS-460):** it re-parsed
+  register history on every run (about 0.74 s on a 1 MB register with 200 commits, against 0.31 s for a warm hs) and had not
+  followed hs's history model (NS-428), so `hsr stats` now says it is not native and `hs stats`, with its history cache, answers; (2) make a warm `kernel` session the default way agents ask gold queries.
   The language matters there only for the first load (17 ms against 60 to 120 ms at 10k items; 104 ms against 672 ms at 100k).
 - **Do not grow** into report rendering, landing, dispatch, agents or anything that runs declared commands. They gain
   nothing and each one adds to the parity bill.
@@ -260,3 +261,12 @@ recommendation is to keep the list short and bought by measurement.
 - hsr's `stats` slow path on this repository (unexplained 150 ms).
 - Real command counts (no log; transcripts not read).
 - Installed release builds (LTO, stripped) and Linux, where process spawning is cheaper than on macOS.
+
+## What hsr answers and what it leaves to hs (NS-460)
+
+hsr answers what it can prove equal to hs: the kernel, `register`, `atlas`, `lint` and `verify --pure`. It does not answer
+anything derived from register history: `hsr stats` exits 1 with "not native", and the front door hands `stats` to the
+TypeScript hs, which keeps the history cache (`<git dir>/haystack/history.json`) and the one history model of NS-428. hsr
+does not read that cache (its key includes hs's own parser source, which hsr cannot compute) and never writes it. A history
+command comes back to hsr only with a parity case against hs's model. Measured on a synthetic 10k-item register (1 MB, 200
+commits): old `hsr stats` 0.74 s, warm `hs stats` 0.31 s, `hsr stats` now refuses in 5 ms.
