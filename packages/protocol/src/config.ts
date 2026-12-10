@@ -204,6 +204,23 @@ export interface InitiativeConfig {
   per_sprint: string;
 }
 
+/** [sprint.retro] (docs/design/2026-12-10-sprint-retro-and-funnel.md): the questions a retro asks, whether closing needs one, and a repository's own report. */
+export interface SprintRetroConfig {
+  /** Replaces the five default questions. */
+  questions?: string[];
+  /** A sprint cannot close without its retro (default true); false turns the check off. */
+  required?: boolean;
+  /** A declared [support.NAME] task whose output is appended under "Also" (run by `hs sprint retro --apply`). */
+  support?: string;
+}
+
+/** [sprint]: where sprint files live, how long a sprint runs, and its retro. */
+export interface SprintConfig {
+  dir?: string;
+  days?: number;
+  retro?: SprintRetroConfig;
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   /** hs work: who tries an item, in order. Cheap first; the next rung only when the one before is stuck. */
@@ -220,6 +237,7 @@ export interface HaystackConfig {
   register?: RegisterConfig;
   /** Missions: ids `m<N>-<phase>-r<k>`, exactly one active, a brief per revision, `hs mission` and `hs gate mission`. */
   missions?: MissionsConfig;
+  sprint?: SprintConfig;
   /** Epics: named selectors over the register, so coverage can be read (hs epics). */
   epic?: Record<string, EpicConfig>;
   /** Initiatives: standing deltas per sprint over a measure or ratchet; a sprint does not close while one is missed. */

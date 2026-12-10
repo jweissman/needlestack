@@ -1,5 +1,6 @@
 // Shared by more than one hs command; a file whose name starts with _ is not itself a command.
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRegister } from "../../register.ts";
 import { one } from "../kit.ts";
@@ -15,6 +16,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   const { readNominations } = await import("../../intake.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const streams = S.streamsOf(ctx.config);
+  if (action === "retro") return retroRun(call, ctx);
   if (!streams.length) throw new Error('no streams: add [stream.NAME] where = "capability in (…)" to .haystack');
   const which = S.streamOf(streams, ctx.config.health);
   if (subject === "streams" || action === "streams") {
@@ -93,6 +95,81 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const { meter } = await import("../../health.ts");
     console.log(`SPRINT ${sp.id}  ${sp.start} → ${sp.end}  (${sp.path})`);
     for (const p of prog) console.log(`  ${p.stream.padEnd(14)} ${meter(p.total ? (100 * p.done) / p.total : 0)} ${p.done}/${p.total}  ${p.open.join(" ")}`);
+  }
+  return 0;
+}
+
+/** hs sprint retro [S-N] [--answers FILE] [--apply] [--json] (NS-447): the report, the questions, the record, the actions. */
+async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): Promise<number> {
+  const { o, json, name } = call;
+  const S = await import("../../sprint.ts");
+  const R = await import("../../sprint-retro.ts");
+  const apply = o.flags.has("apply");
+  const sprint = name
+    ? S.readSprints(ctx.root, ctx.config).find((x) => x.id.toLowerCase() === name.toLowerCase())
+    : (S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1));
+  if (name && !sprint) throw new Error(`no sprint ${name} (sprints: ${S.readSprints(ctx.root, ctx.config).map((x) => x.id).join(", ") || "none"})`);
+  if (!sprint) throw new Error("no sprint to review: name one (hs sprint retro S-N) or start one (hs sprint plan --apply)");
+  const settings = R.retroConfig(ctx.config);
+  const file = join(ctx.root, sprint.path);
+  const existing = R.retroState(readFileSync(file, "utf8"), settings.questions);
+  if (apply && existing.present) throw new Error(`${sprint.path} already has a ## Retro; it is a record, so it is not written twice`);
+  const report = await R.buildReport({ root: ctx.root, config: ctx.config, sprint, commandCount: call.commands.all.length });
+  // Answers come from a person: asked on a terminal (only with --apply), or read from --answers. Never generated.
+  const answersFile = one(o, "answers");
+  let answers = new Map<string, string>();
+  if (answersFile) {
+    if (!(await Bun.file(answersFile).exists())) throw new Error(`no answers file ${answersFile}`);
+    answers = R.parseAnswers(await Bun.file(answersFile).text(), settings.questions);
+  } else if (apply && process.stdin.isTTY && !json) {
+    const it = console[Symbol.asyncIterator]();
+    answers = await R.ask(settings.questions, async () => { const n = await it.next(); return n.done ? null : n.value; }, (t) => console.log(t));
+  }
+  const last = settings.questions.at(-1)!;
+  const actions = R.actionsOf(answers.get(last) ?? "");
+  const answered = settings.questions.map((q) => ({ question: q, answer: R.answerOf(answers, q) }));
+  if (json) {
+    console.log(JSON.stringify({ report, questions: answered, actions, applied: apply, ...(settings.support ? { support: settings.support } : {}) }, null, 2));
+    if (!apply) return 0;
+    // --json --apply records quietly and prints nothing more: the document above is the output.
+  } else {
+    console.log(`RETRO ${sprint.id}  ${report.window.from} → ${report.window.to}\n\n${R.renderReport(report)}`);
+    if (answersFile) for (const a of answered) console.log(`\n### ${a.question}\n${a.answer}`);
+    if (settings.support) console.log(`\n(support task ${settings.support} runs with --apply and its output goes under "Also")`);
+  }
+  // The actions: a dry run plans each through the register's own write path; --apply writes them.
+  const { planChange } = await import("../../adapters.ts");
+  const { shell } = await import("../../execute.ts");
+  const { seeRegister, commitChange } = await import("../../register-write.ts");
+  const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
+  const kinds = ctx.config.register?.kinds ?? (await import("../../register.ts")).DEFAULT_KINDS;
+  const changes = actions.map((a) => ({ op: "add" as const, item: { id: "", what: /(^|\s)#retro\b/.test(a) ? a : `${a} #retro`, ...(kinds.includes("requirement") ? { kind: "requirement" } : {}) } }));
+  const notes: string[] = [];
+  if (!apply) {
+    for (const c of changes) notes.push(`  would plan: ${(await planChange(ctx.root, ctx.config, c, run)).description}`);
+    if (!json) {
+      if (notes.length) console.log(`\nactions (${notes.length}), each an item tagged #retro:\n${notes.join("\n")}`);
+      console.log("\n(dry run: --apply records the retro in the sprint file and files the actions)");
+    }
+    return 0;
+  }
+  let also: string | undefined;
+  if (settings.support) {
+    const { execute, revisionNow } = await import("../../execute.ts");
+    const r = await execute({ root: ctx.root, config: ctx.config, runner: "local", revision: revisionNow(ctx.root) }, { run: `retro-${sprint.id}-${Date.now().toString(36)}`, capability: `repo:${settings.support}`, origin: "requested" }, () => {});
+    const out = r.outputs as { tail?: string[]; reason?: string };
+    also = r.status === "passed" ? (out.tail ?? []).join("\n") || "(no output)" : `support task ${settings.support} ${r.status}: ${out.reason ?? (out.tail ?? []).slice(-5).join(" ")}`;
+  }
+  const { spawnSync } = await import("node:child_process");
+  const { userInfo } = await import("node:os");
+  const who = spawnSync("git", ["config", "user.name"], { cwd: ctx.root }).stdout.toString().trim() || userInfo().username;
+  const { appendFileSync } = await import("node:fs");
+  appendFileSync(file, R.renderRetro({ report, questions: settings.questions, answers, who, day: new Date().toISOString().slice(0, 10), also }));
+  if (!json) console.log(`\nrecorded the retro in ${sprint.path}`);
+  for (const c of changes) {
+    const seen = await seeRegister(ctx.root, ctx.config);
+    const written = await commitChange(ctx.root, ctx.config, c, undefined, seen, run);
+    if (!json) console.log(`  ${written.description}`);
   }
   return 0;
 }

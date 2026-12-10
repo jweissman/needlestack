@@ -14,6 +14,23 @@ without splitting the world into flags.
   - Prevalence is how widespread the problem is: other open items in the same
     area, look-alikes, what it unblocks, nominations, and notes that mention it.
 - **People edit the file freely.** While it runs, its items rise in every plan.
+- **`hs sprint retro [S-N] [--answers FILE] [--apply] [--json]`** is the sprint's
+  retro (default: the running sprint). It prints a report computed from what
+  exists: the plan (done, carried, left), unplanned work and how each item came in
+  (`## Added` with its reason, `#hotfix`, `#review`, an issue number, or nothing),
+  intake, landing receipts, each gate's last receipt and its age, defects found
+  late, the surface (commands now, new `.haystack` sections since the sprint's
+  start) and decision records added. What cannot be computed says "not measured".
+  - Questions: five by default; `[sprint.retro] questions = [...]` replaces them.
+  - Answers come from a person: asked on a terminal (with `--apply`), or read
+    from `--answers FILE`, a Markdown file with one `## <question>` section each.
+    A question with no answer is recorded as "(no answer)"; hs never writes one.
+  - Without `--apply` it prints and writes nothing. With `--apply` it appends
+    `## Retro` (the report, then each question with its answer, and who ran it) to
+    the sprint file, and each `- ` line of the last answer becomes a register item
+    tagged `#retro`. A sprint file takes one retro.
+  - `[sprint.retro] support = "NAME"` runs that declared `[support.NAME]` task
+    with `--apply` and appends its output under "Also".
 - **`hs sprint cycle --apply`** is the ceremony. Verify must pass. The sprint is
   frozen with a review (done, carried, left behind), tagged `sprint/S-N`, and
   the next one is planned with the carried items first.

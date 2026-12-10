@@ -1,0 +1,219 @@
+// NS-447, NS-448: the sprint retro and closing on it. The pure parts are unit tests; the rest runs the real CLI in a
+// throwaway git repository whose history is made here (no network, no agents).
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
+import type { Item } from "./register.ts";
+
+const CLI = join(import.meta.dir, "cli.ts");
+let root: string;
+beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-retro-"))));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const Q = DEFAULT_QUESTIONS;
+
+// ---- pure ----
+
+test("answers: sections by question (whole or first sentence); an unknown heading is an error; a missing answer is not invented", () => {
+  const a = parseAnswers(`## What went well?\n\nfast\n\n## Are we building it right?\nmostly\n- a\n\n## ${Q[4]}\n- do x\n- do y\n`, Q);
+  expect(a.get(Q[0]!)).toBe("fast");
+  expect(a.get(Q[2]!)).toBe("mostly\n- a");
+  expect(a.has(Q[1]!)).toBe(false);
+  expect(() => parseAnswers("## Something else\nx", Q)).toThrow(/not a question/);
+  expect(actionsOf("prose\n- do x\n  - nested\n-\n- do y")).toEqual(["do x", "do y"]);
+});
+
+test("a terminal is asked each question in turn: lines up to an empty one", async () => {
+  const lines = ["good", "", "bad", "worse", "", "", "", "- act", ""];
+  const said: string[] = [];
+  const a = await ask(Q, async () => lines.shift() ?? null, (s) => said.push(s));
+  expect(a.get(Q[0]!)).toBe("good");
+  expect(a.get(Q[1]!)).toBe("bad\nworse");
+  expect(a.get(Q[4]!)).toBe("- act");
+  expect(said).toHaveLength(5);
+});
+
+test("retroState: a section with every question, a waiver, a partial retro and none", () => {
+  const full = `# Sprint S-1: 2026-01-01 → 2026-01-14\n\n## Retro\n\n### Report\n\nx\n\n${Q.map((q) => `### ${q}\n\n(no answer)\n`).join("\n")}\n## Review\n`;
+  expect(retroState(full, Q)).toMatchObject({ ok: true, present: true, waived: false });
+  expect(retroState("# s\n\n## Retro\n\n_Closed without a retro: because_\n", Q)).toMatchObject({ ok: true, waived: true });
+  const part = retroState(`## Retro\n\n### ${Q[0]}\n\nx\n`, Q);
+  expect(part).toMatchObject({ ok: false, present: true });
+  expect(part.missing).toEqual(Q.slice(1));
+  expect(retroState("# s\n", Q)).toMatchObject({ ok: false, present: false });
+  expect(retroState(full, ["What went well?", "Extra?"]).missing).toEqual(["Extra?"]);
+});
+
+test("how an item came in: added with its reason, #hotfix, #review, an issue number, or nothing", () => {
+  const item = (what: string, tags: string[]) => ({ id: "X-1", what, tags }) as unknown as Item;
+  const added = addedOf("# Sprint S-1: a → b\n\n## core\n\n- [ ] **X-9** p\n\n## Added\n\n- [ ] **X-1** P1 defect: boom — added 2026-12-10: outage\n- [ ] **X-2** P2 defect: no reason\n\n## Retro\n");
+  expect([...added]).toEqual([["X-1", "outage"], ["X-2", "no reason given"]]);
+  expect(howCameIn(item("boom", []), added)).toEqual(["added: outage"]);
+  expect(howCameIn(item("urgent #hotfix", ["hotfix"]), new Map())).toEqual(["#hotfix"]);
+  expect(howCameIn(item("from the reviewer #review (issue #12)", ["review"]), new Map())).toEqual(["#review", "issue #12"]);
+  expect(howCameIn(item("plain", []), new Map())).toEqual([]);
+});
+
+test("[sprint.retro]: questions replace the defaults; a support task must be declared", () => {
+  expect(retroConfig({}).questions).toEqual(Q);
+  expect(retroConfig({}).required).toBe(true);
+  expect(retroConfig({ sprint: { retro: { questions: ["One?", " Two? "], required: false } } }).questions).toEqual(["One?", "Two?"]);
+  expect(retroConfig({ sprint: { retro: { required: false } } }).required).toBe(false);
+  expect(() => retroConfig({ sprint: { retro: { support: "nope" } } })).toThrow(/not a declared/);
+});
+
+test("the record: the report, then one section per question, with the runner; never an answer made up", () => {
+  const report = { sprint: "S-1" } as unknown as RetroReport;
+  const text = renderRetro({ report: { ...report, window: { from: "a", to: "b" }, plan: { planned: 0, done: [], carried: [], left: [] }, unplanned: [], intake: { opened: 0, byKind: {}, notesWritten: 0, notesUntriaged: 0 }, landing: { total: 0, byStatus: {} }, evidence: { gates: [], ratchets: "x" }, foundLate: [], surface: { commands: 1, newSections: "not measured" }, decisions: { added: [], retroActionsOpen: [] } }, questions: ["A?", "B?"], answers: new Map([["A?", "yes"]]), who: "Pat", day: "2026-12-10" });
+  expect(text).toContain("## Retro\n\n_Run by Pat on 2026-12-10._");
+  expect(text).toContain("### A?\n\nyes");
+  expect(text).toContain("### B?\n\n(no answer)");
+});
+
+// ---- the CLI, in a repository ----
+
+const write = (path: string, text: string) => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const git = (args: string[], env: Record<string, string> = {}) => {
+  const p = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
+  if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+  return p.stdout.toString();
+};
+const hs = async (...args: string[]) => {
+  const p = Bun.spawn([process.execPath, CLI, "--root", root, ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+  const [stdout, stderr] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()];
+  return { code: await p.exited, stdout, stderr };
+};
+const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+const HEAD = "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n";
+const CONFIG = (extra = "") => `[repository]
+[register]
+sources = ["docs/register.md"]
+[sprint]
+dir = "docs/sprints"
+${extra}
+[stream.all]
+where = "kind = feature or kind = defect"
+[gate.verify]
+requires = ["lint"]
+`;
+
+/** A sprint that began three days ago: a history with planned work closed, work that came in, a note and a decision. */
+function fixture(config = CONFIG()) {
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "Pat Tester"]);
+  write(".haystack", config);
+  write("docs/register.md", `${HEAD}| P-1 | planned one | feature | open | P2 | a |\n| P-2 | planned two | feature | open | P2 | a |\n| P-3 | planned three | feature | open | P2 | a |\n| U-1 | prod is down #hotfix | defect | open | P0 | a |\n`);
+  write("docs/sprints/S-1.md", `# Sprint S-1: ${day(3)} → ${day(-10)}\n\n## all\n\n- [ ] **P-1** P2 feature: planned one\n- [ ] **P-2** P2 feature: planned two\n- [ ] **P-3** P2 feature: planned three\n\n## Added\n\n- [ ] **U-2** P1 defect: customer outage — added ${day(2)}: a customer was blocked\n`);
+  git(["add", "-A"]);
+  const old = `${day(10)}T12:00:00`;
+  git(["commit", "-qm", "before the sprint"], { GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old });
+  // In the window: planned work closes; work comes in; a note; a decision; a new .haystack section.
+  write(".haystack", `${config}[epic.core]\nwhere = "kind = feature"\n`);
+  write("docs/register.md", `${HEAD}| P-1 | planned one | feature | closed | P2 | a |\n| P-2 | planned two | feature | closed | P2 | a |\n| P-3 | planned three | feature | open | P2 | a |\n| U-1 | prod is down #hotfix | defect | closed | P0 | a |\n| U-2 | customer outage | defect | open | P1 | a |\n| U-3 | the reviewer found it #review (issue #9) | defect | closed | P1 | a |\n`);
+  write("docs/notes.md", `# Notes\n\n- ${day(0)} pat: something felt wrong\n`);
+  write("docs/decisions/2026-12-10-a-choice.md", "# A choice\n");
+  git(["add", "-A"]);
+  git(["commit", "-qm", "work"]);
+  write("docs/register.md", read("docs/register.md").replace("| U-2 | customer outage | defect | open", "| U-2 | customer outage | defect | closed"));
+  git(["add", "-A"]);
+  git(["commit", "-qm", "more work"]);
+}
+
+const answersText = `## What went well?\n\nthe gate held\n\n## What went badly?\n\nlanding was slow\n\n## What do we change?\n\n- make landing cheaper\n- file repros with defects\n`;
+
+test("the report is computed: plan, unplanned and how each came in, intake, landing, found late, surface, decisions", async () => {
+  fixture();
+  const r = await hs("sprint", "retro", "--json");
+  expect(r.code).toBe(0);
+  const j = JSON.parse(r.stdout);
+  expect(j.report.sprint).toBe("S-1");
+  expect(j.report.plan).toMatchObject({ planned: 3, done: ["P-1", "P-2"], carried: ["P-3"] });
+  const how = Object.fromEntries(j.report.unplanned.map((u: { id: string; how: string[] }) => [u.id, u.how]));
+  expect(how).toEqual({ "U-1": ["#hotfix"], "U-2": ["added: a customer was blocked"], "U-3": ["#review", "issue #9"] });
+  expect(j.report.intake.opened).toBe(2);
+  expect(j.report.intake.byKind).toEqual({ defect: 2 });
+  expect(j.report.intake).toMatchObject({ notesWritten: 1, notesUntriaged: 1 });
+  expect(j.report.landing).toEqual({ total: 0, byStatus: {} });
+  expect(j.report.foundLate.map((f: { id: string }) => f.id)).toEqual(["U-3"]);
+  expect(j.report.surface.newSections).toEqual(["epic"]);
+  expect(j.report.surface.commands).toBeGreaterThan(50);
+  expect(j.report.decisions.added).toEqual(["docs/decisions/2026-12-10-a-choice.md"]);
+  expect(j.questions.map((q: { question: string; answer: string }) => q.answer)).toEqual(Array(5).fill("(no answer)"));
+});
+
+test("a dry run prints the report and the answers, and writes nothing", async () => {
+  fixture();
+  write("answers.md", answersText);
+  git(["add", "-A"]);
+  git(["commit", "-qm", "answers"]);
+  const r = await hs("sprint", "retro", "--answers", "answers.md");
+  expect(r.code).toBe(0);
+  expect(r.stdout).toContain("RETRO S-1");
+  expect(r.stdout).toMatch(/\| plan \| 2 of 3 done \(P-1, P-2\) · carried P-3/);
+  expect(r.stdout).toContain("U-1 (#hotfix)");
+  expect(r.stdout).toContain("U-2 (added: a customer was blocked)");
+  expect(r.stdout).toContain("U-3 (#review; issue #9)");
+  expect(r.stdout).toContain("1 untriaged");
+  expect(r.stdout).toContain("the gate held");
+  expect(r.stdout).toContain("(no answer)");
+  expect(r.stdout).toContain("would plan");
+  expect(r.stdout).toContain("dry run");
+  expect(git(["status", "--porcelain"])).toBe("");
+});
+
+test("--apply records the report and every answer in the sprint file, runs by git's user, and files the actions as #retro items", async () => {
+  fixture();
+  write("answers.md", answersText);
+  const r = await hs("sprint", "retro", "--answers", "answers.md", "--apply");
+  expect(r.code).toBe(0);
+  const sprint = read("docs/sprints/S-1.md");
+  expect(sprint).toContain(`## Retro\n\n_Run by Pat Tester on ${day(0)}._`);
+  expect(sprint).toContain("### Report");
+  for (const q of Q) expect(sprint).toContain(`### ${q}`);
+  expect(sprint).toContain("### What went well?\n\nthe gate held");
+  expect(sprint).toContain("### Are we building it right? (What did our gates miss that someone else found?)\n\n(no answer)");
+  const register = read("docs/register.md");
+  expect(register).toMatch(/\| [A-Z]+-\d+ \| make landing cheaper #retro \| requirement \|/);
+  expect(register).toMatch(/\| [A-Z]+-\d+ \| file repros with defects #retro \| requirement \|/);
+  // The record is written once.
+  const again = await hs("sprint", "retro", "--answers", "answers.md", "--apply");
+  expect(again.code).not.toBe(0);
+  expect(again.stderr).toContain("already has a ## Retro");
+  // The retro is not a stream: the sprint still reads as it did.
+  const status = await hs("sprint", "--json");
+  expect(JSON.parse(status.stdout).streams.map((s: { name: string }) => s.name)).toEqual(["all", "Added"]);
+});
+
+test("[sprint.retro] questions replace the defaults, and the answers file follows them", async () => {
+  fixture(CONFIG('[sprint.retro]\nquestions = ["Did it ship?", "What next?"]'));
+  write("answers.md", "## Did it ship?\n\nyes\n\n## What next?\n\n- one thing\n");
+  const r = await hs("sprint", "retro", "--answers", "answers.md", "--apply");
+  expect(r.code).toBe(0);
+  const sprint = read("docs/sprints/S-1.md");
+  expect(sprint).toContain("### Did it ship?\n\nyes");
+  expect(sprint).not.toContain("What went well?");
+  expect(read("docs/register.md")).toContain("one thing #retro");
+  // An answer to a question nobody asks is refused, not dropped.
+  write("old.md", answersText);
+  const bad = await hs("sprint", "retro", "--answers", "old.md");
+  expect(bad.code).not.toBe(0);
+});
+
+test("[sprint.retro] support runs a declared support task and appends its output under Also", async () => {
+  fixture(CONFIG('[sprint.retro]\nsupport = "mine"') + '[support.mine]\ncommand = "echo repo-own-report"\n');
+  const dry = await hs("sprint", "retro");
+  expect(dry.stdout).toContain("support task mine runs with --apply");
+  expect(read("docs/sprints/S-1.md")).not.toContain("Also");
+  const r = await hs("sprint", "retro", "--apply");
+  expect(r.code).toBe(0);
+  expect(read("docs/sprints/S-1.md")).toMatch(/### Also\n\n[\s\S]*repo-own-report/);
+});

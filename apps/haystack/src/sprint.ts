@@ -202,8 +202,8 @@ export function parseSprint(text: string, path: string): Sprint | null {
   const streams: Sprint["streams"] = [];
   for (const line of text.split("\n")) {
     const h = /^## (\S+)(?:\s+[—-]\s+(.*))?$/.exec(line);
-    // The review a cycle appends is not a stream.
-    if (h && h[1] === "Review") break;
+    // The retro and the review a sprint gathers are not streams.
+    if (h && (h[1] === "Review" || h[1] === "Retro")) break;
     if (h) streams.push({ name: h[1]!, about: h[2], ids: [] });
     const item = /^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)/.exec(line);
     if (item && streams.length) streams.at(-1)!.ids.push(item[1]!);
