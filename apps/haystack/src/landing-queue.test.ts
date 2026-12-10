@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { queueFile, readQueue } from "./landing-queue.ts";
+import { queueFile, readQueue, transition } from "./landing-queue.ts";
 import { serveMcp } from "./mcp.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -82,7 +82,15 @@ describe("the landing queue (NS-362)", () => {
     const { root } = repo();
     for (const b of ["alpha", "beta", "gamma"]) hs(root, "landing", "enqueue", b, "--apply");
     const [a, b, g] = readQueue(root).items;
-    expect(hs(root, "landing", "hold", b!.id).code).not.toBe(0); // a reason is required
+    const before = readFileSync(queueFile(root), "utf8");
+    const bare = hs(root, "landing", "hold", b!.id, "--apply");
+    expect(bare.code).not.toBe(0); // a reason is required, said loudly
+    expect(bare.err).toContain("--reason");
+    const blank = hs(root, "landing", "hold", b!.id, "--reason", "  ", "--apply");
+    expect(blank.code).not.toBe(0); // NS-444: a blank reason is no reason
+    expect(blank.err).toContain("needs a reason");
+    expect(() => transition(root, b!.id, "held", { apply: true })).toThrow(/needs a reason/); // library callers too
+    expect(readFileSync(queueFile(root), "utf8")).toBe(before); // nothing written for any refusal
     expect(hs(root, "landing", "hold", b!.id, "--reason", "waiting on review", "--apply").code).toBe(0);
     let q = readQueue(root);
     expect(q.items.map((i) => i.state)).toEqual(["queued", "held", "queued"]);
