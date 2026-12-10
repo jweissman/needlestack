@@ -51,7 +51,8 @@ inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", 
 
 [ratchet.tests_haystack]
 description = "Passing haystack tests may not decrease"
-command = "bun test ./apps/haystack ./packages/protocol ./packages/lang ./packages/provider ./packages/postbox ./examples ./e2e/adopt.e2e.test.ts ./e2e/adopt-provider.e2e.test.ts ./e2e/binary.e2e.test.ts ./e2e/candidate.e2e.test.ts ./e2e/contracts.e2e.test.ts ./e2e/journey.e2e.test.ts ./e2e/landing-queue.e2e.test.ts ./e2e/magpie.e2e.test.ts ./e2e/offboard.e2e.test.ts ./e2e/scale.e2e.test.ts ./test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
+# ./e2e is the directory: bunfig.toml's pathIgnorePatterns leave out the frozen apps' e2e tests (NS-446), so a new e2e test needs no change here.
+command = "bun test ./apps/haystack ./packages/protocol ./packages/lang ./packages/provider ./packages/postbox ./examples ./e2e ./test 2>&1 | grep -oE '^ *[0-9]+ pass' | grep -oE '[0-9]+'"
 baseline = "ratchets/tests_haystack.json"
 compare = "nondecreasing"
 inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", "packages/provider/**/*", "packages/postbox/**/*", "examples/**/*", "e2e/**/*", "test/**/*", "package.json", "tsconfig.json"]
