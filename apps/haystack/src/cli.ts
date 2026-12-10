@@ -16,6 +16,7 @@ import { context, options, runCapability } from "./commands/kit.ts";
 import { booleanFlags, helpAll, manPage, unknownFlag } from "./commands/registry.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
+import { styleOutput } from "./style.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -85,6 +86,7 @@ async function main(argv: string[]): Promise<number> {
 }
 
 try {
+  styleOutput(process.argv.slice(2));
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   console.error(`hs: ${error instanceof Error ? error.message : String(error)}`);

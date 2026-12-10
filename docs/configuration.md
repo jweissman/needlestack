@@ -155,6 +155,13 @@ prints the same text to stderr as a note (and stays quiet when no sprint is runn
 `off` is silent. An item is in the sprint if it is listed under a stream or under
 `## Added`, or carries `#hotfix`. See [work](haystack/work.md#streams-and-sprints).
 
+## Colour
+
+hs colours what it prints at a terminal: ✓ green, ✗ red, ? yellow, IDs and commands picked out, asides dim
+([design](design/2026-12-11-output.md)). The marks and words are the same without colour, so a log reads the same.
+`NO_COLOR` (any value) turns colour off. `FORCE_COLOR` (anything but `0`) turns it on in a pipe; hs reads it once and
+does not pass it to the commands it runs. `--json` is never coloured.
+
 ## Open questions
 
 - Whether organization support definitions are fetched as a Git repository or

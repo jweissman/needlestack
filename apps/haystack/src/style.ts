@@ -1,0 +1,85 @@
+// hs output style (NS-483, docs/design/2026-12-11-output.md): one palette, applied at the edge.
+// Colour is on at a terminal, off under NO_COLOR, forced on under FORCE_COLOR (not "0"). A line that already holds an
+// escape is left as its command styled it.
+
+import { format } from "node:util";
+
+const ESC = "\x1b[";
+export const ROLES = {
+  pass: `${ESC}32m`,
+  fail: `${ESC}31m`,
+  unknown: `${ESC}33m`,
+  heading: `${ESC}1m`,
+  id: `${ESC}36m`,
+  command: `${ESC}1m`,
+  aside: `${ESC}2m`,
+} as const;
+export type Role = keyof typeof ROLES;
+const RESET = `${ESC}0m`;
+
+/** Whether output to this stream is coloured. */
+export function colourOn(stream: { isTTY?: boolean } = process.stdout, env = process.env): boolean {
+  if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") return false;
+  if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== "0") return true;
+  return !!stream.isTTY;
+}
+
+export const paint = (role: Role, text: string) => `${ROLES[role]}${text}${RESET}`;
+
+const ID = /\b([A-Z][A-Z0-9]{0,5}-\d+[a-z]?)\b/g;
+const HS = /(`?hs [a-z][\w:.-]*(?: (?:--?[\w-]+|[A-Za-z0-9_./:@-]+|"[^"]*"))*`?)/g;
+
+/** One line, styled by the shape of what it says. */
+export function styleLine(line: string): string {
+  if (!line || line.includes("\x1b")) return line;
+  const lead = /^(\s*(?:[•›-]\s+)?)/.exec(line)![1]!;
+  const body = line.slice(lead.length);
+  // A comment, an aside line, or progress: dim, whole.
+  if (/^#/.test(body) || /^›/.test(line.trim())) return paint("aside", line);
+  // A verdict or a finding: its mark and the words around it.
+  const mark = /^([✓✗?·])(\s)/.exec(body);
+  if (mark) {
+    const role: Role = mark[1] === "✓" ? "pass" : mark[1] === "✗" ? "fail" : mark[1] === "?" ? "unknown" : "aside";
+    const rest = inline(body.slice(2));
+    const trailer = / (at [0-9a-f]{7,}\S* on \S+.*)$/.exec(rest);
+    return `${lead}${paint(role, mark[1]!)} ${trailer ? `${rest.slice(0, trailer.index)} ${paint("aside", trailer[1]!)}` : rest}`;
+  }
+  // A section heading: an all-caps word at the start of a line.
+  const head = /^([A-Z][A-Z ]{2,}[A-Z])(\s{2,}|$)(.*)$/.exec(line);
+  if (head) return `${paint("heading", head[1]!)}${head[2]}${inline(head[3]!)}`;
+  // A label line ("  next: …", "  why: …").
+  const label = /^(\s+)(next|why|kinds|open by|roles|oldest|last 7d|health)(\s*:?\s+)(.*)$/.exec(line);
+  if (label) return `${label[1]}${paint("aside", label[2]! + label[3]!)}${inline(label[4]!)}`;
+  return lead + inline(body);
+}
+
+/** Inside a line: verdict words, IDs, commands, parenthesised asides. */
+function inline(text: string): string {
+  return text
+    .replace(HS, (m) => paint("command", m))
+    .replace(/\b(passed|improved|holds)\b/g, (m) => paint("pass", m))
+    .replace(/\b(failed|regressed|does not hold|disappeared)\b/g, (m) => paint("fail", m))
+    .replace(/\b(unknown|not observed|not run)\b/g, (m) => paint("unknown", m))
+    .replace(ID, (m) => paint("id", m))
+    .replace(/(\([^()\x1b]*\))/g, (m) => paint("aside", m));
+}
+
+export const styleText = (text: string) => text.split("\n").map(styleLine).join("\n");
+
+/** Colour at the edge: every line a command prints through console passes styleText, when its stream is coloured and
+ *  the output is not --json. hs reads FORCE_COLOR once and does not pass it on: a test suite or git that hs runs would
+ *  colour the output hs reads back (a ratchet read nothing in the first recorded scene). */
+export function styleOutput(argv: string[], env: Record<string, string | undefined> = process.env, out = process.stdout, err = process.stderr): void {
+  const json = argv.includes("--json");
+  const onOut = !json && colourOn(out, env);
+  const onErr = !json && colourOn(err, env);
+  delete env.FORCE_COLOR;
+  if (onOut) {
+    const log = console.log.bind(console);
+    console.log = (...a: unknown[]) => log(styleText(format(...a)));
+  }
+  if (onErr) {
+    const error = console.error.bind(console);
+    console.error = (...a: unknown[]) => error(styleText(format(...a)));
+  }
+}
