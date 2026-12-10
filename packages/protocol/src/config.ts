@@ -248,6 +248,11 @@ export interface HaystackConfig {
   /** The old name for [measure.NAME]; read into `measure` on load. */
   metric?: Record<string, Measure>;
   gate?: Record<string, Gate>;
+  /** Where new lanes live (NS-452). */
+  lanes?: {
+    /** A folder, relative to the repository root or absolute, `~` expanded. Default: <repo>.lanes next to the repository. */
+    root?: string;
+  };
   land?: {
     support?: string;
     trunk?: string;

@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const own = mkdtempSync(join(tmpdir(), "needlestack-test-"));
 process.env.TMPDIR = own;
+// New lanes default to a folder beside their repository (NS-452); tests keep them in their own temp dir.
+process.env.HAYSTACK_LANES = join(own, "lanes");
 // A global afterAll in the preload runs once, after every file (process exit hooks do not fire under bun test).
 afterAll(() => rmSync(own, { recursive: true, force: true }));
 

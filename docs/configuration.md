@@ -45,6 +45,9 @@ The initial postures are:
 sources = ["docs/register.md"]
 states = ["open", "active", "held", "closed"]
 
+[lanes]
+root = "../steady-lanes"         # where new lanes live; default <repo>.lanes beside the repository
+
 [support.test]                   # advertised as repo:test
 command = "bun test"
 permissions = ["repository:read"]
