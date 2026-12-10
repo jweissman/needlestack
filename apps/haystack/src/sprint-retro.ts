@@ -113,9 +113,22 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
   const { root, config, sprint } = inp;
   const now = inp.now ?? new Date();
   const text = readFileSync(join(root, sprint.path), "utf8");
-  const from = new Date(`${sprint.start}T00:00:00`);
-  const to = sprint.closed ? new Date(new Date(`${sprint.closed}T00:00:00`).getTime() + DAY) : new Date(Math.max(now.getTime(), from.getTime()));
-  const inWindow = (at: string) => { const t = new Date(at).getTime(); return t >= from.getTime() && t < to.getTime(); };
+  // NS-462: the window starts at the cycle that opened the sprint (its predecessor's tag), else the sprint file's first commit,
+  // else the start date; a closed sprint ends at its own tag. Whole days would count a predecessor's same-day closures.
+  const num = Number(sprint.id.slice(2));
+  const commitTime = (args: string[]) => { const t = git(root, "log", ...args)?.trim().split("\n").filter(Boolean).at(-1); return t ? new Date(t) : undefined; };
+  const cycleAt = num > 1 ? commitTime(["-1", "--format=%cI", `refs/tags/sprint/S-${num - 1}`, "--"]) : undefined;
+  const firstCommit = cycleAt ? undefined : commitTime(["--diff-filter=A", "--format=%cI", "--", sprint.path]);
+  const startDay = new Date(`${sprint.start}T00:00:00`);
+  const cut = cycleAt ?? firstCommit;
+  // Never earlier than the start date: a sprint file committed before it opens does not widen the window.
+  const from = cut && cut.getTime() > startDay.getTime() ? cut : startDay;
+  // A tag's own commit belongs to the sprint it closed; the next sprint starts after it.
+  const fromExclusive = from === cut && !!cycleAt;
+  const ended = sprint.closed ? commitTime(["-1", "--format=%cI", `refs/tags/sprint/${sprint.id}`, "--"]) : undefined;
+  const to = ended ?? (sprint.closed ? new Date(new Date(`${sprint.closed}T00:00:00`).getTime() + DAY) : new Date(Math.max(now.getTime(), from.getTime())));
+  const toInclusive = !!ended;
+  const inWindow = (at: string) => { const t = new Date(at).getTime(); return (fromExclusive ? t > from.getTime() : t >= from.getTime()) && (toInclusive ? t <= to.getTime() : t < to.getTime()); };
   const items = (await readRegister(root, config.register)).items;
   const byId = new Map(items.map((i) => [i.id, i]));
   const health = (config as { health?: HealthConfig }).health;
@@ -172,7 +185,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
     }
   }
 
-  const log = git(root, "log", `--since=${sprint.start}T00:00:00`, ...(sprint.closed ? [`--until=${to.toISOString()}`] : []), "--diff-filter=A", "--name-only", "--format=", "--", "docs/decisions/");
+  const log = git(root, "log", `--since=${from.toISOString()}`, ...(sprint.closed ? [`--until=${to.toISOString()}`] : []), "--diff-filter=A", "--name-only", "--format=", "--", "docs/decisions/");
   const decided = [...new Set((log ?? "").split("\n").map((l) => l.trim()).filter((l) => /^docs\/decisions\/.+\.md$/.test(l)))].sort();
   const retroOpen = items.filter((i) => (i.tags ?? []).includes("retro") && i.state !== "closed").map((i) => i.id);
 

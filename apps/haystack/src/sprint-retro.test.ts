@@ -266,3 +266,33 @@ test("[sprint.retro] required = false: closing needs no retro", async () => {
   expect(r.code).toBe(0);
   expect(read("docs/sprints/S-1.md")).not.toContain("## Retro");
 });
+
+test("NS-462: a sprint opened by a cycle counts from that cycle, not from midnight: the predecessor's same-day closures are not its unplanned work", async () => {
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.email", "t@t"]);
+  git(["config", "user.name", "Pat Tester"]);
+  write(".haystack", CONFIG());
+  write("docs/register.md", `${HEAD}| P-1 | planned one | feature | open | P2 | a |\n| P-2 | planned two | feature | open | P2 | a |\n| P-3 | later work | feature | open | P2 | a |\n`);
+  write("docs/sprints/S-1.md", `# Sprint S-1: ${day(0)} → ${day(-13)}\n\n## all\n\n- [ ] **P-1** P2 feature: planned one\n- [ ] **P-2** P2 feature: planned two\n`);
+  const at = (secondsAgo: number) => { const d = new Date(Date.now() - secondsAgo * 1000).toISOString(); return { GIT_AUTHOR_DATE: d, GIT_COMMITTER_DATE: d }; };
+  git(["add", "-A"]);
+  git(["commit", "-qm", "plan"], at(600));
+  write("docs/register.md", read("docs/register.md").replace("| P-1 | planned one | feature | open", "| P-1 | planned one | feature | closed"));
+  git(["add", "-A"]);
+  git(["commit", "-qm", "close P-1"], at(300));
+  const cycled = await hs("sprint", "cycle", "--apply", "--force", "--no-retro", "--reason", "test");
+  expect(cycled.code).toBe(0);
+  expect(git(["tag"])).toContain("sprint/S-1");
+  git(["add", "-A"]);
+  git(["commit", "-qm", "S-2 opens"], at(200));
+  write("docs/register.md", read("docs/register.md").replace("| P-3 | later work | feature | open", "| P-3 | later work | feature | closed"));
+  git(["add", "-A"]);
+  git(["commit", "-qm", "close P-3"], at(100));
+  const r = await hs("sprint", "retro", "S-2", "--json");
+  expect(r.code).toBe(0);
+  const ids = JSON.parse(r.stdout).report.unplanned.map((u: { id: string }) => u.id);
+  expect(ids).not.toContain("P-1");
+  // The closed predecessor's window ends at its own tag, so the same closure is still its own.
+  const s1 = JSON.parse((await hs("sprint", "retro", "S-1", "--json")).stdout).report;
+  expect(s1.plan.done).toContain("P-1");
+});
