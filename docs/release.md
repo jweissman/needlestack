@@ -72,7 +72,7 @@ Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new ta
 `gh workflow run release.yml -f version=X.Y.Z [-f summary="…"]`). One run does the whole ceremony:
 1. **Prepare** refuses unless the version is newer than package.json's, the tag does not exist yet, and main's
    `haystack` CI passed at the commit being released (a run still going is waited for). Then `bun scripts/release.ts prepare` moves every pin
-   (package.json, install.sh, this file, provider-gate.md) and writes the release's notes at the top of
+   (package.json, install.sh, README.md, this file, provider-gate.md) and writes the release's notes at the top of
    CHANGELOG.md: the summary, the register items its commits closed, and the commits. The version test holds,
    and the run commits `release vX.Y.Z`, tags it and pushes both.
 2. **Build** the binaries from that tag, and check each prints `hs <version> (<commit>)`, as does

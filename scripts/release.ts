@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 /** Every file that names the version a reader should install, and the forms it is named in. */
-export const PINNED = ["package.json", "install.sh", "docs/release.md", "docs/haystack/provider-gate.md"];
+export const PINNED = ["package.json", "install.sh", "README.md", "docs/release.md", "docs/haystack/provider-gate.md"];
 const forms = (v: string) => [`"version": "${v}"`, `needlestack/v${v}/install.sh`, `needlestack#v${v}`, `hs ${v} (`, `HS_VERSION:-v${v}}`];
 
 const parse = (v: string) => (/^\d+\.\d+\.\d+$/.test(v) ? v.split(".").map(Number) : undefined);
