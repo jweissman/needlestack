@@ -188,6 +188,8 @@ export async function gatherBriefing(ctx: import("./execute.ts").RunContext, inp
   const { landingHistory } = await import("./landing-history.ts");
   const trunkName = trunkOf(root);
   const head = revisionNow(root);
+  const { worktreeDigest, inputsChanged } = await import("./worktree.ts");
+  const now_inputs = worktreeDigest(root);
 
   // Trunk: the last receipt of the declared task. Red is only exit 1 (as hs landing run reads it); anything else is unknown.
   const task = config.land?.trunk_status;
@@ -233,7 +235,7 @@ export async function gatherBriefing(ctx: import("./execute.ts").RunContext, inp
   const gates: GateSignal[] = [];
   for (const name of new Set(["verify", ...Object.keys(config.gate ?? {})])) {
     const e = keptEvidence(root, name === "verify" ? "verify" : `gate:${name}`);
-    if (e) gates.push({ name, outcome: outcomeOf(e.verdicts), revision: e.revision, at: e.created, stale: e.revision !== head });
+    if (e) gates.push({ name, outcome: outcomeOf(e.verdicts), revision: e.revision, at: e.created, stale: e.revision !== head || inputsChanged(e.inputs, now_inputs) });
   }
 
   const holder = lockHolder(leaseHome(root), leaseName(trunkName));

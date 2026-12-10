@@ -14,6 +14,7 @@ import { dirname } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { toolVersion } from "./version.ts";
+import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
@@ -189,7 +190,7 @@ export function keepEvidence(root: string, name: string, e: Envelope): void {
   const path = evidencePath(root, name);
   try {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.next`, JSON.stringify(e));
+    writeFileSync(`${path}.next`, JSON.stringify({ ...e, inputs: worktreeDigest(root) }));
     renameSync(`${path}.next`, path);
   } catch {
     // evidence kept for views is a convenience; it never fails a gate

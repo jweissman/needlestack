@@ -9,6 +9,7 @@ import { basename } from "node:path";
 import { effectiveOf } from "./effective.ts";
 import { latest, read as readLedger, type LedgerEntry } from "./ledger.ts";
 import { verdictWords } from "./evidence.ts";
+import { receiptStale, worktreeDigest } from "./worktree.ts";
 import { readings, series, sparkline } from "./measure.ts";
 import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
@@ -58,7 +59,7 @@ export interface Stats {
   blockers: { id: string; what: string; owner: string; pri: string; blocks: number; state: string }[];
   decisions: { waiting: number; unblock: number; ids: string[] };
   next: { id: string; what: string; for: string; owner?: string; reasons: string[] }[];
-  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; detail: string[]; outcome?: string; reused?: number; counts?: { holds: number; fails: number; unknown: number; notRun: number }; notRun?: NotRun[] }[];
+  gates: { capability: string; status: string; at: string; revision: string; behind_head: boolean; /** NS-429: the worktree's inputs differ from the receipt's, so it speaks for its revision only and the current verdict is unknown. */ inputs_changed?: boolean; current?: "unknown"; detail: string[]; outcome?: string; reused?: number; counts?: { holds: number; fails: number; unknown: number; notRun: number }; notRun?: NotRun[] }[];
   ratchets: { name: string; reading?: number; baseline?: number; compare?: string; status?: string; at?: string; values?: number[]; provider?: string; file?: string; line?: number }[];
   measures: { name: string; unit?: string; value?: number; trend: string; first?: number; revisions: number; values: number[] }[];
   /** The last accepted provider snapshot (facts.ts), and whether it is behind HEAD. */
@@ -169,6 +170,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const head = git(ctx.root, "rev-parse", "--short", "HEAD");
   const entries = readLedger(ctx.root);
   const last = latest(entries);
+  const now_inputs = worktreeDigest(ctx.root);
   const gates = [...last.values()]
     .filter((e) => !e.capability.startsWith("register") && e.origin !== "observation")
     .sort((a, b) => b.finished_at.localeCompare(a.finished_at))
@@ -178,6 +180,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       at: e.finished_at,
       revision: e.revision,
       behind_head: !!head && !e.revision.startsWith(head),
+      ...(receiptStale(e, now_inputs) ? { inputs_changed: true, current: "unknown" as const } : {}),
       detail: [...((e.digest.failures as string[]) ?? []), ...((e.digest.result as string[]) ?? []), ...(e.digest.reason ? [String(e.digest.reason)] : [])].slice(0, 3),
       // The envelope's word (NS-296): a gate that could not run is unknown, not failed.
       ...(evidenceOf(e) ? { outcome: evidenceOf(e)!.outcome, reused: evidenceOf(e)!.reused } : {}),
@@ -378,8 +381,9 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   if (!s.gates.length) add("  nothing recorded yet — run hs verify");
   for (const g of s.gates.slice(0, 8)) {
     const unknown = g.status !== "passed" && g.outcome === "unknown";
-    const mark = g.status === "passed" ? "✓" : unknown ? "?" : "✗";
-    add(`  ${mark} ${g.capability.padEnd(14)} ${(unknown ? "unknown" : g.status).padEnd(9)} ${ago(g.at, now).padEnd(8)} at ${g.revision}${g.behind_head ? "  (not at HEAD)" : ""}${g.reused ? `  (${g.reused} reused)` : ""}`);
+    const mark = g.inputs_changed ? "?" : g.status === "passed" ? "✓" : unknown ? "?" : "✗";
+    add(`  ${mark} ${g.capability.padEnd(14)} ${(unknown ? "unknown" : g.status).padEnd(9)} ${ago(g.at, now).padEnd(8)} ${g.inputs_changed ? "for" : "at"} ${g.revision}${g.behind_head ? "  (not at HEAD)" : ""}${g.reused ? `  (${g.reused} reused)` : ""}`);
+    if (g.inputs_changed) add(`      current: unknown (worktree changed since ${g.revision}); hs verify checks it`);
     if (g.counts) add(`      ${verdictWords({ ...g.counts, unknown: g.counts.unknown + g.counts.notRun }, "")}`);
     for (const r of g.notRun ?? []) add(`      not run: ${r.rule}${r.why ? ` (${r.why})` : ""}${r.prior ? `; prior, not this run: ${r.prior.outcome} at ${r.prior.revision}, ${ago(r.prior.at, now)}` : ""}`);
     if (g.status !== "passed") for (const d of g.detail) add(`      ${cut(d, 100)}`);

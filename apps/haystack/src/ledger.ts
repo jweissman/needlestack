@@ -18,6 +18,8 @@ export interface LedgerEntry {
   runner: string;
   origin?: string;
   finished_at: string;
+  /** The worktree's input digest when the run finished (worktree.ts, NS-429): "clean" or "dirty:…". Absent on older receipts. */
+  inputs?: string;
   /** A small digest of outputs: failures, stats, pins, ratchet readings. Never logs or patches. */
   digest: Record<string, unknown>;
 }
@@ -25,6 +27,7 @@ export interface LedgerEntry {
 // The directory and its stores are owned by state.ts (NS-297); re-exported for the modules that read them here.
 export { haystackDir, localState } from "./state.ts";
 import { haystackDir, stampSchemas } from "./state.ts";
+import { worktreeDigest } from "./worktree.ts";
 
 export function ledgerPath(root: string): string | undefined {
   const dir = haystackDir(root);
@@ -59,7 +62,7 @@ export function record(root: string, r: Receipt): void {
     stampSchemas(join(path, ".."));
     const entry: LedgerEntry = {
       run: r.run, capability: r.capability.name, status: r.status, revision: r.revision, runner: r.runner,
-      origin: r.origin, finished_at: r.finished_at, digest: digest(r),
+      origin: r.origin, finished_at: r.finished_at, inputs: worktreeDigest(root), digest: digest(r),
     };
     appendFileSync(path, `${JSON.stringify(entry)}\n`);
     // Keep it bounded; trim rarely.

@@ -19,6 +19,33 @@ export async function landingHistory(root: string, since: Date): Promise<Landing
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** A closure read back from git (NS-429): the "Land ID…: close its register item" commit a landing makes on trunk. */
+export interface Recovered {
+  at: string;
+  sha: string;
+  closed: string[];
+}
+
+/**
+ * Closures recovered from git history, newer than `since`, that no local receipt accounts for. Receipts live under the
+ * git directory and do not travel with a clone; the closure commits do. Newest first.
+ */
+export function recoveredClosures(root: string, since: Date, local: Landing[]): Recovered[] {
+  const r = Bun.spawnSync(["git", "log", "--first-parent", `--since=${since.toISOString()}`, "--extended-regexp", "--grep=^Land .*: close (its|their) register item", "--format=%H%x09%cI%x09%s"], { cwd: root, stderr: "ignore" });
+  if (r.exitCode !== 0) return [];
+  const known = new Set(local.filter((l) => l.status === "landed").flatMap((l) => [...closedOf(l), ...l.changes.map((c) => c.tip ?? "")]));
+  const heads = new Set(local.map((l) => l.head));
+  const out: Recovered[] = [];
+  for (const line of r.stdout.toString().split("\n").filter(Boolean)) {
+    const [sha, at, subject] = line.split("\t") as [string, string, string];
+    const m = /^Land (.+?): close (?:its|their) register items?$/.exec(subject);
+    if (!m || heads.has(sha)) continue;
+    const closed = m[1]!.split(/\s+/).filter((id) => !known.has(id));
+    if (closed.length) out.push({ at, sha, closed });
+  }
+  return out;
+}
+
 /** The committer time of a ref, for `--since REF`. */
 export function refTime(root: string, ref: string): Date {
   const r = Bun.spawnSync(["git", "log", "-1", "--format=%cI", ref], { cwd: root, stderr: "pipe" });
@@ -26,8 +53,14 @@ export function refTime(root: string, ref: string): Date {
   return new Date(r.stdout.toString().trim());
 }
 
-export function renderHistory(ls: Landing[]): string {
-  if (!ls.length) return "no landings in that time";
+export function renderHistory(ls: Landing[], recovered: Recovered[] = []): string {
+  const note = "landing history is local to this checkout: receipts live under .git and do not travel with a clone";
+  const rec = recovered.length ? [`recovered from git (closure commits, no receipt here):`, ...recovered.map((r) => `${r.at.slice(0, 16).replace("T", " ")}  closed: ${r.closed.join(", ")}  ${r.sha.slice(0, 8)}  (from git)`)] : [];
+  if (!ls.length && !recovered.length) return `no landings in that time\n${note}`;
+  return [note, ...(ls.length ? [renderLocal(ls)] : []), ...rec].join("\n");
+}
+
+function renderLocal(ls: Landing[]): string {
   return ls
     .map((l) => {
       const by = l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name);

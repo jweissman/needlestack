@@ -66,6 +66,8 @@ export interface Envelope {
   schema: 1;
   revision: string;
   created: string;
+  /** The worktree's input digest when the envelope was kept (worktree.ts, NS-429); set by keepEvidence. */
+  inputs?: string;
   observations: Observation[];
   verdicts: Verdict[];
 }

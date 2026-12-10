@@ -32,7 +32,7 @@ export interface Attention {
 
 export interface Signals {
   /** The newest verify this clone recorded. */
-  verify?: { status: string; outcome?: string; revision: string; at: string; behind_head: boolean; detail: string[]; counts?: { holds: number; fails: number; unknown: number; notRun: number } };
+  verify?: { status: string; outcome?: string; revision: string; at: string; behind_head: boolean; inputs_changed?: boolean; detail: string[]; counts?: { holds: number; fails: number; unknown: number; notRun: number } };
   /** Open P0 work (not initiatives, not held). */
   stopTheLine: { id: string; what: string }[];
   /** Decisions a person owns that hold agent work back. */
@@ -59,7 +59,9 @@ export function attention(s: Signals): Attention {
   const v = s.verify;
   // A fail-fast gate's skipped requirements are said as not run, apart from what held, failed or could not be told.
   const split = v?.counts?.notRun ? ` [${verdictWords({ ...v.counts, unknown: v.counts.unknown + v.counts.notRun })}]` : "";
-  if (v && v.status !== "passed" && !v.behind_head) {
+  // NS-429: a receipt speaks for its revision. Once the worktree's inputs differ from the ones it saw, nothing is known of this tree.
+  if (v?.inputs_changed && !v.behind_head) needs.push({ says: `Verification is out of date for this worktree: it changed since the last check (${v.status} at ${v.revision}, ${ago(v.at, s.now)}), so whether it holds now is unknown`, next: "hs verify" });
+  else if (v && v.status !== "passed" && !v.behind_head) {
     const first = v.detail[0] ? `: ${cut(v.detail[0])}` : "";
     needs.push(
       v.outcome === "unknown"

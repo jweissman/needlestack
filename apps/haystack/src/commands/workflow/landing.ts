@@ -47,8 +47,10 @@ async function landingRun(call: Call): Promise<number | undefined> {
     if (!Number.isFinite(days) || days < 0) throw new Error("--days wants a number of days");
     const from = since ? h.refTime(root, since) : new Date(Date.now() - days * 86_400_000);
     const ls = await h.landingHistory(root, from);
-    const view = ls.map((l) => ({ at: l.at, status: l.status, id: l.id, head: l.head, trunk: l.trunk, stacked: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: closedOf(l), proposed: proposedOf(l), gate: l.gate ? { name: l.gate.name, passed: l.gate.passed } : undefined, gateRuns: l.gateRuns }));
-    console.log(json ? JSON.stringify(view, null, 2) : h.renderHistory(ls));
+    const recovered = h.recoveredClosures(root, from, ls);
+    const view = ls.map((l) => ({ source: "local" as const, at: l.at, status: l.status, id: l.id, head: l.head, trunk: l.trunk, stacked: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: closedOf(l), proposed: proposedOf(l), gate: l.gate ? { name: l.gate.name, passed: l.gate.passed } : undefined, gateRuns: l.gateRuns }));
+    const fromGit = recovered.map((r) => ({ source: "git" as const, at: r.at, status: "landed", head: r.sha, closed: r.closed }));
+    console.log(json ? JSON.stringify([...view, ...fromGit], null, 2) : h.renderHistory(ls, recovered));
     return 0;
   }
   return undefined;

@@ -42,6 +42,11 @@ hs landing history --days 1         # what landed today
 hs landing history --since v0.4 --json
 ```
 
+History is local to this checkout (NS-429): receipts live under `.git`, so a fresh clone has none. The output says so, and
+lists the closures it can recover from git (`Land ID: close its register item` commits with no receipt here) as
+`recovered from git`; in `--json` those rows carry `source: "git"` (receipted ones `source: "local"`). Only closures are
+recovered, not gates or stacked lanes.
+
 Read from the landing receipts, `<git common dir>/haystack/landings/*.json`, which `hs land` writes for every
 landing, landed or not. Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
 stacked, the register items it closed (or, when it did not land, proposed), the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the

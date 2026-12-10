@@ -42,3 +42,13 @@ first. The first rule that applies wins, so the same state always gives the same
 
 The signals and the rules are in [briefing.ts](../../apps/haystack/src/briefing.ts), tested in
 [briefing.test.ts](../../apps/haystack/src/briefing.test.ts). The kernel does not serve `attention`.
+
+## A receipt speaks for its inputs (NS-429)
+
+Every receipt and kept gate envelope records a digest of the worktree when it was taken (`worktree.ts`: `clean`, or a
+hash of the changed and untracked-not-ignored paths and their contents; one `git status`, no whole-tree hashing). `hs stats`
+and `hs attention` compare it with the digest now. When they differ, `stats` shows the gate as `? verify passed ... for <rev>`
+with `current: unknown (worktree changed since <rev>)` (`--json`: `inputs_changed: true`, `current: "unknown"`), the briefing
+marks the gate stale, and `attention` lists "Verification is out of date for this worktree" under Needs you instead of saying
+nothing needs you. Running `hs verify` on the edited tree speaks for it again. A receipt older than the digest is judged by its
+revision: taken clean and dirty now is changed.
