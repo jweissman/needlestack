@@ -70,7 +70,7 @@ export function inputs(o: Options): Record<string, string> {
 export async function configOf(root: string, quiet = false): Promise<HaystackConfig> {
   if (await Bun.file(`${root}/.haystack`).exists()) return readHaystackConfig(root);
   const { phase } = await import("../phase.ts");
-  const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)));
+  const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)), true);
   if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
   return normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig);
 }

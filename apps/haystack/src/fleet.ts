@@ -26,7 +26,7 @@ export const fleetFile = (env = process.env) => join(env.HAYSTACK_HOME ?? join(h
 /** A repository's config: its .haystack, or what `hs init` would propose (zero-config). */
 export async function configFor(root: string): Promise<HaystackConfig> {
   if (existsSync(join(root, ".haystack"))) return readHaystackConfig(root);
-  return normalizeHaystackConfig(Bun.TOML.parse(propose(await discover(root))) as HaystackConfig);
+  return normalizeHaystackConfig(Bun.TOML.parse(propose(await discover(root), true)) as HaystackConfig);
 }
 
 /** Your own list of repositories. */

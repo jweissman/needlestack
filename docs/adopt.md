@@ -67,11 +67,30 @@ Nothing that is already there is added again.
 | --- | --- |
 | Markdown tables with an `id` column and a status column (or any id table in a file named like a register: bugs, backlog, issues, todo…) | `[register] sources` |
 | The words your register uses for states | `states = { closed = ["fixed", "wontfix"] }`; it lists unknown words for you to place |
-| A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""` |
+| A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""`, for the shortlist below |
 | A `land`, `ship` or `merge` command in that wrapper | `[land] support = "land"` |
-| `package.json` scripts that don't just call the wrapper | `[support.NAME]` for each |
+| `package.json` scripts that don't just call the wrapper, Makefile, just and rake targets, task scripts | `[support.NAME]`, for the shortlist below |
 | `*baseline*.json`, `*ratchet*.json`, `*census*.json`, and `ratchets/` or `baselines/` folders | a note; `hs baselines` shows every held number and whether a ratchet gates it |
 | CI `run:` steps | a note on any step that nothing above covers |
+
+`hs init` proposes a short list of support tasks, not every script and wrapper arm
+(a large repository has dozens, and each proposed task is one more thing to read,
+grant and keep true). It takes the best one per role, at most five, each with a
+`# why proposed:` line above it: the **test** command (`test`, then `test:ci`,
+`test:unit`, `tests`, `spec`, else the shortest name starting `test`); the type or static
+**check** (`typecheck`, `type-check`, `check:types`, `types`, `tsc`, `check`,
+`check:fast`); the repository's own **verify** (`verify`, `ci`, `precommit`,
+`check:all`); the **lint** (`lint`, `lint:check`, `eslint`, `rubocop`, `clippy`);
+and your **landing** procedure (`land`, `ship`, `merge`, `finish`, `queue-add`,
+`queue`), which `[land]` runs. A name that watches, serves, formats, fixes, updates,
+benchmarks or runs only end-to-end (`test:watch`, `lint:fix`, `dev`, `format`,
+`test:e2e`) is never the pick for a role. Everything else is listed once, as names
+only, under `# Also found, not proposed`, and in `hs init --json`
+(`support.found_not_proposed`, beside `support.proposed` with each why); none of it is
+written into `.haystack`. To keep one, add `[support.NAME] command = "…"` by hand;
+`hs init --all-support` proposes every task found, as `hs init` once did. A
+repository with no `.haystack` yet is still read with every task, so `hs NAME` works
+the day it arrives. The rules below apply to whatever is proposed, unchanged.
 
 Permissions are never guessed down. A task named like a check (`test`, `lint`,
 `check`, `typecheck`) whose text, where hs can read it, runs a known check command

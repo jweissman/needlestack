@@ -22,7 +22,7 @@ async function shadowRun(call: Call): Promise<number | undefined> {
     if (o.flags.has("apply")) {
       if (!r.observations) return console.log(sh.renderShadow(r)), 1;
       const { discover, propose } = await import("../../init.ts");
-      const next = sh.proposedConfig(propose(await discover(ctx.root)), r.gate);
+      const next = sh.proposedConfig(propose(await discover(ctx.root), true), r.gate);
       if (await Bun.file(`${ctx.root}/.haystack`).exists()) return console.log("a .haystack is already here: hs shadow report --json shows the proposed gate to merge by hand"), 1;
       return patchFile(ctx.root, ".haystack", next, `wrote .haystack with the first gate: ${r.gate.requires.join(" + ") || "nothing yet"}`, true);
     }

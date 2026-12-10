@@ -435,7 +435,55 @@ async function taskSources(root: string, listed: string[] | undefined, wrapper: 
 const key = (name: string) => name.replace(/[^A-Za-z0-9_-]+/g, "-");
 const str = (s: string) => JSON.stringify(s);
 
-export function propose(d: Discovery): string {
+type Task = [name: string, description: string, command: string, body: string | undefined];
+
+// Roles a gate or a person needs a support task for (NS-373). Each lists its names best first (compared as TOML keys);
+// a role takes the first present, else, for `test`, the shortest name starting with test.
+const ROLES: { role: string; names: string[]; why: string }[] = [
+  { role: "test", names: ["test", "test-ci", "test-unit", "tests", "spec", "specs"], why: "the test command a gate needs" },
+  { role: "check", names: ["typecheck", "type-check", "check-types", "types", "tsc", "check", "check-fast"], why: "the type or static check a gate needs" },
+  { role: "verify", names: ["verify", "ci", "precommit", "pre-commit", "check-all"], why: "this repository's own fast check, the one hs verify sits beside" },
+  { role: "lint", names: ["lint", "lint-check", "eslint", "rubocop", "clippy"], why: "the lint a gate needs" },
+  { role: "land", names: ["land", "ship", "merge", "finish", "queue-add", "queue"], why: "your landing procedure; [land] runs it" },
+];
+// A variant that runs forever, changes files, or only serves a person's editor is never the one a gate runs.
+const NOT_A_GATE = /(^|-)(watch|dev|serve|server|start|fix|format|fmt|write|update|bench|debug|coverage|e2e|live)(-|$)/;
+
+/**
+ * Every task init found (the repository's own door first), and which of them it proposes: the best one per role in
+ * ROLES, at most ROLES.length; the rest are found, not proposed. `all` proposes every one (--all-support).
+ */
+export function supportPlan(d: Discovery, all = false): { tasks: Task[]; wrapped: string[]; proposed: { name: string; why: string }[]; found: { name: string; from: string }[] } {
+  const run = (name: string) => (d.manager === "npm" && name === "test" ? "npm test" : `${d.manager ?? "npm"} run ${name}`);
+  // The repository's own door comes first: script/support land stays the way this repository lands.
+  const wrapped = d.wrapper?.commands ?? [];
+  // Words after the task name (`hs land feature-x`) reach the wrapper as "$@".
+  const tasks: Task[] = wrapped.map((c) => [key(c), `${d.wrapper!.path} ${c}`, `${d.wrapper!.path} ${c} "$@"`, d.wrapperBodies?.[c] ?? ""]);
+  const viaWrapper = (cmd: string) => !!d.wrapper && wrapped.some((c) => cmd.trim().replace(/^\.\//, "") === `${d.wrapper!.path} ${c}`);
+  for (const n of Object.keys(d.scripts).filter((n) => !LIFECYCLE.test(n))) {
+    if (viaWrapper(d.scripts[n]!) || tasks.some(([k]) => k === key(n))) continue;
+    tasks.push([key(n), `package.json script "${n}": ${d.scripts[n]}`, run(n), d.scripts[n]]);
+  }
+  // The repository's other doors: make, just and rake targets, and a script per task (NS-213).
+  for (const t of d.tasks ?? []) {
+    if (tasks.some(([k]) => k === key(t.name)) || viaWrapper(t.command)) continue;
+    tasks.push([key(t.name), t.from, t.command, undefined]);
+  }
+  if (!tasks.some(([n]) => n === "test") && d.testFiles && d.manager === "bun")
+    tasks.unshift(["test", `Run the ${d.testFiles} test files with bun test`, "bun test", "bun test"]);
+  const names = tasks.map(([n]) => n);
+  const picked = new Map<string, string>();
+  for (const r of ROLES) {
+    let name = r.names.find((n) => names.includes(n) && !picked.has(n));
+    if (!name && r.role === "test") name = names.filter((n) => /^test(-|$)/.test(n) && !NOT_A_GATE.test(n) && !picked.has(n)).sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
+    if (name) picked.set(name, r.why);
+  }
+  const proposed = all ? names.map((name) => ({ name, why: picked.get(name) ?? "proposed by --all-support" })) : [...picked].map(([name, why]) => ({ name, why }));
+  const found = all ? [] : tasks.filter(([n]) => !picked.has(n)).map(([name, from]) => ({ name, from }));
+  return { tasks, wrapped, proposed, found };
+}
+
+export function propose(d: Discovery, all = false): string {
   const out = ["# Proposed by `hs init` from what this repository already declares. Review before keeping.", ""];
   const registers = d.registers ?? (d.register ? [d.register] : []);
   if (d.controlPlane) {
@@ -479,26 +527,12 @@ export function propose(d: Discovery): string {
   }
   if (d.atlas)
     out.push(`# ${d.atlas.file}: a feature map, ${d.atlas.capabilities} capabilities and ${d.atlas.pins} pins`, "[atlas]", `source = ${str(d.atlas.file)}`, "");
-  const run = (name: string) => (d.manager === "npm" && name === "test" ? "npm test" : `${d.manager ?? "npm"} run ${name}`);
-  // The repository's own door comes first: script/support land stays the way this repository lands.
-  const wrapped = d.wrapper?.commands ?? [];
-  // Words after the task name (`hs land feature-x`) reach the wrapper as "$@".
-  const tasks: [string, string, string, string | undefined][] = wrapped.map((c) => [key(c), `${d.wrapper!.path} ${c}`, `${d.wrapper!.path} ${c} "$@"`, d.wrapperBodies?.[c] ?? ""]);
-  const viaWrapper = (cmd: string) => !!d.wrapper && wrapped.some((c) => cmd.trim().replace(/^\.\//, "") === `${d.wrapper!.path} ${c}`);
-  for (const n of Object.keys(d.scripts).filter((n) => !LIFECYCLE.test(n))) {
-    if (viaWrapper(d.scripts[n]!) || tasks.some(([k]) => k === key(n))) continue;
-    tasks.push([key(n), `package.json script "${n}": ${d.scripts[n]}`, run(n), d.scripts[n]]);
-  }
-  // The repository's other doors: make, just and rake targets, and a script per task (NS-213).
-  for (const t of d.tasks ?? []) {
-    if (tasks.some(([k]) => k === key(t.name)) || viaWrapper(t.command)) continue;
-    tasks.push([key(t.name), t.from, t.command, undefined]);
-  }
-  if (!tasks.some(([n]) => n === "test") && d.testFiles && d.manager === "bun")
-    tasks.unshift(["test", `Run the ${d.testFiles} test files with bun test`, "bun test", "bun test"]);
+  const { tasks, wrapped, proposed, found } = supportPlan(d, all);
+  const whyOf = new Map(proposed.map((p) => [p.name, p.why]));
   // Permissions are proposed, never certified (NS-359): a task is read-only only where its name and text agree; else "unknown".
-  for (const [name, description, command, body] of tasks) {
+  for (const [name, description, command, body] of tasks.filter(([n]) => whyOf.has(n))) {
     const c = classifySupport(name, body);
+    if (!all) out.push(`# why proposed: ${whyOf.get(name)}`);
     const perms = `[${c.permissions.map(str).join(", ")}]`;
     out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`);
     const fx = classifyEffects(name, body);
@@ -508,8 +542,11 @@ export function propose(d: Discovery): string {
     }
     out.push("");
   }
+  if (found.length) {
+    out.push(`# Also found, not proposed (${found.length}): ${found.map((f) => f.name).join(", ")}`, "#   add one by hand: [support.NAME] command = \"…\" (hs init --all-support proposes them all, with permissions held to what its text proves)", "");
+  }
   if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
-  const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c));
+  const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c) && whyOf.has(key(c)));
   if (lander) out.push(`[land]`, `support = ${str(key(lander))}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
   if (d.baselines?.length && d.controlPlane) out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}. The control plane keeps them; a provider can give them to hs later.`, "");
   else if (d.baselines?.length) {
@@ -633,10 +670,15 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
   return out;
 }
 
-export async function init(root: string, apply: boolean, only: string[] = []): Promise<number> {
+export async function init(root: string, apply: boolean, only: string[] = [], all = false, json = false): Promise<number> {
   const d = await discover(root);
   if (only.length) choose(d, only);
-  const text = propose(d);
+  const text = propose(d, all);
+  if (json) {
+    const { proposed, found } = supportPlan(d, all);
+    console.log(JSON.stringify({ support: { proposed, found_not_proposed: found.map((f) => ({ name: f.name, from: f.from })) }, haystack: text }, null, 2));
+    return 0;
+  }
   const wire = await wiring(root, d);
   const target = Bun.file(join(root, ".haystack"));
   const exists = await target.exists();

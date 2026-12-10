@@ -5,7 +5,7 @@ import type { Call, Command } from "../registry.ts";
 
 async function initRun(call: Call): Promise<number | undefined> {
   const { init } = await import("../../init.ts");
-  return init(call.root, call.o.flags.has("apply"), call.o.values.get("register") ?? []);
+  return init(call.root, call.o.flags.has("apply"), call.o.values.get("register") ?? [], call.o.flags.has("all-support"), call.o.flags.has("json"));
 }
 
 export const command: Command = {
@@ -14,7 +14,8 @@ export const command: Command = {
   order: 190,
   mode: "plan",
   summary: "what hs found here: one register, your tasks, CI (--apply keeps it)",
-  usage: ["init [--apply] [--register PATH]"],
+  booleans: ["all-support"],
+  usage: ["init [--apply] [--register PATH] [--all-support] [--json]"],
   beyond: ["files"],
   context: false,
   run: initRun,

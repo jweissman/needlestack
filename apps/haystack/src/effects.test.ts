@@ -106,7 +106,7 @@ test("init proposes effects only where the text proves them, else leaves them ab
   // Proposed into .haystack beside the command, with the reason; the proposal reads back as inferred.
   await withRepo(`# empty\n`, async (root) => {
     await Bun.write(join(root, "package.json"), JSON.stringify({ scripts: { test: "bun test", clean: "rm -rf dist" } }));
-    await Bun.write(join(root, ".haystack"), propose(await discover(root)));
+    await Bun.write(join(root, ".haystack"), propose(await discover(root), true));
     const support = (await readHaystackConfig(root)).support!;
     expect(support.test!.effects).toEqual(["repo:read"]);
     expect(support.clean!.effects).toEqual(["repo:read", "worktree:write"]);

@@ -55,7 +55,7 @@ test("init never proposes repository:read for a wrapper task that writes, pushes
     chmodSync(join(root, "script/support"), 0o755);
     const d = await discover(root);
     expect(Object.keys(wrapperArms(WRAPPER))).toEqual(["queue-add", "finish", "refresh", "inspect", "test", "red"]);
-    await Bun.write(join(root, ".haystack"), propose(d));
+    await Bun.write(join(root, ".haystack"), propose(d, true));
     const support = (await readHaystackConfig(root)).support!;
     for (const name of ["queue-add", "finish", "refresh", "red"]) expect(support[name]!.permissions).toEqual(["unknown"]);
     expect(support["queue-add"]!.permissions_why).toContain("writes a file by redirection");
@@ -78,7 +78,7 @@ test("heuristics only raise authority: a risky word in a read-looking task makes
 test("a read grant cannot run an unknown task; a person who declares permissions can, and explain says authored, inferred or unknown", async () => {
   await withRepo({ "script/support": WRAPPER }, async (root) => {
     chmodSync(join(root, "script/support"), 0o755);
-    await Bun.write(join(root, ".haystack"), propose(await discover(root)));
+    await Bun.write(join(root, ".haystack"), propose(await discover(root), true));
     let ctx: RunContext = { fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
     const basis = (n: string) => catalog(ctx.config).find((c) => c.name === `repo:${n}`)!.basis!;
     expect(basis("finish").kind).toBe("unknown");

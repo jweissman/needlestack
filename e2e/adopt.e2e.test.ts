@@ -34,7 +34,11 @@ describe("adopting an existing repository", () => {
     // The package script that only calls the wrapper is not proposed twice, and CI's step is covered.
     expect(r.stdout).not.toContain("[support.check-fast]");
     expect(r.stdout).not.toContain("steps not named above");
-    expect((await f.hs("init", "--apply")).stdout).toContain("wrote .haystack");
+    // NS-373: the shortlist leaves the batch arm out (found, not proposed); the rest of this file runs it through
+    // the repository's own door, so it keeps every task with --all-support.
+    expect(r.stdout).not.toContain("[support.batch]");
+    expect(r.stdout).toMatch(/# Also found, not proposed \(\d+\): .*batch/);
+    expect((await f.hs("init", "--apply", "--all-support")).stdout).toContain("wrote .haystack");
   });
 
   test("the register shows and writes the repository's words", async () => {
