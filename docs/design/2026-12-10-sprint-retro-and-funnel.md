@@ -9,7 +9,7 @@ hotfix … force things into lanes, careful funnels"). The director settled the 
 - **`hs sprint retro`** runs the retro for the running sprint. It reports what a person would otherwise check by
   hand, asks a few fixed questions, and records the report and the answers in the sprint file.
 - **A sprint cannot close without its retro.** `hs sprint cycle --apply` refuses until every question is answered.
-  `--force --reason R` closes it anyway and records why.
+  `--no-retro --reason R` closes it anyway and records why.
 - **The funnel.** Work enters a lane, lands and closes only if it is in the running sprint. An item outside the
   sprint goes in with `hs sprint add ID --reason R`, or carries `#hotfix`. Either way it shows in the retro as
   unplanned work.
@@ -75,8 +75,9 @@ output under "Also". It is a named capability, never a shell line.
 ## 2. Closing requires the retro
 
 `hs sprint cycle --apply` reads the closing sprint's `## Retro`. If the section is missing, or a question has no
-section, the command refuses and says `hs sprint retro --apply` comes first. `--force --reason R` closes anyway and
-writes "Closed without a retro: R" where the retro would be. `[sprint.retro] required = false` turns the
+section, the command refuses and says `hs sprint retro --apply` comes first. `--no-retro --reason R` closes anyway and
+writes "Closed without a retro: R" where the retro would be. (`--force` keeps its older meaning: close despite a
+failed verify or a missed initiative; it never waives the retro.) `[sprint.retro] required = false` turns the
 requirement off.
 
 ## 3. The funnel
