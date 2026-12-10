@@ -24,7 +24,7 @@ async function adoptRun(call: Call): Promise<number | undefined> {
     // NS-354: the native gate and hs verify over the same mutations, in a throwaway worktree.
     const r = await A.adoptParity(ctx.root, ctx.config);
     console.log(json ? JSON.stringify(r, null, 2) : A.renderParity(r));
-    return r.disagreements ? 1 : 0;
+    return r.disagreements || r.established === false ? 1 : 0;
   }
   if (action === "promote") {
     // NS-357: refused until readiness holds; never touches a census.

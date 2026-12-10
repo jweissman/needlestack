@@ -340,7 +340,7 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const cases = REQUIRED_CASES.map((name) => {
     const seen = runs.flatMap((r) => r.cases.filter((c) => c.case === name));
     const latest = seen.at(-1);
-    return { case: name, seen: seen.some((c) => c.verdict !== "not run"), agreed: latest?.verdict === "agree", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
+    return { case: name, seen: seen.some((c) => c.verdict === "agree" || c.verdict === "disagree"), agreed: latest?.verdict === "agree", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
   });
   const blockers: string[] = [];
   if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed`);
@@ -352,6 +352,7 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const unseen = cases.filter((c) => !c.seen).map((c) => c.case);
   const disagreeing = cases.filter((c) => c.seen && !c.agreed).map((c) => c.case);
   if (!runs.length) blockers.push("no parity run in the window: hs adopt parity");
+  else if (runs.at(-1)!.established === false) blockers.push("parity not established in the latest run: the unchanged case does not pass on both sides (hs adopt parity says why)");
   else {
     if (unseen.length) blockers.push(`acceptance never observed: ${unseen.join(", ")}`);
     if (disagreeing.length) blockers.push(`acceptance not agreeing in the latest run: ${disagreeing.join(", ")}`);

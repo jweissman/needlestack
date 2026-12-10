@@ -1,10 +1,10 @@
 // NS-351 (issue #5): hs provider check says everything wrong with a provider before anything depends on it, and keeps
 // nothing. Each test is a small repository whose provider is written with packages/provider, then broken one way.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkProvider, readStdout } from "./providercheck.ts";
+import { checkProvider, missingHint, readStdout } from "./providercheck.ts";
 
 const PROVIDER = join(import.meta.dir, "../../../packages/provider/src/index.ts");
 const made: string[] = [];
@@ -93,4 +93,33 @@ test("stdout is read strictly: one JSON value and only whitespace around it (NS-
   expect(readStdout('{"a":1}\n')).toEqual({ value: { a: 1 } });
   expect(readStdout("").problem).toBe("printed nothing on stdout");
   expect(readStdout('note\n{"a":1}').problem).toContain('"note"');
+});
+
+test("the worktree run is prepared by [adopt] link and setup, and says what is missing when it is not (NS-476)", async () => {
+  const make = () => {
+    const root = repo('require("node:fs").readFileSync("deps/marker.txt");');
+    mkdirSync(join(root, "deps"));
+    writeFileSync(join(root, "deps/marker.txt"), "x");
+    writeFileSync(join(root, ".gitignore"), "deps/\n");
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "add", ".gitignore"], { cwd: root });
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "ignore"], { cwd: root });
+    return root;
+  };
+  const bare = await checkProvider(make(), "bun provide.ts");
+  expect(verdicts(bare).worktree).toBe("fails");
+  const linked = await checkProvider(make(), "bun provide.ts", { adopt: { link: ["deps"] } });
+  expect(verdicts(linked).worktree).toBe("holds");
+  const setup = await checkProvider(make(), "bun provide.ts", { adopt: { setup: "mkdir deps && echo x > deps/marker.txt" } });
+  expect(verdicts(setup).worktree).toBe("holds");
+  const broken = await checkProvider(make(), "bun provide.ts", { adopt: { link: ["nope"] } });
+  expect(broken.checks.find((c) => c.rule === "worktree")!.detail.join(" ")).toContain("no nope in the main checkout");
+}, 60_000);
+
+test("a worktree missing a dependency gets the link advice (NS-476)", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-hint-"));
+  made.push(root);
+  expect(missingHint(root)).toContain("[adopt] setup");
+  mkdirSync(join(root, "node_modules"));
+  expect(missingHint(root)).toContain('link = ["node_modules"]');
+  expect(missingHint(root, { link: ["node_modules"] })).toContain("link the directory that holds it too");
 });

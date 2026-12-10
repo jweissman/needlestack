@@ -1,9 +1,9 @@
 // hs provider check (NS-351, issue #5): run a provider the way hs will, and say everything wrong with it before
 // anything depends on it. It accepts nothing, writes no census and keeps no result: hs's state is untouched.
 
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
 import { shell } from "./execute.ts";
 
@@ -82,12 +82,67 @@ export function readStdout(stdout: string): { value?: unknown; problem?: string 
   }
 }
 
+/** NS-476: what a throwaway worktree needs before anything runs in it: [adopt] link and [adopt] setup. */
+export interface WorktreeSetup {
+  link?: string[];
+  setup?: string;
+}
+
+export interface Prepared {
+  ok: boolean;
+  /** What was done, one line each (links made, the setup that ran). */
+  did: string[];
+  /** Why it failed: the step and its stderr tail. */
+  problem?: string[];
+}
+
+/** The lines worth showing from a failure's output: all when short, else its first lines, the line that says what is missing or wrong, and its last. */
+export function tail(text: string, n = 6): string[] {
+  const lines = text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
+  if (lines.length <= n) return lines;
+  const first = lines.slice(0, 3);
+  const last = lines.slice(-2);
+  const why = lines.slice(3, -2).find((l) => MISSING_DEPENDENCY.test(l) || /\b(error|ENOENT|not found|no such)\b/i.test(l));
+  return [...first, ...(why ? [why] : []), "…", ...last];
+}
+
 /**
- * A throwaway worktree borrows the checkout's installed dependencies (node_modules is ignored, so a fresh worktree
- * has none): a provider is judged on where it reads the repository, not on whether packages were installed there.
+ * A fresh worktree has none of the checkout's git-ignored files (node_modules above all). The repository says what it
+ * needs, in .haystack, never from the command line: `link` paths are symlinked from the main checkout, then `setup`
+ * (a declared command) runs once in the worktree. A step that cannot be done is a failure to prepare, said as such.
  */
-export function borrowDependencies(root: string, worktree: string): void {
-  if (existsSync(join(root, "node_modules")) && !existsSync(join(worktree, "node_modules"))) symlinkSync(join(root, "node_modules"), join(worktree, "node_modules"), "dir");
+export function prepareWorktree(root: string, worktree: string, s: WorktreeSetup = {}): Prepared {
+  const did: string[] = [];
+  for (const path of s.link ?? []) {
+    const clean = path.replace(/\/+$/, "");
+    if (!clean || isAbsolute(clean) || clean.split("/").includes("..")) return { ok: false, did, problem: [`[adopt] link ${JSON.stringify(path)}: a path inside the repository, relative to its root`] };
+    const from = join(root, clean);
+    const to = join(worktree, clean);
+    if (!existsSync(from)) return { ok: false, did, problem: [`[adopt] link ${JSON.stringify(path)}: there is no ${clean} in the main checkout to link`] };
+    if (existsSync(to)) {
+      did.push(`${clean} is already in the worktree (tracked); not linked`);
+      continue;
+    }
+    mkdirSync(dirname(to), { recursive: true });
+    symlinkSync(from, to, statSync(from).isDirectory() ? "dir" : "file");
+    did.push(`linked ${clean}`);
+  }
+  if (s.setup) {
+    const r = Bun.spawnSync(["sh", "-c", s.setup], { cwd: worktree, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+    if (r.exitCode !== 0) return { ok: false, did, problem: [`[adopt] setup ${JSON.stringify(s.setup)} exited ${r.exitCode}`, ...tail(r.stderr.toString() || r.stdout.toString())] };
+    did.push(`ran setup: ${s.setup}`);
+  }
+  return { ok: true, did };
+}
+
+/** Whether output looks like a dependency missing from the worktree (a package or module that is not installed). */
+export const MISSING_DEPENDENCY = /Cannot find (package|module)|ModuleNotFoundError|No module named|Module not found|error\[E0463\]|could not find crate/i;
+
+/** What to do when a worktree lacks a dependency the checkout has. */
+export function missingHint(root: string, s?: WorktreeSetup): string {
+  if (s?.setup) return "a dependency is missing in the worktree even after [adopt] setup: make setup install it";
+  if (s?.link?.includes("node_modules")) return "node_modules is linked but the dependency is still missing: link the directory that holds it too (e.g. packages/x/node_modules), or declare [adopt] setup";
+  return existsSync(join(root, "node_modules")) ? 'a dependency is missing in the worktree: add [adopt] link = ["node_modules"], or a setup command (e.g. setup = "bun install --frozen-lockfile")' : 'a dependency is missing in the worktree: declare [adopt] setup (e.g. setup = "bun install --frozen-lockfile")';
 }
 
 const head = (root: string) => Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
@@ -96,7 +151,7 @@ const head = (root: string) => Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd
  * Checks a provider command in `root`: twice here, once from a temporary linked worktree at HEAD (removed after).
  * `worktree: false` skips the third run.
  */
-export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string } = {}): Promise<ProviderCheck> {
+export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup } = {}): Promise<ProviderCheck> {
   const timeout = opts.timeout ?? 600;
   const revision = head(root);
   const checks: Check[] = [];
@@ -144,12 +199,16 @@ export async function checkProvider(root: string, command: string, opts: { timeo
     try {
       if (add.exitCode !== 0) put("worktree", "unknown", [`could not add a worktree: ${add.stderr.toString().trim()}`]);
       else {
-        borrowDependencies(root, dir);
+        const prepared = prepareWorktree(root, dir, opts.adopt);
+        if (!prepared.ok) {
+          put("worktree", "fails", ["the worktree could not be prepared", ...prepared.problem!]);
+          return finish(command, revision, runs, checks, counts, opts.name);
+        }
         const there = await runOnce(command, dir, timeout);
         runs.push({ where: "worktree", ms: there.ms, exit: there.exit, bytes: there.stdout.length, ...(there.timedOut ? { timedOut: true } : {}) });
         const value = readStdout(there.stdout).value as Manifest | undefined;
         const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=no"], { cwd: root, stdout: "pipe" }).stdout.toString().trim();
-        if (there.exit !== 0 || there.timedOut || value === undefined) put("worktree", "fails", [`from a linked worktree it ${there.timedOut ?? (there.exit !== 0 ? `exited ${there.exit}` : "printed no manifest")}`, ...there.stderr.slice(-2)]);
+        if (there.exit !== 0 || there.timedOut || value === undefined) put("worktree", "fails", [`from a linked worktree it ${there.timedOut ?? (there.exit !== 0 ? `exited ${there.exit}` : "printed no manifest")}`, ...there.stderr.slice(-2), ...(MISSING_DEPENDENCY.test(there.stderr.join("\n")) ? [missingHint(root, opts.adopt)] : [])]);
         else if (canonical(value) !== canonical(m as Manifest)) put("worktree", dirty ? "unknown" : "fails", [dirty ? "differs from here, but this checkout has uncommitted changes the worktree does not: commit or stash, then check again" : differs(m as Manifest, value)], dirty ? [] : changedIds(m as Manifest, value));
         else put("worktree", "holds");
       }

@@ -276,6 +276,14 @@ export interface HaystackConfig {
     provider?: string;
     oracle?: string;
     mutations?: Record<string, string>;
+    /**
+     * NS-476: what a throwaway worktree needs before any case runs (a fresh worktree has none of the checkout's
+     * git-ignored files). `link` symlinks those paths from the main checkout (e.g. ["node_modules"]); `setup` is a
+     * declared command run once in each worktree (e.g. "bun install --frozen-lockfile"), after the links. Both are
+     * used by hs adopt parity and hs provider check.
+     */
+    link?: string[];
+    setup?: string;
     /** Agreeing revisions readiness needs before promotion (default 5). */
     revisions?: number;
     /** A disagreement a person has explained, by revision (a prefix): listed, no longer a blocker. */

@@ -39,6 +39,12 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const verifyGate = config.gate?.verify?.requires;
   if (verifyGate && config.boundary && Object.keys(config.boundary).length && !verifyGate.some((r) => /^boundar(y|ies)\b/.test(r.trim())))
     add("warning", ".haystack [gate.verify]", "verify-drops-boundaries", `[gate.verify] replaces the default verify and does not require boundaries; add "boundaries" so ${Object.keys(config.boundary).join(", ")} stay checked`);
+  // NS-476: [adopt] link is a list of repository-relative paths, setup one declared command; a typo is an error here, not a surprise in a worktree.
+  const link: unknown = config.adopt?.link;
+  if (link !== undefined && (!Array.isArray(link) || link.some((p) => typeof p !== "string" || !p.trim() || p.startsWith("/") || /^[A-Za-z]:/.test(p) || p.split("/").includes(".."))))
+    add("error", ".haystack [adopt]", "adopt-link", 'link must be a list of paths inside the repository, relative to its root (e.g. link = ["node_modules"]): no absolute path, no ..');
+  const setup: unknown = config.adopt?.setup;
+  if (setup !== undefined && (typeof setup !== "string" || !setup.trim())) add("error", ".haystack [adopt]", "adopt-setup", 'setup must be one command (e.g. setup = "bun install --frozen-lockfile"), run in each throwaway worktree');
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.permissions === undefined) add("warning", `.haystack [support.${name}]`, "support-permissions", `support task ${name} declares no permissions: agents and MCP cannot run it; add permissions = [...]`);

@@ -122,7 +122,7 @@ in a fresh worktree:
 - a failing provider;
 - a linked worktree;
 - an invalidating edit;
-- parity with your native verifier.
+- parity with your native verifier (judged only when the unchanged case passes on both sides; a throwaway worktree needs `[adopt] link = ["node_modules"]` or `setup`, see [adopt.md](../adopt.md)).
 
 Run it as an informational CI job first. Make it required after several main
 revisions hold it.

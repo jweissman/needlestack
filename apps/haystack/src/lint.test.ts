@@ -58,3 +58,10 @@ test("NS-410: a stream whose where names no item field, or uses stream, is a lin
   const r = await lint(root, { register: { sources: ["r.md"] }, stream } as never);
   expect(r.errors.map((e) => `${e.where} ${e.rule}`)).toEqual([".haystack [stream.typo] stream-where", ".haystack [stream.loop] stream-where"]);
 });
+
+test("lint validates [adopt] link and setup (NS-476)", async () => {
+  const bad = await lint(root, { adopt: { link: ["/abs", "../up"], setup: " " } } as never);
+  expect(bad.errors.map((i) => i.rule)).toEqual(expect.arrayContaining(["adopt-link", "adopt-setup"]));
+  const ok = await lint(root, { adopt: { link: ["node_modules", "packages/x/node_modules"], setup: "bun install --frozen-lockfile" } } as never);
+  expect([...ok.errors, ...ok.warnings].filter((i) => i.rule.startsWith("adopt-"))).toEqual([]);
+});

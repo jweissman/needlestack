@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import { workflow } from "./init.ts";
+import { MISSING_DEPENDENCY, prepareWorktree, tail } from "./providercheck.ts";
 import { localState } from "./ledger.ts";
 import { isPure } from "./state.ts";
 import { pinnable, toolVersion } from "./version.ts";
@@ -53,6 +54,13 @@ function manager(root: string): string | undefined {
   return existsSync(join(root, "package.json")) ? "bun" : undefined;
 }
 
+/** NS-476: the [adopt] lines for what a throwaway worktree needs; link is written only when it can work, and a setup is only suggested. */
+function worktreeNeeds(root: string): string {
+  const locked = ["bun.lock", "bun.lockb", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"].some((f) => existsSync(join(root, f)));
+  const link = existsSync(join(root, "node_modules")) && locked ? `link = ["node_modules"]   # git-ignored paths symlinked from this checkout into each throwaway worktree (hs adopt parity, hs provider check)` : `# link = ["node_modules"]   # git-ignored paths symlinked from this checkout into each throwaway worktree`;
+  return `${link}\n# setup = "${manager(root) === "bun" ? "bun install --frozen-lockfile" : "…"}"   # or a declared command run once in each throwaway worktree, after the links`;
+}
+
 /** NS-353: every file adoption would write, and why. Writes nothing. */
 export function planAdoption(root: string, opts: { command?: string; name?: string; oracle?: string; inputs?: string[] }): AdoptPlan {
   const name = opts.name ?? "native";
@@ -82,6 +90,7 @@ census = ${q(CENSUS)}
 [adopt]
 provider = ${q(name)}
 ${opts.oracle ? `oracle = ${q(opts.oracle)}   # the native gate: migration evidence, not a second authority` : `# oracle = "…"   # the repository's own gate, compared by hs adopt parity and hs shadow`}
+${worktreeNeeds(root)}
 # How to remove one identity of each kind, for hs adopt parity (run in a throwaway worktree, never here). hs removes
 # an item by its file and line, and a pin by its proof's test line, when the provider gives them.
 # [adopt.mutations]
@@ -225,6 +234,17 @@ export interface Disposition {
   names: string[];
   /** hs: the rules that did not hold. */
   families?: string[];
+  /** The last lines of stderr (stdout when there is none): why it failed. */
+  tail?: string[];
+}
+
+/** NS-476: one side of the unchanged case, when it did not pass. */
+export interface BaselineFailure {
+  side: "hs" | "native gate" | "provider" | "worktree setup";
+  /** What it ran or what failed. */
+  what: string;
+  exit?: number;
+  lines: string[];
 }
 
 export interface ParityCase {
@@ -235,8 +255,12 @@ export interface ParityCase {
   removed: string[];
   hs?: Disposition;
   oracle?: Disposition;
-  /** agree; disagree (exit differs, or a gate does not name what vanished); not run (and why). */
-  verdict: "agree" | "disagree" | "not run";
+  /**
+   * agree; disagree (exit differs, or a gate does not name what vanished); not run (and why); not judged (NS-476: the
+   * unchanged case did not pass on both sides, so nothing can be told from a mutation); baseline fails (the unchanged
+   * case itself, when it does not pass on both sides).
+   */
+  verdict: "agree" | "disagree" | "not run" | "not judged" | "baseline fails";
   why: string;
 }
 
@@ -249,29 +273,37 @@ export interface ParityRun {
   oracle?: string;
   cases: ParityCase[];
   disagreements: number;
+  /**
+   * NS-476: false when the unchanged case did not pass on both sides: no case was judged, and the run is not
+   * parity. Absent in runs recorded before this existed (read as established).
+   */
+  established?: boolean;
+  baseline?: { failures: BaselineFailure[]; next: string[] };
 }
 
 export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"] as const;
 
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
 
-function provided(cwd: string, command: string): { ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number }[]; pins?: { id: string; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string }[] } } {
-  const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "ignore" });
+function provided(cwd: string, command: string): { exit: number; stderr: string; ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number }[]; pins?: { id: string; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string }[] } } {
+  const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
+  const base = { exit: r.exitCode ?? 1, stderr: r.stderr.toString() };
   try {
     const m = JSON.parse(r.stdout.toString());
-    return { ids: new Set([...(m.items ?? []), ...(m.pins ?? []), ...(m.capabilities ?? [])].map((x: { id: string }) => x.id)), manifest: m };
+    return { ...base, ids: new Set([...(m.items ?? []), ...(m.pins ?? []), ...(m.capabilities ?? [])].map((x: { id: string }) => x.id)), manifest: m };
   } catch {
-    return { ids: new Set() };
+    return { ...base, ids: new Set() };
   }
 }
 
-function run(argv: string[], cwd: string): { exit: number; out: string } {
+function run(argv: string[], cwd: string): { exit: number; out: string; err: string } {
   const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
-  return { exit: r.exitCode ?? 1, out: `${r.stdout.toString()}\n${r.stderr.toString()}` };
+  return { exit: r.exitCode ?? 1, out: `${r.stdout.toString()}\n${r.stderr.toString()}`, err: r.stderr.toString() || r.stdout.toString() };
 }
 
-function disposition(r: { exit: number; out: string }, removed: string[], families = false): Disposition {
+function disposition(r: { exit: number; out: string; err?: string }, removed: string[], families = false): Disposition {
   const d: Disposition = { exit: r.exit, fails: r.exit !== 0, names: removed.filter((id) => r.out.includes(id)) };
+  if (r.exit !== 0 && r.err !== undefined) d.tail = tail(r.err);
   if (families) {
     const last = r.out.trim().split("\n").reverse().find((l) => l.startsWith("{") && l.includes('"evidence"'));
     try {
@@ -315,7 +347,7 @@ function defaultMutation(cwd: string, kind: "item" | "pin" | "capability", m: Re
  * mutation is undone by removing the worktree whatever happens. A case agrees when both gates give the same exit
  * disposition and, when they fail, both name what vanished. Kept in <git-dir>/haystack/adopt.ndjson.
  */
-export async function adoptParity(root: string, config: HaystackConfig): Promise<ParityRun> {
+export async function adoptParity(root: string, config: HaystackConfig, opts: { self?: string[] } = {}): Promise<ParityRun> {
   const name = config.adopt?.provider ?? Object.keys(config.provider ?? {}).find((n) => config.provider![n]!.command);
   const provider = name ? config.provider?.[name] : undefined;
   if (!name || !provider?.command) throw new Error("no provider to compare: hs adopt provider --command CMD, or [adopt] provider = NAME");
@@ -323,19 +355,40 @@ export async function adoptParity(root: string, config: HaystackConfig): Promise
   const revision = git(root, "rev-parse", "HEAD").stdout.toString().trim();
   const wt = mkdtempSync(join(tmpdir(), "hs-adopt-parity-"));
   const cases: ParityCase[] = [];
-  const hs = (...a: string[]) => run([...selfArgv(), "--root", wt, ...a], wt);
+  const hs = (...a: string[]) => run([...(opts.self ?? selfArgv()), "--root", wt, ...a], wt);
   const census = provider.census;
+  // The run, recorded. `failures` (NS-476): the unchanged case did not pass on both sides, so every case but it is "not judged".
+  const finishRun = (failures?: BaselineFailure[]): ParityRun => {
+    if (failures) {
+      const first = cases.find((c) => c.case === "unchanged");
+      cases.length = 0;
+      for (const label of CASES)
+        cases.push(label === "unchanged"
+          ? { ...(first ?? { kind: "source" as const, removed: [] }), case: label, verdict: "baseline fails", why: `the unchanged case does not pass on both sides (${failures.map((f) => f.side).join(", ")}): parity is not established` }
+          : { case: label, kind: "source", removed: [], verdict: "not judged", why: "the unchanged case does not pass on both sides, so nothing can be told from a change" });
+    }
+    const v = toolVersion();
+    const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length, ...(failures ? { established: false, baseline: { failures, next: baselineNext(root, config, failures) } } : { established: true }) };
+    if (!isPure()) {
+      const path = localState(root, "adopt.ndjson");
+      mkdirSync(dirname(path), { recursive: true });
+      appendFileSync(path, `${JSON.stringify(out)}\n`);
+    }
+    return out;
+  };
   try {
     const added = git(root, "worktree", "add", "--detach", "-q", wt, "HEAD");
     if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
-    (await import("./providercheck.ts")).borrowDependencies(root, wt);
+    const prepared = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
+    if (!prepared.ok) return finishRun([{ side: "worktree setup", what: "the worktree could not be prepared", lines: prepared.problem! }]);
     const wtState = git(wt, "rev-parse", "--absolute-git-dir").stdout.toString().trim();
     // A census not yet committed is made here, in the worktree: the harness needs one; the repository's is untouched.
     if (census && !existsSync(join(wt, census))) {
       hs("verify");
       hs("ratchets", "--update");
     }
-    const keep = census ? ["-e", census] : [];
+    // The census, and the linked paths: a symlink is untracked unless .gitignore matches it as a file, and git clean would remove it.
+    const keep = [...(census ? [census] : []), ...(config.adopt?.link ?? []).map((l) => l.replace(/\/+$/, ""))].flatMap((e) => ["-e", e]);
     const restore = () => (git(wt, "checkout", "--", "."), git(wt, "clean", "-fdq", ...keep));
     const base = provided(wt, provider.command);
     const gates = (removed: string[]) => ({
@@ -364,6 +417,14 @@ export async function adoptParity(root: string, config: HaystackConfig): Promise
     // Unchanged, cold and warm.
     const unchanged = judge({ case: "unchanged", kind: "source", removed: [], ...gates([]) }, false);
     cases.push(unchanged);
+    // NS-476: parity is a comparison of two gates that both work. When the unchanged case does not pass on both
+    // sides, a mutation that "agrees" only shows both fail for the same unrelated reason: judge nothing.
+    const broken = [
+      ...(unchanged.hs?.fails ? [{ side: "hs" as const, what: "hs verify", exit: unchanged.hs.exit, lines: unchanged.hs.tail ?? [] }] : []),
+      ...(unchanged.oracle?.fails ? [{ side: "native gate" as const, what: oracle!, exit: unchanged.oracle.exit, lines: unchanged.oracle.tail ?? [] }] : []),
+      ...(unchanged.hs?.fails && (base.exit !== 0 || !base.manifest) ? [{ side: "provider" as const, what: provider.command, exit: base.exit, lines: tail(base.stderr).length ? tail(base.stderr) : [base.exit === 0 ? "it printed no manifest on stdout" : `exited ${base.exit} with no output on stderr`] }] : []),
+    ];
+    if (broken.length) return finishRun(broken);
     rmSync(join(wtState, "haystack"), { recursive: true, force: true });
     cases.push(judge({ case: "cold", kind: "state", removed: [], hs: disposition(hs("verify", "--json"), [], true) }, unchanged.oracle?.fails ?? false));
     cases.push(judge({ case: "warm", kind: "state", removed: [], hs: disposition(hs("verify", "--json"), [], true) }, unchanged.oracle?.fails ?? false));
@@ -421,14 +482,23 @@ export async function adoptParity(root: string, config: HaystackConfig): Promise
     git(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
   }
-  const v = toolVersion();
-  const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length };
-  if (!isPure()) {
-    const path = localState(root, "adopt.ndjson");
-    mkdirSync(dirname(path), { recursive: true });
-    appendFileSync(path, `${JSON.stringify(out)}\n`);
-  }
-  return out;
+  return finishRun();
+}
+
+/** NS-476: what to do about a baseline that fails. */
+function baselineNext(root: string, config: HaystackConfig, failures: BaselineFailure[]): string[] {
+  const all = failures.flatMap((f) => f.lines).join("\n");
+  const next: string[] = [];
+  if (failures.some((f) => f.side === "worktree setup")) next.push("fix [adopt] link / setup in .haystack: the worktree is prepared with them before any case");
+  else if (MISSING_DEPENDENCY.test(all)) {
+    const { link, setup } = config.adopt ?? {};
+    if (setup) next.push("a dependency is missing in the throwaway worktree even after [adopt] setup: make setup install it");
+    else if (link?.includes("node_modules")) next.push('node_modules is linked but the dependency is still missing: link the directory that holds it too (e.g. link = ["node_modules", "packages/x/node_modules"]), or declare [adopt] setup = "…"');
+    else if (existsSync(join(root, "node_modules"))) next.push('a dependency is missing in the throwaway worktree, which has no node_modules: add [adopt] link = ["node_modules"], or [adopt] setup = "bun install --frozen-lockfile"');
+    else next.push('a dependency is missing in the throwaway worktree: declare [adopt] setup = "…" (the command that installs it)');
+  } else next.push("make the unchanged case pass on both sides first: run each failing command in a clean checkout at this revision (git worktree add --detach DIR HEAD) and fix what it says; [adopt] link / setup prepare the worktree if it only lacks git-ignored files");
+  next.push("then run hs adopt parity again: until the unchanged case passes on both sides, nothing is judged");
+  return next;
 }
 
 export function parityRuns(root: string): ParityRun[] {
@@ -444,11 +514,17 @@ export function parityRuns(root: string): ParityRun[] {
 }
 
 export function renderParity(r: ParityRun): string {
-  const mark = { agree: "✓", disagree: "✗", "not run": "?" } as const;
+  const mark = { agree: "✓", disagree: "✗", "not run": "?", "not judged": "-", "baseline fails": "✗" } as const;
   const out = [`ADOPT PARITY  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
   for (const c of r.cases) {
     const gates = [c.hs ? `hs ${c.hs.fails ? "fails" : "passes"}` : "", c.oracle ? `native ${c.oracle.fails ? "fails" : "passes"}` : ""].filter(Boolean).join(", ");
     out.push(`  ${mark[c.verdict]} ${c.case.padEnd(20)} ${gates.padEnd(30)} ${c.why}`);
+  }
+  if (r.established === false) {
+    out.push("✗ parity not established: the unchanged case does not pass on both sides, so no case was judged", "");
+    for (const f of r.baseline?.failures ?? []) out.push(`  ${f.side}${f.exit !== undefined ? ` (exit ${f.exit})` : ""}: ${f.what}`, ...(f.lines.length ? f.lines.map((l) => `    ${l}`) : ["    (it printed nothing)"]));
+    out.push("", "Next:", ...(r.baseline?.next ?? []).map((n) => `  - ${n}`));
+    return out.join("\n");
   }
   const notRun = r.cases.filter((c) => c.verdict === "not run").length;
   out.push("", r.disagreements ? `✗ ${r.disagreements} disagreement${r.disagreements === 1 ? "" : "s"}: each is a reason not to promote yet` : `✓ no disagreement${notRun ? `; ${notRun} case${notRun === 1 ? "" : "s"} not run (see above)` : ""}`);

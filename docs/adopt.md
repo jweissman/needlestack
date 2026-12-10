@@ -241,7 +241,8 @@ evidence says otherwise (issue #5; the fixture is `examples/ledger`):
    overwrites. Write the provider with `packages/provider` so the digest, the
    order and the summary are hs's own.
 2. **Check.** `hs provider check --name native` runs it twice and from a
-   linked worktree, and keeps nothing.
+   linked worktree, and keeps nothing. The worktree is prepared as `[adopt]
+   link` and `setup` say (step 4).
 3. **Census.** `hs verify`, then `hs ratchets --update` writes the provider's
    census (`ratchets/haystack-census.json`). Adoption never writes it.
 4. **Parity.** `hs adopt parity` runs hs verify and the native gate over the
@@ -255,6 +256,30 @@ evidence says otherwise (issue #5; the fixture is `examples/ledger`):
    [adopt.mutations]
    missing_capability = "bun -e '…remove one capability from doc/feature-map.json…'"
    ```
+
+   **Parity judges only a working baseline.** If the unchanged case does not
+   pass on both sides (hs and the native gate), no case is judged: the others
+   are `not judged`, never a tick; the verdict is "parity not established";
+   `hs adopt parity` exits nonzero; and the output names each failing side
+   (hs, the native gate, the provider) with its first and last error lines and
+   the next step. Two gates that both fail for the same unrelated reason
+   would otherwise "agree" on every mutation. The usual cause is a throwaway
+   worktree with none of the checkout's git-ignored files (no `node_modules`).
+   Say what it needs in `.haystack`; the same preparation runs in `hs provider
+   check`'s worktree:
+
+   ```toml
+   [adopt]
+   link = ["node_modules"]                 # symlinked from the main checkout; no install, nothing to fail
+   # setup = "bun install --frozen-lockfile"  # or a declared command, run once in each worktree after the links
+   ```
+
+   `link` takes repository-relative paths (a monorepo with a package's own
+   `node_modules` lists it too). `setup` is a declared command, like a support
+   task, never one from the command line. `hs adopt provider` writes `link =
+   ["node_modules"]` when the repository has a `node_modules` and a lockfile,
+   and a commented `setup` otherwise. When the failure reads "Cannot find
+   package/module", the next step says to add one. `hs lint` checks both keys.
 5. **Observe.** In CI (the shadow workflow) or by hand, `hs shadow --adoption`
    records, per revision, whether hs and the native gate pass, and whether the
    provider holds.

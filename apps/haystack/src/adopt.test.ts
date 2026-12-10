@@ -1,10 +1,11 @@
 // Issue #5: provider adoption. The plan writes nothing; init recognises a control plane; readiness is a factual
 // disposition that refuses promotion while anything is unexplained or unobserved.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdoption, planAdoption, planPromotion, type ParityRun } from "./adopt.ts";
+import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
+import { adoptParity, applyAdoption, planAdoption, planPromotion, renderParity, type ParityRun } from "./adopt.ts";
 import { controlPlane } from "./init.ts";
 import { gateReadiness, REQUIRED_CASES, type ShadowObservation } from "./shadow.ts";
 
@@ -105,3 +106,124 @@ test("offboarding removes what adoption wrote and the provider's census, and kee
   const files = haystackFiles(root, { provider: { native: { command: "bun scripts/haystack.ts provide", census: "ratchets/haystack-census.json" } } } as never);
   expect(files).toEqual([".github/workflows/haystack-shadow.yml", ".haystack", ".haystack-adoption.json", "ratchets/haystack-census.json", "test/haystack-adoption.test.ts"]);
 });
+
+// NS-476: parity judges only when the unchanged case passes on both sides.
+const PROVIDER_LIB = join(import.meta.dir, "../../../packages/provider/src/index.ts");
+
+/** A repository whose provider and native gate both need deps/marker.txt, a git-ignored file that a fresh worktree lacks. */
+function needy(adopt = ""): string {
+  const root = dir();
+  mkdirSync(join(root, "deps"));
+  writeFileSync(join(root, "deps/marker.txt"), "installed\n");
+  writeFileSync(join(root, ".gitignore"), "deps/\n");
+  writeFileSync(join(root, "notes.md"), "# notes\nK-1 roads are continuous\nK-2 bridges hold\n");
+  writeFileSync(
+    join(root, "provide.ts"),
+    `import { readFileSync } from "node:fs";
+import { emit, manifest, revision } from ${JSON.stringify(PROVIDER_LIB)};
+readFileSync("deps/marker.txt"); // Cannot find: ENOENT, as a missing package would
+const items = readFileSync("notes.md", "utf8").split("\\n").flatMap((l, i) => { const m = /^(K-\\d+) (.*)/.exec(l); return m ? [{ id: m[1], what: m[2], state: "open", capability: "travel", file: "notes.md", line: i + 1 }] : []; });
+emit(manifest({ revision: revision(), capabilities: [{ id: "travel", title: "Travel" }], items, pins: [] }));
+`,
+  );
+  writeFileSync(join(root, "gate.sh"), `test -f deps/marker.txt || { echo "Cannot find package deem from packages/lang/src/parse.ts" >&2; exit 1; }\ngrep -q K-1 notes.md && grep -q K-2 notes.md || { echo "K-1 or K-2 has vanished" >&2; exit 1; }\n`);
+  writeFileSync(
+    join(root, ".haystack"),
+    `[register]
+sources = ["provider:native"]
+
+[atlas]
+source = "provider:native"
+
+[provider.native]
+command = "bun provide.ts"
+inputs = ["notes.md"]
+census = "ratchets/haystack-census.json"
+
+[adopt]
+provider = "native"
+oracle = "sh gate.sh"
+${adopt}
+`,
+  );
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdout: "ignore", stderr: "ignore" });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "one");
+  return root;
+}
+const parityIn = async (root: string) => {
+  return adoptParity(root, Bun.TOML.parse(readFileSync(join(root, ".haystack"), "utf8")) as HaystackConfig, { self: [process.execPath, join(import.meta.dir, "../../../bin/hs")] });
+};
+
+test("parity does not judge when the unchanged case fails on both sides, names why, and says the next step (NS-476)", async () => {
+  const root = needy();
+  const r = await parityIn(root);
+  expect(r.established).toBe(false);
+  expect(r.disagreements).toBe(0);
+  expect(r.cases).toHaveLength(12);
+  expect(r.cases.find((c) => c.case === "unchanged")!.verdict).toBe("baseline fails");
+  const others = r.cases.filter((c) => c.case !== "unchanged");
+  expect(others.every((c) => c.verdict === "not judged")).toBe(true);
+  expect(r.cases.some((c) => c.verdict === "agree")).toBe(false);
+  const sides = r.baseline!.failures.map((f) => f.side);
+  expect(sides).toEqual(expect.arrayContaining(["hs", "native gate", "provider"]));
+  expect(r.baseline!.failures.find((f) => f.side === "native gate")!.lines.join("\n")).toContain("Cannot find package deem");
+  expect(r.baseline!.failures.find((f) => f.side === "provider")!.lines.join("\n")).toContain("ENOENT");
+  // The next step names the dependency: there is no node_modules here, so it asks for a setup; with one, a link.
+  expect(r.baseline!.next.join(" ")).toContain("[adopt] setup");
+  const text = renderParity(r);
+  expect(text).toContain("parity not established");
+  expect(text).not.toContain("✓ no disagreement");
+  expect(text).not.toMatch(/✓ (cold|warm|missing)/);
+  expect(Bun.spawnSync(["git", "worktree", "list"], { cwd: root }).stdout.toString().trim().split("\n")).toHaveLength(1);
+}, 60_000);
+
+test("a missing node_modules gets the link advice; link makes the baseline pass and parity judges (NS-476)", async () => {
+  const root = needy('link = ["deps"]');
+  const withModules = needy();
+  mkdirSync(join(withModules, "node_modules"));
+  const broke = await parityIn(withModules);
+  expect(broke.established).toBe(false);
+  // The failure above says "Cannot find package"; node_modules exists, so the link is what to add.
+  expect(broke.baseline!.next.join(" ")).toContain('link = ["node_modules"]');
+
+  const r = await parityIn(root);
+  expect(r.established).toBe(true);
+  expect(r.cases.find((c) => c.case === "unchanged")!.verdict).toBe("agree");
+  expect(r.cases.filter((c) => c.verdict === "not judged")).toEqual([]);
+  expect(r.cases.find((c) => c.case === "missing item")!.verdict).toBe("agree");
+  expect(renderParity(r)).toContain("no disagreement");
+}, 60_000);
+
+test("setup runs once in each throwaway worktree, before any case; a failing setup is named, not judged (NS-476)", async () => {
+  const count = join(dir(), "count");
+  const root = needy(`setup = "mkdir -p deps && echo ok > deps/marker.txt && echo x >> ${count}"`);
+  const r = await parityIn(root);
+  expect(r.established).toBe(true);
+  expect(readFileSync(count, "utf8")).toBe("x\n");
+  expect(existsSync(join(root, "deps/marker.txt"))).toBe(true); // the checkout's own, untouched
+
+  const bad = await parityIn(needy('setup = "echo no network >&2; exit 7"'));
+  expect(bad.established).toBe(false);
+  expect(bad.baseline!.failures[0]).toMatchObject({ side: "worktree setup" });
+  expect(bad.baseline!.failures[0]!.lines.join("\n")).toContain("no network");
+  expect(bad.cases.every((c) => c.verdict !== "agree")).toBe(true);
+}, 60_000);
+
+test("hs adopt parity exits nonzero when parity is not established; hs adopt provider writes link only where it can work (NS-476)", () => {
+  const root = needy();
+  const r = Bun.spawnSync(["bun", join(import.meta.dir, "../../../bin/hs"), "adopt", "parity"], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  expect(r.exitCode).toBe(1);
+  expect(r.stdout.toString()).toContain("parity not established");
+
+  const bare = dir();
+  writeFileSync(join(bare, "package.json"), "{}");
+  expect(planAdoption(bare, {}).files[0]!.text).toContain('# link = ["node_modules"]');
+  mkdirSync(join(bare, "node_modules"));
+  expect(planAdoption(bare, {}).files[0]!.text).toContain('# link = ["node_modules"]'); // no lockfile: not written
+  writeFileSync(join(bare, "bun.lock"), "");
+  const text = planAdoption(bare, {}).files[0]!.text;
+  expect(text).toMatch(/^link = \["node_modules"\]/m);
+  expect(text).toContain('# setup = "bun install --frozen-lockfile"');
+}, 60_000);

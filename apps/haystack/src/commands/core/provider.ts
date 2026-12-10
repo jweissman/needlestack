@@ -16,7 +16,9 @@ async function providerRun(call: Call): Promise<number | undefined> {
   }
   if (!command) return undefined;
   const { checkProvider, renderCheck } = await import("../../providercheck.ts");
-  const r = await checkProvider(root, command, { timeout: one(o, "timeout") ? Number(one(o, "timeout")) : undefined, worktree: !o.flags.has("no-worktree"), name });
+  // NS-476: the worktree run is prepared as [adopt] link and setup say (a checkout without .haystack has neither).
+  const adopt = o.flags.has("no-worktree") ? undefined : (await call.context().catch(() => undefined))?.config.adopt;
+  const r = await checkProvider(root, command, { adopt: adopt && { link: adopt.link, setup: adopt.setup }, timeout: one(o, "timeout") ? Number(one(o, "timeout")) : undefined, worktree: !o.flags.has("no-worktree"), name });
   console.log(json ? JSON.stringify(r, null, 2) : renderCheck(r));
   return r.outcome === "holds" ? 0 : 1;
 }
