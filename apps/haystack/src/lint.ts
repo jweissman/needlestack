@@ -10,7 +10,7 @@ import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins } from "./pins.ts";
 import { gateProblems } from "./requirements.ts";
-import { DEFAULT_KINDS, distance, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
+import { DEFAULT_KINDS, within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
   level: "error" | "warning";
@@ -147,7 +147,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       // The repository's own columns (source, notes, links) are its words and stay unread; only a near miss of a
       // column Haystack reads ("stauts") is worth a word.
       for (const col of t.header) {
-        const near = KNOWN_COLUMNS.includes(col) ? undefined : KNOWN_COLUMNS.find((k) => k.length > 3 && distance(col, k) <= (k.length >= 6 ? 2 : 1));
+        const near = KNOWN_COLUMNS.includes(col) ? undefined : KNOWN_COLUMNS.find((k) => k.length > 3 && within(col, k, k.length >= 6 ? 2 : 1));
         if (near) add("warning", where, "unknown-column", `column "${col}" is not read; did you mean "${near}"?`);
       }
       for (const need of ["what", "state", "pri"]) if (!t.header.some((h) => KNOWN_COLUMNS.includes(h) && aliasOf(h) === need)) add("warning", where, "missing-column", `table has no ${need} column`);

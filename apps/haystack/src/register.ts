@@ -121,6 +121,12 @@ export function distance(a: string, b: string): number {
   return d[a.length]![b.length]!;
 }
 
+/**
+ * Whether two words are within `max` edits: the length difference bounds the distance from below, so a long cell
+ * (a register whose state column holds a paragraph) costs nothing to rule out (NS-320: 18 s of a cold stats on Kyrie).
+ */
+export const within = (a: string, b: string, max: number): boolean => Math.abs(a.length - b.length) <= max && distance(a, b) <= max;
+
 /** The states this register can hold: the four, plus any the older list form declared. */
 export const statesOf = (config: RegisterConfig = {}) => Object.keys(stateWords(config));
 export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support", "feature", "debt"];
@@ -483,7 +489,7 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     if (prior) faults.push(`${where}: duplicate id ${item.id} (first at ${prior.source}:${prior.line})`);
     if (item.state && !stateOf(item.state, words)) {
       // A typo of a known word, or a word of the repository's own that nobody has said the meaning of yet.
-      const near = Object.values(words).flat().find((w) => w.length > 3 && distance(item.state, w) <= 2);
+      const near = Object.values(words).flat().find((w) => w.length > 3 && within(item.state, w, 2));
       faults.push(`${where}: ${item.id} has unknown state "${item.state}" (${near ? `did you mean "${near}"?` : `say which state it means in .haystack: [register] states = { closed = ["${item.state}"] }, or open, active, held`})`);
     }
     if (!kinds.includes(item.kind)) faults.push(`${where}: ${item.id} has unknown kind "${item.kind}"`);
