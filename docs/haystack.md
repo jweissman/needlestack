@@ -14,10 +14,9 @@ Unqualified commands are reserved for Haystack intrinsics:
 
 ```text
 hs pins
-hs ratchets --against main
+hs ratchets
 hs land feature/parser
-hs stack branch-a branch-b
-hs batch pr:184 pr:207
+hs land lane-a lane-b
 hs serve
 ```
 

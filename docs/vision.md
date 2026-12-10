@@ -68,8 +68,8 @@ An unqualified command is a Haystack intrinsic:
 ```text
 hs land feature/parser
 hs pins
-hs ratchets --against main
-hs stack branch-a branch-b
+hs ratchets
+hs land lane-a lane-b
 ```
 
 An extension task is always qualified:

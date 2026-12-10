@@ -8,10 +8,11 @@ targets:
   - "register: no open P0"
   - "register: no open defect in landing"
   - "register: no open defect in adopt"
+  - "register: no open P1 in adopt"
 epics: []
 initiatives: []
 target: 2026-12-24
-scope: "id in (NS-320, NS-334, NS-335, NS-365, NS-370, NS-372, NS-447, NS-448, NS-449, NS-450, NS-451, NS-452, NS-453, NS-460)"
+scope: "id in (NS-320, NS-334, NS-335, NS-365, NS-370, NS-372, NS-447, NS-448, NS-449, NS-450, NS-451, NS-452, NS-453, NS-460, NS-471)"
 ---
 
 # m1-alpha-r1 (steady-heron)
@@ -29,6 +30,12 @@ The S-6 retro ([decision](../../../../decisions/2026-12-10-retro-m1-and-nouns.md
   - a shadow run has produced its first-gate proposal (NS-334).
 - The owner cuts a release and answers issues #7–#9.
 - Kyrie pins that release, and its required gate runs a week with no false failure.
+
+**Revised 2026-12-10 (review).** The targets above measured only needlestack. NS-471 adds the rehearsal: a
+release-candidate hs adopts a fresh Kyrie clone the way the integrator would, before we ask them to. The target
+"no open P1 in adopt" holds only when it is closed (NS-310, external trials, is also P1 in adopt and is out of this
+mission's scope: it is held for m1). First contact with Kyrie's clone that day found the 21 s cold stats (NS-320),
+hs loading Kyrie's bunfig preload, in the compiled release too (NS-466), and prose read as priorities (NS-468).
 
 **In scope.**
 
