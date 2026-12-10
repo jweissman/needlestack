@@ -80,6 +80,25 @@ writes "Closed without a retro: R" where the retro would be. (`--force` keeps it
 failed verify or a missed initiative; it never waives the retro.) `[sprint.retro] required = false` turns the
 requirement off.
 
+### Closing on a release (NS-475)
+
+A sprint ends on a release the owner reads before the next one starts. `hs sprint retro` gains a **release** row
+(and `release` in `--json`): the `v*` tag cut from the sprint (the oldest one that contains the sprint's last landing,
+the newest "Land ...: close its register item" commit in the window), its commit, whether it contains that landing, and the release
+workflow's conclusion and URL. When no tag holds the landing it says so and gives the command that releases:
+`gh workflow run release.yml -f version=X.Y.Z` with X.Y.Z the next patch after the latest `v*` tag. It never suggests
+pushing a tag by hand. `sprint/S-N` tags are not releases.
+
+The facts split in two. The tag and its ancestry are local git, so they are known offline. The run's conclusion
+comes from one named, injectable lookup (`gh run list --workflow release.yml`, only when `gh` exists); tests
+inject a fake. When it cannot say, the report reads "release run: unknown (gh unavailable)" and that counts as not
+proven.
+
+`[sprint.retro] release = "required" | "optional"` (default `optional`, so adopters are unchanged; needlestack's own
+`.haystack` says `required`). With `required`, `hs sprint cycle --apply` refuses unless the release is proven (tag holds
+the last landing, run succeeded). `--no-release --reason R` closes anyway and writes "Closed without a release: R" in
+the review. `--no-retro` and `--no-release` are separate waivers.
+
 ## 3. The funnel
 
 `[sprint] scope = "strict" | "warn" | "off"`. The default is `warn`. needlestack sets `strict`.
@@ -119,4 +138,5 @@ The check runs at three points, each the earliest place where the work becomes r
 
 - NS-447 `hs sprint retro`: report, questions, record, actions as items.
 - NS-448 `hs sprint cycle` requires the retro.
+- NS-475 A sprint closes on a release: the retro reports it, `cycle` requires it (`[sprint.retro] release`).
 - NS-449 The funnel: `[sprint] scope`, the three checkpoints, `hs sprint add`, `#hotfix`.

@@ -56,7 +56,10 @@ without splitting the world into flags.
   retro --apply` first. `--force` still means "close despite a failed verify or a
   missed initiative"; `--no-retro --reason R` closes without a retro and writes
   `_Closed without a retro: R_` in its place. `[sprint.retro] required = false`
-  turns the check off (it is on wherever sprints are cycled).
+  turns the check off (it is on wherever sprints are cycled). With `[sprint.retro]
+  release = "required"` (default `optional`) it also refuses until a `v*` tag cut from
+  the sprint has a succeeded release run (`hs sprint retro` shows the release and the
+  command that cuts one); `--no-release --reason R` closes without one, recorded.
 - **`hs kanban`** is the board; `--sprint` shows only the sprint's cards.
 
 ## The burnzone

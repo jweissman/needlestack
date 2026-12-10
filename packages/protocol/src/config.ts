@@ -217,6 +217,8 @@ export interface SprintRetroConfig {
   questions?: string[];
   /** A sprint cannot close without its retro (default true); false turns the check off. */
   required?: boolean;
+  /** A sprint closes on a release (NS-475): "required" makes `hs sprint cycle` refuse without a v* tag cut from the sprint whose release run succeeded; "optional" (the default) does not ask. */
+  release?: "required" | "optional";
   /** A declared [support.NAME] task whose output is appended under "Also" (run by `hs sprint retro --apply`). */
   support?: string;
 }

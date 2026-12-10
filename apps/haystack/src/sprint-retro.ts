@@ -26,6 +26,8 @@ export interface RetroSettings {
   questions: string[];
   /** Closing needs a retro: true unless [sprint.retro] required = false. (cycle needs streams and a sprint file, so a repository that cycles has sprints configured.) */
   required: boolean;
+  /** NS-475: "required" means a sprint closes on a release (a v* tag cut from it, its run proven); "optional" (the default) does not ask. */
+  release: "required" | "optional";
   support?: string;
 }
 
@@ -33,7 +35,8 @@ export function retroConfig(config: HaystackConfig): RetroSettings {
   const r: SprintRetroConfig = config.sprint?.retro ?? {};
   const questions = r.questions?.length ? r.questions.map((q) => String(q).trim()).filter(Boolean) : DEFAULT_QUESTIONS;
   if (r.support !== undefined && !config.support?.[r.support]) throw new Error(`[sprint.retro] support = "${r.support}" is not a declared [support.${r.support}] task`);
-  return { questions, required: r.required !== false, ...(r.support ? { support: r.support } : {}) };
+  if (r.release !== undefined && r.release !== "required" && r.release !== "optional") throw new Error(`[sprint.retro] release = "${r.release}": expected "required" or "optional"`);
+  return { questions, required: r.required !== false, release: r.release ?? "optional", ...(r.support ? { support: r.support } : {}) };
 }
 
 // ---- The report ----
@@ -56,6 +59,93 @@ export interface RetroReport {
   foundLate: { id: string; what: string; how: string[] }[];
   surface: { commands: number; newSections: string[] | "not measured" };
   decisions: { added: string[]; retroActionsOpen: string[] };
+  release: ReleaseFacts;
+}
+
+// ---- The release (NS-475) ----
+
+/** A workflow run as the lookup reports it. */
+export interface ReleaseRun {
+  conclusion: string;
+  url: string;
+}
+
+/**
+ * The named capability that asks GitHub how the release workflow ran for a tag. It returns undefined when it cannot know
+ * (no gh, offline, no run found). Injected so tier-0 tests never touch the network; the default shells only `gh run list`.
+ */
+export type ReleaseRunLookup = (root: string, tag: string, sha: string, at: Date) => ReleaseRun | undefined;
+
+export interface ReleaseFacts {
+  /** The commit of the sprint's last landing ("Land ID…: close its register item" on trunk), if the window has one. */
+  lastLanding?: string;
+  /** The earliest v* tag that contains the last landing; absent when no tag does. */
+  tag?: string;
+  commit?: string;
+  /** The newest v* tag, whether or not it contains the landing. */
+  latest?: string;
+  /** The tag contains the last landing. */
+  contains: boolean;
+  /** The release workflow's run for the tag, when known. */
+  run: "success" | "unknown" | string;
+  url?: string;
+  /** Why the run is unknown. */
+  why?: string;
+  /** Tag cut from the sprint and its run succeeded. */
+  proven: boolean;
+  /** The command that cuts the release (never a tag pushed by hand). */
+  command: string;
+}
+
+export const nextPatch = (latest: string | undefined) => {
+  const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(latest ?? "");
+  return m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : "0.1.0";
+};
+
+/** Runs of release.yml that belong to a tag: its own push run, one at its commit, or the dispatch run whose span holds the tag commit's time. */
+export function matchRun(runs: { conclusion?: string; status?: string; url: string; headBranch?: string; headSha?: string; createdAt?: string; updatedAt?: string }[], tag: string, sha: string, at: Date): ReleaseRun | undefined {
+  const slack = 120_000;
+  const mine = runs.filter((r) => r.headBranch === tag || r.headSha === sha || (r.createdAt && r.updatedAt && new Date(r.createdAt).getTime() - slack <= at.getTime() && at.getTime() <= new Date(r.updatedAt).getTime() + slack));
+  const best = mine.find((r) => r.conclusion === "success") ?? mine[0];
+  return best ? { conclusion: best.conclusion || best.status || "unknown", url: best.url } : undefined;
+}
+
+/** The default lookup: `gh run list --workflow release.yml` when gh exists; anything else is "unknown". */
+export const ghReleaseRun: ReleaseRunLookup = (root, tag, sha, at) => {
+  if (!Bun.which("gh")) return undefined;
+  try {
+    const r = Bun.spawnSync(["gh", "run", "list", "--workflow", "release.yml", "--limit", "30", "--json", "conclusion,status,url,headBranch,headSha,createdAt,updatedAt"], { cwd: root, stdout: "pipe", stderr: "pipe", timeout: 20_000 });
+    if (r.exitCode !== 0) return undefined;
+    return matchRun(JSON.parse(r.stdout.toString()), tag, sha, at);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The release cut from a sprint: local git says the tag and whether it holds the last landing; the lookup says how its run ended. */
+export function releaseFacts(root: string, window: { from: Date; to?: Date }, lookup: ReleaseRunLookup = ghReleaseRun): ReleaseFacts {
+  const tags = (git(root, "tag", "--list", "v*", "--sort=-v:refname") ?? "").split("\n").map((t) => t.trim()).filter((t) => /^v\d/.test(t));
+  const latest = tags[0];
+  const command = `gh workflow run release.yml -f version=${nextPatch(latest)}`;
+  const log = git(root, "log", "--first-parent", `--since=${window.from.toISOString()}`, ...(window.to ? [`--until=${window.to.toISOString()}`] : []), "--extended-regexp", "--grep=^Land .*: close (its|their) register item", "-1", "--format=%H");
+  const lastLanding = log?.trim() || undefined;
+  const base = { ...(lastLanding ? { lastLanding } : {}), ...(latest ? { latest } : {}), command };
+  // The tag cut from the sprint is the oldest release that holds its last landing.
+  const holding = lastLanding ? (git(root, "tag", "--list", "v*", "--contains", lastLanding, "--sort=v:refname") ?? "").split("\n").map((t) => t.trim()).filter((t) => /^v\d/.test(t)) : [];
+  const tag = holding[0];
+  if (!tag) return { ...base, contains: false, run: "unknown", why: lastLanding ? "no v* tag contains the last landing" : "no landing in the window", proven: false };
+  const info = git(root, "log", "-1", "--format=%H%x09%cI", `refs/tags/${tag}^{commit}`)?.trim().split("\t");
+  const commit = info?.[0];
+  const run = commit ? lookup(root, tag, commit, new Date(info![1]!)) : undefined;
+  if (!run) return { ...base, tag, ...(commit ? { commit } : {}), contains: true, run: "unknown", why: "gh unavailable", proven: false };
+  return { ...base, tag, ...(commit ? { commit } : {}), contains: true, run: run.conclusion, url: run.url, proven: run.conclusion === "success" };
+}
+
+/** One line for the report and for cycle. */
+export function describeRelease(f: ReleaseFacts): string {
+  if (!f.tag) return `no release cut from this sprint (${f.why}${f.latest ? `; latest tag is ${f.latest}` : ""}). Cut one: ${f.command}`;
+  const run = f.run === "unknown" ? "release run: unknown (gh unavailable)" : `release run: ${f.run}${f.url ? ` ${f.url}` : ""}`;
+  return `${f.tag} at ${(f.commit ?? "").slice(0, 8)}, contains the last landing${f.lastLanding ? ` ${f.lastLanding.slice(0, 8)}` : ""}; ${run}`;
 }
 
 const DAY = 86_400_000;
@@ -106,6 +196,8 @@ export interface ReportInput {
   /** How many commands the registry has now (the command layer knows; this module does not import it). */
   commandCount: number;
   now?: Date;
+  /** How the release run is looked up (tests inject a fake; the default asks gh). */
+  releaseRun?: ReleaseRunLookup;
 }
 
 /** Everything the report says, computed. Nothing is written. */
@@ -200,6 +292,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
     foundLate,
     surface: { commands: inp.commandCount, newSections },
     decisions: { added: decided, retroActionsOpen: retroOpen },
+    release: releaseFacts(root, { from, ...(sprint.closed ? { to } : {}) }, inp.releaseRun),
   };
 }
 
@@ -221,6 +314,7 @@ export function renderReport(r: RetroReport): string {
     row("found late", r.foundLate.length ? `${r.foundLate.length} defects closed that came from outside: ${r.foundLate.map((f) => `${f.id} (${f.how.join("; ")})`).join(", ")}` : "none closed (no #review or issue-cited defects)"),
     row("surface", `${r.surface.commands} commands in the registry now. New .haystack sections since the sprint's start: ${r.surface.newSections === "not measured" ? "not measured (no commit before the start)" : list(r.surface.newSections)}.`),
     row("decisions", `${r.decisions.added.length ? `records added: ${r.decisions.added.map((d) => d.replace(/^docs\/decisions\//, "")).join(", ")}` : "no decision records added"}. Retro actions still open: ${list(r.decisions.retroActionsOpen)}.`),
+    ...(r.release ? [row("release", describeRelease(r.release))] : []),
   ].join("\n");
 }
 

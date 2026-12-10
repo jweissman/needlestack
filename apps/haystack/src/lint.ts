@@ -58,6 +58,9 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       if (beyond.length) add("warning", `.haystack [support.${name}]`, "support-effects-exceed", `support task ${name} declares effects ${beyond.join(", ")} that its permissions ${task.permissions.join(", ")} do not cover; a grant that covers its permissions still refuses it`);
     }
   }
+  // NS-475: [sprint.retro] release is "required" or "optional".
+  const rel = config.sprint?.retro?.release as unknown;
+  if (rel !== undefined && rel !== "required" && rel !== "optional") add("error", ".haystack [sprint.retro]", "sprint-retro-release", `[sprint.retro] release = ${JSON.stringify(rel)}: expected "required" or "optional"`);
   // NS-450: a ratchet that reads a support task names a task that exists and a pattern with one capture group.
   for (const [name, r] of Object.entries(config.ratchet ?? {})) {
     if (r.from === undefined && r.pattern === undefined) continue;

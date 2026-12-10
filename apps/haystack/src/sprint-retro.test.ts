@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
+import { releaseFacts, describeRelease, matchRun, nextPatch, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
 import type { Item } from "./register.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -295,4 +295,80 @@ test("NS-462: a sprint opened by a cycle counts from that cycle, not from midnig
   // The closed predecessor's window ends at its own tag, so the same closure is still its own.
   const s1 = JSON.parse((await hs("sprint", "retro", "S-1", "--json")).stdout).report;
   expect(s1.plan.done).toContain("P-1");
+});
+
+// ---- NS-475: a sprint closes on a release ----
+
+test("release: [sprint.retro] release is optional by default; anything but required/optional is an error", () => {
+  expect(retroConfig({}).release).toBe("optional");
+  expect(retroConfig({ sprint: { retro: { release: "required" } } }).release).toBe("required");
+  expect(() => retroConfig({ sprint: { retro: { release: "always" as never } } })).toThrow(/expected "required" or "optional"/);
+  expect(nextPatch("v0.2.2")).toBe("0.2.3");
+  expect(nextPatch(undefined)).toBe("0.1.0");
+});
+
+test("release: a run is matched by its tag, its commit or the dispatch span that holds the tag commit; success wins", () => {
+  const at = new Date("2026-12-10T12:00:00Z");
+  const run = (o: object) => ({ url: "u", conclusion: "failure", ...o });
+  expect(matchRun([run({ headBranch: "main", createdAt: "2026-12-10T11:50:00Z", updatedAt: "2026-12-10T12:10:00Z" })], "v1.0.1", "abc", at)?.conclusion).toBe("failure");
+  expect(matchRun([run({ headBranch: "main", createdAt: "2026-12-09T11:50:00Z", updatedAt: "2026-12-09T12:10:00Z" })], "v1.0.1", "abc", at)).toBeUndefined();
+  expect(matchRun([run({ headBranch: "v1.0.1" }), run({ headSha: "abc", conclusion: "success", url: "ok" })], "v1.0.1", "abc", at)).toEqual({ conclusion: "success", url: "ok" });
+});
+
+/** A repository with a sprint whose last landing is a "Land" commit; optionally tags after it. */
+function releaseRepo() {
+  fixture();
+  write("a.txt", "x");
+  git(["add", "-A"]);
+  git(["commit", "-qm", "Land P-3: close its register item"]);
+  return git(["rev-parse", "HEAD"]).trim();
+}
+
+test("release facts: no tag holding the landing says so and names the release command, never a pushed tag", () => {
+  const landing = releaseRepo();
+  git(["tag", "v0.2.2"]); // holds it, so first make an older one
+  git(["tag", "-d", "v0.2.2"]);
+  git(["tag", "v0.2.2", "HEAD~1"]);
+  const f = releaseFacts(root, { from: new Date(`${day(3)}T00:00:00`) }, () => undefined);
+  expect(f).toMatchObject({ lastLanding: landing, contains: false, proven: false, latest: "v0.2.2", command: "gh workflow run release.yml -f version=0.2.3" });
+  expect(describeRelease(f)).toContain("gh workflow run release.yml -f version=0.2.3");
+  expect(describeRelease(f)).not.toMatch(/git (tag|push)/);
+});
+
+test("release facts: a tag that holds the landing is proven by a succeeded run, not by an unknown or failed one", () => {
+  const landing = releaseRepo();
+  git(["tag", "v0.2.3"]);
+  const from = { from: new Date(`${day(3)}T00:00:00`) };
+  const ok = releaseFacts(root, from, () => ({ conclusion: "success", url: "https://x/run/1" }));
+  expect(ok).toMatchObject({ tag: "v0.2.3", commit: landing, contains: true, run: "success", url: "https://x/run/1", proven: true });
+  expect(describeRelease(ok)).toContain("https://x/run/1");
+  expect(releaseFacts(root, from, () => ({ conclusion: "failure", url: "u" })).proven).toBe(false);
+  const unknown = releaseFacts(root, from, () => undefined);
+  expect(unknown).toMatchObject({ run: "unknown", proven: false });
+  expect(describeRelease(unknown)).toContain("release run: unknown (gh unavailable)");
+});
+
+test("lint rejects an unknown [sprint.retro] release", async () => {
+  fixture(CONFIG('[sprint.retro]\nrelease = "sometimes"'));
+  const l = await hs("lint");
+  expect(l.stdout + l.stderr).toContain("sprint-retro-release");
+});
+
+test("sprint cycle: with release = required it refuses without a release, --no-release --reason records why, optional never asks", async () => {
+  fixture(CONFIG());
+  write(".haystack", read(".haystack").replace('dir = "docs/sprints"\n', 'dir = "docs/sprints"\n[sprint.retro]\nrelease = "required"\n'));
+  git(["add", "-A"]);
+  git(["commit", "-qm", "required"]);
+  const report = JSON.parse((await hs("sprint", "retro", "--json")).stdout).report;
+  expect(report.release).toMatchObject({ contains: false, proven: false, command: "gh workflow run release.yml -f version=0.1.0" });
+  expect((await hs("sprint", "retro")).stdout).toContain("| release |");
+  expect((await hs("sprint", "retro", "--apply", "--answers", (() => { write("ans.md", answersText); return join(root, "ans.md"); })())).code).toBe(0);
+  const refused = await hs("sprint", "cycle", "--apply", "--force");
+  expect(refused.code).not.toBe(0);
+  expect(refused.stderr).toContain("no proven release");
+  expect(refused.stderr).toContain("gh workflow run release.yml");
+  expect((await hs("sprint", "cycle", "--apply", "--force", "--no-release")).stderr).toContain("--no-release needs --reason");
+  const done = await hs("sprint", "cycle", "--apply", "--force", "--no-release", "--reason", "owner cut none this week");
+  expect(done.code).toBe(0);
+  expect(read("docs/sprints/S-1.md")).toContain("Closed without a release:** owner cut none this week");
 });

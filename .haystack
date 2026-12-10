@@ -295,6 +295,10 @@ dir = "docs/sprints"
 days = 14
 scope = "strict"
 
+# A sprint closes on a release (NS-475): hs sprint cycle refuses until a v* tag cut from the sprint has a succeeded release run.
+[sprint.retro]
+release = "required"
+
 [cold.adopt-kestrel]
 about = "a newcomer sets hs up in a repository with its own bugs file and support script, from hs's own guidance alone"
 fixture = "examples/kestrel"

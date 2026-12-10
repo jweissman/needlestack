@@ -67,11 +67,15 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const R = await import("../../sprint-retro.ts");
     const rc = R.retroConfig(ctx.config);
     const retro = R.retroState(readFileSync(join(ctx.root, closing.path), "utf8"), rc.questions);
-    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+    // NS-475: a sprint closes on a release. The tag comes from local git; its run, from the named lookup (gh), unknown when gh cannot say.
+    const rel = R.releaseFacts(ctx.root, { from: new Date(`${closing.start}T00:00:00`) });
+    const relNeeded = rc.release === "required";
+    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, release: { required: relNeeded, ...rel }, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
     console.log(`CYCLE ${closing.id} → ${c.next.id}`);
     const retroSays = !rc.required ? "not required ([sprint.retro] required = false)" : retro.waived ? "closed without a retro (recorded)" : retro.ok ? "answered" : retro.present ? `missing: ${retro.missing.length} of ${rc.questions.length} questions have no section` : "missing: hs sprint retro --apply";
     console.log(`  stable     ${stable ? "✓ verify passes" : `✗ verify fails (${v.failures.length}): ${v.failures[0]}`}`);
     console.log(`  retro      ${!rc.required || retro.ok ? "✓" : "✗"} ${retroSays}`);
+    console.log(`  release    ${!relNeeded ? "-" : rel.proven ? "✓" : "✗"} ${R.describeRelease(rel)}${relNeeded ? "" : " (optional)"}`);
     for (const j of judged) console.log(`  initiative ${j.verdict === "met" ? "✓" : j.verdict === "missed" ? "✗" : "?"} ${I.describe(j)}`);
     console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
     console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
@@ -91,7 +95,15 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
       if (!why) throw new Error("--no-retro needs --reason R: the reason is recorded in the sprint file");
       waived = R.waiver(why);
     }
-    const forced = blocked.length ? `- **Forced close:** ${blocked.map(I.describe).join("; ")}. Reason: ${reason}\n` : "";
+    // NS-475: the owner reads the tag before the next sprint starts. --no-release --reason R closes without one, recorded.
+    let noRelease = "";
+    if (relNeeded && !rel.proven) {
+      if (!o.flags.has("no-release"))
+        throw new Error(`${closing.id} has no proven release: ${R.describeRelease(rel)}. Cut one (the release workflow tags it), then run this again. \`--no-release --reason R\` closes without one and records why; [sprint.retro] release = "optional" turns the check off`);
+      if (!reason) throw new Error("--no-release needs --reason R: the reason is recorded in the sprint file");
+      noRelease = `- **Closed without a release:** ${reason}\n`;
+    }
+    const forced = (blocked.length ? `- **Forced close:** ${blocked.map(I.describe).join("; ")}. Reason: ${reason}\n` : "") + noRelease;
     const { appendFileSync } = await import("node:fs");
     appendFileSync(join(ctx.root, closing.path), waived + c.review.replace(/\n$/, `\n${forced}`));
     const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
