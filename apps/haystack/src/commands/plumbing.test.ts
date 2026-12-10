@@ -18,7 +18,7 @@ beforeAll(() => {
   put("docs/register.md", "# Register\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | slugify drops unicode | defect | open | P1 | slugify |\n| T-2 | done thing | defect | closed | P2 | slugify |\n");
   put("docs/atlas.md", "## I. Core\n### A. Parts\n- `slugify` Slugify\n  - pin: ascii holds → test/a.test.ts › one\n");
   put("test/a.test.ts", 'import { test } from "bun:test";\ntest("one", () => {});\n');
-  put(".haystack", '[register]\nsources = ["docs/register.md"]\n\n[pin.slugify-ascii]\ncommand = "true"\n\n[ratchet.zero]\ncommand = "echo 0"\ndirection = "down"\n');
+  put(".haystack", '[register]\nsources = ["docs/register.md"]\n\n[pin.slugify-ascii]\ncommand = "true"\n\n[support.t]\ncommand = "true"\n\n[ratchet.zero]\ncommand = "echo 0"\ndirection = "down"\n');
   const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root });
   git("init", "-q");
   git("-c", "user.email=a@b", "-c", "user.name=a", "add", "-A");
@@ -34,7 +34,7 @@ const hs = (...args: string[]) => {
 const plumbing = COMMANDS.all.filter((c) => c.plumbing);
 
 test("the registry declares plumbing: a schema number and exits for each, and a plumbing command with --json cannot omit them", () => {
-  expect(plumbing.map((c) => c.name).sort()).toEqual(["explain", "gate", "measure", "pins", "ratchets", "run", "state", "stats", "verify"]);
+  expect(plumbing.map((c) => c.name).sort()).toEqual(["explain", "gate", "measure", "pins", "ratchets", "run", "state", "stats", "support", "verify"]);
   expect(plumbingFaults(COMMANDS.all)).toEqual([]);
   const base = { name: "newone", group: "plumbing", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
   expect(plumbingFaults([base])[0]).toContain("declares no schema number and exits");
@@ -44,7 +44,7 @@ test("the registry declares plumbing: a schema number and exits for each, and a 
   expect(plumbingFaults([{ ...base, usage: ["newone"], plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])[0]).toContain("does not show --json");
   expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])).toEqual([]);
   // The group's other commands speak a wire protocol or have no --json: they carry no contract.
-  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["capabilities", "kernel", "mcp", "profile", "serve", "support"]);
+  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["capabilities", "kernel", "mcp", "profile", "serve"]);
   // The one that advertises --json and has no number yet is named, with why; it cannot grow unnoticed.
   expect(Object.keys(AWAITING_SCHEMA)).toEqual(["capabilities"]);
   expect(hs("capabilities", "--json").out.trimStart()).toStartWith("[");

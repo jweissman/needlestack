@@ -38,6 +38,9 @@ export function lastReceipt(name: string, e: LedgerEntry | undefined): { lines: 
   return { lines, next };
 }
 
+/** NS-335: the schema number of `support NAME --last --json`. */
+export const SUPPORT_SCHEMA = 1;
+
 async function supportRun(call: Call): Promise<number | undefined> {
   const { action, name } = call;
   const ctx = await call.context();
@@ -54,7 +57,7 @@ async function supportRun(call: Call): Promise<number | undefined> {
     }
     const e = readLedger(ctx.root).filter((x) => x.capability === `repo:${action}`).at(-1);
     const { lines, next } = lastReceipt(action, e);
-    if (call.json) console.log(JSON.stringify({ task: `repo:${action}`, receipt: e ?? null, next }, null, 2));
+    if (call.json) console.log(JSON.stringify({ schema: SUPPORT_SCHEMA, task: `repo:${action}`, receipt: e ?? null, next }, null, 2));
     else console.log([...lines, `  next: ${next}`].join("\n"));
     return 0;
   }
@@ -69,6 +72,7 @@ export const command: Command = {
   summary: "the repository's own tasks: support list, support explain NAME, support NAME --last",
   usage: ["support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
   booleans: ["last"],
+  plumbing: { schema: SUPPORT_SCHEMA, json: "object", exits: { 0: "the last receipt is shown, or the task has not run here yet (receipt null)", 2: "no support task by that name, or not a use of the command (a message on stderr)" }, probe: ["support", "t", "--last"] },
   reads: ["config"],
   run: supportRun,
 };

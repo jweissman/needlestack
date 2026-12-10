@@ -15,7 +15,7 @@ For each plumbing command, `hs NAME --json`:
 
 Where the number sits depends on the shape:
 
-- **One document** (`state`, `stats`, `explain`, and `gate` with no name, which lists the gates): `schema` is
+- **One document** (`state`, `stats`, `explain`, `support NAME --last`, and `gate` with no name, which lists the gates): `schema` is
   the first key of the object.
 - **A stream of records** (`verify`, `gate NAME`, `ratchets`, `pins`, `measure`, `run NAME`: NDJSON, one event
   per line, then the receipt): `schema` is on the **final line**, the receipt (`"type":"receipt"`). Events
@@ -30,7 +30,7 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | 1 | the receipt's status is `failed`, `unknown` or `refused`: a check fails, could not be run, or was not allowed to run |
 | 2 | not a use of the command, or hs itself failed (message on stderr, no receipt) |
 
-`explain` also exits 1 for a name it does not know; `state` and `stats` exit 0 or 2.
+`explain` also exits 1 for a name it does not know; `state` and `stats` exit 0 or 2; `support NAME --last` exits 0 (with `receipt: null` when the task has not run here) or 2 for a task that is not declared.
 
 ## Which commands
 
@@ -45,9 +45,10 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `explain` | one document | 1 |
 | `state` | one document | 1 |
 | `stats` | one document | 1 |
+| `support` | one document (`support NAME --last`) | 1 |
 
 `kernel`, `serve` and `mcp` are wire protocols with their own versioning (the kernel's `hello` says
-`protocol`: [kernel.md](kernel.md)); `profile` and `support` have no `--json`. They carry no `plumbing` field.
+`protocol`: [kernel.md](kernel.md)); `profile` has no `--json`. They carry no `plumbing` field.
 `capabilities --json` is a bare array, which cannot carry a number without being wrapped; it is named in
 `AWAITING_SCHEMA` in the registry until someone decides the wrapper. `register`, `atlas` and `lint` have a native
 `hsr` twin that must match byte for byte ([parity.ts](../../scripts/parity.ts)), so they join this table when
