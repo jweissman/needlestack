@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import { adoptParity, applyAdoption, planAdoption, planPromotion, renderParity, type ParityRun } from "./adopt.ts";
-import { controlPlane } from "./init.ts";
+import { controlPlane, propose, type Discovery } from "./init.ts";
 import { gateReadiness, REQUIRED_CASES, type ShadowObservation } from "./shadow.ts";
 
 const made: string[] = [];
@@ -44,9 +44,78 @@ test("the adoption plan names every file and why, writes nothing, and --apply ne
 test("hs init recognises a control plane by its scripts and files, and guesses its gate only when nothing says (NS-355)", () => {
   expect(controlPlane({ test: "bun test" }, ["src/a.ts"])).toBeUndefined();
   const seen = controlPlane({ haystack: "bun scripts/haystack.ts", verify: "bun scripts/haystack.ts verify --json" }, ["scripts/haystack.ts"])!;
-  expect(seen).toMatchObject({ verify: "bun scripts/haystack.ts verify --json", provide: "bun scripts/haystack.ts provide", guessed: false });
+  expect(seen).toMatchObject({ verify: "bun scripts/haystack.ts verify --json", guessed: false });
+  expect(seen.provide).toBeUndefined();
   expect(seen.evidence).toHaveLength(3);
-  expect(controlPlane({}, ["tools/planning.py"])).toMatchObject({ verify: "python3 tools/planning.py verify --json", guessed: true });
+  const named = controlPlane({}, ["tools/planning.py"], { "tools/planning.py": "def main(): pass" })!;
+  expect(named).toMatchObject({ runner: "python3 tools/planning.py", guessed: true });
+  expect(named.verify).toBeUndefined();
+  expect(named.provide).toBeUndefined();
+});
+
+const base = (): Discovery => ({ manager: "bun", scripts: {}, testFiles: 0, ci: [], register: undefined, registers: [], states: [], wrapper: undefined, baselines: [] });
+
+// Kyrie's layout (rehearsal 2026-12-10, NS-477): a package script wires the gate; a page renderer only matches by name.
+const kyrieScripts = {
+  haystack: "bun scripts/haystack.ts verify",
+  "check:fast:run": "bun run haystack && bun run typecheck:fast && bun run lint:fast",
+  "docs:build": "bun scripts/feature-map.ts --write",
+};
+const kyrieFiles = ["scripts/feature-map-page.tsx", "scripts/feature-map.ts", "scripts/haystack.ts", "scripts/planning-views.ts"];
+const kyrieTexts = {
+  "scripts/haystack.ts": [
+    "const help = `",
+    "  issues [--state open] [--json]",
+    "  verify [--json]",
+    "`;",
+    "if (command === 'verify') { return this.verify(o.flags.has('json')); }",
+    "if (command === 'issues') { return this.issues(o.flags.has('json')); }",
+  ].join("\n"),
+  "scripts/feature-map-page.tsx": "export const page = () => <html/>;",
+  "scripts/feature-map.ts": "const write = process.argv.includes('--write');",
+};
+
+test("hs init prefers the script package.json wires as the gate and proposes only modes it has seen declared (NS-477)", () => {
+  const plane = controlPlane(kyrieScripts, kyrieFiles, kyrieTexts)!;
+  expect(plane.guessed).toBe(false);
+  expect(plane.verify).toBe("bun scripts/haystack.ts verify --json");
+  expect(plane.provide).toBeUndefined();
+  expect(plane.items).toBe("bun scripts/haystack.ts issues --json");
+  // The gate-chained script is listed first, then the one a script merely runs, then the name-only matches; all stay listed.
+  const files = plane.evidence.filter((e) => e.startsWith("scripts/"));
+  expect(files[0]).toContain('scripts/haystack.ts: script "haystack" runs it, and package.json script "check:fast:run" runs that script as a gate');
+  expect(files[1]).toStartWith('scripts/feature-map.ts: package.json script "docs:build" runs it, not as a check');
+  expect(files.some((e) => e.startsWith("scripts/feature-map-page.tsx") && e.includes("by its name"))).toBe(true);
+
+  const text = propose({ ...base(), controlPlane: plane });
+  expect(text).toContain('hs adopt provider --oracle "bun scripts/haystack.ts verify --json"');
+  expect(text).not.toContain("feature-map-page.tsx provide");
+  expect(text).not.toContain("provider --command");
+  expect(text).toContain("`bun scripts/haystack.ts issues --json` lists the items a provider can map");
+});
+
+test("a mode is proposed only if the script text declares it; a CI step counts as a gate (NS-477)", () => {
+  const withProvide = controlPlane({ haystack: "bun scripts/haystack.ts" }, ["scripts/haystack.ts"], { "scripts/haystack.ts": "switch (cmd) {\n case 'provide': break;\n}\nconst command = 'x'; if (command === 'verify') {}" })!;
+  expect(withProvide.provide).toBe("bun scripts/haystack.ts provide");
+  expect(withProvide.verify).toBe("bun scripts/haystack.ts verify");
+  // The word in prose is not a dispatch.
+  const prose = controlPlane({ haystack: "bun scripts/haystack.ts" }, ["scripts/haystack.ts"], { "scripts/haystack.ts": "// we should provide a verify mode some day" })!;
+  expect(prose.provide).toBeUndefined();
+  expect(prose.verify).toBeUndefined();
+  const ci = controlPlane({ census: "bun scripts/census.ts check", planning: "bun scripts/planning.ts" }, ["scripts/census.ts", "scripts/planning.ts"], {}, ["bun run planning"])!;
+  expect(ci.evidence.find((e) => e.startsWith("scripts/planning.ts"))).toContain("a CI step");
+  expect(ci.evidence.filter((e) => e.startsWith("scripts/"))[0]).toStartWith("scripts/planning.ts");
+});
+
+test("a name-only match nothing wires says it is guessed and proposes no mode (NS-477)", () => {
+  const plane = controlPlane({ test: "bun test" }, ["scripts/feature-map-page.tsx"], { "scripts/feature-map-page.tsx": "export const page = () => 1;" })!;
+  expect(plane.guessed).toBe(true);
+  const text = propose({ ...base(), controlPlane: plane });
+  expect(text).toContain("`bun scripts/feature-map-page.tsx` (guessed from its name)");
+  expect(text).toContain("proposes no mode");
+  expect(text).not.toContain("provide\"");
+  expect(text).not.toContain(" verify");
+  expect(text).toContain("hs adopt provider\n");
 });
 
 const obs = (revision: string, hsFails: boolean, nativeFails: boolean, at = "2026-12-08T10:00:00Z"): ShadowObservation => ({
@@ -227,3 +296,14 @@ test("hs adopt parity exits nonzero when parity is not established; hs adopt pro
   expect(text).toMatch(/^link = \["node_modules"\]/m);
   expect(text).toContain('# setup = "bun install --frozen-lockfile"');
 }, 60_000);
+
+test("discover reads the candidate scripts' text and proposes Kyrie's real gate, not a guess from the name (NS-477)", async () => {
+  const root = dir();
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: kyrieScripts }));
+  for (const f of kyrieFiles) writeFileSync(join(root, f), (kyrieTexts as Record<string, string>)[f] ?? "export {};");
+  const { discover } = await import("./init.ts");
+  const d = await discover(root);
+  expect(d.controlPlane).toMatchObject({ verify: "bun scripts/haystack.ts verify --json", guessed: false });
+  expect(d.controlPlane!.provide).toBeUndefined();
+});

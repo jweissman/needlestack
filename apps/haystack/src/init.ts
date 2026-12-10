@@ -37,7 +37,7 @@ export interface Discovery {
    * A planning appliance the repository already owns (issue #5, NS-355): a haystack-like script or command whose
    * gate is the authority. Then hs offers provider adoption first and reads no table beside it as a register.
    */
-  controlPlane?: { evidence: string[]; verify?: string; provide: string; guessed: boolean };
+  controlPlane?: { evidence: string[]; verify?: string; provide?: string; items?: string; runner?: string; guessed: boolean };
 }
 
 export interface Candidate {
@@ -78,23 +78,94 @@ const INCIDENTAL = /(^|[/._-])(sprints?|current-sprint|nightly|reports?|status|s
 // A planning appliance's names: a script, bin or tool named for it, or a package script.
 const APPLIANCE = /^(scripts?|bin|tools?)\/(haystack|planning|census|feature-?map)[\w.-]*$/i;
 
-/** NS-355: the repository's own control plane, if it has one: what says so, its gate, and a provider command. */
-export function controlPlane(scripts: Record<string, string>, files: string[]): Discovery["controlPlane"] {
+const CODE = /\.(ts|tsx|js|mjs|py|rb)$/;
+const RUN = /\b(bun|node|tsx|python3?|ruby|deno run)\s+(?:--?[\w-]+\s+)*(\.?\.?\/?[\w./-]+\.(?:ts|tsx|js|mjs|py|rb))((?:\s+[^&|;]+)?)/;
+const runner = (file: string) => (/\.(ts|tsx|js|mjs)$/.test(file) ? `bun ${file}` : /\.py$/.test(file) ? `python3 ${file}` : /\.rb$/.test(file) ? `ruby ${file}` : `./${file}`);
+
+/**
+ * The modes a script's own text declares (NS-477): a CLI dispatch (`command === 'verify'`, `case "verify"`), a usage
+ * line naming the script (`scripts/haystack.ts verify [--json]`) or a help line (`verify [--json]`). The text is read,
+ * never run. A mode that only appears in prose or in a name is not seen. `json` says the declaring line mentions json.
+ */
+export function declaredModes(file: string, text: string): Map<string, { json: boolean }> {
+  const modes = new Map<string, { json: boolean }>();
+  const note = (mode: string, line: string) => {
+    if (!/^[a-z][\w:-]*$/.test(mode) || SELF.has(mode)) return;
+    modes.set(mode, { json: modes.get(mode)?.json || /json/i.test(line) });
+  };
+  const base = file.split("/").pop()!.replace(/[.]/g, "\\.");
+  for (const line of text.split("\n")) {
+    for (const m of line.matchAll(/\b(?:command|cmd|mode|sub|subcommand|action|verb|arg)\s*={2,3}\s*['"`]([\w:-]+)['"`]/g)) note(m[1]!, line);
+    for (const m of line.matchAll(/\bcase\s+['"`]([\w:-]+)['"`]\s*:/g)) note(m[1]!, line);
+    for (const m of line.matchAll(new RegExp(`${base}\\s+([a-z][\\w-]*)`, "g"))) note(m[1]!, line);
+    const help = line.match(/^[\s'"`#*|-]*([a-z][\w-]*)\s+(?:\[--?[\w-]+|<[\w-]+>|--[\w-]+)/);
+    if (help && /^\s*['"`#*|-]*\s*[a-z]/.test(line) && !/\b(const|let|var|return|if|for|import|export|function)\b/.test(help[1]!)) note(help[1]!, line);
+  }
+  return modes;
+}
+
+/**
+ * NS-355, NS-477: the repository's own control plane, if it has one: what says so, its gate, and a provider command.
+ * Candidates are ranked by evidence: a script another script or a CI step runs as a gate, then a gate-named package
+ * script, then any package script that runs it, then a name alone. The oracle is the command package.json wires, with
+ * `--json` only if the script declares it; no mode is proposed that the script's text has not declared.
+ * `texts` is what hs read of the candidate files (never run).
+ */
+export function controlPlane(scripts: Record<string, string>, files: string[], texts: Record<string, string> = {}, ci: string[] = []): Discovery["controlPlane"] {
   const evidence: string[] = [];
+  const fileSet = new Set(files);
+  const chainedBy = (name: string): string | undefined => {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?:\\b(?:run|run-s|run-p)\\s+(?:-\\S+\\s+)*|\\b(?:npm|yarn|pnpm|bun)\\s+)${esc}(?![\\w:-])`);
+    for (const [other, command] of Object.entries(scripts)) if (other !== name && re.test(command)) return `package.json script "${other}"`;
+    for (const run of ci) if (re.test(run)) return "a CI step";
+    return undefined;
+  };
+  type Found = { file: string; script: string; wired: string; rank: number; why: string };
+  const found = new Map<string, Found>();
   let verify: string | undefined;
   for (const [name, command] of Object.entries(scripts)) {
     const planning = /haystack|census|feature-?map|planning/i.test(`${name} ${command}`);
     if (planning) evidence.push(`package.json script "${name}": ${command}`);
-    if (/\bverify\b/.test(`${name} ${command}`) && /--json\b/.test(command) && (planning || /haystack|census|plan/i.test(command))) verify ??= command;
+    if (!verify && /\bverify\b/.test(`${name} ${command}`) && /--json\b/.test(command) && (planning || /haystack|census|plan/i.test(command)) && !RUN.test(command)) verify = command;
+    const m = command.match(RUN);
+    const file = m?.[2]?.replace(/^\.\//, "");
+    if (!m || !file || !fileSet.has(file) || !(APPLIANCE.test(file) || planning)) continue;
+    const chain = chainedBy(name);
+    const gateNamed = /haystack|verify|check|census|gate/i.test(name);
+    const rank = chain ? 3 : gateNamed ? 2 : 1;
+    const why = chain ? `script "${name}" runs it, and ${chain} runs that script as a gate` : gateNamed ? `package.json script "${name}" wires it as a check` : `package.json script "${name}" runs it, not as a check`;
+    const wired = `${m[1]} ${m[2]}${m[3] ? m[3] : ""}`.trim().replace(/\s+/g, " ");
+    const old = found.get(file);
+    const modal = (w: string) => /\.\w+\s+[a-z]/.test(w);
+    if (!old || rank > old.rank || (rank === old.rank && !modal(old.wired) && modal(wired))) found.set(file, { file, script: name, wired, rank, why });
   }
   const appliance = files.filter((f) => APPLIANCE.test(f)).sort();
-  for (const f of appliance) evidence.push(`${f}: a planning appliance by its name`);
+  const ranked = [...found.values()].sort((a, b) => b.rank - a.rank || a.file.localeCompare(b.file));
+  const named = appliance.filter((f) => !found.has(f));
+  for (const f of ranked) evidence.push(`${f.file}: ${f.why}`);
+  for (const f of named) evidence.push(`${f}: a planning appliance by its name`);
   if (!evidence.length) return undefined;
-  const file = appliance[0];
-  const runner = file ? (/\.(ts|tsx|js|mjs)$/.test(file) ? `bun ${file}` : /\.py$/.test(file) ? `python3 ${file}` : /\.rb$/.test(file) ? `ruby ${file}` : `./${file}`) : undefined;
-  const guessed = !verify;
-  verify ??= runner ? `${runner} verify --json` : undefined;
-  return { evidence, ...(verify ? { verify } : {}), provide: runner ? `${runner} provide` : "…", guessed };
+  const best = ranked[0];
+  const file = best?.file ?? appliance[0];
+  const run = file ? runner(file) : undefined;
+  const modes = file && texts[file] ? declaredModes(file, texts[file]!) : new Map<string, { json: boolean }>();
+  let guessed = false;
+  let provide: string | undefined;
+  let items: string | undefined;
+  if (best) {
+    const wiredMode = best.wired.match(/\.\w+\s+([a-z][\w:-]*)/)?.[1];
+    const base = wiredMode ? best.wired.replace(/\s+--json\b/, "") : undefined;
+    const vm = modes.get("verify");
+    if (wiredMode === "verify" && base) verify = vm?.json || /--json\b/.test(best.wired) ? `${base} --json` : base;
+    else if (vm && run) verify = `${run} verify${vm.json ? " --json" : ""}`;
+    if (modes.has("provide")) provide = `${run} provide`;
+    for (const w of ["issues", "items", "list"]) if (modes.get(w)?.json && run) { items = `${run} ${w} --json`; break; }
+  } else {
+    guessed = true;
+    verify = undefined;
+  }
+  return { evidence, ...(verify ? { verify } : {}), ...(provide ? { provide } : {}), ...(items ? { items } : {}), ...(run ? { runner: run } : {}), guessed };
 }
 
 /** The command words of a wrapper script: shell `case` arms (`land)`, `test|t)`), else none. */
@@ -323,7 +394,13 @@ export async function discover(root: string): Promise<Discovery> {
   let taken = 0;
   // Confidence, not a quota: a register's name alone never fills a place while a file with stated rows exists.
   const anyStated = candidates.some((c) => c.kind === "current" && c.stated);
-  const plane = controlPlane(scripts, listed ?? (await count(root, "{scripts,script,bin,tools,tool}/*", 500)));
+  const planeFiles = listed ?? (await count(root, "{scripts,script,bin,tools,tool}/*", 500));
+  const texts: Record<string, string> = {};
+  for (const f of planeFiles.filter((f) => CODE.test(f) && /^(scripts?|bin|tools?)\//.test(f)).slice(0, 200)) {
+    const file = Bun.file(join(root, f));
+    if (file.size <= 400_000) texts[f] = await file.text().catch(() => "");
+  }
+  const plane = controlPlane(scripts, planeFiles, texts, ci.flatMap((c) => c.runs));
   for (const c of candidates) {
     const facts = `${c.rows} row${c.rows === 1 ? "" : "s"}, ${c.open} open${c.confidence === "low" && c.kind === "current" ? ", confidence low" : ""}`;
     if (plane) c.why = `not read: the control plane is the authority while it is adopted as a provider (${facts})`;
@@ -489,11 +566,14 @@ export function propose(d: Discovery, all = false): string {
   if (d.controlPlane) {
     const p = d.controlPlane;
     out.push(
-      `# Existing control plane detected${p.verify ? `: \`${p.verify}\`${p.guessed ? " (guessed from its name)" : ""}` : ""}.`,
+      `# Existing control plane detected${p.verify ? `: \`${p.verify}\`` : p.runner ? `: \`${p.runner}\`${p.guessed ? " (guessed from its name)" : ""}` : ""}.`,
+      "# Candidates, strongest evidence first (the first is proposed; choose another if it is not the gate):",
       ...p.evidence.map((e) => `#   ${e}`),
+      ...(p.guessed ? ["# hs has seen no script wire this as a gate and proposes no mode: name the command that verifies, then pass it as --oracle."] : []),
+      ...(p.items && !p.provide ? [`# \`${p.items}\` lists the items a provider can map.`] : []),
       "# Preserve it as the authority and expose its facts through a provider; hs reads no table beside it as a register:",
-      `#   hs adopt provider --command ${str(p.provide)}${p.verify ? ` --oracle ${str(p.verify)}` : ""}`,
-      "# (without a provide mode, leave out --command: adoption writes a provider skeleton to fill in).",
+      `#   hs adopt provider${p.provide ? ` --command ${str(p.provide)}` : ""}${p.verify ? ` --oracle ${str(p.verify)}` : ""}`,
+      ...(p.provide ? [] : ["# (no provide mode is declared by the script, so no --command: adoption writes a provider skeleton to fill in)."]),
       "",
     );
     const seen = (d.candidates ?? []).slice(0, 20);
