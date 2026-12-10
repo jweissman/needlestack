@@ -63,9 +63,14 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const { readings } = await import("../../measure.ts");
     const judged = I.judgeAll(ctx.config, closing, readings(ctx.root));
     const blocked = I.blocking(judged);
-    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+    const R = await import("../../sprint-retro.ts");
+    const rc = R.retroConfig(ctx.config);
+    const retro = R.retroState(readFileSync(join(ctx.root, closing.path), "utf8"), rc.questions);
+    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
     console.log(`CYCLE ${closing.id} → ${c.next.id}`);
+    const retroSays = !rc.required ? "not required ([sprint.retro] required = false)" : retro.waived ? "closed without a retro (recorded)" : retro.ok ? "answered" : retro.present ? `missing: ${retro.missing.length} of ${rc.questions.length} questions have no section` : "missing: hs sprint retro --apply";
     console.log(`  stable     ${stable ? "✓ verify passes" : `✗ verify fails (${v.failures.length}): ${v.failures[0]}`}`);
+    console.log(`  retro      ${!rc.required || retro.ok ? "✓" : "✗"} ${retroSays}`);
     for (const j of judged) console.log(`  initiative ${j.verdict === "met" ? "✓" : j.verdict === "missed" ? "✗" : "?"} ${I.describe(j)}`);
     console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
     console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
@@ -76,9 +81,18 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const reason = one(o, "reason")?.trim();
     if (blocked.length && !(o.flags.has("force") && reason))
       throw new Error(`${closing.id} cannot close: ${blocked.map(I.describe).join("; ")}. ${o.flags.has("force") ? "--force needs --reason R to close anyway" : "--force --reason R closes it anyway, and the reason is recorded in the sprint file"}`);
+    // NS-448: a sprint closes with its retro. --force keeps its meaning (verify, initiatives); --no-retro --reason R closes without one, recorded.
+    let waived = "";
+    if (rc.required && !retro.ok) {
+      const why = one(o, "reason")?.trim();
+      if (!o.flags.has("no-retro"))
+        throw new Error(`${closing.id} has no retro${retro.present ? ` for ${retro.missing.length} of its ${rc.questions.length} questions (${retro.missing.map((q) => `"${q.split("?")[0]}?"`).join(", ")})` : ""}: run \`hs sprint retro --apply\` first (--answers FILE, or answer on a terminal). \`--no-retro --reason R\` closes without one and records why`);
+      if (!why) throw new Error("--no-retro needs --reason R: the reason is recorded in the sprint file");
+      waived = R.waiver(why);
+    }
     const forced = blocked.length ? `- **Forced close:** ${blocked.map(I.describe).join("; ")}. Reason: ${reason}\n` : "";
     const { appendFileSync } = await import("node:fs");
-    appendFileSync(join(ctx.root, closing.path), c.review.replace(/\n$/, `\n${forced}`));
+    appendFileSync(join(ctx.root, closing.path), waived + c.review.replace(/\n$/, `\n${forced}`));
     const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
     const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
     console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);

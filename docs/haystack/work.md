@@ -33,7 +33,12 @@ without splitting the world into flags.
     with `--apply` and appends its output under "Also".
 - **`hs sprint cycle --apply`** is the ceremony. Verify must pass. The sprint is
   frozen with a review (done, carried, left behind), tagged `sprint/S-N`, and
-  the next one is planned with the carried items first.
+  the next one is planned with the carried items first. It refuses until the
+  sprint file's `## Retro` has a section for every question: run `hs sprint
+  retro --apply` first. `--force` still means "close despite a failed verify or a
+  missed initiative"; `--no-retro --reason R` closes without a retro and writes
+  `_Closed without a retro: R_` in its place. `[sprint.retro] required = false`
+  turns the check off (it is on wherever sprints are cycled).
 - **`hs kanban`** is the board; `--sprint` shows only the sprint's cards.
 
 ## The burnzone

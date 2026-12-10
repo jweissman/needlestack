@@ -11,9 +11,9 @@ export const command: Command = {
   order: 80,
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["force"],
+  booleans: ["force", "no-retro"],
   summary: "the running sprint; sprint plan, sprint retro and sprint cycle start, review and close one",
-  usage: ["sprint [--json]", "sprint plan [--stream S] [--size N] [--apply]", "sprint retro [S-N] [--answers FILE] [--apply] [--json]   the sprint's report and questions; --apply records them in the sprint file and files the actions as #retro items", "sprint cycle [--size N] [--apply] [--force [--reason R]]"],
+  usage: ["sprint [--json]", "sprint plan [--stream S] [--size N] [--apply]", "sprint retro [S-N] [--answers FILE] [--apply] [--json]   the sprint's report and questions; --apply records them in the sprint file and files the actions as #retro items", "sprint cycle [--size N] [--apply] [--force [--reason R]] [--no-retro --reason R]   closing needs the retro; --no-retro records why it was skipped"],
   reads: ["items", "sprint", "notes", "nominations"],
   run: sprintRun,
 };

@@ -217,3 +217,52 @@ test("[sprint.retro] support runs a declared support task and appends its output
   expect(r.code).toBe(0);
   expect(read("docs/sprints/S-1.md")).toMatch(/### Also\n\n[\s\S]*repo-own-report/);
 });
+
+test("sprint cycle refuses without a retro, passes after one; --no-retro --reason records why; required = false skips the check", async () => {
+  fixture();
+  const dry = await hs("sprint", "cycle");
+  expect(dry.stdout).toContain("retro      ✗ missing: hs sprint retro --apply");
+  const refused = await hs("sprint", "cycle", "--apply");
+  expect(refused.code).not.toBe(0);
+  expect(refused.stderr).toContain("hs sprint retro --apply");
+  expect(read("docs/sprints/S-1.md")).not.toContain("## Review");
+  // A half retro is not a retro: the missing questions are named.
+  write("docs/sprints/S-1.md", `${read("docs/sprints/S-1.md")}\n## Retro\n\n### ${Q[0]}\n\nx\n`);
+  const half = await hs("sprint", "cycle", "--apply");
+  expect(half.code).not.toBe(0);
+  expect(half.stderr).toContain("4 of its 5 questions");
+  // --force keeps its meaning (verify, initiatives); it does not waive the retro.
+  expect((await hs("sprint", "cycle", "--apply", "--force", "--reason", "x")).code).not.toBe(0);
+  // --no-retro needs a reason.
+  const noReason = await hs("sprint", "cycle", "--apply", "--no-retro");
+  expect(noReason.code).not.toBe(0);
+  expect(noReason.stderr).toContain("--no-retro needs --reason");
+  expect((await hs("sprint", "cycle", "--apply", "--no-retro", "--reason", "the director closed it early")).code).toBe(0);
+  const frozen = read("docs/sprints/S-1.md");
+  expect(frozen).toContain("_Closed without a retro: the director closed it early_");
+  expect(frozen).toMatch(/_Closed without a retro:[\s\S]*## Review/);
+});
+
+test("sprint cycle passes once the retro is applied; a closed sprint's retro stays above its review", async () => {
+  fixture();
+  expect((await hs("sprint", "retro", "--apply")).code).toBe(0);
+  const dry = await hs("sprint", "cycle");
+  expect(dry.stdout).toContain("retro      ✓ answered");
+  expect((await hs("sprint", "cycle", "--json")).stdout).toContain('"retro": "answered"');
+  const done = await hs("sprint", "cycle", "--apply");
+  expect(done.code).toBe(0);
+  const frozen = read("docs/sprints/S-1.md");
+  expect(frozen.indexOf("## Retro")).toBeLessThan(frozen.indexOf("## Review"));
+  // The frozen sprint can be reviewed by name (its window ends when it closed).
+  const old = await hs("sprint", "retro", "S-1", "--json");
+  expect(old.code).toBe(0);
+  expect(JSON.parse(old.stdout).report.sprint).toBe("S-1");
+});
+
+test("[sprint.retro] required = false: closing needs no retro", async () => {
+  fixture(CONFIG("[sprint.retro]\nrequired = false"));
+  expect((await hs("sprint", "cycle")).stdout).toContain("not required");
+  const r = await hs("sprint", "cycle", "--apply");
+  expect(r.code).toBe(0);
+  expect(read("docs/sprints/S-1.md")).not.toContain("## Retro");
+});

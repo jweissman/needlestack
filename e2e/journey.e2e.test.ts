@@ -87,6 +87,10 @@ describe("journeys", () => {
     expect(dry.stdout).toContain("CYCLE S-1 → S-2");
     expect(dry.stdout).toContain("✓ verify passes");
     expect(dry.stdout).toMatch(/done +1 of \d+: OR-5/);
+    // Closing needs the sprint's retro (NS-448): the report and its questions, recorded in the sprint file.
+    expect((await f.hs("sprint", "cycle", "--apply")).stderr).toContain("hs sprint retro --apply");
+    expect((await f.hs("sprint", "retro")).stdout).toContain("RETRO S-1");
+    expect((await f.hs("sprint", "retro", "--apply")).code).toBe(0);
     const cycled = await f.hs("sprint", "cycle", "--apply");
     expect(cycled.code).toBe(0);
     expect(cycled.stdout).toContain("tagged sprint/S-1");

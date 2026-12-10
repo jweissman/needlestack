@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { health } from "./health.ts";
 import { blocking, describe, initiativeProblems, judge, missedTwice, parsePerSprint, type ReadingLike } from "./initiatives.ts";
 import { recordReading } from "./measure.ts";
+import { DEFAULT_QUESTIONS } from "./sprint-retro.ts";
 import { projectHealth } from "./health.ts";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 
@@ -116,7 +117,9 @@ function fixture(readings: [number, number][]) {
   git("config", "user.name", "t");
   write(".haystack", CONFIG);
   write("docs/register.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| R-1 | one | feature | open | P2 | a |\n");
-  write("docs/sprints/S-1.md", `# Sprint S-1: ${day(3)} → ${day(-10)}\n\n## all\n\n- [ ] **R-1** P2 feature: one\n`);
+  // The sprint has had its retro (NS-448): closing needs one, and these tests are about initiatives.
+  const retro = DEFAULT_QUESTIONS.map((q) => `### ${q}\n\n(no answer)\n`).join("\n");
+  write("docs/sprints/S-1.md", `# Sprint S-1: ${day(3)} → ${day(-10)}\n\n## all\n\n- [ ] **R-1** P2 feature: one\n\n## Retro\n\n${retro}`);
   git("add", "-A");
   git("commit", "-q", "-m", "fixture");
   for (const [ago, value] of readings) recordReading(root, { kind: "measure", name: "lines", at: `${day(ago)}T12:00:00.000Z`, revision: "abc", value, cached: false });
