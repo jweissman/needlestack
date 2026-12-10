@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planChange, type Change } from "./adapters.ts";
-import { lockPath, withLock } from "./lock.ts";
+import { breakStale, lockPath, withLock } from "./lock.ts";
 import { addNote, applyTriage, readNotes } from "./notes.ts";
 import { commitChange, seeRegister } from "./register-write.ts";
 import { readRegister } from "./register.ts";
@@ -83,6 +83,40 @@ test("a stale lock is broken with a note; a live one is respected", async () => 
   writeFileSync(path, JSON.stringify({ pid: process.pid, at: Date.now() }));
   await expect(withLock(root, "register", async () => "never", { waitMs: 50 })).rejects.toThrow("could not take");
   rmSync(path);
+});
+
+test("of two breakers that judged the same stale lock, the late one leaves the new holder's lock (NS-445)", async () => {
+  const path = lockPath(root, "register");
+  await withLock(root, "register", async () => {}); // creates the directory
+  const stale = JSON.stringify({ pid: Bun.spawnSync(["true"]).pid, at: Date.now() - 60_000 });
+  writeFileSync(path, stale);
+  // P1 and P2 both read `stale`. P1 breaks it and takes the lock.
+  expect(breakStale(path, stale)).toBe(true);
+  const mine = JSON.stringify({ pid: process.pid, at: Date.now() });
+  writeFileSync(path, mine);
+  // P2 now acts on what it read: the lock is no longer the stale one, so it is left alone.
+  expect(breakStale(path, stale)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(mine);
+  // While another breaker holds the guard, no one breaks; a guard its breaker left behind clears when old.
+  writeFileSync(path, stale);
+  writeFileSync(`${path}.break`, "");
+  expect(breakStale(path, stale)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(stale);
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(`${path}.break`, past, past);
+  expect(breakStale(path, stale)).toBe(false); // clears the old guard
+  expect(breakStale(path, stale)).toBe(true); // and the next pass breaks
+  expect(existsSync(`${path}.break`)).toBe(false);
+  // Many processes breaking the same stale lock at once: exactly one holds at a time, and all finish.
+  writeFileSync(path, stale);
+  let inside = 0;
+  let most = 0;
+  await Promise.all(Array.from({ length: 6 }, () => withLock(root, "register", async () => {
+    most = Math.max(most, ++inside);
+    await new Promise((r) => setTimeout(r, 5));
+    inside--;
+  })));
+  expect(most).toBe(1);
 });
 
 test("the lock is released when the work throws, and no temp file is left", async () => {

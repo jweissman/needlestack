@@ -5,7 +5,7 @@
 // with a note on stderr. Never hold it across a network call.
 
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -45,6 +45,47 @@ export function lockHolder(root: string, name: string): { pid?: number; at?: str
   return { ...(typeof held.pid === "number" ? { pid: held.pid } : {}), ...(typeof held.at === "number" ? { at: new Date(held.at).toISOString() } : {}), alive: typeof held.pid === "number" ? alive(held.pid) : true };
 }
 
+const BREAK_TTL_MS = 5_000;
+
+/**
+ * Removes the lock at `path` only if it still holds `seen`, the stale contents its caller judged (NS-445). Breakers
+ * take `<path>.break` with O_EXCL first, so of two that judged the same stale lock, the second finds the first's new
+ * lock (different contents) and leaves it. A rename-based break could not tell: the second rename took the new lock.
+ * True when this call removed it.
+ */
+export function breakStale(path: string, seen: string): boolean {
+  const guard = `${path}.break`;
+  try {
+    closeSync(openSync(guard, "wx"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    try {
+      // A breaker that died mid-break leaves its guard: old guards are cleared, and the next pass tries again.
+      if (Date.now() - statSync(guard).mtimeMs > BREAK_TTL_MS) unlinkSync(guard);
+    } catch {
+      // Gone already.
+    }
+    return false;
+  }
+  try {
+    let now: string;
+    try {
+      now = readFileSync(path, "utf8");
+    } catch {
+      return false; // Already gone: nothing to break.
+    }
+    if (now !== seen) return false; // Someone broke it and took it since: theirs now.
+    unlinkSync(path);
+    return true;
+  } finally {
+    try {
+      unlinkSync(guard);
+    } catch {
+      // Cleared as old by another breaker.
+    }
+  }
+}
+
 /** Runs `fn` holding the exclusive lock `name`; released in `finally`. */
 export async function withLock<T>(root: string, name: string, fn: () => Promise<T>, opts: { ttlMs?: number; waitMs?: number } = {}): Promise<T> {
   const path = lockPath(root, name);
@@ -60,23 +101,19 @@ export async function withLock<T>(root: string, name: string, fn: () => Promise<
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     }
+    let seen = "";
     let held: { pid?: number; at?: number } = {};
     try {
-      held = JSON.parse(readFileSync(path, "utf8"));
+      seen = readFileSync(path, "utf8");
+      held = JSON.parse(seen);
     } catch {
       // Empty or half-written: its owner is mid-create; judged by the clock below.
     }
     const dead = typeof held.pid === "number" && !alive(held.pid);
     const old = typeof held.at === "number" && Date.now() - held.at > ttl;
     if (dead || old) {
-      // Renaming is atomic: of two breakers only one succeeds.
-      try {
-        renameSync(path, `${path}.stale.${process.pid}`);
-        unlinkSync(`${path}.stale.${process.pid}`);
-        console.error(`note: broke a stale lock ${path} (${dead ? `pid ${held.pid} is gone` : `older than ${Math.round(ttl / 1000)}s`})`);
-      } catch {
-        // Someone else broke it first.
-      }
+      if (breakStale(path, seen)) console.error(`note: broke a stale lock ${path} (${dead ? `pid ${held.pid} is gone` : `older than ${Math.round(ttl / 1000)}s`})`);
+      else await new Promise((r) => setTimeout(r, 5));
       continue;
     }
     if (Date.now() > until) throw new Error(`could not take ${path}: held by pid ${held.pid ?? "?"}; try again, or remove it if that process is gone`);
