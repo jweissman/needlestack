@@ -3,7 +3,7 @@
 // and shadow observations gather the evidence; readiness refuses until it holds; promotion never touches a census.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixture, type Fixture } from "./harness.ts";
 
@@ -18,6 +18,10 @@ describe("adopting hs over an existing control plane", () => {
     // The appliance imports needlestack's provider helpers, as an adopter's would after `bun add`.
     mkdirSync(join(f.root, "node_modules"), { recursive: true });
     symlinkSync(REPO, join(f.root, "node_modules/needlestack"));
+    // NS-476: a worktree has no node_modules, so adoption writes [adopt] link for a repository with one and a lockfile.
+    writeFileSync(join(f.root, "bun.lock"), "");
+    f.git("add", "bun.lock");
+    f.git("commit", "-qm", "lockfile");
   });
   afterAll(() => f?.cleanup());
 
