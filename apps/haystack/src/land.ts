@@ -334,7 +334,8 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const good: ChangeResult[] = [];
       const bisect = async (cands: ChangeResult[], failed?: GateResult): Promise<void> => {
         if (cands.length === 1) {
-          const why = failed ? `fails gate ${failed.name}${failed.failures[0] ? `: ${failed.failures[0]}` : ""}` : "does not apply without the rest of the batch";
+          const first = failed ? failureDigest(failed.failures).first : "";
+          const why = failed ? `fails gate ${failed.name}${first ? `: ${first}` : ""}` : "does not apply without the rest of the batch";
           Object.assign(cands[0]!, { status: "culprit", detail: why });
           return;
         }
@@ -440,6 +441,34 @@ export function closedOf(l: Pick<Landing, "status" | "closed">): string[] {
   return l.status === "landed" ? l.closed ?? [] : [];
 }
 
+const FAIL_SHOWN = 8;
+const TAIL_SHOWN = 3;
+const isFail = (f: string) => /(^|: )\(fail\) /.test(f);
+const isHeader = (f: string) => /\.(test|spec)\.[cm]?[jt]sx?:?\s*$/.test(f);
+
+/**
+ * NS-464: a failed gate's lines as a landing shows them: each "(fail) ..." line first (with the test file's header line before it, when there is one),
+ * then at most a few lines of tail. The whole list stays in the receipt. `first` is the one line that names what failed, for the culprit line.
+ */
+export function failureDigest(failures: string[]): { lines: string[]; first: string } {
+  const fails = failures.map((f, i) => ({ f, i })).filter((x) => isFail(x.f));
+  const blank = (f: string) => !f.replace(/^[^:]*:\s?/, "").trim();
+  if (!fails.length) {
+    const real = failures.filter((f) => !blank(f));
+    return { lines: failures.length > FAIL_SHOWN + TAIL_SHOWN ? [...real.slice(0, FAIL_SHOWN), `... ${real.length - FAIL_SHOWN - TAIL_SHOWN} more in the receipt`, ...real.slice(-TAIL_SHOWN)] : real, first: real[0] ?? failures[0] ?? "" };
+  }
+  const lines: string[] = [];
+  for (const x of fails.slice(0, FAIL_SHOWN)) {
+    const header = failures.slice(0, x.i).reverse().find(isHeader);
+    if (header && !lines.includes(header)) lines.push(header);
+    lines.push(x.f);
+  }
+  if (fails.length > FAIL_SHOWN) lines.push(`... ${fails.length - FAIL_SHOWN} more (fail) lines in the receipt`);
+  const tail = failures.filter((f) => !isFail(f) && !blank(f)).slice(-TAIL_SHOWN);
+  lines.push(...tail.filter((t) => !lines.includes(t)));
+  return { lines, first: fails[0]!.f };
+}
+
 export function renderLanding(l: Landing): string {
   const verdict = {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})`,
@@ -468,7 +497,7 @@ export function renderLanding(l: Landing): string {
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
   for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
-  for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
+  for (const f of failureDigest(l.gate?.failures ?? []).lines) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
   else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);

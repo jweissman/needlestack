@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
-import { configChange, land, landGate, renderLanding } from "./land.ts";
+import { configChange, failureDigest, land, landGate, renderLanding } from "./land.ts";
 import { commonDir, newLane } from "./lanes.ts";
 import { landingHistory, renderHistory } from "./landing-history.ts";
 import { registerHistory, renderRegisterHistory } from "./register-history.ts";
@@ -334,6 +334,33 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
     expect(lines).toContain("(fail) the flaky one");
     expect(lines).toContain("expect(");
     expect(JSON.stringify(await Bun.file(l.receipt).json())).toContain("the flaky one");
+  });
+
+  test("NS-464: the rendered landing leads with the (fail) line, and the culprit names it, not an empty line", async () => {
+    const config: HaystackConfig = {
+      support: { test: { command: "bun test ./t.test.ts", permissions: ["repository:read"] } },
+      gate: { land: { requires: ["repo:test"] } },
+    };
+    const ctx = repo(config);
+    const lane = await newLane(ctx.root, "NS-8");
+    const passing = Array.from({ length: 30 }, (_, i) => `test("fine ${i}", () => {});`).join("\n");
+    commit(lane.path, "t.test.ts", `import { test, expect } from "bun:test";\ntest("the broken one", () => { expect(1 + 1).toBe(3); });\n${passing}\n`);
+    const l = await land(ctx, ["NS-8"]);
+    const out = renderLanding(l);
+    expect(l.changes[0]!.detail).toContain("(fail) the broken one");
+    expect(out).toMatch(/culprit .*\(fail\) the broken one/);
+    const gateLines = out.split("\n").filter((x) => x.startsWith("  gate: "));
+    expect(gateLines.slice(0, 2).join("\n")).toContain("(fail) the broken one");
+    expect(gateLines.length).toBeLessThanOrEqual(8);
+  });
+
+  test("NS-464: failureDigest puts (fail) lines and their file header first, then a short tail", () => {
+    const f = ["repo:test: ", "repo:test: a.test.ts:", "repo:test: error: boom", "repo:test: (fail) x > y", ...Array.from({ length: 10 }, (_, i) => `repo:test: tail ${i}`)];
+    const d = failureDigest(f);
+    expect(d.first).toBe("repo:test: (fail) x > y");
+    expect(d.lines.slice(0, 2)).toEqual(["repo:test: a.test.ts:", "repo:test: (fail) x > y"]);
+    expect(d.lines.slice(2)).toEqual(["repo:test: tail 7", "repo:test: tail 8", "repo:test: tail 9"]);
+    expect(failureDigest(["a: "]).first).toBe("a: ");
   });
 
   // NS-397 / NS-422: the gate judges the candidate that is published, closures included; closures count only once trunk moved.
