@@ -94,7 +94,7 @@ test("a regression of the count fails the ratchet", async () => {
   try {
     const g = hs(f.root, "gate", "both");
     expect(g.code).toBe(1);
-    expect(g.out).toMatch(/✗ ratchets/);
+    expect(g.out).toContain("passing fell 7 → 5, and may only rise");
     expect(g.out).toContain("passing");
     expect(await f.runs()).toBe(1);
   } finally {
@@ -137,7 +137,7 @@ test("fail-fast: a failing task blocks the ratchet after it, and the task still 
     await Bun.write(join(f.root, ".haystack"), (await Bun.file(join(f.root, ".haystack")).text()) + `\n[gate.fast]\nmode = "fail-fast"\nrequires = ["repo:test", "ratchets"]\n`);
     const g = hs(f.root, "gate", "fast");
     expect(g.code).toBe(1);
-    expect(g.out).toContain("not run");
+    expect(g.out).toContain("ratchets was not run");
     expect(await f.runs()).toBe(1);
   } finally {
     await rm(f.root, { recursive: true, force: true });

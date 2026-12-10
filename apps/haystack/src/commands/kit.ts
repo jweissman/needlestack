@@ -6,7 +6,8 @@ import { userInfo } from "node:os";
 import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
-import { execute, revisionNow, tightenRatchets, type RunContext } from "../execute.ts";
+import { execute, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
+import { failureLines, failuresOf, verdictWords } from "../anatomy.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
 import { report } from "../telemetry.ts";
@@ -18,7 +19,7 @@ export interface Options {
 }
 
 /** Flags every command takes without a value, and which cli.ts reads before it knows the command. A command's own go in its `booleans` (NS-407). */
-export const GLOBAL_BOOLEAN = ["help", "version", "json", "apply", "pure", "fresh"];
+export const GLOBAL_BOOLEAN = ["help", "version", "json", "apply", "pure", "fresh", "verbose"];
 
 /** Parse argv. `booleans` are the flags known to take no value: the globals plus what commands declare (booleanFlags in registry.ts). */
 export function options(args: string[], booleans: Iterable<string> = []): Options {
@@ -94,22 +95,57 @@ export function printEvent(e: RunEvent) {
   else console.log(`  ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
 }
 
-/** Words for a cause (NS-324): only "product" says the software is wrong. */
-const CAUSE_WORDS: Record<string, string> = { product: "the product", broke: "a check broke", refused: "the environment refused", stale: "stale evidence", unauthorized: "no authority", cancelled: "cancelled", config: "misconfigured requirement" };
+/** Words for a cause (NS-324): only "product" says the software is wrong, and the product being wrong is the default, so it is never said (NS-484). */
+const CAUSE_WORDS: Record<string, string> = { broke: "a check broke", refused: "the environment refused", stale: "stale evidence", unauthorized: "no authority", cancelled: "cancelled", config: "misconfigured requirement" };
 
-export function printReceipt(r: Receipt, spooled?: string) {
-  const e = (r.outputs as { evidence?: { verdicts?: { outcome: string; causes?: string[]; next?: string[] }[] } } | undefined)?.evidence;
-  const bad = (e?.verdicts ?? []).filter((v) => v.outcome !== "holds");
+/** The checks that share one failure render (NS-484): their findings fold into the failures when they do not all hold. */
+const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
+
+/** What judged what, from a receipt's own outputs: the evidence verdicts, or the pins and ratchets a lighter command keeps. */
+function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: string[]; causes?: string[]; next?: string[] }[] {
+  const o = r.outputs as { evidence?: { verdicts?: { rule: string; outcome: string; explanation: string[] }[] }; pins?: PinResult[]; ratchets?: (RatchetResult & { verdict?: string })[] } | undefined;
+  if (o?.evidence?.verdicts) return o.evidence.verdicts;
+  if (r.capability.name === "pins" && o?.pins) {
+    const bad = o.pins.filter((p) => !p.holds);
+    return bad.length ? [{ rule: "pins", outcome: bad.every((p) => p.error) ? "unknown" : "fails", explanation: bad.map(pinReason) }] : [];
+  }
+  if (r.capability.name === "ratchets" && o?.ratchets) {
+    const bad = o.ratchets.filter((x) => x.verdict && x.verdict !== "holds");
+    return bad.length ? [{ rule: "ratchets", outcome: bad.every((x) => x.verdict === "unknown") ? "unknown" : "fails", explanation: bad.map((x) => ratchetReason(x)!).filter(Boolean) }] : [];
+  }
+  return [];
+}
+
+/** The one dim last line: where and when this was judged, by what, and how long it took (NS-484). The digest stays in --json and the receipt. */
+export function trailerOf(r: Receipt): string {
+  const secs = (Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000;
+  return `at ${r.revision} on ${r.runner}${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}${Number.isFinite(secs) ? ` · ${secs.toFixed(1)}s` : ""}`;
+}
+
+export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = []) {
+  const verdicts = verdictsOf(r);
+  const bad = verdicts.filter((v) => v.outcome !== "holds");
+  const failures = failuresOf(bad);
   // A run that failed only because checks could not run says "?": no verdict on the product.
-  const mark = r.status === "passed" ? "✓" : r.status === "unknown" || bad.length && bad.every((v) => v.outcome === "unknown") ? "?" : "✗";
-  console.log(`${mark} ${r.capability.name} ${r.status} at ${r.revision} on ${r.runner} (${r.capability.version})${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}`);
+  const mark = r.status === "passed" ? "✓" : r.status === "unknown" || (bad.length && bad.every((v) => v.outcome === "unknown")) ? "?" : "✗";
+  const name = r.capability.name === "gate" && (r.outputs as { name?: string })?.name ? `gate ${(r.outputs as { name: string }).name}` : r.capability.name;
+  if (CHECKS.has(r.capability.name) && !failures.length) for (const e of held) printEvent(e);
+  if (failures.length && CHECKS.has(r.capability.name)) {
+    console.log(`${verdictWords(name, failures).replace(/^[✗?]/, mark)}\n`);
+    for (const l of failureLines(failures)) console.log(l);
+    // A gate is a list of requirements: say which held, so a failure reads against the whole.
+    const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean }[] })?.requirements ?? []).filter((q) => q.passed).map((q) => q.requirement);
+    if (r.capability.name === "gate" && held.length) console.log(`  ✓ held: ${held.join(" · ")}`);
+  } else console.log(`${mark} ${name} ${r.status === "passed" ? "passed" : r.status}`);
   if (bad.length) {
-    const causes = [...new Set(bad.flatMap((v) => v.causes ?? []))];
-    if (causes.length) console.log(`  why: ${causes.map((c) => CAUSE_WORDS[c] ?? c).join(" · ")}`);
+    const causes = [...new Set(bad.flatMap((v) => v.causes ?? []))].filter((c) => c !== "product");
     const next = [...new Set(bad.flatMap((v) => v.next ?? []))].slice(0, 5);
+    if ((causes.length || next.length) && failures.length && CHECKS.has(r.capability.name)) console.log("");
+    if (causes.length) console.log(`  why: ${causes.map((c) => CAUSE_WORDS[c] ?? c).join(" · ")}`);
     if (next.length) console.log(`  next: ${next.join("  ·  ")}`);
   }
   if (spooled) console.log(`  receipt → ${spooled}`);
+  console.log(trailerOf(r));
 }
 
 /** The schema number on the final (receipt) line of every capability run's --json stream (NS-335, docs/haystack/plumbing.md). */
@@ -119,12 +155,22 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   const json = o.flags.has("json");
   if (mission && !json) console.log(`${mission.line}\n`);
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  // Progress (`› verify (intrinsic)`) shows only when a run is slow (over a second) or under --verbose; a check's findings wait for the verdict (NS-484).
+  const verbose = o.flags.has("verbose");
+  const folds = CHECKS.has(name);
+  let pending: RunEvent[] = [];
+  const held: RunEvent[] = [];
+  const flush = () => {
+    for (const e of pending) printEvent(e);
+    pending = [];
+  };
+  const timer = json || verbose ? undefined : setTimeout(flush, 1000);
   const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), args, origin: "direct" }, (e) =>
-    json ? console.log(JSON.stringify(e)) : printEvent(e),
-  );
+    json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : printEvent(e),
+  ).finally(() => clearTimeout(timer));
   const spooled = await report(ctx.root, receipt);
   if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
-  else printReceipt(receipt, spooled);
+  else printReceipt(receipt, spooled, held);
   return exitOfStatus(receipt.status);
 }
 

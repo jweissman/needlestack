@@ -86,11 +86,11 @@ test("a value that slips past its limit fails, in either direction, and says whe
   limits({ loc: { value: 41, held: 40 } });
   const r = hs("gate", "g");
   expect(r.code).toBe(1);
-  expect(r.out).toContain("p/loc regressed 40 → 41");
+  expect(r.out).toContain("p/loc rose 40 → 41, and may only fall");
   expect(r.out).toContain("held at limits.json:2 by provider p");
   limits({ loc: { value: 3, held: 5, direction: "higher" } });
   const f = hs("gate", "g");
-  expect([f.code, f.out]).toEqual([1, expect.stringContaining("p/loc regressed 5 → 3 (nondecreasing)")]);
+  expect([f.code, f.out]).toEqual([1, expect.stringContaining("p/loc fell 5 → 3, and may only rise")]);
   expect(hs("verify").code).toBe(1);
 });
 
@@ -100,11 +100,13 @@ test("fail closed: a provider that errors, or omits what it gave before, never h
   limits({ other: { value: 1, held: 1 } });
   const missing = hs("gate", "g");
   expect(missing.code).toBe(1);
-  expect(missing.out).toContain("p/loc could not be measured (provider p: the provider no longer gives it)");
+  expect(missing.out).toContain("p/loc could not be measured");
+  expect(missing.out).toContain("provider p: the provider no longer gives it");
   limits({ loc: { value: 40, held: 40 } }, { crash: true });
   const broke = hs("gate", "g");
   expect(broke.code).toBe(1);
-  expect(broke.out).toContain("p/loc could not be measured (provider p: provider p exited 1");
+  expect(broke.out).toContain("p/loc could not be measured");
+  expect(broke.out).toContain("provider p: provider p exited 1");
   expect(hs("gate", "all").code).toBe(1);
   // Without a census the last accepted result is what it gave before.
   limits({ loc: { value: 40, held: 40 } });

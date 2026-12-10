@@ -55,7 +55,7 @@ test("per-name verbs define, show, re-run and tighten one ratchet", async () => 
     r = hs(root, "ratchet", "todos", "--run");
     expect(r.code).toBe(1);
     expect(r.out).toContain("regressed · existence test");
-    expect(hs(root, "verify").out).toContain("ratchet: todos must stay at zero; found 1");
+    expect(hs(root, "verify").out).toContain("todos must stay at zero, found 1");
 
     expect(hs(root, "pin", "nope").out).toContain("no pin nope in .haystack");
   } finally {

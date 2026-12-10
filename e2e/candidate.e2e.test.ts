@@ -109,7 +109,7 @@ describe("the adoption candidate, from a fresh clone", () => {
     await write("spec/travel.mag", spec.replace("= Dover by sea", "= Calais by sea"));
     const v = await hs(clone, "verify");
     expect(v.code).toBe(1);
-    expect(v.stdout + v.stderr).toContain("travel.sea/ferry-names-port does not hold");
+    expect(v.stdout + v.stderr).toContain("(pin travel.sea/ferry-names-port)");
     await write("spec/travel.mag", spec);
     expect((await hs(clone, "verify")).code).toBe(0);
   });

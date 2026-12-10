@@ -12,6 +12,7 @@ import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/in
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister } from "./register.ts";
+import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
 import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
@@ -500,11 +501,20 @@ export function failureDigest(failures: string[]): { lines: string[]; first: str
   return { lines, first: fails[0]!.f };
 }
 
+/** The failed gate's verdicts as claims and reasons (anatomy.ts), the one render verify, gate, pins and ratchets share. */
+const gateFailures = (l: Landing) => (l.gate && !l.gate.passed ? failuresOf(l.gate.evidence.verdicts.filter((v) => v.outcome !== "holds")) : []);
+
+/** "✗ gate land failed: 2 things no longer hold" (the count comes first, the detail below). */
+function gateVerdict(l: Landing): string {
+  const fs = gateFailures(l);
+  return fs.length ? verdictWords(`gate ${l.gate?.name}`, fs).replace(/^([✗?]) (.*?): /, "✗ $2 failed: ") : `✗ gate ${l.gate?.name} failed`;
+}
+
 export function renderLanding(l: Landing): string {
   const verdict = {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})`,
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
-    "gate-failed": `✗ gate ${l.gate?.name} failed; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
+    "gate-failed": `${gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
     "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lease list; renumber the item, or release that lease)`,
     "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
@@ -529,7 +539,9 @@ export function renderLanding(l: Landing): string {
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
   for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
-  for (const f of failureDigest(l.gate?.failures ?? []).lines) lines.push(`  gate: ${f}`);
+  // NS-484: a pin, ratchet or boundary that broke says its claim and its reason; a failing task keeps its own (fail) lines (NS-464).
+  lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));
+  for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x))).lines) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
   else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);

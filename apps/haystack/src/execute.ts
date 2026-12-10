@@ -10,6 +10,7 @@ import { record } from "./ledger.ts";
 import type { GateResult } from "./gate.ts";
 import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
+import { notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { cached, keepPass, passFor, readings, recordReading, series, type PassRecord } from "./measure.ts";
 import { isDefect, isWork, readRegister, select } from "./register.ts";
@@ -342,6 +343,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
       out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: vouched.get(p.name) ?? [], proof: "provider", ...(error ? { error } : {}) });
     }
   }
+  notePins(out);
   return out;
 }
 
@@ -542,6 +544,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
     out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence });
   }
   if (!only) out.push(...(await providedRatchets(ctx)));
+  noteRatchets(out);
   return out;
 }
 
@@ -574,6 +577,7 @@ export async function providedRatchets(ctx: RunContext, only?: string): Promise<
     const [p, ...n] = exact.split("/");
     if (providersOf(ctx.config).some(([name]) => name === p)) out.push({ name: exact, provider: p, compare: "", status: "error", detail: `provider ${p} does not give a ratchet ${n.join("/")}` });
   }
+  noteRatchets(out);
   return out;
 }
 

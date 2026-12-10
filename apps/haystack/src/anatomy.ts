@@ -1,0 +1,131 @@
+// NS-484: a failure says the claim, the reason and where (docs/design/2026-12-11-output.md §2). One render for verify, gate,
+// pins, ratchets and land: a verdict that counts what broke, then each failure as the claim in the repository's words, one
+// clause of reason, and the ID as an aside. Wording and layout only: what is judged, and every --json field, stay as they were.
+
+import type { PinResult, RatchetResult } from "./execute.ts";
+
+export interface Failure {
+  /** ✗ the claim does not hold; ? hs could not judge it. */
+  mark: "✗" | "?";
+  /** The claim in the repository's own words. */
+  claim: string;
+  /** One clause a person can act on ("its test is gone: FILE › TEST"). */
+  reason?: string;
+  /** The ID, shown as an aside: `pin NAME`, `ratchet NAME`, `NS-12`. */
+  id?: string;
+  /** Further lines under the reason (a failing test's own output). */
+  more?: string[];
+}
+
+/** The last readings of this process, so a verdict's one-line words can be said with the claim and the detail behind them. */
+const seen = { pins: new Map<string, PinResult>(), ratchets: new Map<string, RatchetResult>() };
+export const notePins = (pins: PinResult[]) => void pins.forEach((p) => seen.pins.set(p.name, p));
+export const noteRatchets = (rs: RatchetResult[]) => void rs.forEach((r) => seen.ratchets.set(r.name, r));
+
+const first = (s: string) => s.split("\n")[0]!;
+
+/** Why a pin does not hold, as one clause. */
+export function pinReasonWords(detail: string[], error?: string, proof?: string): string {
+  if (error) return `could not run: ${first(error)}`;
+  const out = detail.map((d) => {
+    let m = d.match(/^(.+) declares no test named "(.*)"$/s);
+    if (m) return `its test is gone: ${m[1]} › ${m[2]}`;
+    m = d.match(/^(.+) does not exist$/);
+    if (m) return `its test file is gone: ${m[1]}`;
+    m = d.match(/^"(.*)" is skip, todo or failing$/s);
+    if (m) return `its test is switched off: ${m[1]}`;
+    m = d.match(/^"(.*)" failed on its last run/s);
+    if (m) return `its test failed: ${m[1]}`;
+    m = d.match(/^(.+) is quarantined(?:: (.*))?$/s);
+    if (m) return `its test file is quarantined: ${m[1]}${m[2] ? ` (${m[2]})` : ""}`;
+    return proof === "runner" ? `its command failed: ${first(d).trim()}` : first(d);
+  });
+  return out.length ? [...new Set(out)].slice(0, 3).join("; ") : proof === "runner" ? "its command failed" : "its proof does not hold";
+}
+
+function pinFailure(line: string, dflt: Failure["mark"]): Failure {
+  const m = line.match(/^(?:pin: )?(\S+) (does not hold|has a stale run|was never run)(?:: (.*))?$/s);
+  if (!m) return { mark: dflt, claim: line.replace(/^pin: /, "") };
+  const [, name, how, rest] = m as unknown as [string, string, string, string | undefined];
+  const p = seen.pins.get(name);
+  // A pin with no claim of its own is its name: said once, not twice.
+  const claim = p?.description || `pin ${name}`;
+  const id = p?.description ? `pin ${name}` : undefined;
+  if (how !== "does not hold") return { mark: "?", claim, id, reason: `${how}${rest ? `: ${rest}` : ""}` };
+  if (p) return { mark: p.error ? "?" : "✗", claim, id, reason: pinReasonWords(p.detail, p.error, p.proof) };
+  return { mark: dflt, claim, id, ...(rest ? { reason: rest } : {}) };
+}
+
+function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
+  const m = line.match(/^(?:ratchet: )?(\S+) (regressed|must stay at zero|could not be measured)/);
+  const name = m?.[1];
+  const r = name ? seen.ratchets.get(name) : undefined;
+  if (!m || !r) return { mark: dflt, claim: line.replace(/^ratchet: /, ""), ...(name ? { id: `ratchet ${name}` } : {}) };
+  const id = `ratchet ${r.name}`;
+  const held = r.file ? `held at ${r.file}:${r.line} by provider ${r.provider}` : undefined;
+  if (r.status === "error") return { mark: "?", claim: `${r.name} could not be measured`, id, reason: first(r.detail || "it printed nothing") };
+  if (r.existence) return { mark: "✗", claim: `${r.name} must stay at zero, found ${r.reading}`, id };
+  const up = r.compare !== "nondecreasing";
+  const claim = `${r.name} ${up ? "rose" : "fell"} ${r.baseline} → ${r.reading}, and may only ${up ? "fall" : "rise"}`;
+  return { mark: "✗", claim, id, ...(held ? { reason: held } : {}) };
+}
+
+/** A failing run's own lines: its (fail) lines when it has them, else the last few. */
+function digest(lines: string[]): string[] {
+  const real = lines.map((l) => l.trimEnd()).filter((l) => l.trim() && l.trim() !== "failed");
+  const fails = real.filter((l) => /^\s*\(fail\)/.test(l));
+  return (fails.length ? fails : real).slice(0, 6).concat(fails.length > 6 ? [`... ${fails.length - 6} more (fail) lines in the receipt`] : []);
+}
+
+/** The failures one verdict (a rule, its outcome and its words) stands for. */
+export function failuresOfVerdict(v: { rule: string; outcome: string; explanation: string[] }): Failure[] {
+  if (v.outcome === "holds") return [];
+  const unknown = v.outcome === "unknown";
+  const lines = v.explanation;
+  // A fail-fast gate never ran this requirement: not a verdict on it.
+  if (lines.length === 1 && /^blocked by /.test(lines[0]!)) return [{ mark: "?", claim: `${v.rule} was not run`, reason: lines[0]! }];
+  const rule = v.rule;
+  const mark = unknown ? "?" : "✗";
+  if (/^pins?(:|$)/.test(rule)) return lines.map((l) => pinFailure(l, mark));
+  if (/^ratchets?(:|$)/.test(rule)) return lines.map((l) => ratchetFailure(l, mark));
+  if (rule === "boundaries" || /^boundary(:|$)/.test(rule)) return lines.map((l) => {
+      const m = l.replace(/^boundary: /, "").replace(/ \(hs boundaries [^)]*\)$/, "").match(/^(\S+): (.*)$/s);
+      return { mark, claim: m ? m[2]! : l, id: m ? `boundary ${m[1]}` : "boundary" };
+    });
+  if (rule === "register" || rule === "lint") {
+    return lines.map((l) => {
+      const m = l.replace(/^register: /, "").match(/^(.+?): (.*)$/s);
+      return m ? { mark, claim: m[2]!, reason: m[1]!, id: "register" } : { mark, claim: l.replace(/^register: /, ""), id: "register" };
+    });
+  }
+  if (/^register: no open /.test(rule)) {
+    return lines.map((l) => {
+      const m = l.match(/^(\S+) (P\d) (\S+) open: (.*)$/s);
+      return m ? { mark, claim: m[4]!, id: m[1]!, reason: `${rule}: an open ${m[2]} ${m[3]}` } : { mark, claim: `${rule}`, reason: first(l) };
+    });
+  }
+  if (/^repo:/.test(rule)) return [{ mark, claim: `${rule} ${unknown ? "could not be judged" : "failed"}`, more: digest(lines) }];
+  return lines.length ? lines.map((l) => ({ mark, claim: rule, reason: first(l) })) : [{ mark, claim: rule }];
+}
+
+export const failuresOf = (verdicts: { rule: string; outcome: string; explanation: string[] }[]): Failure[] => verdicts.flatMap(failuresOfVerdict);
+
+const noun = (n: number) => `${n} thing${n === 1 ? "" : "s"}`;
+
+/** The verdict first, counting what broke, in words. */
+export function verdictWords(subject: string, fs: Failure[]): string {
+  const broke = fs.filter((f) => f.mark === "✗").length;
+  const unk = fs.length - broke;
+  const parts = [...(broke ? [`${noun(broke)} no longer ${broke === 1 ? "holds" : "hold"}`] : []), ...(unk ? [`${noun(unk)} could not be judged`] : [])];
+  return `${broke ? "✗" : "?"} ${subject}: ${parts.join(", ")}`;
+}
+
+/** Each failure: the claim, the ID aside on the right, the reason under it. */
+export function failureLines(fs: Failure[]): string[] {
+  const width = Math.min(60, Math.max(0, ...fs.map((f) => f.claim.length)));
+  return fs.flatMap((f) => [
+    `  ${f.mark} ${f.id ? `${f.claim.padEnd(width)}  (${f.id})` : f.claim}`,
+    ...(f.reason ? [`      ${f.reason}`] : []),
+    ...(f.more ?? []).map((l) => `      ${l.trim()}`),
+  ]);
+}

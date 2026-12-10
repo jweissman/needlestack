@@ -44,17 +44,17 @@ describe("journeys", () => {
     await f.write("src/core/basket.ts", `${await f.read("src/core/basket.ts")}\n// TODO: pears go soft\n`);
     let v = await f.hs("verify");
     expect(v.code).not.toBe(0);
-    expect(v.stdout + v.stderr).toMatch(/todos regressed 1 → 2/);
+    expect(v.stdout + v.stderr).toMatch(/todos rose 1 → 2, and may only fall/);
     f.git("checkout", "--", "src");
     // A console.log in src: an existence test at zero must stay at zero.
     await f.write("src/store/save.ts", `${await f.read("src/store/save.ts")}\nconsole.log("saved");\n`);
     v = await f.hs("verify");
-    expect(v.stdout + v.stderr).toMatch(/console_logs must stay at zero; found 1/);
+    expect(v.stdout + v.stderr).toMatch(/console_logs must stay at zero, found 1/);
     f.git("checkout", "--", "src");
     // The receipt reaching into the store crosses a line: a new violation fails, and --update will not take it.
     await f.write("src/ui/receipt.ts", `import { save } from "../store/save.ts";\n${await f.read("src/ui/receipt.ts")}`);
     v = await f.hs("verify");
-    expect(v.stdout + v.stderr).toContain("boundary: layers: src/ui/receipt.ts -> src/store/save.ts crosses a line");
+    expect(v.stdout + v.stderr).toContain("src/ui/receipt.ts -> src/store/save.ts crosses a line");
     const b = await f.hs("boundaries", "layers", "--update");
     expect(b.code).not.toBe(0);
     expect(b.stderr).toContain("a baseline only tightens");
@@ -66,7 +66,7 @@ describe("journeys", () => {
     await f.write("test/receipt.test.ts", (await f.read("test/receipt.test.ts")).replace("a receipt lists each fruit and the total", "receipts work"));
     const v = await f.hs("verify");
     expect(v.code).not.toBe(0);
-    expect(v.stdout + v.stderr).toContain("pin: receipt/a-receipt-lists-each-fruit-and-the-total does not hold");
+    expect(v.stdout + v.stderr).toContain("(pin receipt/a-receipt-lists-each-fruit-and-the-total)");
   });
 
   test("a sprint from plan to cycle: ranked by stream, progress from the register, frozen with a review, tagged, carried over", async () => {

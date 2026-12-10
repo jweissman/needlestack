@@ -86,11 +86,12 @@ requires = ["ratchet: *_none"]
 
     const release = hs(root, "gate", "release");
     expect(release.code).toBe(1);
-    expect(release.out).toContain("✓ ratchet:todos");
-    expect(release.out).toContain("✗ measure:lines <= 100: lines = 120");
-    expect(release.out).toContain("✗ register: no open P1: T-1 P1 defect open");
-    expect(release.out).toContain("✓ repo:ok");
-    expect(release.out).toContain("✓ pin:slugify-a*");
+    expect(release.out).toContain("✓ held: ratchet:todos");
+    expect(release.out).toContain("✗ measure:lines <= 100");
+    expect(release.out).toContain("lines = 120");
+    expect(release.out).toContain("(T-1)");
+    expect(release.out).toContain("an open P1 defect");
+    expect(release.out).toContain("repo:ok · pin:slugify-a*");
 
     expect(hs(root, "gate", "small").code).toBe(0);
     expect(hs(root, "gate", "nope").code).not.toBe(0);
@@ -101,7 +102,7 @@ requires = ["ratchet: *_none"]
     expect(hs(root, "gate", "nothing").out).toContain("no ratchet matches *_none");
 
     // Without [gate.verify], verify means lint, pins, ratchets: the failing pin fails it.
-    expect(hs(root, "verify").out).toContain("slugify-unicode does not hold");
+    expect(hs(root, "verify").out).toContain("(pin slugify-unicode)");
     // A [gate.verify] replaces that default.
     await Bun.write(join(root, ".haystack"), `${await Bun.file(join(root, ".haystack")).text()}\n[gate.verify]\nrequires = ["ratchets"]\n`);
     const verify = hs(root, "verify");
@@ -185,14 +186,13 @@ requires = ["repo:first", "repo:second", "repo:third"]
 
     const all = hs(root, "gate", "collect");
     expect(all.code).toBe(1);
-    expect(all.out).toMatch(/✓ repo:first[\s\S]*✗ repo:second[\s\S]*✓ repo:third/);
+    expect(all.out).toMatch(/✗ repo:second failed[\s\S]*✓ held: repo:first · repo:third/);
     expect(await Bun.file(sentinel).exists()).toBe(true);
     await rm(sentinel);
 
     const fast = hs(root, "gate", "fast");
     expect(fast.code).toBe(1);
-    expect(fast.out).toMatch(/✓ repo:first[\s\S]*✗ repo:second[\s\S]*repo:third/);
-    expect(fast.out).toContain("not run");
+    expect(fast.out).toMatch(/✗ repo:second failed[\s\S]*repo:third was not run[\s\S]*✓ held: repo:first/);
     expect(await Bun.file(sentinel).exists()).toBe(false); // the third task was never spawned
 
     // --json is a stream of events ending in the receipt, whose outputs are the gate result.
@@ -319,7 +319,8 @@ test("NS-421: a source never created is a new register, and a P0 in what remains
     await rm(join(root, "a.md"));
     const v = hs(root, "gate", "verify");
     expect(v.code).not.toBe(0);
-    expect(v.out).toContain("B-1 P0 defect open");
+    expect(v.out).toContain("(B-1)");
+    expect(v.out).toContain("an open P0 defect");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
