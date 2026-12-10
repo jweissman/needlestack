@@ -4,6 +4,8 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inputsChanged, receiptStale, worktreeDigest } from "./worktree.ts";
+import type { Landing } from "./land.ts";
+import { recoveredClosures } from "./landing-history.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";
@@ -101,4 +103,16 @@ describe("hs landing history on a fresh clone (NS-429)", () => {
     // Nothing in range: still says where history lives.
     expect(hs(c, "landing", "history", "--days", "0").out).toContain("local to this checkout");
   });
+
+  test("a closure in the same second as the window's start is outside it; one a local receipt covers is not recovered", () => {
+    const root = repo();
+    sh(root, "commit", "--quiet", "--allow-empty", "-m", "Land T-1: close its register item");
+    const at = new Date(sh(root, "log", "-1", "--format=%cI"));
+    expect(recoveredClosures(root, at, []).map((r) => r.closed)).toEqual([["T-1"]]);
+    // git's --since is whole seconds and lets this commit through; the window, to the millisecond, does not.
+    expect(recoveredClosures(root, new Date(at.getTime() + 500), [])).toEqual([]);
+    const receipt = { status: "landed", head: "x", changes: [], closed: ["T-1"] } as unknown as Landing;
+    expect(recoveredClosures(root, at, [receipt])).toEqual([]);
+  });
 });
+

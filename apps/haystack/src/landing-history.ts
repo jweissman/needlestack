@@ -27,7 +27,8 @@ export interface Recovered {
 }
 
 /**
- * Closures recovered from git history, newer than `since`, that no local receipt accounts for. Receipts live under the
+ * Closures recovered from git history, newer than `since`, that no local receipt accounts for (`local`: every receipt,
+ * not only the window's, or a landing just outside the window reappears as recovered). Receipts live under the
  * git directory and do not travel with a clone; the closure commits do. Newest first.
  */
 export function recoveredClosures(root: string, since: Date, local: Landing[]): Recovered[] {
@@ -39,7 +40,8 @@ export function recoveredClosures(root: string, since: Date, local: Landing[]): 
   for (const line of r.stdout.toString().split("\n").filter(Boolean)) {
     const [sha, at, subject] = line.split("\t") as [string, string, string];
     const m = /^Land (.+?): close (?:its|their) register items?$/.exec(subject);
-    if (!m || heads.has(sha)) continue;
+    // git's --since is whole seconds: a closure in the same second as `since` passes it, so the window is applied here.
+    if (!m || heads.has(sha) || new Date(at) < since) continue;
     const closed = m[1]!.split(/\s+/).filter((id) => !known.has(id));
     if (closed.length) out.push({ at, sha, closed });
   }
