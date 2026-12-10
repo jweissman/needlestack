@@ -114,6 +114,22 @@ Piped output and `--json` stay plain. `HAYSTACK_LINKS=off` turns links off, `on`
 forces them (for `| less -R`), and any other word is the editor's URL scheme
 (`HAYSTACK_LINKS=cursor`).
 
+### `[sprint]`
+
+```toml
+[sprint]
+dir = "docs/sprints"
+days = 14
+scope = "strict"                 # the funnel: "strict" | "warn" (default) | "off"
+```
+
+`scope` decides what happens when work outside the running sprint enters a lane
+(`hs lane new --item`), is landed (`hs land`, checked before the gate runs), or is
+closed as delivered (`hs register set ID --state closed`). `strict` refuses, `warn`
+prints the same text to stderr as a note (and stays quiet when no sprint is running),
+`off` is silent. An item is in the sprint if it is listed under a stream or under
+`## Added`, or carries `#hotfix`. See [work](haystack/work.md#streams-and-sprints).
+
 ## Open questions
 
 - Whether organization support definitions are fetched as a Git repository or

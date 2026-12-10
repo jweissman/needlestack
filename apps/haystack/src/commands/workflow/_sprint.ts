@@ -17,6 +17,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   const facts = await readRegister(ctx.root, ctx.config.register);
   const streams = S.streamsOf(ctx.config);
   if (action === "retro") return retroRun(call, ctx);
+  if (action === "add") return addRun(call, ctx, facts.items);
   if (!streams.length) throw new Error('no streams: add [stream.NAME] where = "capability in (…)" to .haystack');
   const which = S.streamOf(streams, ctx.config.health);
   if (subject === "streams" || action === "streams") {
@@ -184,6 +185,36 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
     const seen = await seeRegister(ctx.root, ctx.config);
     const written = await commitChange(ctx.root, ctx.config, c, undefined, seen, run);
     if (!json) console.log(`  ${written.description}`);
+  }
+  return 0;
+}
+
+/** hs sprint add ID [ID...] --reason R [--apply] (NS-449): the way in for work the plan did not list; it is written under ## Added, so it is unplanned and visible. */
+async function addRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>, items: Awaited<ReturnType<typeof readRegister>>["items"]): Promise<number> {
+  const { o, json } = call;
+  const S = await import("../../sprint.ts");
+  const ids = o.words.slice(2);
+  if (!ids.length) throw new Error('usage: hs sprint add ID [ID...] --reason "why" [--apply]');
+  const sprint = S.currentSprint(ctx.root, ctx.config);
+  if (!sprint) throw new Error("no sprint is running: hs sprint plan --apply starts one");
+  const { withLock, writeAtomic } = await import("../../lock.ts");
+  const day = new Date().toISOString().slice(0, 10);
+  const apply = o.flags.has("apply");
+  const file = join(ctx.root, sprint.path);
+  const run = async () => {
+    // Read under the lock when writing, so two adds do not lose each other's lines.
+    const text = readFileSync(file, "utf8");
+    const fresh = S.parseSprint(text, sprint.path) ?? sprint;
+    const plan = S.planSprintAdd(fresh, text, ids, items, one(o, "reason") ?? "", day);
+    if (apply && plan.lines.length) await writeAtomic(file, plan.text);
+    return plan;
+  };
+  const plan = apply ? await withLock(ctx.root, "register", run) : await run();
+  if (json) console.log(JSON.stringify({ sprint: sprint.id, added: plan.lines.length, already: plan.already, lines: plan.lines, applied: apply && plan.lines.length > 0 }, null, 2));
+  else {
+    for (const id of plan.already) console.log(`${id} is already in ${sprint.id}`);
+    for (const l of plan.lines) console.log(`${apply ? "added to" : "would add to"} ${sprint.id} ## Added: ${l}`);
+    if (!apply && plan.lines.length) console.log("(dry run: --apply writes it)");
   }
   return 0;
 }

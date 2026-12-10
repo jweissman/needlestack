@@ -26,7 +26,7 @@ import { baseFields, epicMembership } from "./epics.ts";
 import { effectiveOf } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate, type PlanNomination } from "./plan.ts";
-import { ITEM_FIELDS, closedNotDelivered, isDelivered, itemSelector, type Item } from "./register.ts";
+import { ITEM_FIELDS, closedNotDelivered, readRegister, isDelivered, itemSelector, type Item } from "./register.ts";
 
 export interface Stream {
   name: string;
@@ -327,4 +327,100 @@ export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: St
     "",
   ].join("\n");
   return { closing, done, carried, dropped, review, next: { id: `S-${n}`, text: renderSprintFile(`S-${n}`, now, config, streams, sprint), sprint } };
+}
+
+// ---- The funnel (NS-449): work goes through the sprint ----
+
+export type Scope = "strict" | "warn" | "off";
+
+/** [sprint] scope: strict refuses, warn notes on stderr (the default), off is silent. */
+export function scopeOf(config: HaystackConfig): Scope {
+  const s = (config as { sprint?: { scope?: string } }).sprint?.scope ?? "warn";
+  if (s !== "strict" && s !== "warn" && s !== "off") throw new Error(`[sprint] scope = "${s}": expected "strict", "warn" or "off"`);
+  return s;
+}
+
+export interface Funnel {
+  scope: Scope;
+  /** The running sprint, if one is. */
+  sprint?: string;
+  items: { id: string; where: "sprint" | "hotfix" | "outside" }[];
+  outside: string[];
+}
+
+/**
+ * Where each id stands against the running sprint: listed in it (under a stream or ## Added), tagged #hotfix, or outside.
+ * `items` overrides the register read from `root` (a landing judges the register it is about to publish).
+ */
+export async function funnel(root: string, config: HaystackConfig, ids: string[], now = new Date(), items?: Item[]): Promise<Funnel> {
+  const scope = scopeOf(config);
+  const running = currentSprint(root, config, now);
+  const listed = new Set(running?.streams.flatMap((s) => s.ids) ?? []);
+  const register = items ?? (await readRegister(root, (config as { register?: never }).register).then((f) => f.items).catch(() => [] as Item[]));
+  const hot = new Set(register.filter((i) => (i.tags ?? []).includes("hotfix") || /(^|\s)#hotfix\b/i.test(i.what)).map((i) => i.id));
+  const placed = [...new Set(ids)].map((id) => ({ id, where: listed.has(id) ? ("sprint" as const) : hot.has(id) ? ("hotfix" as const) : ("outside" as const) }));
+  return { scope, ...(running ? { sprint: running.id } : {}), items: placed, outside: placed.filter((p) => p.where === "outside").map((p) => p.id) };
+}
+
+/** The refusal (or note): one line per id outside, naming both ways through. */
+export function funnelText(f: Funnel): string {
+  if (!f.sprint) return `no sprint is running, so ${f.outside.join(", ")} cannot enter one: start one with hs sprint plan --apply, or tag it #hotfix`;
+  return f.outside.map((id) => `${id} is not in ${f.sprint}: hs sprint add ${id} --reason "…" --apply, or tag it #hotfix`).join("\n");
+}
+
+/** Applies the scope to a check: strict throws, warn writes the note to stderr (and only while a sprint runs), off is silent. */
+export function enforceFunnel(f: Funnel, say: (s: string) => void = (s) => console.error(`note: ${s}`)): void {
+  if (!f.outside.length || f.scope === "off") return;
+  if (f.scope === "strict") throw new Error(funnelText(f));
+  if (f.sprint) say(funnelText(f));
+}
+
+// ---- hs sprint add ----
+
+const shorten = (s: string, n = 100) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
+
+/** The sprint text with these lines under "## Added": appended to the section, or the section made before ## Review / ## Retro (else at the end). */
+export function addToSprint(text: string, lines: string[]): string {
+  const rows = text.split("\n");
+  const at = rows.findIndex((l) => /^## Added\s*$/.test(l));
+  if (at >= 0) {
+    let end = rows.findIndex((l, i) => i > at && /^## /.test(l));
+    if (end < 0) end = rows.length;
+    let last = end - 1;
+    while (last > at && !rows[last]!.trim()) last--;
+    const prevItem = /^\s*- \[/.test(rows[last]!);
+    rows.splice(last + 1, 0, ...(prevItem ? [] : [""]), ...lines);
+    if (end < rows.length - lines.length && rows[last + 1 + lines.length + (prevItem ? 0 : 1)]?.trim()) rows.splice(last + 1 + lines.length + (prevItem ? 0 : 1), 0, "");
+    return rows.join("\n");
+  }
+  const block = ["## Added", "", "_Unplanned work, each with the date and why._", "", ...lines, ""];
+  const stop = rows.findIndex((l) => /^## (Review|Retro)\b/.test(l));
+  if (stop < 0) {
+    while (rows.length && !rows.at(-1)!.trim()) rows.pop();
+    return [...rows, "", ...block].join("\n");
+  }
+  rows.splice(stop, 0, ...block);
+  return rows.join("\n");
+}
+
+export interface SprintAdd {
+  sprint: Sprint;
+  /** Ids that were already in the sprint (nothing is written for them). */
+  already: string[];
+  lines: string[];
+  text: string;
+}
+
+/** Plans `hs sprint add`: refuses an unknown id; an id already in the sprint is said so and skipped. */
+export function planSprintAdd(sprint: Sprint, text: string, ids: string[], items: Item[], reason: string, day: string): SprintAdd {
+  const why = reason.replace(/\s+/g, " ").trim();
+  if (!why) throw new Error('hs sprint add needs --reason R: why this work enters the sprint now (it is recorded under ## Added)');
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const unknown = ids.filter((id) => !byId.has(id));
+  if (unknown.length) throw new Error(`no such item: ${unknown.join(", ")} (hs register shows the ids)`);
+  const listed = new Set(sprint.streams.flatMap((s) => s.ids));
+  const already = ids.filter((id) => listed.has(id));
+  const fresh = [...new Set(ids)].filter((id) => !listed.has(id));
+  const lines = fresh.map((id) => { const i = byId.get(id)!; return `- [ ] **${id}** ${i.pri || "P?"} ${i.kind || "item"}: ${shorten(i.what)} — added ${day}: ${why}`; });
+  return { sprint, already, lines, text: lines.length ? addToSprint(text, lines) : text };
 }

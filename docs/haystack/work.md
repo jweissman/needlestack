@@ -31,6 +31,24 @@ without splitting the world into flags.
     tagged `#retro`. A sprint file takes one retro.
   - `[sprint.retro] support = "NAME"` runs that declared `[support.NAME]` task
     with `--apply` and appends its output under "Also".
+- **`hs sprint add ID [ID...] --reason R [--apply]`** lets work the plan did not
+  list into the running sprint. It appends `- [ ] **ID** P? kind: what — added
+  YYYY-MM-DD: R` under `## Added` (the section is made before `## Review` or
+  `## Retro` if it is missing). It refuses without `--reason` and for an id the
+  register does not have; an id already in the sprint is said so and left alone. A
+  dry run unless `--apply`. The retro lists these as unplanned work, with the reason.
+- **The funnel: `[sprint] scope = "strict" | "warn" | "off"`** (default `warn`;
+  needlestack runs `strict`). Work goes through the sprint: an item is *in* it when
+  it is listed under a stream or under `## Added`, or carries `#hotfix` in its
+  words. The check runs at `hs lane new ID --item X` (a lane without `--item` is
+  not checked), at `hs land` (for each item the landing would close, before the gate
+  runs), and at `hs register set ID --state closed|done` (delivered closings only:
+  a duplicate, superseded or won't-fix closing is grooming and is never checked).
+  `strict` refuses with `NS-450 is not in S-7: hs sprint add NS-450 --reason "…"
+  --apply, or tag it #hotfix`, and with no sprint running tells you to start one
+  (`hs sprint plan --apply`). `warn` prints that text to stderr and proceeds (and
+  says nothing when no sprint runs, so a repository that does not use sprints is not
+  nagged); `off` is silent.
 - **`hs sprint cycle --apply`** is the ceremony. Verify must pass. The sprint is
   frozen with a review (done, carried, left behind), tagged `sprint/S-N`, and
   the next one is planned with the carried items first. It refuses until the

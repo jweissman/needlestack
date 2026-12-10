@@ -296,6 +296,11 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     }
     head = git(wt, "rev-parse", "HEAD");
     if (head !== from) ({ head, proposed, warnings } = await stage(results.filter((r) => r.status === "stacked")));
+    // NS-449: the funnel, before the gate spends anything: each item this landing would close must be in the running sprint (or #hotfix).
+    if (proposed.length) {
+      const S = await import("./sprint.ts");
+      S.enforceFunnel(await S.funnel(root, config, proposed, new Date(), (await readRegister(wt, config.register)).items));
+    }
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
     const judge = async (h: string): Promise<{ gate: GateResult; change?: ConfigChange }> => {

@@ -18,6 +18,12 @@ async function laneRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (action === "new" && name) {
+    // NS-449: the funnel, checked where it is cheapest: before anything is built. A lane without --item is not checked.
+    const item = one(o, "item");
+    if (item) {
+      const S = await import("../../sprint.ts");
+      S.enforceFunnel(await S.funnel(root, ctx.config, [item]));
+    }
     show(await lanes.newLane(root, name, { ...opts, from: one(o, "from"), item: one(o, "item") ?? name, path: one(o, "path") }));
     return 0;
   }

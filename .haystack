@@ -285,6 +285,7 @@ where = "capability in (register, plan, intake, orient)"
 [sprint]
 dir = "docs/sprints"
 days = 14
+scope = "strict"
 
 [cold.adopt-kestrel]
 about = "a newcomer sets hs up in a repository with its own bugs file and support script, from hs's own guidance alone"

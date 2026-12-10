@@ -218,6 +218,8 @@ export interface SprintRetroConfig {
 export interface SprintConfig {
   dir?: string;
   days?: number;
+  /** The funnel (NS-449): work enters a lane, lands and closes only if it is in the running sprint or tagged #hotfix. strict refuses, warn notes on stderr (default), off is silent. */
+  scope?: "strict" | "warn" | "off";
   retro?: SprintRetroConfig;
 }
 

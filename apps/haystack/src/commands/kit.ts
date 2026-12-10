@@ -248,6 +248,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
           }
         : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
     const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
+    if (change.op === "set" && change.fields.state) await checkFunnel(ctx, change.id, change.fields.state, change.fields.reason, facts.items);
     const { seeRegister, commitChange } = await import("../register-write.ts");
     const seen = await seeRegister(ctx.root, ctx.config);
     // A dry run plans here; --apply plans only under the lock, so a concurrent writer cannot split its reads (NS-430).
@@ -278,6 +279,22 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     }
   }
   throw new Error(`unknown register action ${action}`);
+}
+
+/**
+ * NS-449: a delivered closing must be of work in the running sprint (or #hotfix). Closing as a duplicate, superseded or won't-fix is
+ * grooming, never checked; an item already closed is not a new closing.
+ */
+async function checkFunnel(ctx: RunContext, id: string, state: string, reason: string | undefined, items: Item[]): Promise<void> {
+  const { stateOf, stateWords, dispositionOfReason, dispositionWord } = await import("../register.ts");
+  if (stateOf(state, stateWords(ctx.config.register)) !== "closed") return;
+  const said = dispositionWord(state);
+  if (said && said !== "delivered") return;
+  if (reason && dispositionOfReason(reason)) return;
+  const item = items.find((i) => i.id === id);
+  if (!item || item.state === "closed") return;
+  const S = await import("../sprint.ts");
+  S.enforceFunnel(await S.funnel(ctx.root, ctx.config, [id], new Date(), items));
 }
 
 /** The lane's live leases in the register's main prefix, when this checkout is a lane that holds any (NS-438). */
