@@ -48,10 +48,25 @@ lists the closures it can recover from git (`Land ID: close its register item` c
 recovered, not gates or stacked lanes.
 
 Read from the landing receipts, `<git common dir>/haystack/landings/*.json`, which `hs land` writes for every
-landing, landed or not. Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
+landing that was attempted (a dry run, `hs land --dry-run`, writes none: see "Predicting a landing"). Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
 stacked, the register items it closed (or, when it did not land, proposed), the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the
 committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
 (`at`); the receipt does not record how long the gate took. A receipt that cannot be read is skipped. Nothing is written.
+
+## Predicting a landing (NS-451)
+
+Before asking to land, a lane runs the landing gate's exact checks:
+
+```sh
+hs land --dry-run          # in the lane: this lane, stacked on trunk, through the land gate
+hs land NS-9 --dry-run     # from anywhere: the named lane (or lanes, as a batch)
+```
+
+It is the real landing minus the last step: the same integration worktree, strategy, batch, register closures and
+gate, so a failure names the same requirement (`gate: ...`) a landing would. It moves no trunk, closes no item, changes
+no lane and writes no receipt, so `hs landing history` and `hs stats` never count it. Uncommitted changes in the
+lane are named in the output (`warning: lane X has uncommitted changes (...)`), because they do not land and the
+verdict does not include them. With no name, outside a lane, it is an error. `hs lane new` prints the reminder (just before the path, which stays the last line).
 
 ## What closes (NS-419)
 

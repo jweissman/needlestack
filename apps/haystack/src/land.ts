@@ -66,6 +66,11 @@ export interface Landing {
   failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
   config?: ConfigChange;
+  /** A dry run only: lanes whose working copy has uncommitted changes. They do not land, so the prediction leaves them out (NS-451). */
+  uncommitted?: { name: string; files: string[] }[];
+  /** Set on a dry run: a prediction, which leaves nothing behind. */
+  dryRun?: boolean;
+  /** Where the receipt was written; empty for a dry run, which leaves nothing behind (NS-451). */
   receipt: string;
 }
 
@@ -391,9 +396,21 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     for (const c of results) if (c.status === "stacked" && c.lane && c.tip) marks[c.lane] = { at: new Date().toISOString(), landing: id, trunk, sha: head, tip: c.tip };
     await markLanded(root, marks);
   }
-  const receipt = join(dir, "landings", `${id}.json`);
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), receipt };
-  await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
+  // NS-451: a dry run is a prediction: no receipt, so landing history and stats never count it as a landing.
+  const receipt = opts.dryRun ? "" : join(dir, "landings", `${id}.json`);
+  const uncommitted: { name: string; files: string[] }[] = [];
+  if (opts.dryRun) {
+    const lanes = await readLanes(root);
+    for (const c of changes) {
+      const lane = lanes.find((l) => l.id === c.lane);
+      if (!lane || !existsSync(lane.path)) continue;
+      const r = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: lane.path, stdout: "pipe", stderr: "pipe" });
+      const files = r.exitCode === 0 ? r.stdout.toString().split("\n").filter(Boolean).map((l) => l.slice(3)) : [];
+      if (files.length) uncommitted.push({ name: c.name, files });
+    }
+  }
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
 
@@ -450,8 +467,10 @@ export function renderLanding(l: Landing): string {
   for (const w of l.warnings ?? []) lines.push(`  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
+  for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
   for (const f of l.gate?.failures ?? []) lines.push(`  gate: ${f}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
-  lines.push(`  receipt → ${l.receipt}`);
+  if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
+  else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);
   return lines.join("\n");
 }

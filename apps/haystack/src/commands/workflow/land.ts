@@ -1,14 +1,31 @@
 // hs land (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { one, runCapability } from "../kit.ts";
+import { context, one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function landRun(call: Call): Promise<number | undefined> {
-  const { o, root, json, action } = call;
-  const ctx = await call.context();
+  const { o, json } = call;
+  let { root, action } = call;
+  let ctx = await call.context();
+  // NS-451: an isolated clone lane has a .git of its own; the prediction reads the main checkout, where trunk and the lanes' state live.
+  if (o.flags.has("dry-run")) {
+    const parent = (await import("../../leases.ts")).leaseRoot(root);
+    if (parent !== root) {
+      const here = await (await import("../../lanes.ts")).laneHere(root);
+      [root, ctx] = [parent, await context(parent)];
+      if (!action && here) action = here;
+    }
+  }
+  let names = o.words.slice(1);
+  // NS-451: inside a lane, `hs land --dry-run` predicts that lane's landing. Outside one, a name is still required.
+  if (!action && o.flags.has("dry-run")) {
+    const here = await (await import("../../lanes.ts")).laneHere(root);
+    if (here) action = here;
+    else throw new Error("usage: hs land LANE --dry-run (no name: run it inside a lane's working copy to predict that lane)");
+  }
   if (!action) throw new Error("usage: hs land LANE... | hs land CHANGE");
   const landing = await import("../../land.ts");
-  const names = o.words.slice(1);
+  if (call.action !== action) names = [action];
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
   if (!ctx.config.land?.support || names.length > 1 || (await landing.findChange(root, action))) {
     const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run"), acceptConfig: o.flags.has("accept-config") });
@@ -27,7 +44,8 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["dry-run", "accept-config"],
   summary: "stack lanes on trunk, gate the batch once, fast-forward, receipt",
-  usage: ["land LANE... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
+  usage: ["land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt",
+    "land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
   beyond: ["git"],
   run: landRun,
 };

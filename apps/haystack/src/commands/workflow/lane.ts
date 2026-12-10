@@ -8,8 +8,9 @@ async function laneRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const lanes = await import("../../lanes.ts");
   const opts = { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root };
-  const show = (l: { id: string; kind: string; branch: string; path: string }) =>
-    console.log(json ? JSON.stringify(l, null, 2) : `${l.id}: ${l.kind} on ${l.branch}\n${l.path}`);
+  // The path stays the last line: scripts (and the e2e journeys) take it from there, so a hint goes before it.
+  const show = (l: { id: string; kind: string; branch: string; path: string }, hint?: string) =>
+    console.log(json ? JSON.stringify(l, null, 2) : `${l.id}: ${l.kind} on ${l.branch}\n${hint ? `${hint}\n` : ""}${l.path}`);
   if (!action || action === "list") {
     const { readRegister } = await import("../../register.ts");
     const facts = await readRegister(root, ctx.config.register).catch(() => ({ items: [] }));
@@ -24,7 +25,8 @@ async function laneRun(call: Call): Promise<number | undefined> {
       const S = await import("../../sprint.ts");
       S.enforceFunnel(await S.funnel(root, ctx.config, [item]));
     }
-    show(await lanes.newLane(root, name, { ...opts, from: one(o, "from"), item: one(o, "item") ?? name, path: one(o, "path") }));
+    const made = await lanes.newLane(root, name, { ...opts, from: one(o, "from"), item: one(o, "item") ?? name, path: one(o, "path") });
+    show(made, "before asking to land: hs land --dry-run (in the lane)");
     return 0;
   }
   if (action === "adopt" && name) {
@@ -47,7 +49,8 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["force", "delete-branch", "discard"],
   summary: "working copies for work in flight: list, new, adopt, rm",
-  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
+  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
+    "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
   beyond: ["git worktrees"],
   run: laneRun,
 };
