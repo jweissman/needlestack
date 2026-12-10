@@ -1,0 +1,36 @@
+# The docs site (NS-481): nightly, and on demand, rebuild the site and its terminal scene from main and publish them
+# to the gh-pages branch, which GitHub Pages serves. Command pages come from the command registry, so a new command
+# has a page the next night.
+name: site
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: site
+  cancel-in-progress: true
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "BUN_VERSION=$(cat pins/bun-version)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: sudo apt-get update -q && sudo apt-get install -yq librsvg2-bin ffmpeg fonts-dejavu-core
+      - run: git config --global user.name "needlestack site" && git config --global user.email "site@needlestack.invalid"
+      - name: scene
+        run: bun scripts/scene.ts --out site/scene.mp4
+      - name: site
+        run: bun scripts/site.ts --out site
+      - name: publish to gh-pages
+        run: |
+          cd site
+          git init -q -b gh-pages
+          git add -A
+          git commit -qm "site from ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
