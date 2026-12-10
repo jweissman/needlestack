@@ -373,8 +373,10 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
       kind === "pin" ? (await checkPins(ctx, name))[0]! : kind === "ratchet" ? (await measureRatchets(ctx, name))[0]! : (await takeMeasures(ctx, name))[0]!;
     if (json) console.log(JSON.stringify({ kind, ...("status" in result ? withVerdict(result) : result) }, null, 2));
     else if ("holds" in result) console.log(`${result.holds ? "✓" : "✗"} pin ${name} ${result.holds ? "holds" : "does not hold"}${result.detail.length ? `\n  │ ${result.detail.join("\n  │ ")}` : ""}`);
-    else if ("status" in result)
+    else if ("status" in result) {
       console.log(`${ratchetMark(result)} ratchet ${name} ${result.reading ?? "?"} (baseline ${result.baseline ?? "—"}) ${result.status}${result.existence ? " · existence test" : ""}${ratchetOutcome(result) === "holds" ? "" : ` · ${ratchetOutcome(result)}`}${result.detail ? `\n  ${result.detail}` : ""}`);
+      if (result.failed) for (const l of result.failed.fails.slice(0, 5)) console.log(`  ${result.failed.task}: ${l.trim()}`);
+    }
     else console.log(`· measure ${name} ${result.value ?? "?"}${result.unit ? ` ${result.unit}` : ""}${result.error ? ` — ${result.error}` : ""}`);
     const failed = "holds" in result ? !result.holds : "status" in result && ratchetOutcome(result) !== "holds";
     return failed ? 1 : 0;

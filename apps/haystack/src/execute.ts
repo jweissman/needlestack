@@ -392,6 +392,8 @@ export interface RatchetResult {
   provider?: string;
   file?: string;
   line?: number;
+  /** NS-472: a ratchet read from a support task that failed: the task, and the (fail) lines it kept (NS-389), so a regression names what broke. */
+  failed?: { task: string; fails: string[] };
 }
 
 /** A ratchet that reads a support task's output (NS-450): the task runs once in this gate run, the pattern's last match is the reading. */
@@ -419,12 +421,14 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
   const found = [...r.output.matchAll(re)].map((m) => Number(m[1] ?? m[0])).filter((n) => Number.isFinite(n));
   if (!found.length) return fail(`repo:${task} output has no match for /${ratchet.pattern}/ with a number in its capture group`);
   const reading = found.at(-1)!;
+  const kept = (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails?.filter((l) => /\(fail\)/.test(l));
+  const failed = kept?.length ? { task: `repo:${task}`, fails: kept } : undefined;
   recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: reading, cached: !!r.hit });
   const lost = ratchet.baseline ? lostAt(ctx.root, ratchet.baseline) : undefined;
   if (lost) return { ...base, reading, status: "error", detail: `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})`, lost };
   const baseline = await readBaseline(ctx.root, ratchet);
   const existence = isExistence(base.compare, baseline) || undefined;
-  return { ...base, reading, baseline, status: judge(base.compare, reading, baseline), cached: !!r.hit, existence };
+  return { ...base, reading, baseline, status: judge(base.compare, reading, baseline), cached: !!r.hit, existence, ...(failed ? { failed } : {}) };
 }
 
 function lastNumber(text: string): number | undefined {
@@ -737,14 +741,18 @@ export const ratchetMark = (r: Pick<RatchetResult, "status">): string => (r.stat
 export const ratchetsOutcome = (rs: Pick<RatchetResult, "status">[]): Outcome => envelopeOutcome(rs.map((r) => ({ outcome: ratchetOutcome(r) })));
 
 /** A ratchet's failure in words, or undefined when it held. */
-export const ratchetReason = (r: RatchetResult): string | undefined =>
-  r.status === "error"
+export const ratchetReason = (r: RatchetResult): string | undefined => {
+  // NS-472: a number read from a task that failed names the task's (fail) lines, not only the count.
+  const lines = r.failed?.fails ?? [];
+  const named = r.failed ? `; ${r.failed.task} failed: ${lines.slice(0, 5).map((l) => l.trim()).join(" | ")}${lines.length > 5 ? ` (+${lines.length - 5} more)` : ""}` : "";
+  return r.status === "error"
     ? `${r.name} could not be measured (${r.detail || "it printed nothing"})`
     : r.status !== "regressed"
       ? undefined
       : r.existence
-        ? `${r.name} must stay at zero; found ${r.reading}`
-        : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})${r.file ? `; held at ${r.file}:${r.line} by provider ${r.provider}` : ""}`;
+        ? `${r.name} must stay at zero; found ${r.reading}${named}`
+        : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})${r.file ? `; held at ${r.file}:${r.line} by provider ${r.provider}` : ""}${named}`;
+};
 
 /** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. */
 export const pinNext = (p: Pick<PinResult, "name">): string =>

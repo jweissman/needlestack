@@ -102,6 +102,20 @@ test("a regression of the count fails the ratchet", async () => {
   }
 });
 
+test("NS-472: a regression read from a failed task names the task's (fail) lines, in the gate and in hs ratchets", async () => {
+  const f = await fixture({ baseline: 7, print: "echo '(fail) widget > bends under load' >&2; echo ' 6 pass' >&2; echo ' 1 fail' >&2; exit 1" });
+  try {
+    const g = hs(f.root, "gate", "ratchet_only");
+    expect(g.code).toBe(1);
+    expect(g.out).toContain("passing regressed 7 → 6");
+    expect(g.out).toContain("(fail) widget > bends under load");
+    const r = JSON.parse(hs(f.root, "gate", "ratchet_only", "--json").out.trim().split("\n").at(-1)!);
+    expect(JSON.stringify(r.outputs.evidence.verdicts)).toContain("repo:test failed: (fail) widget > bends under load");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("output without the pattern leaves the ratchet unknown, not failed and not holding", async () => {
   const f = await fixture({ print: "echo nothing to count" });
   try {

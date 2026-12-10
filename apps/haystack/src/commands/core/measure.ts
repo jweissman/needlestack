@@ -24,8 +24,10 @@ async function measureRun(call: Call): Promise<number | undefined> {
   const pinMark = (p: { holds: boolean; error?: string }) => (p.holds ? "✓" : p.error ? "?" : "✗");
   for (const p of pins) console.log(`${pinMark(p)} pin      ${p.name.padEnd(16)} ${p.holds ? "holds" : p.error ? "unknown" : "does not hold"}${tag(p.cached)}`);
   const ratchets = await measureRatchets(ctx);
-  for (const r of ratchets)
+  for (const r of ratchets) {
     console.log(`${ratchetMark(r)} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${ratchetOutcome(r) === "holds" ? "" : `${ratchetOutcome(r)} `}${r.existence ? "existence " : ""}${trend("ratchet", r.name)}${tag(r.cached)}`);
+    if (r.failed) for (const l of r.failed.fails.slice(0, 5)) console.log(`    ${r.failed.task}: ${l.trim()}`);
+  }
   const measures = await takeMeasures(ctx);
   for (const m of measures) {
     const delta = m.value !== undefined && m.previous !== undefined && m.value !== m.previous ? ` (${m.value > m.previous ? "+" : ""}${+(m.value - m.previous).toFixed(3)})` : "";
