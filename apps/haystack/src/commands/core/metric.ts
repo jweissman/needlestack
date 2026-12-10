@@ -9,6 +9,7 @@ export const command: Command = {
   order: 110,
   mode: "plan",
   summary: "the old name for measure NAME: [metric.NAME] and metric add still work",
+  booleans: ["adopt", "update", "run"],
   usage: ["metric NAME ...", "metric add NAME --command C [--apply]"],
   reads: ["config", "readings"],
   hidden: true,

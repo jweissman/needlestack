@@ -13,7 +13,7 @@ import type { RunContext } from "./execute.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
-import { booleanFlags, helpAll, manPage } from "./commands/registry.ts";
+import { booleanFlags, helpAll, manPage, unknownFlag } from "./commands/registry.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 
@@ -62,6 +62,12 @@ async function main(argv: string[]): Promise<number> {
   const call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
 
   if (command) {
+    // A flag the command does not take is refused before it runs (NS-467). Support tasks and capabilities pass their words through, below.
+    const refused = unknownFlag(command, o);
+    if (refused) {
+      console.error(refused);
+      return 2;
+    }
     const code = await command.run(call);
     if (code !== undefined) return code;
     console.error(`hs: that is not a use of ${command.name}\n\n${manPage(command)}`);

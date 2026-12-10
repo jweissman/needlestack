@@ -36,6 +36,7 @@ export const command: Command = {
   order: 60,
   mode: "write",
   summary: "several repositories side by side: health and next work",
+  flags: ["path"],
   usage: ["fleet [--focus F] [--json]            several repositories side by side, read-only: health and next work", "fleet next [--focus defects|features|debt] [--limit N] [--json]", "                                      the next work across the fleet, best first", "fleet add PATH [--name N] | fleet remove NAME", "                                      your own list (~/.haystack/fleet.toml); [fleet] projects in .haystack too"],
   beyond: ["other repositories"],
   run: fleetRun,

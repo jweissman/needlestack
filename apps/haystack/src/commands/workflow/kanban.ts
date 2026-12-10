@@ -31,6 +31,7 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["sprint"],
   summary: "the register as a board, by state, owner, initiative, stream or kind",
+  flags: ["limit"],
   usage: ["kanban [--by state|owner|initiative|stream|kind] [--sprint] [--json]", "                                      the register as a board, cards with state and priority icons"],
   reads: ["items", "sprint"],
   run: kanbanRun,

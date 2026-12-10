@@ -7,7 +7,7 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS as STEWARD } from "../steward.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
-import { booleanFlags, GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, type Command } from "./registry.ts";
+import { acceptedFlags, booleanFlags, GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register wake publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric agents agent work cold baselines validate burnzone warden steward evolve listen gate mcp kernel serve init verify".split(" ");
@@ -114,4 +114,67 @@ test("a flag a command file declares in `booleans` is parsed without a value; an
   // The real registry: declared flags reach the parser.
   const real = booleanFlags(COMMANDS);
   for (const f of ["keep-oracle", "dry-run", "accept-config", "gate-readiness"]) expect(real.has(f)).toBe(true);
+});
+
+// NS-467: a command refuses a flag it does not declare.
+const CLI = join(import.meta.dir, "..", "cli.ts");
+const hs = (cwd: string, ...args: string[]) => Bun.spawnSync([process.execPath, CLI, "--root", cwd, ...args], { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "" } });
+
+test("every flag in every command's usage lines is accepted, and a flag nobody declares is refused with the nearest one named (NS-467)", () => {
+  for (const c of COMMANDS.all) {
+    const shown = c.usage.flatMap((l) => [...l.matchAll(/--([a-z][a-z0-9-]*)/g)].map((m) => m[1]!));
+    const o = options(shown.map((f) => `--${f}`), booleanFlags(COMMANDS));
+    expect(unknownFlag(c, o)).toBeUndefined();
+    expect(unknownFlag(c, options(["--root", "x", "--json", "--help", "--input", "a=b"], booleanFlags(COMMANDS)))).toBeUndefined();
+  }
+  const verify = COMMANDS.find("verify")!;
+  expect(unknownFlag(verify, options(["--bogus"]))).toBe("hs: verify does not take --bogus");
+  expect(unknownFlag(verify, options(["--jsno"]))).toBe("hs: verify does not take --jsno (did you mean --json?)");
+  expect(unknownFlag(verify, options(["--purr", "x"]))).toBe("hs: verify does not take --purr (did you mean --pure?)");
+});
+
+test("no command reads a flag it does not declare: each command file's literal reads are in its usage, booleans or flags (NS-467)", async () => {
+  const read = (src: string) => [...src.matchAll(/(?:flags\.has|values\.get|values\.has|\bone|\bneed|\bnum)\((?:[\w.]+,\s*)?"([a-z][a-z0-9-]*)"/g)].map((m) => m[1]!);
+  const kit = await Bun.file(join(COMMANDS_DIR, "kit.ts")).text();
+  // The register verbs live in kit.ts; the pin-like and sprint helpers are shared by the commands that import them.
+  const registerReads = read(kit.slice(kit.indexOf("export async function register("), kit.indexOf("export async function warnNearby(")));
+  const checked: string[] = [];
+  const undeclared: string[] = [];
+  for (const f of commandFiles(COMMANDS_DIR)) {
+    const { command } = await import(join(COMMANDS_DIR, f));
+    const src = await Bun.file(join(COMMANDS_DIR, f)).text();
+    const reads = new Set(read(src));
+    // streams only shows the streams; the rest of sprintRun is sprint's.
+    if (command.name !== "streams") for (const h of src.matchAll(/from "\.\/(_[a-z]+)\.ts"/g)) for (const r of read(await Bun.file(join(COMMANDS_DIR, f.split("/")[0]!, `${h[1]}.ts`)).text())) reads.add(r);
+    if (command.name === "register") for (const r of registerReads) reads.add(r);
+    const known = acceptedFlags(command);
+    for (const r of reads) if (!known.has(r)) undeclared.push(`${command.name} reads --${r}`);
+    checked.push(command.name);
+  }
+  // Add what is listed to the command's usage, booleans or flags.
+  expect(undeclared).toEqual([]);
+  expect(checked.length).toBe(COMMANDS.all.length);
+});
+
+test("hs refuses an unknown flag with exit 2 before the command runs; a support task's words pass through (NS-467)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-flags-"));
+  try {
+    writeFileSync(join(dir, ".haystack"), `[register]\nsources = ["docs/register.md"]\n\n[support.echoer]\ndescription = "echo its words"\ncommand = "echo got:$@"\npermissions = ["repository:read"]\n`);
+    mkdirSync(join(dir, "docs"));
+    writeFileSync(join(dir, "docs", "register.md"), "| ID | What |\n| --- | --- |\n");
+    const bad = hs(dir, "verify", "--bogus", "--json");
+    expect(bad.exitCode).toBe(2);
+    expect(bad.stderr.toString()).toContain("hs: verify does not take --bogus");
+    expect(bad.stdout.toString()).toBe("");
+    const near = hs(dir, "verify", "--pur");
+    expect(near.exitCode).toBe(2);
+    expect(near.stderr.toString()).toContain("(did you mean --pure?)");
+    // A support task takes its words as they come, flags included.
+    const task = hs(dir, "echoer", "--whatever", "hello");
+    expect(task.stderr.toString()).not.toContain("does not take");
+    expect(task.exitCode).toBe(0);
+    expect(hs(dir, "echoer", "hello").stdout.toString()).toContain("got:hello");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

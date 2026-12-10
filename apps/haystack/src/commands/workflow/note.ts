@@ -22,6 +22,7 @@ export const command: Command = {
   order: 10,
   mode: "write",
   summary: "write down a raw complaint or observation for triage",
+  flags: ["m"],
   usage: ["note -m TEXT [--as NAME]              write down a raw complaint or observation for triage"],
   beyond: ["notes writes"],
   run: noteRun,

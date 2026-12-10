@@ -5,7 +5,8 @@
 
 import type { RunContext } from "../execute.ts";
 import type { Op } from "../kernel.ts";
-import type { Options } from "./kit.ts";
+import { nearest } from "../requirements.ts";
+import { GLOBAL_BOOLEAN, type Options } from "./kit.ts";
 
 export const GROUPS = {
   core: "the evidence: the register, the atlas and its pins, ratchets, measures, gates, boundaries",
@@ -86,6 +87,8 @@ export interface Command {
   hidden?: boolean;
   /** Its flags that take no value (NS-407). The parser runs before the command is known, so it takes the union of every command's. */
   booleans?: string[];
+  /** Flags it reads that its usage lines do not show (NS-467). Every flag it accepts is in `usage`, `booleans` or here; any other is refused before it runs. */
+  flags?: string[];
   /** Present on plumbing commands only: their --json schema number and declared exit codes. */
   plumbing?: Plumbing;
   /** May change or go; not for a required gate. */
@@ -119,6 +122,24 @@ export function registry(list: Command[]): Registry {
 /** Every flag some command declares as boolean: what the parser is given (kit.ts adds the global ones). */
 export function booleanFlags(r: Registry): Set<string> {
   return new Set(r.all.flatMap((c) => c.booleans ?? []));
+}
+
+/** Flags every command accepts: the parser's globals, `--root` (read before the command is known) and `--input` (any command that runs a capability). */
+const GLOBAL_FLAGS = ["root", "input"];
+
+/** Every flag a command accepts (NS-467): the global ones, its declared booleans and extras, and each `--flag` its usage lines show. */
+export function acceptedFlags(c: Command): Set<string> {
+  const shown = c.usage.flatMap((l) => [...l.matchAll(/--([a-z][a-z0-9-]*)/g)].map((m) => m[1]!));
+  return new Set([...GLOBAL_BOOLEAN, ...GLOBAL_FLAGS, ...(c.booleans ?? []), ...(c.flags ?? []), ...shown]);
+}
+
+/** The refusal for the first flag in `o` that `c` does not take, naming the nearest it does; undefined when every flag is known. */
+export function unknownFlag(c: Command, o: Options): string | undefined {
+  const known = acceptedFlags(c);
+  const bad = [...o.flags, ...o.values.keys()].find((k) => !known.has(k));
+  if (bad === undefined) return undefined;
+  const near = nearest(bad, [...known]);
+  return `hs: ${c.name} does not take --${bad}${near ? ` (did you mean --${near}?)` : ""}`;
 }
 
 /**
