@@ -67,7 +67,11 @@ function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
   if (r.existence) return { mark: "✗", claim: `${r.name} must stay at zero, found ${r.reading}`, id };
   const up = r.compare !== "nondecreasing";
   const claim = `${r.name} ${up ? "rose" : "fell"} ${r.baseline} → ${r.reading}, and may only ${up ? "fall" : "rise"}`;
-  return { mark: "✗", claim, id, ...(held ? { reason: held } : {}) };
+  // NS-472: a count read from a task that failed says what failed.
+  const fails = r.failed?.fails.map((l) => l.trim()) ?? [];
+  const broke = r.failed ? `${r.failed.task} failed: ${fails.slice(0, 3).join(" | ")}${fails.length > 3 ? ` (+${fails.length - 3} more)` : ""}` : undefined;
+  const reason = held ?? broke;
+  return { mark: "✗", claim, id, ...(reason ? { reason } : {}) };
 }
 
 /** A failing run's own lines: its (fail) lines when it has them, else the last few. */

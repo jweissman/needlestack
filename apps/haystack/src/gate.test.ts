@@ -102,7 +102,7 @@ requires = ["ratchet: *_none"]
     expect(hs(root, "gate", "nothing").out).toContain("no ratchet matches *_none");
 
     // Without [gate.verify], verify means lint, pins, ratchets: the failing pin fails it.
-    expect(hs(root, "verify").out).toContain("(pin slugify-unicode)");
+    expect(hs(root, "verify").out).toContain("✗ pin slugify-unicode");
     // A [gate.verify] replaces that default.
     await Bun.write(join(root, ".haystack"), `${await Bun.file(join(root, ".haystack")).text()}\n[gate.verify]\nrequires = ["ratchets"]\n`);
     const verify = hs(root, "verify");

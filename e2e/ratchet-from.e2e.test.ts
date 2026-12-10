@@ -99,7 +99,7 @@ describe("a gate that requires the task and ratchets", () => {
     const g = await r.hs("gate", "g");
     expect(g.code).not.toBe(0);
     expect(g.stdout + g.stderr).toMatch(/tests/);
-    expect(g.stdout + g.stderr).toMatch(/regress/);
+    expect(g.stdout + g.stderr).toMatch(/fell 5 → 4/);
     expect(await r.runs()).toBe(1);
   });
 
@@ -125,7 +125,7 @@ describe("a gate that requires the task and ratchets", () => {
     const r = await repo({ body: 'echo "all green"' });
     const g = await r.hs("gate", "g");
     expect(g.code).not.toBe(0);
-    expect(g.stdout + g.stderr).toMatch(/unknown/i);
+    expect(g.stdout + g.stderr).toMatch(/could not be (judged|measured)/);
     expect(await r.runs()).toBe(1);
     const j = await r.hs("ratchets", "--json");
     const t = ratchetsOf(j)[0];

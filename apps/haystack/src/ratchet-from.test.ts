@@ -107,7 +107,7 @@ test("NS-472: a regression read from a failed task names the task's (fail) lines
   try {
     const g = hs(f.root, "gate", "ratchet_only");
     expect(g.code).toBe(1);
-    expect(g.out).toContain("passing regressed 7 → 6");
+    expect(g.out).toContain("passing fell 7 → 6");
     expect(g.out).toContain("(fail) widget > bends under load");
     const r = JSON.parse(hs(f.root, "gate", "ratchet_only", "--json").out.trim().split("\n").at(-1)!);
     expect(JSON.stringify(r.outputs.evidence.verdicts)).toContain("repo:test failed: (fail) widget > bends under load");
