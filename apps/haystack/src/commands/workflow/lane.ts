@@ -7,7 +7,7 @@ async function laneRun(call: Call): Promise<number | undefined> {
   const { o, root, json, action, name } = call;
   const ctx = await call.context();
   const lanes = await import("../../lanes.ts");
-  const opts = { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb };
+  const opts = { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root };
   const show = (l: { id: string; kind: string; branch: string; path: string }) =>
     console.log(json ? JSON.stringify(l, null, 2) : `${l.id}: ${l.kind} on ${l.branch}\n${l.path}`);
   if (!action || action === "list") {
@@ -26,7 +26,7 @@ async function laneRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (action === "rm" && name) {
-    const l = await lanes.removeLane(root, name, { deleteBranch: o.flags.has("delete-branch"), force: o.flags.has("force") });
+    const l = await lanes.removeLane(root, name, { deleteBranch: o.flags.has("delete-branch"), force: o.flags.has("force"), discard: o.flags.has("discard"), trunk: opts.trunk });
     console.log(`removed lane ${l.id}${l.kind === "adopted" ? " (released; the worktree stays)" : ""}${o.flags.has("delete-branch") && l.kind !== "adopted" ? ` and branch ${l.branch}` : ""}`);
     return 0;
   }
@@ -39,9 +39,9 @@ export const command: Command = {
   order: 120,
   mode: "write",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["force", "delete-branch"],
+  booleans: ["force", "delete-branch", "discard"],
   summary: "working copies for work in flight: list, new, adopt, rm",
-  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force]", "                                      remove the working copy (an adopted one is only released); keeps the branch"],
+  usage: ["lane list [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane rm can take", "lane new ID [--from REF] [--item I] [--path P]", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane rm ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
   beyond: ["git worktrees"],
   run: laneRun,
 };

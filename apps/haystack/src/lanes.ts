@@ -3,8 +3,8 @@
 // repositories, a git worktree above the threshold. State lives in
 // <git common dir>/haystack/lanes.json and is never committed.
 
-import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { releaseLeases } from "./leases.ts";
 
@@ -49,6 +49,8 @@ export interface LaneOptions {
   trunk?: string;
   /** Isolated clones below this many MB, worktrees at or above. */
   cloneUnderMb?: number;
+  /** [lanes] root (NS-452): where new lanes go; relative to the repository root, `~` expanded. */
+  lanesRoot?: string;
 }
 
 export const CLONE_UNDER_MB = 10;
@@ -93,15 +95,22 @@ export function commonDir(root: string): string {
 const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");
 
 /**
- * Where new lanes live: outside .git (agents' tools refuse to write anywhere under .git: "sensitive
- * file") and outside the working tree (a nested copy's tests would be found twice). One folder per
- * repository under the system temp dir, or HAYSTACK_LANES.
+ * Where new lanes live (NS-452), a steady folder rather than $TMPDIR (macOS cleans that while an agent works):
+ * [lanes] root if configured (relative to the repository root, `~` expanded), else HAYSTACK_LANES (one folder per
+ * repository inside it; tests point it into their own temp dir), else the sibling folder <repo>.lanes next to the
+ * repository. Never inside .git (agents' tools refuse to write anywhere under .git: "sensitive file") and never
+ * inside the working tree (a nested copy's tests would be found twice). Lanes made under an older root are found
+ * through lanes.json (each lane records its path), so changing this moves new lanes only.
  */
-export function lanesHome(root: string): string {
+export function lanesHome(root: string, configured?: string): string {
   const common = commonDir(root);
-  const repo = basename(resolve(common, ".."));
-  const tag = new Bun.CryptoHasher("sha256").update(common).digest("hex").slice(0, 8);
-  return join(process.env.HAYSTACK_LANES ?? join(tmpdir(), "haystack-lanes"), `${repo}-${tag}`);
+  const top = resolve(common, "..");
+  if (configured) return resolve(top, configured === "~" ? homedir() : configured.startsWith("~/") ? join(homedir(), configured.slice(2)) : configured);
+  if (process.env.HAYSTACK_LANES) {
+    const tag = new Bun.CryptoHasher("sha256").update(common).digest("hex").slice(0, 8);
+    return join(process.env.HAYSTACK_LANES, `${basename(top)}-${tag}`);
+  }
+  return join(dirname(top), `${basename(top)}.lanes`);
 }
 
 export async function readLanes(root: string): Promise<Lane[]> {
@@ -215,7 +224,7 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   if (lanes.some((l) => l.id === id)) throw new Error(`lane ${id} exists`);
   const branch = laneBranch(id);
   const base = git(root, "rev-parse", "--verify", `${opts.from ?? trunkOf(root, opts.trunk)}^{commit}`).trim();
-  const path = resolve(opts.path ?? join(lanesHome(root), id.toLowerCase()));
+  const path = resolve(opts.path ?? join(lanesHome(root, opts.lanesRoot), id.toLowerCase()));
   if (existsSync(path)) throw new Error(`${path} exists`);
   const small = repoBytes(root) < (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
   git(root, "branch", branch, base);
@@ -250,21 +259,62 @@ export async function adoptLane(root: string, path: string, opts: LaneOptions & 
   return lane;
 }
 
+/** The landing receipts that name this lane's branch, newest first (NS-453). Unreadable receipts are skipped. */
+function receiptsFor(root: string, lane: Lane): { id: string; at: string; status: string; tips: string[] }[] {
+  const dir = join(commonDir(root), "haystack", "landings");
+  if (!existsSync(dir)) return [];
+  const out: { id: string; at: string; status: string; tips: string[] }[] = [];
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
+    try {
+      const l = JSON.parse(readFileSync(join(dir, f), "utf8")) as { id: string; at: string; status: string; changes?: { branch?: string; lane?: string; tip?: string }[] };
+      const mine = (l.changes ?? []).filter((c) => c.branch === lane.branch || c.lane === lane.id);
+      if (mine.length) out.push({ id: l.id, at: l.at, status: l.status, tips: mine.map((c) => c.tip ?? "") });
+    } catch {}
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/**
+ * NS-453: why deleting this lane's branch would lose work, or undefined when it is safe. Safe means the branch
+ * holds nothing trunk lacks, or a landing that moved trunk took its tip (a later commit is not covered).
+ */
+function unlandedReason(root: string, lane: Lane, trunk: string): string | undefined {
+  const tip = tryGit(root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}`)?.trim();
+  if (!tip) return undefined;
+  if (ok(root, "merge-base", "--is-ancestor", tip, trunk)) return undefined;
+  const receipts = receiptsFor(root, lane);
+  const landed = receipts.filter((r) => r.status === "landed");
+  if (lane.landed && ok(root, "merge-base", "--is-ancestor", tip, lane.landed.tip)) return undefined;
+  if (landed.some((r) => r.tips.includes(tip))) return undefined;
+  const last = receipts[0];
+  const n = count(root, `${trunk}..${tip}`);
+  const what = last ? `its last landing (${last.id}) is ${last.status}` : "it has never been landed";
+  return `branch ${lane.branch} has ${Number.isNaN(n) ? "commits" : `${n} commit(s)`} that ${trunk} lacks and no landed receipt covers: ${what}. Land it (hs land ${lane.id}), or pass --discard to delete the branch anyway`;
+}
+
 /**
  * Remove a lane's working copy and forget it. An adopted worktree belongs to
- * whoever made it, so it is only released. The branch is kept unless asked.
+ * whoever made it, so it is only released. The branch is kept unless asked;
+ * deleting it is refused while it holds work no landing took (NS-453), unless
+ * `discard` says the work is meant to be thrown away. `force` is a different
+ * thing: remove the working copy even with uncommitted changes.
  */
-export async function removeLane(root: string, id: string, opts: { deleteBranch?: boolean; force?: boolean } = {}): Promise<Lane> {
+export async function removeLane(root: string, id: string, opts: { deleteBranch?: boolean; force?: boolean; discard?: boolean; trunk?: string } = {}): Promise<Lane> {
   const lanes = await readLanes(root);
   const lane = lanes.find((l) => l.id === id);
   if (!lane) throw new Error(`no lane ${id}`);
-  if (lane.kind === "worktree" && existsSync(lane.path)) git(root, "worktree", "remove", ...(opts.force ? ["--force"] : []), lane.path);
+  const guard = opts.deleteBranch && !opts.discard && lane.kind !== "adopted";
   if (lane.kind === "clone" && existsSync(lane.path)) {
     if (!opts.force && tryGit(lane.path, "status", "--porcelain")?.trim()) throw new Error(`${lane.path} has uncommitted changes; use --force`);
     // A clone's commits live only in the clone until they are fetched: bring them home before deleting it.
     if (tryGit(lane.path, "rev-parse", "--verify", lane.branch)) git(root, "fetch", "--quiet", lane.path, `+${lane.branch}:${lane.branch}`);
-    rmSync(lane.path, { recursive: true, force: true });
   }
+  if (guard) {
+    const why = unlandedReason(root, lane, trunkOf(root, opts.trunk));
+    if (why) throw new Error(why);
+  }
+  if (lane.kind === "worktree" && existsSync(lane.path)) git(root, "worktree", "remove", ...(opts.force ? ["--force"] : []), lane.path);
+  if (lane.kind === "clone" && existsSync(lane.path)) rmSync(lane.path, { recursive: true, force: true });
   if (opts.deleteBranch && lane.kind !== "adopted") git(root, "branch", "-D", lane.branch);
   await writeLanes(root, lanes.filter((l) => l !== lane));
   await releaseLeases(root, lane.id);

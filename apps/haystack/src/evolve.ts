@@ -146,8 +146,8 @@ export async function evolve(ctx: RunContext, o: EvolveOptions, io: ActorIO): Pr
   const config = { ...ctx.config, agent: { ...ctx.config.agent, [profile]: { ...ctx.config.agent![profile]!, timeout: o.timeoutSec ?? 900 } } };
   const run = async (v: Variant): Promise<Scored> => {
     const id = `${cycle}-${v.id}`.toLowerCase();
-    if ((await readLanes(ctx.root)).some((l) => l.id === id)) await removeLane(ctx.root, id, { force: true, deleteBranch: true });
-    const lane = await newLane(ctx.root, id, { item: o.item, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb });
+    if ((await readLanes(ctx.root)).some((l) => l.id === id)) await removeLane(ctx.root, id, { force: true, deleteBranch: true, discard: true });
+    const lane = await newLane(ctx.root, id, { item: o.item, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root });
     const started = Date.now();
     io.emit({ type: "event", run: id, seq: 0, kind: "notice", at: new Date().toISOString(), message: `${v.id} [${v.genes.join(", ") || "baseline"}] starts in ${lane.path}` });
     // Every event the agent makes goes to a log beside the evolution record, to read what it did and why.
@@ -180,7 +180,7 @@ export async function evolve(ctx: RunContext, o: EvolveOptions, io: ActorIO): Pr
   );
   const ranked = results.sort((a, b) => b.score - a.score || a.lines - b.lines);
   // Keep the best worktree for a person to look at; the rest go.
-  if (!o.keepAll) for (const s of ranked.slice(1)) if (s.lane) await removeLane(ctx.root, s.lane, { force: true, deleteBranch: true }).catch(() => {});
+  if (!o.keepAll) for (const s of ranked.slice(1)) if (s.lane) await removeLane(ctx.root, s.lane, { force: true, deleteBranch: true, discard: true }).catch(() => {});
   return { cycle, ranked };
 }
 

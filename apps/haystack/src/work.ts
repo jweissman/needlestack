@@ -140,13 +140,13 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
   // Promoted genes ([work] genes, bred by hs evolve) come first: how to work, then what to do.
   const goal = goalWith((ctx.config.work as { genes?: string[] } | undefined)?.genes ?? [], await workBrief(ctx, id, opts.designDirs));
   const existing = lanes.find((l) => l.id === id);
-  const lane = existing ?? (await newLane(ctx.root, id, { item: id, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb }));
+  const lane = existing ?? (await newLane(ctx.root, id, { item: id, trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root }));
   // A fresh lane is the base exactly: if a gate fails here, the harness or trunk is broken, not the agent (NS-179).
   if (!existing) {
     const red = await baseCheck(ctx, lane.path, lane.base, ladder);
     if (red) {
       const reason = `base is red: gate ${red.gate} fails at ${lane.base.slice(0, 7)} before any agent starts${red.detail ? ` (${red.detail})` : ""}`;
-      await removeLane(ctx.root, lane.id, { force: true, deleteBranch: true });
+      await removeLane(ctx.root, lane.id, { force: true, deleteBranch: true, discard: true });
       await addNote(ctx.root, ctx.config.register ?? {}, `hs work stopped before ${id}: ${reason}. No agent ran; fix trunk or the harness first.`, "haystack");
       return { status: "base-red", item: id, ladder, attempts, cost: 0, reason };
     }
@@ -205,7 +205,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
           const range = `${l.from}...${lane.branch}`;
           const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: ctx.root }).stdout.toString();
           const ready: WorkResult = { status: "ready", item: id, worker: profile, ladder, attempts, cost, patch: git("diff", "--binary", range), stat: git("diff", "--stat", range).trim(), files: git("diff", "--name-only", range).split("\n").filter(Boolean).length };
-          await removeLane(ctx.root, lane.id, { force: true, deleteBranch: true });
+          await removeLane(ctx.root, lane.id, { force: true, deleteBranch: true, discard: true });
           return ready;
         }
         if (l.status === "landed") {

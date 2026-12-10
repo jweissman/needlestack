@@ -116,6 +116,21 @@ was. Commits added after the landing count as ahead again, and the next landing
 takes only those. The working copy and branch are kept; remove them with
 `hs lane rm`.
 
+`hs lane rm ID --delete-branch` refuses a branch that holds commits trunk lacks
+and no landed receipt covers (its last landing was refused by config, failed its
+gate, or never happened; a commit made after a landing is not covered). The
+message names the receipt's status. Land it, or pass `--discard` to throw the
+work away. `--force` is a different thing (remove the working copy even with
+uncommitted changes) and does not override the refusal; after a successful
+landing `hs lane rm ID --delete-branch --force` works as before.
+
+New lanes live in a steady folder, not `$TMPDIR` (macOS cleans that while an
+agent works). By default that is `<repo>.lanes/<id>` beside the repository; it is
+not under `.git` (agents' tools refuse to write there) and not inside the working
+tree. `[lanes] root = "PATH"` (relative to the repository root, or absolute;
+`~` expanded) puts them elsewhere. Lanes made under an older root keep working:
+each lane records its path.
+
 Haystack does not decide project priority. It executes the requested operation
 and reports interference, unmet preconditions, and results.
 
