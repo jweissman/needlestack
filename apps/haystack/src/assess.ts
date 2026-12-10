@@ -9,6 +9,7 @@
 
 import type { AssessConfig } from "../../../packages/protocol/src/index.ts";
 import type { Atlas } from "./atlas.ts";
+import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 
 export interface Promise_ {
@@ -72,23 +73,6 @@ export interface LaneAdvice {
   timings?: string;
   /** Said when the timings file is declared but missing or unreadable. */
   problem?: string;
-}
-
-/** Reads a timings file: a JSON map of spec path to seconds. A missing or malformed file is a problem to say, not a crash. */
-export async function readTimings(root: string, path: string): Promise<{ seconds: Map<string, number>; problem?: string }> {
-  const seconds = new Map<string, number>();
-  const file = Bun.file(`${root}/${path}`);
-  if (!(await file.exists())) return { seconds, problem: `[assess] timings = "${path}": no such file` };
-  let data: unknown;
-  try {
-    data = JSON.parse(await file.text());
-  } catch (e) {
-    return { seconds, problem: `[assess] timings = "${path}": not JSON (${(e as Error).message})` };
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data)) return { seconds, problem: `[assess] timings = "${path}": expected a JSON map of spec path to seconds` };
-  const bad: string[] = [];
-  for (const [k, v] of Object.entries(data)) typeof v === "number" && v >= 0 && Number.isFinite(v) ? seconds.set(k.replace(/^\.\//, ""), v) : bad.push(k);
-  return { seconds, ...(bad.length ? { problem: `[assess] timings = "${path}": not seconds for ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? " …" : ""}` } : {}) };
 }
 
 /** Splits the specs a change would run into local, deferred and untimed, by the repository's lanes and recorded timings. */

@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { laneAdvice, readTimings } from "./assess.ts";
-import { lint } from "./lint.ts";
+import { laneAdvice } from "./assess.ts";
+import { lint, readTimings } from "./lint.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 let root: string;

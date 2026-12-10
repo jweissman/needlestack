@@ -285,7 +285,6 @@ async function lintAssess(root: string, config: HaystackConfig): Promise<LintIss
   if (!a) return [];
   const out: LintIssue[] = [];
   const add = (level: LintIssue["level"], rule: string, message: string) => out.push({ level, where: ".haystack [assess]", rule, message });
-  const { readTimings } = await import("./assess.ts");
   for (const k of Object.keys(a)) if (!["timings", "ceiling", "lanes"].includes(k)) add("error", "assess-key", `[assess] ${k} is not a key; the keys are timings, ceiling and lanes`);
   if (a.ceiling !== undefined && !(typeof a.ceiling === "number" && a.ceiling > 0)) add("error", "assess-ceiling", `[assess] ceiling = ${JSON.stringify(a.ceiling)}: expected a number of seconds above 0`);
   if (a.lanes !== undefined && (typeof a.lanes !== "object" || a.lanes === null)) add("error", "assess-lanes", "[assess.lanes] must be a table of glob = \"lane\"");
@@ -298,4 +297,21 @@ async function lintAssess(root: string, config: HaystackConfig): Promise<LintIss
     }
   }
   return out;
+}
+
+/** Reads a timings file: a JSON map of spec path to seconds. A missing or malformed file is a problem to say, not a crash. */
+export async function readTimings(root: string, path: string): Promise<{ seconds: Map<string, number>; problem?: string }> {
+  const seconds = new Map<string, number>();
+  const file = Bun.file(`${root}/${path}`);
+  if (!(await file.exists())) return { seconds, problem: `[assess] timings = "${path}": no such file` };
+  let data: unknown;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (e) {
+    return { seconds, problem: `[assess] timings = "${path}": not JSON (${(e as Error).message})` };
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return { seconds, problem: `[assess] timings = "${path}": expected a JSON map of spec path to seconds` };
+  const bad: string[] = [];
+  for (const [k, v] of Object.entries(data)) typeof v === "number" && v >= 0 && Number.isFinite(v) ? seconds.set(k.replace(/^\.\//, ""), v) : bad.push(k);
+  return { seconds, ...(bad.length ? { problem: `[assess] timings = "${path}": not seconds for ${bad.slice(0, 5).join(", ")}${bad.length > 5 ? " …" : ""}` } : {}) };
 }
