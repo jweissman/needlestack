@@ -82,7 +82,7 @@ export async function evidenceOf(root: string, item: QueueItem): Promise<string 
   return how.every(Boolean) ? [...new Set(how)].join(", ") : undefined;
 }
 
-const leaseHome = (root: string) => dirname(commonDir(root));
+export const leaseHome = (root: string) => dirname(commonDir(root));
 export const leaseName = (trunk: string) => `landing-run-${trunk.replace(/[^A-Za-z0-9._-]/g, "_")}`;
 
 function holder(root: string, trunk: string): string {

@@ -19,6 +19,7 @@ right:
 | [providers](providers.md) | the repository's own runner for proofs hs can't read, and its own filing rules for changes; fail closed, read back |
 | [provider-gate](provider-gate.md) | the whole contract for a provider-backed gate: install, manifest, one .haystack, census, acceptance, reporting a fault |
 | [cold tests](cold.md) | would a newcomer get anywhere? an agent that has never seen the project, judged by a rubric; a fifth of health |
+| [operator briefing](briefing.md) | `hs attention` opens with trunk, lanes, queue and stale gates, and one `next:` line that says what to do first and why |
 | [landing queue](landing.md) | reviewed changes waiting their turn to land: durable, ordered, exact SHAs, read-only to agents |
 | [work](work.md) | streams, sprints, the burnzone and the fire warden: motion without a project manager or flags |
 | [epics](epics.md) | named selectors over the register: coverage, uncovered items, overlaps |

@@ -33,6 +33,18 @@ const alive = (pid: number) => {
   }
 };
 
+/** Who holds the lock `name`, read without taking it: undefined when no one does. `alive` is false for a lock a dead process left. */
+export function lockHolder(root: string, name: string): { pid?: number; at?: string; alive: boolean } | undefined {
+  let held: { pid?: number; at?: number };
+  try {
+    held = JSON.parse(readFileSync(lockPath(root, name), "utf8"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    held = {};
+  }
+  return { ...(typeof held.pid === "number" ? { pid: held.pid } : {}), ...(typeof held.at === "number" ? { at: new Date(held.at).toISOString() } : {}), alive: typeof held.pid === "number" ? alive(held.pid) : true };
+}
+
 /** Runs `fn` holding the exclusive lock `name`; released in `finally`. */
 export async function withLock<T>(root: string, name: string, fn: () => Promise<T>, opts: { ttlMs?: number; waitMs?: number } = {}): Promise<T> {
   const path = lockPath(root, name);

@@ -6,12 +6,16 @@
 // agent work, too many initiatives at once, and work that has waited past the review limit.
 // Watching: the newest revision not yet checked, a provider's result that is behind, intake over budget, leftover
 // working copies. Everything else is quiet, and the feed says so.
+//
+// It opens with the operator briefing (NS-369, briefing.ts): trunk, lanes, the landing queue, stale gates and the one
+// next action, from files and receipts only.
 
 import type { Finding } from "./doctor.ts";
 import { verdictWords } from "./evidence.ts";
 
 import { effectiveOf } from "./effective.ts";
 import type { Item } from "./register.ts";
+import { renderBriefing, type Briefing } from "./briefing.ts";
 
 export interface Entry {
   says: string;
@@ -22,6 +26,8 @@ export interface Entry {
 export interface Attention {
   needs: Entry[];
   watching: Entry[];
+  /** The operator briefing (NS-369): trunk, lanes, queue, gates and the one next action. Absent when only the feed is wanted. */
+  briefing?: Briefing;
 }
 
 export interface Signals {
@@ -79,6 +85,7 @@ export function attention(s: Signals): Attention {
 /** The feed for a person: numbered needs, then what is being watched, then the line that says the rest is quiet. */
 export function renderAttention(a: Attention): string {
   const out: string[] = [];
+  if (a.briefing) out.push(...renderBriefing(a.briefing), "");
   if (a.needs.length) {
     out.push("Needs you");
     a.needs.forEach((n, k) => out.push(`  ${k + 1}. ${n.says}${n.next ? `\n     → ${n.next}` : ""}`));
@@ -111,13 +118,17 @@ export async function gatherAttention(ctx: import("./execute.ts").RunContext, no
   const lanes = await listLanes(ctx.root).catch(() => []);
   const providers = Object.keys(ctx.config.provider ?? {}).length ? (await readAtlas(ctx.root, ctx.config, items)).stale : undefined;
   const verify = s.gates.find((g) => g.capability === "verify");
-  return attention({
+  const stopTheLine = stopTheLineOf(items);
+  const work = s.next.find((n) => n.for !== "human");
+  const feed = attention({
     ...(verify ? { verify } : {}),
-    stopTheLine: stopTheLineOf(items),
+    stopTheLine,
     decisions: s.decisions.ids.map((id) => ({ id, what: s.next.find((n) => n.id === id)?.what ?? items.find((i) => i.id === id)?.what ?? "", holds: s.blockers.find((b) => b.id === id)?.blocks ?? 0 })),
     constraints: programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now),
     ...(providers ? { providers } : {}),
     ...(partial.length ? { partial } : {}),
     now,
   });
+  const { gatherBriefing } = await import("./briefing.ts");
+  return { ...feed, briefing: await gatherBriefing(ctx, { stopTheLine, ...(work ? { work: { id: work.id, what: work.what } } : {}), now }) };
 }
