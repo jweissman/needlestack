@@ -406,6 +406,11 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
     return fail(`pattern is not a regular expression: ${(e as Error).message}`);
   }
   if (!ratchet.pattern) return fail(`from = "${ratchet.from}" needs a pattern: a regular expression whose one capture group is the number`);
+  // Before running a task to read a number, say so, with how long it took last time (NS-482): a person at a terminal sees the dive coming.
+  if (process.stderr.isTTY && !tasks.tasks?.has(task)) {
+    const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);
+    console.error(`hs: running repo:${task} (${ctx.config.support[task]!.command}) to read ratchet ${name}${last ? `; last read ${since(last.at)}` : ""}`);
+  }
   const r = await supportRun(tasks, task, `ratchet-${name}`, true);
   const outputs = (r.receipt?.outputs ?? {}) as { reason?: string; tail?: string[] };
   if (r.receipt && (r.receipt.status === "refused" || r.receipt.status === "error" || r.receipt.status === "cancelled")) return fail(`repo:${task} did not run: ${outputs.reason ?? r.receipt.status}`);
@@ -446,6 +451,25 @@ export function judge(compare: string, reading: number, baseline: number | undef
 /** A nonincreasing ratchet at zero can tighten no further: it now asserts absence. */
 export const isExistence = (compare: string, baseline: number | undefined) => baseline === 0 && compare.includes("nonincreasing");
 
+/** How long ago an ISO time was, in words a person reads at a glance. */
+const since = (at: string, now = Date.now()) => {
+  const s = Math.max(0, Math.round((now - Date.parse(at)) / 1000));
+  return s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 129600 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
+};
+
+/**
+ * A ratchet judged without running anything (run: false, NS-482): a command that only reads (hs stats, hs news, a
+ * mission's targets) judges the last recorded reading and says how old it is; with none it is not observed, never run.
+ */
+async function recordedRatchet(ctx: RunContext, name: string, ratchet: Ratchet, base: { name: string; compare: string; description?: string }): Promise<RatchetResult> {
+  const last = readings(ctx.root, { kind: "ratchet", name }).filter((r) => typeof r.value === "number").at(-1);
+  const refresh = `hs ratchet ${name} --run`;
+  if (!last) return { ...base, status: "error", detail: `not observed: this command only reads, and no reading of ${name} is recorded; \`${refresh}\` observes it` };
+  const baseline = await readBaseline(ctx.root, ratchet);
+  const at = last.revision === ctx.revision ? "at this revision" : `at ${last.revision.slice(0, 9)}`;
+  return { ...base, reading: last.value, baseline, status: judge(base.compare, last.value!, baseline), cached: true, existence: isExistence(base.compare, baseline) || undefined, detail: `recorded ${since(last.at)} ${at}, not run now (this command only reads); \`${refresh}\` refreshes it` };
+}
+
 export async function measureRatchets(ctx: RunContext, only?: string): Promise<RatchetResult[]> {
   const out: RatchetResult[] = [];
   // Ratchets that read one task share its single run; outside a gate run the memo lives for this call only.
@@ -473,6 +497,11 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       const results = heldResults(name, { ...ratchet, source: ratchet.source }, text, today, freshness(ctx.root, ratchet.source));
       for (const h of results) if (h.reading !== undefined) recordReading(ctx.root, { kind: "ratchet", name: h.name, at: new Date().toISOString(), revision: ctx.revision, value: h.reading, cached: false });
       out.push(...results);
+      continue;
+    }
+    // A command that only reads runs nothing: it judges what was last recorded (NS-482).
+    if (ctx.run === false && (ratchet.from || ratchet.command)) {
+      out.push(await recordedRatchet(ctx, name, ratchet, base));
       continue;
     }
     if (ratchet.from) {

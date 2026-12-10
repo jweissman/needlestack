@@ -68,7 +68,10 @@ async function main(argv: string[]): Promise<number> {
       console.error(refused);
       return 2;
     }
+    const started = performance.now();
     const code = await command.run(call);
+    // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
+    if (process.stderr.isTTY && !call.json) console.error(`\x1b[2mhs ${command.name}: ${((performance.now() - started) / 1000).toFixed(2)}s\x1b[0m`);
     if (code !== undefined) return code;
     console.error(`hs: that is not a use of ${command.name}\n\n${manPage(command)}`);
     return 2;
