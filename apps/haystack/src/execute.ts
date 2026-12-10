@@ -3,7 +3,7 @@
 
 import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
-import { envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
+import { OUTCOME_TABLE, type Outcome, envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { record } from "./ledger.ts";
@@ -597,6 +597,21 @@ export interface Verification {
 /** A pin's failure in words; a provider's fault says what went wrong (a missing ID, a summary that disagrees). */
 export const pinReason = (p: PinResult) => `${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`;
 
+/**
+ * The one judgment of a ratchet reading (NS-399): regressed fails, could-not-measure is unknown, everything else holds.
+ * ratchetsVerdict (verify, gates), `hs measure`, `hs ratchets` and `hs ratchet NAME --run` all read it; none picks its own words.
+ */
+export const ratchetOutcome = (r: Pick<RatchetResult, "status">): Outcome => (r.status === "regressed" ? "fails" : r.status === "error" ? "unknown" : "holds");
+
+/** A reading with its verdict word, for --json and receipts (added beside the old fields, never in place of them). */
+export const withVerdict = <T extends Pick<RatchetResult, "status">>(r: T): T & { verdict: Outcome } => ({ ...r, verdict: ratchetOutcome(r) });
+
+/** The glyph for a reading: ✓ only for a value hs read and judged to hold; · for a held value no command read (observed); ✗ fails; ? unknown. */
+export const ratchetMark = (r: Pick<RatchetResult, "status">): string => (r.status === "observed" ? "·" : { holds: "✓", fails: "✗", unknown: "?" }[ratchetOutcome(r)]);
+
+/** The outcome over several readings, as a gate would judge them (the worst: fails, then unknown, then holds). */
+export const ratchetsOutcome = (rs: Pick<RatchetResult, "status">[]): Outcome => envelopeOutcome(rs.map((r) => ({ outcome: ratchetOutcome(r) })));
+
 /** A ratchet's failure in words, or undefined when it held. */
 export const ratchetReason = (r: RatchetResult): string | undefined =>
   r.status === "error"
@@ -635,8 +650,8 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
     const c = config.ratchet?.[r.name];
     return ratchetObservation({ ...r, sources: c ? [c.command, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
   });
-  const fails = ratchets.filter((r) => r.status === "regressed").map((r) => prefix + ratchetReason(r)!);
-  const unknown = ratchets.filter((r) => r.status === "error").map((r) => prefix + ratchetReason(r)!);
+  const fails = ratchets.filter((r) => ratchetOutcome(r) === "fails").map((r) => prefix + ratchetReason(r)!);
+  const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);
   const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider ? "hs verify" : `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
   // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
   return { observations, verdict: verdictOf(rule, observations.filter((o) => o.cause !== "unread"), fails, unknown, next) };
@@ -886,8 +901,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "ratchets": {
         const ratchets = await measureRatchets(ctx);
         for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.provider ? ` (provider ${r.provider}: ${r.status === "error" ? r.detail : `${r.file}:${r.line}`})` : ""}`, r);
-        const bad = ratchets.some((r) => r.status === "regressed" || r.status === "error");
-        return receipt(bad ? "failed" : "passed", { ratchets });
+        return receipt(OUTCOME_TABLE[ratchetsOutcome(ratchets)].status, { ratchets: ratchets.map(withVerdict) });
       }
       case "measure": {
         const pins = await checkPins(ctx);
@@ -896,8 +910,8 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.cached ? " (cached)" : ""}`);
         for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.provider ? ` (provider ${r.provider}: ${r.status === "error" ? r.detail : `${r.file}:${r.line}`})` : ""}${r.cached ? " (cached)" : ""}`);
         for (const m of measures) event("finding", `measure ${m.name} ${m.value ?? m.error}${m.unit ? ` ${m.unit}` : ""}${m.cached ? " (cached)" : ""}`);
-        const bad = !pins.every((p) => p.holds) || ratchets.some((r) => r.status === "regressed" || r.status === "error");
-        return receipt(bad ? "failed" : "passed", { pins, ratchets, measures });
+        const pinOutcome = pins.every((p) => p.holds) ? "holds" : pins.filter((p) => !p.holds).every((p) => p.error) ? "unknown" : "fails";
+        return receipt(OUTCOME_TABLE[envelopeOutcome([{ outcome: pinOutcome as Outcome }, { outcome: ratchetsOutcome(ratchets) }])].status, { pins, ratchets: ratchets.map(withVerdict), measures });
       }
       case "lint": {
         const r = await lintFacts(ctx);

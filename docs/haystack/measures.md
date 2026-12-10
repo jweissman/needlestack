@@ -16,6 +16,14 @@ inputs = ["src/**/*.ts"]      # cached by content: a measure costs nothing when 
 stats` draws them as sparklines. A measure is where a ratchet starts: watch it
 for a week, and adopt it as a ratchet once you know which way it should go.
 
+One verdict per ratchet reading (NS-399): `hs verify`, gates, `hs measure`,
+`hs ratchets` and `hs ratchet NAME --run` all judge it the same way (`ratchetOutcome`):
+regressed fails, could-not-measure is unknown, anything else holds. The glyphs follow:
+`✓` only for a value hs read and judged to hold, `✗` fails, `?` unknown, `·` a held value
+no command reads (observed, not judged). Only a hold exits 0; fails and unknown exit 1.
+`--json` readings and receipts keep their old fields and add `verdict`; a receipt whose
+ratchet could not be measured is `unknown`, not `failed`.
+
 ## Gates: one policy, the same everywhere
 
 A gate is a named list of requirements, each one a check, a register rule or a
