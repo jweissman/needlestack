@@ -110,7 +110,7 @@ Then, run index.ts
 bun --hot ./index.ts
 ```
 
-For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+For more information, read the Bun API docs in `node_modules/.bun/bun-types@*/node_modules/bun-types/docs/**.mdx` (bun's isolated install keeps packages under `node_modules/.bun/`; a lane's `node_modules` links to the main checkout's, so the same path works there).
 
 ## Working in needlestack (read this first if you arrive cold)
 
