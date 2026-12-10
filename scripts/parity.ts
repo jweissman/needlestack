@@ -29,7 +29,8 @@ export const REQUESTS: { op: string; args?: Record<string, unknown> }[] = [
   { op: "pins", args: { limit: 50 } },
   { op: "pins", args: { capability: "c3" } },
   { op: "providers" },
-  { op: "verify" },
+  // NS-463: a ratchet that reads a support task (from) is not judged here; judging it would run the task once per kernel.
+  { op: "verify", args: { tasks: false } },
   { op: "config" },
   { op: "config", args: { section: "register" } },
   { op: "config", args: { section: "nope" } },
@@ -87,6 +88,18 @@ const comparable = (r: unknown) => {
   return x;
 };
 
+/**
+ * The ratchets parity leaves out (NS-463): each reads a support task's output (`from`), so judging it means running the task,
+ * and a landing's other gates have run it already. Their readings are the task's, not a kernel's; they are named so nobody
+ * takes them for compared.
+ */
+export function notCompared(root: string): string[] {
+  const path = join(root, ".haystack");
+  if (!existsSync(path)) return [];
+  const config = Bun.TOML.parse(readFileSync(path, "utf8")) as { ratchet?: Record<string, { from?: string }> };
+  return Object.entries(config.ratchet ?? {}).filter(([, r]) => typeof r.from === "string").map(([name, r]) => `ratchet:${name} (reads ${r.from}, a support task: not run, not compared)`);
+}
+
 export async function parity(a: string, b: string, root: string, requests = REQUESTS) {
   const [ra, rb] = await Promise.all([run(a, root, requests), run(b, root, requests)]);
   return requests.map((req, k) => ({ req, diffs: differences(comparable(ra[k]), comparable(rb[k])) }));
@@ -116,7 +129,7 @@ export function adopted(example: string): string {
 }
 
 /** The bar for replacing hs's kernel: every repository shape we have, the same answers. */
-export async function suite(a: string, b: string): Promise<{ name: string; matched: number; total: number; diffs: { req: string; diffs: string[] }[] }[]> {
+export async function suite(a: string, b: string): Promise<{ name: string; matched: number; total: number; notCompared: string[]; diffs: { req: string; diffs: string[] }[] }[]> {
   const made: string[] = [];
   const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ["needlestack", REPO]];
   made.push(...roots.filter(([n]) => n !== "needlestack").map(([, r]) => r));
@@ -125,7 +138,7 @@ export async function suite(a: string, b: string): Promise<{ name: string; match
     for (const [name, root] of roots) {
       const results = await parity(a, b, root);
       const bad = results.filter((r) => r.diffs.length);
-      out.push({ name, matched: results.length - bad.length, total: results.length, diffs: bad.map((r) => ({ req: `${r.req.op} ${r.req.args ? JSON.stringify(r.req.args) : ""}`.trim(), diffs: r.diffs })) });
+      out.push({ name, matched: results.length - bad.length, total: results.length, notCompared: notCompared(root), diffs: bad.map((r) => ({ req: `${r.req.op} ${r.req.args ? JSON.stringify(r.req.args) : ""}`.trim(), diffs: r.diffs })) });
     }
     return out;
   } finally {
@@ -197,6 +210,7 @@ if (import.meta.main && process.argv.includes("--porcelain")) {
   else {
     for (const r of results) {
       console.log(`${r.matched === r.total ? "✓" : "✗"} ${r.name.padEnd(14)} ${r.matched} of ${r.total}`);
+      for (const n of r.notCompared) console.log(`    not compared: ${n}`);
       for (const d of r.diffs) console.log(`    ${d.req}: ${d.diffs.slice(0, 2).join(" · ").slice(0, 160)}`);
     }
   }
@@ -216,6 +230,7 @@ if (import.meta.main && process.argv.includes("--porcelain")) {
     if (argv.includes("--json")) console.log(JSON.stringify(results, null, 2));
     else {
       for (const r of results) console.log(`${r.diffs.length ? "✗" : "✓"} ${r.req.op} ${r.req.args ? JSON.stringify(r.req.args) : ""}${r.diffs.length ? `\n    ${r.diffs.slice(0, 8).join("\n    ")}${r.diffs.length > 8 ? `\n    … ${r.diffs.length - 8} more` : ""}` : ""}`);
+      for (const n of notCompared(root)) console.log(`not compared: ${n}`);
       console.log(`\n${results.length - bad.length} of ${results.length} answers match`);
     }
     process.exitCode = bad.length ? 1 : 0;

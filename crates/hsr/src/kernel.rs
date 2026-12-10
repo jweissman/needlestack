@@ -190,6 +190,13 @@ impl Kernel<'_> {
             let reused = cached.is_some();
             let snapshot = cached
                 .unwrap_or_else(|| Snapshot::read(self.root, inputs.config.clone(), &inputs.head));
+            let mut snapshot = snapshot;
+            if args["tasks"] == false {
+                // NS-463: leave out ratchets that read a support task's output, so a comparison does not rerun the task.
+                if let Some(ratchets) = snapshot.config.get_mut("ratchet").and_then(Value::as_object_mut) {
+                    ratchets.retain(|_, ratchet| !ratchet["from"].is_string());
+                }
+            }
             let checks = snapshot.verify(self.root);
             let result = verification(&snapshot, &checks, args, reused);
             let current = Inputs::read(self.root).map_err(Refused::failed)?;
@@ -315,6 +322,9 @@ fn validate(op: &str, args: &Value) -> Answer<()> {
     }
     if op == "verify" && args.get("pure").is_some_and(|value| !value.is_boolean()) {
         return Err(Refused::bad("pure must be true or false"));
+    }
+    if op == "verify" && args.get("tasks").is_some_and(|value| !value.is_boolean()) {
+        return Err(Refused::bad("tasks must be true or false"));
     }
     Ok(())
 }

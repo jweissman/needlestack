@@ -312,7 +312,10 @@ export function kernel(context: () => Promise<RunContext>) {
     },
 
     verify: async (a) => {
-      const ctx = await context(); // checks read the working tree as it is now, not the snapshot's revision
+      let ctx = await context(); // checks read the working tree as it is now, not the snapshot's revision
+      if (a.tasks !== undefined && typeof a.tasks !== "boolean") throw new Refused("bad_request", "tasks must be true or false");
+      // NS-463: tasks:false leaves out ratchets that read a support task's output (`from`), so a comparison of kernels does not rerun the task.
+      if (a.tasks === false && ctx.config.ratchet) ctx = { ...ctx, config: { ...ctx.config, ratchet: Object.fromEntries(Object.entries(ctx.config.ratchet).filter(([, r]) => !r.from)) } };
       if (a.pure !== undefined && typeof a.pure !== "boolean") throw new Refused("bad_request", "pure must be true or false");
       if (a.run !== undefined && typeof a.run !== "boolean") throw new Refused("bad_request", "run must be true or false");
       const pure = a.pure !== false;

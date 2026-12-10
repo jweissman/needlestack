@@ -43,7 +43,7 @@ stdout, in the order the requests came in.
 | `atlas` | `depth` (1), `path` | `source`, `totals`, `unmapped` (ids), `nodes`. Each node has `path`, `title`, `key`, `rollup`; nodes within `depth` also have `direct` (ids), `capabilities` (id, title, pins, rollup, items as ids) and `children`. Deeper nodes give only the number of children |
 | `pins` | `capability`, `limit` (100), `offset` | `total`, `offset`, `pins` (id, capability, claim, proofs, item) |
 | `providers` | | each provider's name, revision, pin count and faults |
-| `verify` | `pure` (true), `run` (false), `observations` (false) | `outcome` (holds, fails, unknown), `verdicts` (rule, outcome, explanation, causes), and the observations when asked for |
+| `verify` | `pure` (true), `run` (false), `observations` (false), `tasks` (true; false leaves out ratchets that read a support task, `from`, so asking runs no task; scripts/parity.ts asks this and names them) | `outcome` (holds, fails, unknown), `verdicts` (rule, outcome, explanation, causes), and the observations when asked for |
 | `config` | `section` | without a section, `sections`: the names `.haystack` declares; with one, `{section, value}` as hs reads it (old names such as `[metric.*]` appear as `measure`, defaults filled in) |
 | `sprint` | | `sprint`: the running sprint's `id`, `path`, `start`, `end` and `streams` (stream, done, total, open ids), or `null` |
 | `notes` | `all` (false), `limit` (50), `offset` | `total`, `untriaged`, `offset`, `notes` (line, at, author, text, triaged?). Untriaged only unless `all` |
