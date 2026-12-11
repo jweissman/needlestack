@@ -1,0 +1,112 @@
+// hs next (NS-491): at most four next steps, each a different intent (fix, ship, decide, learn), each a command and
+// why in a clause. It only reads: receipts, the register, lanes, the landing queue, the sprint and the notes. It never
+// runs a gate, a support task or a model (NS-482).
+
+import type { Call, Command } from "../registry.ts";
+
+const NEXT_SCHEMA = 1;
+const INTENTS = ["fix", "ship", "decide", "learn"] as const;
+type Intent = (typeof INTENTS)[number];
+export interface NextOption {
+  intent: Intent;
+  command: string;
+  why: string;
+}
+
+const cut = (s: string, n = 64) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
+
+type Entry = { capability: string; status: string; finished_at: string; digest: Record<string, unknown> };
+
+/** fix: the newest failing check receipt names a pin or a ratchet; else an open P0/P1 defect in the running sprint. */
+async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
+  const { read, latest } = await import("../../ledger.ts");
+  const bad = [...latest(read(ctx.root)).values()]
+    .filter((e: Entry) => CHECKS.has(e.capability) && e.status !== "passed")
+    .sort((a, b) => b.finished_at.localeCompare(a.finished_at));
+  for (const e of bad) {
+    const pin = (e.digest.pins as { name: string; holds: boolean }[] | undefined)?.find((p) => !p.holds);
+    if (pin) {
+      const { pinNext } = await import("../../execute.ts");
+      const next = pinNext({ name: pin.name });
+      return { intent: "fix", command: next, why: `a claim no longer holds: ${cut(pin.name)}` };
+    }
+    const rat = (e.digest.ratchets as { name: string; status?: string; reading?: number; baseline?: number }[] | undefined)?.find((r) => r.status === "regressed" || r.status === "error");
+    if (rat) return { intent: "fix", command: `hs ratchet ${rat.name} --run`, why: rat.status === "error" ? `${rat.name} could not be measured` : `${rat.name} regressed ${rat.baseline} → ${rat.reading}` };
+  }
+  if (bad[0]) return { intent: "fix", command: `hs ${bad[0].capability === "gate" ? "gate" : bad[0].capability}`, why: `the last ${bad[0].capability} did not pass${bad[0].digest.reason ? `: ${cut(String(bad[0].digest.reason))}` : ""}` };
+  const sprint = (await import("../../sprint.ts")).currentSprint(ctx.root, ctx.config);
+  if (sprint) {
+    const ids = new Set(sprint.streams.flatMap((s) => s.ids));
+    const { isDefect } = await import("../../register.ts");
+    const d = items.filter((i) => ids.has(i.id) && isDefect(i) && (i.state === "open" || i.state === "active") && /^P[01]$/i.test(i.pri)).sort((a, b) => a.pri.localeCompare(b.pri))[0];
+    if (d) return { intent: "fix", command: `hs register show ${d.id}`, why: `${d.pri} defect in ${sprint.id}: ${cut(d.what)}` };
+  }
+  return undefined;
+}
+
+/** ship: a lane with commits not on trunk; else a waiting landing queue. */
+async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOption | undefined> {
+  const lanes = await import("../../lanes.ts");
+  const views = lanes.annotateLanes(await lanes.listLanes(ctx.root, { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root }), new Map());
+  const lane = views.find((l) => l.claimed && !l.missing && (l.ahead ?? 0) > 0);
+  if (lane) return { intent: "ship", command: `hs land ${lane.id} --dry-run`, why: `lane ${lane.id} has ${lane.ahead} commit${lane.ahead === 1 ? "" : "s"} not on trunk: see what landing would do` };
+  const q = (await import("../../landing-queue.ts")).readQueue(ctx.root).items.filter((i) => i.state === "queued");
+  if (q.length) return { intent: "ship", command: "hs landing run --apply", why: `${q.length} queued to land` };
+  return undefined;
+}
+
+async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
+  const d = (await import("../../news.ts")).decisionsOf(items);
+  if (d.first) return { intent: "decide", command: `hs register show ${d.first.id}`, why: `${d.count} need${d.count === 1 ? "s" : ""} a person: ${cut(d.first.what)}` };
+  const open = (await (await import("../../notes.ts")).readNotes(ctx.root, ctx.config.register)).filter((n) => !n.triaged);
+  if (open.length) return { intent: "decide", command: "hs notes", why: `${open.length} note${open.length === 1 ? "" : "s"} waiting for triage` };
+  return undefined;
+}
+
+async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, taken: string[]): Promise<NextOption | undefined> {
+  const s = await (await import("../../stats.ts")).stats(ctx);
+  const n = s.next.find((x) => !taken.some((c) => c.endsWith(` ${x.id}`)));
+  if (n) return { intent: "learn", command: `hs register show ${n.id}`, why: `the next piece of work: ${cut(n.what)}` };
+  return undefined;
+}
+
+/** The options, in intent order, at most one each; a step that cannot be read is left out, never fatal. */
+export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOption[]> {
+  const { items } = await (await import("../../register.ts")).readRegister(ctx.root, ctx.config.register);
+  const out: NextOption[] = [];
+  const tries = [() => fixOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, out.map((o) => o.command))];
+  for (const t of tries) {
+    try {
+      const o = await t();
+      if (o) out.push(o);
+    } catch {
+      // an unreadable source is not a next step
+    }
+  }
+  return out;
+}
+
+async function nextRun(call: Call): Promise<number | undefined> {
+  const options = await nextOptions(await call.context());
+  if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options }, null, 2));
+  else if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
+  else {
+    const w = Math.max(...options.map((o) => o.command.length));
+    for (const o of options) console.log(`  ${o.intent.padEnd(7)} ${o.command.padEnd(w)}    ${o.why}`);
+  }
+  return 0;
+}
+
+export const command: Command = {
+  name: "next",
+  group: "core",
+  order: 15,
+  mode: "show",
+  summary: "what to do next: at most four steps, each a different intent (fix, ship, decide, learn)",
+  usage: ["next [--json]   up to four steps, each a command and why (reads only: never runs a gate)", "                 --json is [{intent, command, why}] under \"options\", so an agent picks one"],
+  plumbing: { schema: NEXT_SCHEMA, json: "object", exits: { 0: "the steps were written (or none was needed)", 2: "hs failed (a message on stderr)" } },
+  reads: ["summary", "items"],
+  beyond: ["receipts", "lanes", "landing queue", "notes"],
+  run: nextRun,
+};

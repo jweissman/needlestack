@@ -1,0 +1,91 @@
+// NS-491: hs next is at most four steps, each a different intent, each a real hs command; it only reads.
+import { beforeEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { COMMANDS } from "./commands/index.ts";
+
+const CLI = join(import.meta.dir, "cli.ts");
+let root: string;
+let runs: string;
+
+const write = (p: string, t: string) => {
+  mkdirSync(dirname(join(root, p)), { recursive: true });
+  writeFileSync(join(root, p), t);
+};
+const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
+const hs = (...args: string[]) => {
+  const p = Bun.spawnSync(["bun", CLI, ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+const options = () => (JSON.parse(hs("next", "--json").out) as { schema: number; options: { intent: string; command: string; why: string }[] }).options;
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "hs-next-")));
+  runs = join(mkdtempSync(join(tmpdir(), "hs-next-runs-")), "runs.log");
+  write(".haystack", `[register]\nsources = ["docs/register.md"]\n\n[support.test]\ncommand = "echo ran >> ${runs}; echo '1 pass'"\n`);
+  write("docs/register.md", "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| A-1 | one | feature | closed | P2 |\n");
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "fixture");
+});
+
+const receipt = (e: object) => {
+  const dir = join(root, ".git", "haystack");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "receipts.ndjson"), `${JSON.stringify({ run: "r1", revision: "abc", runner: "local", finished_at: new Date().toISOString(), digest: {}, ...e })}\n`);
+};
+
+test("nothing pending prints one line", () => {
+  const r = hs("next");
+  expect(r.code).toBe(0);
+  expect(r.out.trim()).toBe("✓ nothing needs you: hs stats for where things stand");
+  expect(options()).toEqual([]);
+});
+
+test("a failing pin receipt gives a fix naming that pin", () => {
+  receipt({ capability: "pins", status: "failed", digest: { pins: [{ name: "price/a-dozen", holds: false }] } });
+  const o = options();
+  expect(o[0]).toMatchObject({ intent: "fix", command: "hs validate price" });
+  expect(o[0]!.why).toContain("price/a-dozen");
+  expect(hs("next").out).toMatch(/^ {2}fix {5}hs validate price {4}a claim no longer holds/);
+});
+
+test("a failing ratchet receipt gives a fix naming the ratchet", () => {
+  receipt({ capability: "ratchets", status: "failed", digest: { ratchets: [{ name: "todos", status: "regressed", reading: 2, baseline: 1 }] } });
+  expect(options()[0]).toMatchObject({ intent: "fix", command: "hs ratchet todos --run" });
+});
+
+test("a lane with commits ahead gives a ship; a human-owned item gives a decide", () => {
+  const lane = join(tmpdir(), `hs-next-lane-${Date.now()}`);
+  expect(hs("lane", "new", "x", "--path", lane).code).toBe(0);
+  writeFileSync(join(lane, "f.txt"), "x");
+  git(lane, "add", "-A");
+  git(lane, "commit", "-qm", "work");
+  write("docs/register.md", "| id | what | kind | state | pri | owner |\n|---|---|---|---|---|---|\n| A-1 | choose a name | feature | open | P2 | human |\n");
+  const o = options();
+  expect(o.find((x) => x.intent === "ship")?.command).toStartWith("hs land ");
+  expect(o.find((x) => x.intent === "decide")).toMatchObject({ command: "hs register show A-1" });
+});
+
+test("at most four options, distinct intents, every command is a registered hs command", () => {
+  receipt({ capability: "pins", status: "failed", digest: { pins: [{ name: "a/b", holds: false }] } });
+  write("docs/register.md", "| id | what | kind | state | pri | owner |\n|---|---|---|---|---|---|\n| A-1 | choose | feature | open | P2 | human |\n| A-2 | build | feature | open | P2 | |\n");
+  write("docs/notes.md", "# Notes\n\n- 2026-12-01 joe: a raw note\n");
+  const o = options();
+  expect(o.length).toBeLessThanOrEqual(4);
+  expect(new Set(o.map((x) => x.intent)).size).toBe(o.length);
+  expect(o.length).toBeGreaterThanOrEqual(2);
+  for (const x of o) {
+    expect(x.command).toStartWith("hs ");
+    expect(COMMANDS.find(x.command.split(" ")[1]!)).toBeDefined();
+    expect(x.why.length).toBeGreaterThan(0);
+  }
+});
+
+test("hs next runs no support task", () => {
+  receipt({ capability: "pins", status: "failed", digest: { pins: [{ name: "a/b", holds: false }] } });
+  hs("next");
+  hs("next", "--json");
+  expect(existsSync(runs) ? readFileSync(runs, "utf8") : "").toBe("");
+});
