@@ -79,11 +79,11 @@ function render(p: Portrait): string {
   out.push(`  code       ${p.code.source_files} source files, ${p.code.lines} lines · tests ${p.tests.files} files (${p.tests.ratio} to source)`);
   out.push(`  largest    ${p.largest.map((l) => `${l.path} ${l.lines}`).join(" · ") || "none"}`);
   out.push(`  hotspots   ${p.hotspots.slice(0, 3).map((h) => `${h.path} ×${h.commits}`).join(" · ") || "none"} (last ${p.window_days}d)`);
-  if (p.domains.length) out.push(`  domains    ${p.domains.slice(0, 2).map((d) => `${d.module} risk ${d.risk} (${d.class})`).join(" · ")}`);
+  if (p.domains.length) out.push(`  domains    ${p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `risk ${d.risk}`}`).join(" · ")}`);
   if (p.boundaries.length) {
     const v = p.boundaries.reduce((n, b) => n + b.violations, 0);
     const bad = p.boundaries.some((b) => b.status === "regressed");
-    out.push(`  boundaries ${bad ? "✗" : "✓"} ${p.boundaries.map((b) => b.name).join(", ")} · ${v} known violation${v === 1 ? "" : "s"}${bad ? " (some new)" : ""}`);
+    out.push(`  boundaries ${bad ? "✗" : "✓"} ${p.boundaries.map((b) => b.name).join(", ")}${bad ? ": new violations (hs boundaries)" : v ? ` (${v} known, none new)` : ""}`);
   }
   const t = p.trunk;
   out.push(`  trunk      ${t.upstream ? `${t.trunk} ${t.ahead} ahead, ${t.behind} behind ${t.upstream}` : `${t.trunk ?? "no trunk"}: no upstream`}`);
