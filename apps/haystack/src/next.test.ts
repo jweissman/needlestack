@@ -95,3 +95,16 @@ test("held work is not offered as a decision", () => {
   write("docs/register.md", "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| A-1 | stuck | feature | held | P0 |\n");
   expect(options().find((x) => x.intent === "decide")).toBeUndefined();
 });
+
+test("a failing gate says which failure, where and how long ago; a later pass supersedes it (NS-519)", () => {
+  const dir = join(root, ".git", "haystack");
+  mkdirSync(dir, { recursive: true });
+  const old = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const gate = { run: "g1", capability: "gate", status: "failed", revision: "178d4c4", runner: "local", finished_at: old, digest: { failures: ["register: no open P0: NS-397"] } };
+  writeFileSync(join(dir, "receipts.ndjson"), `${JSON.stringify(gate)}\n`);
+  expect(options()[0]).toMatchObject({ intent: "fix", command: "hs gate" });
+  expect(options()[0]!.why).toBe("gate failed 2d ago at 178d4c4: register: no open P0: NS-397");
+  const pass = { run: "v1", capability: "verify", status: "passed", revision: "abc", runner: "local", finished_at: new Date().toISOString(), digest: {} };
+  writeFileSync(join(dir, "receipts.ndjson"), `${JSON.stringify(gate)}\n${JSON.stringify(pass)}\n`);
+  expect(options().find((o) => o.intent === "fix")).toBeUndefined();
+});
