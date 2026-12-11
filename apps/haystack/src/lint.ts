@@ -2,7 +2,7 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
-import { EFFECTS, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
@@ -39,6 +39,9 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const verifyGate = config.gate?.verify?.requires;
   if (verifyGate && config.boundary && Object.keys(config.boundary).length && !verifyGate.some((r) => /^boundar(y|ies)\b/.test(r.trim())))
     add("warning", ".haystack [gate.verify]", "verify-drops-boundaries", `[gate.verify] replaces the default verify and does not require boundaries; add "boundaries" so ${Object.keys(config.boundary).join(", ")} stay checked`);
+  // NS-490: [land] publish names a step (only "push"), never a command.
+  const landProblem = landPublishProblem(config.land);
+  if (landProblem) add("error", ".haystack [land]", "land-publish", landProblem);
   // NS-476: [adopt] link is a list of repository-relative paths, setup one declared command; a typo is an error here, not a surprise in a worktree.
   const link: unknown = config.adopt?.link;
   if (link !== undefined && (!Array.isArray(link) || link.some((p) => typeof p !== "string" || !p.trim() || p.startsWith("/") || /^[A-Za-z]:/.test(p) || p.split("/").includes(".."))))

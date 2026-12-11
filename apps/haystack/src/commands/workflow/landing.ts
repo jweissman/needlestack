@@ -16,7 +16,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
   if (action === "enqueue" && name) {
     const ctx = await call.context();
     const names = o.words.slice(2).flatMap((w) => w.split(",")).filter(Boolean);
-    const r = await q.enqueue(root, names, { batch: o.flags.has("batch"), tags: o.values.get("tag"), reason: one(o, "reason"), trunk: ctx.config.land?.trunk, apply });
+    const r = await q.enqueue(root, names, { batch: o.flags.has("batch"), tags: o.values.get("tag"), reason: one(o, "reason"), acceptConfig: o.flags.has("accept-config") ? (one(o, "reason") ?? "") : undefined, trunk: ctx.config.land?.trunk, apply });
     if (json) console.log(JSON.stringify(r, null, 2));
     else {
       for (const e of r.entries) console.log(`${apply ? "queued" : "would queue"} ${e.id}: ${e.refs.map((x) => `${x.name}@${x.sha.slice(0, 8)}`).join(" → ")} onto ${e.trunk}${e.tags.length ? ` [${e.tags.join(", ")}]` : ""}`);
@@ -62,19 +62,21 @@ export const command: Command = {
   order: 135,
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["batch", "all", "watch"],
+  booleans: ["batch", "all", "watch", "accept-config"],
   summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, run, history",
   usage: [
     "landing queue [--all] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
-    "landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--apply]",
+    "landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--accept-config] [--apply]",
     "                                      lane ids, branches or SHAs, resolved to commits now; --batch is one ordered entry",
+    "                                      --accept-config (needs --reason R) records your approval of a .haystack loosening with the entry",
     "landing hold ID --reason R [--apply]  keep an entry out of the run until resumed",
     "landing history [--days N | --since REF] [--json]",
     "                                      what landed, newest first (default 7 days): status, lanes stacked, items closed, gate, head",
     "landing run [--watch] [--idle SECONDS] [--apply] [--json]",
     "                                      the one runner for trunk, under a lease: lands queued entries in order (declared [land] queue_support, else hs land),",
     "                                      reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run",
-    "landing resume ID [--apply]           put a held (or failed, or remote-red) entry back in the queue",
+    "                                      then [land] publish = \"push\" pushes trunk to its upstream, [land] tidy = true removes the landed lane",
+    "landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue",
   ],
   beyond: ["git"],
   run: landingRun,

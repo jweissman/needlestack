@@ -13,19 +13,21 @@ import { dirname, join } from "node:path";
 import { commonDir, readLanes, trunkOf } from "./lanes.ts";
 import { isPure } from "./state.ts";
 
-export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red"] as const;
+export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red", "unpublished"] as const;
 export type QueueState = (typeof STATES)[number];
 
 /** Where an entry may go next. Held is a pause from any state before landing; remote-red stops the queue until a person acts. */
 export const NEXT: Record<QueueState, QueueState[]> = {
   queued: ["held", "gating", "failed"],
   held: ["queued"],
-  gating: ["landing", "failed", "held", "queued", "landed"],
-  landing: ["waiting-for-ci", "landed", "failed"],
-  "waiting-for-ci": ["landed", "remote-red", "failed"],
+  gating: ["landing", "failed", "held", "queued", "landed", "unpublished"],
+  landing: ["waiting-for-ci", "landed", "failed", "unpublished"],
+  "waiting-for-ci": ["landed", "remote-red", "failed", "unpublished"],
   landed: [],
   failed: ["queued"],
   "remote-red": ["queued"],
+  /** NS-490: on trunk, but the [land] publish step failed; a person resolves, then resumes (which retries only the publish). */
+  unpublished: ["queued"],
 };
 
 export interface QueueRef {
@@ -50,6 +52,8 @@ export interface QueueEntry {
   tags: string[];
   /** Why this one, and why in this place. */
   reason?: string;
+  /** NS-490: a person approved this entry's config loosening (hs land --accept-config), with why. Absent on older lines. */
+  acceptConfig?: { reason: string };
 }
 
 export interface Transition {
@@ -154,6 +158,8 @@ export interface EnqueueOptions {
   tags?: string[];
   reason?: string;
   trunk?: string;
+  /** NS-490: the reason a person accepts a config loosening for these entries; refused when empty. */
+  acceptConfig?: string;
   apply?: boolean;
   now?: Date;
 }
@@ -161,6 +167,7 @@ export interface EnqueueOptions {
 /** Entries this call would add (a dry run adds none): one per ref, or one for all of them with --batch. */
 export async function enqueue(root: string, names: string[], opts: EnqueueOptions = {}): Promise<{ entries: QueueEntry[]; applied: boolean }> {
   if (!names.length) throw new Error("usage: hs landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--apply]");
+  if (opts.acceptConfig !== undefined && !opts.acceptConfig.trim()) throw new Error("--accept-config needs --reason R: an approval of a config change says why");
   const refs = await Promise.all(names.map((n) => resolveRef(root, n)));
   const known = readQueue(root);
   const at = (opts.now ?? new Date()).toISOString();
@@ -174,7 +181,7 @@ export async function enqueue(root: string, names: string[], opts: EnqueueOption
     }
   };
   const groups = opts.batch ? [refs] : refs.map((r) => [r]);
-  const entries = groups.map((g): QueueEntry => ({ kind: "entry", id: fresh(), at, by, refs: g, batch: !!opts.batch && g.length > 1, trunk, tags: [...new Set(opts.tags ?? [])], ...(opts.reason ? { reason: opts.reason } : {}) }));
+  const entries = groups.map((g): QueueEntry => ({ kind: "entry", id: fresh(), at, by, refs: g, batch: !!opts.batch && g.length > 1, trunk, tags: [...new Set(opts.tags ?? [])], ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.acceptConfig ? { acceptConfig: { reason: opts.acceptConfig.trim() } } : {}) }));
   if (opts.apply) append(root, ...entries);
   return { entries, applied: !!opts.apply };
 }
@@ -207,7 +214,7 @@ export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}):
   shown.forEach((i, n) => {
     const refs = i.refs.map((r) => `${r.name}@${short(r.sha)}`).join(" → ");
     out.push(`${String(n + 1).padStart(2)}. ${i.id}  ${i.state.padEnd(14)} ${i.batch ? "batch " : ""}${refs}${i.tags.length ? `  [${i.tags.join(", ")}]` : ""}  ${age(i.since, now)} in state, ${age(i.at, now)} old`);
-    const why = [i.why && `${i.state}: ${i.why}`, i.reason && `order: ${i.reason}`].filter(Boolean);
+    const why = [i.why && `${i.state}: ${i.why}`, i.reason && `order: ${i.reason}`, i.acceptConfig && `config accepted: ${i.acceptConfig.reason}`].filter(Boolean);
     if (why.length) out.push(`      ${why.join(" · ")}`);
   });
   const hidden = q.items.length - shown.length;

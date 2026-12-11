@@ -49,6 +49,19 @@ export interface SupportTask {
   timeout?: number;
 }
 
+/** The publish steps `[land] publish` may name (NS-490). Never a command: each is a step hs knows. */
+export const PUBLISH_STEPS = ["push"] as const;
+
+/** Why a [land] publish/tidy value is refused, or undefined when it is fine. */
+export function landPublishProblem(land: HaystackConfig["land"]): string | undefined {
+  const p: unknown = land?.publish;
+  if (p !== undefined && !(typeof p === "string" && (PUBLISH_STEPS as readonly string[]).includes(p)))
+    return `[land] publish = ${JSON.stringify(p)} is not a step hs knows; the only value is "push" (git push to the trunk's upstream). It is never a command.`;
+  const t: unknown = land?.tidy;
+  if (t !== undefined && typeof t !== "boolean") return `[land] tidy = ${JSON.stringify(t)} must be true or false`;
+  return undefined;
+}
+
 export interface Provider {
   description?: string;
   /** Prints a schema-1 pin manifest (NS-270). */
@@ -317,6 +330,10 @@ export interface HaystackConfig {
     trunk_status?: string;
     /** A support task `hs landing run` lands each entry with, given the ref names as "$@" (default: hs land). */
     queue_support?: string;
+    /** NS-490: a named step `hs landing run` takes after each landing. Only "push": git push to the trunk's configured upstream. Anything else is refused. */
+    publish?: string;
+    /** NS-490: `hs landing run` removes a landed lane (worktree and branch) once it has nothing trunk lacks. */
+    tidy?: boolean;
   };
   agent?: Record<string, AgentProfile>;
   /**

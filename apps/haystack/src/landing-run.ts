@@ -11,13 +11,18 @@
 //   reads red moves the entry to remote-red and stops the run; a person resumes it once trunk is mended.
 // - It resumes from evidence: an entry whose commits are already on trunk (an ancestor, or stacked by a landed hs land
 //   receipt) is marked landed without landing again, so a crash mid-run converges and nothing is pushed twice.
+// - After a landing (and the trunk-status read), a declared `[land] publish = "push"` runs `git push <upstream remote>
+//   <trunk>` (the trunk's configured upstream; nothing from config or the queue is passed along), and `[land] tidy =
+//   true` removes a landed lane as `hs lane rm --delete-branch` would, never one with work trunk lacks. A failed push
+//   moves the entry to unpublished and stops the run; `hs landing resume` retries only the publish.
 // Every move is an appended transition (NS-362); a dry run reads and plans and writes nothing.
 
 import { dirname } from "node:path";
 import type { RunContext } from "./execute.ts";
 import { execute, whyFailed } from "./execute.ts";
+import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
-import { commonDir } from "./lanes.ts";
+import { commonDir, readLanes, removeLane } from "./lanes.ts";
 import { land, findChange } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
 import { age, readQueue, resolveRef, transition, type QueueItem } from "./landing-queue.ts";
@@ -34,14 +39,14 @@ export interface TrunkStatus {
 
 export interface Step {
   id: string;
-  outcome: "landed" | "already-landed" | "failed" | "remote-red" | "skipped" | "would-land";
+  outcome: "landed" | "already-landed" | "failed" | "remote-red" | "unpublished" | "skipped" | "would-land";
   why: string;
 }
 
 export interface RunReport {
   trunk: string;
   apply: boolean;
-  /** drained: nothing left to run. idle: --watch saw no new entry for the window. stopped: red trunk or remote-red entry. refused: another runner holds the lease. */
+  /** drained: nothing left to run. idle: --watch saw no new entry for the window. stopped: red trunk, remote-red or unpublished entry. refused: another runner holds the lease. */
   status: "drained" | "idle" | "stopped" | "refused";
   stopped?: string;
   steps: Step[];
@@ -96,6 +101,40 @@ function holder(root: string, trunk: string): string {
   }
 }
 
+/** `[land] publish = "push"`: git push to the trunk's configured upstream, nothing else. Returns the pushed SHA, or why it failed. */
+export function publish(root: string, trunk: string): { sha: string } | { failed: string } {
+  const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  const out = (...a: string[]) => {
+    const r = git(...a);
+    return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+  };
+  const remote = out("config", "--get", `branch.${trunk}.remote`);
+  if (!remote || !out("config", "--get", `branch.${trunk}.merge`)) return { failed: `${trunk} has no upstream (branch.${trunk}.remote/merge), so there is nowhere to push; set one (git branch --set-upstream-to), then hs landing resume` };
+  const sha = out("rev-parse", trunk);
+  if (!sha) return { failed: `${trunk} names no commit` };
+  const r = git("push", remote, trunk);
+  if (r.exitCode !== 0) return { failed: `git push ${remote} ${trunk} failed: ${r.stderr.toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}` };
+  return { sha };
+}
+
+/** `[land] tidy = true`: remove each lane of a landed entry as `hs lane rm --delete-branch` would; what it cannot take safely is kept and said. */
+export async function tidy(root: string, item: QueueItem): Promise<string[]> {
+  const said: string[] = [];
+  const lanes = await readLanes(root);
+  for (const r of item.refs) {
+    if (r.kind !== "lane") continue;
+    const lane = lanes.find((l) => l.id === r.name || l.item === r.name);
+    if (!lane) continue;
+    try {
+      await removeLane(root, lane.id, { deleteBranch: true, trunk: item.trunk === "HEAD" ? undefined : item.trunk });
+      said.push(`tidied lane ${lane.id}`);
+    } catch (e) {
+      said.push(`kept lane ${lane.id}: ${(e as Error).message.split("\n")[0]!.slice(0, 200)}`);
+    }
+  }
+  return said;
+}
+
 /** One entry's landing, through the declared support task or hs land. Returns why it failed, or undefined when it landed. */
 async function execution(ctx: RunContext, item: QueueItem): Promise<string | undefined> {
   const { root } = ctx;
@@ -112,7 +151,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<string | und
   }
   for (const n of names) if (!(await findChange(root, n))) return `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)`;
   try {
-    const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk });
+    const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig });
     if (l.status === "landed") return undefined;
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${l.gate.failures.slice(0, 2).join(" · ")}` : "";
     return `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}`.slice(0, 400);
@@ -126,6 +165,10 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
   const { root } = ctx;
   const say = opts.say ?? quiet;
   const apply = !!opts.apply;
+  const bad = landPublishProblem(ctx.config.land);
+  if (bad) throw new Error(bad);
+  const publishing = ctx.config.land?.publish === "push";
+  const tidying = ctx.config.land?.tidy === true;
   for (const k of ["trunk_status", "queue_support"] as const) {
     const n = ctx.config.land?.[k];
     if (n && !resolve(ctx.config, `repo:${n}`)) throw new Error(`[land] ${k} = "${n}" names no [support.${n}] task`);
@@ -137,9 +180,35 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
     let lastWork = Date.now();
     const move = (id: string, to: Parameters<typeof transition>[2], reason: string) => apply && transition(root, id, to, { reason, apply: true });
     const note = (n: string) => report.notes.includes(n) || report.notes.push(n);
+    const thenDo = [publishing && `push ${trunk} to its upstream`, tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
     const via = ctx.config.land?.queue_support ? `repo:${ctx.config.land.queue_support}` : "hs land";
+    /** After a landing: publish, then tidy. Returns the words for the landed transition, or why the publish failed. */
+    const finish = async (item: QueueItem): Promise<{ said: string[] } | { failed: string }> => {
+      const said: string[] = [];
+      if (publishing) {
+        const p = publish(root, item.trunk);
+        if ("failed" in p) return { failed: p.failed };
+        said.push(`published ${p.sha.slice(0, 8)}`);
+      }
+      if (tidying) said.push(...(await tidy(root, item)));
+      return { said };
+    };
+    const unpublish = (item: QueueItem, failed: string) => {
+      const why = `landed, not published: ${failed}; resolve it, then hs landing resume ${item.id} --apply`;
+      move(item.id, "unpublished", why);
+      report.steps.push({ id: item.id, outcome: "unpublished", why });
+      say(`${item.id}  ${why}`);
+      report.status = "stopped";
+      report.stopped = `${item.id}: ${why}`;
+    };
     for (;;) {
       const q = readQueue(root);
+      const unpub = q.items.find((i) => i.trunk === trunk && i.state === "unpublished");
+      if (unpub) {
+        report.status = "stopped";
+        report.stopped = `${unpub.id} is landed but not published (${unpub.why ?? "no reason"}); resolve it, then hs landing resume ${unpub.id} --apply`;
+        return;
+      }
       const redEntry = q.items.find((i) => i.trunk === trunk && i.state === "remote-red");
       if (redEntry) {
         report.status = "stopped";
@@ -154,9 +223,16 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         const ev = await evidenceOf(root, item);
         if (ev) {
           if (item.state === "queued") move(item.id, "gating", "resumed from evidence");
-          move(item.id, "landed", `already landed: ${ev}`);
-          report.steps.push({ id: item.id, outcome: "already-landed", why: ev });
-          say(`${item.id}  already landed (${ev}); not landing again`);
+          // Only an entry a failed publish left behind is published or tidied here: landing again is never needed, and one landed by someone else is not ours to push.
+          let more = "";
+          if (apply && item.history.some((h) => h.to === "unpublished")) {
+            const f = await finish(item);
+            if ("failed" in f) return void unpublish(item, f.failed);
+            more = f.said.length ? `; ${f.said.join("; ")}` : "";
+          }
+          move(item.id, "landed", `already landed: ${ev}${more}`);
+          report.steps.push({ id: item.id, outcome: "already-landed", why: `${ev}${more}` });
+          say(`${item.id}  already landed (${ev}); not landing again${more}`);
           worked = true;
           continue;
         }
@@ -184,7 +260,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         }
         const noted = !apply ? (ctx.config.land?.trunk_status ? `trunk status is read from repo:${ctx.config.land.trunk_status} before it runs` : "trunk status unknown (no [land] trunk_status declared)") : !before!.declared ? "trunk status unknown (no [land] trunk_status declared)" : before!.state === "unknown" ? `trunk status unknown: ${before!.why}` : before!.state === "red" ? `trunk is red; ${item.id} is a mend` : "";
         if (!apply) {
-          report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}; ${noted}` });
+          report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}; ${noted}${thenDo ? `; then ${thenDo}` : ""}` });
           say(`${item.id}  would land via ${via}`);
           continue;
         }
@@ -212,9 +288,15 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           return;
         }
         const why = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
-        move(item.id, "landed", why);
-        report.steps.push({ id: item.id, outcome: "landed", why });
-        say(`${item.id}  ${why}`);
+        const f = await finish(item);
+        if ("failed" in f) {
+          unpublish(item, f.failed);
+          return;
+        }
+        const full = [why, ...f.said].join("; ");
+        move(item.id, "landed", full);
+        report.steps.push({ id: item.id, outcome: "landed", why: full });
+        say(`${item.id}  ${full}`);
       }
       if (!apply) return;
       if (worked) lastWork = Date.now();

@@ -99,6 +99,8 @@ hs landing run --apply --watch --idle 60   # keep taking new entries; exit after
 [land]
 trunk_status  = "trunk"            # a [support.trunk] task: exit 0 green, exit 1 red, anything else unknown
 queue_support = "land-one"         # a [support.land-one] task that lands one entry, given its ref names as "$@"; default: hs land
+publish       = "push"             # after each landing, git push to trunk's upstream (the only value; never a command)
+tidy          = true               # after landing (and publishing), remove the landed lane, as hs lane rm --delete-branch
 ```
 
 - **One runner per trunk.** The run holds a lease (the NS-423 lock, under the main checkout, so every worktree
@@ -121,6 +123,18 @@ queue_support = "land-one"         # a [support.land-one] task that lands one en
   and nothing is pushed again. An entry left in `gating` by a crash with nothing on trunk goes back to `queued`; one
   left in `landing` or `waiting-for-ci` with nothing on trunk is failed for a person to check, since something may
   have been published. Rerunning converges.
+- **Publish and tidy (NS-490).** What a person did after `hs land`, as named steps. `publish = "push"` runs
+  `git push <remote> <trunk>` with the remote the trunk already tracks (`branch.TRUNK.remote`); nothing from `.haystack`
+  or the queue is passed to it, any other value is refused by the run and by `hs lint`, and the landed line records the
+  pushed sha. A push that fails (no upstream, a rejected non-fast-forward) moves the entry to `unpublished`, says why
+  and stops the run, since trunk has the change and the remote does not. Resolve it, then `hs landing resume ID
+  --apply`: the entry is already on trunk, so it only retries the publish (and tidy) and is marked landed. `tidy = true`
+  removes a landed lane's worktree and branch exactly as `hs lane rm LANE --delete-branch` does, so a lane with commits
+  no landing took, or uncommitted changes, is kept and the line says so.
+- **A config approval travels with the entry.** `hs landing enqueue REF --accept-config --reason R --apply` records
+  that a person approved the entry's `.haystack` loosening (the same approval as `hs land --accept-config`), with the
+  reason (required). The run passes accept-config to `hs land` for that entry only; `hs landing queue` shows
+  `config accepted: R`. An entry without it that loosens the gate is refused as before.
 - **`--watch`.** After the queue drains the run keeps polling for newly enqueued entries and exits (status `idle`)
   once `--idle` seconds (default 30) pass with nothing to do. A red trunk with only non-mend entries waiting stops it.
 - **Output.** Text lines as entries move, then a summary; `--json` gives `{trunk, apply, status, stopped, steps,
