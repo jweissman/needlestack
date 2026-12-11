@@ -43,12 +43,13 @@ with schema 1 (field by field in [providers.md](providers.md)):
 types and helpers: `revision()`, `manifest()` (it sorts the lists and computes the summary and set digests),
 `emit()` (only the manifest goes to stdout) and `note()` (diagnostics go to stderr). It imports nothing from hs, and
 it only gains things while the schema is 1. Your script maps your domain to items, pins and capabilities, and
-`manifest()` does the rest:
-
-```ts
-import { emit, manifest, revision } from "needlestack/packages/provider/src/index.ts";
-emit(manifest({ revision: revision(), capabilities, items, pins }));
-```
+`manifest()` does the rest. An adopter repository does not have those helpers installed: `bun install --global` puts
+`hs` on your PATH, not needlestack in your `node_modules`, so `import "needlestack/…"` fails there with "Cannot find
+module". `hs adopt provider` therefore writes `scripts/haystack-provider.ts` self-contained, with the schema-1 helpers
+inlined (about 15 lines, no imports). Start from it, or copy the same lines into your own provider. If you would
+rather import the helpers, add the dependency yourself, pinned like hs:
+`bun add -d github:jweissman/needlestack#vX.Y.Z`, then
+`import { emit, manifest, revision } from "needlestack/packages/provider/src/index.ts"`.
 
 **Check it before adopting it:**
 

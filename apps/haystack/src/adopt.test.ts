@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import { adoptParity, applyAdoption, planAdoption, planPromotion, renderParity, type ParityRun } from "./adopt.ts";
+import { manifest, validate } from "../../../packages/provider/src/index.ts";
 import { controlPlane, propose, type Discovery } from "./init.ts";
 import { gateReadiness, REQUIRED_CASES, type ShadowObservation } from "./shadow.ts";
 
@@ -31,11 +32,11 @@ test("the adoption plan names every file and why, writes nothing, and --apply ne
   expect(config).toContain('oracle = "bun scripts/haystack.ts verify --json"');
   expect(plan.files[2]!.text).toContain("continue-on-error: true");
 
-  // Without a command, a skeleton built on packages/provider; an existing .haystack is kept.
+  // Without a command, a self-contained skeleton (NS-478); an existing .haystack is kept.
   writeFileSync(join(root, ".haystack"), "# mine\n");
   const bare = planAdoption(root, {});
   expect(bare.files.find((f) => f.path === ".haystack")!.action).toBe("keep");
-  expect(bare.files.find((f) => f.path === "scripts/haystack-provider.ts")!.text).toContain("packages/provider");
+  expect(bare.files.find((f) => f.path === "scripts/haystack-provider.ts")!.text).toContain("schema: 1");
   const written = applyAdoption(root, bare);
   expect(written).not.toContain(".haystack");
   expect(Bun.file(join(root, ".haystack")).text()).resolves.toBe("# mine\n");
@@ -306,4 +307,30 @@ test("discover reads the candidate scripts' text and proposes Kyrie's real gate,
   const d = await discover(root);
   expect(d.controlPlane).toMatchObject({ verify: "bun scripts/haystack.ts verify --json", guessed: false });
   expect(d.controlPlane!.provide).toBeUndefined();
+});
+
+test("the provider skeleton imports nothing from needlestack and runs, outside any repository of ours, to a manifest hs accepts (NS-478)", () => {
+  const skeleton = planAdoption(dir(), {}).files.find((f) => f.path === "scripts/haystack-provider.ts")!.text;
+  expect(skeleton).not.toMatch(/needlestack/i);
+  expect(skeleton).not.toMatch(/^\s*import\b/m);
+  expect(skeleton).not.toContain("packages/provider");
+
+  // A git repository in the system temp directory: no node_modules above it, no needlestack resolvable.
+  const out = mkdtempSync(join(tmpdir(), "hs-skeleton-"));
+  try {
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: out, stdout: "ignore", stderr: "ignore" });
+    git("init", "-q");
+    writeFileSync(join(out, "provider.ts"), skeleton);
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    const run = Bun.spawnSync([process.execPath, "provider.ts"], { cwd: out, stdout: "pipe", stderr: "pipe" });
+    expect(run.exitCode).toBe(0);
+    const m = JSON.parse(run.stdout.toString());
+    expect(m.schema).toBe(1);
+    expect(m.revision).toMatch(/^[0-9a-f]{40}$/);
+    expect(validate(m)).toEqual([]);
+    expect(m).toEqual(manifest({ revision: m.revision }));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });

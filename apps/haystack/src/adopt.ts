@@ -102,18 +102,31 @@ ${worktreeNeeds(root)}
   if (!opts.command)
     plan(
       SKELETON,
-      "no provider command was given: a skeleton that prints a valid, empty manifest with packages/provider; map your own readers into it",
+      "no provider command was given: a self-contained skeleton that prints a valid, empty manifest; map your own readers into it",
       `// The repository's provider, written by hs adopt provider: map what your own readers know into items, pins and
-// capabilities with authored, stable IDs. packages/provider does the protocol (revision, sorting, summary, digests).
+// capabilities with authored, stable IDs. It imports nothing, so it runs wherever bun does. The few lines under the
+// mapping are the schema-1 wire format (sorted lists, counts, set digests); leave them be.
 // Check it with: hs provider check --name ${name}
-import { emit, manifest, note, revision, type Capability, type Item, type Pin } from "needlestack/packages/provider/src/index.ts";
+type Capability = { id: string; title?: string; description?: string; path?: string[] };
+type Item = { id: string; what: string; state: string; capability?: string; file?: string; line?: number; date?: string };
+type Pin = { id: string; capability: string; claim: string; holds: boolean; proofs: { file: string; test: string }[]; detail?: string[] };
 
 const capabilities: Capability[] = []; // e.g. { id: "wayfinding", title: "Wayfinding", path: ["Play", "Travel"] }
 const items: Item[] = []; // e.g. { id: "OR-162", what: "…", state: "open", capability: "wayfinding", file: "doc/bugs.md", line: 12 }
 const pins: Pin[] = []; // e.g. { id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "…", holds: true, proofs: [{ file: "features/travel.feature", test: "route is continuous" }] }
 
-note(\`${name}: \${items.length} items, \${pins.length} pins, \${capabilities.length} capabilities\`);
-emit(manifest({ revision: revision(), capabilities, items, pins }));
+// The wire format: stdout is exactly one JSON manifest; anything for people goes to stderr.
+const byId = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+const digest = (xs: { id: string }[]) => \`sha256:\${new Bun.CryptoHasher("sha256").update([...new Set(xs.map((x) => x.id))].sort().join("\\n")).digest("hex")}\`;
+const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();
+const sorted = { capabilities: byId(capabilities), items: byId(items), pins: byId(pins) };
+const summary = {
+  items: items.length, pins: pins.length, capabilities: capabilities.length,
+  item_set: digest(items), pin_set: digest(pins), capability_set: digest(capabilities),
+};
+
+console.error(\`${name}: \${items.length} items, \${pins.length} pins, \${capabilities.length} capabilities\`);
+console.log(JSON.stringify({ schema: 1, revision, summary, ...sorted }));
 `,
     );
 

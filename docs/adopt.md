@@ -238,8 +238,10 @@ evidence says otherwise (issue #5; the fixture is `examples/ledger`):
    write (`.haystack`, `test/haystack-adoption.test.ts`, a non-blocking
    `.github/workflows/haystack-shadow.yml`, and `scripts/haystack-provider.ts`
    when you give no command) and why. `--apply` writes them and never
-   overwrites. Write the provider with `packages/provider` so the digest, the
-   order and the summary are hs's own.
+   overwrites. The skeleton is self-contained (it imports nothing from needlestack, so
+   it runs in your repository after `bun install --global`); it inlines the schema-1
+   helpers (`packages/provider` is their source), so keep the digest, the order and
+   the summary as it writes them.
 2. **Check.** `hs provider check --name native` runs it twice and from a
    linked worktree, and keeps nothing. The worktree is prepared as `[adopt]
    link` and `setup` say (step 4).
