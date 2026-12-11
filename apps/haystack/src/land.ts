@@ -71,6 +71,8 @@ export interface Landing {
   selfJudged?: { files: string[]; command: string };
   /** A dry run only: lanes whose working copy has uncommitted changes. They do not land, so the prediction leaves them out (NS-451). */
   uncommitted?: { name: string; files: string[] }[];
+  /** NS-400: lanes whose base is behind trunk changes to files the lane also changes; said, never a refusal. */
+  behind?: { name: string; base: string; files: string[]; commits: string[] }[];
   /** Set on a dry run: a prediction, which leaves nothing behind. */
   dryRun?: boolean;
   /** Where the receipt was written; empty for a dry run, which leaves nothing behind (NS-451). */
@@ -508,7 +510,22 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       if (files.length) uncommitted.push({ name: c.name, files });
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  // NS-400: trunk moved files since a lane's base that the lane also changes: a rebase now finds the conflicts, instead of the landing gate later.
+  const behind: NonNullable<Landing["behind"]> = [];
+  for (const c of changes) {
+    try {
+      const mb = git(root, "merge-base", from, c.branch);
+      if (mb === from || baseOf(c) !== mb) continue;
+      const theirs = new Set(git(root, "diff", "--name-only", mb, from).split("\n").filter(Boolean));
+      const files = git(root, "diff", "--name-only", mb, c.branch).split("\n").filter((f) => f && theirs.has(f));
+      if (!files.length) continue;
+      const commits = git(root, "log", "--format=%h %s", `${mb}..${from}`, "--", ...files).split("\n").filter(Boolean);
+      behind.push({ name: c.name, base: mb, files, commits });
+    } catch {
+      // a branch that cannot be compared has nothing to warn about
+    }
+  }
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -611,6 +628,10 @@ export function renderLanding(l: Landing): string {
   for (const w of l.warnings ?? []) lines.push(`  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
+  for (const b of l.behind ?? []) {
+    const more = (n: number, k: number) => (n > k ? `, +${n - k} more` : "");
+    lines.push(`  warning: lane ${b.name} is based on ${b.base.slice(0, 8)}, behind ${l.trunk} changes to ${b.files.length} file${b.files.length === 1 ? "" : "s"} it also changes (${b.files.slice(0, 5).join(", ")}${more(b.files.length, 5)}); trunk commits: ${b.commits.slice(0, 5).join("; ")}${more(b.commits.length, 5)}; run git rebase ${l.trunk} in the lane to meet the conflicts now`);
+  }
   for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
   // NS-484: a pin, ratchet or boundary that broke says its claim and its reason; a failing task keeps its own (fail) lines (NS-464).
   lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));

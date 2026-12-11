@@ -120,3 +120,34 @@ describe("hs land, baselines (NS-403)", () => {
     expect(renderLanding(l)).toContain("ratchet errors: ratchets/errors.json is deleted");
   });
 });
+
+describe("hs land, a lane behind trunk (NS-400)", () => {
+  test("a lane that edits a file trunk also edited, without conflict, gets one warning line", async () => {
+    const ctx = await baselineRepo();
+    commit(ctx.root, "core.ts", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n", "add core");
+    await laneWith(ctx, "NS-5", "core.ts", "LANE\n2\n3\n4\n5\n6\n7\n8\n9\n10\n");
+    await laneWith(ctx, "NS-6", "other.ts", "x\n");
+    commit(ctx.root, "core.ts", "1\n2\n3\n4\n5\n6\n7\n8\n9\nTRUNK\n", "trunk edits core");
+    const before = sh(ctx.root, "rev-parse", "main");
+    const trunkSha = sh(ctx.root, "rev-parse", "--short", "main");
+    const dry = await land(ctx, ["NS-5", "NS-6"], { dryRun: true });
+    const warns = renderLanding(dry).split("\n").filter((l) => l.includes("is based on"));
+    expect(warns.length).toBe(1);
+    expect(warns[0]).toContain("warning: lane NS-5 is based on ");
+    expect(warns[0]).toContain("behind main changes to 1 file it also changes (core.ts)");
+    expect(warns[0]).toContain(`${trunkSha} trunk edits core`);
+    expect(warns[0]).toContain("run git rebase main in the lane");
+    expect(dry.status).toBe("dry-run");
+    expect(sh(ctx.root, "rev-parse", "main")).toBe(before);
+    const real = await land(ctx, ["NS-5", "NS-6"]);
+    expect(real.status).toBe("landed");
+    expect(renderLanding(real)).toContain("warning: lane NS-5 is based on ");
+  });
+
+  test("a lane whose base is trunk's tip, or that shares no file, gets no warning", async () => {
+    const ctx = await baselineRepo();
+    await laneWith(ctx, "NS-5", "a.ts", "lane\n");
+    commit(ctx.root, "b.ts", "trunk\n");
+    expect((await land(ctx, ["NS-5"], { dryRun: true })).behind).toBeUndefined();
+  });
+});
