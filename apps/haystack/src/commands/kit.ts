@@ -394,7 +394,14 @@ export async function warnCapability(ctx: RunContext, capability: string | undef
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, items);
   // A provider's map is not read here: with no capabilities to compare to there is nothing to say.
   if (!atlas.roots.length) return;
-  if (!placer(atlas, ctx.config.atlas.aliases)(capability)) console.error(`warning: capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); hs register --by capability lists those in use`);
+  if (placer(atlas, ctx.config.atlas.aliases)(capability)) return;
+  // NS-455: name the nearest capability (a substring either way, else a near miss), so the writer can fix it now rather than at lint.
+  const { allCapabilities } = await import("../atlas.ts");
+  const { within } = await import("../register.ts");
+  const want = capability.toLowerCase();
+  const names = [...allCapabilities(atlas).keys()];
+  const nearest = names.find((n) => want.length >= 3 && (n.toLowerCase().includes(want) || want.includes(n.toLowerCase()))) ?? names.find((n) => within(want, n.toLowerCase(), Math.max(1, Math.floor(n.length / 3))));
+  console.error(`warning: capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); ${nearest ? `did you mean "${nearest}"? ` : ""}hs register --by capability lists those in use`);
 }
 
 type CheckVerb = "define" | "show" | "run" | "tighten";

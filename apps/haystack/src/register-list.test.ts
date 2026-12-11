@@ -55,6 +55,12 @@ test("add warns on a capability the atlas does not place, and still plans the ad
   expect(hs("register", "add", "--what", "x", "--capability", "parser").err).not.toContain("not in the atlas");
 });
 
+test("add names the nearest atlas capability for a near miss or a longer name (NS-455)", () => {
+  expect(hs("register", "add", "--what", "x", "--capability", "parsr").err).toContain('did you mean "parser"?');
+  expect(hs("register", "add", "--what", "x", "--capability", "report-card").err).toContain('did you mean "report"?');
+  expect(hs("register", "add", "--what", "x", "--capability", "nosuch").err).not.toContain("did you mean");
+});
+
 test("--by counts the selected items; a list field counts each value; pri is in priority order (NS-412)", () => {
   expect(JSON.parse(hs("register", "--by", "state", "--json").out)).toEqual({
     by: ["state"],
