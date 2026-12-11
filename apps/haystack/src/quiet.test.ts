@@ -34,7 +34,7 @@ test("hs stats is a few lines and points at its sections; a section shows that p
   expect(hs(root, "stats", "all").out).toContain("GATES");
   const bad = hs(root, "stats", "nope");
   expect(bad.code).toBe(2);
-  expect(bad.err).toContain("register, plan, gates, recent or all");
+  expect(bad.err).toContain("register, plan, gates, recent, news, attention, health, doctor or all");
 });
 
 test("a passing check is one line: the verdict and where it was judged", () => {
