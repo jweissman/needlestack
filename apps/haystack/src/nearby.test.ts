@@ -26,18 +26,18 @@ const fake = (async (_url: string, init: RequestInit) => {
 }) as unknown as typeof fetch;
 const nomic = { endpoint: "http://local/v1", model: "nomic" };
 
-test("near-duplicates: the three most similar items at or above 0.82, initiatives left out", async () => {
+test("near-duplicates: the three most similar items at or above 0.88, initiatives left out", async () => {
   const r = await nearby("new text", items, nomic, fake);
   expect(r.ok).toBe(true);
   if (!r.ok) return;
   expect(r.near.map((n) => n.id)).toEqual(["A-1", "A-3", "A-2"]);
-  expect(r.near.every((n) => n.score >= 0.82)).toBe(true);
+  expect(r.near.every((n) => n.score >= 0.88)).toBe(true);
   const lines = nearbyLines(r);
   expect(lines[0]).toContain("merge into one, or write it so the difference shows");
   expect(lines[1]).toBe("  1.00 A-1: near same");
 });
 
-test("near-duplicates: nothing at or above 0.82 says nothing", async () => {
+test("near-duplicates: nothing at or above 0.88 says nothing", async () => {
   const r = await nearby("new text", [item("A-5", "far away")], nomic, fake);
   expect(r).toEqual({ ok: true, near: [] });
   expect(nearbyLines(r)).toEqual([]);
@@ -54,4 +54,9 @@ test("near-duplicates: no embedding model answering says so and carries on", asy
   expect(nearbyLines(await nearby("new text", items, nomic, bad))[0]).toContain("HTTP 404");
   expect(embedderOf({ HAYSTACK_EMBED_ENDPOINT: "" })).toBeNull();
   expect(embedderOf({})?.model).toContain("nomic-embed-text");
+});
+
+test("near-duplicates: 0.85 is plainly different, not a look-alike (NS-454; 0.82 flagged almost every add)", async () => {
+  const r = await nearby("new text", [item("A-4", "near nearly")], nomic, fake);
+  expect(r).toEqual({ ok: true, near: [] });
 });

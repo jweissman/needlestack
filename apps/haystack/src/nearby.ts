@@ -1,10 +1,11 @@
 // Near-duplicate warnings for new words (NS-199): local embeddings (nomic-embed-text) and cosine, no chat model.
 // A shortlist for the writer to merge or reword, never a verdict (docs/decisions/2026-12-02-local-models.md).
-// In the 2026-12-02 sweep the four known duplicates scored 0.82-0.88, so 0.82 is the bar.
+// NS-454: 0.82 flagged almost every add. Measured on this register (493 items, nomic): 1,229 pairs score 0.82 or more,
+// 48 score 0.88 or more, 7 score 0.90 or more. 0.88 keeps the warning to a few pairs an add can actually act on.
 
 import type { Item } from "./register.ts";
 
-export const NEAR = 0.82;
+export const NEAR = 0.88;
 
 export interface Embedder {
   endpoint: string;
@@ -25,7 +26,7 @@ export function cosine(a: number[], b: number[]): number {
 
 export type Nearby = { ok: true; near: { id: string; what: string; score: number }[] } | { ok: false; reason: string };
 
-/** The three items most like TEXT at or above 0.82 cosine. Never throws: no model answering is a reason, not an error. */
+/** The three items most like TEXT at or above 0.88 cosine. Never throws: no model answering is a reason, not an error. */
 export async function nearby(text: string, items: Item[], embedder: Embedder | null, fetcher: typeof fetch = fetch, o: { top?: number; at?: number } = {}): Promise<Nearby> {
   if (!embedder) return { ok: false, reason: "switched off (HAYSTACK_EMBED_ENDPOINT is empty)" };
   const pool = items.filter((i) => i.kind !== "initiative" && i.what.trim());
