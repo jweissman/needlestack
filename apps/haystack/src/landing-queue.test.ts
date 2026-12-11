@@ -123,7 +123,7 @@ describe("the landing queue (NS-362)", () => {
     expect(shown.out).toContain("fault");
     expect(shown.code).toBe(1);
     expect(JSON.parse(hs(root, "landing", "queue", "--json").out).faults).toHaveLength(1);
-    expect(hs(root, "stats").out).toContain("1 fault");
+    expect(hs(root, "stats", "all").out).toContain("1 fault");
 
     hs(root, "landing", "enqueue", "gamma", "--apply");
     q = readQueue(root);
@@ -166,12 +166,12 @@ describe("the landing queue (NS-362)", () => {
 
   test("hs stats shows a landing line only when the queue is not empty", () => {
     const { root } = repo();
-    expect(hs(root, "stats").out).not.toContain("landing ");
+    expect(hs(root, "stats", "all").out).not.toContain("landing ");
     hs(root, "landing", "enqueue", "alpha", "--apply");
     hs(root, "landing", "enqueue", "beta", "--apply");
     hs(root, "landing", "enqueue", "gamma", "--apply");
     hs(root, "landing", "hold", readQueue(root).items[2]!.id, "--reason", "r", "--apply");
-    expect(hs(root, "stats").out).toContain("landing    2 queued · 1 held");
+    expect(hs(root, "stats", "all").out).toContain("landing    2 queued · 1 held");
   });
 
   test("only enqueue, hold and resume with --apply write: the read modes reach no write verb", async () => {

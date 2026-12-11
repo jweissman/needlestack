@@ -169,5 +169,5 @@ test("a tighten that loosens anything, or does not write what was asked, is put 
 
 test("stats shows provided ratchets beside .haystack's, marked with their provider", () => {
   expect(hs("verify").code).toBe(0);
-  expect(hs("stats").out).toContain("p/loc 40 ≤ 40 [p]");
+  expect(hs("stats", "all").out).toContain("p/loc 40 ≤ 40 [p]");
 });

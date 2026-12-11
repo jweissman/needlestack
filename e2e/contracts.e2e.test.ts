@@ -81,7 +81,7 @@ describe("a register source that was committed and is gone makes absence unknown
   const restore = () => `git checkout ${sha} -- docs/register.md`;
 
   test("stats says partial, in text and JSON, not a bare zero", async () => {
-    const text = (await f.hs("stats")).stdout;
+    const text = (await f.hs("stats", "all")).stdout;
     expect(text.split("\n").find((l) => l.startsWith("REGISTER"))).toContain("PARTIAL, absence unknown");
     expect(text).toContain(restore());
     const s = (await f.hs("stats", "--json")).json();
@@ -115,7 +115,7 @@ describe("a register source that was committed and is gone makes absence unknown
   test("restoring the file makes the numbers known again", async () => {
     f.git("checkout", sha, "--", "docs/register.md");
     expect((await f.hs("stats", "--json")).json().register.partial).toBeUndefined();
-    expect((await f.hs("stats")).stdout).toContain("1 work items · 1 open");
+    expect((await f.hs("stats", "all")).stdout).toContain("1 work items · 1 open");
     expect((await f.hs("attention")).stdout).not.toContain("is partial");
   });
 });
@@ -156,7 +156,7 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
   });
 
   test("the plan (stats next) never offers it", async () => {
-    const text = (await f.hs("stats")).stdout;
+    const text = (await f.hs("stats", "all")).stdout;
     expect(text.slice(text.indexOf("NEXT BEST"), text.indexOf("GATES"))).not.toContain("H-0");
     expect((await f.hs("stats", "--json")).json().next.map((n: { id: string }) => n.id)).not.toContain("H-0");
   });
@@ -173,7 +173,7 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
   test("stats and kanban count it as held, not open (text and JSON)", async () => {
     const s = (await f.hs("stats", "--json")).json();
     expect(s.register.by_state).toEqual({ held: 1, open: 1 });
-    expect((await f.hs("stats")).stdout).toContain("1 open (1 held)");
+    expect((await f.hs("stats", "all")).stdout).toContain("1 open (1 held)");
     const board = (await f.hs("kanban", "--json")).json() as { title: string; cards: { id: string }[] }[];
     const ids = Object.fromEntries(board.map((c) => [c.title, c.cards.map((x) => x.id)]));
     expect(ids).toEqual({ open: ["D-1"], active: [], held: ["H-0"], closed: [] });
@@ -248,6 +248,6 @@ describe("a landing's published commit is the one whose evidence is shown (NS-39
     const main = f.git("rev-parse", "--short", "main");
     const gate = (await f.hs("stats", "--json")).json().gates.find((g: { capability: string }) => g.capability === "verify");
     expect(gate).toMatchObject({ status: "passed", revision: main, behind_head: false });
-    expect((await f.hs("stats")).stdout).toContain(`at ${main}`);
+    expect((await f.hs("stats", "all")).stdout).toContain(`at ${main}`);
   });
 });

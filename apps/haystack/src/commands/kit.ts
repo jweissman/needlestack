@@ -122,20 +122,26 @@ export function trailerOf(r: Receipt): string {
   return `at ${r.revision} on ${r.runner}${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}${Number.isFinite(secs) ? ` · ${secs.toFixed(1)}s` : ""}`;
 }
 
-export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = []) {
+export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = [], verbose = false) {
   const verdicts = verdictsOf(r);
   const bad = verdicts.filter((v) => v.outcome !== "holds");
   const failures = failuresOf(bad);
   // A run that failed only because checks could not run says "?": no verdict on the product.
   const mark = r.status === "passed" ? "✓" : r.status === "unknown" || (bad.length && bad.every((v) => v.outcome === "unknown")) ? "?" : "✗";
   const name = r.capability.name === "gate" && (r.outputs as { name?: string })?.name ? `gate ${(r.outputs as { name: string }).name}` : r.capability.name;
-  if (CHECKS.has(r.capability.name) && !failures.length) for (const e of held) printEvent(e);
+  // What held is listed only under --verbose (the caller passes it then) or when the run did not pass (NS-485).
+  if (CHECKS.has(r.capability.name) && !failures.length && (r.status !== "passed" || verbose)) for (const e of held) printEvent(e);
   if (failures.length && CHECKS.has(r.capability.name)) {
     console.log(`${verdictWords(name, failures).replace(/^[✗?]/, mark)}\n`);
     for (const l of failureLines(failures)) console.log(l);
     // A gate is a list of requirements: say which held, so a failure reads against the whole.
     const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean }[] })?.requirements ?? []).filter((q) => q.passed).map((q) => q.requirement);
     if (r.capability.name === "gate" && held.length) console.log(`  ✓ held: ${held.join(" · ")}`);
+  } else if (r.status === "passed" && !bad.length && !spooled) {
+    // NS-485: quiet when all is well: one line, the verdict and where it was judged.
+    const n = held.filter((e) => e.kind === "finding").length;
+    console.log(`${mark} ${name} passed${n ? ` · ${n} hold` : ""}  ${trailerOf(r)}`);
+    return;
   } else console.log(`${mark} ${name} ${r.status === "passed" ? "passed" : r.status}`);
   if (bad.length) {
     const causes = [...new Set(bad.flatMap((v) => v.causes ?? []))].filter((c) => c !== "product");
@@ -153,7 +159,8 @@ export const RECEIPT_SCHEMA = 1;
 
 export async function runCapability(ctx: RunContext, name: string, o: Options, args: string[] = [], mission?: { line: string } | null): Promise<number> {
   const json = o.flags.has("json");
-  if (mission && !json) console.log(`${mission.line}\n`);
+  // The mission leads only under --verbose (NS-485): a check says its verdict, and hs stats says the mission.
+  if (mission && !json && o.flags.has("verbose")) console.log(`${mission.line}\n`);
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   // Progress (`› verify (intrinsic)`) shows only when a run is slow (over a second) or under --verbose; a check's findings wait for the verdict (NS-484).
   const verbose = o.flags.has("verbose");
@@ -170,7 +177,7 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   ).finally(() => clearTimeout(timer));
   const spooled = await report(ctx.root, receipt);
   if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
-  else printReceipt(receipt, spooled, held);
+  else printReceipt(receipt, spooled, held, verbose);
   return exitOfStatus(receipt.status);
 }
 

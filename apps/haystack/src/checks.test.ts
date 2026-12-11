@@ -81,7 +81,7 @@ test("measure add defines [measure.NAME]; [metric.NAME] and metric add are accep
     expect(r.out).toMatch(/· measure\s+lines\s+5/);
     expect(r.out).toMatch(/· measure\s+files\s+7/);
     expect(hs(root, "metric", "old").out).toContain("measure old");
-    expect(hs(root, "stats").out).toMatch(/measure\s+lines\s+5/);
+    expect(hs(root, "stats", "all").out).toMatch(/measure\s+lines\s+5/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

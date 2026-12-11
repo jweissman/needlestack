@@ -27,13 +27,16 @@ export function colourOn(stream: { isTTY?: boolean } = process.stdout, env = pro
 export const paint = (role: Role, text: string) => `${ROLES[role]}${text}${RESET}`;
 
 const ID = /\b([A-Z][A-Z0-9]{0,5}-\d+[a-z]?)\b/g;
-const HS = /(`?hs [a-z][\w:.-]*(?: (?:--?[\w-]+|[A-Za-z0-9_./:@-]+|"[^"]*"))*`?)/g;
+// A command: hs, its subcommand, then only what reads as arguments (flags, quoted text, PLACEHOLDERS, IDs, paths), not prose.
+const HS = /((?<![\w-])`?hs [a-z][\w:.-]*(?: [a-z][\w:-]*)?(?: (?:--?[\w-]+(?:=\S+)?|"[^"]*"|[A-Z][A-Z0-9_]+(?:-\d+[a-z]?)?|[\w.-]*[/.][\w./-]+|\d+))*`?)/g;
 
 /** One line, styled by the shape of what it says. */
 export function styleLine(line: string): string {
   if (!line || line.includes("\x1b")) return line;
   const lead = /^(\s*(?:[•›-]\s+)?)/.exec(line)![1]!;
   const body = line.slice(lead.length);
+  // The trailer (revision, runner, version, time) is the last line: dim, whole.
+  if (/^at [0-9a-f]{7,}\S* on \S+/.test(line) || /^at worktree on /.test(line)) return paint("aside", line);
   // A comment, an aside line, or progress: dim, whole.
   if (/^#/.test(body) || /^›/.test(line.trim())) return paint("aside", line);
   // A verdict or a finding: its mark and the words around it.
@@ -42,13 +45,16 @@ export function styleLine(line: string): string {
     const role: Role = mark[1] === "✓" ? "pass" : mark[1] === "✗" ? "fail" : mark[1] === "?" ? "unknown" : "aside";
     const rest = inline(body.slice(2));
     const trailer = / (at [0-9a-f]{7,}\S* on \S+.*)$/.exec(rest);
-    return `${lead}${paint(role, mark[1]!)} ${trailer ? `${rest.slice(0, trailer.index)} ${paint("aside", trailer[1]!)}` : rest}`;
+    const said = trailer ? rest.slice(0, trailer.index) : rest;
+    // A verdict at the margin is the headline: bold. A finding under it is not.
+    const head = !lead && /^[\w:. -]+(?::| passed| failed)/.test(body.slice(2)) ? paint("heading", said) : said;
+    return `${lead}${paint(role, mark[1]!)} ${trailer ? `${head} ${paint("aside", trailer[1]!)}` : head}`;
   }
   // A section heading: an all-caps word at the start of a line.
   const head = /^([A-Z][A-Z ]{2,}[A-Z])(\s{2,}|$)(.*)$/.exec(line);
   if (head) return `${paint("heading", head[1]!)}${head[2]}${inline(head[3]!)}`;
   // A label line ("  next: …", "  why: …").
-  const label = /^(\s+)(next|why|kinds|open by|roles|oldest|last 7d|health)(\s*:?\s+)(.*)$/.exec(line);
+  const label = /^(\s+)(next|why|kinds|open by|roles|oldest|last \d+d|health|ready|work|gates|more|sprint|stale|notes|landing|census|ratchets|measure|facts|unseen)(\s*:?\s+)(.*)$/.exec(line);
   if (label) return `${label[1]}${paint("aside", label[2]! + label[3]!)}${inline(label[4]!)}`;
   return lead + inline(body);
 }
@@ -56,6 +62,10 @@ export function styleLine(line: string): string {
 /** Inside a line: verdict words, IDs, commands, parenthesised asides. */
 function inline(text: string): string {
   return text
+    .replace(/(^|\s)([✓✗])(?=\s)/g, (_m, a, k) => a + paint(k === "✓" ? "pass" : "fail", k))
+    .replace(/(^|\s)\?(?= \S)/g, (_m, a) => a + paint("unknown", "?"))
+    .replace(/█+/g, (m) => paint("pass", m))
+    .replace(/░+/g, (m) => paint("aside", m))
     .replace(HS, (m) => paint("command", m))
     .replace(/\b(passed|improved|holds)\b/g, (m) => paint("pass", m))
     .replace(/\b(failed|regressed|does not hold|disappeared)\b/g, (m) => paint("fail", m))

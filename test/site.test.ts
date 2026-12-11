@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
 import { build, commandsIndex, documents, pageOf, relink } from "../scripts/site.ts";
-import { frames, plain, screen, svg } from "../scripts/scene.ts";
+import { cut, frames, printed, spans, svg } from "../scripts/scene.ts";
 
 test("every listed command has a page and a line in the index: a command advertises itself", () => {
   const out = mkdtempSync(join(tmpdir(), "site-"));
@@ -31,13 +31,14 @@ test("a link to a rendered document goes to its page; any other repository link 
   expect(documents()).toContain("README.md");
 });
 
-test("the scene keeps output plain and short, and its screens never outgrow the terminal", () => {
-  expect(plain("\x1b[32mok\x1b[0m\tdone\n\n", 5)).toEqual(["ok  done"]);
-  expect(plain("1\n2\n3\n4\n5\n6", 3)).toEqual(["1", "2", "  … (4 more lines)"]);
-  expect(screen(Array.from({ length: 50 }, (_, i) => `${i}`)).length).toBe(30);
-  expect(screen(["x".repeat(200)])[0]!.length).toBe(100);
-  const shots = frames([{ type: "hs stats", output: ["one", "two"] }]);
-  expect(shots.at(-1)!.lines.at(-1)).toContain("$ ▌");
-  expect(shots.some((s) => s.lines.includes("two"))).toBe(true);
-  expect(svg(["a <b> & c"])).toContain("a &lt;b&gt; &amp; c");
+test("the scene keeps colour, bounds what it shows, and its screens never outgrow the terminal (NS-485)", () => {
+  expect(spans("\x1b[32mok\x1b[0m done")).toEqual([{ text: "ok", fg: "#7bd88f" }, { text: " done" }]);
+  const kept = printed("1\n2\n3\n4\n5\n6\n\n", 3).map((l) => l.map((x) => x.text).join(""));
+  expect(kept).toEqual(["1", "2", "  … (4 more lines)"]);
+  expect(cut([{ text: "x".repeat(200) }]).reduce((n, x) => n + x.text.length, 0)).toBeLessThanOrEqual(104);
+  const shots = frames([{ say: "# a caption" }, { run: "hs stats", output: [[{ text: "two" }]] }]);
+  expect(shots.length).toBeGreaterThan(3);
+  expect(shots.at(-1)!.lines.at(-1)!.map((x) => x.text).join("")).toContain("$ ▌");
+  expect(shots.some((f) => f.lines.some((l) => l.some((x) => x.text === "two")))).toBe(true);
+  expect(svg([[{ text: "a <b> & c" }]])).toContain("a &lt;b&gt; &amp; c");
 });

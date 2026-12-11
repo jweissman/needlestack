@@ -1,8 +1,8 @@
-// Records a short terminal scene to mp4 (NS-481): hs meeting a repository that has never heard of it
-// (examples/kestrel), as a person would type it. The commands really run; their output is what hs printed.
+// Records the terminal scene to mp4 (NS-485, docs/design/2026-12-11-output.md §3): the moment hs exists for. A small
+// shop (examples/orchard) claims things, each claim names its test; a refactor renames one, a TODO slips in, hs
+// catches both by name, and they are put right. Every command really runs; hs prints in colour (FORCE_COLOR).
 //   bun scripts/scene.ts [--out FILE.mp4]      default site/scene.mp4
-// Needs rsvg-convert and ffmpeg: each screen is an SVG, rasterized by rsvg-convert, and ffmpeg joins the screens with
-// their durations. It runs the same on a laptop and in CI (apt: librsvg2-bin ffmpeg), with no terminal recorder.
+// Needs rsvg-convert and ffmpeg (apt: librsvg2-bin ffmpeg; brew: librsvg ffmpeg).
 
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,65 +10,131 @@ import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
 
-/** The scene: what is typed, and how many lines of what it prints to keep on screen. */
-export const SCENE: { type: string; keep: number; note?: string }[] = [
-  { type: "hs stats", keep: 14 },
-  { type: "hs init", keep: 16 },
-  { type: "hs init --apply", keep: 8 },
-  { type: "hs verify", keep: 10 },
+/** A step: a caption (typed as a shell comment), or a command that runs, keeping at most `keep` lines of what it prints. */
+export type Step = { say: string } | { run: string; keep?: number; quiet?: boolean };
+
+export const SCENE: Step[] = [
+  { say: "# orchard: a small shop. Its feature list makes claims; each claim names its test." },
+  { run: "hs verify", keep: 3 },
+  { say: "# quiet when all is well. Now a refactor renames a test, and a TODO slips in:" },
+  { run: "sed -i.bak 's/a dozen of one fruit is a tenth off/dozen discount/' test/basket.test.ts && rm test/basket.test.ts.bak", quiet: true },
+  { run: "echo '// TODO: refunds' >> src/core/basket.ts", quiet: true },
+  { run: "hs verify", keep: 10 },
+  { say: "# the claim that broke, why, and what to do. Put it right:" },
+  { run: "git checkout -q -- . && hs verify", keep: 3 },
+  { say: "# and where things stand, at a glance:" },
+  { run: "hs stats", keep: 8 },
 ];
 
-const COLS = 100;
-const ROWS = 30;
-const PROMPT = "kestrel $ ";
+const COLS = 104;
+const ROWS = 28;
+const PROMPT = "orchard $ ";
+const W = 1280;
+const H = 720;
 
-/** A screen's lines: the last ROWS lines of everything so far, each cut to the terminal's width. */
-export const screen = (lines: string[]) => lines.slice(-ROWS).map((l) => (l.length > COLS ? `${l.slice(0, COLS - 1)}…` : l));
+/** Text with its colour: a run of characters and the SGR state it was printed in. */
+export interface Span { text: string; fg?: string; bold?: boolean; dim?: boolean }
+export type Line = Span[];
 
-/** What a command printed, plain: colours and cursor codes stripped, tabs expanded, at most `keep` lines. */
-export function plain(out: string, keep: number): string[] {
-  const lines = out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\t/g, "  ").replace(/\r/g, "").split("\n");
-  while (lines.length && !lines.at(-1)!.trim()) lines.pop();
-  return lines.length > keep ? [...lines.slice(0, keep - 1), `  … (${lines.length - keep + 1} more lines)`] : lines;
-}
+const FG: Record<string, string> = { "31": "#ff6b6b", "32": "#7bd88f", "33": "#f0c060", "34": "#7aa2f7", "35": "#c792ea", "36": "#66d9e8", "37": "#e7e5df", "90": "#8a8a85" };
 
-/** The screens of the scene, each with how long it stays: typing a few characters at a time, then the output. */
-export function frames(runs: { type: string; output: string[] }[]): { lines: string[]; seconds: number }[] {
-  const out: { lines: string[]; seconds: number }[] = [];
-  const shown: string[] = [];
-  for (const r of runs) {
-    for (let i = 0; i <= r.type.length; i += 2) out.push({ lines: screen([...shown, PROMPT + r.type.slice(0, i) + "▌"]), seconds: 0.07 });
-    out.push({ lines: screen([...shown, PROMPT + r.type]), seconds: 0.5 });
-    shown.push(PROMPT + r.type, ...r.output, "");
-    out.push({ lines: screen(shown), seconds: Math.min(4.5, 1.6 + r.output.length * 0.12) });
+/** A printed line as spans: SGR colour, bold and dim kept; other escapes dropped. */
+export function spans(raw: string): Line {
+  const out: Line = [];
+  let state: Omit<Span, "text"> = {};
+  const re = /\x1b\[([0-9;]*)m|\x1b\[[0-9;?]*[A-Za-z]/g;
+  let last = 0;
+  for (const m of raw.matchAll(re)) {
+    if (m.index! > last) out.push({ text: raw.slice(last, m.index), ...state });
+    last = m.index! + m[0].length;
+    if (m[1] === undefined) continue;
+    for (const code of (m[1] || "0").split(";")) {
+      if (code === "0" || code === "") state = {};
+      else if (code === "1") state = { ...state, bold: true };
+      else if (code === "2") state = { ...state, dim: true };
+      else if (code === "22") state = { ...state, bold: false, dim: false };
+      else if (code === "39") state = { ...state, fg: undefined };
+      else if (FG[code]) state = { ...state, fg: FG[code] };
+    }
   }
-  out.push({ lines: screen([...shown, PROMPT + "▌"]), seconds: 2 });
+  if (last < raw.length) out.push({ text: raw.slice(last), ...state });
   return out;
 }
 
-const W = 1280;
-const H = 760;
+const width = (l: Line) => l.reduce((n, s) => n + [...s.text].length, 0);
+
+/** A line cut to the terminal's width, keeping its colours. */
+export function cut(l: Line, cols = COLS): Line {
+  if (width(l) <= cols) return l;
+  const out: Line = [];
+  let left = cols - 1;
+  for (const s of l) {
+    const chars = [...s.text];
+    if (chars.length <= left) { out.push(s); left -= chars.length; continue; }
+    out.push({ ...s, text: chars.slice(0, left).join("") + "…" });
+    break;
+  }
+  return out;
+}
+
+/** What a command printed: tabs expanded, trailing blanks dropped, at most `keep` lines. */
+export function printed(out: string, keep: number): Line[] {
+  const lines = out.replace(/\t/g, "  ").replace(/\r/g, "").split("\n");
+  while (lines.length && !lines.at(-1)!.replace(/\x1b\[[0-9;]*m/g, "").trim()) lines.pop();
+  const kept = lines.length > keep ? [...lines.slice(0, keep - 1), `\x1b[2m  … (${lines.length - keep + 1} more lines)\x1b[0m`] : lines;
+  return kept.map(spans);
+}
+
+const prompt = (typed: string, cursor = false): Line => [{ text: PROMPT, fg: "#e0a066" }, { text: typed, fg: "#ffffff", bold: true }, ...(cursor ? [{ text: "▌", fg: "#e0a066" }] : [])];
+const caption = (typed: string, cursor = false): Line => [{ text: typed, fg: "#8fbcbb" }, ...(cursor ? [{ text: "▌", fg: "#e0a066" }] : [])];
+
+/** The screens, each with how long it stays. */
+export function frames(steps: (Step & { output?: Line[] })[]): { lines: Line[]; seconds: number }[] {
+  const out: { lines: Line[]; seconds: number }[] = [];
+  const shown: Line[] = [];
+  const view = (extra: Line[] = []) => [...shown, ...extra].slice(-ROWS).map((l) => cut(l));
+  for (const s of steps) {
+    const text = "say" in s ? s.say : s.run;
+    const make = "say" in s ? caption : prompt;
+    const step = "say" in s ? 3 : 2;
+    for (let i = 0; i <= text.length; i += step) out.push({ lines: view([make(text.slice(0, i), true)]), seconds: "say" in s ? 0.035 : 0.06 });
+    shown.push(make(text));
+    if ("say" in s) { out.push({ lines: view(), seconds: 1.1 }); continue; }
+    out.push({ lines: view(), seconds: 0.35 });
+    shown.push(...(s.output ?? []));
+    if (!s.quiet) shown.push([]);
+    out.push({ lines: view(), seconds: s.quiet ? 0.4 : Math.min(5, 1.8 + (s.output?.length ?? 0) * 0.18) });
+  }
+  out.push({ lines: view([prompt("", true)]), seconds: 2.5 });
+  return out;
+}
+
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** One screen as an SVG: a dark terminal, monospace lines; the prompt's command is brighter. */
-export function svg(lines: string[]): string {
-  const text = lines
+/** One screen as an SVG: a window, its title bar, and the lines in colour. */
+export function svg(lines: Line[]): string {
+  const rows = lines
     .map((l, i) => {
-      const y = 40 + i * 23.5;
-      if (l.startsWith(PROMPT)) return `<text x="28" y="${y}"><tspan fill="#e0a066">${esc(PROMPT)}</tspan><tspan fill="#ffffff">${esc(l.slice(PROMPT.length))}</tspan></text>`;
-      return `<text x="28" y="${y}" fill="#d7d5cf">${esc(l)}</text>`;
+      const y = 82 + i * 22.5;
+      const t = l.map((s) => `<tspan fill="${s.fg ?? (s.dim ? "#8a8a85" : "#d7d5cf")}"${s.bold ? ' font-weight="700"' : ""}${s.dim && s.fg ? ' fill-opacity="0.7"' : ""}>${esc(s.text)}</tspan>`).join("");
+      return `<text x="40" y="${y}">${t}</text>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#17181a"/><g font-family="Menlo, DejaVu Sans Mono, monospace" font-size="18" xml:space="preserve">${text}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+<rect width="100%" height="100%" fill="#0f1012"/>
+<rect x="16" y="14" width="${W - 32}" height="${H - 28}" rx="12" fill="#17181a" stroke="#2c2e33"/>
+<circle cx="42" cy="38" r="6" fill="#ff5f57"/><circle cx="62" cy="38" r="6" fill="#febc2e"/><circle cx="82" cy="38" r="6" fill="#28c840"/>
+<text x="${W / 2}" y="43" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace" font-size="13" fill="#77787c">hs · the evidence for what your repository claims</text>
+<g font-family="Menlo, DejaVu Sans Mono, monospace" font-size="17" xml:space="preserve">${rows}</g></svg>`;
 }
 
 function run(stage: string, cmd: string): string {
-  const [name, ...args] = cmd.split(" ");
-  const p = Bun.spawnSync([join(ROOT, "bin", name!), ...args], {
+  const bin = join(ROOT, "bin");
+  const p = Bun.spawnSync(["sh", "-c", cmd], {
     cwd: stage,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, NO_COLOR: "1", COLUMNS: String(COLS), FORCE_COLOR: "0", HAYSTACK_RUNNER: "local:scene" },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORCE_COLOR: "1", NO_COLOR: "", COLUMNS: String(COLS), HAYSTACK_RUNNER: "local:scene" },
   });
   return p.stdout.toString() + p.stderr.toString();
 }
@@ -76,15 +142,15 @@ function run(stage: string, cmd: string): string {
 export async function record(outFile: string): Promise<void> {
   if (!Bun.which("rsvg-convert") || !Bun.which("ffmpeg")) throw new Error("the scene needs rsvg-convert and ffmpeg (apt: librsvg2-bin ffmpeg; brew: librsvg ffmpeg)");
   const work = mkdtempSync(join(tmpdir(), "hs-scene-"));
-  const stage = join(work, "kestrel");
+  const stage = join(work, "orchard");
   try {
-    cpSync(join(ROOT, "examples/kestrel"), stage, { recursive: true });
+    cpSync(join(ROOT, "examples/orchard"), stage, { recursive: true });
     const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=scene@hs", "-c", "user.name=scene", ...a], { cwd: stage });
     git("init", "-q", "-b", "main");
     git("add", "-A");
-    git("commit", "-qm", "kestrel");
-    const runs = SCENE.map((s) => ({ type: s.type, output: plain(run(stage, s.type), s.keep) }));
-    const shots = frames(runs);
+    git("commit", "-qm", "orchard");
+    const steps = SCENE.map((s) => ("say" in s ? s : { ...s, output: printed(run(stage, s.run), s.keep ?? 12) }));
+    const shots = frames(steps);
     const dir = join(work, "frames");
     mkdirSync(dir);
     const list: string[] = [];
@@ -100,7 +166,7 @@ export async function record(outFile: string): Promise<void> {
     writeFileSync(join(dir, "list.txt"), list.join("\n") + "\n");
     mkdirSync(dirname(outFile), { recursive: true });
     const v = Bun.spawnSync(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"),
-      "-vf", "fps=24,format=yuv420p", "-c:v", "libx264", "-movflags", "+faststart", outFile]);
+      "-vf", "fps=24,format=yuv420p", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", outFile]);
     if (v.exitCode !== 0) throw new Error(`ffmpeg failed joining the scene: ${v.stderr.toString()}`);
   } finally {
     rmSync(work, { recursive: true, force: true });

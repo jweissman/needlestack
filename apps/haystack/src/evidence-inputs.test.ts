@@ -63,13 +63,13 @@ describe("stats and attention after the worktree changed (NS-429)", () => {
     const clean = JSON.parse(hs(root, "stats", "--json").out).gates.find((g: { capability: string }) => g.capability === "verify");
     expect(clean.status).toBe("passed");
     expect(clean.inputs_changed).toBeUndefined();
-    expect(hs(root, "stats").out).toMatch(/✓ verify\s+passed\s.* at [0-9a-f]+/);
+    expect(hs(root, "stats", "all").out).toMatch(/✓ verify\s+passed\s.* at [0-9a-f]+/);
     expect(hs(root, "attention").out).toContain("Nothing needs you.");
 
     writeFileSync(join(root, "register.md"), REGISTER + "\nedited, not committed\n");
     const json = JSON.parse(hs(root, "stats", "--json").out).gates.find((g: { capability: string }) => g.capability === "verify");
     expect(json).toMatchObject({ status: "passed", inputs_changed: true, current: "unknown", behind_head: false });
-    const text = hs(root, "stats").out;
+    const text = hs(root, "stats", "all").out;
     expect(text).toMatch(/\? verify\s+passed\s.* for [0-9a-f]+/);
     expect(text).toContain("current: unknown (worktree changed since");
     expect(text).not.toMatch(/✓ verify/);

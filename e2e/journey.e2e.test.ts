@@ -103,7 +103,7 @@ describe("journeys", () => {
     expect(s2).not.toContain("**OR-5**");
     // S-1 is a record now; S-2 runs, and its items rise in the plan.
     expect((await f.hs("sprint")).stdout).toContain("SPRINT S-2");
-    expect((await f.hs("stats")).stdout).toContain("sprint     S-2");
+    expect((await f.hs("stats")).stdout).toContain("· S-2 day");
   });
 
   test("selectors: one sentence picks items on the command line and defines the streams", async () => {

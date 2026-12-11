@@ -11,7 +11,7 @@ describe("adopting a repository with history", () => {
   afterAll(() => f.cleanup());
 
   test("before init, the live register is read and history is not", async () => {
-    const stats = await f.hs("stats");
+    const stats = await f.hs("stats", "all");
     expect(stats.code).toBe(0);
     // Narrative cells read by their leading state: 3 open, 4 closed, none unknown; the record and projection unread.
     expect(stats.stdout).toContain("7 work items · 3 open · 0 active · 4 closed   (doc/buglist.md)");

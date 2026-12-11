@@ -71,7 +71,7 @@ describe("the adoption candidate, from a fresh clone", () => {
   });
 
   test("reports: stats, atlas and the register name the same items and pins, and nothing is stale", async () => {
-    const stats = await hs(clone, "stats");
+    const stats = await hs(clone, "stats", "all");
     expect(stats.stdout).toContain("facts      provided 4 items · 2 pins, accepted by verify");
     expect(stats.stdout).not.toContain("stale");
     const atlas = (await hs(clone, "atlas", "--json")).json();
@@ -129,7 +129,7 @@ describe("the adoption candidate, from a fresh clone", () => {
     expect(git(clone, "worktree", "add", "-q", "--detach", wt).exitCode).toBe(0);
     expect((await hs(wt, "verify")).code).toBe(0);
     expect(snapshot(wt).providers[0].items).toBe(4);
-    expect((await hs(wt, "stats")).stdout).toContain("facts      provided 4 items · 2 pins");
+    expect((await hs(wt, "stats", "all")).stdout).toContain("facts      provided 4 items · 2 pins");
     expect((await hs(wt, "register", "--json")).json().items.filter((i: { source: string }) => i.source === "provider:specs")).toHaveLength(4);
     git(clone, "worktree", "remove", "--force", wt);
   });

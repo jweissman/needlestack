@@ -10,7 +10,7 @@ describe("adopting an existing repository", () => {
   afterAll(() => f.cleanup());
 
   test("before init, hs reads the repository as init would and says so once", async () => {
-    const stats = await f.hs("stats");
+    const stats = await f.hs("stats", "all");
     expect(stats.code).toBe(0);
     expect(stats.stderr).toContain("no .haystack yet; reading this repository as `hs init` would");
     // The register's own words: fixed and wontfix are closed, not unknown and not open.
@@ -85,7 +85,7 @@ describe("a repository with no register yet", () => {
     expect((await f.hs("verify")).code).toBe(0);
     expect((await f.hs("init")).stdout).toContain('sources = ["docs/register.md"]   # not there yet');
     await f.hs("init", "--apply");
-    expect((await f.hs("stats")).stdout).toContain("no items yet: hs register add");
+    expect((await f.hs("stats", "all")).stdout).toContain("no items yet: hs register add");
     expect((await f.hs("register", "add", "--id", "KS-1", "--what", "first thing", "--apply")).code).toBe(0);
     expect(await f.read("docs/register.md")).toContain("| KS-1 | first thing | defect | open | P2 |  |  |");
     expect((await f.hs("verify")).code).toBe(0);

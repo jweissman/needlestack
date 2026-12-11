@@ -328,16 +328,47 @@ function ago(iso: string | undefined, now: Date): string {
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const tally = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `${k} ${v}`).join(" · ") || "none";
-const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "·") : "··········");
+/** A readiness gate's bar (NS-485: bars are for readiness gates only). */
+export const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "░") : "░░░░░░░░░░");
 
-export function render(s: Stats, now = new Date(s.generated_at)): string {
+/** What `hs stats SECTION` shows; `all` is every one. */
+export const SECTIONS = ["register", "plan", "gates", "recent"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** The first line: where this is. */
+export const titleOf = (s: Stats) => {
+  const p = s.project;
+  return `${p.name} · ${p.branch ?? "no branch"} @ ${p.head ?? "no commits"}${p.dirty ? ` (+${p.dirty} uncommitted)` : ""}`;
+};
+
+const markOf = (g: Stats["gates"][number]) => (g.inputs_changed ? "?" : g.status === "passed" ? "✓" : g.status !== "passed" && g.outcome === "unknown" ? "?" : "✗");
+
+/**
+ * The summary (NS-485): what a person needs at a glance, nothing more. The readiness gate (a mission's targets) is the
+ * one bar; open work by what matters; the last verdicts; the next thing; and where to look deeper.
+ */
+export function summary(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): string {
+  const out: string[] = [`${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`];
+  if (extra.ready) out.push(`  ready    ${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}`);
+  const r = s.register;
+  const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
+  const urgent = ["P0", "P1"].filter((k) => r.open_by_priority[k]).map((k) => `${r.open_by_priority[k]} ${k}`);
+  out.push(`  work     ${open} open${urgent.length ? ` · ${urgent.join(" · ")}` : ""}${s.notes.untriaged ? ` · ${s.notes.untriaged} note${s.notes.untriaged === 1 ? "" : "s"} to triage` : ""}${r.faults.length ? ` · ✗ ${r.faults.length} register fault${r.faults.length === 1 ? "" : "s"} (hs lint)` : ""}${r.partial?.length ? ` · ? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)` : ""}`);
+  const seen = new Set<string>();
+  const gates = s.gates.filter((g) => !seen.has(g.capability) && seen.add(g.capability)).slice(0, 3);
+  out.push(`  gates    ${gates.length ? gates.map((g) => `${markOf(g)} ${g.capability} ${ago(g.at, now)}${g.behind_head ? " (stale)" : ""}`).join("  ·  ") : "none run yet: hs verify"}`);
+  if (s.next[0]) out.push(`  next     ${s.next[0].id} ${cut(s.next[0].what, 72)}`);
+  out.push(`  more     hs stats ${SECTIONS.join(" · ")} · all`);
+  return out.join("\n");
+}
+
+/** One or more sections in full: `hs stats register`, `hs stats all`. */
+export function render(s: Stats, now = new Date(s.generated_at), only: readonly Section[] = SECTIONS): string {
   const out: string[] = [];
   const add = (...lines: string[]) => out.push(...lines);
-  const p = s.project;
-  add(
-    `${p.name} · ${p.branch ?? "no branch"} @ ${p.head ?? "no commits"}${p.dirty ? ` (+${p.dirty} uncommitted)` : ""} · ${p.commits_in_window} commits in ${s.window_days}d`,
-    "",
-  );
+  const want = (x: Section) => only.includes(x);
+  add(`${titleOf(s)} · ${s.project.commits_in_window} commits in ${s.window_days}d`, "");
+  if (want("register")) {
 
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
@@ -358,12 +389,14 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   if (s.census) add(`  census     ${s.census}`);
   for (const fault of r.faults.slice(0, 3)) add(`  ✗ fault    ${fault}`);
   add("");
+  }
 
+  if (want("plan")) {
   if (s.initiatives.length) {
     add("INITIATIVES");
     for (const i of s.initiatives.filter((i) => i.state !== "closed"))
       add(
-        `  ${i.id.padEnd(5)} ${bar(i.closed, i.total)} ${`${i.closed}/${i.total}`.padEnd(6)} ${cut(i.what, 58).padEnd(58)} ${
+        `  ${i.id.padEnd(5)} ${`${i.closed}/${i.total}`.padStart(7)}  ${cut(i.what, 58).padEnd(58)} ${
           i.waitingOn.length ? `waits on ${i.waitingOn.join(" ")}` : `${i.ready.length} ready · ${i.blocked.length} blocked`
         }`,
       );
@@ -386,7 +419,9 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
     s.next.forEach((n, k) => add(`  ${k + 1}. ${n.id.padEnd(6)} ${width ? `${(agents ? `for ${n.for}` : (n.owner ?? "")).padEnd(width)} ` : ""}${cut(n.what, 80)}`));
     add("");
   }
+  }
 
+  if (want("gates")) {
   add("GATES        last known, from this clone's receipts");
   if (!s.gates.length) add("  nothing recorded yet — run hs verify");
   for (const g of s.gates.slice(0, 8)) {
@@ -407,7 +442,9 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
   for (const m of s.measures)
     add(`  measure    ${m.name.padEnd(16)} ${String(m.value ?? "—").padStart(7)} ${(m.unit ?? "").padEnd(6)} ${m.trend}${m.revisions > 1 && m.first !== undefined && m.value !== undefined ? `  ${m.value - m.first >= 0 ? "+" : ""}${+(m.value - m.first).toFixed(2)} over ${m.revisions} revisions` : ""}`);
   add("");
+  }
 
+  if (want("recent")) {
   add("RECENT");
   for (const c of s.recent.commits.slice(0, 4)) add(`  ${c.sha}  ${ago(c.at, now).padEnd(8)} ${cut(c.subject, 86)}`);
   for (const e of s.recent.register.slice(0, 5))
@@ -417,6 +454,7 @@ export function render(s: Stats, now = new Date(s.generated_at)): string {
     add("", `SPACE NEEDLE ${s.needle.working.length} agent job(s) working · ${s.needle.awaiting_review} patch(es) awaiting review`);
     for (const w of s.needle.working) add(`  job ${w.id} ${w.status} ${w.agent ?? ""}  ${cut(w.goal.split("\n")[0]!, 80)}`);
     for (const m of s.needle.messages.slice(-4)) add(`  ${ago(m.at, now).padEnd(8)} ${cut(m.author, 22).padEnd(22)} ${cut(m.body.split("\n")[0]!, 78)}`);
+  }
   }
   return out.join("\n");
 }
