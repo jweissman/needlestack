@@ -22,14 +22,15 @@ import { styleOutput } from "./style.ts";
 loadHandlers();
 
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
-function help(words: string[]): string {
+function help(words: string[]): { text: string; code: number } {
   const [first, second] = words;
   const topic = first === "help" ? second : first;
-  if (!topic || topic === "all") return helpAll(COMMANDS);
-  if (topic === "frozen" && first === "help") return helpFrozen(COMMANDS);
-  if (topic === "ideas" && first === "help") return IDEAS;
+  if (!topic || topic === "all") return { text: helpAll(COMMANDS), code: 0 };
+  if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
+  if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
-  return c ? manPage(c) : `hs: no command "${topic}"\n\n${START}`;
+  // An unknown name exits 2, like an unknown flag (NS-474).
+  return c ? { text: manPage(c), code: 0 } : { text: `hs: no command "${topic}"\n\n${START}`, code: 2 };
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -52,8 +53,9 @@ async function main(argv: string[]): Promise<number> {
   }
   const [subject = o.flags.has("version") ? "version" : bare ? "stats" : "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
-    console.log(help(o.words));
-    return 0;
+    const h = help(o.words);
+    (h.code ? console.error : console.log)(h.text);
+    return h.code;
   }
   if (subject === "version" || o.flags.has("version")) {
     // The version a repository pins, and the revision it was built from (NS-273).
