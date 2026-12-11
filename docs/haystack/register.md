@@ -44,6 +44,15 @@ last event of any kind, so an edit today is not "unchanged for 38 days".
 - the three maps ([maps](maps.md));
 - streams, sprints and the burnzone ([work](work.md)).
 
+**What a priority means.** The same rubric for every kind; a feature starts at P2.
+
+| Priority | Means | Effect |
+| --- | --- | --- |
+| P0 | Broken now: trunk red, lost work, a security hole, or a gate that passes when it should fail | drop everything; blocks any release |
+| P1 | Blocks the active mission or a committed adopter: a defect that gives a wrong answer or loses work, or a feature the mission's goal cannot be met without | closed, or moved with a written reason, before the sprint closes |
+| P2 | Planned, valuable work: features, and friction that costs time every day | the sprint's normal work |
+| P3 | Polish, ideas, someday | never blocks anything |
+
 **A census of its IDs (opt in).** `[register] census = "ratchets/identities.json"`
 holds the IDs of the register's items, the atlas's capabilities and its pins
 (`CAPABILITY/claim-slug`, or the pin's own id), as
