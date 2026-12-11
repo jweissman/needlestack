@@ -6,12 +6,13 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { build as buildSite, documents as documentsOf } from "../apps/haystack/src/site.ts";
+import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
 
 export { commandsIndex, pageOf, relink } from "../apps/haystack/src/site.ts";
 
 const ROOT = join(import.meta.dir, "..");
 export const documents = (root = ROOT) => documentsOf(root);
-export const build = (out: string, root = ROOT) => buildSite(out, root);
+export const build = (out: string, root = ROOT) => buildSite(out, root, COMMANDS);
 
 if (import.meta.main) {
   const i = process.argv.indexOf("--out");

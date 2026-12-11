@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serveSite, type Site } from "./site.ts";
+import { COMMANDS } from "./commands/index.ts";
 
 let root: string;
 let site: Site & { moved: boolean };
@@ -20,7 +21,7 @@ beforeAll(() => {
   git("init", "-q");
   git("-c", "user.email=a@b", "-c", "user.name=a", "add", "-A");
   git("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", "fixture");
-  site = serveSite(root, { port: 0 });
+  site = serveSite(root, COMMANDS, { port: 0 });
 });
 afterAll(() => {
   site.stop();
@@ -84,7 +85,7 @@ test("only GET: anything else is 405, and nothing outside the built set is found
 });
 
 test("a taken port moves to the next free one", () => {
-  const second = serveSite(root, { port: site.port });
+  const second = serveSite(root, COMMANDS, { port: site.port });
   try {
     expect(second.moved).toBe(true);
     expect(second.port).not.toBe(site.port);

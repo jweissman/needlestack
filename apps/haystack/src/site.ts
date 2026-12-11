@@ -6,8 +6,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, posix } from "node:path";
-import { COMMANDS } from "./commands/index.ts";
-import { GROUPS, booleanFlags, manPage, type Call, type Command } from "./commands/registry.ts";
+import { GROUPS, booleanFlags, manPage, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { context, options } from "./commands/kit.ts";
 
 const REPO = "https://github.com/jweissman/needlestack";
@@ -108,7 +107,8 @@ export function commandPage(c: Command): string {
 const gitHead = (root: string) => Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || "unknown";
 
 /** Every static page of the site, by path: the documents, the command index and one page per listed command. */
-export function pages(root: string, opts: { live?: string; scene?: boolean } = {}): Map<string, string> {
+/** The registry comes from the caller (Call.commands), so this module need not import the index that lists it. */
+export function pages(root: string, commands: Registry, opts: { live?: string; scene?: boolean } = {}): Map<string, string> {
   const frame: Frame = { built: opts.live ? "" : gitHead(root), ...(opts.live ? { live: { name: opts.live } } : {}) };
   const docs = documents(root);
   const rendered = new Set(docs);
@@ -120,15 +120,15 @@ export function pages(root: string, opts: { live?: string; scene?: boolean } = {
     const title = /<h1[^>]*>(.*?)<\/h1>/.exec(html)?.[1]?.replace(/<[^>]+>/g, "") ?? doc;
     out.set(pageOf(doc), page(doc === "README.md" ? "haystack" : `${title} · haystack`, html, pageOf(doc).split("/").length - 1, frame));
   }
-  const all = COMMANDS.all;
+  const all = commands.all;
   out.set("commands/index.html", page("Commands · haystack", commandsIndex(all), 1, frame));
   for (const c of all.filter((x) => !x.hidden)) out.set(`commands/${c.name}.html`, page(`hs ${c.name} · haystack`, commandPage(c), 1, frame));
   return out;
 }
 
 /** Builds the static site into `out`; returns the paths written. */
-export function build(out: string, root: string): string[] {
-  const all = pages(root, { scene: existsSync(join(out, "scene.mp4")) });
+export function build(out: string, root: string, commands: Registry): string[] {
+  const all = pages(root, commands, { scene: existsSync(join(out, "scene.mp4")) });
   all.set(".nojekyll", "");
   for (const [path, text] of all) {
     mkdirSync(dirname(join(out, path)), { recursive: true });
@@ -140,13 +140,13 @@ export function build(out: string, root: string): string[] {
 // ---- live ----
 
 /** What a command printed and how it ended: its own code, in this process, with its output taken. */
-async function run(root: string, argv: string[]): Promise<{ code: number; out: string; err: string }> {
-  const o = options(argv, booleanFlags(COMMANDS));
+async function run(commands: Registry, root: string, argv: string[]): Promise<{ code: number; out: string; err: string }> {
+  const o = options(argv, booleanFlags(commands));
   const [subject = "", action, name] = o.words;
-  const command = COMMANDS.find(subject);
+  const command = commands.find(subject);
   if (!command) return { code: 2, out: "", err: `no command ${subject}` };
   let ctx: Promise<Awaited<ReturnType<typeof context>>> | undefined;
-  const call: Call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, false, true)) };
+  const call: Call = { commands, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, false, true)) };
   const out: string[] = [];
   const err: string[] = [];
   const log = console.log, error = console.error;
@@ -179,9 +179,9 @@ const ROWS = 300;
 interface Row { id: string; what?: string; state?: string; pri?: string; kind?: string; [k: string]: unknown }
 
 /** A live page: its title, its body and whether it should refresh. Throws nothing; a failed command is a 500 page with what it said. */
-async function livePage(root: string, path: string, query: URLSearchParams): Promise<{ title: string; body: string; status?: number; refresh?: boolean } | undefined> {
+async function livePage(commands: Registry, root: string, path: string, query: URLSearchParams): Promise<{ title: string; body: string; status?: number; refresh?: boolean } | undefined> {
   const text = async (title: string, argv: string[]) => {
-    const r = await alone(() => run(root, argv));
+    const r = await alone(() => run(commands, root, argv));
     // Exit 1 is a verdict (a gate, a fault), not a failure: the text is the answer.
     if (r.code > 1 || (!r.out && r.err)) return { title, body: `<h1>${esc(title)}</h1><p>hs ${esc(argv.join(" "))} did not answer.</p><pre>${esc(r.err || r.out)}</pre>`, status: 500 };
     return { title, body: `<h1>${esc(title)}</h1><pre>${esc(r.out)}</pre>`, refresh: true };
@@ -191,7 +191,7 @@ async function livePage(root: string, path: string, query: URLSearchParams): Pro
   if (path === "/landing") return text("Landing queue", ["landing", "queue", "--all"]);
   if (path === "/lanes") return text("Lanes", ["lane", "list"]);
   if (path === "/register") {
-    const r = await alone(() => run(root, ["register", "--json"]));
+    const r = await alone(() => run(commands, root, ["register", "--json"]));
     if (r.code > 1) return { title: "Register", body: `<h1>Register</h1><pre>${esc(r.err)}</pre>`, status: 500 };
     const all = (JSON.parse(r.out) as { items: Row[] }).items;
     const state = ["open", "active", "held", "closed", "all"].includes(query.get("state") ?? "") ? query.get("state")! : "open";
@@ -207,7 +207,7 @@ async function livePage(root: string, path: string, query: URLSearchParams): Pro
   if (show) {
     const id = decodeURIComponent(show[1]!);
     if (!ID.test(id)) return undefined;
-    const r = await alone(() => run(root, ["register", "show", id, "--json"]));
+    const r = await alone(() => run(commands, root, ["register", "show", id, "--json"]));
     if (r.code !== 0 || !r.out.trim()) return undefined;
     const parsed = JSON.parse(r.out) as Row | Row[];
     const item = Array.isArray(parsed) ? parsed[0] : parsed;
@@ -230,10 +230,10 @@ export interface Site {
 }
 
 /** The read-only app: GET only, 127.0.0.1 only, static files only from the built set. `port` 0 asks for any free port; a taken one moves up to the next. */
-export function serveSite(root: string, opts: { port?: number } = {}): Site & { moved: boolean } {
+export function serveSite(root: string, commands: Registry, opts: { port?: number } = {}): Site & { moved: boolean } {
   const name = basename(root);
   const frame: Frame = { built: "", live: { name } };
-  const built = pages(root, { live: name });
+  const built = pages(root, commands, { live: name });
   const notFound = () => html(page("Not found", `<h1>Not found</h1><p>No such page. <a href="/">Status</a></p>`, 0, frame), 404);
   const fetch = async (req: Request): Promise<Response> => {
     if (req.method !== "GET") return new Response("method not allowed: this app only reads\n", { status: 405, headers: { ...HEADERS, allow: "GET", "content-type": "text/plain; charset=utf-8" } });
@@ -242,7 +242,7 @@ export function serveSite(root: string, opts: { port?: number } = {}): Site & { 
     const url = new URL(req.url);
     let path: string;
     try { path = decodeURIComponent(url.pathname); } catch { return notFound(); }
-    const live = await livePage(root, path.length > 1 ? path.replace(/\/$/, "") : path, url.searchParams).catch((e: unknown) => ({ title: "Error", body: `<h1>Error</h1><pre>${esc(e instanceof Error ? e.message : String(e))}</pre>`, status: 500 as number | undefined, refresh: false as boolean | undefined }));
+    const live = await livePage(commands, root, path.length > 1 ? path.replace(/\/$/, "") : path, url.searchParams).catch((e: unknown) => ({ title: "Error", body: `<h1>Error</h1><pre>${esc(e instanceof Error ? e.message : String(e))}</pre>`, status: 500 as number | undefined, refresh: false as boolean | undefined }));
     if (live) return html(page(`${live.title} · ${name}`, live.body, 0, { built: "", live: { name, refresh: live.refresh } }), live.status ?? 200);
     const file = path.slice(1);
     const text = built.get(file);

@@ -10,7 +10,7 @@ async function siteRun(call: Call): Promise<number | undefined> {
   if (o.flags.has("serve")) {
     const port = one(o, "port");
     if (port !== undefined && !/^\d+$/.test(port)) throw new Error("--port wants a number");
-    const s = site.serveSite(root, { port: port === undefined ? 4173 : Number(port) });
+    const s = site.serveSite(root, call.commands, { port: port === undefined ? 4173 : Number(port) });
     const { basename } = await import("node:path");
     console.log(`hs site: serving ${basename(root)} at ${s.url} (read-only; Ctrl-C stops)${s.moved ? ` (port ${port ?? 4173} was taken)` : ""}`);
     await new Promise(() => {});
@@ -18,7 +18,7 @@ async function siteRun(call: Call): Promise<number | undefined> {
   }
   if (one(o, "port") !== undefined) throw new Error("--port goes with --serve");
   const out = one(o, "out") ?? `${root}/site`;
-  const files = site.build(out, root);
+  const files = site.build(out, root, call.commands);
   console.log(`site: ${files.length} files in ${relative(process.cwd(), out) || "."}`);
   return 0;
 }
