@@ -64,7 +64,60 @@ test("initializes, lists its tools and ignores notifications", async () => {
     { jsonrpc: "2.0", id: 2, method: "tools/list" },
   ]);
   expect(init.result.serverInfo.name).toBe("haystack");
-  expect(list.result.tools.map((t: any) => t.name)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "stats", "landing_queue", "run_capability"]);
+  const names = list.result.tools.map((t: any) => t.name);
+  expect(names.slice(0, 7)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "stats", "landing_queue"]);
+  expect(names.at(-1)).toBe("run_capability");
+  expect(list.result.tools.find((t: any) => t.name === "plan").description).toStartWith("Old name for next");
+});
+
+test("the registry's read commands are tools, with their summaries (NS-340)", async () => {
+  const [list] = await session([{ jsonrpc: "2.0", id: 1, method: "tools/list" }]);
+  const tools = new Map<string, any>(list.result.tools.map((t: any) => [t.name, t]));
+  const { COMMANDS } = await import("./commands/index.ts");
+  for (const n of ["next", "decide", "release", "atlas"]) expect(tools.get(n)?.description).toStartWith(COMMANDS.find(n)!.summary);
+  // A hidden command, one that writes at once, one that runs checks, and one that calls a model are not tools.
+  for (const n of ["note", "lane", "land", "verify", "gate", "guru", "work", "init", "mcp", "kernel"]) expect(tools.has(n)).toBe(false);
+  expect(tools.has("news")).toBe(false); // hidden
+  // No tool takes a flag that writes or runs something.
+  for (const t of tools.values()) for (const f of ["apply", "run", "update", "adopt", "gate", "force"]) expect(Object.keys(t.inputSchema.properties ?? {})).not.toContain(f);
+});
+
+test("next answers what hs next --json answers", async () => {
+  const [r] = await session([call(1, "next")]);
+  const { COMMANDS } = await import("./commands/index.ts");
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (s: string) => void lines.push(s);
+  try {
+    await COMMANDS.find("next")!.run({ root, o: { values: new Map(), flags: new Set(["json"]), words: ["next"] }, json: true, subject: "next", commands: COMMANDS, context: async () => ctx });
+  } finally {
+    console.log = log;
+  }
+  expect(body(r)).toEqual(JSON.parse(lines.join("\n")));
+});
+
+test("tools never reach what writes: --apply, write verbs, flags that run things", async () => {
+  const [rel, apply, add, set, run, flag, land, unknown] = await session([
+    call(1, "release"),
+    call(2, "release", { apply: true }),
+    call(3, "register", { args: ["add"], what: "x" }),
+    call(4, "register", { args: ["set", "W-2"], state: "closed" }),
+    call(5, "pins", { run: true }),
+    call(6, "register", { args: ["--apply"] }),
+    call(7, "landing", { args: ["enqueue", "x"] }),
+    call(8, "sprint", { args: ["cycle"] }),
+  ]);
+  expect(rel.result.isError).toBeUndefined(); // release reads; it never dispatches
+  for (const r of [apply, add, set, run, flag, land, unknown]) expect(r.result.isError).toBe(true);
+  expect(apply.result.content[0].text).toContain("does not take apply");
+  expect(add.result.content[0].text).toContain("reads only");
+  // The register is unchanged and the read grant reaches no register write.
+  expect(await Bun.file(join(root, "docs/register.md")).text()).toBe(REGISTER);
+});
+
+test("register views come through the registry tool", async () => {
+  const [show] = await session([call(1, "register", { args: ["show", "W-3"] })]);
+  expect(JSON.stringify(body(show))).toContain("W-3");
 });
 
 test("reads and orders the register", async () => {

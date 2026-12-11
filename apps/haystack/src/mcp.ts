@@ -5,7 +5,8 @@
 // when the server starts (--grant), not negotiated by the client.
 //
 // Grants:
-//   read      capabilities, register_list, register_show, plan, punchlist, stats, landing_queue, run_capability (read-only)
+//   read      capabilities, register_list, register_show, plan (old name for next), punchlist, stats, landing_queue, run_capability (read-only),
+//             and a tool for each command in the registry that only reads: next, decide, release, atlas, ... (mcp-registry.ts, NS-340)
 //   register  run_capability may also run register:write capabilities (register-add, register-set)
 //   note      note: write raw intake to the notes file, as `hs note -m` does (NS-165); nothing else is reachable
 
@@ -16,6 +17,7 @@ import { readNominations } from "./intake.ts";
 import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
+import { registryTools } from "./mcp-registry.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -65,7 +67,7 @@ export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unk
 function tools(ctx: RunContext, grants: Grant[]): Tool[] {
   const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
   const items = async () => readRegister(ctx.root, ctx.config.register);
-  return [
+  const own: Tool[] = [
     {
       name: "capabilities",
       description: "What this repository can do: every capability with its permissions and inputs.",
@@ -93,7 +95,7 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
     },
     {
       name: "plan",
-      description: "The work in order: initiatives with progress, ready items with reasons and score, blocked items (on what), and the next best items.",
+      description: "Old name for next, kept for one release; it answers as it always did. The work in order: initiatives with progress, ready items with reasons and score, blocked items (on what), and the next best items.",
       inputSchema: obj({}),
       call: async () => {
         const facts = await items();
@@ -178,6 +180,10 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
       },
     },
   ];
+  // The registry's read commands come next; a name a tool above already holds keeps that tool (NS-340).
+  const named = new Set(own.map((t) => t.name));
+  const run = own.pop()!;
+  return [...own, ...registryTools(ctx, named), run];
 }
 
 /** One MCP client's session: answers JSON-RPC messages; notifications get null. */
@@ -194,7 +200,7 @@ export function mcpSession(ctx: RunContext, opts: { grants: Grant[]; version: st
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "haystack", version: opts.version },
-        instructions: `Haystack for this repository. Start with plan or register_list; run_capability runs checks. Grants: ${opts.grants.join(", ")}.`,
+        instructions: `Haystack for this repository. Start with next or register_list; run_capability runs checks. Grants: ${opts.grants.join(", ")}.`,
       });
     if (method === "ping") return reply(id, {});
     if (method === "tools/list") return reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
