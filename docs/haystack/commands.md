@@ -1000,6 +1000,8 @@ hs run — run a capability by name (also: hs NAME)
 ```
 hs support — the repository's own tasks: support list, support explain NAME, support NAME --last
 
+  hs support NAME [ARGS]
+       run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)
   hs support list
   hs support explain NAME
   hs support NAME --last [--json]

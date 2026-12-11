@@ -1,7 +1,7 @@
 // hs support (NS-295: one file per command, NS-382: the directory is the registry).
 
 import { read as readLedger, type LedgerEntry } from "../../ledger.ts";
-import { explain } from "../kit.ts";
+import { explain, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const seconds = (ms: number) => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`);
@@ -49,7 +49,7 @@ async function supportRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (action === "list") {
-    for (const [n, t] of Object.entries(ctx.config.support ?? {})) console.log(`${n}\t${t.description ?? ""}`.trimEnd());
+    for (const [n, t] of Object.entries(ctx.config.support ?? {})) console.log(`${n}\t${t.description ?? ""}${t.script ? `  (from ${t.script})` : ""}`.trimEnd());
     return 0;
   }
   if (action === "explain" && name) return explain(ctx, name, true);
@@ -65,6 +65,8 @@ async function supportRun(call: Call): Promise<number | undefined> {
     else console.log([...lines, `  next: ${next}`].join("\n"));
     return 0;
   }
+  // NS-328: hs support NAME [ARGS] runs the task, as hs NAME does.
+  if (action && ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, call.o, call.o.words.slice(2));
   return undefined;
 }
 
@@ -74,7 +76,7 @@ export const command: Command = {
   order: 70,
   mode: "show",
   summary: "the repository's own tasks: support list, support explain NAME, support NAME --last",
-  usage: ["support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
+  usage: ["support NAME [ARGS]", "  run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)", "support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
   booleans: ["last"],
   plumbing: { schema: SUPPORT_SCHEMA, json: "object", exits: { 0: "the last receipt is shown, or the task has not run here yet (receipt null)", 2: "no support task by that name, or not a use of the command (a message on stderr)" }, probe: ["support", "t", "--last"] },
   reads: ["config"],

@@ -166,7 +166,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       basis: permissionsBasis(task),
       ...(task.effects ? { effects: task.effects } : {}),
       effects_basis: effectsBasis(task),
-      source: `.haystack [support.${name}]`,
+      source: task.script ? `${task.script} (discovered)` : `.haystack [support.${name}]`,
       resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
       command: task.command,
       runs: commandWay(task.command, task.shell),

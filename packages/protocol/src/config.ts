@@ -52,6 +52,8 @@ export function commandWay(command: Command, shell?: boolean): string {
 
 export interface SupportTask {
   description?: string;
+  /** NS-328: set only on a task hs discovered in the support directory (never read from .haystack): its repository-relative path. */
+  script?: string;
   command: Command;
   /** true: the command is a shell pipeline, declared so (NS-299). Without it, shell syntax still runs through the shell and lint warns. */
   shell?: boolean;
@@ -320,6 +322,8 @@ export interface HaystackConfig {
   support?: Record<string, SupportTask>;
   /** The repository's own words for hs commands: `morning = "stats attention"` (NS-327). The target is hs argv, never a shell line. */
   alias?: Record<string, string>;
+  /** NS-328: `[support] dir = "…"`, where executable scripts are discovered (default script/). Moved out of `support` on read. */
+  supportDir?: string;
   pin?: Record<string, Pin>;
   /** Providers (NS-270, NS-274): a repository's own runner for pins hs cannot read, and its own filing rules. */
   provider?: Record<string, Provider>;
@@ -462,6 +466,12 @@ async function parseToml<T>(root: string, name: string): Promise<T> {
 export function normalizeHaystackConfig(config: HaystackConfig): HaystackConfig {
   if (config.metric) config.measure = { ...config.metric, ...config.measure };
   delete config.metric;
+  // NS-328: `[support] dir = "…"` is a setting, not a task; every reader of config.support then sees tasks only.
+  const raw = config.support as Record<string, unknown> | undefined;
+  if (raw && "dir" in raw && typeof raw.dir === "string") {
+    config.supportDir = raw.dir;
+    delete raw.dir;
+  }
   return config;
 }
 

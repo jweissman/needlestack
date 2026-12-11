@@ -4,6 +4,7 @@
 import type { Change } from "../adapters.ts";
 import { basename } from "node:path";
 import { userInfo } from "node:os";
+import { withScripts } from "../support-scripts.ts";
 import { commandText, commandWay, normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
@@ -94,11 +95,11 @@ export function inputs(o: Options): Record<string, string> {
  * day it arrives (its register in its own words, its own support wrapper), and says once where that came from.
  */
 export async function configOf(root: string, quiet = false): Promise<HaystackConfig> {
-  if (await Bun.file(`${root}/.haystack`).exists()) return readHaystackConfig(root);
+  if (await Bun.file(`${root}/.haystack`).exists()) return withScripts(root, await readHaystackConfig(root));
   const { phase } = await import("../phase.ts");
   const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)), true);
   if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
-  return normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig);
+  return withScripts(root, normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig));
 }
 
 export async function context(root: string, fresh = false, quiet = false): Promise<RunContext> {

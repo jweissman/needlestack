@@ -113,8 +113,8 @@ export function explainOverview(ctx: RunContext, json = false): void {
 /** hs support: the repository's tasks, as support list. */
 export function supportOverview(ctx: RunContext): void {
   const tasks = Object.entries(ctx.config.support ?? {});
-  if (!tasks.length) return say(["no support tasks declared: [support.NAME] command = \"…\" in .haystack gives the repository a task of its own"]);
-  say([...tasks.map(([n, t]) => `${n.padEnd(16)} ${t.description ?? ""}`.trimEnd()), "hs NAME runs one; hs support NAME --last shows its last receipt"]);
+  if (!tasks.length) return say(["no support tasks declared: [support.NAME] command = \"…\" in .haystack, or an executable script/NAME with a '# hs: …' line, gives the repository a task of its own"]);
+  say([...tasks.map(([n, t]) => `${n.padEnd(16)} ${t.description ?? ""}${t.script ? `  (from ${t.script})` : ""}`.trimEnd()), "hs NAME runs one; hs support NAME --last shows its last receipt"]);
 }
 
 /** hs agents: the declared profiles, or how to declare one. */

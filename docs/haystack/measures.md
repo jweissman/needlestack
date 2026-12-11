@@ -53,3 +53,20 @@ repository didn't name; there is no "run any command" path.
 
 **Removing one.** `hs measure remove NAME` is `measure add` in reverse: a dry run that shows the edit to `.haystack`, applied with
 `--apply`. It refuses while a gate requires the measure by name (`measure:NAME`) and says which gate.
+
+A task is found one way, and the first definition of a name wins:
+
+1. `[support.NAME]` in `.haystack`;
+2. an executable file tracked by git in `script/` (`[support] dir = "tools"` changes the
+   directory; direct children only) with a `# hs: DESCRIPTION` line in its first five
+   lines. The task's name is the file's name.
+
+`hs support NAME [ARGS]` runs it, and `hs NAME` is short for that unless a built-in command
+has the name (the built-in always wins; `hs support NAME` still reaches the task). Both are
+listed by `hs support` and `hs repo tasks`, a script marked `(from script/NAME)`. A
+discovered script has `permissions = ["unknown"]`, exactly like a task that declares none:
+no agent, MCP, steward or warden grant reaches it, and a person runs it from the terminal.
+Add `[support.NAME]` with `permissions` to say more (it then wins over the script). Words
+after the name reach the script as `"$@"`, data to the shell. `hs lint` warns on a script or
+task whose name is a built-in command's (naming both), and, once, on executables in
+`script/` without a `# hs:` line (they are not tasks).

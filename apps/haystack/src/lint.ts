@@ -3,6 +3,7 @@
 // Warnings are things a tool will silently ignore or guess about.
 
 import { EFFECTS, commandForm, type Command, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { discoverScripts, isBuiltin, supportDir } from "./support-scripts.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
@@ -59,6 +60,11 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       const f = commandForm(def.command, def.shell);
       if (f.form === "shell") add("warning", `.haystack [${table}.${name}]`, "command-shell-undeclared", `[${table}.${name}] command uses shell syntax (pipes, redirects, quotes, $ or similar) but does not say so: add shell = true to [${table}.${name}], or write command as an argv array`);
     }
+  // NS-328: a support task or script that shares a built-in command's name is shadowed for `hs NAME` (`hs support NAME` still runs it); a script/ executable without '# hs:' is not a task.
+  for (const [name, task] of Object.entries(config.support ?? {}))
+    if (isBuiltin(name)) add("warning", task.script ?? `.haystack [support.${name}]`, "support-name-collision", `${task.script ? `script ${task.script}` : `support task ${name}`} has the name of the built-in command ${name}: hs ${name} runs the built-in; run the task as hs support ${name}`);
+  const scripts = discoverScripts(root, supportDir(config));
+  if (scripts.undescribed.length) add("warning", `${scripts.dir}/`, "support-script-undescribed", `${scripts.undescribed.length} executable${scripts.undescribed.length > 1 ? "s" : ""} in ${scripts.dir}/ without a '# hs: DESCRIPTION' line near the top, so not support tasks: ${scripts.undescribed.join(", ")}`);
   // NS-360: effects come from one vocabulary; a typo is an error, and effects beyond the declared permissions are said.
   for (const [name, task] of Object.entries(config.support ?? {})) {
     if (task.effects === undefined) continue;
