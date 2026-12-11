@@ -204,7 +204,7 @@ requires = ["lint", "pins", "repo:test", "ratchets", "boundaries", "repo:check",
 [gate.release]
 description = "Releasable: clean register, all checks hold, no open security P1, tests and typecheck pass"
 requires = [
-  "lint",
+  "lint:strict",  # warnings fail a release too (NS-497)
   "pins",
   "ratchets",
   "register: no open P0",

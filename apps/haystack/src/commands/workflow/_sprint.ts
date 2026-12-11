@@ -18,7 +18,10 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   const streams = S.streamsOf(ctx.config);
   if (action === "retro") return retroRun(call, ctx);
   if (action === "add") return addRun(call, ctx, facts.items);
-  if (!streams.length) throw new Error('no streams: add [stream.NAME] where = "capability in (…)" to .haystack');
+  const hint = 'add [stream.NAME] where = "capability in (…)" to .haystack';
+  // Bare `hs sprint` is an overview: with nothing declared it says how to start and is not an error (NS-498).
+  if (!streams.length && subject === "sprint" && !action) return console.log(json ? JSON.stringify({ streams: [], next: hint }) : `no sprints yet: ${hint}`), 0;
+  if (!streams.length) throw new Error(`no streams: ${hint}`);
   const which = S.streamOf(streams, ctx.config.health);
   if (subject === "streams" || action === "streams") {
     const open = facts.items.filter((i) => i.state !== "closed" && i.kind !== "initiative");

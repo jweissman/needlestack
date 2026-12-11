@@ -77,6 +77,7 @@ a capability, and the claim's proof to the claim:
 description = "What must hold to cut a release"
 requires = [
   "lint",                                 # the register and atlas lint clean
+  "lint:strict",                          # ... and with no warnings either (hs lint --strict)
   "pins",                                 # every pin holds
   "pin:slugify/*",                        # pins matching a pattern
   "ratchets",                             # every ratchet holds

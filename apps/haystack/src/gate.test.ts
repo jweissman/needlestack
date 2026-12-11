@@ -437,3 +437,28 @@ test("a provider's ratchet (PROVIDER/NAME) is not a typo to lint while that prov
   expect(requirementProblem("ratchet:other/route_lines", have)).toContain("no ratchet matches other/route_lines");
   expect(requirementProblem("ratchet:todoz", have)).toContain("did you mean ratchet:todos");
 });
+
+test("NS-497: lint:strict fails a gate on a lint warning that plain lint lets pass", async () => {
+  const { mkdtempSync, rmSync, writeFileSync, mkdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "hs-gate-strict-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    mkdirSync(join(root, "core"));
+    writeFileSync(join(root, "register.md"), "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | a thing | defect | open | P1 |\n");
+    writeFileSync(join(root, "core/a.ts"), "export const a = 1;\n");
+    // A verify gate that drops boundaries while one is declared: a lint warning, not an error.
+    const boundary = { layers: { modules: { core: "core/**" }, allow: { core: [] } } };
+    const config = (requires: string[]) => ({ register: { sources: ["register.md"] }, boundary, gate: { verify: { requires: ["lint"] }, release: { requires } } }) as never;
+    const ctx = (requires: string[]) => ({ root, runner: "test", revision: "abc1234", config: config(requires) });
+    const { runGate, requirementProblem } = await import("./gate.ts");
+    expect((await runGate(ctx(["lint"]), "release")).passed).toBe(true);
+    const strict = await runGate(ctx(["lint:strict"]), "release");
+    expect(strict.passed).toBe(false);
+    expect(strict.failures.join("\n")).toContain("verify");
+    expect(requirementProblem("lint:strict", { pin: [], ratchet: [], measure: [], boundary: [], support: [] })).toBeUndefined();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

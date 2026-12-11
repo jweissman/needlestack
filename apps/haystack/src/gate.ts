@@ -81,10 +81,12 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   const [head, ...rest] = req.split(":");
   const arg = rest.join(":").trim();
   const at = new Date().toISOString();
-  if (req === "lint") {
+  if (req === "lint" || req === "lint:strict") {
+    // lint:strict: a warning fails too (NS-497), as `hs lint --strict` does.
     const r = await lintFacts(ctx);
     const facts = await factsOf(ctx);
-    return { passed: !r.errors.length, detail: r.errors.map((i) => `${i.where}: ${i.message}`), observations: [lintObservation(ctx, r, at), ...providerObservations(facts, ctx.config)], next: ["hs lint"] };
+    const failing = req === "lint:strict" ? [...r.errors, ...r.warnings] : r.errors;
+    return { passed: !failing.length, detail: failing.map((i) => `${i.where}: ${i.message}`), observations: [lintObservation(ctx, r, at), ...providerObservations(facts, ctx.config)], next: [req === "lint:strict" ? "hs lint --strict" : "hs lint"] };
   }
   if (req === "pins" || req === "pins:ran" || head === "pin") {
     const glob = head === "pin" ? new Bun.Glob(arg) : undefined;

@@ -45,7 +45,7 @@ const KINDS = ["pin", "ratchet", "boundary", "measure", "repo"] as const;
  */
 export function requirementProblem(req: string, have: Declared): string | undefined {
   req = req.trim();
-  if (["lint", "pins", "pins:ran", "ratchets", "boundaries"].includes(req)) return undefined;
+  if (["lint", "lint:strict", "pins", "pins:ran", "ratchets", "boundaries"].includes(req)) return undefined;
   const [head = "", ...rest] = req.split(":");
   const arg = rest.join(":").trim();
   const suggest = (kind: (typeof KINDS)[number], names: string[], what: string) => {
