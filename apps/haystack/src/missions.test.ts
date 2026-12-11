@@ -165,7 +165,10 @@ test("no active mission is an error that says so; missions not configured is one
   expect(g.code).toBe(2);
   expect(g.stderr + g.stdout).toContain("no active mission");
   write(".haystack", CONFIG.replace(/\[missions\][\s\S]*\[sprint\]/, "[sprint]"));
-  expect((await hs("mission")).stderr).toContain("missions are not configured");
+  // Having no mission is not an error: the overview says so, and the one config line that enables them.
+  const none = await hs("mission");
+  expect(none.code).toBe(0);
+  expect(none.stdout).toContain("missions are not configured");
 });
 
 test("hs gate mission runs the targets as a gate; hs mission new is a dry run until --apply, and refuses an id that exists", async () => {

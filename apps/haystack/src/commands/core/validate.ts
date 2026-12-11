@@ -9,7 +9,10 @@ async function validateRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   // Dynamic truth (the gists): run the proofs one item, capability or aspect claims, and record the results,
   // which the next quasi-static hs verify reads back. hs validate NS-12 · hs validate pins · hs validate I · all.
-  if (!action) throw new Error("hs validate ITEM|CAPABILITY|ASPECT|all");
+  if (!action) {
+    await (await import("../_bare.ts")).validateOverview(ctx);
+    return 0;
+  }
   const { pinsFor, runAtlasPins } = await import("../../pins.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const atlas = (await (await import("../../facts.ts")).readAtlas(ctx.root, ctx.config, facts.items)).atlas;

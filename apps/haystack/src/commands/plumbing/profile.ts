@@ -4,7 +4,9 @@ import type { Call, Command } from "../registry.ts";
 
 async function profileRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
-  console.log(ctx.config.repository?.profile ?? "default");
+  const p = ctx.config.repository?.profile;
+  console.log(p ?? "default");
+  if (!p && !call.json) console.log("(the repository's profile: the default until [repository] profile = \"NAME\" says otherwise)");
   return 0;
 }
 

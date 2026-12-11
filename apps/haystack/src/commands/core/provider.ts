@@ -5,6 +5,10 @@ import type { Call, Command } from "../registry.ts";
 
 async function providerRun(call: Call): Promise<number | undefined> {
   const { o, json, action, root } = call;
+  if (!action) {
+    (await import("../_bare.ts")).providerOverview(await call.context());
+    return 0;
+  }
   if (action !== "check") return undefined;
   // NS-351: a provider is checked by its command, or by its name in .haystack.
   let command = one(o, "command");

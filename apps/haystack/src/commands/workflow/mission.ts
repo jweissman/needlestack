@@ -12,7 +12,13 @@ async function missionRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const M = await import("../../missions.ts");
   const R = await import("../../mission-register.ts");
-  const m = M.requireMissions(ctx);
+  const configured = R.missionsOf(ctx.config);
+  if (!configured) {
+    // Having no mission is not an error (NS-488): say so, and the one line that enables them.
+    out(call, { mission: null, configured: false }, 'missions are not configured here; [missions] register = "docs/missions.md" dir = "docs/missions" in .haystack enables them');
+    return 0;
+  }
+  const m = configured;
   const items = async () => (await readRegister(ctx.root, ctx.config.register)).items;
 
   if (!action) {

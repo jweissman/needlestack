@@ -6,7 +6,10 @@ import type { Call, Command } from "../registry.ts";
 async function trendRun(call: Call): Promise<number | undefined> {
   const { json, action } = call;
   const ctx = await call.context();
-  if (!action) return undefined;
+  if (!action) {
+    await (await import("../_bare.ts")).trendOverview(ctx);
+    return 0;
+  }
   const { readings, series, sparkline } = await import("../../measure.ts");
   const s = series(readings(ctx.root, { name: action }).filter((r) => r.kind !== "pin"), 30);
   if (!s.length) {

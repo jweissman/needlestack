@@ -7,7 +7,8 @@ async function explainRun(call: Call): Promise<number | undefined> {
   const { json, action } = call;
   const ctx = await call.context();
   if (action) return explain(ctx, action, json);
-  return undefined;
+  (await import("../_bare.ts")).explainOverview(ctx, json);
+  return 0;
 }
 
 export const command: Command = {

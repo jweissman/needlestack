@@ -127,9 +127,11 @@ describe("exit codes", () => {
     expect(last.schema).toBe(1);
   });
 
-  test("explain: unknown name exits 1; no name is refused", async () => {
+  test("explain: unknown name exits 1; no name lists the capabilities it can explain", async () => {
     expect((await ok.hs("explain", "no-such-capability", "--json")).code).toBe(1);
-    expect((await ok.hs("explain", "--json")).code).toBe(2);
+    const bare = await ok.hs("explain", "--json");
+    expect(bare.code).toBe(0);
+    expect(bare.json().capabilities.map((c: { name: string }) => c.name)).toContain("verify");
   });
 
   test("every exit code observed is in that command's `hs help` exit table", async () => {

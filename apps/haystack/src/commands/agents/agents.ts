@@ -4,8 +4,7 @@ import type { Call, Command } from "../registry.ts";
 
 async function agentsRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
-  for (const [n, p] of Object.entries(ctx.config.agent ?? {}))
-    console.log(`${n.padEnd(10)} ${p.command[0]!.padEnd(8)} gates: ${(p.gates ?? []).join(", ") || "none"} · ${p.description ?? ""}`);
+  (await import("../_bare.ts")).agentsOverview(ctx);
   return 0;
 }
 

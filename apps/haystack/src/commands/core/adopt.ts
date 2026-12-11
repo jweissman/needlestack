@@ -37,6 +37,10 @@ async function adoptRun(call: Call): Promise<number | undefined> {
     console.log(json ? JSON.stringify(p, null, 2) : A.renderPromotion(p, p.ready && o.flags.has("apply")));
     return p.ready ? 0 : 1;
   }
+  if (!action) {
+    await (await import("../_bare.ts")).adoptOverview(await call.context());
+    return 0;
+  }
   return undefined;
 }
 

@@ -44,6 +44,10 @@ export const SUPPORT_SCHEMA = 1;
 async function supportRun(call: Call): Promise<number | undefined> {
   const { action, name } = call;
   const ctx = await call.context();
+  if (!action) {
+    (await import("../_bare.ts")).supportOverview(ctx);
+    return 0;
+  }
   if (action === "list") {
     for (const [n, t] of Object.entries(ctx.config.support ?? {})) console.log(`${n}\t${t.description ?? ""}`.trimEnd());
     return 0;
