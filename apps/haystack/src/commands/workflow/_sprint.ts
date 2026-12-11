@@ -125,6 +125,11 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const { meter } = await import("../../health.ts");
     console.log(`SPRINT ${sp.id}  ${sp.start} → ${sp.end}  (${sp.path})`);
     for (const p of prog) console.log(`  ${p.stream.padEnd(14)} ${meter(p.total ? (100 * p.done) / p.total : 0)} ${p.done}/${p.total}  ${p.open.join(" ")}`);
+    const held = prog.flatMap((p) => p.held);
+    if (held.length) {
+      const line = `  held: ${held.join(" ")} (held on purpose; not counted)`;
+      console.log(process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[2m${line}\x1b[22m` : line);
+    }
   }
   return 0;
 }

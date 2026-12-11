@@ -252,12 +252,15 @@ export function writeSprint(root: string, config: HaystackConfig, text: string):
   return path;
 }
 
-/** How far a sprint has got, per stream, from the register (closed is done). */
+/** How far a sprint has got, per stream, from the register (closed is done). Held (iced) items are not planned work (NS-513): shown apart, not counted in done/total. */
 export function progress(s: Sprint, items: Item[]) {
   const byId = new Map(items.map((i) => [i.id, i]));
+  const eff = effectiveOf(items);
   return s.streams.map((st) => {
-    const done = st.ids.filter((id) => { const i = byId.get(id); return !!i && isDelivered(i); });
-    return { stream: st.name, done: done.length, total: st.ids.length, open: st.ids.filter((id) => !done.includes(id) && !(byId.get(id) && closedNotDelivered(byId.get(id)!))) };
+    const held = st.ids.filter((id) => { const i = byId.get(id); return !!i && i.state !== "closed" && eff.get(id)!.state === "held"; });
+    const planned = st.ids.filter((id) => !held.includes(id));
+    const done = planned.filter((id) => { const i = byId.get(id); return !!i && isDelivered(i); });
+    return { stream: st.name, done: done.length, total: planned.length, open: planned.filter((id) => !done.includes(id) && !(byId.get(id) && closedNotDelivered(byId.get(id)!))), held };
   });
 }
 
