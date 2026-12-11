@@ -76,9 +76,20 @@ fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
 pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Value {
     let sprint = running(root, config, today).map(|sprint| {
         let states: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item.state.as_str())).collect();
+        let by_id: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item)).collect();
+        // Held (iced) items are not planned work (NS-513): held by their own state, or an open item under a held initiative.
+        let is_held = |id: &str| {
+            by_id.get(id).is_some_and(|item| {
+                item.state != "closed"
+                    && (item.state == "held"
+                        || (item.kind != "initiative"
+                            && item.initiative.as_deref().and_then(|parent| states.get(parent)) == Some(&"held")))
+            })
+        };
         let streams: Vec<_> = sprint.streams.into_iter().map(|(stream, ids)| {
-            let total = ids.len();
-            let open: Vec<_> = ids.into_iter().filter(|id| states.get(id.as_str()) != Some(&"closed")).collect();
+            let planned: Vec<_> = ids.into_iter().filter(|id| !is_held(id)).collect();
+            let total = planned.len();
+            let open: Vec<_> = planned.into_iter().filter(|id| states.get(id.as_str()) != Some(&"closed")).collect();
             json!({"stream":stream,"done":total-open.len(),"total":total,"open":open})
         }).collect();
         json!({"id":sprint.id,"path":sprint.path,"start":sprint.start,"end":sprint.end,"streams":streams})
