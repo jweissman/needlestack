@@ -10,7 +10,7 @@ import { record } from "./ledger.ts";
 import type { GateResult } from "./gate.ts";
 import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
-import { notePins, noteRatchets } from "./anatomy.ts";
+import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { cached, keepPass, passFor, readings, recordReading, series, type PassRecord } from "./measure.ts";
 import { isDefect, isWork, readRegister, select } from "./register.ts";
@@ -762,6 +762,12 @@ export const ratchetReason = (r: RatchetResult): string | undefined => {
 export const pinNext = (p: Pick<PinResult, "name">): string =>
   p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pin ${p.name} --run --fresh`;
 
+/** The next steps for one pin: a provider's census disappearance says restore or retire (NS-480), else `pinNext`. */
+export function pinNexts(p: Pick<PinResult, "name"> & { detail?: string[] }): string[] {
+  const gone = p.name.startsWith("provider:") ? (p.detail ?? []).map(censusGone).find(Boolean) : undefined;
+  return gone ? censusNext(gone) : [pinNext(p)];
+}
+
 /**
  * The observations a set of pins gives, and the verdict over them: a pin that could not run is unknown, not false.
  * A pin held by reference alone (declared and present, never run) holds as the ontology defines (quasi-statically) and
@@ -776,7 +782,7 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
     observations,
     bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)),
     [...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
-    [...bad.map(pinNext), ...pins.filter(neverRun).map(pinNext)],
+    [...bad.flatMap(pinNexts), ...pins.filter(neverRun).map(pinNext)],
   );
   return { observations, verdict };
 }

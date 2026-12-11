@@ -6,8 +6,8 @@ import { userInfo } from "node:os";
 import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
-import { execute, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
-import { failureLines, failuresOf, verdictWords } from "../anatomy.ts";
+import { execute, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
+import { censusGone, failureLines, failuresOf, verdictWords } from "../anatomy.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
 import { report } from "../telemetry.ts";
@@ -107,7 +107,7 @@ function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: s
   if (o?.evidence?.verdicts) return o.evidence.verdicts;
   if (r.capability.name === "pins" && o?.pins) {
     const bad = o.pins.filter((p) => !p.holds);
-    return bad.length ? [{ rule: "pins", outcome: bad.every((p) => p.error) ? "unknown" : "fails", explanation: bad.map(pinReason) }] : [];
+    return bad.length ? [{ rule: "pins", outcome: bad.every((p) => p.error) ? "unknown" : "fails", explanation: bad.map(pinReason), next: [...new Set(bad.filter((p) => (p.detail ?? []).some(censusGone)).flatMap(pinNexts))] }] : [];
   }
   if (r.capability.name === "ratchets" && o?.ratchets) {
     const bad = o.ratchets.filter((x) => x.verdict && x.verdict !== "holds");

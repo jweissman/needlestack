@@ -94,3 +94,40 @@ test("the verdict counts what broke and what could not be judged; a gate's block
   expect(lines).toContain("? pins was not run");
   expect(lines).toContain("blocked by repo:test");
 });
+
+test("a census ID that disappears reads as a register failure with restore and retire steps, not as a pin (NS-480)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-census-gone-"));
+  try {
+    const items = (ids: string[]) => ids.map((id) => ({ id, what: `row ${id}`, state: "open", kind: "defect", pri: "P2" }));
+    const provide = (ids: string[]) => Bun.write(join(root, "provide.sh"), `printf '%s' '${JSON.stringify({ schema: 1, items: items(ids), pins: [] })}' | sed "s/^{/{\\"revision\\":\\"$(git rev-parse HEAD)\\",/"\n`);
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["provider:native"]\n\n[provider.native]\ncommand = "sh provide.sh"\ncensus = "ratchets/haystack-census.json"\n`);
+    await Bun.write(join(root, "ratchets/haystack-census.json"), JSON.stringify({ items: ["R9-04", "R9-05"], pins: [] }));
+    await provide(["R9-04", "R9-05"]);
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdout: "ignore", stderr: "ignore" });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    expect(hs(root, "verify").code).toBe(0);
+    await provide(["R9-04"]);
+    git("commit", "-qam", "two");
+    const r = hs(root, "verify");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("R9-05 disappeared from provider native");
+    expect(r.out).toContain("(census ratchets/haystack-census.json)");
+    expect(r.out).not.toContain("pin: provider:native");
+    expect(r.out).not.toContain("does not hold");
+    expect(r.out).toContain("next: restore R9-05 in its source  ·  or retire it by removing it from ratchets/haystack-census.json");
+    expect(r.out).not.toContain("hs verify\n");
+    expect(r.out).not.toContain("next: hs verify");
+    const p = hs(root, "pins");
+    expect(p.out).toContain("R9-05 disappeared from provider native");
+    expect(p.out).not.toContain("next: hs verify");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("many disappearances show the first few and a count (NS-480)", () => {
+  const fs = failuresOf([{ rule: "pins", outcome: "fails", explanation: ["pin: provider:native does not hold: provider native: 6 items in c.json are missing: A-1, A-2, A-3, A-4, A-5, A-6 (retire one by removing it from the census)"] }]);
+  expect(fs.map((f) => f.claim)).toEqual(["A-1 disappeared from provider native", "A-2 disappeared from provider native", "A-3 disappeared from provider native", "+3 more disappeared from provider native"]);
+});

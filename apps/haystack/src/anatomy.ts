@@ -43,7 +43,34 @@ export function pinReasonWords(detail: string[], error?: string, proof?: string)
   return out.length ? [...new Set(out)].slice(0, 3).join("; ") : proof === "runner" ? "its command failed" : "its proof does not hold";
 }
 
-function pinFailure(line: string, dflt: Failure["mark"]): Failure {
+/** NS-480: a provider's census ID that is no longer given, read from its fault line (providers.ts takeCensus). */
+export function censusGone(line: string): { provider: string; kind: string; path: string; ids: string[]; more: number } | undefined {
+  const m = line.match(/provider (\S+): (\d+) (items|pins|capabilities|ratchets) in (\S+) are missing: (.*?)(?: and (\d+) more)? \(retire /s);
+  return m ? { provider: m[1]!, kind: m[3]!, path: m[4]!, ids: m[5]!.split(", "), more: Number(m[6] ?? 0) } : undefined;
+}
+
+/** The next steps for a disappearance: restore it in its source, or retire it by editing the census (hs has no command for that). */
+export function censusNext(g: { ids: string[]; more: number; path: string }): string[] {
+  const few = g.ids.length + g.more <= 3;
+  return [`restore ${few ? g.ids.join(", ") : "the missing IDs"} in ${few && g.ids.length === 1 ? "its" : "their"} source`, `or retire ${few && g.ids.length === 1 ? "it" : "them"} by removing ${few && g.ids.length === 1 ? "it" : "them"} from ${g.path}`];
+}
+
+const SHOWN = 3;
+
+function censusFailures(g: NonNullable<ReturnType<typeof censusGone>>): Failure[] {
+  const out: Failure[] = g.ids.slice(0, SHOWN).map((id) => ({ mark: "✗" as const, claim: `${id} disappeared from provider ${g.provider}`, id: `census ${g.path}` }));
+  const rest = g.ids.length - SHOWN + g.more;
+  if (rest > 0) out.push({ mark: "✗", claim: `+${rest} more disappeared from provider ${g.provider}`, id: `census ${g.path}` });
+  return out;
+}
+
+function pinFailure(line: string, dflt: Failure["mark"]): Failure[] {
+  const gones = line.split(/; (?=provider \S+: )/).map(censusGone);
+  if (gones.length && gones.every(Boolean)) return gones.flatMap((g) => censusFailures(g!));
+  return [pinFailureOne(line, dflt)];
+}
+
+function pinFailureOne(line: string, dflt: Failure["mark"]): Failure {
   const m = line.match(/^(?:pin: )?(\S+) (does not hold|has a stale run|was never run)(?:: (.*))?$/s);
   if (!m) return { mark: dflt, claim: line.replace(/^pin: /, "") };
   const [, name, how, rest] = m as unknown as [string, string, string, string | undefined];
@@ -90,7 +117,7 @@ export function failuresOfVerdict(v: { rule: string; outcome: string; explanatio
   if (lines.length === 1 && /^blocked by /.test(lines[0]!)) return [{ mark: "?", claim: `${v.rule} was not run`, reason: lines[0]! }];
   const rule = v.rule;
   const mark = unknown ? "?" : "✗";
-  if (/^pins?(:|$)/.test(rule)) return lines.map((l) => pinFailure(l, mark));
+  if (/^pins?(:|$)/.test(rule)) return lines.flatMap((l) => pinFailure(l, mark));
   if (/^ratchets?(:|$)/.test(rule)) return lines.map((l) => ratchetFailure(l, mark));
   if (rule === "boundaries" || /^boundary(:|$)/.test(rule)) return lines.map((l) => {
       const m = l.replace(/^boundary: /, "").replace(/ \(hs boundaries [^)]*\)$/, "").match(/^(\S+): (.*)$/s);
