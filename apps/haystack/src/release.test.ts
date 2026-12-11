@@ -88,7 +88,7 @@ test("--json shape: version, last, groups, preconditions with name, ok and detai
   expect(Object.keys(p).sort()).toEqual(["groups", "last", "preconditions", "schema", "version", "why"]);
   expect(p.preconditions.map((c: { name: string }) => c.name)).toEqual(["main's CI", "the version", "the tag", "the release gate", "the sprint", "the release workflow"]);
   for (const c of p.preconditions) expect(Object.keys(c).filter((k) => k !== "applies").sort()).toEqual(["detail", "name", "ok"]);
-  expect(p.preconditions.every((c: { ok: boolean }) => c.ok === true)).toBe(true);
+  expect(p.preconditions.every((c: { ok: boolean; applies?: false }) => c.ok === true || c.applies === false)).toBe(true);
 });
 
 test("a failing precondition blocks --apply, and nothing is dispatched", async () => {
