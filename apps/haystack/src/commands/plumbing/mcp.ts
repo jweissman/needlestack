@@ -10,7 +10,7 @@ async function mcpRun(call: Call): Promise<number | undefined> {
   const grants = (one(o, "grant") ?? "read").split(",").map((g) => g.trim()).filter(Boolean) as (typeof GRANTS)[number][];
   const bad = grants.filter((g) => !(GRANTS as readonly string[]).includes(g));
   if (bad.length) throw new Error(`unknown grant ${bad.join(", ")} (grants: ${GRANTS.join(", ")})`);
-  await serveMcp(ctx, { grants, version: "0.1.0" });
+  await serveMcp(ctx, { grants, version: "0.1.0", commands: call.commands });
   return 0;
 }
 

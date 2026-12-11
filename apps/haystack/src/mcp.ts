@@ -18,6 +18,14 @@ import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
 import { registryTools } from "./mcp-registry.ts";
+import type { Registry } from "./commands/registry.ts";
+
+/** The registry's read commands become tools only when the caller passes the registry (hs mcp passes Call.commands). */
+export interface McpOptions {
+  grants: Grant[];
+  version: string;
+  commands?: Registry;
+}
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -64,7 +72,7 @@ export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unk
   return value;
 }
 
-function tools(ctx: RunContext, grants: Grant[]): Tool[] {
+function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
   const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
   const items = async () => readRegister(ctx.root, ctx.config.register);
   const own: Tool[] = [
@@ -183,12 +191,12 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
   // The registry's read commands come next; a name a tool above already holds keeps that tool (NS-340).
   const named = new Set(own.map((t) => t.name));
   const run = own.pop()!;
-  return [...own, ...registryTools(ctx, named), run];
+  return [...own, ...(commands ? registryTools(ctx, commands, named) : []), run];
 }
 
 /** One MCP client's session: answers JSON-RPC messages; notifications get null. */
-export function mcpSession(ctx: RunContext, opts: { grants: Grant[]; version: string }) {
-  const available = tools(ctx, opts.grants);
+export function mcpSession(ctx: RunContext, opts: McpOptions) {
+  const available = tools(ctx, opts.grants, opts.commands);
   const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
   const fail = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
@@ -219,7 +227,7 @@ export function mcpSession(ctx: RunContext, opts: { grants: Grant[]; version: st
   };
 }
 
-export async function serveMcp(ctx: RunContext, opts: { grants: Grant[]; version: string }, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write: (m: unknown) => unknown = (m) => process.stdout.write(`${JSON.stringify(m)}\n`)) {
+export async function serveMcp(ctx: RunContext, opts: McpOptions, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write: (m: unknown) => unknown = (m) => process.stdout.write(`${JSON.stringify(m)}\n`)) {
   const handle = mcpSession(ctx, opts);
   const decoder = new TextDecoder();
   let buffered = "";

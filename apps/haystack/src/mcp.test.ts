@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { serveMcp, type Grant } from "./mcp.ts";
+import { COMMANDS } from "./commands/index.ts";
 
 const REGISTER = `# Register
 
@@ -50,7 +51,7 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 async function session(messages: unknown[], grants: Grant[] = ["read"]) {
   const out: any[] = [];
   const input = new Blob([messages.map((m) => JSON.stringify(m)).join("\n") + "\n"]).stream();
-  await serveMcp(ctx, { grants, version: "test" }, input, (m) => out.push(m));
+  await serveMcp(ctx, { grants, version: "test", commands: COMMANDS }, input, (m) => out.push(m));
   return out;
 }
 

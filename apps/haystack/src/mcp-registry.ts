@@ -4,8 +4,7 @@
 // What is exposed is decided here and is closed: a tool never passes --apply, never reaches a flag that runs
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
-import { COMMANDS } from "./commands/index.ts";
-import { acceptedFlags, type Call, type Command } from "./commands/registry.ts";
+import { acceptedFlags, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
 import type { RunContext } from "./execute.ts";
@@ -44,8 +43,8 @@ export interface RegistryTool {
 }
 
 /** The commands that become tools, in registry order. `taken` names tools that already exist and keep their own. */
-export function readCommands(taken: Set<string> = new Set()): Command[] {
-  return COMMANDS.all.filter((c) => !c.hidden && !taken.has(c.name) && !LEFT_OUT.has(c.name) && (READ_MODES.has(c.mode) || c.name in READS));
+export function readCommands(commands: Registry, taken: Set<string> = new Set()): Command[] {
+  return commands.all.filter((c) => !c.hidden && !taken.has(c.name) && !LEFT_OUT.has(c.name) && (READ_MODES.has(c.mode) || c.name in READS));
 }
 
 function flagsOf(c: Command): { booleans: string[]; strings: string[] } {
@@ -70,7 +69,7 @@ function schemaOf(c: Command) {
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Run a command in this process with --json and return what it printed. */
-async function capture(c: Command, o: Options, ctx: RunContext): Promise<{ code: number | undefined; out: string }> {
+async function capture(commands: Registry, c: Command, o: Options, ctx: RunContext): Promise<{ code: number | undefined; out: string }> {
   const run = async () => {
     const lines: string[] = [];
     const log = console.log;
@@ -79,7 +78,7 @@ async function capture(c: Command, o: Options, ctx: RunContext): Promise<{ code:
     process.stdout.write = ((s: string | Uint8Array) => (lines.push(typeof s === "string" ? s.replace(/\n$/, "") : new TextDecoder().decode(s)), true)) as typeof process.stdout.write;
     try {
       const [subject, action, name] = [c.name, o.words[1], o.words[2]];
-      const call: Call = { commands: COMMANDS, root: ctx.root, o, json: true, subject, action, name, context: async () => ctx };
+      const call: Call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => ctx };
       const code = await c.run(call);
       return { code, out: lines.join("\n") };
     } finally {
@@ -92,8 +91,9 @@ async function capture(c: Command, o: Options, ctx: RunContext): Promise<{ code:
   return next;
 }
 
-export function registryTools(ctx: RunContext, taken: Set<string> = new Set()): RegistryTool[] {
-  return readCommands(taken).map((c) => ({
+/** The registry comes from the caller (Call.commands), so this module need not import the index that lists it. */
+export function registryTools(ctx: RunContext, commands: Registry, taken: Set<string> = new Set()): RegistryTool[] {
+  return readCommands(commands, taken).map((c) => ({
     name: c.name,
     description: c.name in READS ? `${c.summary} (as a tool it only reads)` : c.summary,
     inputSchema: schemaOf(c),
@@ -108,8 +108,8 @@ export function registryTools(ctx: RunContext, taken: Set<string> = new Set()): 
       const bad = given.filter((k) => !allowed.has(k));
       if (bad.length) throw new Error(`${c.name} does not take ${bad.join(", ")} here`);
       const flagWords = given.flatMap((k) => (a[k] === false ? [] : booleans.includes(k) ? [`--${k}`] : [`--${k}`, String(a[k])]));
-      const o = options([c.name, ...argv, ...flagWords, "--json"], booleanFlags(COMMANDS));
-      const { code, out } = await capture(c, o, ctx);
+      const o = options([c.name, ...argv, ...flagWords, "--json"], booleanFlags(commands));
+      const { code, out } = await capture(commands, c, o, ctx);
       if (code === undefined || code >= 2) throw new Error(out || `hs ${c.name}: that is not a use of ${c.name}`);
       try {
         return JSON.parse(out);
