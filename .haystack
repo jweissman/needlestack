@@ -209,7 +209,8 @@ requires = [
   "ratchets",
   "register: no open P0",
   "register: no open P1 in security",
-  "measure:source_lines <= 20000",
+  # 16,887 at v0.2.2, 24,530 at the S-7 release: raised with the owner on 2026-12-11; cutting shipped code is next sprint's.
+  "measure:source_lines <= 26000",
   "repo:test",
   "repo:check",
 ]

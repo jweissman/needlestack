@@ -39,6 +39,8 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      # The same identity haystack.yml gives its jobs: the release gate runs the suite, whose lane tests commit.
+      - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
       - name: a hand-pushed tag names package.json's version
         if: github.event_name == 'push'
         run: |
