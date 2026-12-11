@@ -75,10 +75,11 @@ test("lint names a pin whose test name was cut short, and hints at backticks", a
     writeFileSync(join(root, "atlas.md"), atlas(name));
     return lint(root, { register: { sources: ["r.md"] }, atlas: { source: "atlas.md" } });
   };
-  expect((await run("plain")).errors).toEqual([]);
-  expect((await run("`does x (a); then y`")).errors).toEqual([]);
-  const bad = await run("does x (a); then z");
-  expect(bad.errors.map((e) => e.rule)).toEqual(["pin-test-name"]);
-  expect(bad.errors[0]!.message).toContain('declares no test named "does x (a); then z"');
-  expect(bad.errors[0]!.message).toContain("backticks");
+  const named = (r: Awaited<ReturnType<typeof run>>) => r.warnings.filter((w) => w.rule === "pin-test-name");
+  expect(named(await run("plain"))).toEqual([]);
+  expect(named(await run("`does x (a); then y`"))).toEqual([]);
+  const bad = named(await run("does x (a); then z"));
+  expect(bad.length).toBe(1);
+  expect(bad[0]!.message).toContain('declares no test named "does x (a); then z"');
+  expect(bad[0]!.message).toContain("backticks");
 });

@@ -240,14 +240,15 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   lintGates(atlas ? atlasPins(atlas).map((p) => p.pin.id) : []);
 
   // NS-458: a pin whose proof names a test its file does not declare cannot hold. The usual cause is a name with ; ( ) or ›
-  // written without backticks, which the pin parser cuts short; say so here, not as a failing proof at verify.
+  // written without backticks, which the pin parser cuts short; say so here, not only as a failing proof at verify. A warning:
+  // the pin's own verdict already fails, so verify counts the fault once (the orchard scene's renamed test is one thing).
   if (atlas) {
     for (const r of await checkAtlasPins(root, atlas, "")) {
       for (const d of r.detail) {
         const m = /^(\S+) declares no test named "(.*)"$/s.exec(d);
         if (!m) continue;
         const odd = /[;()]/.test(m[2]!);
-        add("error", atlasSource ?? "atlas", "pin-test-name", `pin ${r.name}: ${m[1]} declares no test named "${m[2]}"${odd ? "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole" : ""}`);
+        add("warning", atlasSource ?? "atlas", "pin-test-name", `pin ${r.name}: ${m[1]} declares no test named "${m[2]}"${odd ? "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole" : ""}`);
       }
     }
   }
