@@ -17,6 +17,8 @@ beforeAll(() => {
     join(root, ".haystack"),
     '[register]\nsources = ["docs/register.md"]\nstates = { closed = ["landed"] }\n\n[atlas]\nsource = "docs/atlas.md"\n\n[stream.parsing]\nwhere = "capability = parser"\n\n[epic.wishes]\nwhere = "kind = requirement"\n\n[sprint]\ndir = "docs/sprints"\n',
   );
+  mkdirSync(join(root, "src"), { recursive: true });
+  writeFileSync(join(root, "src/parse.test.ts"), 'test("parses a thing", () => {});\n');
   writeFileSync(join(root, "docs/atlas.md"), "# Atlas\n\n## Product\n\n### Parts\n\n- `parser` the parser\n  - pin: it parses a thing → src/parse.test.ts › parses a thing\n- `report` the report\n");
   writeFileSync(
     join(root, "docs/register.md"),
@@ -43,7 +45,7 @@ const hs = (...args: string[]) => {
 test("the default is a few lines; --why and --verbose give the whole explanation", () => {
   const short = hs("register", "show", "T-1");
   expect(short.code).toBe(0);
-  expect(short.out.trim().split("\n").length).toBeLessThanOrEqual(6);
+  expect(short.out.trim().split("\n").length).toBeLessThanOrEqual(9);
   expect(short.out).toContain("stream parsing");
   expect(short.out).toContain("in S-1");
   expect(short.out).toContain("punchlist #1");
@@ -82,4 +84,27 @@ test("--json carries the explanation under a new key and leaves the item's own k
   expect(explain.lands.capability.pins[0].claim).toBe("it parses a thing");
   const many = JSON.parse(hs("register", "show", "T-1", "T-2", "--json").out);
   expect(many.map((i: { id: string; explain: unknown }) => [i.id, !!i.explain])).toEqual([["T-1", true], ["T-2", true]]);
+});
+
+// NS-377: close on proof. Read from recorded runs; nothing is run, and nothing is refused.
+test("show names the pins that would prove an item, and says so when none does", () => {
+  const one = hs("register", "show", "T-1").out;
+  expect(one).toContain("proof: nothing passing on record");
+  expect(one).toContain("pin it parses a thing (under capability parser): declared and present, not run");
+  expect(one).toContain("do not name this item");
+  expect(hs("register", "show", "T-3").out).toContain("proof: no pin or test proves this yet");
+  const j = JSON.parse(hs("register", "show", "T-1", "--json").out);
+  expect(j.explain.proof).toMatchObject({ proven: false, list: [{ kind: "pin", claim: "it parses a thing", passes: null }] });
+  expect(JSON.parse(hs("register", "show", "T-3", "--json").out).explain.proof).toEqual({ list: [], proven: false });
+});
+
+test("closing with no proof on record still closes, dry or applied, and says so in one line", () => {
+  const dry = hs("register", "set", "T-3", "--state", "closed");
+  expect(dry.code).toBe(0);
+  expect(dry.out).toContain("would close T-3 with no proof on record");
+  expect(dry.out).toContain("(T-3)");
+  expect(dry.out).toContain("hs validate T-3");
+  const applied = hs("register", "set", "T-3", "--state", "closed", "--apply");
+  expect(applied.code).toBe(0);
+  expect(applied.out).toContain("closed T-3 with no proof on record");
 });

@@ -259,10 +259,12 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     const items = found.flatMap((f) => (f.item ? [f.item] : []));
     // One id prints the item as before; several print each, or a list in --json. The explanation (NS-214) is a new key
     // in --json, the short form by default, and the whole of it under --why or --verbose.
-    const { explain, renderExplain } = await import("../explain.ts");
+    const { explain, renderExplain, proofOf } = await import("../explain.ts");
     const { readAtlas } = await import("../facts.ts");
     const atlas = items.length ? (await readAtlas(ctx.root, ctx.config, facts.items)).atlas : undefined;
     const why = items.length ? await Promise.all(items.map((item) => explain({ root: ctx.root, config: ctx.config, item, items: facts.items, atlas }))) : [];
+    // NS-377: what would permit closing it. Read from the last recorded runs; nothing is run.
+    await Promise.all(items.map(async (item, k) => (why[k]!.proof = await proofOf({ root: ctx.root, item, atlas }))));
     if (json) {
       const withWhy = items.map((item, k) => ({ ...item, explain: why[k] }));
       console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2));
@@ -334,6 +336,22 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     const { seeRegister, commitChange } = await import("../register-write.ts");
     const seen = await seeRegister(ctx.root, ctx.config);
     const apply = o.flags.has("apply");
+    // NS-377: closing an item with no passing proof on record still closes it, and says so (nothing is refused).
+    const closing = new Set<string>();
+    {
+      const { stateOf, stateWords } = await import("../register.ts");
+      for (const c of changes)
+        if (c.op === "set" && c.fields.state && stateOf(c.fields.state, stateWords(ctx.config.register)) === "closed" && facts.items.find((i) => i.id === c.id)?.state !== "closed") closing.add(c.id);
+    }
+    const proofWarning = async (id: string) => {
+      if (!closing.has(id)) return;
+      const item = facts.items.find((i) => i.id === id);
+      if (!item) return;
+      const { proofOf, noProofLine } = await import("../explain.ts");
+      const { readAtlas } = await import("../facts.ts");
+      const p = await proofOf({ root: ctx.root, item, atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas });
+      if (!p.proven) console.log(noProofLine(id, apply ? "closed" : "would close"));
+    };
     for (const change of changes) {
       // A dry run plans here; --apply plans only under the lock, so a concurrent writer cannot split its reads (NS-430).
       const plan = apply ? undefined : await planChange(ctx.root, ctx.config, change, run);
@@ -348,6 +366,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
         // --apply. The warnings above may be slow (embeddings); the lock is taken only now, and the id reported is the one written (NS-423).
         const written = await commitChange(ctx.root, ctx.config, change, undefined, seen, run);
         console.log(written.description);
+        if (change.op === "set") await proofWarning(change.id);
         continue;
       }
       console.log(`dry run: ${plan.description}`);
@@ -357,6 +376,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
         for (const l of d.removed) console.log(`  - ${l}`);
         for (const l of d.added) console.log(`  + ${l}`);
       }
+      if (change.op === "set") await proofWarning(change.id);
     }
     if (!apply) console.log("re-run with --apply");
     return 0;

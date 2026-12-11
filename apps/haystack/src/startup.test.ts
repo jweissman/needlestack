@@ -22,7 +22,9 @@ function gitCalls(...args: string[]): string[] {
 }
 
 test("a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)", () => {
-  for (const c of [["profile"], ["register"], ["register", "show", "S-7"], ["tidy"], ["kanban"], ["notes"]]) expect({ c, calls: gitCalls(...c) }).toEqual({ c, calls: [] });
+  for (const c of [["profile"], ["register"], ["tidy"], ["kanban"], ["notes"]]) expect({ c, calls: gitCalls(...c) }).toEqual({ c, calls: [] });
+  // register show reads the last recorded runs of the pins that would prove the item (NS-377): found once, in git's directory.
+  expect(gitCalls("register", "show", "S-7")).toEqual(["rev-parse --git-dir"]);
   // Local evidence lives in git's directory: found once, not once per reading.
   expect(gitCalls("trend", "tests")).toEqual(["rev-parse --git-dir"]);
 });

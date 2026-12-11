@@ -4,6 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, placer, type Atlas } from "./atlas.ts";
+import { readings } from "./measure.ts";
+import { checkAtlasPins, runName } from "./pins.ts";
 import { effectiveOf } from "./effective.ts";
 import { baseFields } from "./epics.ts";
 import { plan } from "./plan.ts";
@@ -11,7 +13,17 @@ import { punchlist } from "./punchlist.ts";
 import { aliasOf, DEFECT_KINDS, parseRegister, stateWords, STATE_WORDS, type Item } from "./register.ts";
 import { currentSprint, streamOf, streamsOf, viewOf } from "./sprint.ts";
 
+/** What would permit closing an item (NS-377): the pins and tests that name it, and whether each last passed. */
+export interface Proofs {
+  list: { kind: "pin" | "test"; name: string; claim?: string; via: string; passes: boolean | null; says: string }[];
+  /** True when at least one passes on a recorded run. */
+  proven: boolean;
+  /** One line when the evidence only partly covers the item, or none covers it. */
+  remainder?: string;
+}
+
 export interface Explanation {
+  proof?: Proofs;
   /** The row as written: its text, where it is, and its raw cells by column. */
   row: { text?: string; source: string; line: number; section?: string; shape: string; cells: Record<string, string> };
   /** The item as read: each field, its value, and how it was read from the row. */
@@ -156,12 +168,79 @@ export async function explain(o: { root: string; config: HaystackConfig; item: I
   };
 }
 
+/**
+ * The pins that would prove an item: those under its capability, and any that name it in a trailing (ID); and the test
+ * files hs already knows (pinned, or recorded in a run) that cite its id. Each says whether it passes from its last
+ * recorded run, at whatever revision that was. Nothing is run and no git is started: no run says "not run".
+ */
+export async function proofOf(o: { root: string; item: Item; atlas?: Atlas }): Promise<Proofs> {
+  const { root, item, atlas } = o;
+  const list: Proofs["list"] = [];
+  const done = new Set<string>();
+  const known = new Set<string>();
+  // Recorded runs live in git's directory: found only when a pin could use them (NS-331: a plain read starts no git).
+  let kept: Map<string, { holds: boolean; revision: string }> | undefined;
+  const lastRuns = () => {
+    if (!kept) {
+      kept = new Map();
+      for (const r of readings(root, { kind: "pin" })) if (typeof r.holds === "boolean") kept.set(r.name, { holds: r.holds, revision: r.revision });
+    }
+    return kept;
+  };
+  const ran = (proofs: { file: string; test: string }[]) => {
+    const got = proofs.map((p) => lastRuns().get(runName(p)));
+    if (!got.length || got.some((g) => !g)) return null;
+    return got.every((g) => g!.holds) ? { passes: true, at: got[0]!.revision } : { passes: false, at: got[0]!.revision };
+  };
+  if (atlas) {
+    const pins = new Map([...allCapabilities(atlas).values()].flatMap(({ cap }) => cap.pins ?? []).map((p) => [p.id, p]));
+    for (const r of await checkAtlasPins(root, atlas, "")) {
+      const pin = pins.get(r.name);
+      const named = pin?.item === item.id;
+      if (!named && !(item.capability && r.capability === item.capability && !pin?.item)) continue;
+      const got = r.holds ? ran(pin?.proofs ?? []) : null;
+      const passes = !r.holds ? false : got ? got.passes : null;
+      const at = got?.at ? ` (at ${got.at.slice(0, 7)})` : "";
+      const says = !r.holds ? `does not hold: ${r.detail[0] ?? "see hs pins"}` : got ? (got.passes ? `passes on its last run${at}` : `failed on its last run${at}`) : "declared and present, not run";
+      list.push({ kind: "pin", name: r.name, claim: r.claim, via: named ? "names this item" : `under capability ${item.capability}`, passes, says });
+      for (const p of pin?.proofs ?? []) done.add(p.file);
+    }
+    for (const p of pins.values()) for (const x of p.proofs) known.add(x.file);
+  }
+  // Test files hs already knows that cite the id (a whole-word match, so NS-37 does not find NS-377).
+  const cites = new RegExp(`(?<![\\w-])${item.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`);
+  for (const file of [...known].sort()) {
+    if (done.has(file)) continue;
+    if (!existsSync(`${root}/${file}`) || !cites.test(readFileSync(`${root}/${file}`, "utf8"))) continue;
+    if (list.some((x) => x.kind === "test" && x.name === file)) continue;
+    const mine = [...lastRuns()].filter(([n]) => n.startsWith(`${file} › `));
+    const passes = mine.length ? mine.every(([, v]) => v.holds) : null;
+    list.push({ kind: "test", name: file, via: "cites this item's id", passes, says: passes === null ? "not run" : passes ? "passes on its last run" : "failed on its last run" });
+  }
+  const proven = list.some((p) => p.passes === true);
+  const named = list.some((p) => p.via === "names this item" || p.kind === "test");
+  const remainder = !list.length ? undefined : !named ? "these pins sit under the capability and do not name this item; if they cover only part of it, the rest needs its own row" : undefined;
+  return { list, proven, ...(remainder ? { remainder } : {}) };
+}
+
+/** The one line a closing says when nothing on record proves it. */
+export const noProofLine = (id: string, closed = "closed") =>
+  `${closed} ${id} with no proof on record: add "- pin: CLAIM → FILE › TEST (${id})" under its capability in the atlas, then run hs validate ${id}`;
+
 const cut = (s: string, n = 100) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The short form: a few lines. verbose: the whole explanation. */
 export function renderExplain(e: Explanation, verbose: boolean): string {
   const l = e.lands;
   const out: string[] = [];
+  const proofLines = (): string[] => {
+    const p = e.proof;
+    if (!p) return [];
+    if (!p.list.length) return ["proof: no pin or test proves this yet"];
+    const head = p.proven ? "proof: passes" : "proof: nothing passing on record";
+    const lines = p.list.map((x) => `  ${x.kind} ${cut(x.claim ?? x.name, 60)} (${x.via}): ${x.says}`);
+    return [head, ...(verbose ? lines : lines.slice(0, 3)), ...(!verbose && lines.length > 3 ? [`  … ${lines.length - 3} more`] : []), ...(p.remainder ? [`  note: ${p.remainder}`] : [])];
+  };
   const lands = [
     `stream ${l.stream.name}`,
     l.sprint ? (l.sprint.in ? `in ${l.sprint.id}` : `not in ${l.sprint.id}`) : "no sprint running",
@@ -175,6 +254,7 @@ export function renderExplain(e: Explanation, verbose: boolean): string {
     const how = e.read.filter((r) => r.field === "state" && !r.how.endsWith("as is")).map((r) => `state ${r.value} (${r.how})`);
     out.push(`read: ${how.length ? how[0] : `state ${e.read.find((r) => r.field === "state")?.value ?? "?"}`}`);
     out.push(`lands: ${lands.join(" · ")}`);
+    out.push(...proofLines());
     out.push("(--why for the whole explanation)");
     return out.join("\n");
   }
@@ -195,5 +275,6 @@ export function renderExplain(e: Explanation, verbose: boolean): string {
   }
   for (const s of l.scopes) out.push(`  scope        ${s.kind} ${s.name}: ${s.why}`);
   if (!l.scopes.length) out.push("  scope        no epic, initiative or mission selects it");
+  out.push(...proofLines());
   return out.join("\n");
 }
