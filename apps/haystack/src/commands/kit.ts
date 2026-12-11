@@ -8,7 +8,7 @@ import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type Hay
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
 import { execute, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
-import { censusGone, failureLines, failuresOf, verdictWords } from "../anatomy.ts";
+import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
 import { report } from "../telemetry.ts";
@@ -140,10 +140,13 @@ export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = []
     // A gate is a list of requirements: say which held, so a failure reads against the whole.
     const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean }[] })?.requirements ?? []).filter((q) => q.passed).map((q) => q.requirement);
     if (r.capability.name === "gate" && held.length) console.log(`  ✓ held: ${held.join(" · ")}`);
-  } else if (r.status === "passed" && !bad.length && !spooled && (verbose || held.every(plainHold))) {
+  } else if (r.status === "passed" && !bad.length && (verbose || held.every(plainHold))) {
     // NS-485: quiet when all is well: one line, the verdict and where it was judged.
+    // NS-300: and how the pins hold, so a static presence never reads like a passing run.
+    const how = proofWords(pinsOfReceipt(r.outputs));
     const n = held.filter(plainHold).length;
-    console.log(`${mark} ${name} passed${n ? ` · ${n} hold` : ""}  ${trailerOf(r)}`);
+    const said = r.capability.name === "pins" && how ? `✓ pins hold: ${how}` : `${mark} ${name} passed${r.capability.name === "pins" ? (n ? ` · ${n} hold` : "") : how ? ` · pins: ${how}` : ""}`;
+    console.log(`${said}  ${trailerOf(r)}`);
     return;
   } else console.log(`${mark} ${name} ${r.status === "passed" ? "passed" : r.status}`);
   if (bad.length) {
@@ -153,7 +156,8 @@ export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = []
     if (causes.length) console.log(`  why: ${causes.map((c) => CAUSE_WORDS[c] ?? c).join(" · ")}`);
     if (next.length) console.log(`  next: ${next.join("  ·  ")}`);
   }
-  if (spooled) console.log(`  receipt → ${spooled}`);
+  // The local spool is needle's intake, written quietly; only a live endpoint's delivery is worth a line.
+  if (spooled && /^https?:/.test(spooled)) console.log(`  receipt → ${spooled}`);
   console.log(trailerOf(r));
 }
 
@@ -417,6 +421,14 @@ export async function warnCapability(ctx: RunContext, capability: string | undef
   console.error(`warning: capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); ${nearest ? `did you mean "${nearest}"? ` : ""}hs register --by capability lists those in use`);
 }
 
+/** One pin's proof strength and freshness, in words (NS-300). */
+function proofLine(p: { proof?: string; stale?: string }, revision: string, last?: { holds?: boolean; revision: string }): string {
+  if (p.proof === "provider") return "provider: vouched for by the repository's own runner (hs verify runs it)";
+  if (p.proof === "reference") return p.stale ? `reference: its test exists; it last ran at another revision (${p.stale}), so that run is stale · hs pins --run runs it` : "reference: declared and present, no recorded run · hs pins --run runs it";
+  if (!last) return p.proof === "runner" ? "runner: ran and passed at this revision" : "never run here";
+  return `runner: ${last.holds ? "ran and passed" : "ran and failed"} at ${last.revision}${last.revision === revision ? " (this revision)" : " (stale: another revision)"}`;
+}
+
 type CheckVerb = "define" | "show" | "run" | "tighten";
 
 /** Per-name verbs on one pin, ratchet or measure. */
@@ -436,6 +448,20 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
     return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
   }
   const def = ctx.config[kind]?.[name];
+  // An atlas or provided pin has no [pin] entry: show its claim and how it holds (NS-300).
+  if (!def && kind === "pin" && verb === "show") {
+    const p = (await checkPins(ctx, name))[0];
+    if (p) {
+      if (json) console.log(JSON.stringify({ kind, ...p }, null, 2));
+      else {
+        console.log(`pin ${name}${p.description ? ` — ${p.description}` : ""}`);
+        if (p.sources?.length) console.log(`  proved by ${p.sources.join(", ")}`);
+        console.log(`  holds     ${p.holds ? "yes" : "no"}${p.detail.length ? ` · ${p.detail[0]}` : ""}`);
+        console.log(`  proof     ${proofLine(p, ctx.revision)}`);
+      }
+      return 0;
+    }
+  }
   if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`haystack ${kind} ${name} --command ...\``);
   if (verb === "tighten") {
     if (kind !== "ratchet") throw new Error("only a ratchet has a baseline to tighten");
@@ -476,6 +502,7 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
   if (def.inputs?.length) console.log(`  inputs    ${def.inputs.join(", ")}`);
   const s = series(history);
   const reading = !last ? "never measured — haystack measure " + name : last.value !== undefined ? String(last.value) : last.holds ? "holds" : "does not hold";
+  if (kind === "pin") console.log(`  proof     ${proofLine({ proof: last ? "runner" : undefined }, ctx.revision, last)}`);
   console.log(`  last      ${reading}${last ? ` at ${last.revision} ${last.at.slice(0, 16).replace("T", " ")}` : ""}${s.length > 1 ? `  ${sparkline(s.map((x) => x.value))}` : ""}`);
   return 0;
 }

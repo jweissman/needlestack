@@ -63,10 +63,10 @@ test("a ratchet that rose says so with its numbers; pins and ratchets share the 
     expect(r.out).toContain("(ratchet todos)");
     const p = hs(root, "pins");
     expect(p.code).toBe(0);
-    expect(p.out).toContain("✓ pins passed");
+    expect(p.out).toContain("✓ pins hold");
     // A pass is one line, its trailer on the same line (NS-485).
     expect(p.out.trimEnd().split("\n")).toHaveLength(1);
-    expect(p.out).toMatch(/^✓ pins passed .* at \S+ on local:scene/);
+    expect(p.out).toMatch(/^✓ pins hold: .* at \S+ on local:scene/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -132,4 +132,42 @@ test("a census ID that disappears reads as a register failure with restore and r
 test("many disappearances show the first few and a count (NS-480)", () => {
   const fs = failuresOf([{ rule: "pins", outcome: "fails", explanation: ["pin: provider:native does not hold: provider native: 6 items in c.json are missing: A-1, A-2, A-3, A-4, A-5, A-6 (retire one by removing it from the census)"] }]);
   expect(fs.map((f) => f.claim)).toEqual(["A-1 disappeared from provider native", "A-2 disappeared from provider native", "A-3 disappeared from provider native", "+3 more disappeared from provider native"]);
+});
+
+test("a pass says how pins hold: by reference until run, then ran; json carries proof; no receipt line (NS-300)", async () => {
+  const root = await orchard();
+  try {
+    const before = hs(root, "pins");
+    expect(before.code).toBe(0);
+    expect(before.out.trimEnd().split("\n")).toHaveLength(1);
+    expect(before.out).toContain("5 by reference (named tests exist, not run here)");
+    expect(before.out).toContain("hs pins --run runs them");
+    expect(before.out).not.toContain("ran and passed");
+    expect(hs(root, "verify").out).toContain("pins: 5 by reference");
+    expect(hs(root, "gate", "verify").out).toContain("pins: 5 by reference");
+    const json = JSON.parse(hs(root, "pins", "--json").out.trim().split("\n").at(-1)!);
+    expect(json.outputs.pins.map((p: { proof: string }) => p.proof)).toEqual(Array(5).fill("reference"));
+    // A validated pin reads as ran.
+    const ran = hs(root, "pins", "--run");
+    expect(ran.out).toMatch(/^✓ pins hold: 5 ran and passed  at /);
+    expect(ran.out).not.toContain("by reference");
+    expect(ran.out).not.toContain("receipt →");
+    expect(hs(root, "pin", "basket/adding-nothing-is-refused").out).toMatch(/proof +runner: ran and passed/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a pin held only by a reference says so on hs pin NAME, and a spool write leaves no receipt line (NS-300)", async () => {
+  const root = await orchard();
+  try {
+    expect(hs(root, "pin", "price/a-dozen-is-a-tenth-off").out).toMatch(/proof +reference: declared and present, no recorded run/);
+    await Bun.write(join(root, ".needle/keep"), "");
+    const r = Bun.spawnSync(["bun", BIN, "--root", root, "pins"], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "", HAYSTACK_RUNNER: "local:scene", NO_COLOR: "1" } });
+    const out = r.stdout.toString();
+    expect(out).not.toContain("receipt →");
+    expect(out.trimEnd().split("\n")).toHaveLength(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

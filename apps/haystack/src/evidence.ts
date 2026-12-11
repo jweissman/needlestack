@@ -46,6 +46,8 @@ export interface Observation {
   cause?: Cause;
   /** Set on a pin: how its claim was proved (NS-300): reference (declared, never run), runner (a recorded passing run) or provider (vouched). */
   proof?: "reference" | "runner" | "provider";
+  /** On a reference pin: the recorded passing run is from another revision (NS-300), so it is not evidence here. */
+  stale?: string;
 }
 
 export interface Verdict {
@@ -183,6 +185,7 @@ interface PinShape {
   error?: string;
   sources?: string[];
   proof?: "reference" | "runner" | "provider";
+  stale?: string;
 }
 
 export function pinObservation(p: PinShape, revision: string, at: string): Observation {
@@ -196,6 +199,7 @@ export function pinObservation(p: PinShape, revision: string, at: string): Obser
     ...(p.cached && !p.error ? { reused: "its declared inputs are unchanged" } : {}),
     ...(p.error ? { error: p.error, cause: causeOf(p.error) } : {}),
     ...(p.proof ? { proof: p.proof } : {}),
+    ...(p.stale ? { stale: p.stale } : {}),
   };
 }
 
