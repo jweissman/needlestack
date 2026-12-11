@@ -14,7 +14,8 @@ const config = Bun.TOML.parse(await Bun.file(".haystack").text()) as {
 // files it counts are the files the suite runs. Any other ratchet lists the paths it counts, each starting with ./.
 const countedBy = (r: { command?: string; from?: string }): string[] => {
   if (r.from) {
-    expect(config.support[r.from.replace(/^repo:/, "")]!.command).toBe("bun test");
+    // Flags only (`--timeout 20000`, NS-496), never a path: the suite it runs is every file bunfig.toml does not ignore.
+    expect(config.support[r.from.replace(/^repo:/, "")]!.command).toMatch(/^bun test(?: --[\w-]+(?:[ =]\d+)?)*$/);
     return ["."];
   }
   return /bun test (.*?) 2>&1/.exec(r.command!)![1]!.split(" ");
