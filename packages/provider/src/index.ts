@@ -127,6 +127,11 @@ export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]
 }
 
 /** A fault in a manifest, with the identity it concerns when there is one. */
+/** NS-479: what to say when a provider prints a bare JSON array: the shape to wrap it in, and the skeleton that does. */
+export function bareArrayMessage(n: number, skeleton = "scripts/haystack-provider.ts"): string {
+  return `the provider printed a bare JSON array of ${n} ${n === 1 ? "entry" : "entries"}, not a manifest; wrap it as { "schema": 1, "revision": "<git rev>", "items": [ ... ] } (hs adopt provider writes a skeleton, ${skeleton}, that does this with packages/provider)`;
+}
+
 export interface Fault {
   rule: string;
   message: string;
@@ -140,7 +145,8 @@ export interface Fault {
 export function validate(value: unknown, opts: { revision?: string } = {}): Fault[] {
   const faults: Fault[] = [];
   const fault = (rule: string, message: string, id?: string) => faults.push({ rule, message, ...(id ? { id } : {}) });
-  if (!value || typeof value !== "object" || Array.isArray(value)) return [{ rule: "json", message: "the manifest is not a JSON object" }];
+  if (Array.isArray(value)) return [{ rule: "json", message: bareArrayMessage(value.length) }];
+  if (!value || typeof value !== "object") return [{ rule: "json", message: "the manifest is not a JSON object" }];
   const m = value as Record<string, unknown>;
   if (m.schema !== SCHEMA) fault("schema", `schema is ${JSON.stringify(m.schema)}, not 1`);
   const rev = typeof m.revision === "string" ? m.revision : "";

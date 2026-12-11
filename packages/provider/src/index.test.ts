@@ -32,5 +32,9 @@ test("validate names the rule and the identity of each fault (NS-352)", () => {
   const faults = validate(m, { revision: "fedcba9" });
   expect(faults.map((f) => f.rule).sort()).toEqual(["references", "revision", "summary"]);
   expect(faults.find((f) => f.rule === "references")!.id).toBe("I-2");
-  expect(validate([])).toEqual([{ rule: "json", message: "the manifest is not a JSON object" }]);
+  expect(validate("x")).toEqual([{ rule: "json", message: "the manifest is not a JSON object" }]);
+  const bare = validate([{ id: "X-1" }])[0]!.message;
+  expect(bare).toContain("bare JSON array of 1 entry");
+  expect(bare).toContain('{ "schema": 1, "revision": "<git rev>", "items": [ ... ] }');
+  expect(bare).toContain("scripts/haystack-provider.ts");
 });

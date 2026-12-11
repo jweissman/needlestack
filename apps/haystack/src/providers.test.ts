@@ -21,6 +21,7 @@ test("a manifest's pins join the atlas's, with their proofs; one that fails says
 test("a provider fails closed: nothing it says is dropped silently, and nothing doubtful holds", () => {
   const faults = (text: string, revision = "5bd1e2c") => readManifest("specs", text, revision, atlas, atlasIds).faults;
   expect(faults("all good!")).toEqual(["provider specs printed no JSON manifest"]);
+  expect(faults('[{"id":"X-1"}]')[0]).toContain("provider specs: the provider printed a bare JSON array of 1 entry");
   expect(faults(manifest([], { schema: 2 }))).toEqual(["provider specs: manifest schema 2 is not 1"]);
   expect(faults(manifest([pin()]), "aaaaaaa")).toEqual([`provider specs: manifest is for revision ${REV}, not aaaaaaa`]);
   const bad = readManifest("specs", manifest([pin(), pin(), pin({ id: "travel/a-road-joins" }), pin({ id: "x/y", capability: "sound" }), pin({ id: "travel/z", holds: "yes" })]), "5bd1e2c", atlas, atlasIds);

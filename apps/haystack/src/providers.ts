@@ -132,7 +132,7 @@ function readCapabilities(name: string, list: unknown[], faults: string[]): Prov
 
 /** "sha256:" over a set of IDs, sorted and joined by newlines: what a manifest's summary may claim. */
 export { setDigest } from "../../../packages/provider/src/index.ts";
-import { setDigest } from "../../../packages/provider/src/index.ts";
+import { bareArrayMessage, setDigest } from "../../../packages/provider/src/index.ts";
 
 const idsIn = (list: unknown) => (Array.isArray(list) ? list.map((x) => String((x as { id?: unknown })?.id ?? "")) : []);
 
@@ -155,6 +155,13 @@ function checkSummary(name: string, summary: unknown, items: unknown, pins: unkn
 export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set()): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
   let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown; ratchets?: unknown };
+  const t = text.trim();
+  if (t.startsWith("[")) {
+    try {
+      const arr = JSON.parse(t);
+      if (Array.isArray(arr)) return { ...base, faults: [`provider ${name}: ${bareArrayMessage(arr.length)}`] };
+    } catch {}
+  }
   try {
     m = JSON.parse(text.slice(text.indexOf("{")));
   } catch {

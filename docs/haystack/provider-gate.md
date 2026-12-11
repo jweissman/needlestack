@@ -32,6 +32,9 @@ with schema 1 (field by field in [providers.md](providers.md)):
               "proofs": [{ "file": "features/travel.feature", "test": "route is continuous" }], "holds": true }] }
 ```
 
+- Print one object, never a bare array: `[{ "id": … }]` fails with the shape to wrap it in
+  (`{ "schema": 1, "revision": "<git rev>", "items": [ … ] }`); `hs adopt provider` writes a skeleton,
+  `scripts/haystack-provider.ts`, that does it.
 - IDs are authored and stable. A line number, the claim's words, a file path or
   a test name never makes an ID.
 - A set digest is `sha256:` over the sorted IDs, joined by newlines.

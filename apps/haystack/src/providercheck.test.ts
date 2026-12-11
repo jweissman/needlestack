@@ -36,6 +36,16 @@ emit(m);
 
 const verdicts = (r: Awaited<ReturnType<typeof checkProvider>>) => Object.fromEntries(r.checks.map((c) => [c.rule, c.verdict]));
 
+test("a provider printing a bare array fails, says so, and points at the wrap shape and the skeleton (NS-479)", async () => {
+  const r = await checkProvider(repo('console.log(JSON.stringify([{ id: "X-1" }])); process.exit(0);'), "bun provide.ts", { worktree: false });
+  expect(r.outcome).not.toBe("holds");
+  const text = JSON.stringify(r);
+  expect(text).toContain("bare JSON array of 1 entry");
+  expect(text).toContain('\\"schema\\": 1');
+  expect(text).toContain("items");
+  expect(text).toContain("scripts/haystack-provider.ts");
+});
+
 test("a provider written with packages/provider holds every rule, here and from a linked worktree, and nothing is kept (NS-351)", async () => {
   const root = repo();
   const r = await checkProvider(root, "bun provide.ts");
