@@ -57,6 +57,8 @@ export const command: Command = {
   usage: [
     "adopt provider --command CMD [--oracle CMD] [--name N] [--inputs \"GLOB …\"] [--apply] [--json]",
     "                                      the files a provider-backed gate needs, and why; --apply writes only those",
+    "adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)",
+    "adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain",
     "adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree",
     "adopt promote [--keep-oracle] [--apply]   once readiness holds, the change that makes hs verify the first gate",
   ],

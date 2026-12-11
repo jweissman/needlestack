@@ -1,6 +1,6 @@
 # The operator briefing
 
-`hs attention` opens with a briefing (NS-369, the integrator's wishlist, [issue 10](https://github.com/jweissman/needlestack/issues/10)):
+`hs stats attention` opens with a briefing (NS-369, the integrator's wishlist, [issue 10](https://github.com/jweissman/needlestack/issues/10)):
 what a person needs before choosing what to do, and the one line that says what to do first. `--json` carries it as
 `briefing`. The feed below it ("Needs you", "Watching") is unchanged.
 
@@ -47,7 +47,7 @@ The signals and the rules are in [briefing.ts](../../apps/haystack/src/briefing.
 
 Every receipt and kept gate envelope records a digest of the worktree when it was taken (`worktree.ts`: `clean`, or a
 hash of the changed and untracked-not-ignored paths and their contents; one `git status`, no whole-tree hashing). `hs stats`
-and `hs attention` compare it with the digest now. When they differ, `stats` shows the gate as `? verify passed ... for <rev>`
+and `hs stats attention` compare it with the digest now. When they differ, `stats` shows the gate as `? verify passed ... for <rev>`
 with `current: unknown (worktree changed since <rev>)` (`--json`: `inputs_changed: true`, `current: "unknown"`), the briefing
 marks the gate stale, and `attention` lists "Verification is out of date for this worktree" under Needs you instead of saying
 nothing needs you. Running `hs verify` on the edited tree speaks for it again. A receipt older than the digest is judged by its

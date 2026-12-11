@@ -1,6 +1,6 @@
 # News
 
-`hs news [--since REF | --days N] [--json]` is the short answer to "what is going on": at most eight lines, most
+`hs stats news [--since REF | --days N] [--json]` is the short answer to "what is going on": at most eight lines, most
 important first, each computed from evidence. The design is
 [ways of working, section 6](../design/2026-12-09-ways-of-working.md). It is a workflow command, beside `attention`
 and `sprint`: it says what moved and what needs a person, and it writes nothing.
@@ -22,7 +22,7 @@ the same lines as strings.
 
 ## The mission line elsewhere
 
-When `.haystack` has `[missions]` and one mission is active, `hs stats`, `hs attention`, `hs health` and `hs publish`
+When `.haystack` has `[missions]` and one mission is active, `hs stats`, `hs stats attention`, `hs stats health` and `hs publish`
 start with the mission line, and their `--json` carries it as a `mission` field (the same object `hs mission --json`
 gives). Without `[missions]`, or with no single active mission, their output is byte-identical to before.
 

@@ -34,7 +34,7 @@ hs pins --run                        # run every pin's proof and record the resu
 ```
 
 **How it composes:**
-- pins feed the **features** facet of `hs health` (delivered, and proven);
+- pins feed the **features** facet of `hs stats health` (delivered, and proven);
 - the tutor's "atlas and pins" lesson;
 - the burnzone: an item in a pinned capability is checkable;
 - `hs ci`'s PR comment: which pins a change touches.

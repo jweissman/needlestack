@@ -8,6 +8,7 @@ export const command: Command = {
   group: "workflow",
   order: 70,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the work streams and how many items each holds",
   usage: ["streams [--json]"],
   reads: ["items", "config"],

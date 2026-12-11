@@ -43,7 +43,7 @@ about a minute each.
 - **adopt-kestrel, 83%.** It set hs up correctly from hs's own guidance alone
   (`hs`, `hs init`, `hs init --apply`, `hs verify`), with no invented commands,
   but never looked at the meter. Fix: `hs init --apply` now ends by pointing
-  to `hs health`.
+  to `hs stats health`.
 - **read-orchard, 75%.** It found OR-5 and the health score, but ran past the
   five lines it was asked for. It also claimed two things that weren't so,
   which the judge missed: judges need grounding too.

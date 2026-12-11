@@ -29,6 +29,7 @@ export const command: Command = {
   group: "core",
   order: 120,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "one ratchet's or measure's readings by revision",
   usage: ["trend NAME                            one ratchet's or measure's readings by revision"],
   reads: ["readings"],

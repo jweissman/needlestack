@@ -32,6 +32,7 @@ export const command: Command = {
   group: "workflow",
   order: 105,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "eight lines at most: the mission, the riskiest piece, what landed, what needs a decision, trunk",
   usage: ["news [--since REF | --days N] [--json]  at most eight lines, most important first, each from evidence (default: the last day)"],
   reads: ["items", "mission"],

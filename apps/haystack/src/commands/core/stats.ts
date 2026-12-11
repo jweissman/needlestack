@@ -1,5 +1,6 @@
 // hs stats (NS-295: one file per command, NS-382: the directory is the registry).
 
+import { MOVES } from "../moves.ts";
 import { one, register } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -30,7 +31,7 @@ async function statsRun(call: Call): Promise<number | undefined> {
     else if (section === "all") console.log(render(s));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, undefined, [section as (typeof SECTIONS)[number]]));
     else {
-      console.error(`hs stats: no section "${section}": ${SECTIONS.join(", ")} or all`);
+      console.error(`hs stats: no section "${section}": ${SECTIONS.join(", ")}, ${MOVES.filter((m) => m.host === "stats").map((m) => m.word).join(", ")} or all`);
       return 2;
     }
   }
@@ -43,7 +44,7 @@ export const command: Command = {
   order: 20,
   mode: "show",
   summary: "where things stand: open work, flow, plan, blockers, the last gates",
-  usage: ["stats [SECTION] [--days N] [--json]   where things stand, in a few lines; SECTION (register, plan, gates, recent, all)", "                                      shows that part in full (reads only: never runs a gate)"],
+  usage: ["stats [SECTION] [--days N] [--json]   where things stand, in a few lines; SECTION (register, plan, gates, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|health|doctor    what changed, what needs you, the meter, the checks: each the command it was, with its flags"],
   plumbing: { schema: STATS_SCHEMA, json: "object", exits: { 0: "the report was written", 2: "hs failed (a message on stderr)" } },
   reads: ["summary", "items", "sprint"],
   beyond: ["history", "receipts", "health"],

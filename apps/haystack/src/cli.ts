@@ -5,11 +5,13 @@
 // The commands live in one registry (commands/, NS-295): each is a plain object with a group, a mode, a summary,
 // its help lines and what it is made of. This file finds the root, reads the options, and dispatches.
 
+import { moveOf, movedCall, moveTarget } from "./commands/moves.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { findRoot } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
+import type { Call } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
@@ -64,16 +66,22 @@ async function main(argv: string[]): Promise<number> {
     console.log(`hs ${t.version} (${t.revision})`);
     return 0;
   }
-  const command = COMMANDS.find(subject);
+  let command = COMMANDS.find(subject);
   // A pure run reads no local state and writes none (NS-297): set before anything resolves the state directory.
   // This process only: the checks it starts (bun test, providers) keep their own state as usual.
   if (o.flags.has("pure") && command?.context !== false) (await import("./state.ts")).setPure(true);
   let ctx: Promise<RunContext> | undefined;
-  const call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
+  let call: Call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
 
+  // NS-500: a command that moved under another runs as itself: its flags, output and exit code are what its old name gave.
+  const move = command ? moveOf(command.name, o) : undefined;
+  if (command && move) {
+    call = movedCall(call, move);
+    command = moveTarget(COMMANDS, move);
+  }
   if (command) {
     // A flag the command does not take is refused before it runs (NS-467). Support tasks and capabilities pass their words through, below.
-    const refused = unknownFlag(command, o);
+    const refused = unknownFlag(command, call.o);
     if (refused) {
       console.error(refused);
       return 2;

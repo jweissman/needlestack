@@ -38,6 +38,7 @@ export const command: Command = {
   group: "core",
   order: 170,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "held numbers already checked in, and whether a ratchet gates each",
   usage: ["baselines [--json]                    held numbers already checked in (JSON baseline, ratchet and census files),", "                                      whether a ratchet gates each; not valid JSON exits 1"],
   beyond: ["files"],

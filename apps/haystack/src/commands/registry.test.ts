@@ -62,8 +62,8 @@ test("the steward and the warden name only commands the registry holds, and the 
 test("each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)", () => {
   const { onKernel, gaps } = plumbingGaps(COMMANDS);
   expect(onKernel).toContain("atlas");
-  expect(onKernel).toContain("tidy");
-  expect(gaps.get("history")).toContain("punchlist");
+  expect(onKernel).toContain("notes");
+  expect(gaps.get("history")).toContain("stats");
 });
 
 test("the registry is the directory: every file under commands/<group>/ is registered, and nothing else is (NS-382)", async () => {

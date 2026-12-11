@@ -32,7 +32,7 @@ and proof.
 
 ## The defect map (the punchlist)
 
-`hs punchlist --why` puts open defects and friction in work order:
+`hs register punchlist --why` puts open defects and friction in work order:
 - P0s first;
 - then severity × impact;
 - impact read from the capability each one sits in.
@@ -47,7 +47,7 @@ lists it. Boundary crossings are debt with an address.
 
 ## The meter
 
-`hs health` turns the three maps into one score, 0 to 100, with each part
+`hs stats health` turns the three maps into one score, 0 to 100, with each part
 labelled by what it counts:
 
 | Part | Counts | Weight |
@@ -60,7 +60,7 @@ A part with nothing to judge does not count. A repository with no register is
 **unknown**, never "thriving". `hs stats` opens with the meter, `hs fleet` shows
 it per repository, and the pals read it from the shelf.
 
-**Try it:** `hs health` in examples/orchard shows 71, healthy. OR-5 (a P1
+**Try it:** `hs stats health` in examples/orchard shows 71, healthy. OR-5 (a P1
 defect) weighs most.
 
 **Owed:** human acceptance as a fourth part (NS-250), and the meter over time

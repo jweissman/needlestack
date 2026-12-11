@@ -31,6 +31,7 @@ export const command: Command = {
   group: "people",
   order: 20,
   mode: "check",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "checks on this hs and the project; a question is answered from them by a local model",
   usage: ["doctor [QUESTION] [--json]            the health manager: checks on this hs and the project (exit 1 on a failure);", "                                      a question is answered from the findings by a local model ([doctor] endpoint)"],
   reads: ["items"],

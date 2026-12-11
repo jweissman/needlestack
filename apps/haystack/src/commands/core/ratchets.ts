@@ -21,9 +21,9 @@ export const command: Command = {
   order: 80,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["update"],
+  booleans: ["update", "baselines"],
   summary: "numbers that may only get better; --update tightens improved baselines",
-  usage: ["ratchets [--update] [--json]"],
+  usage: ["ratchets [--update] [--json]", "ratchets --baselines [--json]        held numbers already checked in, and whether a ratchet gates each"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["verify", "readings"],
   beyond: ["baseline writes"],

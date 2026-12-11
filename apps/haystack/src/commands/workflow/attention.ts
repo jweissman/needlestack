@@ -19,6 +19,7 @@ export const command: Command = {
   group: "workflow",
   order: 110,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "what needs you now, what is being watched, and that the rest is quiet",
   usage: ["attention [--json]                    what needs you now, what is being watched, and that the rest is quiet"],
   reads: ["items", "verify"],

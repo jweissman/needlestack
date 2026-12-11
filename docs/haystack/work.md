@@ -60,11 +60,11 @@ without splitting the world into flags.
   release = "required"` (default `optional`) it also refuses until a `v*` tag cut from
   the sprint has a succeeded release run (`hs sprint retro` shows the release and the
   command that cuts one); `--no-release --reason R` closes without one, recorded.
-- **`hs kanban`** is the board; `--sprint` shows only the sprint's cards.
+- **`hs register kanban`** is the board; `--sprint` shows only the sprint's cards.
 
 ## The burnzone
 
-`hs burnzone` is the tranche an agent may work **with nobody watching**. An item
+`hs register burnzone` is the tranche an agent may work **with nobody watching**. An item
 is in it when:
 - an agent owns it, and it is ready (its needs are closed, no lane works it);
 - it is not a P0 (stop-the-line items get a person's eye) and not a decision;
@@ -99,7 +99,7 @@ lanes, burnzone), so an agent driving it needs almost nothing. This one line
 was enough for a local model (codex on gpt-oss-20b) on 2026-12-03:
 
 > You are the fire warden for this repository. Run `bun bin/hs warden`, then
-> `bun bin/hs burnzone`, and write a plan for a person in at most eight lines.
+> `bun bin/hs register burnzone`, and write a plan for a person in at most eight lines.
 
 It ran both, and returned an accurate plan: three lanes to remove, an item per
 stream with its reason, and what blocks the rest.

@@ -34,6 +34,7 @@ export const command: Command = {
   group: "workflow",
   order: 76,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the standing deltas: each initiative's change this sprint against its per-sprint target",
   usage: ["initiatives [--sprint S-N] [--json]   each [initiative.NAME]: the measure at the sprint's start, now, the delta and the one needed;", "                                      met, missed or unknown (no reading at the start is never a pass)"],
   reads: ["config"],

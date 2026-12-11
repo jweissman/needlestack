@@ -81,7 +81,7 @@ file and line each lives in: they gate and tighten the same way, named
 `PROVIDER/NAME` ([providers](providers.md)).
 
 **How it composes:**
-- a slipped ratchet weighs on the **debt** facet of `hs health`;
+- a slipped ratchet weighs on the **debt** facet of `hs stats health`;
 - the doctor names it;
 - gates can require `ratchets`;
 - a [measure](measures.md) is the same number without the judgement.

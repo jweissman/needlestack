@@ -13,7 +13,7 @@ The register's own initiative rows (kind `initiative`, `I-0`…) read as epics t
 one is in it. No register needs rewriting. Initiative rows are the frame, not work: they are in no epic and never count
 as uncovered or toward a total. An item may be in several epics (a declared one that shares an initiative's id is one epic).
 
-## `hs epics [--json]`
+## `hs register epics [--json]`
 
 For each epic: its items by **effective state** (open, active, held, closed) and `closed / total` as a percentage
 (nothing excluded, held included). Held is effective: a held item, or an open one in a held initiative, counts as held.

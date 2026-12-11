@@ -28,6 +28,7 @@ export const command: Command = {
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["why"],
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "open defects and friction in work order",
   usage: ["punchlist [--kind K] [--why] [--json] open defects and friction in work order: P0s, then severity × impact"],
   reads: ["items", "atlas"],

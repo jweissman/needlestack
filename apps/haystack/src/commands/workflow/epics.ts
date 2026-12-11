@@ -29,6 +29,7 @@ export const command: Command = {
   group: "workflow",
   order: 75,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the epics: each one's items by effective state and % complete, uncovered items, overlaps",
   usage: ["epics [--json]                       [epic.NAME] selectors plus the register's initiative rows: items by effective state, % complete,", "                                      the register's totals, items in no epic, and items in two or more"],
   reads: ["items", "config"],

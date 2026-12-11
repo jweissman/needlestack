@@ -50,6 +50,7 @@ export const command: Command = {
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["run", "adoption", "gate-readiness"],
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "watch a repository without changing it, then propose the smallest first gate",
   usage: [
     "shadow [--run] · shadow report [--days N] [--apply]   watch a repository without changing it, then propose the smallest first gate",

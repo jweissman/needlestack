@@ -18,6 +18,7 @@ export const command: Command = {
   group: "workflow",
   order: 30,
   mode: "show",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "grooming: look-alike items, items with no owner or capability",
   usage: ["tidy [--json]                         grooming: look-alike items, items with no owner, items with no capability"],
   reads: ["items"],

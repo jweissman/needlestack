@@ -12,7 +12,7 @@ unit = "lines"
 inputs = ["src/**/*.ts"]      # cached by content: a measure costs nothing when its inputs have not changed
 ```
 
-`hs measure` reads them all, `hs trend NAME` shows one by revision, and `hs
+`hs measure` reads them all, `hs ratchet NAME --trend` shows one by revision, and `hs
 stats` draws them as sparklines. A measure is where a ratchet starts: watch it
 for a week, and adopt it as a ratchet once you know which way it should go.
 

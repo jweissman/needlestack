@@ -34,6 +34,7 @@ export const command: Command = {
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["explain"],
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the meter: defects, features, debt and newcomers, from the register, pins, ratchets, notes",
   flags: ["explain"],
   usage: ["health [--json]                       the meter: defects, features and debt, from the register, pins, ratchets, notes"],

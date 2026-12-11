@@ -19,6 +19,7 @@ export const command: Command = {
   group: "core",
   order: 240,
   mode: "plan",
+  hidden: true, // moved (NS-500): kept one release as an alias
   summary: "what to remove so plain Markdown and tests remain (--apply removes it)",
   usage: ["offboard [--apply] [--json]           what to remove so plain Markdown and tests remain; --apply removes it (no commit)"],
   beyond: ["files"],
