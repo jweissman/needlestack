@@ -720,8 +720,10 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
     const scripts = (json.scripts ??= {});
     const says: string[] = [];
     if (!Object.values(scripts).some((c) => /\bhs verify\b|\bhaystack verify\b/.test(c))) {
-      scripts.haystack = "hs verify";
-      says.push('add "haystack": "hs verify"');
+      // Never overwrite a script the repository already has under that name (Kyrie's own gate is "haystack").
+      const name = !scripts.haystack ? "haystack" : "hs:verify";
+      scripts[name] = "hs verify";
+      says.push(`add "${name}": "hs verify"`);
       const check = CHECKS.find((n) => scripts[n]);
       if (check) {
         scripts[check] = `hs verify && ${scripts[check]}`;

@@ -38,7 +38,7 @@ with schema 1 (field by field in [providers.md](providers.md)):
 - IDs are authored and stable. A line number, the claim's words, a file path or
   a test name never makes an ID.
 - A set digest is `sha256:` over the sorted IDs, joined by newlines.
-- Optional fields stay optional: history you don't have stays unknown.
+- Optional fields stay optional: history you don't have stays unknown. An item's fields are id, what, state, kind, pri, capability, file, line, said, date, section, owner, needs and source (providers.md lists them).
 - [`examples/magpie/script/spec-pins.ts`](../../examples/magpie/script/spec-pins.ts)
   is a provider of about 40 lines.
 

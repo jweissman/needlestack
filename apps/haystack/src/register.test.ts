@@ -275,3 +275,19 @@ test("NS-426: closure is not delivery: self-duplicates and contradictory reasons
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("unknown states are one finding per state with a count and examples; a provider item shows its file and line, not an index (R2 provider)", async () => {
+  const { providerRows } = await import("./register.ts");
+  const items = [
+    ...Array.from({ length: 5 }, (_, k) => ({ id: `T${k + 1}`, what: "w", state: "reference", file: "spec/a.md", line: 10 + k })),
+    { id: "T9", what: "w", state: "open", kind: "defect" },
+  ];
+  const rows = (await providerRows("", "provider:native", { native: items }))!;
+  const { faults } = normalize(rows);
+  expect(faults).toEqual([
+    'spec/a.md:10: 5 items have unknown state "reference", e.g. T1, T2, T3 (say which state it means in .haystack: [register] states = { closed = ["reference"] }, or open, active, held)',
+  ]);
+  expect(normalize(rows, { states: { closed: ["reference"] } }).faults).toEqual([]);
+  // Without a file, the index stays the only place there is.
+  expect(normalize((await providerRows("", "provider:native", { native: [{ id: "A", what: "w", state: "zzz" }] }))!).faults[0]).toStartWith("provider:native:1: A has unknown state");
+});

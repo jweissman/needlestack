@@ -133,3 +133,23 @@ test("a worktree missing a dependency gets the link advice (NS-476)", () => {
   expect(missingHint(root)).toContain('link = ["node_modules"]');
   expect(missingHint(root, { link: ["node_modules"] })).toContain("link the directory that holds it too");
 });
+
+test("provider check judges state words as hs verify does: one grouped line, the same fix, and [register] states clears it (R2 provider)", async () => {
+  const body = `m.items = ["K-1", "K-2", "K-3", "K-4"].map((id) => ({ id, what: "w", state: "reference" })); m.summary = undefined;`;
+  const root = repo(body);
+  const r = await checkProvider(root, "bun provide.ts", { worktree: false, name: "native" });
+  expect(r.outcome).toBe("fails");
+  const items = r.checks.find((c) => c.rule === "items")!;
+  expect(items.verdict).toBe("fails");
+  expect(items.detail).toHaveLength(1);
+  expect(items.detail[0]).toContain('4 items have unknown state "reference", e.g. K-1, K-2, K-3');
+  expect(items.detail[0]).toContain('[register] states = { closed = ["reference"] }');
+  expect(r.next).toContain('[register] states = { closed = ["reference"] }');
+  const ok = await checkProvider(root, "bun provide.ts", { worktree: false, name: "native", register: { states: { closed: ["reference"] } } });
+  expect(verdicts(ok).items).toBe("holds");
+});
+
+test("a manifest item named priority, which hs does not read, is a fault that names pri (R2 provider)", async () => {
+  const r = await checkProvider(repo(`m.items[0].priority = "S1"; m.summary = undefined;`), "bun provide.ts", { worktree: false });
+  expect(r.checks.find((c) => c.rule === "items")!.detail[0]).toContain('"priority" is not a field; priority is "pri"');
+});

@@ -262,3 +262,21 @@ test("the shortlist takes one task per role, deterministically: a bare make test
     expect(supportPlan(await discover(root)).proposed.map((p) => p.name)).toEqual(["test"]);
   });
 });
+
+test("init does not propose a script name the repository already has; it says nothing when the script already runs hs verify (R2 provider)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-wire-"));
+  try {
+    await Bun.write(join(root, "package.json"), JSON.stringify({ scripts: { haystack: "bun scripts/native-gate.ts", test: "bun test" } }));
+    const w = await wiring(root, await discover(root));
+    expect(w.packageJson?.says).toContain('add "hs:verify": "hs verify"');
+    expect(w.packageJson?.says.join("\n")).not.toContain('add "haystack"');
+    const next = JSON.parse(w.packageJson!.next);
+    expect(next.scripts.haystack).toBe("bun scripts/native-gate.ts");
+    expect(next.scripts["hs:verify"]).toBe("hs verify");
+
+    await Bun.write(join(root, "package.json"), JSON.stringify({ scripts: { haystack: "hs verify", test: "bun test" } }));
+    expect((await wiring(root, await discover(root))).packageJson).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

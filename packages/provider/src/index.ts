@@ -187,6 +187,7 @@ export function validate(value: unknown, opts: { revision?: string } = {}): Faul
   const caps = Array.isArray(m.capabilities) ? new Set(ids.capabilities) : undefined;
   for (const item of Array.isArray(m.items) ? (m.items as Item[]) : []) {
     if (typeof item?.what !== "string" || typeof item?.state !== "string") fault("items", `item ${item?.id ?? "?"} needs what and state`, item?.id);
+    if ((item as { priority?: unknown })?.priority !== undefined && item.pri === undefined) fault("items", `item ${item.id}: "priority" is not a field; priority is "pri" (S0-S3, P0-P3, high/medium/low or a number)`, item.id);
     if (item?.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(item.date))) fault("items", `item ${item.id}: date ${JSON.stringify(item.date)} is not YYYY-MM-DD`, item.id);
     if (caps && item?.capability && !caps.has(item.capability)) fault("references", `item ${item.id}: capability ${item.capability} is not in the capabilities list`, item.id);
   }

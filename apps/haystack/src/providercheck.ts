@@ -5,7 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } fro
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
+import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { shell } from "./execute.ts";
+import { normalize, providerRows } from "./register.ts";
 
 export const CHECK_SCHEMA = 1;
 
@@ -151,7 +153,7 @@ const head = (root: string) => Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd
  * Checks a provider command in `root`: twice here, once from a temporary linked worktree at HEAD (removed after).
  * `worktree: false` skips the third run.
  */
-export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup } = {}): Promise<ProviderCheck> {
+export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup; register?: RegisterConfig } = {}): Promise<ProviderCheck> {
   const timeout = opts.timeout ?? 600;
   const revision = head(root);
   const checks: Check[] = [];
@@ -174,7 +176,10 @@ export async function checkProvider(root: string, command: string, opts: { timeo
   const faults = validate(read.value, { revision });
   for (const rule of ["schema", "revision", "lists", "ids", "summary", "references", "items", "proofs"]) {
     const mine = faults.filter((f: Fault) => f.rule === rule || (rule === "lists" && f.rule === "json"));
-    put(rule, mine.length ? "fails" : "holds", mine.map((f) => f.message), mine.flatMap((f) => (f.id ? [f.id] : [])));
+    const messages = mine.map((f) => f.message);
+    // The state vocabulary is judged by the function hs verify uses (normalize), so this fails first, with the same line.
+    if (rule === "items") messages.push(...(await stateFaults(read.value, opts.register, opts.name ?? "provider")));
+    put(rule, messages.length ? "fails" : "holds", messages, mine.flatMap((f) => (f.id ? [f.id] : [])));
   }
   const m = read.value as Partial<Manifest>;
   const counts = { items: m.items?.length ?? 0, pins: m.pins?.length ?? 0, capabilities: m.capabilities?.length ?? 0 };
@@ -220,6 +225,15 @@ export async function checkProvider(root: string, command: string, opts: { timeo
   return finish(command, revision, runs, checks, counts, opts.name);
 }
 
+/** Unknown-state findings for a manifest's items, exactly as the register reads them (grouped by state). */
+async function stateFaults(value: unknown, register: RegisterConfig | undefined, name: string): Promise<string[]> {
+  const items = (value as { items?: unknown })?.items;
+  if (!Array.isArray(items)) return [];
+  const usable = items.filter((i) => i && typeof i.id === "string" && typeof i.what === "string" && typeof i.state === "string");
+  const rows = (await providerRows("", `provider:${name}`, { [name]: usable })) ?? [];
+  return normalize(rows, register ?? {}).faults.filter((f) => /unknown state/.test(f));
+}
+
 function changedIds(a: Manifest, b: Manifest): string[] {
   const out: string[] = [];
   for (const k of ["items", "pins", "capabilities"] as const) {
@@ -261,7 +275,9 @@ function nextStep(c: Check): string {
       ids: `give each identity one authored, non-empty id${at}`,
       summary: "build the summary with manifest(…) or summarize(…) from packages/provider rather than by hand",
       references: `name only capabilities the manifest lists, or list them${at}`,
-      items: `give each item what and state, and dates as YYYY-MM-DD${at}`,
+      items: c.detail.some((d) => /unknown state/.test(d))
+        ? `say what each state means: ${/\[register\] states = \{[^}]*\}/.exec(c.detail.find((d) => /unknown state/.test(d))!)?.[0] ?? "[register] states = { closed = [...] } in .haystack"}`
+        : `give each item what and state, and dates as YYYY-MM-DD${at}`,
       proofs: `give each pin holds (true or false) and at least one proof with a file and a test${at}`,
       deterministic: `make the output depend only on the repository: no times, random order or environment${at}`,
       order: "sort the lists by id (manifest(…) does)",

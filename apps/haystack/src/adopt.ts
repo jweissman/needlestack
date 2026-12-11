@@ -107,12 +107,43 @@ ${worktreeNeeds(root)}
 // capabilities with authored, stable IDs. It imports nothing, so it runs wherever bun does. The few lines under the
 // mapping are the schema-1 wire format (sorted lists, counts, set digests); leave them be.
 // Check it with: hs provider check --name ${name}
-type Capability = { id: string; title?: string; description?: string; path?: string[] };
-type Item = { id: string; what: string; state: string; capability?: string; file?: string; line?: number; date?: string };
-type Pin = { id: string; capability: string; claim: string; holds: boolean; proofs: { file: string; test: string }[]; detail?: string[] };
+type Capability = {
+  id: string; // authored and stable
+  title?: string;
+  description?: string;
+  path?: string[]; // its place in the map, as headings from the top: ["Play", "Travel"]
+};
+type Item = {
+  id: string; // authored and stable: never a line number, the words of the claim, a file path or a test name
+  what: string; // one line: what the item is
+  state: string; // open, active, closed or held, or a word of the repository's own named in .haystack [register] states
+  kind?: string; // defect, requirement, initiative, ...; hs's default is "requirement"
+  pri?: string; // priority, named "pri" (not "priority"): S0-S3, P0-P3, critical/major/minor/trivial, high/medium/low or a number
+  capability?: string; // the id of the capability it concerns
+  file?: string; // where the item is written, relative to the repository root (shown in findings in place of an index)
+  line?: number; // the line in that file
+  said?: string; // the state or note as the repository words it ("in progress", "wontfix"): shown as written
+  date?: string; // when it was opened, YYYY-MM-DD; leave it out when unknown
+  section?: string; // the heading or group it sits under
+  owner?: string; // who holds it: human, agent, a name
+  needs?: string[]; // ids of items it waits on
+  source?: string; // the document it lives in
+};
+type Pin = {
+  id: string; // authored and stable
+  capability: string; // a capability id from the list above
+  claim: string; // the sentence that is true or not
+  holds: boolean; // whether it holds now
+  proofs: { file: string; test: string }[]; // at least one: the file, and the test, scenario or check in it
+  detail?: string[]; // why it does not hold, when it does not
+};
 
 const capabilities: Capability[] = []; // e.g. { id: "wayfinding", title: "Wayfinding", path: ["Play", "Travel"] }
-const items: Item[] = []; // e.g. { id: "OR-162", what: "…", state: "open", capability: "wayfinding", file: "doc/bugs.md", line: 12 }
+const items: Item[] = []; // e.g. { id: "OR-162", what: "…", state: "open", kind: "defect", pri: "S1", capability: "wayfinding", file: "doc/bugs.md", line: 12, owner: "human" }
+// A pin maps a claim to its proof, and a capability groups them; for each feature of yours that says "this holds":
+//   pins.push({ id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "a route has no gaps", holds: true,
+//     proofs: [{ file: "features/travel.feature", test: "route is continuous" }] });
+//   capabilities.push({ id: "wayfinding", title: "Wayfinding", path: ["Play", "Travel"] });
 const pins: Pin[] = []; // e.g. { id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "…", holds: true, proofs: [{ file: "features/travel.feature", test: "route is continuous" }] }
 
 // The wire format: stdout is exactly one JSON manifest; anything for people goes to stderr.

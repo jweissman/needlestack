@@ -129,6 +129,32 @@ other than 1 fails clearly. Items may carry their history, all optional:
   "source": "doc/architecture/bugs.md" }
 ```
 
+Every item field, and only these (an unknown name such as `priority` is
+ignored, and `hs provider check` says so):
+
+| field | needed | meaning |
+|---|---|---|
+| `id` | yes | authored and stable |
+| `what` | yes | one line: what the item is |
+| `state` | yes | `open`, `active`, `closed`, `held`, or a word of yours named in `[register] states` |
+| `kind` | no | `defect`, `requirement`, `initiative`, …; default `requirement` |
+| `pri` | no | priority, named `pri`: `S0`-`S3`, `P0`-`P3`, `critical`/`major`/`minor`/`trivial`, `high`/`medium`/`low` or a number; without it lint says `missing-priority` |
+| `capability` | no | the ID of a capability it concerns |
+| `file`, `line` | no | where it is written; findings show `file:line` instead of an index |
+| `said` | no | the state or note as the repository words it |
+| `date` | no | when it was opened, YYYY-MM-DD |
+| `section` | no | the heading or group it sits under |
+| `owner` | no | who holds it |
+| `needs` | no | a list of item IDs it waits on |
+| `source` | no | the document it lives in |
+
+A pin is `id`, `capability`, `claim`, `holds` and `proofs` (each `file` and `test`), with `detail` for why it
+does not hold. `hs adopt provider --apply` writes a skeleton that types every field above.
+
+A state hs does not know is one finding per state, not per item: `hs provider check`, `hs verify` and `hs lint`
+say how many items carry it, three example IDs, and the one line to add:
+`[register] states = { closed = ["reference"] }`.
+
 `date` is YYYY-MM-DD and `needs` a list of IDs; anything else is a fault. History
 that is missing stays unknown. `hs stats` says "(N of unknown age)" and that
 flow in a `provider:` source is unknown to git. It never shows "0d" or zero

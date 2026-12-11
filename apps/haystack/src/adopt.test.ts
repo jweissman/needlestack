@@ -334,3 +334,11 @@ test("the provider skeleton imports nothing from needlestack and runs, outside a
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("the provider skeleton types every optional field a manifest item accepts, and shows a pin and a capability (R2 provider)", () => {
+  const skeleton = planAdoption(dir(), {}).files.find((f) => f.path === "scripts/haystack-provider.ts")!.text;
+  for (const field of ["kind", "pri", "capability", "file", "line", "said", "date", "section", "owner", "needs", "source"]) expect(skeleton).toMatch(new RegExp(`\\b${field}\\?:`));
+  expect(skeleton).toContain("pins.push(");
+  expect(skeleton).toContain("capabilities.push(");
+  expect(skeleton).toContain('proofs: [{ file:');
+});

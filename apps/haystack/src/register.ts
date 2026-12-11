@@ -139,6 +139,8 @@ export interface RegisterRow {
   cells: Record<string, string>;
   /** How the row is written (NS-218); a table row when absent. */
   shape?: "table" | "checklist" | "heading" | "frontmatter";
+  /** Where to point a reader when `source:line` is not a place (a provider's item has an index): its own file and line. */
+  at?: string;
   /** For heading and front-matter shapes: the line each field is written on, by its own name. */
   fields?: Record<string, number>;
   /** For heading and front-matter shapes: the line after which a new field goes. */
@@ -442,8 +444,10 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
   const faults: string[] = [];
   const seen = new Map<string, Item>();
   const items: Item[] = [];
+  // Unknown states, one finding per state (R2 provider): the first sighting holds the place, the rest are counted.
+  const unknown = new Map<string, { at: number; ids: string[]; where: string; near?: string }>();
   for (const row of rows) {
-    const where = `${row.source}:${row.line}`;
+    const where = row.at ?? `${row.source}:${row.line}`;
     const item: Item = {
       id: "",
       what: "",
@@ -489,13 +493,25 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     if (prior) faults.push(`${where}: duplicate id ${item.id} (first at ${prior.source}:${prior.line})`);
     if (item.state && !stateOf(item.state, words)) {
       // A typo of a known word, or a word of the repository's own that nobody has said the meaning of yet.
-      const near = Object.values(words).flat().find((w) => w.length > 3 && within(item.state, w, 2));
-      faults.push(`${where}: ${item.id} has unknown state "${item.state}" (${near ? `did you mean "${near}"?` : `say which state it means in .haystack: [register] states = { closed = ["${item.state}"] }, or open, active, held`})`);
+      const seenState = unknown.get(item.state);
+      if (seenState) seenState.ids.push(item.id);
+      else {
+        const near = Object.values(words).flat().find((w) => w.length > 3 && within(item.state, w, 2));
+        unknown.set(item.state, { at: faults.length, ids: [item.id], where, near });
+        faults.push("");
+      }
     }
     if (!kinds.includes(item.kind)) faults.push(`${where}: ${item.id} has unknown kind "${item.kind}"`);
     const fixed = inOrder(item);
     seen.set(fixed.id, fixed);
     items.push(fixed);
+  }
+  for (const [state, u] of unknown) {
+    const fix = u.near ? `did you mean "${u.near}"?` : `say which state it means in .haystack: [register] states = { closed = ["${state}"] }, or open, active, held`;
+    faults[u.at] =
+      u.ids.length === 1
+        ? `${u.where}: ${u.ids[0]} has unknown state "${state}" (${fix})`
+        : `${u.where}: ${u.ids.length} items have unknown state "${state}", e.g. ${u.ids.slice(0, 3).join(", ")} (${fix})`;
   }
   // Long-horizon structure: references must resolve and dependencies must not loop.
   for (const item of items) {
@@ -832,6 +848,7 @@ export async function providerRows(root: string, source: string, provided?: Prov
   return items?.map((i, k) => ({
     source,
     line: k + 1,
+    ...(i.file ? { at: i.line ? `${i.file}:${i.line}` : i.file } : {}),
     section: i.section ?? i.file ?? "",
     cells: {
       id: i.id,
