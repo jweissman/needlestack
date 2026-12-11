@@ -87,7 +87,7 @@ describe("the adoption candidate, from a fresh clone", () => {
     await write("spec/wanted.mag", wanted.replace(/scenario harbour-tides[\s\S]*$/, ""));
     const v = await hs(clone, "verify");
     expect(v.code).toBe(1);
-    expect(v.stdout + v.stderr).toContain("1 items in ratchets/specs-census.json are missing: MG-21");
+    expect(v.stdout + v.stderr).toContain("MG-21 disappeared from provider specs");
     await write("spec/wanted.mag", wanted);
   });
 
