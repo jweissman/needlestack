@@ -117,14 +117,16 @@ export function publish(root: string, trunk: string): { sha: string } | { failed
   return { sha };
 }
 
-/** `[land] tidy = true`: remove each lane of a landed entry as `hs lane rm --delete-branch` would; what it cannot take safely is kept and said. */
-export async function tidy(root: string, item: QueueItem): Promise<string[]> {
+/** `[land] tidy = true`: remove each lane of a landed entry (only those in `landed`, when given: a left-out member keeps its lane and branch) as `hs lane rm --delete-branch` would; what it cannot take safely is kept and said. */
+export async function tidy(root: string, item: QueueItem, landed?: string[]): Promise<string[]> {
   const said: string[] = [];
   const lanes = await readLanes(root);
   for (const r of item.refs) {
     if (r.kind !== "lane") continue;
     const lane = lanes.find((l) => l.id === r.name || l.item === r.name);
     if (!lane) continue;
+    // NS-503: a batch member the landing left out (culprit, conflict, deferred) is not landed work: its lane and branch stay.
+    if (landed && !landed.includes(lane.id) && !landed.includes(r.name)) continue;
     try {
       await removeLane(root, lane.id, { deleteBranch: true, tidying: true, trunk: item.trunk === "HEAD" ? undefined : item.trunk });
       said.push(`tidied lane ${lane.id}`);
@@ -191,14 +193,14 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
     const thenDo = [publishing && `push ${trunk} to its upstream`, tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
     const via = ctx.config.land?.queue_support ? `repo:${ctx.config.land.queue_support}` : "hs land";
     /** After a landing: publish, then tidy. Returns the words for the landed transition, or why the publish failed. */
-    const finish = async (item: QueueItem): Promise<{ said: string[] } | { failed: string }> => {
+    const finish = async (item: QueueItem, landed?: string[]): Promise<{ said: string[] } | { failed: string }> => {
       const said: string[] = [];
       if (publishing) {
         const p = publish(root, item.trunk);
         if ("failed" in p) return { failed: p.failed };
         said.push(`published ${p.sha.slice(0, 8)}`);
       }
-      if (tidying) said.push(...(await tidy(root, item)));
+      if (tidying) said.push(...(await tidy(root, item, landed)));
       return { said };
     };
     const unpublish = (item: QueueItem, failed: string) => {
@@ -307,7 +309,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         }
         const why0 = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
         const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}; ${why0.replace(/^landed; /, "")}` : why0;
-        const f = await finish(item);
+        const f = await finish(item, out.length ? done.landed : undefined);
         if ("failed" in f) {
           unpublish(item, f.failed);
           return;

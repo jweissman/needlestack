@@ -153,6 +153,28 @@ describe("[land] publish and tidy (NS-490)", () => {
     expect(existsSync(m.path)).toBe(true);
   });
 
+  for (const how of ["conflict", "culprit"] as const) {
+    test(`NS-503: tidy leaves the lane and branch of a batch member that was left out (${how}); only the landed lane is tidied`, async () => {
+      const { root, bare, lane, run } = repo('publish = "push"\ntidy = true', how === "culprit" ? '["repo:ok", "repo:strict"]' : undefined);
+      const one = await lane("NS-1", "shared.txt");
+      const two = how === "conflict" ? await lane("NS-2", "shared.txt", { "shared.txt": "from two\n" }) : await lane("NS-2", "nostrict.txt");
+      expect(hs(root, "landing", "enqueue", "NS-1,NS-2", "--batch", "--apply").code).toBe(0);
+      const r = run();
+      expect(r.out).toContain("LEFT OUT");
+      expect(r.out).toContain("tidied lane NS-1");
+      expect(r.out).not.toContain("tidied lane NS-2");
+      expect(existsSync(one.path)).toBe(false);
+      expect(existsSync(two.path)).toBe(true);
+      expect((await readLanes(root)).map((l) => l.id)).toEqual(["NS-2"]);
+      const has = (b: string) => Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", b], { cwd: root }).exitCode === 0;
+      expect(has(one.branch)).toBe(false);
+      expect(has(two.branch)).toBe(true);
+      expect(sh(bare, "rev-parse", "main")).toBe(sh(root, "rev-parse", "main"));
+      // the re-queued left-out lane is tried again in the same run and fails again; it never lands
+      expect(readQueue(root).items.some((i) => i.refs.length === 1 && i.refs[0]!.name === "NS-2" && i.state !== "landed")).toBe(true);
+    }, 60_000);
+  }
+
   test("an entry with --accept-config lands a .haystack loosening; one without is refused", async () => {
     const { root, lane, run } = repo("", '["repo:ok", "repo:strict"]');
     // The lane removes the strict requirement from the gate and adds a file that requirement would reject.
