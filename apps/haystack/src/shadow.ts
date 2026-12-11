@@ -340,7 +340,7 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const cases = REQUIRED_CASES.map((name) => {
     const seen = runs.flatMap((r) => r.cases.filter((c) => c.case === name));
     const latest = seen.at(-1);
-    return { case: name, seen: seen.some((c) => c.verdict === "agree" || c.verdict === "disagree"), agreed: latest?.verdict === "agree", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
+    return { case: name, seen: seen.some((c) => c.verdict === "agree" || c.verdict === "stricter" || c.verdict === "disagree"), agreed: latest?.verdict === "agree" || latest?.verdict === "stricter", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
   });
   const blockers: string[] = [];
   if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed`);

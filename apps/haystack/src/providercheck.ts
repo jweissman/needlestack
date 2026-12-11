@@ -1,7 +1,7 @@
 // hs provider check (NS-351, issue #5): run a provider the way hs will, and say everything wrong with it before
 // anything depends on it. It accepts nothing, writes no census and keeps no result: hs's state is untouched.
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
@@ -140,8 +140,48 @@ export function prepareWorktree(root: string, worktree: string, s: WorktreeSetup
 /** Whether output looks like a dependency missing from the worktree (a package or module that is not installed). */
 export const MISSING_DEPENDENCY = /Cannot find (package|module)|ModuleNotFoundError|No module named|Module not found|error\[E0463\]|could not find crate/i;
 
-/** What to do when a worktree lacks a dependency the checkout has. */
-export function missingHint(root: string, s?: WorktreeSetup): string {
+/**
+ * The file a "not found" line names, when it is a path and not a package: Bun's `Module not found "x.ts"`, Node's
+ * `Cannot find module './x.json'`. A bare name without an extension is a package (undefined).
+ */
+export function missingPath(output: string): string | undefined {
+  const m = /Module not found\s+["']([^"']+)["']|Cannot find module\s+["']([^"']+)["']/i.exec(output);
+  const spec = m?.[1] ?? m?.[2];
+  if (!spec) return undefined;
+  return /^\.{1,2}\//.test(spec) || spec.startsWith("/") || /\.\w+$/.test(spec) ? spec : undefined;
+}
+
+const lines = (root: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString().split("\n").filter(Boolean);
+
+/**
+ * Why a path is missing from a worktree: not committed (the worktree is made from HEAD), or git-ignored and so
+ * generated (a worktree has none of those). Undefined when neither: the caller falls back to the package advice.
+ */
+export function missingPathHint(root: string, spec: string, s?: WorktreeSetup): string | undefined {
+  // The importing file is unknown, so match the specifier's tail (its ../ and ./ stripped) against the checkout's paths.
+  const tail = spec.replace(/^(\.{1,2}\/)+/, "").replace(/^\/+/, "").replace(root.replace(/\/+$/, "") + "/", "");
+  if (!tail) return undefined;
+  const hits = (list: string[]) => list.find((c) => c === tail || c.endsWith(`/${tail}`) || (c.endsWith("/") && (tail.startsWith(c) || `${tail}/`.includes(`/${c}`))));
+  const untracked = hits(lines(root, "ls-files", "--others", "--exclude-standard"));
+  if (untracked) return `${untracked} is not committed, so the worktree does not have it: commit it, or run provider check --no-worktree`;
+  const ignored = hits(lines(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory")) ?? (Bun.spawnSync(["git", "check-ignore", "-q", tail], { cwd: root }).exitCode === 0 ? tail : undefined);
+  if (!ignored) return undefined;
+  const linked = (s?.link ?? []).map((l) => l.replace(/\/+$/, ""));
+  if (linked.some((l) => ignored === l || ignored.startsWith(`${l}/`) || tail.startsWith(`${l}/`))) return undefined;
+  if (s?.setup) return `${tail} is generated (git-ignored) and [adopt] setup did not make it: make setup generate it`;
+  let post: unknown;
+  try {
+    post = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts?.postinstall;
+  } catch {}
+  const command = typeof post === "string" && post.trim() ? post.trim() : undefined;
+  return `${tail} is generated (git-ignored), so the worktree does not have it: declare [adopt] setup = ${JSON.stringify(command ?? "<the repo's postinstall or bootstrap command>")}${command ? " (package.json's postinstall)" : ""}`;
+}
+
+/** What to do when a worktree lacks a dependency the checkout has. `output` is what failed: a missing path is told from a missing package. */
+export function missingHint(root: string, s?: WorktreeSetup, output = ""): string {
+  const path = missingPath(output);
+  const why = path ? missingPathHint(root, path, s) : undefined;
+  if (why) return why;
   if (s?.setup) return "a dependency is missing in the worktree even after [adopt] setup: make setup install it";
   if (s?.link?.includes("node_modules")) return "node_modules is linked but the dependency is still missing: link the directory that holds it too (e.g. packages/x/node_modules), or declare [adopt] setup";
   return existsSync(join(root, "node_modules")) ? 'a dependency is missing in the worktree: add [adopt] link = ["node_modules"], or a setup command (e.g. setup = "bun install --frozen-lockfile")' : 'a dependency is missing in the worktree: declare [adopt] setup (e.g. setup = "bun install --frozen-lockfile")';
@@ -213,7 +253,7 @@ export async function checkProvider(root: string, command: string, opts: { timeo
         runs.push({ where: "worktree", ms: there.ms, exit: there.exit, bytes: there.stdout.length, ...(there.timedOut ? { timedOut: true } : {}) });
         const value = readStdout(there.stdout).value as Manifest | undefined;
         const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=no"], { cwd: root, stdout: "pipe" }).stdout.toString().trim();
-        if (there.exit !== 0 || there.timedOut || value === undefined) put("worktree", "fails", [`from a linked worktree it ${there.timedOut ?? (there.exit !== 0 ? `exited ${there.exit}` : "printed no manifest")}`, ...there.stderr.slice(-2), ...(MISSING_DEPENDENCY.test(there.stderr.join("\n")) ? [missingHint(root, opts.adopt)] : [])]);
+        if (there.exit !== 0 || there.timedOut || value === undefined) put("worktree", "fails", [`from a linked worktree it ${there.timedOut ?? (there.exit !== 0 ? `exited ${there.exit}` : "printed no manifest")}`, ...there.stderr.slice(-2), ...(MISSING_DEPENDENCY.test(there.stderr.join("\n")) ? [missingHint(root, opts.adopt, there.stderr.join("\n"))] : [])]);
         else if (canonical(value) !== canonical(m as Manifest)) put("worktree", dirty ? "unknown" : "fails", [dirty ? "differs from here, but this checkout has uncommitted changes the worktree does not: commit or stash, then check again" : differs(m as Manifest, value)], dirty ? [] : changedIds(m as Manifest, value));
         else put("worktree", "holds");
       }

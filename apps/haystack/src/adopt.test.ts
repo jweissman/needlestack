@@ -342,3 +342,29 @@ test("the provider skeleton types every optional field a manifest item accepts, 
   expect(skeleton).toContain("capabilities.push(");
   expect(skeleton).toContain('proofs: [{ file:');
 });
+
+test("parity that did not run every case does not read as success; a stricter hs is not a blocker (R2 check)", () => {
+  const c = (name: string, verdict: ParityRun["cases"][number]["verdict"], why = "x"): ParityRun["cases"][number] => ({ case: name, kind: "source", removed: [], verdict, why });
+  const run = (cases: ParityRun["cases"]): ParityRun => ({ schema: 1, at: new Date().toISOString(), revision: "abc1234abc", tool: "t", provider: "native", cases, disagreements: cases.filter((x) => x.verdict === "disagree").length, established: true });
+  const partial = renderParity(run([c("unchanged", "agree"), c("missing item", "not run", "no way to remove a item: add [adopt.mutations] missing_item"), c("missing pin", "not run", "add [adopt.mutations] missing_pin")]));
+  expect(partial).toContain("? 2 of 3 cases not run (no [adopt.mutations]): parity is incomplete");
+  expect(partial).not.toContain("✓ no disagreement");
+  expect(renderParity(run([c("unchanged", "agree")]))).toContain("✓ no disagreement");
+  const strict = run([c("unchanged", "agree"), c("missing item", "stricter", "hs catches what the native gate misses")]);
+  const text = renderParity(strict);
+  expect(text).toContain("+ hs catches what the native gate misses (missing item)");
+  expect(text).toContain("✓ no disagreement");
+  // Promotion reads it as agreed, not as a disagreement.
+  const cases = gateReadiness([], [strict]).cases;
+  expect(cases.find((x) => x.case === "missing item")).toMatchObject({ seen: true, agreed: true });
+});
+
+test("a native gate that misses a deleted row is stricter-hs, not a disagreement (R2 check)", async () => {
+  const root = needy('link = ["deps"]\n[adopt.mutations]\nmissing_item = "sed -i.bak /K-2/d notes.md && rm notes.md.bak"');
+  writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8").replace('oracle = "sh gate.sh"', 'oracle = "test -f deps/marker.txt"'));
+  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "lax gate"], { cwd: root });
+  const r = await parityIn(root);
+  expect(r.established).toBe(true);
+  expect(r.cases.find((c) => c.case === "missing item")).toMatchObject({ verdict: "stricter" });
+  expect(r.disagreements).toBe(0);
+}, 60_000);

@@ -153,3 +153,33 @@ test("a manifest item named priority, which hs does not read, is a fault that na
   const r = await checkProvider(repo(`m.items[0].priority = "S1"; m.summary = undefined;`), "bun provide.ts", { worktree: false });
   expect(r.checks.find((c) => c.rule === "items")!.detail[0]).toContain('"priority" is not a field; priority is "pri"');
 });
+
+test("a missing path is told from a missing package: uncommitted, generated, or a package (R2 check)", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-hint-path-"));
+  made.push(root);
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdout: "ignore", stderr: "ignore" });
+  git("init", "-q");
+  writeFileSync(join(root, ".gitignore"), "data/generated/\n");
+  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { postinstall: "bash scripts/bootstrap-artifacts.sh" } }));
+  git("add", "-A");
+  git("commit", "-qm", "one");
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(join(root, "scripts/haystack-provider.ts"), "");
+  mkdirSync(join(root, "data/generated"), { recursive: true });
+  writeFileSync(join(root, "data/generated/abilities.json"), "{}");
+  mkdirSync(join(root, "node_modules"));
+
+  // (a) untracked in the main checkout: commit it, not link node_modules
+  const a = missingHint(root, { link: ["node_modules"] }, 'error: Module not found "scripts/haystack-provider.ts"');
+  expect(a).toContain("scripts/haystack-provider.ts is not committed, so the worktree does not have it: commit it, or run provider check --no-worktree");
+  expect(a).not.toContain("node_modules");
+  // (b) git-ignored and generated: propose package.json's postinstall
+  const b = missingHint(root, { link: ["node_modules"] }, "Cannot find module '../../data/generated/abilities.json' from 'x.ts'");
+  expect(b).toContain("is generated");
+  expect(b).toContain('[adopt] setup = "bash scripts/bootstrap-artifacts.sh"');
+  expect(b).not.toContain("node_modules");
+  expect(missingHint(root, { setup: "true" }, "Cannot find module '../../data/generated/abilities.json'")).toContain("make setup generate it");
+  // (c) a package keeps the node_modules advice
+  expect(missingHint(root, { link: ["node_modules"] }, "Cannot find package 'deem' from 'x.ts'")).toContain("node_modules is linked");
+  expect(missingHint(root, undefined, "Cannot find module 'deem'")).toContain("add [adopt] link");
+});

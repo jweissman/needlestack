@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import { workflow } from "./init.ts";
-import { MISSING_DEPENDENCY, prepareWorktree, tail } from "./providercheck.ts";
+import { MISSING_DEPENDENCY, missingPath, missingPathHint, prepareWorktree, tail } from "./providercheck.ts";
 import { localState } from "./ledger.ts";
 import { isPure } from "./state.ts";
 import { pinnable, toolVersion } from "./version.ts";
@@ -300,11 +300,12 @@ export interface ParityCase {
   hs?: Disposition;
   oracle?: Disposition;
   /**
-   * agree; disagree (exit differs, or a gate does not name what vanished); not run (and why); not judged (NS-476: the
+   * agree; stricter (a mutation meant to be caught: hs fails and the native gate passes, so hs catches what native misses; not a blocker);
+   * disagree (exit differs, or a gate does not name what vanished); not run (and why); not judged (NS-476: the
    * unchanged case did not pass on both sides, so nothing can be told from a mutation); baseline fails (the unchanged
    * case itself, when it does not pass on both sides).
    */
-  verdict: "agree" | "disagree" | "not run" | "not judged" | "baseline fails";
+  verdict: "agree" | "stricter" | "disagree" | "not run" | "not judged" | "baseline fails";
   why: string;
 }
 
@@ -448,6 +449,7 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
         return { ...c, verdict: ok ? "agree" : "disagree", why: ok ? (h.fails ? `hs fails closed (${h.families?.join(", ") || `exit ${h.exit}`})` : "hs holds") : h.fails ? "hs failed where it should hold" : "hs passed where it should fail closed" };
       }
       if (!o) return { ...c, verdict: "not run", why: "no oracle: set [adopt] oracle to the native gate" };
+      if (h.fails && !o.fails && c.removed.length) return { ...c, verdict: "stricter", why: `hs catches what the native gate misses: hs fails after ${c.removed.join(", ")} vanished, the native gate passes` };
       if (h.fails !== o.fails) return { ...c, verdict: "disagree", why: `hs ${h.fails ? "fails" : "passes"}, the native gate ${o.fails ? "fails" : "passes"}` };
       if (h.fails && c.removed.length) {
         const missH = c.removed.filter((id) => !h.names.includes(id));
@@ -536,7 +538,10 @@ function baselineNext(root: string, config: HaystackConfig, failures: BaselineFa
   if (failures.some((f) => f.side === "worktree setup")) next.push("fix [adopt] link / setup in .haystack: the worktree is prepared with them before any case");
   else if (MISSING_DEPENDENCY.test(all)) {
     const { link, setup } = config.adopt ?? {};
-    if (setup) next.push("a dependency is missing in the throwaway worktree even after [adopt] setup: make setup install it");
+    const path = missingPath(all);
+    const why = path ? missingPathHint(root, path, config.adopt) : undefined;
+    if (why) next.push(why);
+    else if (setup) next.push("a dependency is missing in the throwaway worktree even after [adopt] setup: make setup install it");
     else if (link?.includes("node_modules")) next.push('node_modules is linked but the dependency is still missing: link the directory that holds it too (e.g. link = ["node_modules", "packages/x/node_modules"]), or declare [adopt] setup = "…"');
     else if (existsSync(join(root, "node_modules"))) next.push('a dependency is missing in the throwaway worktree, which has no node_modules: add [adopt] link = ["node_modules"], or [adopt] setup = "bun install --frozen-lockfile"');
     else next.push('a dependency is missing in the throwaway worktree: declare [adopt] setup = "…" (the command that installs it)');
@@ -558,7 +563,7 @@ export function parityRuns(root: string): ParityRun[] {
 }
 
 export function renderParity(r: ParityRun): string {
-  const mark = { agree: "✓", disagree: "✗", "not run": "?", "not judged": "-", "baseline fails": "✗" } as const;
+  const mark = { agree: "✓", stricter: "+", disagree: "✗", "not run": "?", "not judged": "-", "baseline fails": "✗" } as const;
   const out = [`ADOPT PARITY  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
   for (const c of r.cases) {
     const gates = [c.hs ? `hs ${c.hs.fails ? "fails" : "passes"}` : "", c.oracle ? `native ${c.oracle.fails ? "fails" : "passes"}` : ""].filter(Boolean).join(", ");
@@ -570,8 +575,15 @@ export function renderParity(r: ParityRun): string {
     out.push("", "Next:", ...(r.baseline?.next ?? []).map((n) => `  - ${n}`));
     return out.join("\n");
   }
-  const notRun = r.cases.filter((c) => c.verdict === "not run").length;
-  out.push("", r.disagreements ? `✗ ${r.disagreements} disagreement${r.disagreements === 1 ? "" : "s"}: each is a reason not to promote yet` : `✓ no disagreement${notRun ? `; ${notRun} case${notRun === 1 ? "" : "s"} not run (see above)` : ""}`);
+  const notRun = r.cases.filter((c) => c.verdict === "not run");
+  const stricter = r.cases.filter((c) => c.verdict === "stricter");
+  const ran = r.cases.length - notRun.length;
+  const unrun = notRun.some((c) => c.why.includes("[adopt.mutations]")) ? " (no [adopt.mutations])" : notRun.some((c) => c.why.startsWith("no oracle")) ? " (no [adopt] oracle)" : "";
+  out.push("");
+  if (r.disagreements) out.push(`✗ ${r.disagreements} disagreement${r.disagreements === 1 ? "" : "s"}: each is a reason not to promote yet`);
+  else if (notRun.length) out.push(`? ${notRun.length} of ${r.cases.length} cases not run${unrun}: parity is incomplete; ${ran} that ran show no disagreement`);
+  else out.push("✓ no disagreement");
+  if (stricter.length) out.push(`+ hs catches what the native gate misses (${stricter.map((c) => c.case).join(", ")}): hs is stricter there, which does not block promotion`);
   return out.join("\n");
 }
 
