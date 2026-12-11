@@ -415,7 +415,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
 hs release — the release: what it would hold, its version and preconditions; --apply dispatches release.yml
 
   hs release [--version X.Y.Z] [--gate] [--all] [--json]   what the next release holds since the last v* tag, grouped (enhancements, fixes, friction), its version (a sprint a patch, a mission close a minor), and each precondition of release.yml (the gate runs only with --gate or --apply; long groups are capped, --all lists every item; with no release yet, counts and a few examples)
-  hs release --apply [--version X.Y.Z]                dispatch release.yml with those notes, only when every precondition holds (it runs the gate first, and refuses if it fails)
+  hs release --apply [--version X.Y.Z] [--hotfix --reason R]                dispatch release.yml with those notes, only when every precondition holds (it runs the gate first, and refuses if it fails). A release closes a sprint: it refuses while the running sprint's retro is not recorded, unless --hotfix --reason R, which is recorded under ## Hotfixes in the sprint file (NS-511)
   hs release status [--json]                          the last release run and the latest tag
 
   group     core
