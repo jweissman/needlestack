@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const run = (cli: string, ...args: string[]) => Bun.spawnSync([process.execPath, cli, ...args], { stderr: "pipe", stdout: "pipe" });
 
@@ -8,4 +11,32 @@ test("hs and needle refuse an option a shell joined into one word, instead of ig
     expect(r.exitCode).toBe(2);
     expect(r.stderr.toString()).toContain('mangled option "--needs X"');
   }
+});
+
+test("hs help NAME for an unknown name exits 2 after its message; a known one exits 0 (NS-474)", () => {
+  const bad = run("apps/haystack/src/cli.ts", "help", "stack");
+  expect(bad.exitCode).toBe(2);
+  expect(bad.stderr.toString()).toContain('hs: no command "stack"');
+  expect(run("apps/haystack/src/cli.ts", "help", "stats").exitCode).toBe(0);
+});
+
+test("the hs wrapper does not load a repository's .env into hs or its support tasks (NS-473)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-env-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
+    writeFileSync(join(dir, ".env"), "HS_SECRET_TEST=leak\n");
+    writeFileSync(join(dir, ".haystack"), `[repository]\n[support.envcheck]\ncommand = "printenv HS_SECRET_TEST"\npermissions = ["repository:read"]\n`);
+    const hs = join(process.cwd(), "bin/hs");
+    const r = Bun.spawnSync([hs, "envcheck"], { cwd: dir, stdout: "pipe", stderr: "pipe", env: { ...process.env, HS_SECRET_TEST: undefined } as never });
+    expect(r.stdout.toString() + r.stderr.toString()).not.toContain("leak");
+    // What the user exported themselves is kept.
+    const kept = Bun.spawnSync([hs, "envcheck"], { cwd: dir, stdout: "pipe", stderr: "pipe", env: { ...process.env, HS_SECRET_TEST: "mine" } });
+    expect(kept.stdout.toString() + kept.stderr.toString()).toContain("mine");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the compiled hs is built without .env autoload (NS-473)", async () => {
+  expect(await Bun.file("scripts/build-hs.ts").text()).toContain("--no-compile-autoload-dotenv");
 });

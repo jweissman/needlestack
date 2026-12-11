@@ -1,6 +1,6 @@
 #!/bin/sh
-//usr/bin/env true; h=$0; while [ -L "$h" ]; do d=$(cd "$(dirname "$h")" && pwd); h=$(readlink "$h"); case $h in /*) ;; *) h=$d/$h;; esac; done; exec bun --config="$(cd "$(dirname "$h")/.." && pwd)/bunfig.toml" "$h" "$@"
+//usr/bin/env true; h=$0; while [ -L "$h" ]; do d=$(cd "$(dirname "$h")" && pwd); h=$(readlink "$h"); case $h in /*) ;; *) h=$d/$h;; esac; done; exec bun --no-env-file --config="$(cd "$(dirname "$h")/.." && pwd)/bunfig.toml" "$h" "$@"
 // hs: the repository appliance. Works from any directory; finds the repository root itself.
 // Run as a program (./bin/hs, a symlink to it, the installed command), the line above re-runs this file under bun with needlestack's own
-// bunfig.toml, so a repository's bunfig.toml (its preload) is not loaded into hs (NS-466). `bun bin/hs` skips that line: use --root.
+// bunfig.toml and no .env (--no-env-file, NS-473), so a repository's bunfig.toml (its preload) is not loaded into hs (NS-466). `bun bin/hs` skips that line: use --root.
 import "../apps/haystack/src/cli.ts";
