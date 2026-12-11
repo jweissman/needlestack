@@ -8,7 +8,7 @@ import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
-import { atlasPins } from "./pins.ts";
+import { atlasPins, checkAtlasPins } from "./pins.ts";
 import { gateProblems } from "./requirements.ts";
 import { DEFAULT_KINDS, within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
@@ -238,6 +238,19 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   }
 
   lintGates(atlas ? atlasPins(atlas).map((p) => p.pin.id) : []);
+
+  // NS-458: a pin whose proof names a test its file does not declare cannot hold. The usual cause is a name with ; ( ) or ›
+  // written without backticks, which the pin parser cuts short; say so here, not as a failing proof at verify.
+  if (atlas) {
+    for (const r of await checkAtlasPins(root, atlas, "")) {
+      for (const d of r.detail) {
+        const m = /^(\S+) declares no test named "(.*)"$/s.exec(d);
+        if (!m) continue;
+        const odd = /[;()]/.test(m[2]!);
+        add("error", atlasSource ?? "atlas", "pin-test-name", `pin ${r.name}: ${m[1]} declares no test named "${m[2]}"${odd ? "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole" : ""}`);
+      }
+    }
+  }
 
   // NS-433: the mission register, only when [missions] is declared.
   issues.push(...(await (await import("./mission-register.ts")).lintMissions(root, config)));

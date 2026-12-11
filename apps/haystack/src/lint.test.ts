@@ -65,3 +65,20 @@ test("lint validates [adopt] link and setup (NS-476)", async () => {
   const ok = await lint(root, { adopt: { link: ["node_modules", "packages/x/node_modules"], setup: "bun install --frozen-lockfile" } } as never);
   expect([...ok.errors, ...ok.warnings].filter((i) => i.rule.startsWith("adopt-"))).toEqual([]);
 });
+
+// NS-458: a pin naming a test its file does not declare is a lint error that says why, before verify calls it "does not hold".
+test("lint names a pin whose test name was cut short, and hints at backticks", async () => {
+  writeFileSync(join(root, "r.md"), "| id | what | status | pri |\n|---|---|---|---|\n| A-1 | One | open | P2 |\n");
+  writeFileSync(join(root, "a.test.ts"), 'import { test } from "bun:test";\ntest("does x (a); then y", () => {});\ntest("plain", () => {});\n');
+  const atlas = (name: string) => `## I. T\n### A. U\n- \`cap\` Cap\n  - pin: claim → a.test.ts › ${name}\n`;
+  const run = async (name: string) => {
+    writeFileSync(join(root, "atlas.md"), atlas(name));
+    return lint(root, { register: { sources: ["r.md"] }, atlas: { source: "atlas.md" } });
+  };
+  expect((await run("plain")).errors).toEqual([]);
+  expect((await run("`does x (a); then y`")).errors).toEqual([]);
+  const bad = await run("does x (a); then z");
+  expect(bad.errors.map((e) => e.rule)).toEqual(["pin-test-name"]);
+  expect(bad.errors[0]!.message).toContain('declares no test named "does x (a); then z"');
+  expect(bad.errors[0]!.message).toContain("backticks");
+});
