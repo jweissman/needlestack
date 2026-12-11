@@ -84,9 +84,11 @@ describe("journeys", () => {
     expect((await f.hs("kanban", "--sprint")).stdout).toContain("SPRINT S-1");
     f.git("commit", "-qam", "OR-5");
     // The ceremony: a dry run first, then freeze, tag and carry over.
+    // The dry run reads the last kept verify receipt and runs nothing (NS-514); --apply runs the gate itself.
+    expect((await f.hs("verify")).code).toBe(0);
     const dry = await f.hs("sprint", "cycle");
     expect(dry.stdout).toContain("CYCLE S-1 → S-2");
-    expect(dry.stdout).toContain("✓ verify passes");
+    expect(dry.stdout).toMatch(/✓ verify passes.*last verify receipt.*not run/);
     expect(dry.stdout).toMatch(/done +1 of \d+: OR-5/);
     // Closing needs the sprint's retro (NS-448): the report and its questions, recorded in the sprint file.
     expect((await f.hs("sprint", "cycle", "--apply")).stderr).toContain("hs sprint retro --apply");
