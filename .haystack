@@ -344,3 +344,9 @@ criteria = [
 [missions]
 register = "docs/missions.md"
 dir = "docs/missions"
+
+# The landing runner does what a person did around hs land (NS-490; owner, 2026-12-11): after each landing it pushes
+# trunk to its upstream and removes the landed lane. hs landing enqueue LANE --apply, then hs landing run --apply.
+[land]
+publish = "push"
+tidy = true
