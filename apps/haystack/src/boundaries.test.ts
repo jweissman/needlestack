@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBoundary, importsOf, knots, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
+import { checkBoundary, importsOf, knots, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-bounds-"))));
@@ -89,4 +89,20 @@ test("boundaries read Python too: absolute, relative and from-imports resolve to
   expect(r.knot.size).toBe(3); // views → store → views, and views ↔ forms
   expect(r.edges).toBe(5); // requests is a package, not ours
   await expect(checkBoundary(root, "x", { ...b, language: "cobol" })).rejects.toThrow('no boundaries adapter for language "cobol"');
+});
+
+test("a file beside a layer's listed files that no layer lists is a warning naming the nearest layer, never a failure (NS-502)", async () => {
+  const b: BoundaryConfig = { modules: { core: ["src/a.ts", "src/b.ts"], top: ["src/c.ts"] }, allow: { core: [], top: ["core"] }, ignore: ["**/*.test.ts"] };
+  put("src/a.ts", `export const a = 1;`);
+  put("src/b.ts", `export const b = 1;`);
+  put("src/c.ts", `import { a } from "./a.ts";`);
+  put("src/stray.ts", `import { a } from "./a.ts";`);
+  put("src/stray.test.ts", `export {};`);
+  put("elsewhere/free.ts", `export {};`);
+  const r = await checkBoundary(root, "layers", b);
+  expect(r.unassigned).toEqual([{ file: "src/stray.ts", nearest: "core" }]);
+  expect(r.status).toBe("held");
+  expect(renderBoundary(r)).toContain("src/stray.ts (nearest: core)");
+  b.modules.top = ["src/c.ts", "src/stray.ts"];
+  expect((await checkBoundary(root, "layers", b)).unassigned).toEqual([]);
 });

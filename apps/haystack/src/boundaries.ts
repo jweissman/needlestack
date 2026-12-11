@@ -71,6 +71,8 @@ export interface BoundaryResult {
   /** The largest knot of files that import each other, and its baseline. */
   knot: { size: number; files: string[]; baseline?: number };
   status: "held" | "improved" | "regressed";
+  /** NS-502: source files in a directory a module lists files from, that no module claims. A warning, never a failure. */
+  unassigned: { file: string; nearest?: string }[];
 }
 
 const IMPORT = /(?:^|[\s;])(?:import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|require\(\s*["']([^"']+)["']\s*\)/g;
@@ -225,6 +227,38 @@ export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge
   return edges;
 }
 
+/**
+ * NS-502: a module lists files (or a one-level glob) in a directory; a source file beside them that no module lists escapes the
+ * check. Returns each such file with the module whose entries share its directory (most entries; first on a tie).
+ */
+export async function unassignedFiles(root: string, b: BoundaryConfig): Promise<{ file: string; nearest?: string }[]> {
+  const adapter = ADAPTERS[b.language ?? "typescript"];
+  if (!adapter) return [];
+  const ignore = (b.ignore ?? []).map((g) => new Bun.Glob(g));
+  const claimed = new Set<string>();
+  const dirs = new Map<string, Map<string, number>>(); // directory → module → entries listed there
+  for (const [mod, globs] of Object.entries(b.modules))
+    for (const g of [globs].flat()) {
+      if (g.includes("**")) continue; // a whole tree: nothing under it is left out
+      const dir = dirname(normalize(g));
+      const counts = dirs.get(dir) ?? new Map<string, number>();
+      counts.set(mod, (counts.get(mod) ?? 0) + 1);
+      dirs.set(dir, counts);
+    }
+  for (const globs of Object.values(b.modules))
+    for (const g of [globs].flat()) for await (const f of new Bun.Glob(g).scan({ cwd: root, onlyFiles: true })) claimed.add(normalize(f));
+  const out: { file: string; nearest?: string }[] = [];
+  for (const [dir, counts] of dirs) {
+    const nearest = [...counts].sort((x, y) => y[1] - x[1])[0]?.[0];
+    for await (const f of new Bun.Glob(`${dir}/${adapter.files}`).scan({ cwd: root, onlyFiles: true })) {
+      const file = normalize(f);
+      if (claimed.has(file) || ignore.some((g) => g.match(file)) || out.some((o) => o.file === file)) continue;
+      out.push({ file, ...(nearest ? { nearest } : {}) });
+    }
+  }
+  return out.sort((x, y) => x.file.localeCompare(y.file));
+}
+
 const edgeName = (e: Edge) => `${e.from} -> ${e.to}`;
 
 export interface BoundaryBaseline {
@@ -278,6 +312,7 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
     moduleCycles,
     crossing,
     knot,
+    unassigned: await unassignedFiles(root, b),
     status: fresh.length || grew ? "regressed" : fixed.length || (base && knot.size < base.knot) ? "improved" : "held",
   };
 }
@@ -303,6 +338,7 @@ export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): st
   for (const [a, tos] of Object.entries(r.graph).sort())
     out.push(`    ${a.padEnd(12)} → ${Object.entries(tos).sort().map(([b, n]) => `${r.crossing.includes(`${a}>${b}`) ? "✗ " : ""}${b} ${n}`).join(" · ")}`);
   for (const c of r.moduleCycles) out.push(`  cycle: ${c.join(" → ")}`);
+  if (r.unassigned.length) out.push("", "  warning: in no module, though modules list files beside them (add each to a module; this does not fail):", ...r.unassigned.map((u) => `    ${u.file}${u.nearest ? ` (nearest: ${u.nearest})` : ""}`));
   if (r.fresh.length) out.push("", "  new (fail):", ...r.fresh.map((v) => `    ${v}`));
   if (r.fixed.length) out.push("", "  fixed (hs boundaries --update tightens the baseline):", ...r.fixed.map((v) => `    ${v}`));
   if (o.all && r.violations.length) out.push("", "  known:", ...r.violations.map((v) => `    ${v}`));
