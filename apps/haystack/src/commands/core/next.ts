@@ -57,11 +57,10 @@ async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOp
 }
 
 async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
-  const d = (await import("../../news.ts")).decisionsOf(items);
-  if (d.first) return { intent: "decide", command: `hs register show ${d.first.id}`, why: `${d.count} need${d.count === 1 ? "s" : ""} a person: ${cut(d.first.what)}` };
-  const open = (await (await import("../../notes.ts")).readNotes(ctx.root, ctx.config.register)).filter((n) => !n.triaged);
-  if (open.length) return { intent: "decide", command: "hs notes", why: `${open.length} note${open.length === 1 ? "" : "s"} waiting for triage` };
-  return undefined;
+  const notes = await (await import("../../notes.ts")).readNotes(ctx.root, ctx.config.register);
+  const qs = await (await import("../../decide.ts")).questions(ctx.root, ctx.config.register ?? {}, items, notes);
+  if (!qs.length) return undefined;
+  return { intent: "decide", command: "hs decide", why: `${qs.length} question${qs.length === 1 ? "" : "s"} need${qs.length === 1 ? "s" : ""} a ruling: ${cut(qs[0]!.question)}` };
 }
 
 async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, taken: string[]): Promise<NextOption | undefined> {
@@ -107,6 +106,6 @@ export const command: Command = {
   usage: ["next [--json]   up to four steps, each a command and why (reads only: never runs a gate)", "                 --json is [{intent, command, why}] under \"options\", so an agent picks one"],
   plumbing: { schema: NEXT_SCHEMA, json: "object", exits: { 0: "the steps were written (or none was needed)", 2: "hs failed (a message on stderr)" } },
   reads: ["summary", "items"],
-  beyond: ["receipts", "lanes", "landing queue", "notes"],
+  beyond: ["receipts", "lanes", "landing queue", "notes", "design docs"],
   run: nextRun,
 };

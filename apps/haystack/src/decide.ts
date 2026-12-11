@@ -1,0 +1,146 @@
+// hs decide (NS-492): every open question that needs a person's ruling, in one list. Sources, in order: register items a
+// person owns (direction items, or owner human) that are open or active; design docs whose status line says proposed;
+// the bullets of "## Open" sections in design docs and decision records; untriaged notes, as one summary line.
+// Reads only; `rule` plans the write for one question, and the command applies it with --apply.
+
+import { existsSync, readdirSync } from "node:fs";
+import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
+import { type Item } from "./register.ts";
+
+export interface Question {
+  /** D1, D2 … for this run. */
+  id: string;
+  kind: "item" | "design" | "open" | "notes";
+  question: string;
+  /** An item ID, or a doc path (a design doc's status) or `path:line` (an Open bullet), or "docs/notes.md". */
+  where: string;
+  age_days: number | null;
+  /** Ids of open items this blocks, when known. */
+  holds: string[];
+}
+
+const cut = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const DAY = 86_400_000;
+const ageOf = (date: string | undefined, now: Date): number | null => {
+  const t = date ? Date.parse(date.slice(0, 10)) : NaN;
+  return Number.isNaN(t) ? null : Math.max(0, Math.floor((now.getTime() - t) / DAY));
+};
+const dateIn = (path: string) => /(\d{4}-\d{2}-\d{2})/.exec(path.split("/").pop() ?? "")?.[1];
+
+export const STATUS = /^([_*]*)Status:[*_]*\s*(?:proposed|draft)\b(?:\s+direction)?/i;
+const OPEN_HEAD = /^#{1,6}\s+Open(?:\s+questions)?\s*$|^Open questions:\s*$/i;
+const RULED = / — ruled \d{4}-\d{2}-\d{2}:/;
+
+/** The first line, within the head of a doc, whose status says proposed (0-based), or -1. */
+export function proposedLine(lines: string[]): number {
+  return lines.slice(0, 20).findIndex((l) => STATUS.test(l));
+}
+
+export interface Bullet {
+  /** 0-based line of the bullet's first line, and of its last. */
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** The unruled bullets under "## Open" / "Open questions:" headings; a section runs to the next heading or rule. */
+export function openBullets(lines: string[]): Bullet[] {
+  const out: Bullet[] = [];
+  let inside = false;
+  let cur: Bullet | undefined;
+  const flush = () => {
+    if (cur) out.push(cur);
+    cur = undefined;
+  };
+  lines.forEach((l, i) => {
+    if (OPEN_HEAD.test(l)) {
+      flush();
+      inside = true;
+    } else if (inside && (/^#{1,6}\s/.test(l) || /^---+\s*$/.test(l))) {
+      flush();
+      inside = false;
+    } else if (inside && /^\s{0,3}(?:[-*]|\d+\.)\s+\S/.test(l)) {
+      flush();
+      cur = { start: i, end: i, text: l.replace(/^\s*(?:[-*]|\d+\.)\s+/, "").trim() };
+    } else if (inside && cur && /^\s+\S/.test(l)) {
+      cur.end = i;
+      cur.text += ` ${l.trim()}`;
+    } else if (inside && !l.trim()) flush();
+  });
+  flush();
+  return out.filter((b) => !RULED.test(b.text));
+}
+
+const titleOf = (lines: string[], path: string) => (lines.find((l) => /^# /.test(l)) ?? `# ${path}`).replace(/^# /, "").replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "").trim();
+const firstSentence = (t: string) => cut(/^(.*?[?.])(\s|$)/.exec(t)?.[1] ?? t);
+
+async function docs(root: string): Promise<{ path: string; lines: string[] }[]> {
+  const out: { path: string; lines: string[] }[] = [];
+  for (const dir of ["docs/design", "docs/decisions"]) {
+    if (!existsSync(`${root}/${dir}`)) continue;
+    for (const f of readdirSync(`${root}/${dir}`).filter((n) => n.endsWith(".md")).sort()) out.push({ path: `${dir}/${f}`, lines: (await Bun.file(`${root}/${dir}/${f}`).text()).split("\n") });
+  }
+  return out;
+}
+
+/** What a person must rule on, in source order. Reads only. */
+export async function questions(root: string, config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {
+  const qs: Omit<Question, "id">[] = [];
+  const blocked = (id: string) => items.filter((i) => i.state !== "closed" && i.needs.includes(id)).map((i) => i.id);
+  for (const i of items) {
+    if (i.kind === "initiative" || (i.state !== "open" && i.state !== "active")) continue;
+    if (i.kind === "direction" || i.owner === "human") qs.push({ kind: "item", question: cut(i.what), where: i.id, age_days: ageOf(i.since, now), holds: blocked(i.id) });
+  }
+  const all = await docs(root);
+  const cites = (path: string) => {
+    const base = path.split("/").pop()!.replace(/\.md$/, "");
+    return items.filter((i) => i.state !== "closed" && i.what.includes(base)).map((i) => i.id);
+  };
+  for (const d of all) {
+    if (!d.path.startsWith("docs/design/") || proposedLine(d.lines) < 0) continue;
+    qs.push({ kind: "design", question: `accept ${titleOf(d.lines, d.path)}?`, where: d.path, age_days: ageOf(dateIn(d.path), now), holds: cites(d.path) });
+  }
+  for (const d of all)
+    for (const b of openBullets(d.lines)) qs.push({ kind: "open", question: firstSentence(b.text), where: `${d.path}:${b.start + 1}`, age_days: ageOf(dateIn(d.path), now), holds: [] });
+  const raw = notes.filter((n) => !n.triaged);
+  if (raw.length) {
+    const oldest = raw.map((n) => n.at).sort()[0];
+    qs.push({ kind: "notes", question: `${raw.length} note${raw.length === 1 ? "" : "s"} to triage: hs notes`, where: "hs notes", age_days: ageOf(oldest, now), holds: [] });
+  }
+  return qs.map((q, k) => ({ id: `D${k + 1}`, ...q }));
+}
+
+/** Which question a word names: D3, an item ID, a doc path (its status question), or `path:line` (a bullet). */
+export function find(qs: Question[], word: string): Question | undefined {
+  const w = word.replace(/^\.\//, "");
+  return qs.find((q) => q.id.toLowerCase() === w.toLowerCase() || q.where.toLowerCase() === w.toLowerCase()) ?? qs.find((q) => q.kind === "open" && q.where.startsWith(`${w}:`) && qs.filter((x) => x.where.startsWith(`${w}:`)).length === 1);
+}
+
+export interface FileRuling {
+  path: string;
+  next: string;
+  description: string;
+}
+
+/** The doc rewritten for a ruling: the status line says accepted, or the Open bullet carries the ruling. Nothing is written here. */
+export async function ruleDoc(root: string, q: Question, ruling: string, now = new Date()): Promise<FileRuling> {
+  const date = now.toISOString().slice(0, 10);
+  const text = ruling.replace(/\s+/g, " ").trim();
+  const path = q.where.replace(/:\d+$/, "");
+  const lines = (await Bun.file(`${root}/${path}`).text()).split("\n");
+  if (q.kind === "design") {
+    const at = proposedLine(lines);
+    if (at < 0) throw new Error(`${path} no longer says Status: proposed`);
+    const line = lines[at]!;
+    const m = STATUS.exec(line)!;
+    const rest = line.slice(m[0].length);
+    const said = rest.startsWith(".") ? text.replace(/\.$/, "") : text;
+    lines[at] = `${m[1]}Status: accepted (ruling, ${date}): ${said}${rest}`;
+    return { path, next: lines.join("\n"), description: `${path}:${at + 1}: Status: proposed → Status: accepted (ruling, ${date}): ${text}` };
+  }
+  const want = Number(/:(\d+)$/.exec(q.where)?.[1]);
+  const b = openBullets(lines).find((x) => x.start + 1 === want);
+  if (!b) throw new Error(`${q.where} is not an open question any more`);
+  lines[b.end] = `${lines[b.end]!.replace(/\s+$/, "")} — ruled ${date}: ${text}`;
+  return { path, next: lines.join("\n"), description: `${path}:${b.end + 1}: appended " — ruled ${date}: ${text}"` };
+}

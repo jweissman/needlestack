@@ -56,7 +56,7 @@ test("a failing ratchet receipt gives a fix naming the ratchet", () => {
   expect(options()[0]).toMatchObject({ intent: "fix", command: "hs ratchet todos --run" });
 });
 
-test("a lane with commits ahead gives a ship; a human-owned item gives a decide", () => {
+test("a lane with commits ahead gives a ship; a human-owned item gives a decide that points at hs decide", () => {
   const lane = join(tmpdir(), `hs-next-lane-${Date.now()}`);
   expect(hs("lane", "new", "x", "--path", lane).code).toBe(0);
   writeFileSync(join(lane, "f.txt"), "x");
@@ -65,7 +65,8 @@ test("a lane with commits ahead gives a ship; a human-owned item gives a decide"
   write("docs/register.md", "| id | what | kind | state | pri | owner |\n|---|---|---|---|---|---|\n| A-1 | choose a name | feature | open | P2 | human |\n");
   const o = options();
   expect(o.find((x) => x.intent === "ship")?.command).toStartWith("hs land ");
-  expect(o.find((x) => x.intent === "decide")).toMatchObject({ command: "hs register show A-1" });
+  expect(o.find((x) => x.intent === "decide")).toMatchObject({ command: "hs decide" });
+  expect(o.find((x) => x.intent === "decide")!.why).toContain("1 question needs a ruling: choose a name");
 });
 
 test("at most four options, distinct intents, every command is a registered hs command", () => {
@@ -88,4 +89,9 @@ test("hs next runs no support task", () => {
   hs("next");
   hs("next", "--json");
   expect(existsSync(runs) ? readFileSync(runs, "utf8") : "").toBe("");
+});
+
+test("held work is not offered as a decision", () => {
+  write("docs/register.md", "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| A-1 | stuck | feature | held | P0 |\n");
+  expect(options().find((x) => x.intent === "decide")).toBeUndefined();
 });

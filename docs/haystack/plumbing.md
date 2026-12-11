@@ -46,6 +46,7 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `state` | one document | 1 |
 | `stats` | one document | 1 |
 | `next` | one document (`options`) | 1 |
+| `decide` | one document (`questions`) | 1 |
 | `repo` | one document (`repo --json`) | 1 |
 | `support` | one document (`support NAME --last`) | 1 |
 
