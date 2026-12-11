@@ -90,6 +90,20 @@ describe("hs land", () => {
     expect(sh(ctx.root, "worktree", "list")).not.toContain("integration");
   });
 
+  test("NS-494: a lane that carries commits already stacked from an earlier lane lands; those commits are skipped by patch-id", async () => {
+    const ctx = repo();
+    const a = await newLane(ctx.root, "NS-1");
+    const b = await newLane(ctx.root, "NS-2", { cloneUnderMb: 0 });
+    commit(a.path, "x.txt");
+    sh(b.path, "fetch", "--quiet", a.path, "HEAD");
+    sh(b.path, "cherry-pick", "FETCH_HEAD"); // b was rebased onto a: it carries a's patch under another sha
+    commit(b.path, "y.txt");
+    const l = await land(ctx, ["NS-1", "NS-2"]);
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "stacked"]);
+    expect(l.status).toBe("landed");
+    expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("y.txt\nx.txt\na.txt");
+  });
+
   test("a failing gate is bisected to the culprit and the rest lands; a conflicting lane is set aside", async () => {
     const ctx = repo();
     for (const [branch, file, text] of [["good", "b.txt", "b\n"], ["clash", "a.txt", "two\n"], ["bad", "bad.txt", "x\n"], ["later", "c.txt", "c\n"]] as const) {

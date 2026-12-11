@@ -211,7 +211,11 @@ function stack(wt: string, change: Change, base: string, strategy: Strategy, dri
   const ok = (cwd: string, ...args: string[]) => okGit(cwd, ...driver, ...args);
   const range = `${base}..${change.branch}`;
   if (strategy === "rebase-ff") {
-    if (ok(wt, "cherry-pick", "--allow-empty", range)) return { status: "stacked" };
+    // NS-494: commits whose patch is already on the stack (a lane rebased onto another lane carries its commits) are skipped, as git rebase does, by patch-id.
+    const cherry = Bun.spawnSync(["git", "cherry", "HEAD", change.branch, base], { cwd: wt, stdout: "pipe", stderr: "pipe" });
+    const fresh = cherry.exitCode === 0 ? cherry.stdout.toString().split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2)) : undefined;
+    if (fresh && !fresh.length) return { status: "stacked" };
+    if (ok(wt, "cherry-pick", "--allow-empty", ...(fresh ?? [range]))) return { status: "stacked" };
     ok(wt, "cherry-pick", "--abort");
   } else if (strategy === "squash") {
     if (ok(wt, "merge", "--squash", change.branch)) {
