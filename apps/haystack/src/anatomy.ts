@@ -2,7 +2,13 @@
 // pins, ratchets and land: a verdict that counts what broke, then each failure as the claim in the repository's words, one
 // clause of reason, and the ID as an aside. Wording and layout only: what is judged, and every --json field, stay as they were.
 
-import type { PinResult, RatchetResult } from "./execute.ts";
+// The fields of execute.ts's PinResult and RatchetResult a failure line reads, declared here so anatomy imports nothing
+// from execute (which imports anatomy): no import knot (NS-502 assigned anatomy to core; the layer check counts type imports).
+type PinResult = { name: string; description?: string; detail: string[]; error?: string; proof?: "reference" | "runner" | "provider" };
+type RatchetResult = {
+  name: string; status: string; compare: string; reading?: number; baseline?: number; detail?: string; existence?: boolean;
+  file?: string; line?: number; provider?: string; failed?: { task: string; fails: string[] };
+};
 
 export interface Failure {
   /** ✗ the claim does not hold; ? hs could not judge it. */
