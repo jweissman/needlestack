@@ -299,10 +299,16 @@ function unlandedReason(root: string, lane: Lane, trunk: string): string | undef
  * `discard` says the work is meant to be thrown away. `force` is a different
  * thing: remove the working copy even with uncommitted changes.
  */
-export async function removeLane(root: string, id: string, opts: { deleteBranch?: boolean; force?: boolean; discard?: boolean; trunk?: string } = {}): Promise<Lane> {
+export async function removeLane(root: string, id: string, opts: { deleteBranch?: boolean; force?: boolean; discard?: boolean; trunk?: string; /** The landing runner's tidy: the entry that names the lane is the one that just landed. */ tidying?: boolean } = {}): Promise<Lane> {
   const lanes = await readLanes(root);
   const lane = lanes.find((l) => l.id === id);
   if (!lane) throw new Error(`no lane ${id}`);
+  // NS-470: a lane a queued or running landing names is not removed from under it (the working copy is what the landing reads).
+  if (!opts.tidying) {
+    const { readQueue } = await import("./landing-queue.ts");
+    const live = readQueue(root).items.find((i) => ["queued", "held", "gating", "landing", "waiting-for-ci"].includes(i.state) && i.refs.some((r) => r.kind === "lane" && (r.name === lane.id || r.name === lane.item)));
+    if (live) throw new Error(`lane ${lane.id} is in the landing queue (${live.id}, ${live.state}); let it land, or hold and resolve the entry first (hs landing queue), then remove the lane`);
+  }
   const guard = opts.deleteBranch && !opts.discard && lane.kind !== "adopted";
   if (lane.kind === "clone" && existsSync(lane.path)) {
     if (!opts.force && tryGit(lane.path, "status", "--porcelain")?.trim()) throw new Error(`${lane.path} has uncommitted changes; use --force`);

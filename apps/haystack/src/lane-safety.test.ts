@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { land } from "./land.ts";
+import { enqueue, transition } from "./landing-queue.ts";
 import { lanesHome, listLanes, newLane, readLanes, removeLane } from "./lanes.ts";
 
 function sh(cwd: string, ...args: string[]) {
@@ -149,5 +150,26 @@ describe("the lanes root (NS-452)", () => {
     await removeLane(ctx.root, "NEW", { deleteBranch: true });
     expect(existsSync(old.path) || existsSync(fresh.path)).toBe(false);
     expect(await readLanes(ctx.root)).toEqual([]);
+  });
+});
+
+describe("lane rm and the landing queue (NS-470)", () => {
+  test("a lane a queued or running entry names is not removed; once the entry is done it can be", async () => {
+    const ctx = repo();
+    const a = await newLane(ctx.root, "L-1");
+    commit(a.path, "x.txt");
+    const { entries } = await enqueue(ctx.root, ["L-1"], { apply: true });
+    const id = entries[0]!.id;
+    for (const step of [undefined, "gating", "landing"] as const) {
+      if (step === "gating") transition(ctx.root, id, "gating", { apply: true });
+      if (step === "landing") transition(ctx.root, id, "landing", { apply: true });
+      const err = await removeLane(ctx.root, "L-1", { force: true }).catch((e: Error) => e.message);
+      expect(err).toContain(`in the landing queue (${id}`);
+      expect((await readLanes(ctx.root)).map((l) => l.id)).toContain("L-1");
+      expect(existsSync(a.path)).toBe(true);
+    }
+    transition(ctx.root, id, "failed", { apply: true });
+    await removeLane(ctx.root, "L-1", { force: true });
+    expect((await readLanes(ctx.root)).map((l) => l.id)).not.toContain("L-1");
   });
 });
