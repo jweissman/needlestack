@@ -62,7 +62,7 @@ jobs:
           export PKG_VERSION="$(jq -r .version package.json)"
           title="$(bun scripts/release-refused.ts title)"
           bun scripts/release-refused.ts body > "$RUNNER_TEMP/refused.md"
-          n="$(gh issue list --state open --search "\"$title\" in:title" --json number,title -q "map(select(.title == \"$title\")) | .[0].number // empty")"
+          n="$(gh issue list --state open --search "\"$title\" in:title" --json number,title | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')"
           if [ -n "$n" ]; then gh issue comment "$n" --body-file "$RUNNER_TEMP/refused.md"; else gh issue create --title "$title" --body-file "$RUNNER_TEMP/refused.md"; fi
       - name: a release whose tag exists but was never published resumes from that tag
         id: mode
