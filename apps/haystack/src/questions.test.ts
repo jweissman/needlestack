@@ -43,12 +43,12 @@ for (const l of doc.split("\n")) {
 const SWAPS: [string, string][] = [
   ["NS-362 NS-363 NS-364", "T-1 T-2 T-3"],
   ["NS-362", "T-1"],
-  ["hs trend NAME", "hs trend widgets"],
+  ["hs ratchet NAME --trend", "hs ratchet widgets --trend"],
   ["--what …", "--what 'a brand new thing' --capability parser"],
 ];
 // ---- lines that cannot run on a fixture as written, each with its reason
 const CANNOT: Record<string, string> = {
-  "hs attention": "reads remote state (open pull requests and issues); Tier-0 tests never use the network",
+  "hs stats attention": "reads remote state (open pull requests and issues); Tier-0 tests never use the network",
 };
 
 const split = (s: string) => [...s.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!);
