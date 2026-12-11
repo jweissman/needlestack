@@ -89,7 +89,9 @@ export interface ConfigChange {
   removed: string[];
   changed: string[];
   added: string[];
-  /** Removed and changed: the requirements that make this batch need --accept-config. */
+  /** Baseline files (ratchets, boundaries, the census) whose bar the batch lowered or whose entries it dropped (NS-403): each says which and by how much. */
+  baselines?: string[];
+  /** Removed and changed, and the baselines lowered: what makes this batch need --accept-config. */
   loosened: string[];
   /** Set when a person passed --accept-config. */
   accepted?: { by: string; at: string };
@@ -186,6 +188,59 @@ export function configChange(trunk: RunContext["config"], head: RunContext["conf
     if (gone.length) changed.push(`${r} (${gone.join(", ")})`);
   }
   return { diff, removed, changed, added, loosened: [...removed, ...changed] };
+}
+
+/** A file's text at a revision, or undefined when it is not there. */
+const showAt = (cwd: string, rev: string, path: string): string | undefined => {
+  const r = Bun.spawnSync(["git", "show", `${rev}:${path}`], { cwd, stdout: "pipe", stderr: "pipe" });
+  return r.exitCode === 0 ? r.stdout.toString() : undefined;
+};
+
+/**
+ * NS-403: the baselines (a ratchet's, a boundary's, the register census) a batch loosens between trunk (`from`) and the batch head: a ratchet's number moved
+ * the wrong way for its compare, a boundary baseline that gained violations or a higher knot, a census that lost identities, or a baseline deleted.
+ * Tightening (the usual `hs ratchets --update` after progress) is not listed. Each line says which and by how much. Reads git only.
+ */
+export function baselineLoosening(cwd: string, from: string, head: string, config: RunContext["config"]): string[] {
+  const out: string[] = [];
+  const json = (text: string | undefined): Record<string, unknown> | undefined => {
+    try {
+      return text === undefined ? undefined : (JSON.parse(text) as Record<string, unknown>);
+    } catch {
+      return undefined;
+    }
+  };
+  const files: { path: string; label: string; compare?: string }[] = [];
+  for (const [n, r] of Object.entries(config.ratchet ?? {})) if (r.baseline) files.push({ path: r.baseline, label: `ratchet ${n}`, compare: r.compare ?? "nonincreasing" });
+  for (const [n, b] of Object.entries(config.boundary ?? {})) if (b.baseline) files.push({ path: b.baseline, label: `boundary ${n}` });
+  if (config.register?.census) files.push({ path: config.register.census, label: "census" });
+  for (const f of files) {
+    const [a, b] = [showAt(cwd, from, f.path), showAt(cwd, head, f.path)];
+    if (a === undefined || a === b) continue;
+    if (b === undefined) {
+      out.push(`${f.label}: ${f.path} is deleted`);
+      continue;
+    }
+    const [was, now] = [json(a), json(b)];
+    if (!was || !now) continue;
+    if (f.compare && typeof was.value === "number" && typeof now.value === "number") {
+      const down = f.compare.includes("nonincreasing");
+      if (down ? now.value > was.value : now.value < was.value) out.push(`${f.label}: ${f.path} ${was.value} → ${now.value} (${down ? "+" : ""}${now.value - was.value}; ${f.compare} says ${down ? "higher" : "lower"} is looser)`);
+      continue;
+    }
+    const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    if (f.label.startsWith("boundary")) {
+      const gained = strings(now.violations).filter((v) => !strings(was.violations).includes(v));
+      if (gained.length) out.push(`${f.label}: ${f.path} accepts ${gained.length} more violation${gained.length === 1 ? "" : "s"} (${gained.slice(0, 3).join("; ")}${gained.length > 3 ? "; …" : ""})`);
+      if (typeof was.knot === "number" && typeof now.knot === "number" && now.knot > was.knot) out.push(`${f.label}: ${f.path} knot ${was.knot} → ${now.knot} (+${now.knot - was.knot})`);
+    } else {
+      for (const [k, v] of Object.entries(was)) {
+        const lost = strings(v).filter((x) => !strings(now[k]).includes(x));
+        if (lost.length) out.push(`${f.label}: ${f.path} drops ${lost.length} ${k} (${lost.slice(0, 5).join(", ")}${lost.length > 5 ? ", …" : ""})`);
+      }
+    }
+  }
+  return out;
 }
 
 const whoAmI = (root: string) => Bun.spawnSync(["git", "config", "user.name"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || process.env.USER || "unknown";
@@ -340,6 +395,13 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       if (!okGit(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
         cfg = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt) : ({} as typeof config);
         found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"));
+      }
+      // NS-403: a lowered bar or a dropped entry in a baseline file is a loosening too, whether or not .haystack changed.
+      const lowered = baselineLoosening(wt, from, h, trunkConfig);
+      if (lowered.length) {
+        found ??= { diff: "", removed: [], changed: [], added: [], loosened: [] };
+        found.baselines = lowered;
+        found.loosened.push(...lowered);
       }
       const { name, gate: g } = landGate(cfg);
       return { gate: await runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name), change: found };
@@ -533,12 +595,13 @@ export function renderLanding(l: Landing): string {
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
   if (l.config) {
     const c = l.config;
-    lines.push(`  .haystack changed by this batch: the gate that ran is the integration head's`);
+    if (c.diff) lines.push(`  .haystack changed by this batch: the gate that ran is the integration head's`);
+    for (const r of c.baselines ?? []) lines.push(`  loosened by this batch: ${r}`);
     for (const r of c.removed) lines.push(`  removed by this batch: ${r}`);
     for (const r of c.changed) lines.push(`  changed by this batch: ${r}`);
     for (const r of c.added) lines.push(`  added by this batch: ${r}`);
     if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)`);
-    if (c.loosened.length) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
+    if (c.loosened.length && c.diff) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
   if (l.selfJudged) lines.push(`  this batch changes hs itself (${l.selfJudged.files.join(", ")}) and .haystack, and the gate ran with the trunk's hs, which may not understand it: to judge it with the batch's hs, run ${l.selfJudged.command}`);
   const attempted = proposedOf(l);
