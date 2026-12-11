@@ -54,8 +54,30 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     // with what carries over first. A dry run unless --apply.
     const closing = S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1);
     if (!closing) throw new Error("no sprint to cycle: hs sprint plan --apply starts one");
-    const { verify } = await import("../../execute.ts");
-    const v = await verify(ctx);
+    // NS-514: a dry run reads. It uses the last recorded verify receipt and says how old it is; only --apply runs verify, and says so first.
+    const apply = o.flags.has("apply");
+    let failures: string[] = [];
+    let stableKnown = true;
+    let receipt = "";
+    if (apply) {
+      const done = (await import("../../announce.ts")).announce(ctx.root, "sprint cycle", "sprint cycle --apply runs verify (the gate) before it closes the sprint");
+      failures = (await (await import("../../execute.ts")).verify(ctx)).failures;
+      done();
+      receipt = "verify run now";
+    } else {
+      const { keptEvidence } = await import("../../facts.ts");
+      const { reasons } = await import("../../evidence.ts");
+      const { age } = await import("../../landing-queue.ts");
+      const kept = keptEvidence(ctx.root, "verify");
+      if (kept) {
+        failures = reasons(kept);
+        receipt = `last verify receipt, ${age(kept.created, new Date())} old; not run`;
+      } else {
+        stableKnown = false;
+        receipt = "no verify receipt: hs verify records one; not run";
+      }
+    }
+    const v = { failures };
     const stable = !v.failures.length;
     const lookalikes = new Map<string, number>();
     for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
@@ -73,10 +95,10 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     // NS-475: a sprint closes on a release. The tag comes from local git; its run, from the named lookup (gh), unknown when gh cannot say.
     const rel = R.releaseFacts(ctx.root, { from: new Date(`${closing.start}T00:00:00`) });
     const relNeeded = rc.release === "required";
-    if (json) return console.log(JSON.stringify({ stable, failures: v.failures, release: { required: relNeeded, ...rel }, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+    if (json) return console.log(JSON.stringify({ stable: stableKnown ? stable : null, receipt, failures: v.failures, release: { required: relNeeded, ...rel }, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
     console.log(`CYCLE ${closing.id} → ${c.next.id}`);
     const retroSays = !rc.required ? "not required ([sprint.retro] required = false)" : retro.waived ? "closed without a retro (recorded)" : retro.ok ? "answered" : retro.present ? `missing: ${retro.missing.length} of ${rc.questions.length} questions have no section` : "missing: hs sprint retro --apply";
-    console.log(`  stable     ${stable ? "✓ verify passes" : `✗ verify fails (${v.failures.length}): ${v.failures[0]}`}`);
+    console.log(`  stable     ${!stableKnown ? `? ${receipt}` : stable ? `✓ verify passes (${receipt})` : `✗ verify fails (${v.failures.length}): ${v.failures[0]} (${receipt})`}`);
     console.log(`  retro      ${!rc.required || retro.ok ? "✓" : "✗"} ${retroSays}`);
     console.log(`  release    ${!relNeeded ? "-" : rel.proven ? "✓" : "✗"} ${R.describeRelease(rel)}${relNeeded ? "" : " (optional)"}`);
     for (const j of judged) console.log(`  initiative ${j.verdict === "met" ? "✓" : j.verdict === "missed" ? "✗" : "?"} ${I.describe(j)}`);
@@ -84,7 +106,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
     if (c.dropped.length) console.log(`  left       ${c.dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`);
     console.log(`  next       ${c.next.id}: ${[...c.next.sprint.entries()].map(([k, v]) => `${k} ${v.length}`).join(" · ")}`);
-    if (!o.flags.has("apply")) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
+    if (!apply) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
     if (!stable && !o.flags.has("force")) throw new Error("get to stable first: verify must pass before a sprint closes (--force closes it anyway)");
     const reason = one(o, "reason")?.trim();
     if (blocked.length && !(o.flags.has("force") && reason))
