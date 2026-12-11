@@ -51,7 +51,7 @@ fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
             let mut streams = Vec::<(String, Vec<String>)>::new();
             for line in text.lines() {
                 if let Some(heading) = STREAM.captures(line) {
-                    if &heading[1] == "Review" {
+                    if &heading[1] == "Review" || &heading[1] == "Retro" {
                         break;
                     }
                     streams.push((heading[1].to_owned(), Vec::new()));
