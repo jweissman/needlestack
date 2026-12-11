@@ -13,6 +13,23 @@ refuses a duplicate of itself, and a duplicate or wontfix reason on an item that
 is not being closed. With no configuration, `hs stats` already shows the register, its flow
 from git history, and what is ready.
 
+**Five minutes with it.** The register is useful before you learn anything about pins or ratchets.
+In any repository with a Markdown table of work:
+
+```sh
+hs register add --what "Saving twice loses the first save" --kind defect --pri P1 --apply
+#   add T-2 to docs/register.md            (the next free id, in your scheme)
+hs register add --what "saving two times drops the earlier save" --apply
+#   reads like an existing item; merge into one, or write it so the difference shows:
+#     0.93 T-2: Saving twice loses the first save
+hs register --state open                   # what is open, highest priority first
+hs next                                    # what to do next, if you'd rather be told
+hs register set T-2 --state closed --reason "fixed in save.ts" --apply
+hs register history T-2                    # added, changed, closed: each with its commit
+```
+
+Every write is a dry run until `--apply`, and each one is a plain edit to your file that you commit as usual.
+
 **The history window** (NS-428). Flow and `hs register history` read the last 200 commits that touched the register.
 One event model serves both: an item is *created*, *edited* (a material field changed: what, kind, pri, owner,
 capability, severity, impact), changes *state*, or has its closing *disposition* (the reason or the disposition column
@@ -93,8 +110,3 @@ but a configured driver that cannot start fails the merge.
 
 **Notes** are the step before an item: `hs note -m "…"` writes raw friction to
 `docs/notes.md`, and a person triages it.
-
-**Owed:**
-- other Markdown shapes, such as checklists and one-item-per-file (NS-218, NS-215);
-- the next free id taken for you (NS-177);
-- near-duplicate warnings (NS-199).
