@@ -1,34 +1,58 @@
 # Haystack, one idea at a time
 
-Each page is one of Haystack's constructs, written as a product in its own
-right:
-- the experience of using it;
-- why it is worth having alone;
-- how to try it on [examples/orchard](../../examples/orchard);
-- how it composes with the rest;
-- what is still owed.
+Each page explains one idea: what using it is like, why it is worth having on its own, how to try it on
+[examples/orchard](../../examples/orchard), and how it fits with the rest. In a terminal, `hs ideas` gives the
+same overview in one screen.
 
-| Page | The idea in a line |
+## The core
+
+Start here. Each of these is useful without the others.
+
+| Page | In one line |
 | --- | --- |
-| [register](register.md) | one list of what is wrong and wanted, in your own words; Markdown is the database |
-| [pins](pins.md) | each claim about the product bound to the test that proves it: the feature list checks itself |
-| [ratchets](ratchets.md) | a number that may only get better from today: count, floor, size, existence |
-| [boundaries](boundaries.md) | the architecture you mean, held; and the plan for pulling code apart |
-| [maps](maps.md) | the register read as features (the atlas), defects (the punchlist) and debt, and the meter over them |
-| [measures, gates and tasks](measures.md) | numbers with history; one landing policy everywhere; your commands by name |
-| [providers](providers.md) | the repository's own runner for proofs hs can't read, and its own filing rules for changes; fail closed, read back |
-| [provider-gate](provider-gate.md) | the whole contract for a provider-backed gate: install, manifest, one .haystack, census, acceptance, reporting a fault |
-| [cold tests](cold.md) | would a newcomer get anywhere? an agent that has never seen the project, judged by a rubric; a fifth of health |
-| [operator briefing](briefing.md) | `hs stats attention` opens with trunk, lanes, queue and stale gates, and one `next:` line that says what to do first and why |
-| [landing queue](landing.md) | reviewed changes waiting their turn to land: durable, ordered, exact SHAs, read-only to agents |
-| [work](work.md) | streams, sprints, the burnzone and the fire warden: motion without a project manager or flags |
-| [epics](epics.md) | named selectors over the register: coverage, uncovered items, overlaps |
-| [initiatives](initiatives.md) | standing deltas per sprint over a measure; a sprint does not close while one is missed |
-| [missions](missions.md) | the unit of agentic work: a goal, targets held as a gate, a scope, and status and ETA from evidence |
-| [the plumbing contract](plumbing.md) | what scripts may rely on: `--json` with a schema number, declared exit codes, and when the number bumps |
-| [item-id leases](leases.md) | ranges of register ids for lanes, so parallel branches never allocate the same id |
+| [register](register.md) | one list of what is wrong and what is wanted, in your own words; Markdown is the database |
+| [pins](pins.md) | each claim about the product tied to the test that proves it, so the feature list checks itself |
+| [ratchets](ratchets.md) | a number that may only get better from today: a count, a floor, a size, or zero |
+| [boundaries](boundaries.md) | which parts of the code may import which, held on every push |
+| [measures, gates and tasks](measures.md) | numbers with history; one landing rule everywhere; your own commands by name |
 
-Start with `hs ideas` in a terminal, or the README's "ideas" and "rungs".
-[Adopting hs](../adopt.md) walks an existing repository through it. [Haystack
-and the gists](../design/2026-12-03-haystack-and-the-gists.md) checks all of it
-against where Haystack began.
+## Adopting a repository that has its own tools
+
+| Page | In one line |
+| --- | --- |
+| [providers](providers.md) | your repository's own scripts supply the register and proofs; hs checks what they say |
+| [provider-gate](provider-gate.md) | the whole contract for a provider-backed gate: install, manifest, census, acceptance |
+
+[Adopting hs](../adopt.md) walks an existing repository through it, step by step.
+
+## Working day to day
+
+| Page | In one line |
+| --- | --- |
+| [maps](maps.md) | the register read as features (the atlas), defects (the punchlist) and debt |
+| [operator briefing](briefing.md) | `hs stats attention`: trunk, lanes, the queue and stale gates, and what to do first |
+| [landing queue](landing.md) | reviewed changes waiting their turn to land, in order, at exact commits |
+| [work](work.md) | streams and sprints: what to work on, without a project manager |
+| [epics](epics.md) | named slices of the register, with what they cover and what they miss |
+| [initiatives](initiatives.md) | a measure that must move each sprint; the sprint does not close while it hasn't |
+| [missions](missions.md) | a goal with targets held as a gate, and status from evidence |
+| [news](news.md) | what changed since you last looked |
+| [item-id leases](leases.md) | ranges of register ids for parallel branches, so two never take the same id |
+| [questions](questions.md) | the everyday questions, each answered by one hs command |
+
+## For scripts and tools
+
+| Page | In one line |
+| --- | --- |
+| [the plumbing contract](plumbing.md) | what scripts may rely on: `--json` with a schema number, and declared exit codes |
+| [kernel](kernel.md) | the small core that both hs and the native hsr answer from |
+| [domains](domains.md) | the code's parts and how they depend on each other, as a map |
+
+## Frozen
+
+These still run, but they are hidden from help while hs comes first
+([decision](../decisions/2026-12-09-haystack-alone.md)).
+
+| Page | In one line |
+| --- | --- |
+| [cold tests](cold.md) | an agent that has never seen the project tries a journey, judged by a rubric |
