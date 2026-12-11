@@ -49,7 +49,7 @@ requires = ["ratchet:passing"]
 test("a gate that requires the task and a ratchet from it runs the task once", async () => {
   const f = await fixture();
   try {
-    const g = hs(f.root, "gate", "both");
+    const g = hs(f.root, "gate", "both", "--verbose");
     expect(g.out).toContain("✓ ratchets");
     expect(g.code).toBe(0);
     expect(await f.runs()).toBe(1);
@@ -81,7 +81,7 @@ test("a ratchet alone runs the task itself, once", async () => {
     expect(g.code).toBe(0);
     expect(await f.runs()).toBe(1);
     // hs ratchets outside any gate answers the same, one run
-    const r = hs(f.root, "ratchets");
+    const r = hs(f.root, "ratchets", "--verbose");
     expect(r.out).toContain("passing");
     expect(await f.runs()).toBe(2);
   } finally {

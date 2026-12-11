@@ -349,7 +349,8 @@ const markOf = (g: Stats["gates"][number]) => (g.inputs_changed ? "?" : g.status
  */
 export function summary(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): string {
   const out: string[] = [`${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`];
-  if (extra.ready) out.push(`  ready    ${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}`);
+  if (extra.ready)
+    out.push(extra.ready.total ? `  ready    ${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `  ready    ${extra.ready.what}: no targets declared yet`);
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
   const urgent = ["P0", "P1"].filter((k) => r.open_by_priority[k]).map((k) => `${r.open_by_priority[k]} ${k}`);

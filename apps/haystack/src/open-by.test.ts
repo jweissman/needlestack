@@ -25,7 +25,7 @@ test("open by counts P0..P9 and folds text it cannot read into unreadable (NS-46
   );
   sh("add", ".");
   sh("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
-  const r = Bun.spawnSync(["bun", CLI, "stats"], { cwd: root, env: { ...process.env, NO_COLOR: "1" } });
+  const r = Bun.spawnSync(["bun", CLI, "stats", "register"], { cwd: root, env: { ...process.env, NO_COLOR: "1" } });
   const line = r.stdout.toString().split("\n").find((l) => l.includes("open by")) ?? "";
   expect(line).toContain("P1 1");
   expect(line).toContain("P2 1");

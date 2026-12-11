@@ -82,9 +82,11 @@ test("news: --days widens the window; --json has one key per section and the lin
 
 test("the mission line heads stats, attention, health, in text and as a mission field in json", async () => {
   fixture();
+  // hs stats shows the mission as its readiness gate, the one bar (NS-485); attention and health lead with the line.
+  expect((await hs("stats")).stdout.split("\n")[1]).toMatch(/^ {2}ready +(?:[█░]+ \d+\/\d+ targets hold · )?mission keen-otter/);
   for (const cmd of ["stats", "attention", "health"]) {
     const t = await hs(cmd);
-    expect(t.stdout.split("\n")[0]).toMatch(/^mission m1-alpha-r1 keen-otter · /);
+    if (cmd !== "stats") expect(t.stdout.split("\n")[0]).toMatch(/^mission m1-alpha-r1 keen-otter · /);
     const j = JSON.parse((await hs(cmd, "--json")).stdout);
     expect(j.mission.line).toMatch(/^mission m1-alpha-r1 /);
   }
@@ -93,7 +95,7 @@ test("the mission line heads stats, attention, health, in text and as a mission 
 test("without missions the output is unchanged: no mission line, no mission field", async () => {
   fixture({ missions: false });
   for (const cmd of ["stats", "attention", "health"]) {
-    expect((await hs(cmd)).stdout).not.toContain("mission");
+    expect((await hs(cmd)).stdout).not.toMatch(/mission|ready/);
     expect(JSON.parse((await hs(cmd, "--json")).stdout).mission).toBeUndefined();
   }
   // And the text equals the with-missions text minus its first line(s).
@@ -102,7 +104,10 @@ test("without missions the output is unchanged: no mission line, no mission fiel
   const bare = same((await hs("stats")).stdout);
   put(".haystack", config());
   const led = (await hs("stats")).stdout;
-  expect(same(led.slice(led.indexOf("\n") + 1))).toBe(bare);
+  // stats: the ready line is the only addition, second after the title.
+  const lines = same(led).split("\n");
+  expect(lines[1]).toContain("ready");
+  expect([lines[0], ...lines.slice(2)].join("\n")).toBe(bare);
 });
 
 test("pure: decisions and the initiative seam", () => {

@@ -130,16 +130,18 @@ export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = []
   const mark = r.status === "passed" ? "✓" : r.status === "unknown" || (bad.length && bad.every((v) => v.outcome === "unknown")) ? "?" : "✗";
   const name = r.capability.name === "gate" && (r.outputs as { name?: string })?.name ? `gate ${(r.outputs as { name: string }).name}` : r.capability.name;
   // What held is listed only under --verbose (the caller passes it then) or when the run did not pass (NS-485).
-  if (CHECKS.has(r.capability.name) && !failures.length && (r.status !== "passed" || verbose)) for (const e of held) printEvent(e);
+  // A finding that only says something held folds into the count; one that says more (improved: tighten the baseline) still shows.
+  const plainHold = (e: RunEvent) => e.kind === "finding" && /^(held\b|✓ )/.test(e.message ?? "");
+  if (CHECKS.has(r.capability.name) && !failures.length) for (const e of held) if (r.status !== "passed" || verbose || !plainHold(e)) printEvent(e);
   if (failures.length && CHECKS.has(r.capability.name)) {
     console.log(`${verdictWords(name, failures).replace(/^[✗?]/, mark)}\n`);
     for (const l of failureLines(failures)) console.log(l);
     // A gate is a list of requirements: say which held, so a failure reads against the whole.
     const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean }[] })?.requirements ?? []).filter((q) => q.passed).map((q) => q.requirement);
     if (r.capability.name === "gate" && held.length) console.log(`  ✓ held: ${held.join(" · ")}`);
-  } else if (r.status === "passed" && !bad.length && !spooled) {
+  } else if (r.status === "passed" && !bad.length && !spooled && (verbose || held.every(plainHold))) {
     // NS-485: quiet when all is well: one line, the verdict and where it was judged.
-    const n = held.filter((e) => e.kind === "finding").length;
+    const n = held.filter(plainHold).length;
     console.log(`${mark} ${name} passed${n ? ` · ${n} hold` : ""}  ${trailerOf(r)}`);
     return;
   } else console.log(`${mark} ${name} ${r.status === "passed" ? "passed" : r.status}`);

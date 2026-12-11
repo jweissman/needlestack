@@ -23,7 +23,7 @@ async function statsRun(call: Call): Promise<number | undefined> {
     const day = sp ? Math.max(1, Math.ceil((Date.now() - Date.parse(sp.start)) / 86_400_000)) : 0;
     const span = sp ? Math.round((Date.parse(sp.end) - Date.parse(sp.start)) / 86_400_000) : 0;
     const sprint = sp ? `${sp.id} day ${Math.min(day, span || day)} of ${span || "?"}` : undefined;
-    const ready = mission?.holding.total ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
+    const ready = mission ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
     const section = call.action;
     // NS-485: the summary by default; a section, or all of them, on request. The health meter lives in hs health.
     if (!section) console.log(summary(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }));
