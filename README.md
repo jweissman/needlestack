@@ -26,13 +26,13 @@ Docs: **https://jweissman.github.io/needlestack/**, including a page for every c
 A release binary (linux, macOS, windows; no Bun needed):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.2.2/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.0/install.sh | sh
 ```
 
 Or from source with Bun, pinned to a tag or a commit, never a branch:
 
 ```sh
-bun install --global github:jweissman/needlestack#v0.2.2
+bun install --global github:jweissman/needlestack#v0.3.0
 hs --version
 ```
 
