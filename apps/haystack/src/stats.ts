@@ -261,7 +261,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       total: work.length,
       by_state: count(work, (i) => stateOf(i) || "unset"),
       by_kind: count(work, (i) => i.kind),
-      open_by_priority: count(open, (i) => i.pri || "none"),
+      // NS-468: a priority hs cannot read (a shifted cell, prose) is counted as unreadable, not as a priority of its own.
+      open_by_priority: count(open, (i) => (!i.pri ? "none" : /^P[0-9]$/.test(i.pri.trim()) ? i.pri.trim() : "unreadable (hs lint)")),
       open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
       faults,
       ...(partial.length ? { partial } : {}),
