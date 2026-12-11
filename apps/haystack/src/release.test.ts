@@ -39,7 +39,7 @@ const gateOk = async () => ({ ok: true, detail: "hs gate release holds" });
 const config = () => readHaystackConfig(root);
 
 test("what closed since the tag is grouped: enhancements, fixes, friction, others last, in the register's words", async () => {
-  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk });
+  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true });
   expect(p.last).toBe("v1.2.3");
   expect(Object.keys(p.groups)).toEqual(["enhancements", "fixes", "friction", "other"]);
   expect(p.groups.enhancements).toHaveLength(1);
@@ -63,9 +63,9 @@ test("the version: a sprint is a patch, a mission's close a minor, --version ove
   expect(nextVersion(null, false)).toBe("0.1.0");
   expect(newer("1.10.0", "1.9.9")).toBe(true);
   expect(newer("1.2.3", "1.2.3")).toBe(false);
-  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk });
+  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true });
   expect(p.version).toBe("1.2.4");
-  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk, version: "2.0.0" })).version).toBe("2.0.0");
+  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true, version: "2.0.0" })).version).toBe("2.0.0");
 });
 
 test("a mission closed since the tag makes a minor", async () => {
@@ -74,15 +74,15 @@ test("a mission closed since the tag makes a minor", async () => {
   put("docs/missions.md", m("active"));
   git("add", "-A");
   git("commit", "-qm", "missions");
-  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk })).version).toBe("1.2.4");
+  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })).version).toBe("1.2.4");
   put("docs/missions.md", m("done"));
-  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk })).version).toBe("1.3.0");
+  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })).version).toBe("1.3.0");
   git("checkout", "-q", "--", ".haystack", "docs/missions.md");
   git("reset", "-q", "--hard", "HEAD~1");
 });
 
 test("--json shape: version, last, groups, preconditions with name, ok and detail", async () => {
-  const p = JSON.parse(JSON.stringify(await plan(root, await config(), { gh: gh(), runGate: gateOk })));
+  const p = JSON.parse(JSON.stringify(await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })));
   expect(Object.keys(p).sort()).toEqual(["groups", "last", "preconditions", "schema", "version", "why"]);
   expect(p.preconditions.map((c: { name: string }) => c.name)).toEqual([expect.stringContaining("CI is green"), "the version is newer", "the tag is not taken", "the release gate holds"]);
   for (const c of p.preconditions) expect(Object.keys(c).sort()).toEqual(["detail", "name", "ok"]);
@@ -92,24 +92,24 @@ test("--json shape: version, last, groups, preconditions with name, ok and detai
 test("a failing precondition blocks --apply, and nothing is dispatched", async () => {
   calls.length = 0;
   for (const [what, p] of [
-    ["CI red", await plan(root, await config(), { gh: gh({ state: "failure", detail: "concluded 'failure'" }), runGate: gateOk })],
-    ["CI unknown", await plan(root, await config(), { gh: gh({ state: "unknown", detail: "gh is not installed" }), runGate: gateOk })],
-    ["gate red", await plan(root, await config(), { gh: gh(), runGate: async () => ({ ok: false, detail: "exited 1" }) })],
-    ["gate skipped", await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: false })],
-    ["version not newer", await plan(root, await config(), { gh: gh(), runGate: gateOk, version: "1.2.3" })],
+    ["CI red", await plan(root, await config(), { gh: gh({ state: "failure", detail: "concluded 'failure'" }), runGate: gateOk, gate: true })],
+    ["CI unknown", await plan(root, await config(), { gh: gh({ state: "unknown", detail: "gh is not installed" }), runGate: gateOk, gate: true })],
+    ["gate red", await plan(root, await config(), { gh: gh(), runGate: async () => ({ ok: false, detail: "exited 1" }), gate: true })],
+    ["gate not run", await plan(root, await config(), { gh: gh(), runGate: gateOk })],
+    ["version not newer", await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true, version: "1.2.3" })],
   ] as const) {
     const r = await apply(p, gh());
     expect(r.ok, what).toBe(false);
     expect(r.message, what).toStartWith("refused:");
   }
   expect(calls).toEqual([]);
-  const taken = await plan(root, await config(), { gh: gh(), runGate: gateOk, version: "1.2.3" });
+  const taken = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true, version: "1.2.3" });
   expect(taken.preconditions.find((c) => c.name === "the tag is not taken")!.ok).toBe(false);
 });
 
 test("--apply with every precondition holding dispatches release.yml with the grouped notes as the summary", async () => {
   calls.length = 0;
-  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk });
+  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true });
   const r = await apply(p, gh());
   expect(r.ok).toBe(true);
   expect(calls).toHaveLength(1);
@@ -120,4 +120,15 @@ test("--apply with every precondition holding dispatches release.yml with the gr
 test("trim and grouped keep short words whole", () => {
   expect(trim("short words")).toBe("short words");
   expect(grouped([{ id: "X-1", what: "w", kind: "defect" } as never]).fixes).toEqual(["X-1: w"]);
+});
+
+test("bare plan does not run the gate, and says so; HAYSTACK_OFFLINE skips the CI lookup", async () => {
+  let ran = false;
+  const p = await plan(root, await config(), { gh: gh(), runGate: async () => ((ran = true), { ok: true, detail: "" }) });
+  expect(ran).toBe(false);
+  expect(render(p)).toContain("? the release gate: not run (hs release --gate, or --apply runs it)");
+  expect((await apply(p, gh())).ok).toBe(false);
+  expect(process.env.HAYSTACK_OFFLINE).toBe("1");
+  const { realGh } = await import("./release.ts");
+  expect((await realGh(root).ciAt("abc")).detail).toBe("not checked (offline)");
 });

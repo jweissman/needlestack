@@ -46,11 +46,15 @@ function run(cmd: string[], cwd: string): { code: number; out: string; err: stri
 }
 const git = (root: string, ...a: string[]) => run(["git", ...a], root) ?? { code: 127, out: "", err: "git is missing" };
 
+/** HAYSTACK_OFFLINE=1: no network lookups (tier-0 tests set it in test/setup.ts). */
+export const offline = (env: Record<string, string | undefined> = process.env) => env.HAYSTACK_OFFLINE === "1";
+
 /** The real gh, run from the repository. A missing or offline gh is "unknown", never a thrown error. */
 export function realGh(root: string): Gh {
   const gh = (...a: string[]) => run(["gh", ...a], root);
   return {
     async ciAt(sha) {
+      if (offline()) return { state: "unknown", detail: "not checked (offline)" };
       const r = gh("run", "list", "--workflow", "haystack.yml", "--commit", sha, "--event", "push", "--limit", "1", "--json", "databaseId,status,conclusion");
       if (!r || r.code !== 0) return { state: "unknown", detail: r ? `gh could not say (${r.err.split("\n")[0] || `exit ${r.code}`})` : "gh is not installed" };
       let rows: { databaseId: number; status: string; conclusion: string }[] = [];
@@ -66,6 +70,7 @@ export function realGh(root: string): Gh {
       return row.conclusion === "success" ? { state: "success", detail: `haystack CI passed at ${short}` } : { state: "failure", detail: `haystack CI at ${short} concluded '${row.conclusion}' (run ${row.databaseId})` };
     },
     async lastRun() {
+      if (offline()) return "unknown";
       const r = gh("run", "list", "--workflow", "release.yml", "--limit", "1", "--json", "status,conclusion,url");
       if (!r || r.code !== 0) return "unknown";
       try {
@@ -159,7 +164,7 @@ export function notesOf(groups: Groups): string {
 
 export interface PlanOptions {
   version?: string;
-  /** Run the release gate (default), or skip it with a note. */
+  /** Run the release gate (--gate, and always for --apply); otherwise it is shown as not run. */
   gate?: boolean;
   gh: Gh;
   /** Runs `hs gate release`. Injected so tests never run the suite. */
@@ -177,7 +182,7 @@ export async function plan(root: string, config: HaystackConfig, o: PlanOptions)
   const trunk = git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main").code === 0 ? "main" : "HEAD";
   const sha = git(root, "rev-parse", trunk).out;
   const ci = sha ? await o.gh.ciAt(sha) : { state: "unknown" as const, detail: "no commit to look up" };
-  pre.push({ name: `main's CI is green at ${sha.slice(0, 7) || "HEAD"}`, ok: ci.state === "success" || ci.state === "running" ? true : ci.state === "unknown" ? null : false, detail: ci.detail });
+  pre.push({ name: ci.detail === "not checked (offline)" ? "main's CI" : `main's CI is green at ${sha.slice(0, 7) || "HEAD"}`, ok: ci.state === "success" || ci.state === "running" ? true : ci.state === "unknown" ? null : false, detail: ci.detail });
 
   const pkg = await Bun.file(`${root}/package.json`).json().then((j: { version?: string }) => j.version, () => undefined);
   const floor = [last?.slice(1), pkg].filter((v): v is string => !!v && SEMVER.test(v));
@@ -191,7 +196,7 @@ export async function plan(root: string, config: HaystackConfig, o: PlanOptions)
   const taken = git(root, "rev-parse", "-q", "--verify", `refs/tags/v${version}`).code === 0;
   pre.push({ name: "the tag is not taken", ok: !taken, detail: taken ? `v${version} exists, and a tag is never moved: release the next version` : `v${version} is free` });
 
-  if (o.gate === false) pre.push({ name: "the release gate holds", ok: null, detail: "skipped (--no-gate); release.yml runs it, and --apply wants it here" });
+  if (!o.gate) pre.push({ name: "the release gate", ok: null, detail: "not run (hs release --gate, or --apply runs it)" });
   else {
     const g = await o.runGate();
     pre.push({ name: "the release gate holds", ok: g.ok, detail: g.detail });

@@ -3,6 +3,8 @@
 process.env.PALS_CANNED = "1";
 // Tier-0 never reaches a model: no near-duplicate embeddings from hs register add or hs note (NS-199).
 process.env.HAYSTACK_EMBED_ENDPOINT = "";
+// Tier-0 never reaches GitHub: hs release skips its gh lookups (NS-499).
+process.env.HAYSTACK_OFFLINE = "1";
 
 // Every test run gets its own temp dir, removed when the run ends (NS-147): temp repos, lanes
 // (lanesHome follows tmpdir), actor workspaces and pin runs no longer pile up in the system temp dir.

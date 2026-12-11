@@ -21,7 +21,7 @@ async function releaseRun(call: Call): Promise<number | undefined> {
   const cli = join(import.meta.dir, "../../cli.ts");
   const p = await R.plan(ctx.root, ctx.config, {
     version: one(o, "version"),
-    gate: !o.flags.has("no-gate"),
+    gate: o.flags.has("gate") || o.flags.has("apply"),
     gh,
     async runGate() {
       const r = Bun.spawnSync([process.execPath, cli, "--root", ctx.root, "gate", "release"], { cwd: ctx.root, stdout: "pipe", stderr: "pipe", maxBuffer: 64 * 1024 * 1024 });
@@ -44,11 +44,11 @@ export const command: Command = {
   order: 150,
   // The most it does: dispatch release.yml with --apply, once every precondition holds. Without it, reads only.
   mode: "plan",
-  booleans: ["no-gate"],
+  booleans: ["gate", "no-gate"],
   summary: "the release: what it would hold, its version and preconditions; --apply dispatches release.yml",
   usage: [
-    "release [--version X.Y.Z] [--no-gate] [--json]   what the next release holds since the last v* tag, grouped (enhancements, fixes, friction), its version (a sprint a patch, a mission close a minor), and each precondition of release.yml",
-    "release --apply [--version X.Y.Z]                dispatch release.yml with those notes, only when every precondition holds (--no-gate leaves the gate unconfirmed, so --apply refuses)",
+    "release [--version X.Y.Z] [--gate] [--json]   what the next release holds since the last v* tag, grouped (enhancements, fixes, friction), its version (a sprint a patch, a mission close a minor), and each precondition of release.yml (the gate runs only with --gate or --apply)",
+    "release --apply [--version X.Y.Z]                dispatch release.yml with those notes, only when every precondition holds (it runs the gate first, and refuses if it fails)",
     "release status [--json]                          the last release run and the latest tag",
   ],
   reads: ["items", "config"],
