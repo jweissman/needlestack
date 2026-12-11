@@ -64,7 +64,9 @@ test("a ratchet that rose says so with its numbers; pins and ratchets share the 
     const p = hs(root, "pins");
     expect(p.code).toBe(0);
     expect(p.out).toContain("✓ pins passed");
-    expect(p.out.trimEnd().split("\n").at(-1)).toMatch(/^at \S+ on local:scene/);
+    // A pass is one line, its trailer on the same line (NS-485).
+    expect(p.out.trimEnd().split("\n")).toHaveLength(1);
+    expect(p.out).toMatch(/^✓ pins passed .* at \S+ on local:scene/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
