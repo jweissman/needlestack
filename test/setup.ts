@@ -30,5 +30,6 @@ if (!process.env.GIT_AUTHOR_EMAIL && !has("user.email")) process.env.GIT_AUTHOR_
 
 // A loaded machine (several suites at once, a landing beside lane agents) ran git-heavy tests past bun's 5 s
 // default and failed landings that had nothing wrong with them (NS-486). A test that truly hangs still fails, later.
+// Bun applies this to the first test file only (NS-496, bun 1.4.4): gates run `bun test --timeout 20000` ([support.test]).
 const { setDefaultTimeout } = await import("bun:test");
 setDefaultTimeout(20_000);

@@ -29,7 +29,7 @@ jobs:
       # A ratchet reports a count; when it falls, name what failed (the count alone hides it).
       - name: what failed
         if: failure()
-        run: bun test 2>&1 | grep -E '^\(fail\)|error:' | head -80 || true
+        run: bun test --timeout 20000 2>&1 | grep -E '^\(fail\)|error:' | head -80 || true
       - name: report
         if: always() && github.event_name == 'pull_request'
         run: bun bin/hs ci --base origin/${{ github.base_ref }} > haystack-ci.md || true

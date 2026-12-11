@@ -11,7 +11,8 @@ kinds = ["initiative", "defect", "requirement", "direction", "support", "frictio
 
 [support.test]
 description = "Unit and end-to-end tests (no network)"
-command = "bun test"
+# --timeout: bun applies a preload's setDefaultTimeout to the first test file only; the flag reaches every file (NS-496).
+command = "bun test --timeout 20000"
 permissions = ["repository:read"]
 # NS-472: hs verify reads tests_haystack from this task's output (NS-450), so without a key every verify ran the whole suite
 # (3 to 7 minutes). A passing run is reused while nothing it can read changed (NS-441). The suite reads the code, the docs, the
