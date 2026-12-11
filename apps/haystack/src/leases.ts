@@ -25,7 +25,7 @@ const run = (cwd: string, ...args: string[]) => {
 
 /**
  * The checkout whose git directory holds the leases. A lane that is an isolated clone has a .git of its own, so
- * `hs lane new` records the main checkout there (haystack.parent); everywhere else it is the checkout itself.
+ * `hs lane add` records the main checkout there (haystack.parent); everywhere else it is the checkout itself.
  */
 export function leaseRoot(root: string): string {
   const r = run(root, "config", "--get", "haystack.parent");
@@ -109,7 +109,7 @@ export async function leaseIds(root: string, config: RegisterConfig | undefined,
   });
 }
 
-/** End a lane's leases (hs lane rm). The ids it used stay used: the next range starts above every range ever leased. */
+/** End a lane's leases (hs lane remove). The ids it used stay used: the next range starts above every range ever leased. */
 export async function releaseLeases(root: string, lane: string): Promise<boolean> {
   if (!readLeases(root).live.some((l) => l.lane === lane)) return false;
   await withLock(leaseRoot(root), "leases", async () => append(root, { lane, release: true, at: new Date().toISOString() }));

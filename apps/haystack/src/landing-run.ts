@@ -13,7 +13,7 @@
 //   receipt) is marked landed without landing again, so a crash mid-run converges and nothing is pushed twice.
 // - After a landing (and the trunk-status read), a declared `[land] publish = "push"` runs `git push <upstream remote>
 //   <trunk>` (the trunk's configured upstream; nothing from config or the queue is passed along), and `[land] tidy =
-//   true` removes a landed lane as `hs lane rm --delete-branch` would, never one with work trunk lacks. A failed push
+//   true` removes a landed lane as `hs lane remove --delete-branch` would, never one with work trunk lacks. A failed push
 //   moves the entry to unpublished and stops the run; `hs landing resume` retries only the publish.
 // Every move is an appended transition (NS-362); a dry run reads and plans and writes nothing.
 
@@ -117,7 +117,7 @@ export function publish(root: string, trunk: string): { sha: string } | { failed
   return { sha };
 }
 
-/** `[land] tidy = true`: remove each lane of a landed entry (only those in `landed`, when given: a left-out member keeps its lane and branch) as `hs lane rm --delete-branch` would; what it cannot take safely is kept and said. */
+/** `[land] tidy = true`: remove each lane of a landed entry (only those in `landed`, when given: a left-out member keeps its lane and branch) as `hs lane remove --delete-branch` would; what it cannot take safely is kept and said. */
 export async function tidy(root: string, item: QueueItem, landed?: string[]): Promise<string[]> {
   const said: string[] = [];
   const lanes = await readLanes(root);

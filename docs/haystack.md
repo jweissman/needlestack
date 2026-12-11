@@ -113,15 +113,15 @@ lanes that were stacked into a landing that moved trunk are marked: a culprit,
 a conflict, a deferred lane, a dry run and a failed gate leave the lane as it
 was. Commits added after the landing count as ahead again, and the next landing
 takes only those. The working copy and branch are kept; remove them with
-`hs lane rm`.
+`hs lane remove`.
 
-`hs lane rm ID --delete-branch` refuses a branch that holds commits trunk lacks
+`hs lane remove ID --delete-branch` refuses a branch that holds commits trunk lacks
 and no landed receipt covers (its last landing was refused by config, failed its
 gate, or never happened; a commit made after a landing is not covered). The
 message names the receipt's status. Land it, or pass `--discard` to throw the
 work away. `--force` is a different thing (remove the working copy even with
 uncommitted changes) and does not override the refusal; after a successful
-landing `hs lane rm ID --delete-branch --force` works as before.
+landing `hs lane remove ID --delete-branch --force` works as before.
 
 New lanes live in a steady folder, not `$TMPDIR` (macOS cleans that while an
 agent works). By default that is `<repo>.lanes/<id>` beside the repository; it is

@@ -147,7 +147,7 @@ export function programConstraints(
   if (waiting.length)
     out.push({ check: "review", verdict: "warn", says: `${waiting.length} lane(s) have waited over ${limits.review_days} days for a decision: ${waiting.map((l) => `${l.id} (${days(l.created, now)}d)`).slice(0, 5).join(" ")}; land, review or remove`, next: "hs lane list" });
   else out.push({ check: "review", verdict: "ok", says: `nothing has waited over ${limits.review_days} days` });
-  if (done.length) out.push({ check: "lanes", verdict: "info", says: `${done.length} lane(s) for closed items: ${done.map((l) => l.id).slice(0, 5).join(" ")}${done.length > 5 ? " …" : ""}`, next: "hs lane rm LANE" });
+  if (done.length) out.push({ check: "lanes", verdict: "info", says: `${done.length} lane(s) for closed items: ${done.map((l) => l.id).slice(0, 5).join(" ")}${done.length > 5 ? " …" : ""}`, next: "hs lane remove LANE" });
   const open = items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length;
   const filed = flow.opened.length;
   const closed = flow.closed.length;

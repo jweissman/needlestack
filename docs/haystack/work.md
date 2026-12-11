@@ -40,7 +40,7 @@ without splitting the world into flags.
 - **The funnel: `[sprint] scope = "strict" | "warn" | "off"`** (default `warn`;
   needlestack runs `strict`). Work goes through the sprint: an item is *in* it when
   it is listed under a stream or under `## Added`, or carries `#hotfix` in its
-  words. The check runs at `hs lane new ID --item X` (a lane without `--item` is
+  words. The check runs at `hs lane add ID --item X` (a lane without `--item` is
   not checked), at `hs land` (for each item the landing would close, before the gate
   runs), and at `hs register set ID --state closed|done` (delivered closings only:
   a duplicate, superseded or won't-fix closing is grooming and is never checked).

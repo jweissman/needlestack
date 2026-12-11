@@ -1,6 +1,6 @@
 # The words hs uses (vocabulary review)
 
-Status: proposed. The command audit
+Status: accepted. Items 2 to 8 of "Decided here" are built (NS-327, NS-512); item 1 (the MCP tool) is not. The command audit
 ([2026-12-11-command-audit.md](2026-12-11-command-audit.md)) settled which commands are porcelain and which are
 plumbing. This note is about the words: where one word means two things, where two words mean one thing, and where a
 pair is missing its other half. Issue #10 asks for the same thing from the adopter's side: "let Kyrie call the same
@@ -14,6 +14,9 @@ view `status`, `morning`, or `support status` without creating duplicate impleme
 4. **Old words stay as quiet aliases for one release.** They still run but are hidden from help, as the coalescing did.
 5. **A repository's own words are aliases, never new commands.** `.haystack` maps the repository's word onto an hs
    view; nothing is implemented twice.
+6. **Short forms are synonyms, in one place.** `rm`, `ls`, `new` and `--match` are mapped to `remove`, `list`, `add`
+   and `--grep` by one table at dispatch. Help, pages, examples and docs teach only the long form.
+7. **Every list can be searched** with `--grep PATTERN`, the same word everywhere.
 
 ## What the review found
 
@@ -63,6 +66,15 @@ view `status`, `morning`, or `support status` without creating duplicate impleme
 6. **Repository aliases (issue #10):** `[alias] morning = "stats attention"` in `.haystack`. An alias may name only
    an hs command and its arguments. It may not shadow a built-in. `hs help` lists the repository's aliases under
    their targets. `hs lint` refuses an alias to nothing, and refuses alias loops.
+7. **`--grep PATTERN`** on every command that lists things (register, notes, decide, decisions, pin, ratchet,
+   lane list, landing queue): a case-insensitive filter over a row's id and words. On the register it is shorthand for
+   a selector over `id` and `what` (`what ~ "PATTERN"`, joined to any `--where`), so there is one filter, not two.
+   `--match` is its synonym everywhere, so `notes triage --match` keeps working; the docs teach `--grep`.
+8. **Synonyms live in one table** (`SYNONYMS` in `commands/registry.ts`), applied once at dispatch to the word after
+   the command (`rm` → `remove`, `ls` → `list`, `new` → `add`) and to flags (`--match` → `--grep`). A synonym applies
+   only where the command's usage teaches the long form, so `mission new` keeps its meaning. A test asserts that
+   every command with `remove` takes `rm`, every `list` takes `ls`, every `add` takes `new`, every `--grep` takes
+   `--match`, and no help text or example teaches a short form.
 
 ## Open
 

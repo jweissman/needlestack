@@ -10,6 +10,7 @@ import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins, checkAtlasPins } from "./pins.ts";
 import { gateProblems } from "./requirements.ts";
+import { aliasProblems } from "./aliases.ts";
 import { DEFAULT_KINDS, within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
@@ -82,6 +83,8 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       add("error", where, "ratchet-pattern", `ratchet ${name}: pattern is not a regular expression (${(e as Error).message})`);
     }
   }
+  // NS-327: [alias] words name an hs command, and take no word hs or a support task already uses.
+  for (const p of aliasProblems(config)) add("error", `.haystack [alias] ${p.alias}`, "alias", `${p.alias}: ${p.problem}`);
   // NS-370: [assess] lanes and timings must be well formed; a declared timings file that is missing or unreadable is reported.
   issues.push(...(await lintAssess(root, config)));
   // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.

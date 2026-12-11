@@ -8,26 +8,33 @@
 import { moveOf, movedCall, moveTarget } from "./commands/moves.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { findRoot } from "../../../packages/protocol/src/index.ts";
+import { findRoot, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
 import type { Call } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
-import { booleanFlags, helpAll, helpFrozen, manPage, porcelainLine, unknownFlag } from "./commands/registry.ts";
+import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, porcelainLine, unknownFlag } from "./commands/registry.ts";
+import { expandAlias, setBuiltinWords } from "./aliases.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { styleOutput } from "./style.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
+// The words hs itself answers to: what a repository alias may not take, and what it may point at (NS-327).
+setBuiltinWords([...COMMANDS.all.flatMap((c) => [c.name, ...(c.aliases ?? [])]), "help", "version", "status"]);
 
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
-function help(words: string[]): { text: string; code: number } {
+async function help(words: string[], root: string): Promise<{ text: string; code: number }> {
   const [first, second] = words;
   const topic = first === "help" ? second : first;
-  if (!topic || topic === "all") return { text: helpAll(COMMANDS), code: 0 };
+  if (!topic || topic === "all") {
+    // The repository's own words, when there is a .haystack that reads (help works without one).
+    const aliases = await readHaystackConfig(root).then((c) => c.alias ?? {}, () => ({}));
+    return { text: helpAll(COMMANDS, aliases), code: 0 };
+  }
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
   if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
@@ -35,14 +42,16 @@ function help(words: string[]): { text: string; code: number } {
   return c ? { text: manPage(c), code: 0 } : { text: `hs: no command "${topic}"\n\n${START}`, code: 2 };
 }
 
-async function main(argv: string[]): Promise<number> {
+async function main(argv: string[], expandingAliases = true): Promise<number> {
   // The nearest .haystack; before there is one, the repository's top (where .git is).
   let root = existsSync(join(findRoot(process.cwd(), ".haystack"), ".haystack")) ? findRoot(process.cwd(), ".haystack") : findRoot(process.cwd(), ".git");
   if (argv[0] === "--root") {
     root = argv[1] ?? root;
     argv = argv.slice(2);
   }
-  const o = options(argv, booleanFlags(COMMANDS));
+  let o = options(argv, booleanFlags(COMMANDS));
+  // `hs status` is bare `hs`, because people type it first (NS-327); a command of that name would win.
+  if (o.words[0] === "status" && !COMMANDS.find("status")) o = { ...o, words: o.words.slice(1) };
   // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.
   const scheme = linkScheme(o.flags.has("json"));
   if (scheme) linkStdout(root, scheme);
@@ -53,9 +62,9 @@ async function main(argv: string[]): Promise<number> {
     console.log(START);
     return 0;
   }
-  const [subject = o.flags.has("version") ? "version" : bare ? "stats" : "help", action, name] = o.words;
+  let [subject = o.flags.has("version") ? "version" : bare ? "stats" : "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
-    const h = help(o.words);
+    const h = await help(o.words, root);
     (h.code ? console.error : console.log)(h.text);
     return h.code;
   }
@@ -67,6 +76,11 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   let command = COMMANDS.find(subject);
+  // The synonyms, once, for every command (NS-327): rm, ls, new and --match, where the command teaches the long form.
+  if (command) {
+    o = applySynonyms(command, o);
+    [, action, name] = o.words;
+  }
   // A pure run reads no local state and writes none (NS-297): set before anything resolves the state directory.
   // This process only: the checks it starts (bun test, providers) keep their own state as usual.
   if (o.flags.has("pure") && command?.context !== false) (await import("./state.ts")).setPure(true);
@@ -96,6 +110,11 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
   const c = await call.context();
+  // A repository alias (NS-327): the target is hs argv, run with the user's own words after it. It cannot point at another alias.
+  if (expandingAliases && !COMMANDS.find(subject) && !c.config.support?.[subject]) {
+    const expanded = expandAlias(c.config, argv, subject);
+    if (expanded) return main(["--root", root, ...expanded], false);
+  }
   if (resolve(c.config, subject) && subject.includes(":")) return runCapability(c, subject, o, o.words.slice(1));
   // The repository's own support by its own name: `hs test` is repo:test, `hs release v2` is repo:release v2.
   if (c.config.support?.[subject]) return runCapability(c, `repo:${subject}`, o, o.words.slice(1));

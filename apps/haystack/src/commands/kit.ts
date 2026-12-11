@@ -50,6 +50,30 @@ export function options(args: string[], booleans: Iterable<string> = []): Option
 }
 
 export const one = (o: Options, key: string) => o.values.get(key)?.at(-1);
+
+/** --grep PATTERN (--match is its synonym, applied at dispatch): a case-insensitive regular expression over a row's id and words (NS-327). */
+export function grepOf(o: Options): RegExp | undefined {
+  const p = one(o, "grep");
+  if (p === undefined) return undefined;
+  try {
+    return new RegExp(p, "i");
+  } catch (e) {
+    throw new Error(`--grep ${p}: not a regular expression (${(e as Error).message})`);
+  }
+}
+
+/** Whether a row, given as its id and words, passes --grep (all rows pass without one). */
+export const matches = (grep: RegExp | undefined, ...words: (string | undefined)[]) => !grep || grep.test(words.filter(Boolean).join(" "));
+
+/** On the register, --grep is shorthand for a selector over id and what, joined to any --where: one filter, not two. */
+export function whereWithGrep(o: Options): string | undefined {
+  const where = one(o, "where");
+  const p = one(o, "grep");
+  if (p === undefined) return where;
+  if (p.includes('"')) throw new Error('--grep on the register is a selector (what ~ "TEXT"): TEXT cannot hold a double quote');
+  const g = `(id ~ "${p}" or what ~ "${p}")`;
+  return where ? `(${where}) and ${g}` : g;
+}
 export const need = (o: Options, key: string) => {
   const v = one(o, key);
   if (!v) throw new Error(`--${key} is required`);
@@ -216,7 +240,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     // Checked before anything is read: an unknown --by is the same error.
     checkFields(by);
     // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
-    const pick = whereOf(one(o, "where"), view);
+    const pick = whereOf(whereWithGrep(o), view);
     const items = select(facts.items, {
       state: one(o, "state"),
       kind: one(o, "kind"),

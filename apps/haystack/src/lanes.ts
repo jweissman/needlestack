@@ -41,7 +41,7 @@ export interface LaneView extends Lane {
   missing?: boolean;
   /** The recorded item's register state, when the register has it (NS-415). */
   itemState?: string;
-  /** Set when `hs lane rm` can take the lane without losing work: its item is closed, or its commits landed. */
+  /** Set when `hs lane remove` can take the lane without losing work: its item is closed, or its commits landed. */
   done?: "item closed" | "landed";
 }
 
@@ -56,7 +56,7 @@ export interface LaneOptions {
 export const CLONE_UNDER_MB = 10;
 
 /**
- * The lane whose working copy this is (NS-438): a clone knows itself (haystack.lane, set by `hs lane new`), every other
+ * The lane whose working copy this is (NS-438): a clone knows itself (haystack.lane, set by `hs lane add`), every other
  * lane is found by its path in lanes.json.
  */
 export async function laneHere(root: string): Promise<string | undefined> {
@@ -328,7 +328,7 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
 }
 
 export function renderLanes(lanes: LaneView[]): string {
-  if (!lanes.length) return "no lanes — hs lane new ID, or hs lane adopt PATH";
+  if (!lanes.length) return "no lanes — hs lane add ID, or hs lane adopt PATH";
   return lanes
     .map((l) => {
       const where = l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}${l.landed && l.ahead === 0 ? " landed" : ""}`;

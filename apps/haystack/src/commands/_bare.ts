@@ -22,11 +22,11 @@ async function atlasOf(ctx: RunContext) {
 }
 
 /** hs pin: the pins, as hs pins lists them, without running a proof. */
-export async function pinOverview(ctx: RunContext): Promise<void> {
+export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
   const { checkAtlasPins } = await import("../pins.ts");
   const { atlas } = await atlasOf(ctx);
-  const atlasPins = await checkAtlasPins(ctx.root, atlas, ctx.revision, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine);
-  const own = Object.entries(ctx.config.pin ?? {});
+  const atlasPins = (await checkAtlasPins(ctx.root, atlas, ctx.revision, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine)).filter((p) => !grep || grep.test(`${p.name} ${p.capability}`));
+  const own = Object.entries(ctx.config.pin ?? {}).filter(([n, p]) => !grep || grep.test(`${n} ${p.description ?? ""}`));
   if (!atlasPins.length && !own.length) return say(["no pins here: a claim in the atlas names its proof (a test), or hs pin add NAME --command C declares one"]);
   const lines = [
     ...own.map(([n, p]) => `· ${n.padEnd(28)} ${p.description ?? "declared in .haystack"}`),
@@ -37,10 +37,10 @@ export async function pinOverview(ctx: RunContext): Promise<void> {
 }
 
 /** hs ratchet: each ratchet with its last reading and baseline. */
-export async function ratchetOverview(ctx: RunContext): Promise<void> {
+export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
   const { readBaseline } = await import("../execute.ts");
   const { readings } = await import("../measure.ts");
-  const list = Object.entries(ctx.config.ratchet ?? {});
+  const list = Object.entries(ctx.config.ratchet ?? {}).filter(([n]) => !grep || grep.test(n));
   if (!list.length) return say(["no ratchets declared: hs ratchet add NAME --command C --compare nonincreasing sets one"]);
   const lines: string[] = [];
   for (const [name, r] of list) {

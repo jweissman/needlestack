@@ -66,7 +66,7 @@ It is the real landing minus the last step: the same integration worktree, strat
 gate, so a failure names the same requirement (`gate: ...`) a landing would. It moves no trunk, closes no item, changes
 no lane and writes no receipt, so `hs landing history` and `hs stats` never count it. Uncommitted changes in the
 lane are named in the output (`warning: lane X has uncommitted changes (...)`), because they do not land and the
-verdict does not include them. With no name, outside a lane, it is an error. `hs lane new` prints the reminder (just before the path, which stays the last line).
+verdict does not include them. With no name, outside a lane, it is an error. `hs lane add` prints the reminder (just before the path, which stays the last line).
 
 ## What closes (NS-419)
 
@@ -100,7 +100,7 @@ hs landing run --apply --watch --idle 60   # keep taking new entries; exit after
 trunk_status  = "trunk"            # a [support.trunk] task: exit 0 green, exit 1 red, anything else unknown
 queue_support = "land-one"         # a [support.land-one] task that lands one entry, given its ref names as "$@"; default: hs land
 publish       = "push"             # after each landing, git push to trunk's upstream (the only value; never a command)
-tidy          = true               # after landing (and publishing), remove the landed lane, as hs lane rm --delete-branch
+tidy          = true               # after landing (and publishing), remove the landed lane, as hs lane remove --delete-branch
 ```
 
 - **One runner per trunk.** The run holds a lease (the NS-423 lock, under the main checkout, so every worktree
@@ -129,7 +129,7 @@ tidy          = true               # after landing (and publishing), remove the 
   pushed sha. A push that fails (no upstream, a rejected non-fast-forward) moves the entry to `unpublished`, says why
   and stops the run, since trunk has the change and the remote does not. Resolve it, then `hs landing resume ID
   --apply`: the entry is already on trunk, so it only retries the publish (and tidy) and is marked landed. `tidy = true`
-  removes a landed lane's worktree and branch exactly as `hs lane rm LANE --delete-branch` does, so a lane with commits
+  removes a landed lane's worktree and branch exactly as `hs lane remove LANE --delete-branch` does, so a lane with commits
   no landing took, or uncommitted changes, is kept and the line says so.
 - **A config approval travels with the entry.** `hs landing enqueue REF --accept-config --reason R --apply` records
   that a person approved the entry's `.haystack` loosening (the same approval as `hs land --accept-config`), with the

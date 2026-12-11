@@ -89,6 +89,10 @@ export interface Command {
   booleans?: string[];
   /** Flags it reads that its usage lines do not show (NS-467). Every flag it accepts is in `usage`, `booleans` or here; any other is refused before it runs. */
   flags?: string[];
+  /** Commands to read next, named in its page (`decide` and `decisions` point at each other). */
+  see?: string[];
+  /** One to three invocations that show it at work, in its page. */
+  examples?: string[];
   /** Present on plumbing commands only: their --json schema number and declared exit codes. */
   plumbing?: Plumbing;
   /** May change or go; not for a required gate. */
@@ -117,6 +121,42 @@ export function registry(list: Command[]): Registry {
       by.set(w, c);
     }
   return { all: list, find: (w) => by.get(w) };
+}
+
+/**
+ * The synonyms (NS-327): short or old words that mean a long one, in one place, applied once at dispatch so every command
+ * takes them alike. Help, pages, examples and docs teach only the long form; the short forms never appear there.
+ */
+export const SYNONYMS = {
+  /** The word after the command: `lane rm X` is `lane remove X`. Applied only where the command's usage has the long form. */
+  words: { rm: "remove", ls: "list", new: "add" } as Record<string, string>,
+  flags: { match: "grep" } as Record<string, string>,
+};
+
+/** Whether a command's usage teaches this word right after its name (`pin add NAME`, `lane list [--json]`, `x a|add NAME`). */
+export function takesWord(c: Command, word: string): boolean {
+  return c.usage.some((l) => !l.startsWith(" ") && new RegExp(`^${c.name}\\s+(?:[\\w-]+\\|)*${word}\\b`).test(l));
+}
+
+/** The options as the command should read them: the synonym words and flags replaced by their long forms. */
+export function applySynonyms(c: Command, o: Options): Options {
+  let { words, flags, values } = o;
+  const long = SYNONYMS.words[words[1] ?? ""];
+  if (long && takesWord(c, long)) words = [words[0]!, long, ...words.slice(2)];
+  if (acceptedFlags(c).has("grep"))
+    for (const [short, to] of Object.entries(SYNONYMS.flags)) {
+      if (values.has(short)) {
+        values = new Map(values);
+        if (!values.has(to)) values.set(to, values.get(short)!);
+        values.delete(short);
+      }
+      if (flags.has(short)) {
+        flags = new Set(flags);
+        flags.delete(short);
+        flags.add(to);
+      }
+    }
+  return { words, flags, values };
 }
 
 /** Every flag some command declares as boolean: what the parser is given (kit.ts adds the global ones). */
@@ -167,8 +207,8 @@ export function porcelainLine(r: Registry): string {
 }
 
 /** `hs help` and `hs help all`: the porcelain first, then every listed command by area. */
-export function helpAll(r: Registry): string {
-  const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", "", "start here — hs alone shows where things stand", ""];
+export function helpAll(r: Registry, aliases: Record<string, string> = {}): string {
+  const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", "", "start here — hs (or hs status) shows where things stand", ""];
   for (const c of porcelain(r)) out.push(`  ${c.name.padEnd(10)}${c.summary}`);
   out.push("");
   for (const [g, about] of Object.entries(GROUPS)) {
@@ -176,6 +216,12 @@ export function helpAll(r: Registry): string {
     if (!cmds.length) continue;
     out.push(`${g} — ${about}`, "");
     for (const c of cmds) for (const l of c.usage) out.push(`  ${l}${c.experimental && l === c.usage[0] ? "   (experimental)" : ""}`);
+    out.push("");
+  }
+  const own = Object.entries(aliases);
+  if (own.length) {
+    out.push("this repository's own words (the [alias] section of .haystack)", "");
+    for (const [n, t] of own) out.push(`  ${n.padEnd(12)}= hs ${t}`);
     out.push("");
   }
   out.push("Frozen commands still run by name (docs/decisions/2026-12-09-haystack-alone.md); hs help frozen lists them.", "");
@@ -205,6 +251,8 @@ export function manPage(c: Command): string {
     `  group     ${c.group}${c.experimental ? " (experimental: may change or go; not for a required gate)" : ""}`,
     `  mode      ${c.mode}: ${MODES[c.mode]}`,
     `  needs     ${made}${c.beyond?.length ? ` · beyond the kernel: ${c.beyond.join(", ")}` : ""}`,
+    ...(c.examples?.length ? ["", ...c.examples.map((e, i) => `  ${(i ? "" : "examples").padEnd(10)}hs ${e}`)] : []),
+    ...(c.see?.length ? [`  see also  ${c.see.map((s) => `hs ${s}`).join(", ")}`] : []),
     ...(c.aliases?.length ? [`  aliases   ${c.aliases.join(", ")}`] : []),
     ...(c.plumbing
       ? [

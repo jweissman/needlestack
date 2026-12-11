@@ -1,6 +1,6 @@
 // hs decide (NS-492): the questions that need a person's ruling, one line each; hs decide ID --ruling TEXT records one.
 
-import { need } from "../kit.ts";
+import { grepOf, matches, need } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const DECIDE_SCHEMA = 1;
@@ -12,13 +12,15 @@ async function decideRun(call: Call): Promise<number | undefined> {
   const { readNotes } = await import("../../notes.ts");
   const D = await import("../../decide.ts");
   const { items } = await readRegister(ctx.root, ctx.config.register);
-  const qs = await D.questions(ctx.root, ctx.config.register ?? {}, items, await readNotes(ctx.root, ctx.config.register ?? {}));
+  const all = await D.questions(ctx.root, ctx.config.register ?? {}, items, await readNotes(ctx.root, ctx.config.register ?? {}));
+  const grep = grepOf(o);
+  const qs = all.filter((q) => matches(grep, q.id, q.question, q.where));
   if (action) {
-    const q = D.find(qs, action);
+    const q = D.find(all, action);
     if (!q) throw new Error(`no open question ${action}: hs decide lists them`);
     const ruling = need(o, "ruling");
     const apply = o.flags.has("apply");
-    if (q.kind === "notes") throw new Error("notes are triaged one by one: hs notes triage --match TEXT --to ID");
+    if (q.kind === "notes") throw new Error("notes are triaged one by one: hs notes triage --grep TEXT --to ID");
     if (q.kind === "item") {
       const item = items.find((i) => i.id === q.where)!;
       const fields = item.kind === "direction" ? { state: "closed", reason: ruling } : { what: `${item.what} — ruled ${new Date().toISOString().slice(0, 10)}: ${ruling}` };
@@ -53,9 +55,11 @@ export const command: Command = {
   group: "workflow",
   order: 21,
   mode: "plan",
-  summary: "every open question that needs a person's ruling, one line each; record a ruling",
-  usage: ["decide [--json]                  the questions: what, where it lives, age, what it holds (reads only)", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
+  summary: "every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)",
+  usage: ["decide [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only)", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
   plumbing: { schema: DECIDE_SCHEMA, json: "object", exits: { 0: "the questions were written (or a ruling planned or applied)", 2: "not a use of the command, or hs failed (a message on stderr)" } },
+  examples: ["decide", "decide D1 --ruling \"ship it\" --apply"],
+  see: ["decisions"],
   reads: ["items"],
   beyond: ["notes", "design docs", "decision records"],
   run: decideRun,

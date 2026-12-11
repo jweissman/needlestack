@@ -280,6 +280,8 @@ export interface HaystackConfig {
   atlas?: AtlasConfig;
   punchlist?: PunchlistConfig;
   support?: Record<string, SupportTask>;
+  /** The repository's own words for hs commands: `morning = "stats attention"` (NS-327). The target is hs argv, never a shell line. */
+  alias?: Record<string, string>;
   pin?: Record<string, Pin>;
   /** Providers (NS-270, NS-274): a repository's own runner for pins hs cannot read, and its own filing rules. */
   provider?: Record<string, Provider>;

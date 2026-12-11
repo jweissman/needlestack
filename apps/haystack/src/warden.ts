@@ -161,7 +161,7 @@ export async function round(ctx: RunContext, o: { per?: number; profile?: string
   // Fresh lanes that carry work land first, one at a time; the gate decides each.
   for (const l of carrying.filter((l) => !evolution(l) && !stale(l) && !leftover.includes(l.id)))
     steps.push({ why: `land ${l.id} (${l.ahead} commit(s), ${items.find((i) => i.id === l.item)?.pri ?? "no item"}): the gate decides`, argv: ["land", l.id, "--dry-run"], auto: true });
-  for (const id of leftover) steps.push({ why: `${id}'s item is closed or gone: the lane is leftover`, argv: ["lane", "rm", id, "--force", "--delete-branch"], auto: false });
+  for (const id of leftover) steps.push({ why: `${id}'s item is closed or gone: the lane is leftover`, argv: ["lane", "remove", id, "--force", "--delete-branch"], auto: false });
   if (old.length) notes.push(`${old.length} lane(s) carry work but are more than ${STALE} commits behind trunk; a person rebases or drops each: ${old.slice(0, 6).join(", ")}${old.length > 6 ? " …" : ""}`);
   if (trials.length) notes.push(`${trials.length} evolution worktree(s) wait for review, not landing: ${trials.join(", ")} (hs evolve history)`);
 

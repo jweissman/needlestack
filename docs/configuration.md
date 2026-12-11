@@ -120,6 +120,19 @@ Piped output and `--json` stay plain. `HAYSTACK_LINKS=off` turns links off, `on`
 forces them (for `| less -R`), and any other word is the editor's URL scheme
 (`HAYSTACK_LINKS=cursor`).
 
+### `[alias]`
+
+```toml
+[alias]
+morning = "stats attention"
+open    = "register --state open"
+```
+
+The repository's own word for an hs command and its arguments (NS-327). `hs morning` runs `hs stats attention`; words
+after the alias come after the target's (`hs open --json`). No shell runs: the target is split into words and handed
+back to hs. An alias may not shadow a built-in command or a support task, may not point at an unknown command or at
+another alias (`hs lint` says so, naming both), and `hs help` lists the repository's aliases in a short section.
+
 ### `[assess]`
 
 ```toml
@@ -149,7 +162,7 @@ scope = "strict"                 # the funnel: "strict" | "warn" (default) | "of
 ```
 
 `scope` decides what happens when work outside the running sprint enters a lane
-(`hs lane new --item`), is landed (`hs land`, checked before the gate runs), or is
+(`hs lane add --item`), is landed (`hs land`, checked before the gate runs), or is
 closed as delivered (`hs register set ID --state closed`). `strict` refuses, `warn`
 prints the same text to stderr as a note (and stays quiet when no sprint is running),
 `off` is silent. An item is in the sprint if it is listed under a stream or under

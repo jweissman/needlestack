@@ -453,7 +453,7 @@ export interface AgentRun {
 /** hs agent run: start an agent profile, in a lane when given one, gate its result, and record the receipt. hs listen calls it too. */
 export async function agentRun(ctx: RunContext, run: AgentRun, io: ActorIO, needleUrl?: string): Promise<Receipt> {
   const lane = run.lane === undefined ? undefined : (await readLanes(ctx.root)).find((l) => l.id === run.lane);
-  if (run.lane !== undefined && !lane) throw new Error(`no lane ${run.lane} (hs lane list; hs lane new ${run.lane})`);
+  if (run.lane !== undefined && !lane) throw new Error(`no lane ${run.lane} (hs lane list; hs lane add ${run.lane})`);
   if (lane && !existsSync(lane.path)) throw new Error(`lane ${lane.id}'s working copy is missing: ${lane.path}`);
   const agent = run.profile ?? Object.keys(ctx.config.agent ?? {})[0];
   if (!agent) throw new Error("no agent profiles in .haystack ([agent.NAME])");

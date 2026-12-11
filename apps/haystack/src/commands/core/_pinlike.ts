@@ -1,6 +1,6 @@
 // Shared by more than one hs command; a file whose name starts with _ is not itself a command.
 
-import { one, check } from "../kit.ts";
+import { grepOf, one, check } from "../kit.ts";
 import type { Call } from "../registry.ts";
 
 export async function pinlikeRun(call: Call): Promise<number | undefined> {
@@ -12,7 +12,7 @@ export async function pinlikeRun(call: Call): Promise<number | undefined> {
   if (!action) {
     if (kind === "measure") return undefined;
     const B = await import("../_bare.ts");
-    await (kind === "pin" ? B.pinOverview(ctx) : B.ratchetOverview(ctx));
+    await (kind === "pin" ? B.pinOverview(ctx, grepOf(o)) : B.ratchetOverview(ctx, grepOf(o)));
     return 0;
   }
   const verb = one(o, "command") ? "define" : o.flags.has("update") || o.flags.has("adopt") ? "tighten" : o.flags.has("run") ? "run" : "show";

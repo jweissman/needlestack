@@ -1,6 +1,6 @@
 // hs landing (NS-362): the durable queue of changes waiting to land. `hs land` is the one-shot; this is the line.
 
-import { need, one } from "../kit.ts";
+import { grepOf, matches, need, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function landingRun(call: Call): Promise<number | undefined> {
@@ -9,7 +9,9 @@ async function landingRun(call: Call): Promise<number | undefined> {
   const apply = o.flags.has("apply");
   const note = (verb: string) => (apply ? "" : `\n(dry run: nothing written; --apply to ${verb})`);
   if (!action || action === "queue") {
-    const queue = q.readQueue(root);
+    const grep = grepOf(o);
+    const read = q.readQueue(root);
+    const queue = { ...read, items: read.items.filter((i) => matches(grep, i.id, ...i.refs.map((r) => r.name), ...i.tags, i.reason)) };
     console.log(json ? JSON.stringify(queue, null, 2) : q.renderQueue(queue, { all: o.flags.has("all") }));
     return queue.faults.length ? 1 : 0;
   }
@@ -65,7 +67,7 @@ export const command: Command = {
   booleans: ["batch", "all", "watch", "accept-config"],
   summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, run, history",
   usage: [
-    "landing queue [--all] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
+    "landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
     "landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--accept-config] [--apply]",
     "                                      lane ids, branches or SHAs, resolved to commits now; --batch is one ordered entry",
     "                                      --accept-config (needs --reason R) records your approval of a .haystack loosening with the entry",

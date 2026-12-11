@@ -37,7 +37,11 @@ the baseline is the debt, and it is allowed to exist, just not to grow.
 hs ratchet add any_casts --command "grep -rho ' as any' src | wc -l" --compare nonincreasing --apply
 hs verify                       # passes at today's value
 hs ratchet any_casts --update   # after a cleanup: the baseline only tightens
+hs ratchet remove any_casts     # a dry run; --apply takes it out of .haystack
 ```
+
+`hs ratchet remove NAME` edits `.haystack` as `add` does, in reverse. Its baseline file is left in place and named in
+the output, so the history is not lost. It refuses while a gate requires the ratchet by name (`ratchet:NAME`), and says which gate.
 
 **A number a test run already printed.** A ratchet on passing tests should not run the suite a second time just to
 count. Name the support task and a pattern instead of a command (NS-450):

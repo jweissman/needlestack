@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS as STEWARD } from "../steward.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
-import { acceptedFlags, booleanFlags, GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
+import { acceptedFlags, applySynonyms, booleanFlags, SYNONYMS, takesWord, GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register wake publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric agents agent work cold baselines validate burnzone warden steward evolve listen gate mcp kernel serve init verify".split(" ");
@@ -220,4 +220,42 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
   expect(cli(process.cwd(), "help", "frozen").stdout.toString()).toContain("warden");
   expect(cli(process.cwd(), "help", "work").stdout.toString()).toStartWith("hs work — ");
   expect(cli(process.cwd(), "work", "--help").stdout.toString()).toStartWith("hs work — ");
+});
+
+// NS-327: the synonyms live in one table, applied once at dispatch; help teaches only the long forms.
+describe("synonyms (NS-327)", () => {
+  const o = (...words: string[]) => ({ words, flags: new Set<string>(), values: new Map<string, string[]>() });
+  const short = (long: string) => Object.entries(SYNONYMS.words).find(([, l]) => l === long)![0];
+
+  for (const long of ["remove", "list", "add"])
+    test(`every command whose usage teaches ${long} also takes ${short(long)}`, () => {
+      const taught = COMMANDS.all.filter((c) => takesWord(c, long));
+      expect(taught.length).toBeGreaterThan(0);
+      for (const c of taught) expect(applySynonyms(c, o(c.name, short(long), "X")).words).toEqual([c.name, long, "X"]);
+    });
+
+  test("every command that takes --grep also takes --match", () => {
+    const taking = COMMANDS.all.filter((c) => acceptedFlags(c).has("grep"));
+    expect(taking.map((c) => c.name)).toEqual(expect.arrayContaining(["register", "notes", "decide", "decisions", "pin", "ratchet", "lane", "landing"]));
+    for (const c of taking) {
+      const got = applySynonyms(c, { words: [c.name], flags: new Set(), values: new Map([["match", ["x"]]]) });
+      expect(got.values.get("grep")).toEqual(["x"]);
+      expect(got.values.has("match")).toBe(false);
+    }
+  });
+
+  test("a command that does not teach the long form keeps the word (mission new)", () => {
+    const mission = COMMANDS.find("mission")!;
+    expect(applySynonyms(mission, o("mission", "new")).words).toEqual(["mission", "new"]);
+  });
+
+  test("no help text or example teaches a short form", () => {
+    const pages = [helpAll(COMMANDS), ...COMMANDS.all.filter((c) => !c.hidden).map((c) => manPage(c))];
+    for (const text of pages) {
+      expect(text).not.toMatch(/--match\b/);
+      for (const c of COMMANDS.all.filter((c) => !c.hidden))
+        for (const [s, long] of Object.entries(SYNONYMS.words)) if (takesWord(c, long)) expect(text).not.toMatch(new RegExp(`\\bhs ${c.name} ${s}\\b`));
+    }
+    for (const c of COMMANDS.all) for (const e of c.examples ?? []) expect(e).not.toMatch(/--match\b| (rm|ls)\b/);
+  });
 });
