@@ -7,6 +7,7 @@
 // Grants:
 //   read      capabilities, register_list, register_show, plan, punchlist, stats, landing_queue, run_capability (read-only)
 //   register  run_capability may also run register:write capabilities (register-add, register-set)
+//   note      note: write raw intake to the notes file, as `hs note -m` does (NS-165); nothing else is reachable
 
 import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
@@ -19,7 +20,7 @@ import { loadHandlers } from "./handlers.ts";
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
 
-export const GRANTS = ["read", "register"] as const;
+export const GRANTS = ["read", "register", "note"] as const;
 export type Grant = (typeof GRANTS)[number];
 
 const READ_ONLY = ["repository:read"];
@@ -131,6 +132,20 @@ function tools(ctx: RunContext, grants: Grant[]): Tool[] {
         return a.all ? q : { ...q, items: q.items.filter((i) => i.state !== "landed") };
       },
     },
+    // NS-165: raw intake for a person to triage, behind its own grant; it is a named tool, not a way to run anything.
+    ...(grants.includes("note")
+      ? [{
+          name: "note",
+          description: "Write down a raw complaint or observation for triage (the same as `hs note -m`); a person turns it into an item.",
+          inputSchema: obj({ text: str("the complaint or observation, in your words") }, ["text"]),
+          call: async (a: Record<string, any>) => {
+            const { addNote } = await import("./notes.ts");
+            const { userInfo } = await import("node:os");
+            const { path, note } = await addNote(ctx.root, ctx.config.register ?? {}, String(a.text ?? ""), userInfo().username);
+            return { path, line: note.line, note };
+          },
+        }]
+      : []),
     {
       name: "run_capability",
       description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) with ${allowed.join(", ")} authority. Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,

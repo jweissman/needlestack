@@ -125,3 +125,19 @@ test("answers are short by default and whole on request; grep's matches are neve
   const envelope = { verdicts: [{ rule: "pins", outcome: "holds" }], observations: [{ execution: "ran" }, { execution: "reused" }, { execution: "ran" }] };
   expect(shorten({ evidence: envelope })).toEqual({ evidence: { verdicts: [{ rule: "pins", outcome: "holds" }], observations: "3 (2 ran, 1 reused); full: true lists them" } });
 });
+
+test("note is behind its own grant and writes raw intake as hs note does (NS-165)", async () => {
+  const names = async (grants: Grant[]) => (await session([{ jsonrpc: "2.0", id: 1, method: "tools/list" }], grants))[0].result.tools.map((t: any) => t.name);
+  expect(await names(["read"])).not.toContain("note");
+  expect(await names(["read", "register"])).not.toContain("note");
+  expect(await names(["read", "note"])).toContain("note");
+  const [noted, empty] = await session([call(1, "note", { text: "the   plan\nis slow" }), call(2, "note", { text: "  " })], ["read", "note"]);
+  const r = body(noted);
+  expect(r.path).toBe("docs/notes.md");
+  expect(r.note.text).toBe("the plan is slow");
+  expect((await Bun.file(join(root, "docs/notes.md")).text()).split("\n").some((l) => l.endsWith(": the plan is slow"))).toBe(true);
+  expect(empty.result.isError).toBe(true);
+  // A note grant does not reach register:write or anything else.
+  const [refused] = await session([call(1, "run_capability", { name: "register-set", inputs: { id: "W-2", state: "closed" } })], ["read", "note"]);
+  expect(refused.result.content[0].text).toContain("register:write");
+});

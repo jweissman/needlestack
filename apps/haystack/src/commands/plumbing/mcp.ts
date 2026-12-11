@@ -20,7 +20,7 @@ export const command: Command = {
   order: 30,
   mode: "serve",
   summary: "an MCP server over stdio: read, order and run the project",
-  usage: ["mcp [--grant read,register]           MCP server over stdio: read, order and run the project"],
+  usage: ["mcp [--grant read,register,note]    MCP server over stdio: read, order and run the project"],
   reads: ["items", "atlas", "verify"],
   run: mcpRun,
 };
