@@ -457,12 +457,17 @@ function proofLine(p: { proof?: string; stale?: string }, revision: string, last
   return `runner: ${last.holds ? "ran and passed" : "ran and failed"} at ${last.revision}${last.revision === revision ? " (this revision)" : " (stale: another revision)"}`;
 }
 
-type CheckVerb = "define" | "show" | "run" | "tighten";
+type CheckVerb = "define" | "remove" | "show" | "run" | "tighten";
 
 /** Per-name verbs on one pin, ratchet or measure. */
 export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure", name: string, o: Options, verb: CheckVerb): Promise<number> {
   const { checkPins, isExistence, takeMeasures, measureRatchets, readBaseline, ratchetMark, ratchetOutcome, withVerdict } = await import("../execute.ts");
   const json = o.flags.has("json");
+  if (verb === "remove") {
+    const { planCheckRemove } = await import("../checks.ts");
+    const patch = await planCheckRemove(ctx.root, ctx.config, kind, name);
+    return patchFile(ctx.root, patch.path, patch.next, patch.description, o.flags.has("apply"));
+  }
   if (verb === "define") {
     const { planCheckAdd } = await import("../checks.ts");
     const patch = await planCheckAdd(ctx.root, ctx.config, kind, name, {

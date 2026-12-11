@@ -7,6 +7,7 @@ async function measureRun(call: Call): Promise<number | undefined> {
   const { o, json, action, name } = call;
   const ctx = await call.context();
   if (action === "add" && name) return check(ctx, "measure", name, o, "define");
+  if (action === "remove" && name) return check(ctx, "measure", name, o, "remove");
   if (action) {
     const { sectionOf } = await import("../../checks.ts");
     return check(ctx, sectionOf(ctx.config, action) ?? "measure", action, o, one(o, "command") ? "define" : "run");
@@ -46,7 +47,7 @@ export const command: Command = {
   order: 100,
   mode: "run",
   summary: "pins, ratchets and measures with trends (cached by inputs)",
-  usage: ["measure [--fresh] [--json]", "measure NAME", "measure add NAME --command C [--unit U] [--apply]"],
+  usage: ["measure [--fresh] [--json]", "measure NAME", "measure add NAME --command C [--unit U] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
   beyond: ["check runs"],

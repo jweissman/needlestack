@@ -11,8 +11,8 @@ export const command: Command = {
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["adopt", "update", "run"],
-  summary: "one pin: its definition and last reading; add, run",
-  usage: ["pin NAME [--json]", "pin NAME --run", "pin add NAME --command C [--description D] [--inputs \"glob,glob\"] [--apply]"],
+  summary: "one pin: its definition and last reading; add, remove, run",
+  usage: ["pin NAME [--json]", "pin NAME --run", "pin add NAME --command C [--description D] [--inputs \"glob,glob\"] [--apply]", "pin remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   reads: ["config", "readings"],
   beyond: ["check runs"],
   run: pinlikeRun,

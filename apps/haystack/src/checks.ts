@@ -41,3 +41,45 @@ export async function planCheckAdd(
   const after = section === "ratchet" ? "; then `hs ratchets --update` records its baseline" : "";
   return { path: ".haystack", next, description: `add ${section} ${name} to .haystack${after}` };
 }
+
+/** The gates whose requirements name this pin, ratchet or measure and would be left matching nothing without it (NS-327). */
+export function gatesRequiring(config: HaystackConfig, section: CheckSection, name: string): { gate: string; requirement: string }[] {
+  const others = Object.keys(config[section] ?? {}).filter((n) => n !== name);
+  const out: { gate: string; requirement: string }[] = [];
+  for (const [gate, g] of Object.entries(config.gate ?? {}))
+    for (const requirement of g.requires ?? []) {
+      const [head = "", ...rest] = requirement.split(":");
+      const arg = rest.join(":").trim();
+      if (head.trim() !== section) continue;
+      const want = section === "measure" ? (arg.match(/^(\S+)\s*(?:<=|>=|==|<|>)/)?.[1] ?? arg) : arg;
+      const hits = (n: string) => n === want || new Bun.Glob(want).match(n);
+      if (hits(name) && !others.some(hits)) out.push({ gate, requirement });
+    }
+  return out;
+}
+
+/** The patch that takes a pin, ratchet or measure out of .haystack, the reverse of planCheckAdd. A ratchet's baseline file is left alone. */
+export async function planCheckRemove(root: string, config: HaystackConfig, section: CheckSection, name: string): Promise<FilePatch> {
+  if (!config[section]?.[name]) throw new Error(`no ${section} ${name} in .haystack`);
+  const needed = gatesRequiring(config, section, name);
+  if (needed.length) throw new Error(`gate ${needed.map((n) => `${n.gate} requires "${n.requirement}"`).join("; gate ")}: change the gate first, then remove ${section} ${name}`);
+  const text = await Bun.file(`${root}/.haystack`).text();
+  const lines = text.split("\n");
+  // A measure may be declared under its old name, [metric.NAME].
+  const own = new Set([`${section}.${name}`, ...(section === "measure" ? [`metric.${name}`] : [])]);
+  const header = (l: string) => l.match(/^\s*\[\s*([^\]]+?)\s*\]\s*(?:#.*)?$/)?.[1]?.replace(/\s/g, "");
+  const kept: string[] = [];
+  let skipping = false;
+  let found = false;
+  for (const l of lines) {
+    const h = header(l);
+    if (h !== undefined && !l.trimStart().startsWith("[[")) skipping = [...own].some((o) => h === o || h.startsWith(`${o}.`));
+    if (skipping) found = true;
+    else kept.push(l);
+  }
+  if (!found) throw new Error(`${section} ${name} is not a table of its own in .haystack (it comes from elsewhere); edit where it is declared`);
+  const next = `${kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
+  Bun.TOML.parse(next); // refuse to write something that will not load
+  const baseline = section === "ratchet" ? (config.ratchet?.[name]?.baseline ?? `ratchets/${name}.json`) : undefined;
+  return { path: ".haystack", next, description: `remove ${section} ${name} from .haystack${baseline ? `; its baseline ${baseline} is left in place` : ""}` };
+}
