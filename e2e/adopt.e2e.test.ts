@@ -50,7 +50,11 @@ describe("adopting an existing repository", () => {
     expect(await f.read("doc/bugs.md")).toMatch(/\| KS-101 \| Trailing commas crash the tokenizer \| playtest \| dana \| fixed \(\d{4}-\d{2}-\d{2}\) \| P1 \| tokenizer \|/);
     const lint = await f.hs("lint", "--json");
     expect(lint.json().errors).toEqual([]);
-    expect(lint.json().warnings).toEqual([]);
+    // NS-328: the kestrel door proposes tasks named land, release and lint (built-ins win `hs NAME`), and script/support
+    // is an executable with no '# hs:' line; lint says both, and nothing else.
+    const warnings: { rule: string; message: string }[] = lint.json().warnings;
+    expect(warnings.map((w) => w.rule).filter((r) => r !== "support-name-collision" && r !== "support-script-undescribed")).toEqual([]);
+    expect(warnings.filter((w) => w.rule === "support-script-undescribed")).toHaveLength(1);
   });
 
   test("the atlas is the register's own areas until someone authors one", async () => {

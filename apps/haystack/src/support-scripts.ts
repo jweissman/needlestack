@@ -59,12 +59,25 @@ export function discoverScripts(root: string, dir: string): Scripts {
   return out;
 }
 
-/** Add discovered scripts to config.support; a `[support.NAME]` of the same name wins. */
+/**
+ * Add discovered scripts to config.support; a `[support.NAME]` of the same name wins. Lazy: git is asked the first time
+ * something reads config.support, so a command that never reads tasks starts no process for it (NS-331).
+ */
 export function withScripts(root: string, config: HaystackConfig): HaystackConfig {
-  const found = discoverScripts(root, supportDir(config));
-  const names = Object.keys(found.tasks);
-  if (!names.length) return config;
-  config.support = { ...found.tasks, ...(config.support ?? {}) };
+  const declared = config.support;
+  Object.defineProperty(config, "support", {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const found = discoverScripts(root, supportDir(config)).tasks;
+      const merged = Object.keys(found).length || declared ? { ...found, ...(declared ?? {}) } : undefined;
+      Object.defineProperty(config, "support", { value: merged, writable: true, configurable: true, enumerable: true });
+      return merged;
+    },
+    set(v) {
+      Object.defineProperty(config, "support", { value: v, writable: true, configurable: true, enumerable: true });
+    },
+  });
   return config;
 }
 
