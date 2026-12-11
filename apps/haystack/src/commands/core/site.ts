@@ -27,7 +27,7 @@ export const command: Command = {
   name: "site",
   group: "core",
   order: 95,
-  mode: "show",
+  mode: "write",
   booleans: ["serve"],
   summary: "the docs site: built to a directory, or served live and read-only on this machine",
   usage: [
