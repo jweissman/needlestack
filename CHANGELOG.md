@@ -2,6 +2,203 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.1 (2026-12-11)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.1/install.sh | sh`
+
+Closed in the register:
+
+- NS-165: A note tool on both MCP servers (haystack note: raw intake), so friction goes where it belongs instead of a register_add with kind=friction
+- NS-177: hs register add takes the next free id when --id is omitted: in planAdd (apps/haystack/src/register.ts), an empty id becomes the most common id prefix among the register's items (initiatives excluded) and one more than its highest number (AB-3, AB-12, AB-7 → AB-13); the patch description names the new id, and hs register add prints it. A given id is used as given; an existing id is still refused
+- NS-199: hs register add and hs note warn of near-duplicates with local embeddings: the three most similar items at or above 0.82 cosine (nomic-embed-text), so the writer merges or writes it differently; it says so and carries on when no embedding model answers. In the 2026-12-02 sweep all four known duplicates scored 0.82-0.88, ranking 11th-179th of 17,766 pairs
+- NS-212: Evidence health: tests that prove several claims (fragile bottlenecks), claims whose test is gone or renamed, open items with no executable path, owner or recent evidence; one report, every number linked to its rows
+- NS-214: hs register show ID explains itself the way the gists ask every verdict to: the row as written (its words, file and line), the item as read (its state), and where it lands in each view (punchlist rank and why, atlas place, next best reason)
+- NS-215: A register may be more than tables: wanted behaviour as scenarios in feature files beside the code (the Kyrie shape, where a met scenario names its spec and test), read as items and pins without moving them
+- NS-217: Words after a support task reach the repository's wrapper as "$@" only from the terminal; decide whether needle jobs and MCP calls may pass them too (as a declared args input), or only named inputs
+- NS-218: Registers in other Markdown shapes: checklists ('- [ ] KS-1 what #tag', [x] closed), a heading per issue ('### KS-1 Title' with field lines), and one file per issue with front matter; read in place like tables, with source lines, and written back in the same shape
+- NS-299: Checks without a shell: argv commands and built-in providers (search.count, source.lines); a shell pipeline only with shell = true; hs explain says which a check uses (docs/design/2026-12-04-haystack-maturity.md, review 1.6)
+- NS-300: Proof strength on every pin verdict: reference (declared), runner (a recorded run) or provider (vouched), with freshness, so a static presence never reads like a passing run (docs/design/2026-12-04-haystack-maturity.md, review 1.7)
+- NS-327: Command coherence: antonyms in pairs (onboard/offboard with init as an alias, pin remove, ratchet remove), singular addresses one and plural all, one word per idea with old names as quiet aliases, one flag per effect (docs/decisions/2026-12-07-surfaces-registry-and-scale.md)
+- NS-340: MCP from the registry: the MCP server's read tools are the registry's show and check commands, with their summaries as tool descriptions, so a command added once reaches people, the steward and MCP alike (NS-295 left MCP on capabilities by name)
+- NS-365: A failed release says so where it was announced (issue #6): when release.yml's preflight refuses a hand-pushed tag, it comments on (or opens) an issue naming the tag, the refusal and the command that releases instead
+- NS-374: Commands that make worktrees or run checks say so before they start (issue #10): hs adopt parity, provider check, land and work print what they will create and run, and how long the last run took, before doing it
+- NS-377: Close on proof (issue #10): hs register show ID names the passing pin or test that would permit closing it, and what remainder still needs its own row; closing without one says so (relates NS-214)
+- NS-400: hs land warns when a lane's base is behind trunk changes to the same files (today a command-file split deleted core.ts under three lanes; each found out only at rebase or at the landing gate), and hs lane rebase LANE replays it onto trunk, naming each conflicted file and the trunk commit that moved it
+- NS-403: hs land treats a lane's edit to a ratchet baseline (ratchets/*.json) that lowers a bar or drops an entry as a config loosening, refused without --accept-config like a .haystack loosening (NS-388 covers only .haystack)
+- NS-454: register add's look-alike check fires on most adds (0.82-0.91 for plainly different items) and matched an item added a second earlier in the same batch; raise the bar or compare against older items, and measure its precision (note 2026-12-08)
+- NS-455: register add --capability X accepts a capability the atlas does not have (only lint says so later); refuse it or name the nearest capability at write time (note 2026-12-08)
+- NS-456: register set takes several ids, or a selector (--capability C --state open), as one dry-run patch: holding 34 items took 39 calls (note 2026-12-09)
+- NS-458: A pin whose test name has ; or () and no backticks fails verify as 'does not hold' and verify suggests hs validate; lint resolves pins and names the unparsed test name as the cause (note 2026-12-08)
+- NS-463: A landing runs the test suite three times: [support.parity] makes hs and hsr each evaluate the tests_haystack ratchet, whose from = "repo:test" reruns the suite on the live repo (NS-450 lane note, 2026-12-10). Parity compares kernels, so it should compare a from-ratchet over one shared captured output, or skip support tasks: a landing runs the suite once
+- NS-468: hs stats "open by" counts any text in the priority column: on Kyrie (sources open-register.md, bugs.md) it prints "open (2026-12-01) 2 · **P1, recurring** 1 · duplicate of PB-21b (19 Nov, audit): search built …" from rows whose cell count differs from their header (2026-12-10). Count recognized priorities; the rest as "unreadable N (hs lint)"
+- NS-470: hs lane rm removes the working copy of a lane that a running or queued landing names (2026-12-10: removed support-receipt while its landing waited in a chain; re-adopted from the branch). lane rm refuses a lane under a held landing lease or in the landing queue, as it refuses --delete-branch on unlanded work
+- NS-471: Rehearse Kyrie adoption before the integrator does: on a fresh clone of github.com/jweissman/kyrie, a release-candidate hs (the compiled binary) follows hs init to adopt its planning appliance as a provider, then hs verify holds as a gate within a time budget; every finding is filed with its reproduction. Mission m1 gains it as a target: its other targets measure needlestack, not the goal (review 2026-12-10)
+- NS-473: The compiled hs loads .env from the current directory (bun build --compile autoloads it, as it did bunfig.toml before NS-466): a repository .env leaks into hs. Decide and say: load none, or only the target repository .haystack env
+- NS-474: hs help NAME for an unknown name exits 0 after "hs: no command NAME" (2026-12-10: `bun bin/hs help stack; echo $?` prints 0); it exits 2 like an unknown flag (NS-467)
+- NS-478: The provider skeleton hs adopt provider writes imports "needlestack/packages/provider/src/index.ts", which an adopter repository cannot resolve after the documented bun install --global (rehearsal 2026-12-10: "Cannot find module" in Kyrie). The skeleton is self-contained (the schema-1 helpers inline, about 20 lines), or the docs and the skeleton say bun add -d github:jweissman/needlestack#vX.Y.Z
+- NS-479: A provider that prints a bare JSON array (Kyrie: bun scripts/haystack.ts issues --json) fails hs provider check with "the manifest is not a JSON object"; the message says the shape to wrap it in ({ schema: 1, revision, items: [...] }) and points at the skeleton (rehearsal 2026-12-10)
+- NS-480: When a census ID disappears, hs verify says "pin: provider:native does not hold: … 1 items in ratchets/haystack-census.json are missing: R9-05" and "next: hs verify" (rehearsal 2026-12-10, a row deleted from Kyrie bugs.md). Say "register: R9-05 disappeared from provider native", and next: restore it, or retire it with the census command
+- NS-485: The scene shows the value (docs/design/2026-12-11-output.md §3): examples/orchard, every claim holds, a refactor renames a test and a TODO slips in, hs verify names both, they are put right and verify passes; captions typed as shell comments; in colour; about 30 s (owner, 2026-12-11: "that video is incredibly boring")
+- NS-487: The porcelain is obvious (docs/design/2026-12-11-command-audit.md §1, §5): hs alone prints the status summary (hs stats) and one line naming the porcelain; hs help lists the porcelain first (init, verify, next, register, atlas, repo, lane, land, sprint, mission), then each area; the frozen agents and pals commands are hidden from help and still run by name (owner, 2026-12-11: "important enough to adoption to go ahead of everything")
+- NS-488: Every bare command does something (docs/design/2026-12-11-command-audit.md §6): pin, ratchet, trend, validate, adopt, provider, explain, support and mission with no arguments show their overview instead of "that is not a use of"; agents and profile say what they are; an inventory test runs every non-hidden reading command bare on each example repository: a documented exit, never "not a use of", output and time recorded
+- NS-489: hs repo is the code, as deep as the register (docs/design/2026-12-11-command-audit.md §2): hs repo is a portrait (size, tests to source, largest, hotspots, domains with risk, boundaries in a line, trunk against origin: ahead, behind, CI at HEAD); hs repo TASK runs a repo: support task (hs repo test); hs repo tasks lists them; hs repo push publishes trunk the declared way
+- NS-490: hs landing run does what a person did around hs land: [land] publish = "push" pushes trunk after each landing (a named step, never a command it was handed), [land] tidy = true removes a landed lane, and hs landing enqueue --accept-config --reason R records a config approval with the entry (owner, 2026-12-11: hs should run the landing loop, not a shell script)
+- NS-491: hs next: at most four next steps, each a different intent (fix, ship, decide, learn), each a command to run and why in a clause; --json is [{intent, command, why}] so an agent picks one; replaces the per-command next: hints where it can (docs/design/2026-12-11-command-audit.md §1)
+- NS-492: hs decide: every open question that needs a person ruling, in one list (owner, 2026-12-11: "an outbox of architecture questions that need human rulings"): direction items a person owns, design docs with Status: proposed, Open sections in decision records and design docs, untriaged notes; one line each: the question, where, age, what it holds; hs decide ID --ruling TEXT --apply records the ruling (the item set, a design doc marked accepted, a short decision record when it decides architecture); hs next decide points here, and held work is not offered as a decision
+- NS-493: A batch landing drops a member that does not apply and still reports the entry landed: on 2026-12-11 hs landing run landed Q-166d7c (runner, porcelain, bare, repo-cmd, next) as "landed; trunk status not declared" while its receipt shows next status conflict "does not apply on the batch with rebase-ff" and NS-491 was not closed. Reproduce: enqueue a --batch whose last lane conflicts with an earlier one; hs landing run --apply. A batch with a member left out says so in the run, the queue and the receipt, and the left-out lane stays queued
+- NS-494: hs land replays a lane whose commits are partly on trunk already and calls it a conflict: lane/next was rebased onto lane/repo-cmd (so it carried repo-cmd commits); stacked after repo-cmd in one batch it failed "does not apply on the batch with rebase-ff", while git rebase main in the lane dropped the already-applied commits and applied cleanly (2026-12-11). Replay skips commits whose patch is already on the stack, as git rebase does
+- NS-495: The support cache (cache.json in the git common dir, measure.ts:66 and :138) is read, changed and written in place, shared by every lane: concurrent lanes drop each other entries (the NS-472 lane saw a repeated hs verify miss the cache with nothing changed), and a torn read reads as empty. Write through a temp file and rename, merging on write
+- NS-496: Two tests fail with no home directory and no git identity (env -i PATH HOME=<empty dir> bun test, 2026-12-11): "a parity run does not run the support task a ratchet reads, and names the ratchet it left out" and "verify refuses a tasks that is not a boolean"; also land "bisect finds every culprit" and plumbing "exit codes" still stop at 5000 ms there, despite the 20 s default (NS-486): they set their own timeout
+- NS-497: hs gate: a "lint:strict" requirement where warnings also fail, required by the release gate (owner, 2026-12-11: "tighten ratchets and assert any other quality gates we want to enforce"); hs lint --strict already exists, the gate cannot ask for it
+- NS-498: bare hs sprint with no streams configured exits 2; it should print one line saying how to declare a sprint and exit 0, like the other bare overviews (wave A acceptance, lane/wave-a-accept: `bun bin/hs sprint; echo $?` in a repo with no [sprint] prints the usage and 2)
+- NS-499: hs release: what the next release holds, grouped by kind (enhancements, fixes, friction) in the register's words, the version its semantics give (a sprint a patch, a mission close a minor), and every precondition release.yml checks (main CI green at the commit, a newer version, an untaken tag, the release gate); --apply dispatches release.yml with those notes; hs release status shows the last run and its tag (docs/design/2026-12-11-command-audit.md §3)
+- NS-500: Coalesce status and views (docs/design/2026-12-11-command-audit.md §4): news, attention, health and doctor become hs stats sections; kanban, punchlist, streams, epics, tidy and burnzone views of hs register; initiatives and nominations go to hs sprint; trend NAME is hs ratchet NAME --trend, baselines hs ratchets --baselines; shadow, provider and offboard are hs adopt shadow|provider|offboard; every old name stays a hidden alias for one release and help lists only the new
+- NS-501: Parity runs no support tasks: [support.parity] runs the whole suite twice more (both kernels run the tests_haystack from-ratchet task), so hs gate land takes ~6 min after the suite already ran once (note 2026-12-10); a parity run compares kernels on judgement and names the ratchets whose task it left out (as NS-450 began)
+- NS-502: hs boundaries passes a module under a layered path that no layer lists (note 2026-12-10, the NS-447 lane: sprint-retro.ts was in no layer and escaped the check); boundaries warns, naming the module and the nearest layer
+- NS-503: The landing runner's tidy deletes the lane and branch of a member it left out: on 2026-12-11 Q-abc6e0 (old runner, before NS-493) bisected strict and evidence-smash out as culprits, said landed, and "tidied lane strict … evidence-smash", deleting lane/strict and lane/evidence-smash (restored from their tips b7647fa and b40eee4). Tidy touches only lanes whose changes stacked and landed; a left-out lane keeps its working copy and branch
+- NS-504: The provider skeleton (hs adopt provider --apply, no command) types an item as id, what, state, capability only: the integrator could not tell how to pass priority, kind, owner, section or pins, so Kyrie's gate had 1,527 missing-priority lint warnings and none of its 1,358 met feature pins; the skeleton lists every manifest field with a pin example, and providers.md the same (rehearsal 2 (NS-471, 2026-12-11, hs 0.3.0 b7f9f61 on a fresh Kyrie clone; docs/missions/1/alpha/r1/rehearsal-2026-12-11.md))
+- NS-505: hs provider check says every item has what and state, then hs verify fails 36 times on unknown state "reference", one line per item located as provider:native:3279 (a manifest index); provider check judges state vocabulary as verify does, and unknown states are grouped by state with a count and examples (rehearsal 2 (NS-471, 2026-12-11, hs 0.3.0 b7f9f61 on a fresh Kyrie clone; docs/missions/1/alpha/r1/rehearsal-2026-12-11.md))
+- NS-506: hs provider check blames node_modules for a missing file that is uncommitted (Module not found scripts/haystack-provider.ts: "node_modules is linked but the dependency is still missing") and for git-ignored generated files (data/catalog/orsino/abilities.json, made by Kyrie's postinstall); it names an uncommitted file as uncommitted, and a generated one as needing [adopt] setup with the postinstall proposed (rehearsal 2 (NS-471, 2026-12-11, hs 0.3.0 b7f9f61 on a fresh Kyrie clone; docs/missions/1/alpha/r1/rehearsal-2026-12-11.md))
+- NS-507: hs init after adoption proposes package.json "haystack": "hs verify" though Kyrie's package.json already has a "haystack" script (its own gate); init never proposes a script name that exists (rehearsal 2 (NS-471, 2026-12-11, hs 0.3.0 b7f9f61 on a fresh Kyrie clone; docs/missions/1/alpha/r1/rehearsal-2026-12-11.md))
+- NS-508: hs adopt parity with no [adopt.mutations] headlines "no disagreement; 3 cases not run", which reads as success; and a mutation hs catches and the native gate misses (a deleted row: only hs's census sees it) counts as a disagreement and a reason not to promote; parity leads with cases not run, and names hs-stricter apart from real disagreements (rehearsal 2 (NS-471, 2026-12-11, hs 0.3.0 b7f9f61 on a fresh Kyrie clone; docs/missions/1/alpha/r1/rehearsal-2026-12-11.md))
+- NS-509: hs release on a repo with no tag (Kyrie) lists all 1,828 closed items as Enhancements, and its last line reads "not ready: main's CI is green at 9f7afc6; the release gate"; it caps groups, counts a first release's history, names checks as nouns, and says when there is no release workflow (rehearsal 2 (NS-471, 2026-12-11, hs 0.3.0 b7f9f61 on a fresh Kyrie clone; docs/missions/1/alpha/r1/rehearsal-2026-12-11.md))
+- NS-510: hs land closes only the first item of a commit subject that lists ids with spaces ("NS-504 NS-505 NS-507: ..." closed none of them on 2026-12-11, Q-71c867; "NS-497 NS-498: ..." closed NS-497 only through the lane item): leadingIds accepts "A-1, A-2 and A-3:" but not "A-1 A-2:"; a space-separated leading list counts too
+- NS-512: hs stats sprint is not a section ("no section sprint: register, plan, gates…", 2026-12-11): the sprint view lives only in hs sprint, and the summary line "S-8 day 1 of 13" leads nowhere; stats gains a sprint section (or the summary points at hs sprint), as it has plan
+- NS-513: hs sprint lists iced (held) items as planned work: S-8 shows NS-294, NS-301, NS-304 (held 2026-12-11) in its 9/37, so the bars understate progress and the plan reads stale; held items are shown apart and not counted, and hs sprint add/remove keeps the plan honest mid-sprint
+- NS-514: hs sprint cycle (dry run) runs for minutes with no output on needlestack (2026-12-11; it was still running after a minute and the user backgrounded it); it says what it is doing first (NS-374) and reads only
+- NS-515: hs register set --pri cannot say why: --reason is refused without --state ("--reason says why a state changed: give --state too", 2026-12-11 regrooming NS-326 NS-328 NS-336 NS-511 to P2 under the new rubric), so a priority change leaves no reason in the register or its history; --reason applies to any change, and hs register history shows it
+- NS-518: hs landing run gives no progress while it gates: on 2026-12-11 Q-2575b5 gated 7 times over ~45 min (bisecting; each run passed 967 tests, then failed kernel parity in 6s) and printed nothing but its first line; the only trace was receipts.ndjson inside the integration worktree's git dir. Each requirement should say when it starts and ends, with its time, and a retry or bisect step should say so (owner: the air traffic controller has no progress log)
+- NS-519: hs next's first suggestion can be a superseded failure, and does not say which: a cold reviewer got 'fix hs gate: the last gate did not pass' while hs stats showed three passing checks; the gate receipt was 2 days old (178d4c4+dirty, a closed P0). Name what failed, where and how long ago, and drop failures a later verify or gate pass has superseded
+
+Commits since v0.3.0:
+
+- eaacdae fix sloc ratchet
+- 53443f9 hsr stops reading a sprint's streams at ## Retro, as hs does (kernel parity broke when the S-8 retro was recorded)
+- f2cc1a5 S-8 retro
+- 2c74b3f Reopen NS-461 (a lane's --item closed it on a slice); ratchets: census and tests_haystack after the S-8 landings
+- ec9e8fa Every release carries install.sh, so one line installs the newest: curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh
+- 05c825a Land NS-513 NS-214 NS-461 NS-327 NS-340 NS-299 NS-514 NS-515 NS-165 NS-377 NS-512 NS-217 NS-519 NS-518: close their register items
+- be437a9 Docs: the register guide opens with five minutes of add, list, close and history; the owed list is gone (NS-177, NS-199, NS-215, NS-218 all closed)
+- dfa0d32 NS-519: hs next names the failure it suggests fixing (what, where, how long ago) and drops one a later verify or gate pass superseded
+- 84dd1a3 NS-518: a gate says what it runs as it runs it: one stderr line as each requirement starts and one as it ends, with its verdict and time (hs landing run and hs land turn it on)
+- 95b051e NS-299: examples/orchard declares shell = true on its six shell-syntax tables (hs lint warned there, hsr does not lint it, so porcelain parity split)
+- 6e6edff NS-217: support tasks take only named inputs from jobs and MCP; free words only from a terminal
+- 73ddfa7 NS-299: checks without a shell: argv commands, plain strings as argv, shell = true declared, hs explain says which
+- e4cd6f4 NS-340: the registry reaches the MCP tools from Call.commands, not an import of the command index (no import knot: index → mcp → mcp-registry → index)
+- 3378b4f NS-340: MCP read tools come from the command registry; plan stays as the old name for next
+- 45ab6c6 NS-327: the vocabulary: hs decisions, lane add/remove, bare hs status, [alias], one synonym table (rm ls new --match), --grep on lists
+- 8ef9772 NS-327: pin, ratchet and measure remove: dry run unless --apply, refused while a gate requires the name
+- 6fd8919 NS-512: hs stats sprint is the section; plan stays as its quiet old name
+- 087ca75 Design: the words hs uses (vocabulary review): one word one idea, pairs whole, quiet aliases, repository aliases (issue #10)
+- ba2674c Toward NS-461: the site takes the registry from its caller (Call.commands), not an import of the command index (no import knot)
+- 5dd1f4c Toward NS-461: hs site is mode write, not show: bare it builds site/, and --serve blocks, so no read grant, MCP read tool or reading-command sweep may call it
+- 4a8b5b0 Toward NS-461: hs site --serve, a read-only local app (status, sprint, landing, lanes, register, docs)
+- 85f8e8f NS-165: the note tool is on hs's MCP server only; needle is frozen (docs/decisions/2026-12-09-haystack-alone.md), and its import of haystack's notes crossed a boundary
+- c897876 NS-377: hs register show names the pins and tests that would prove an item; closing with no proof says so
+- 17fa2fc NS-214: hs register show explains itself: the row as written, the item as read, where it lands
+- f1e0eb7 NS-165: a note tool on both MCP servers, behind its own note grant
+- c107524 NS-513: hsr leaves held items out of a sprint's done and total too (kernel parity: hs and hsr counted the S-8 architecture stream differently)
+- f2a7076 NS-514: the journey records a verify receipt before the dry-run cycle, which reads it and runs nothing
+- 5f0e3d4 NS-515: hs register set --reason accompanies any change (pri, capability, owner, what), kept in the state cell and shown by register history
+- 5397c4a NS-514: hs sprint cycle dry run reads the last verify receipt (and its age) instead of running verify; --apply announces the run
+- 5959ddc NS-513: hs sprint shows held items apart and does not count them in n/m
+- 02a6f23 S-8: file and add NS-518 (P1: the landing runner is silent while it gates) and NS-519 (hs next suggests a superseded failure, unnamed)
+- 2c4e684 S-8: add NS-512 (rides with NS-327); file the queue's silent conflict and the MCP origin guard
+- 8ef94ff Land NS-212: close its register item
+- c982426 NS-212: hs stats evidence: fragile proofs, gone proofs, open items with no pin or owner, evidence age
+- 433cb66 Land NS-365: close its register item
+- 8618c31 NS-365: the tag reaches jq as --arg, not spliced into the filter (a tag may hold a quote)
+- 848f604 NS-365: a refused hand-pushed release tag says so in an issue, naming the tag, the refusal and the command that releases instead
+- a932d89 Land NS-300: close its register item
+- 4e265df NS-300: say how pins hold (ran, reference, stale, vouched) on pins, verify, gate and pin NAME; drop the spool receipt line from a pass
+- 28929de Land NS-403 NS-400: close their register items
+- 88b596d NS-400: hs land warns when trunk changed files since a lane's base that the lane also changes
+- 65f9bcb NS-403: hs land refuses a lane that lowers a ratchet baseline or drops a census or boundary entry without --accept-config
+- 2662917 S-8: add NS-340 NS-513 NS-514 NS-515 NS-377 (the owner's consolidation audit)
+- e3af121 NS-310 to P2 under the rubric: external trials are phase 3, out of m1's scope (its brief), so not a P1 for the active mission
+- 49aaa9b Priority rubric (owner, 2026-12-11): P0 broken now, P1 blocks the active mission or a committed adopter, P2 planned work where features start, P3 polish. Regroom NS-326 NS-328 NS-336 NS-511 to P2 under it (features; Kyrie adopts without them). Close NS-471 on rehearsal 2. File NS-515 (a priority change cannot carry a reason)
+- 4270528 S-8: add NS-511
+- f0568ab File NS-511..NS-514: hs release knows the sprint; stats sprint; held items in the sprint plan; a slow, silent sprint cycle dry run
+- 3c815c5 Ratchets: tests_haystack 825 → 912; census +14 identities
+- fb99100 Close NS-510
+- 63c1a6b NS-510: a space-separated leading id list closes every id ("NS-504 NS-505 NS-507: …" closed none); close NS-504..NS-508 and NS-498, which landings missed
+- a2aa0b1 Docs: adopt.md teaches today's commands (register punchlist/tidy, ratchets --baselines, adopt offboard, next, decide, repo) and drops history; cold tests and the fire warden say they are frozen
+- d4cc74b Docs: the landing pages lead with what hs is for and show real verify output; the ideas index grouped by how a reader adopts (core, adopting, day to day, scripts, frozen); everyday commands as they are after the coalescing
+- 58a574f Land NS-509: close its register item
+- 3b59c59 NS-509: cap long groups, count a first release's history, name checks as nouns, say when release.yml or [gate.release] is missing
+- 1e14152 NS-506 NS-508: provider check and adopt parity name a missing path (uncommitted or generated) apart from a missing package; parity says when cases did not run and when hs is stricter than the native gate
+- 05f9593 NS-504 NS-505 NS-507: adoption skeleton types every item field; provider check judges states as verify does, grouped per state; init never proposes an existing script name
+- 93069a7 NS-374: the announce test ignores the dry run's trial-commit sha, which carries the clock (two runs a second apart failed a landing)
+- 30feb26 Rehearsal 2 (NS-471): report; file its findings NS-504..NS-509 into S-8; layer announce.ts and release.ts
+- 8e94520 Land NS-495 NS-496 NS-458: close their register items
+- 7d08a2d NS-496: the gates test allows flags on repo:test's bun test, never a path
+- d7e350e NS-496: gates run bun test --timeout 20000: bun applies a preload's setDefaultTimeout to the first test file only (3 files sleeping 6 s: the first passes, two time out at 5000 ms), which failed land tests under load
+- 2280f2f NS-458: pin-test-name is a lint warning: the pin's own verdict already fails, so verify counts a renamed test once (anatomy, scene)
+- ffbd216 NS-458: hs lint resolves pins and names a missing test name as the cause (with a backticks hint) before verify calls the pin failing
+- 9b70520 NS-495: the shared cache is merged on write and replaced by rename, so lanes keep each other's entries and a reader never sees a torn file
+- cd00cfc NS-496: parity-once compares hsr only when it is as new as its sources (a stale binary, not a missing home, failed the two tests)
+- b7f9f61 Land NS-500: close its register item
+- b80f8d6 NS-500: quiet test names the new stats sections
+- 30b8c7f NS-500: questions.md teaches the new homes (register streams/punchlist/burnzone/tidy, stats attention, ratchet NAME --trend); its test runs them
+- e559707 NS-500: coalesce commands under stats, register, sprint, ratchet(s) and adopt; old names stay as hidden aliases
+- eb8e40f Release gate: lint:strict (NS-497): a release ships with no lint warnings
+- f6e5ec6 Land NS-503 NS-501 NS-499 NS-374 NS-502: close their register items
+- dbad6d8 NS-499: hs release: the gate runs only with --gate or --apply; HAYSTACK_OFFLINE=1 skips the CI lookup (set in the test preload)
+- 24a69be NS-499: hs release: what the next release holds, grouped; its version and preconditions; --apply dispatches release.yml; status
+- bfb171d NS-502: assign the 19 unlayered haystack modules to layers (lost, worktree, anatomy core: core reads them); anatomy declares the result fields it reads instead of importing execute's types, so no import knot grows
+- 3bee23e NS-502: hs boundaries warns about a source file no module lists beside the files modules do list, naming the nearest module
+- 9778b0b NS-501: parity test covers every request and the porcelain commands: no support task runs (already so since NS-463; the suite takes 2.5s, the gate 6s)
+- 7087e46 NS-503 acceptance: tidy leaves a left-out lane alone; later landing tidies it; stacking batch tidies all
+- 68362b3 NS-374: land, adopt parity and provider check say what they will create and run, and the last run's time, on one stderr line before they start
+- dd705b4 NS-503: tidy only touches lanes the landing took; a left-out batch member keeps its lane and branch
+- d272e09 Land NS-497: close its register item
+- d480aa9 NS-497: the release gate keeps "lint" until the runner knows lint:strict (switched on main after this lands)
+- 7486b59 NS-497 NS-498: gate requirement lint:strict (warnings fail; the release gate asks for it); bare hs sprint with no streams says how to start and exits 0
+- e2cb07f File NS-499..NS-503 (QoL wave, tidy defect) into S-8 with NS-374
+- 382aafd Land NS-473 NS-454 NS-493 NS-492 NS-474 NS-456 NS-455 NS-470 NS-494: close their register items
+- 858957e NS-487..NS-491: wave A acceptance tests (second-hand)
+- 015acd6 NS-492: hs decide: every open question that needs a person's ruling, one line each; --ruling records it; hs next decide points here
+- c65fb40 NS-493 acceptance: partly landed batch names the left-out lane, keeps it visible; clean batch reads plainly landed
+- 028f43b NS-493: a batch landing that leaves a member out says so (run line, queue transition, landing history) and re-queues the left-out lane as its own entry
+- 688ab28 NS-470: hs lane rm refuses a lane a queued or running landing entry names (the runner's own tidy excepted)
+- ae22f1a NS-494: hs land skips commits whose patch is already on the stack (git cherry, by patch-id) instead of failing the lane as a conflict
+- abf7b2f NS-456: register set takes several ids, or --where SELECTOR, as one dry-run patch
+- 4a2b595 NS-455: register add names the nearest atlas capability when the one given is not in it
+- 2b61725 NS-454: register add's near-duplicate bar 0.82 -> 0.88 (the simpler choice: raise the bar)
+- eb0c964 NS-473: hs loads no .env: the wrapper passes --no-env-file and the binary is built with --no-compile-autoload-dotenv
+- f473cf8 NS-474: hs help NAME for an unknown name exits 2 after its message
+- 8c3ce09 Ratchets: tests_haystack 796 → 825; census +10 identities
+- d1f3bf7 File NS-497 NS-498 into S-8; NS-495 capability haystack (the atlas has no evidence capability)
+- eb6091c Bug smash before the Kyrie handover (owner, 2026-12-11): file NS-493 NS-494 NS-495 NS-496; they and NS-454 NS-455 NS-456 NS-458 NS-470 NS-473 NS-474 in S-8
+- 066fe07 Land config: the landing runner publishes (push) and tidies (NS-490; owner, 2026-12-11)
+- 6d6aae8 Land NS-491: close its register item
+- b052b05 NS-491: hs next: at most four next steps (fix, ship, decide, learn), each a command and why; --json options; reads only
+- b4a490b Land NS-490 NS-487 NS-488 NS-489: close their register items
+- f7661e4 NS-489: boundaries read as known/new, domains without a repeated word
+- 061260c NS-489: hs repo: the code as a portrait (size, tests, largest, hotspots, domains, boundaries, trunk), repo TASK runs a support task, repo tasks lists them, repo push publishes trunk (dry run unless --apply)
+- 91176b2 NS-488: every bare command does something: pin, ratchet, trend, validate, adopt, provider, explain, support and mission show an overview; agents and profile say what they are; an inventory test runs every bare reading command on each example
+- c381f1a NS-487: the porcelain is obvious: bare hs is the status summary and one line naming the porcelain; hs help lists the porcelain first, then each area; frozen commands are hidden and still run
+- 3604754 NS-490: hs landing run publishes (push) and tidies; an enqueue can carry a config approval
+- f53fe5d File NS-492 (hs decide: the rulings that need a person), added to S-8
+- febc1cf Icebox (owner, 2026-12-11): I-0 and its open items held, and NS-304; only I-1 and I-2 are worked until m1 holds, I-5 stays for steering
+- 27b835f Command audit (docs/design/2026-12-11-command-audit.md); wave A for the road test: NS-487 porcelain, NS-488 bare commands + inventory test, NS-489 hs repo, NS-490 landing runner publishes and tidies, NS-491 hs next; all in S-8
+- ec71943 Land NS-485: close its register item
+- 2cb5ac0 NS-485: the anatomy test reads a one-line pass
+- 5e39566 NS-485: a pass folds only what plainly held (an improved ratchet still shows); a mission without targets still shows in stats; tests that want held detail ask --verbose; questions.md row 19 uses hs ratchets --verbose
+- ef71e99 NS-485: quiet when all is well, and the scene shows it: hs stats is a six-line summary (one bar, for the readiness gate) with hs stats register|plan|gates|recent|all for depth; a passing check is one line; held items and the mission header only under --verbose; colour for inline marks, bars and the trailer; the scene tells the orchard story
+- 539b1bc Land NS-480: close its register item
+- f4b61e0 NS-480: the candidate e2e asserts the new words
+- 9b9533e NS-480: a census ID that disappears reads as 'R9-05 disappeared from provider native', with restore and retire steps
+- 48f4eee Land NS-479: close its register item
+- c9701c1 NS-479: the message does not say the skeleton uses packages/provider (it is self-contained, NS-478)
+- 00791e5 NS-479: a provider that prints a bare array is told the shape to wrap it in and where the skeleton is
+- 5215bbb Land NS-478: close its register item
+- c32dd9b NS-478: the provider skeleton is self-contained (schema-1 helpers inlined, no needlestack import)
+- 1b4cc4b Land NS-468: close its register item
+- fbaa9cf NS-468: hs stats open by counts priorities it can read; prose or a shifted cell counts as unreadable (hs lint)
+- 7d71dcd S-8 goal: Kyrie road-tests hs over the weekend (owner, 2026-12-11)
+- afbbbb6 S-7 closed on v0.3.0 (retro recorded, sprint/S-7 tagged); S-8 written
+
 ## v0.3.0 (2026-12-11)
 
 Colour by default; a failure names the claim and the reason; reading commands no longer run the suite; adoption: parity needs a passing baseline, init proposes the gate a repository wires; a sprint closes on a release.
