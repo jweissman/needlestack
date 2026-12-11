@@ -27,6 +27,11 @@ concurrency: release
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    # A job's own permissions replace the workflow's: the same two, and issues for the refusal's note (NS-365).
+    permissions:
+      contents: write
+      actions: read
+      issues: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
@@ -42,9 +47,23 @@ jobs:
       # The same identity haystack.yml gives its jobs: the release gate runs the suite, whose lane tests commit.
       - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
       - name: a hand-pushed tag names package.json's version
+        id: preflight
         if: github.event_name == 'push'
         run: |
           test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but package.json says $(jq -r .version package.json): run the release workflow with version=${GITHUB_REF_NAME#v} instead (docs/release.md)"; exit 1; }
+      # Said where it was announced (issue #6): an open issue "release refused: TAG", commented on or opened. The job still fails.
+      - name: the refusal is said in an issue
+        if: failure() && steps.preflight.outcome == 'failure'
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          export PKG_VERSION="$(jq -r .version package.json)"
+          title="$(bun scripts/release-refused.ts title)"
+          bun scripts/release-refused.ts body > "$RUNNER_TEMP/refused.md"
+          n="$(gh issue list --state open --search "\"$title\" in:title" --json number,title -q "map(select(.title == \"$title\")) | .[0].number // empty")"
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file "$RUNNER_TEMP/refused.md"; else gh issue create --title "$title" --body-file "$RUNNER_TEMP/refused.md"; fi
       - name: a release whose tag exists but was never published resumes from that tag
         id: mode
         if: github.event_name == 'workflow_dispatch'
