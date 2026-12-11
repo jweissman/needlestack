@@ -8,13 +8,12 @@
 //   read      orient, register_list, jobs, job, messages, run_capability (read-only), ask, health, fleet
 //   message   message_post
 //   register  register_add, register_set (Haystack's register:write capabilities)
-//   note      note (raw intake, as `haystack note -m`; triaged by a person)
 //   dispatch  dispatch_agent, cancel_job, fleet_work (only where a repository's posture is dispatch)
 
 import { agentResult, cancelJob, currentPlan, dispatchAgent, dispatchItem, observe, runCapability, runTask, type Coordinator } from "./coordinator.ts";
 import { orient } from "./orient.ts";
 
-export const GRANTS = ["read", "message", "register", "note", "dispatch"] as const;
+export const GRANTS = ["read", "message", "register", "dispatch"] as const;
 export type Grant = (typeof GRANTS)[number];
 
 interface Tool {
@@ -174,18 +173,6 @@ function tools(c: Coordinator, author: string): Tool[] {
       description: "Post to the project room. Use `to` to attach it to a job (e.g. job:12).",
       inputSchema: obj({ body: str("the message"), to: str("subject, e.g. job:12") }, ["body"]),
       call: async (a) => c.store.postMessage(a.body, author, a.to),
-    },
-    {
-      name: "note",
-      grant: "note",
-      description: "Write down a raw complaint or observation for triage (the same as `haystack note -m`); a person turns it into an item.",
-      inputSchema: obj({ text: str("the complaint or observation, in your words") }, ["text"]),
-      call: async (a) => {
-        const { addNote } = await import("../../haystack/src/notes.ts");
-        const { readHaystackConfig } = await import("../../../packages/protocol/src/index.ts");
-        const { path, note } = await addNote(c.root, (await readHaystackConfig(c.root)).register ?? {}, String(a.text ?? ""), author);
-        return { path, line: note.line, note };
-      },
     },
     {
       name: "register_add",
