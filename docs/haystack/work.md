@@ -83,6 +83,8 @@ sentence away from it.
 
 ## The fire warden
 
+> **Frozen.** `hs warden` still runs by name, but it is hidden from help and no gate counts it while hs comes first ([decision](../decisions/2026-12-09-haystack-alone.md)). For what to do next, use `hs next`.
+
 `hs warden` is one round of keeping the work moving. It says, in order, what to
 do next:
 1. **The base must be green.** If verify fails, that is the only step.

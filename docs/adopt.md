@@ -49,8 +49,7 @@ hs init            # a proposal; nothing is written
 hs init --apply    # writes .haystack (never over one), and wires hs into what you already run
 ```
 
-The wiring is the integration in one step, the way Haystack first entered
-Kyrie (one script, first in the fast check):
+The wiring is the integration in one step:
 - **package.json** gains `"haystack": "hs verify"`, and your fast check (the
   first of `check:fast`, `check`, `verify`, `ci`, `test:ci`, `precommit`,
   `test`) becomes `hs verify && …`;
@@ -70,7 +69,7 @@ Nothing that is already there is added again.
 | A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""`, for the shortlist below |
 | A `land`, `ship` or `merge` command in that wrapper | `[land] support = "land"` |
 | `package.json` scripts that don't just call the wrapper, Makefile, just and rake targets, task scripts | `[support.NAME]`, for the shortlist below |
-| `*baseline*.json`, `*ratchet*.json`, `*census*.json`, and `ratchets/` or `baselines/` folders | a note; `hs baselines` shows every held number and whether a ratchet gates it |
+| `*baseline*.json`, `*ratchet*.json`, `*census*.json`, and `ratchets/` or `baselines/` folders | a note; `hs ratchets --baselines` shows every held number and whether a ratchet gates it |
 | CI `run:` steps | a note on any step that nothing above covers |
 
 `hs init` proposes a short list of support tasks, not every script and wrapper arm
@@ -99,15 +98,15 @@ and has no write, network, history or redirection construct in it is proposed as
 push is `repository:write`. Every other task is `permissions = ["unknown"]`, and so
 is a check whose text holds `git push`, `rebase`, `cherry-pick`, `>>`, `rm`, `gh`,
 `curl` or the like: those words only raise the authority a task needs, never
-lower it. `unknown` is reached by no agent, MCP, steward or warden grant, even one
+lower it. `unknown` is reached by no agent or MCP grant, even one
 named `--allow unknown`; a person runs it from the terminal, or reads the task
 and declares its permissions in `.haystack`. Each proposed task carries
 `permissions_inferred` and `permissions_why`; once you change `permissions`, hs
 treats them as authored. `hs support explain NAME` shows `basis:` authored,
 inferred, unknown or absent, and why. Existing permissions you wrote mean what they meant.
 
-A task with no `permissions` key at all is `absent`, and absent means unknown: no agent,
-MCP, steward or warden grant reaches it (it once reached every grant). A person still
+A task with no `permissions` key at all is `absent`, and absent means unknown: no agent or
+MCP grant reaches it. A person still
 runs it from the terminal (`hs NAME`, `hs run NAME`, `hs support NAME`). `hs lint`
 warns once per such task, "support task NAME declares no permissions"; to migrate, read
 the task and add `permissions = ["repository:read"]` (or what it truly needs) under its
@@ -155,15 +154,18 @@ left alone. `hs lint` only speaks up about a near miss, such as `stauts` or
 | To | Run |
 | --- | --- |
 | see where things stand | `hs stats` |
-| work the defects in order | `hs punchlist --why` |
+| be told what to do next | `hs next` (at most four steps: fix, ship, decide, learn) |
+| see the questions that need a person | `hs decide` |
+| work the defects in order | `hs register punchlist --why` |
 | see the feature map | `hs atlas --items` (until you write one, it uses your register's sections, such as `## 1. Parser`) |
-| groom | `hs tidy` (look-alike items, items nobody owns, items with no capability) |
+| groom | `hs register tidy` (look-alike items, items nobody owns, items with no capability) |
 | write down friction without opening a ticket | `hs note -m "…"` |
+| see the code: size, tests, hotspots | `hs repo` |
 | gate | `hs verify`, the cheap first gate: the register parses, pins name real tests, ratchets hold |
-| run your own procedure | `hs test`, `hs land feature-x`, `hs release v2`: the words after the name reach your wrapper as `"$@"` |
+| run your own procedure | `hs test`, `hs land feature-x`: the words after the name reach your wrapper as `"$@"` |
 
 `hs NAME` runs your support task `NAME` when `hs` has no command of that name;
-`hs repo:NAME` always does. Arguments are passed to the shell as data and are
+`hs repo NAME` always does. Arguments are passed to the shell as data and are
 never parsed as code. Every run leaves a receipt, and `hs stats` shows the last
 gates.
 
@@ -203,12 +205,13 @@ None of these is needed on day one:
 snippet made from your repository. `hs ideas` explains them in one screen.
 - **needle:** a project front door with orientation, reports, schedules and
   agents working in lanes. It needs a `Needlefile`, and `hs` never does.
-- **pals:** read-only companions that read what `hs publish` puts on the shelf.
+- **pals:** read-only companions. Both needle and pals are frozen
+  ([decision](decisions/2026-12-09-haystack-alone.md)); you do not need them.
 
 ## 7. What it costs, and how to leave
 
 Haystack is something else to maintain. `hs upkeep` says how much, from the
-history already there (NS-306):
+history already there:
 - **haystack-only edits:** commits that changed nothing but `.haystack`, its
   baselines, its workflow or the atlas's pin lines;
 - **pin churn:** pins removed or rewritten while no source changed but tests
@@ -216,8 +219,8 @@ history already there (NS-306):
 - **false gate failures:** a verify that failed, then passed at the same clean
   revision.
 
-If it costs more than it saves, leave. `hs offboard` lists what exists only for
-hs; `hs offboard --apply` removes it from the working tree (you commit):
+If it costs more than it saves, leave. `hs adopt offboard` lists what exists only for
+hs; `hs adopt offboard --apply` removes it from the working tree (you commit):
 `.haystack`, the baselines, the haystack workflow, this clone's local state,
 and the hs step in each package.json script (a script init chained hs onto gets
 its own command back). Lines elsewhere that call hs, such as a Makefile, are
@@ -231,7 +234,7 @@ program (a `haystack` package script, a `scripts/haystack.ts`, a planning tool
 with a `verify` mode). `hs init` says "Existing control plane detected", names
 the evidence, proposes no table, and writes nothing with `--apply`. Adopt it as
 a provider instead, in steps that each leave the native gate in charge until the
-evidence says otherwise (issue #5; the fixture is `examples/ledger`):
+evidence says otherwise (the fixture is `examples/ledger`):
 
 1. **Plan.** `hs adopt provider --command "bun scripts/haystack.ts provide"
    --oracle "bun scripts/haystack.ts verify --json"` lists every file it would
@@ -282,10 +285,10 @@ evidence says otherwise (issue #5; the fixture is `examples/ledger`):
    ["node_modules"]` when the repository has a `node_modules` and a lockfile,
    and a commented `setup` otherwise. When the failure reads "Cannot find
    package/module", the next step says to add one. `hs lint` checks both keys.
-5. **Observe.** In CI (the shadow workflow) or by hand, `hs shadow --adoption`
+5. **Observe.** In CI (the shadow workflow) or by hand, `hs adopt shadow --adoption`
    records, per revision, whether hs and the native gate pass, and whether the
    provider holds.
-6. **Readiness.** `hs shadow report --gate-readiness` gives a disposition, not a
+6. **Readiness.** `hs adopt shadow report --gate-readiness` gives a disposition, not a
    score: "not ready: …" with each blocker, or "no known blocker: …". It
    needs `[adopt] revisions` (default 5) observed revisions in the window, a
    recent parity run where every case agrees, no provider failures, and no
@@ -302,7 +305,7 @@ evidence says otherwise (issue #5; the fixture is `examples/ledger`):
    `.haystack-adoption.json`, the receipt of the evidence. It never changes a
    census. `--apply` writes it; you commit.
 
-`hs offboard` removes what adoption wrote and the provider's census; your
+`hs adopt offboard` removes what adoption wrote and the provider's census; your
 control plane stays as it was.
 
 ## What hs will not do

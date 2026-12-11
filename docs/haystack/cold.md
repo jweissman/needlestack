@@ -1,5 +1,7 @@
 # Cold tests: would a newcomer get anywhere?
 
+> **Frozen.** `hs cold` still runs by name, but it is hidden from help and no gate counts it while hs comes first ([decision](../decisions/2026-12-09-haystack-alone.md)).
+
 **The experience.** You describe a journey a stranger should be able to make:
 - "adopt hs in a repository that has its own bugs file";
 - "find what is most wrong with this project".
