@@ -257,9 +257,17 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     if (!ids.length) throw new Error("hs register show ID [ID ...]");
     const found = ids.map((want) => ({ want, item: facts.items.find((i) => i.id === want) }));
     const items = found.flatMap((f) => (f.item ? [f.item] : []));
-    // One id prints the item as before; several print each, or a list in --json.
-    if (json) console.log(JSON.stringify(ids.length === 1 ? items[0] : items, null, 2));
-    else items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}`));
+    // One id prints the item as before; several print each, or a list in --json. The explanation (NS-214) is a new key
+    // in --json, the short form by default, and the whole of it under --why or --verbose.
+    const { explain, renderExplain } = await import("../explain.ts");
+    const { readAtlas } = await import("../facts.ts");
+    const atlas = items.length ? (await readAtlas(ctx.root, ctx.config, facts.items)).atlas : undefined;
+    const why = items.length ? await Promise.all(items.map((item) => explain({ root: ctx.root, config: ctx.config, item, items: facts.items, atlas }))) : [];
+    if (json) {
+      const withWhy = items.map((item, k) => ({ ...item, explain: why[k] }));
+      console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2));
+    } else
+      items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}\n${renderExplain(why[k]!, o.flags.has("why") || o.flags.has("verbose"))}`));
     const missing = found.filter((f) => !f.item).map((f) => f.want);
     for (const m of missing) console.error(`hs: no item ${m}`);
     return missing.length ? 1 : 0;

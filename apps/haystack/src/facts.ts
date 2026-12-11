@@ -167,9 +167,11 @@ export async function readAtlas(root: string, config: HaystackConfig, items: Par
   const results = lastProvided(root, config);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
   const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));
-  const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stderr: "ignore" }).stdout.toString().trim();
+  const providers = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command);
+  // The revision is asked for only when a provider's staleness is judged against it (NS-331: a view that needs none starts no git).
+  const head = providers.length ? Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stderr: "ignore" }).stdout.toString().trim() : "";
   const words: string[] = [];
-  for (const name of Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command)) {
+  for (const name of providers) {
     const accepted = results.find((r) => r.provider === name);
     const attempt = lastAttempt(root, name);
     if (!accepted) words.push(`provider ${name} has no accepted result yet: hs verify runs it`);
