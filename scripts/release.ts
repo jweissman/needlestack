@@ -57,7 +57,9 @@ export function notes(root: string, opts: { version: string; since?: string; sum
   const out = [`## v${opts.version}${opts.date ? ` (${opts.date})` : ""}`, ""];
   if (opts.summary?.trim()) out.push(opts.summary.trim(), "");
   out.push(`Install: \`curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v${opts.version}/install.sh | sh\``, "");
-  if (closed.length) out.push("Closed in the register:", "", ...closed.map((id) => `- ${id}: ${opts.closed!.get(id)}`), "");
+  // A summary that already lists the items (hs release --apply sends them grouped) is the notes' account of them.
+  const listed = /^- [A-Z]+-\d+: /m.test(opts.summary ?? "");
+  if (closed.length && !listed) out.push("Closed in the register:", "", ...closed.map((id) => `- ${id}: ${opts.closed!.get(id)}`), "");
   out.push(opts.since ? `Commits since ${opts.since}:` : "Commits:", "", ...(commits.length ? commits.map((l) => `- ${l}`) : ["- none"]), "");
   return out.join("\n");
 }

@@ -1,0 +1,231 @@
+// hs release (NS-499): what the next release would hold, the version its semantics give, and every precondition
+// release.yml checks. Reads only; the one thing it can do is dispatch release.yml, as the named capability `dispatchRelease`.
+
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { missionsOf, readMissionRegister } from "./mission-register.ts";
+import { expandSources, isDelivered, normalize, parseRegister, readRegister, type Item } from "./register.ts";
+
+export const RELEASE_SCHEMA = 1;
+export const GROUPS = ["enhancements", "fixes", "friction", "other"] as const;
+export type GroupName = (typeof GROUPS)[number];
+export const GROUP_TITLE: Record<GroupName, string> = { enhancements: "Enhancements", fixes: "Fixes", friction: "Friction", other: "Other" };
+export type Groups = Record<GroupName, string[]>;
+
+export interface Precondition {
+  name: string;
+  /** true holds, false fails, null is unknown or skipped (not a pass: --apply refuses it). */
+  ok: boolean | null;
+  detail: string;
+}
+export interface Plan {
+  schema: number;
+  version: string;
+  last: string | null;
+  why: string;
+  groups: Groups;
+  preconditions: Precondition[];
+}
+
+/** The gh calls, by name: the only ways this command touches GitHub. Injected so tests never reach the network. */
+export interface Gh {
+  /** main's CI (haystack.yml, push) at a commit. */
+  ciAt(sha: string): Promise<{ state: "success" | "failure" | "running" | "none" | "unknown"; detail: string }>;
+  /** The last release workflow run. */
+  lastRun(): Promise<{ state: string; url?: string } | undefined | "unknown">;
+  /** Dispatch release.yml with its two inputs, and nothing else. */
+  dispatchRelease(version: string, summary: string): Promise<{ ok: boolean; detail: string }>;
+}
+
+function run(cmd: string[], cwd: string): { code: number; out: string; err: string } | undefined {
+  try {
+    const r = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe", maxBuffer: 16 * 1024 * 1024 });
+    return { code: r.exitCode, out: r.stdout.toString().trim(), err: r.stderr.toString().trim() };
+  } catch {
+    return undefined;
+  }
+}
+const git = (root: string, ...a: string[]) => run(["git", ...a], root) ?? { code: 127, out: "", err: "git is missing" };
+
+/** The real gh, run from the repository. A missing or offline gh is "unknown", never a thrown error. */
+export function realGh(root: string): Gh {
+  const gh = (...a: string[]) => run(["gh", ...a], root);
+  return {
+    async ciAt(sha) {
+      const r = gh("run", "list", "--workflow", "haystack.yml", "--commit", sha, "--event", "push", "--limit", "1", "--json", "databaseId,status,conclusion");
+      if (!r || r.code !== 0) return { state: "unknown", detail: r ? `gh could not say (${r.err.split("\n")[0] || `exit ${r.code}`})` : "gh is not installed" };
+      let rows: { databaseId: number; status: string; conclusion: string }[] = [];
+      try {
+        rows = JSON.parse(r.out || "[]");
+      } catch {
+        return { state: "unknown", detail: "gh answered something unreadable" };
+      }
+      const row = rows[0];
+      const short = sha.slice(0, 7);
+      if (!row) return { state: "none", detail: `haystack CI never ran at ${short}: push it, or release a commit whose CI passed` };
+      if (row.status !== "completed") return { state: "running", detail: `haystack CI at ${short} is still running (the workflow waits for it)` };
+      return row.conclusion === "success" ? { state: "success", detail: `haystack CI passed at ${short}` } : { state: "failure", detail: `haystack CI at ${short} concluded '${row.conclusion}' (run ${row.databaseId})` };
+    },
+    async lastRun() {
+      const r = gh("run", "list", "--workflow", "release.yml", "--limit", "1", "--json", "status,conclusion,url");
+      if (!r || r.code !== 0) return "unknown";
+      try {
+        const row = (JSON.parse(r.out || "[]") as { status: string; conclusion: string; url: string }[])[0];
+        return row && { state: row.status === "completed" ? row.conclusion || "completed" : row.status, url: row.url };
+      } catch {
+        return "unknown";
+      }
+    },
+    async dispatchRelease(version, summary) {
+      const r = gh("workflow", "run", "release.yml", "-f", `version=${version}`, "-f", `summary=${summary}`);
+      return r ? { ok: r.code === 0, detail: r.code === 0 ? r.out || "dispatched" : r.err || `gh exited ${r.code}` } : { ok: false, detail: "gh is not installed" };
+    },
+  };
+}
+
+// ---- versions and tags ----
+
+const SEMVER = /^\d+\.\d+\.\d+$/;
+const parts = (v: string) => v.split(".").map(Number) as [number, number, number];
+export function newer(next: string, current: string): boolean {
+  if (!SEMVER.test(next) || !SEMVER.test(current)) return false;
+  const [a, b] = [parts(next), parts(current)];
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!;
+  return false;
+}
+export function lastTag(root: string): string | null {
+  const tags = git(root, "tag", "--list", "v[0-9]*").out.split("\n").map((t) => t.trim()).filter((t) => SEMVER.test(t.slice(1)));
+  tags.sort((a, b) => (newer(a.slice(1), b.slice(1)) ? 1 : newer(b.slice(1), a.slice(1)) ? -1 : 0));
+  return tags.at(-1) ?? null;
+}
+/** A sprint is a patch; a mission's close is a minor. */
+export function nextVersion(last: string | null, missionClosed: boolean): string {
+  if (!last) return "0.1.0";
+  const [major, minor, patch] = parts(last.replace(/^v/, ""));
+  return missionClosed ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
+}
+
+// ---- what closed since the tag ----
+
+export function groupOf(kind: string): GroupName {
+  return kind === "requirement" || kind === "feature" ? "enhancements" : kind === "defect" ? "fixes" : kind === "friction" ? "friction" : "other";
+}
+/** The register's words, trimmed at a word boundary when long. */
+export function trim(text: string, max = 110): string {
+  // A pointer to a design note, "(docs/design/… §3)", is for the register's reader, not the release's.
+  const one = text.replace(/\s*\((?:see )?docs\/[^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  if (one.length <= max) return one;
+  const cut = one.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), Math.floor(max / 2))).replace(/[\s,;:(–—-]+$/, "")}…`;
+}
+const byId = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** Items closed (delivered) now that were not closed at the tag, or did not exist then. */
+export async function closedSince(root: string, config: HaystackConfig, tag: string | null): Promise<Item[]> {
+  const now = (await readRegister(root, config.register)).items.filter(isDelivered);
+  if (!tag) return now;
+  const sources = expandSources(root, config.register?.sources).filter((s) => !s.startsWith("provider:"));
+  const rows = sources.flatMap((s) => {
+    const shown = git(root, "show", `${tag}:${s}`);
+    return shown.code === 0 ? parseRegister(shown.out, s) : [];
+  });
+  const then = new Set(normalize(rows, config.register).items.filter((i) => i.state === "closed").map((i) => i.id));
+  return now.filter((i) => !then.has(i.id));
+}
+
+export function grouped(items: Item[]): Groups {
+  const out: Groups = { enhancements: [], fixes: [], friction: [], other: [] };
+  for (const i of [...items].sort((a, b) => byId(a.id, b.id))) out[groupOf(i.kind)].push(`${i.id}: ${trim(i.what)}`);
+  return out;
+}
+
+/** A mission is done now that was not at the tag. Without missions configured, none closed. */
+export async function missionClosedSince(root: string, config: HaystackConfig, tag: string | null): Promise<string[]> {
+  const m = missionsOf(config);
+  if (!m) return [];
+  const now = (await readMissionRegister(root, m)).rows.filter((r) => r.state === "done");
+  const shown = tag ? git(root, "show", `${tag}:${m.register}`) : undefined;
+  const then = new Set(shown && shown.code === 0 ? parseRegister(shown.out, m.register).filter((r) => !r.shape && r.cells.id && (r.cells.state ?? "").trim().toLowerCase() === "done").map((r) => r.cells.id!.trim()) : []);
+  return now.filter((r) => !then.has(r.id)).map((r) => r.id);
+}
+
+/** The notes text: what the workflow takes as its summary, and puts at the top of the release's notes. */
+export function notesOf(groups: Groups): string {
+  const out: string[] = [];
+  for (const g of GROUPS) if (groups[g].length) out.push(`### ${GROUP_TITLE[g]}`, "", ...groups[g].map((l) => `- ${l}`), "");
+  return out.join("\n").trim();
+}
+
+// ---- the plan ----
+
+export interface PlanOptions {
+  version?: string;
+  /** Run the release gate (default), or skip it with a note. */
+  gate?: boolean;
+  gh: Gh;
+  /** Runs `hs gate release`. Injected so tests never run the suite. */
+  runGate: () => Promise<{ ok: boolean; detail: string }>;
+}
+
+export async function plan(root: string, config: HaystackConfig, o: PlanOptions): Promise<Plan> {
+  const last = lastTag(root);
+  const closed = await closedSince(root, config, last);
+  const missions = await missionClosedSince(root, config, last);
+  const version = o.version ?? nextVersion(last, missions.length > 0);
+  const why = o.version ? "named with --version" : !last ? "no release yet" : missions.length ? `mission ${missions.join(", ")} closed since ${last}: a minor` : `a sprint since ${last}: a patch`;
+  const pre: Precondition[] = [];
+
+  const trunk = git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main").code === 0 ? "main" : "HEAD";
+  const sha = git(root, "rev-parse", trunk).out;
+  const ci = sha ? await o.gh.ciAt(sha) : { state: "unknown" as const, detail: "no commit to look up" };
+  pre.push({ name: `main's CI is green at ${sha.slice(0, 7) || "HEAD"}`, ok: ci.state === "success" || ci.state === "running" ? true : ci.state === "unknown" ? null : false, detail: ci.detail });
+
+  const pkg = await Bun.file(`${root}/package.json`).json().then((j: { version?: string }) => j.version, () => undefined);
+  const floor = [last?.slice(1), pkg].filter((v): v is string => !!v && SEMVER.test(v));
+  const stale = floor.find((v) => !newer(version, v));
+  pre.push({
+    name: "the version is newer",
+    ok: SEMVER.test(version) && !stale,
+    detail: !SEMVER.test(version) ? `${version} is not MAJOR.MINOR.PATCH` : stale ? `${version} is not newer than ${stale}` : `${version} is newer than ${floor.length ? [...new Set(floor)].join(", ") : "anything released"}`,
+  });
+
+  const taken = git(root, "rev-parse", "-q", "--verify", `refs/tags/v${version}`).code === 0;
+  pre.push({ name: "the tag is not taken", ok: !taken, detail: taken ? `v${version} exists, and a tag is never moved: release the next version` : `v${version} is free` });
+
+  if (o.gate === false) pre.push({ name: "the release gate holds", ok: null, detail: "skipped (--no-gate); release.yml runs it, and --apply wants it here" });
+  else {
+    const g = await o.runGate();
+    pre.push({ name: "the release gate holds", ok: g.ok, detail: g.detail });
+  }
+  return { schema: RELEASE_SCHEMA, version, last, why, groups: grouped(closed), preconditions: pre };
+}
+
+export function render(p: Plan): string {
+  const n = GROUPS.reduce((s, g) => s + p.groups[g].length, 0);
+  const out = [`release v${p.version}  (${p.why})`, `  ${n} closed since ${p.last ?? "the start"}`];
+  for (const g of GROUPS) {
+    if (!p.groups[g].length) continue;
+    out.push("", `${GROUP_TITLE[g]} (${p.groups[g].length})`, ...p.groups[g].map((l) => `  ${l}`));
+  }
+  out.push("", "Before it goes");
+  for (const c of p.preconditions) out.push(`  ${c.ok === true ? "✓" : c.ok === false ? "✗" : "?"} ${c.name}: ${c.detail}`);
+  const bad = p.preconditions.filter((c) => c.ok !== true);
+  out.push("", bad.length ? `not ready: ${bad.map((c) => c.name).join("; ")}` : "ready: hs release --apply dispatches release.yml");
+  return out.join("\n");
+}
+
+/** Dispatches release.yml when every precondition holds; otherwise says what blocks it and dispatches nothing. */
+export async function apply(p: Plan, gh: Gh): Promise<{ ok: boolean; message: string }> {
+  const bad = p.preconditions.filter((c) => c.ok !== true);
+  if (bad.length) return { ok: false, message: `refused: ${bad.map((c) => `${c.name} (${c.ok === null ? "not confirmed" : "fails"}: ${c.detail})`).join("; ")}` };
+  const r = await gh.dispatchRelease(p.version, notesOf(p.groups));
+  return r.ok ? { ok: true, message: `dispatched release.yml for v${p.version}; hs release status follows it` } : { ok: false, message: `gh workflow run failed: ${r.detail}` };
+}
+
+export async function status(root: string, gh: Gh): Promise<{ tag: string | null; run: { state: string; url?: string } | null | "unknown" }> {
+  const run = await gh.lastRun();
+  return { tag: lastTag(root), run: run === undefined ? null : run };
+}
+export function renderStatus(s: Awaited<ReturnType<typeof status>>): string {
+  const run = s.run === "unknown" ? "the last release run: unknown (gh is missing or offline)" : s.run ? `the last release run: ${s.run.state}${s.run.url ? ` ${s.run.url}` : ""}` : "no release run yet";
+  return `${run}\nlatest tag: ${s.tag ?? "none"}`;
+}

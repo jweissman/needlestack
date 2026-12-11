@@ -73,6 +73,18 @@ test("the notes say what closed and what landed since the last release, and the 
   expect(log.match(/^# Changelog/gm)).toHaveLength(1);
 });
 
+test("a summary that already lists the items (hs release --apply) is not followed by the same list again", () => {
+  const root = copy();
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "NS-1: a thing");
+  const summary = "### Fixes\n\n- NS-1: the first thing";
+  const text = notes(root, { version: "9.9.9", summary, closed: new Map([["NS-1", "the first thing"]]) });
+  expect(text).toContain(summary);
+  expect(text).not.toContain("Closed in the register:");
+  expect(text.match(/NS-1: the first thing/g)).toHaveLength(1);
+});
+
 test("prepare refuses a version that is not newer, or a tag that exists, and changes nothing", () => {
   const root = copy();
   git(root, "init", "-q", "-b", "main");
