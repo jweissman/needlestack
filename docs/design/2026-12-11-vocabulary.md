@@ -1,0 +1,73 @@
+# The words hs uses (vocabulary review)
+
+Status: proposed. The command audit
+([2026-12-11-command-audit.md](2026-12-11-command-audit.md)) settled which commands are porcelain and which are
+plumbing. This note is about the words: where one word means two things, where two words mean one thing, and where a
+pair is missing its other half. Issue #10 asks for the same thing from the adopter's side: "let Kyrie call the same
+view `status`, `morning`, or `support status` without creating duplicate implementations".
+
+## The rules
+
+1. **One word, one idea.** A word names exactly one thing across the CLI, MCP and the docs.
+2. **Pairs come whole.** Anything you can add, you can remove, with the same verb pair everywhere: `add` and `remove`.
+3. **Singular for one, plural for all.** `pin NAME` is one pin; `pins` is all of them.
+4. **Old words stay as quiet aliases for one release.** They still run but are hidden from help, as the coalescing did.
+5. **A repository's own words are aliases, never new commands.** `.haystack` maps the repository's word onto an hs
+   view; nothing is implemented twice.
+
+## What the review found
+
+### One word, two ideas
+
+- **plan** means four things:
+  - `hs plan TEXT` sizes a piece of work (NS-336);
+  - the MCP tool `plan` is the work in order;
+  - `hs stats plan` is the sprint section of the summary;
+  - `hs sprint plan` proposes the next sprint.
+
+  The first and last match how people say "plan". The other two don't.
+- **decide** and **decisions.** `hs decide` lists questions waiting for a ruling. Recorded rulings live in
+  `docs/decisions/` (twenty of them), and no command reads them.
+- **land** and **landing.** `hs land` stacks and gates lanes right now. `hs landing` is the queue that calls it. An
+  adopter meets both and cannot tell which to use.
+
+### Two words, one idea
+
+- **Checking** has five words:
+  - `verify` is the cheap gate;
+  - `gate NAME` is a named policy;
+  - `validate` runs the proofs pins claim;
+  - `lint` checks that the register parses;
+  - `pins --run` runs the proofs again.
+
+  `validate` and `pins --run` overlap the most.
+- **Where things stand** has `hs`, `hs stats`, `hs stats attention` and `hs next`. Each has a distinct job now: the
+  summary, the full report, the briefing, and the steps. They stay.
+
+### Missing halves
+
+- `pin add`, `ratchet add` and `measure add` have no `remove`. You remove one by editing `.haystack` by hand.
+- `lane new` and `lane rm` use neither `add` nor `remove`.
+- `register` deliberately has no remove: items close with a reason. The help says so, and that is right.
+
+## Decided here (done now)
+
+1. **MCP `plan` becomes `next`**, and returns what `hs next` returns. `plan` stays as a quiet alias for one release.
+2. **`hs stats plan` becomes `hs stats sprint`** (this closes NS-512). `plan` stays as a quiet section alias.
+3. **`hs decisions`** lists the decision records, newest first, each with its date, title and what it supersedes.
+   `hs decide` records a ruling; `hs decisions` is the log of rulings. Each command's help points at the other.
+4. **Removes:** `pin remove NAME`, `ratchet remove NAME` and `measure remove NAME`. Each is a dry run unless
+   `--apply`. A ratchet's baseline file is left in place and named, so the history is not lost. `lane new` and
+   `lane rm` gain `lane add` and `lane remove` as their names, and the old words become quiet aliases.
+5. **`hs status`** is a built-in alias for bare `hs`, because people type it first.
+6. **Repository aliases (issue #10):** `[alias] morning = "stats attention"` in `.haystack`. An alias may name only
+   an hs command and its arguments. It may not shadow a built-in. `hs help` lists the repository's aliases under
+   their targets. `hs lint` refuses an alias to nothing, and refuses alias loops.
+
+## Open
+
+1. **land and landing.** Should `hs land LANE` enqueue and run through the queue, so the queue is the only way to
+   land, and the one-shot stacker moves under plumbing? Today's session went through the queue for every landing;
+   the one-shot path was only ever called by it.
+2. **validate.** Should `hs validate ITEM|CAPABILITY` fold into `hs pins --run [ITEM|CAPABILITY]`, leaving one word
+   for running proofs?
