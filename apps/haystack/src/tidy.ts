@@ -7,7 +7,7 @@ import type { Item } from "./register.ts";
 const STOP = new Set(
   "a an the and or but so of to in on at for with by from as is are was be been it its it's this that these those there what when which who how not no yes do does did have has had can could should would will may might must one each every any all more most other into than then them they their our we you your i".split(" "),
 );
-const words = (t: string) => new Set((t.toLowerCase().replace(/[‐-―]/g, "-").match(/[a-z][a-z0-9'-]{2,}/g) ?? []).filter((w) => !STOP.has(w)));
+export const words = (t: string) => new Set((t.toLowerCase().replace(/[‐-―]/g, "-").match(/[a-z][a-z0-9'-]{2,}/g) ?? []).filter((w) => !STOP.has(w)));
 
 /** How much two texts share: common meaningful words over the smaller set's size. */
 export function overlap(a: string, b: string): number {

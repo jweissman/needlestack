@@ -285,6 +285,12 @@ export interface SprintConfig {
   retro?: SprintRetroConfig;
 }
 
+/** [plan] (NS-336): an advisory command hs plan feeds the gathered context on stdin and shows the stdout of. It writes nothing and hs never acts on it. */
+export interface PlanConfig {
+  /** argv, or one line split on spaces (quotes group); never run through a shell. */
+  advisor?: string | string[];
+}
+
 /** [assess] (NS-370): the repository's own test lanes and recorded timings, so hs assess never proposes what policy gives to CI. */
 export interface AssessConfig {
   /** A JSON file mapping spec path to seconds, e.g. test/timings.json. */
@@ -313,6 +319,8 @@ export interface HaystackConfig {
   missions?: MissionsConfig;
   sprint?: SprintConfig;
   assess?: AssessConfig;
+  /** [plan] (NS-336): hs plan's optional advisor. */
+  plan?: PlanConfig;
   /** Epics: named selectors over the register, so coverage can be read (hs epics). */
   epic?: Record<string, EpicConfig>;
   /** Initiatives: standing deltas per sprint over a measure or ratchet; a sprint does not close while one is missed. */
