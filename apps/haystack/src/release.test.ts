@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { apply, grouped, nextVersion, newer, notesOf, plan, render, trim, type Gh } from "./release.ts";
+import { readFile } from "node:fs/promises";
+import { addHotfix, recordHotfix, apply, grouped, nextVersion, newer, notesOf, plan, render, trim, type Gh } from "./release.ts";
 
 let root: string;
 const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=a@b", "-c", "user.name=a", ...a], { cwd: root });
@@ -85,8 +86,8 @@ test("a mission closed since the tag makes a minor", async () => {
 test("--json shape: version, last, groups, preconditions with name, ok and detail", async () => {
   const p = JSON.parse(JSON.stringify(await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })));
   expect(Object.keys(p).sort()).toEqual(["groups", "last", "preconditions", "schema", "version", "why"]);
-  expect(p.preconditions.map((c: { name: string }) => c.name)).toEqual(["main's CI", "the version", "the tag", "the release gate", "the release workflow"]);
-  for (const c of p.preconditions) expect(Object.keys(c).sort()).toEqual(["detail", "name", "ok"]);
+  expect(p.preconditions.map((c: { name: string }) => c.name)).toEqual(["main's CI", "the version", "the tag", "the release gate", "the sprint", "the release workflow"]);
+  for (const c of p.preconditions) expect(Object.keys(c).filter((k) => k !== "applies").sort()).toEqual(["detail", "name", "ok"]);
   expect(p.preconditions.every((c: { ok: boolean }) => c.ok === true)).toBe(true);
 });
 
@@ -199,5 +200,82 @@ test("without release.yml or [gate.release], it says what does not apply, and --
     expect(calls).toEqual([]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- NS-511: a release closes a sprint ----
+
+const sprintRepo = (retro: boolean, withSprint = true) => {
+  const r = mkdtempSync(join(tmpdir(), "hs-release-sprint-"));
+  const w = (p: string, t: string) => (mkdirSync(join(r, p, ".."), { recursive: true }), writeFileSync(join(r, p), t));
+  w(".haystack", `[register]\nsources = ["docs/register.md"]\nkinds = ["defect"]\n${withSprint ? '\n[sprint]\ndir = "docs/sprints"\ndays = 14\n\n[sprint.retro]\nquestions = ["What went well?"]\n' : ""}`);
+  w("docs/register.md", table([row("T-1", "x", "defect", "closed")]));
+  w("package.json", '{"name":"x","version":"1.2.3"}');
+  w(".github/workflows/release.yml", "name: release\n");
+  if (withSprint) w("docs/sprints/S-3.md", `# Sprint S-3: 2026-12-10 → 2026-12-23\n\n## core\n\n- [ ] **T-1** P2 defect: x\n${retro ? "\n## Retro\n\n### What went well?\n\nfast\n" : ""}`);
+  return r;
+};
+const NOW = new Date("2026-12-10T12:00:00Z");
+const planAt = async (r: string, extra: Partial<Parameters<typeof plan>[2]> = {}) => plan(r, await readHaystackConfig(r), { gh: gh(), runGate: gateOk, now: NOW, ...extra });
+const sprintLine = (p: Awaited<ReturnType<typeof plan>>) => p.preconditions.find((c) => c.name === "the sprint")!;
+
+test("mid-sprint, with no retro recorded, the sprint line fails and --apply dispatches nothing", async () => {
+  const r = sprintRepo(false);
+  try {
+    const p = await planAt(r);
+    expect(sprintLine(p).ok).toBe(false);
+    expect(sprintLine(p).detail).toBe("S-3 is on day 1 of 14 and its retro is not recorded: a release closes a sprint (hs sprint retro --apply first), or --hotfix --reason R");
+    expect(render(p)).toContain("✗ the sprint: S-3 is on day 1 of 14");
+    calls.length = 0;
+    const done = await apply(p, gh());
+    expect(done.ok).toBe(false);
+    expect(done.message).toContain("the sprint");
+    expect(calls).toEqual([]);
+  } finally {
+    rmSync(r, { recursive: true, force: true });
+  }
+});
+
+test("with the retro recorded the sprint line holds: this release closes it", async () => {
+  const r = sprintRepo(true);
+  try {
+    const l = sprintLine(await planAt(r));
+    expect(l.ok).toBe(true);
+    expect(l.detail).toBe("S-3's retro is recorded; this release closes it");
+  } finally {
+    rmSync(r, { recursive: true, force: true });
+  }
+});
+
+test("--hotfix --reason R is a warning that holds, and is recorded under ## Hotfixes with the date, version and reason; without a reason it fails", async () => {
+  const r = sprintRepo(false);
+  try {
+    const p = await planAt(r, { hotfix: true, reason: "install.sh is broken" });
+    expect(sprintLine(p).ok).toBe(true);
+    expect(sprintLine(p).detail).toBe("a hotfix during S-3: install.sh is broken");
+    expect(render(p)).toContain("! the sprint: a hotfix during S-3: install.sh is broken");
+    expect(await readFile(join(r, "docs/sprints/S-3.md"), "utf8")).not.toContain("## Hotfixes");
+    expect(recordHotfix(r, p, NOW)).toBe("docs/sprints/S-3.md");
+    const text = await readFile(join(r, "docs/sprints/S-3.md"), "utf8");
+    expect(text).toContain(`## Hotfixes`);
+    expect(text).toContain(`- 2026-12-10: v${p.version}: install.sh is broken`);
+    // a second hotfix joins the section
+    writeFileSync(join(r, "docs/sprints/S-3.md"), addHotfix(text, "2026-12-11", "1.2.5", "again"));
+    expect((await readFile(join(r, "docs/sprints/S-3.md"), "utf8")).match(/^## Hotfixes/gm)).toHaveLength(1);
+    expect(sprintLine(await planAt(r, { hotfix: true })).ok).toBe(false);
+  } finally {
+    rmSync(r, { recursive: true, force: true });
+  }
+});
+
+test("without [sprint] the line does not apply and does not block", async () => {
+  const r = sprintRepo(false, false);
+  try {
+    const l = sprintLine(await planAt(r));
+    expect(l.applies).toBe(false);
+    expect(l.detail).toBe("does not apply (no [sprint])");
+    expect(render(await planAt(r))).toContain("- the sprint: does not apply (no [sprint])");
+  } finally {
+    rmSync(r, { recursive: true, force: true });
   }
 });

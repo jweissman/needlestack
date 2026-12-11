@@ -21,6 +21,8 @@ async function releaseRun(call: Call): Promise<number | undefined> {
   const cli = join(import.meta.dir, "../../cli.ts");
   const p = await R.plan(ctx.root, ctx.config, {
     version: one(o, "version"),
+    hotfix: o.flags.has("hotfix"),
+    reason: one(o, "reason"),
     gate: o.flags.has("gate") || o.flags.has("apply"),
     gh,
     async runGate() {
@@ -34,6 +36,10 @@ async function releaseRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   const done = await R.apply(p, gh);
+  if (done.ok) {
+    const wrote = R.recordHotfix(ctx.root, p);
+    if (wrote) done.message += `; the hotfix is recorded in ${wrote} (commit it)`;
+  }
   console.log(json ? JSON.stringify({ ...p, applied: done.ok, message: done.message }, null, 2) : `${R.render(p, { all: o.flags.has("all") })}\n\n${done.message}`);
   return done.ok ? 0 : 1;
 }
@@ -44,11 +50,11 @@ export const command: Command = {
   order: 150,
   // The most it does: dispatch release.yml with --apply, once every precondition holds. Without it, reads only.
   mode: "plan",
-  booleans: ["gate", "no-gate", "all"],
+  booleans: ["gate", "no-gate", "all", "hotfix"],
   summary: "the release: what it would hold, its version and preconditions; --apply dispatches release.yml",
   usage: [
     "release [--version X.Y.Z] [--gate] [--all] [--json]   what the next release holds since the last v* tag, grouped (enhancements, fixes, friction), its version (a sprint a patch, a mission close a minor), and each precondition of release.yml (the gate runs only with --gate or --apply; long groups are capped, --all lists every item; with no release yet, counts and a few examples)",
-    "release --apply [--version X.Y.Z]                dispatch release.yml with those notes, only when every precondition holds (it runs the gate first, and refuses if it fails)",
+    "release --apply [--version X.Y.Z] [--hotfix --reason R]                dispatch release.yml with those notes, only when every precondition holds (it runs the gate first, and refuses if it fails). A release closes a sprint: it refuses while the running sprint's retro is not recorded, unless --hotfix --reason R, which is recorded under ## Hotfixes in the sprint file (NS-511)",
     "release status [--json]                          the last release run and the latest tag",
   ],
   reads: ["items", "config"],

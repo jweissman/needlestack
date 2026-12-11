@@ -1,9 +1,12 @@
 // hs release (NS-499): what the next release would hold, the version its semantics give, and every precondition
 // release.yml checks. Reads only; the one thing it can do is dispatch release.yml, as the named capability `dispatchRelease`.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { missionsOf, readMissionRegister } from "./mission-register.ts";
+import { currentSprint, type Sprint } from "./sprint.ts";
+import { retroConfig, retroState } from "./sprint-retro.ts";
 import { expandSources, isDelivered, normalize, parseRegister, readRegister, type Item } from "./register.ts";
 
 export const RELEASE_SCHEMA = 1;
@@ -19,6 +22,8 @@ export interface Precondition {
   detail: string;
   /** false: this repository has no such thing (no [gate.release]), so it neither blocks nor counts as unknown. */
   applies?: false;
+  /** Holds, but by exception (a hotfix): shown with "!". */
+  warn?: true;
 }
 export interface Plan {
   schema: number;
@@ -27,6 +32,8 @@ export interface Plan {
   why: string;
   groups: Groups;
   preconditions: Precondition[];
+  /** NS-511: an out-of-cycle release, to be recorded under ## Hotfixes in this sprint file with --apply. */
+  hotfix?: { sprint: string; id: string; reason: string };
 }
 export const RELEASE_WORKFLOW = ".github/workflows/release.yml";
 const blocks = (c: Precondition) => c.ok !== true && c.applies !== false;
@@ -171,9 +178,68 @@ export interface PlanOptions {
   version?: string;
   /** Run the release gate (--gate, and always for --apply); otherwise it is shown as not run. */
   gate?: boolean;
+  /** NS-511: an out-of-cycle release (needs a reason). */
+  hotfix?: boolean;
+  reason?: string;
+  now?: Date;
   gh: Gh;
   /** Runs `hs gate release`. Injected so tests never run the suite. */
   runGate: () => Promise<{ ok: boolean; detail: string }>;
+}
+
+const DAY = 86_400_000;
+const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+
+/** NS-511: a release closes a sprint. The running sprint and its state as a precondition. */
+export function sprintCheck(root: string, config: HaystackConfig, o: { hotfix?: boolean; reason?: string; now?: Date }): { check: Precondition; hotfix?: Plan["hotfix"] } {
+  const name = "the sprint";
+  if (!config.sprint) return { check: { name, ok: null, applies: false, detail: "does not apply (no [sprint])" } };
+  const reason = (o.reason ?? "").replace(/\s+/g, " ").trim();
+  const now = o.now ?? new Date();
+  const s: Sprint | undefined = currentSprint(root, config, now);
+  if (o.hotfix && !reason) return { check: { name, ok: false, detail: "--hotfix needs --reason R: why this release is out of the sprint's cycle" } };
+  if (!s) {
+    return { check: o.hotfix ? { name, ok: true, warn: true, detail: `a hotfix, with no sprint running: ${reason}` } : { name, ok: true, detail: "no sprint is running, so this release closes none" } };
+  }
+  if (o.hotfix) return { check: { name, ok: true, warn: true, detail: `a hotfix during ${s.id}: ${reason}` }, hotfix: { sprint: s.path, id: s.id, reason } };
+  const rc = retroConfig(config);
+  const retro = retroState(readFileSync(join(root, s.path), "utf8"), rc.questions);
+  if (!rc.required || retro.ok) return { check: { name, ok: true, detail: rc.required ? `${s.id}'s retro is recorded; this release closes it` : `${s.id}'s retro is not required; this release closes it` } };
+  const today = Math.floor((Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`) - dayOf(s.start)) / DAY) + 1;
+  const total = Math.round((dayOf(s.end) - dayOf(s.start)) / DAY) + 1;
+  return { check: { name, ok: false, detail: `${s.id} is on day ${today} of ${total} and its retro is not recorded: a release closes a sprint (hs sprint retro --apply first), or --hotfix --reason R` } };
+}
+
+/** The sprint text with a "## Hotfixes" row: date, version, reason. The section is made before ## Review / ## Retro (else at the end). */
+export function addHotfix(text: string, day: string, version: string, reason: string): string {
+  const line = `- ${day}: v${version}: ${reason.replace(/\s+/g, " ").trim()}`;
+  const rows = text.split("\n");
+  const at = rows.findIndex((l) => /^## Hotfixes\s*$/.test(l));
+  if (at >= 0) {
+    let end = rows.findIndex((l, i) => i > at && /^## /.test(l));
+    if (end < 0) end = rows.length;
+    let last = end - 1;
+    while (last > at && !rows[last]!.trim()) last--;
+    rows.splice(last + 1, 0, line);
+    if (end < rows.length - 1 && rows[last + 2]?.trim()) rows.splice(last + 2, 0, "");
+    return rows.join("\n");
+  }
+  const block = ["## Hotfixes", "", "_Out-of-cycle releases, each with the date, version and why._", "", line, ""];
+  const stop = rows.findIndex((l) => /^## (Review|Retro)\b/.test(l));
+  if (stop < 0) {
+    while (rows.length && !rows.at(-1)!.trim()) rows.pop();
+    return [...rows, "", ...block].join("\n");
+  }
+  rows.splice(stop, 0, ...block);
+  return rows.join("\n");
+}
+
+/** Records the hotfix in the sprint file (not committed: the person commits, like other sprint writes). */
+export function recordHotfix(root: string, p: Plan, now = new Date()): string | undefined {
+  if (!p.hotfix) return undefined;
+  const file = join(root, p.hotfix.sprint);
+  writeFileSync(file, addHotfix(readFileSync(file, "utf8"), now.toISOString().slice(0, 10), p.version, p.hotfix.reason));
+  return p.hotfix.sprint;
 }
 
 export async function plan(root: string, config: HaystackConfig, o: PlanOptions): Promise<Plan> {
@@ -208,9 +274,12 @@ export async function plan(root: string, config: HaystackConfig, o: PlanOptions)
     pre.push({ name: "the release gate", ok: g.ok, detail: g.detail });
   }
 
+  const sp = sprintCheck(root, config, o);
+  pre.push(sp.check);
+
   const wf = existsSync(`${root}/${RELEASE_WORKFLOW}`);
   pre.push({ name: "the release workflow", ok: wf, detail: wf ? `${RELEASE_WORKFLOW} exists` : `no release workflow (${RELEASE_WORKFLOW}): hs release --apply cannot dispatch here` });
-  return { schema: RELEASE_SCHEMA, version, last, why, groups: grouped(closed), preconditions: pre };
+  return { schema: RELEASE_SCHEMA, version, last, why, groups: grouped(closed), preconditions: pre, ...(sp.hotfix ? { hotfix: sp.hotfix } : {}) };
 }
 
 const CAP = 15;
@@ -240,7 +309,7 @@ export function render(p: Plan, o: { all?: boolean } = {}): string {
     }
   }
   out.push("", "Before it goes");
-  for (const c of p.preconditions) out.push(`  ${c.applies === false ? "-" : c.ok === true ? "✓" : c.ok === false ? "✗" : "?"} ${c.name}: ${c.detail}`);
+  for (const c of p.preconditions) out.push(`  ${c.applies === false ? "-" : c.warn ? "!" : c.ok === true ? "✓" : c.ok === false ? "✗" : "?"} ${c.name}: ${c.detail}`);
   const bad = p.preconditions.filter(blocks);
   out.push("", bad.length ? `not ready: ${bad.length} ${bad.length === 1 ? "check does" : "checks do"} not hold (${bad.map((c) => c.name).join(", ")})` : "ready: hs release --apply dispatches release.yml");
   return out.join("\n");

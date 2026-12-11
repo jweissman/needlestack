@@ -68,6 +68,13 @@ repository may vendor or redistribute hs.
 
 Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new tag.
 
+**A release closes a sprint** (NS-511). In a repository with `[sprint]`, `hs release` names the running sprint and its
+state as a precondition, and `hs release --apply` refuses until the sprint's retro is recorded (`hs sprint retro --apply`
+first): `✗ the sprint: S-8 is on day 1 of 14 and its retro is not recorded`. A sprint's close is a patch, a mission's a minor.
+**A hotfix** is a release outside that cycle: `hs release --hotfix --reason "install.sh is broken" --apply`. The line reads
+`! the sprint: a hotfix during S-8: …`, and `--apply` adds a row (date, version, reason) under `## Hotfixes` in the
+sprint's file, which the person commits like any other sprint write. Without `[sprint]` the line says it does not apply.
+
 **Cutting a release** (the owner, from GitHub: Actions → release → Run workflow, or
 `gh workflow run release.yml -f version=X.Y.Z [-f summary="…"]`). One run does the whole ceremony:
 1. **Prepare** refuses unless the version is newer than package.json's, the tag does not exist yet, and main's
