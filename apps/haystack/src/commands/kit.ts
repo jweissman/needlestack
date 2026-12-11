@@ -1,6 +1,7 @@
 // What every command shares (NS-295): options, the run context, receipts, dry-run patches, and the verbs on one
 // register item or check. Moved from cli.ts unchanged; the commands themselves are in ./registry.ts and its groups.
 
+import type { Change } from "../adapters.ts";
 import { basename } from "node:path";
 import { userInfo } from "node:os";
 import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
@@ -284,9 +285,19 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     // One way to change the register: in place, or through the repository's adapter (NS-274).
     const { planChange } = await import("../adapters.ts");
     const { shell } = await import("../execute.ts");
-    const change =
+    // NS-456: set takes several ids, or --where SELECTOR, as one dry-run patch (each item is one change, planned and written in turn).
+    let setIds: string[] = [];
+    if (action === "set") {
+      const { whereOf, viewOf } = await import("../sprint.ts");
+      const sel = one(o, "where");
+      const picked = sel ? facts.items.filter(whereOf(sel, viewOf(ctx.config))).map((i) => i.id) : [];
+      if (sel && !picked.length) throw new Error(`--where ${sel}: no item matches`);
+      setIds = [...new Set([...o.words.slice(2), ...picked])];
+      if (!setIds.length) throw new Error("hs register set ID [ID ...] [--where SELECTOR] [--state S ...]");
+    }
+    const changes: Change[] =
       action === "add"
-        ? {
+        ? [{
             op: "add" as const,
             item: {
               // No --id: the next free one (NS-177); the description names it.
@@ -303,28 +314,30 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
               // In a lane that holds an id lease the id comes from its range (NS-438); otherwise nothing changes.
               ...(one(o, "id") ? {} : { lease: await laneLease(ctx.root, ctx.config.register, facts.items) }),
             },
-          }
-        : { op: "set" as const, id: id ?? "", fields: setFields(o, facts.items) };
+          }]
+        : setIds.map((sid) => ({ op: "set" as const, id: sid, fields: setFields(o, facts.items) }));
     const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
-    if (change.op === "set" && change.fields.state) await checkFunnel(ctx, change.id, change.fields.state, change.fields.reason, facts.items);
+    // Every refusal comes before the first write.
+    for (const change of changes) if (change.op === "set" && change.fields.state) await checkFunnel(ctx, change.id, change.fields.state, change.fields.reason, facts.items);
     const { seeRegister, commitChange } = await import("../register-write.ts");
     const seen = await seeRegister(ctx.root, ctx.config);
-    // A dry run plans here; --apply plans only under the lock, so a concurrent writer cannot split its reads (NS-430).
-    const plan = o.flags.has("apply") ? undefined : await planChange(ctx.root, ctx.config, change, run);
-    if (change.op === "add") {
-      const { similar, LOOKALIKE } = await import("../tidy.ts");
-      const like = similar(change.item.what, facts.items.filter((i) => i.state !== "closed"), 1)[0];
-      if (like && like.score >= LOOKALIKE) console.error(`warning: reads like open item ${like.id} (score ${like.score.toFixed(2)}): ${like.what.length > 70 ? `${like.what.slice(0, 69)}…` : like.what}; hs register similar shows more`);
-      await warnNearby(change.item.what, facts.items);
-      await warnCapability(ctx, change.item.capability, facts.items);
-    }
-    if (!plan) {
-      // --apply. The warnings above may be slow (embeddings); the lock is taken only now, and the id reported is the one written (NS-423).
-      const written = await commitChange(ctx.root, ctx.config, change, undefined, seen, run);
-      console.log(written.description);
-      return 0;
-    }
-    {
+    const apply = o.flags.has("apply");
+    for (const change of changes) {
+      // A dry run plans here; --apply plans only under the lock, so a concurrent writer cannot split its reads (NS-430).
+      const plan = apply ? undefined : await planChange(ctx.root, ctx.config, change, run);
+      if (change.op === "add") {
+        const { similar, LOOKALIKE } = await import("../tidy.ts");
+        const like = similar(change.item.what, facts.items.filter((i) => i.state !== "closed"), 1)[0];
+        if (like && like.score >= LOOKALIKE) console.error(`warning: reads like open item ${like.id} (score ${like.score.toFixed(2)}): ${like.what.length > 70 ? `${like.what.slice(0, 69)}…` : like.what}; hs register similar shows more`);
+        await warnNearby(change.item.what, facts.items);
+        await warnCapability(ctx, change.item.capability, facts.items);
+      }
+      if (!plan) {
+        // --apply. The warnings above may be slow (embeddings); the lock is taken only now, and the id reported is the one written (NS-423).
+        const written = await commitChange(ctx.root, ctx.config, change, undefined, seen, run);
+        console.log(written.description);
+        continue;
+      }
       console.log(`dry run: ${plan.description}`);
       if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
       for (const d of plan.diff) {
@@ -332,9 +345,9 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
         for (const l of d.removed) console.log(`  - ${l}`);
         for (const l of d.added) console.log(`  + ${l}`);
       }
-      console.log("re-run with --apply");
-      return 0;
     }
+    if (!apply) console.log("re-run with --apply");
+    return 0;
   }
   throw new Error(`unknown register action ${action}`);
 }

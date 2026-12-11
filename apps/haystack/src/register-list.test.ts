@@ -126,3 +126,34 @@ test("stream is a field everywhere, and an unknown field is one error everywhere
     expect(r.err).toContain(want);
   }
 });
+
+test("set takes several ids, or --where SELECTOR, as one dry-run patch, and --apply writes them all (NS-456)", async () => {
+  const many = hs("register", "set", "T-1", "T-3", "--state", "held", "--reason", "waits");
+  expect(many.code, many.err).toBe(0);
+  expect(many.out).toContain("T-1");
+  expect(many.out).toContain("T-3");
+  expect(many.out.match(/re-run with --apply/g)).toHaveLength(1);
+  const sel = hs("register", "set", "--where", "capability = parser and state = open", "--pri", "P3");
+  expect(sel.code, sel.err).toBe(0);
+  expect(sel.out).toContain("T-1");
+  expect(sel.out).not.toContain("T-3");
+  expect(hs("register", "set", "--where", "capability = nosuch", "--pri", "P3").err).toContain("no item matches");
+  expect(hs("register", "set", "--pri", "P3").err).toContain("hs register set ID");
+  // The check is all or nothing: an unknown id stops the whole patch.
+  expect(hs("register", "set", "T-1", "T-99", "--pri", "P3").code).not.toBe(0);
+
+  const own = mkdtempSync(join(tmpdir(), "hs-regset-"));
+  try {
+    writeFileSync(join(own, ".haystack"), '[register]\nsources = ["register.md"]\n');
+    writeFileSync(join(own, "register.md"), "| id | what | kind | state | pri | capability |\n| --- | --- | --- | --- | --- | --- |\n| X-1 | one | defect | open | P2 | a |\n| X-2 | two | defect | open | P2 | a |\n| X-3 | three | defect | open | P2 | b |\n");
+    Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: own });
+    const r = Bun.spawnSync([process.execPath, CLI, "--root", own, "register", "set", "--where", "capability = a", "--pri", "P0", "--apply"], { cwd: own, stdout: "pipe", stderr: "pipe" });
+    expect(r.exitCode, r.stderr.toString()).toBe(0);
+    const text = await Bun.file(join(own, "register.md")).text();
+    expect(text).toContain("| X-1 | one | defect | open | P0 | a |");
+    expect(text).toContain("| X-2 | two | defect | open | P0 | a |");
+    expect(text).toContain("| X-3 | three | defect | open | P2 | b |");
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
+});
