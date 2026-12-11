@@ -90,6 +90,7 @@ hs atlas              # the feature list, with the register rolled up onto it
 hs lane new ID        # a working copy for one item; hs land --dry-run predicts its landing
 hs decide             # the questions waiting for a person's ruling
 hs release            # what the next release would hold, and whether it is ready
+hs site --serve        # the same, as a read-only local page on 127.0.0.1: status, sprint, landing, lanes, register, docs
 hs help               # every command, by group
 ```
 

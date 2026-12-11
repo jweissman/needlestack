@@ -39,6 +39,7 @@ Start here. Each of these is useful without the others.
 | [news](news.md) | what changed since you last looked |
 | [item-id leases](leases.md) | ranges of register ids for parallel branches, so two never take the same id |
 | [questions](questions.md) | the everyday questions, each answered by one hs command |
+| [local app](site.md) | `hs site --serve`: status, sprint, landing queue, lanes, register and the docs, read-only on 127.0.0.1 |
 
 ## For scripts and tools
 
