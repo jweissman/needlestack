@@ -346,7 +346,7 @@ const tally = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `
 export const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "░") : "░░░░░░░░░░");
 
 /** What `hs stats SECTION` shows; `all` is every one. */
-export const SECTIONS = ["register", "plan", "gates", "evidence", "recent"] as const;
+export const SECTIONS = ["register", "sprint", "gates", "evidence", "recent"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** The first line: where this is. */
@@ -408,7 +408,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   add("");
   }
 
-  if (want("plan")) {
+  if (want("sprint")) {
   if (s.initiatives.length) {
     add("INITIATIVES");
     for (const i of s.initiatives.filter((i) => i.state !== "closed"))

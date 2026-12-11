@@ -32,9 +32,12 @@ test("hs stats is a few lines and points at its sections; a section shows that p
   expect(s.out).not.toContain("REGISTER");
   expect(hs(root, "stats", "register").out).toContain("REGISTER");
   expect(hs(root, "stats", "all").out).toContain("GATES");
+  // NS-512: the sprint section; `plan` is its quiet old name.
+  expect(hs(root, "stats", "sprint").code).toBe(0);
+  expect(hs(root, "stats", "plan").out).toBe(hs(root, "stats", "sprint").out);
   const bad = hs(root, "stats", "nope");
   expect(bad.code).toBe(2);
-  expect(bad.err).toContain("register, plan, gates, evidence, recent, news, attention, health, doctor or all");
+  expect(bad.err).toContain("register, sprint, gates, evidence, recent, news, attention, health, doctor or all");
 });
 
 test("a passing check is one line: the verdict and where it was judged", () => {
