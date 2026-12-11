@@ -26,6 +26,7 @@ export const command: Command = {
   group: "agents",
   order: 20,
   mode: "dispatch",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "start an agent profile in a lane, fetch its commits back, gate, receipt",
   usage: ["agent run --lane ID [--profile P] [--goal TEXT]", "                                      start an agent profile in a lane, fetch its commits back, gate, receipt"],
   run: agentRun,

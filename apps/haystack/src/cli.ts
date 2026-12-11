@@ -13,7 +13,7 @@ import type { RunContext } from "./execute.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
-import { booleanFlags, helpAll, manPage, unknownFlag } from "./commands/registry.ts";
+import { booleanFlags, helpAll, helpFrozen, manPage, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { styleOutput } from "./style.ts";
@@ -25,8 +25,8 @@ loadHandlers();
 function help(words: string[]): string {
   const [first, second] = words;
   const topic = first === "help" ? second : first;
-  if (!topic) return START;
-  if (topic === "all") return helpAll(COMMANDS);
+  if (!topic || topic === "all") return helpAll(COMMANDS);
+  if (topic === "frozen" && first === "help") return helpFrozen(COMMANDS);
   if (topic === "ideas" && first === "help") return IDEAS;
   const c = COMMANDS.find(topic);
   return c ? manPage(c) : `hs: no command "${topic}"\n\n${START}`;
@@ -43,7 +43,14 @@ async function main(argv: string[]): Promise<number> {
   // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.
   const scheme = linkScheme(o.flags.has("json"));
   if (scheme) linkStdout(root, scheme);
-  const [subject = o.flags.has("version") ? "version" : "help", action, name] = o.words;
+  // Bare `hs` in a repository is where things stand; anywhere else it is the way in.
+  const bare = !o.words.length && !o.flags.has("version") && !o.flags.has("help");
+  const inRepo = existsSync(join(root, ".haystack")) || existsSync(join(root, ".git"));
+  if (bare && !inRepo) {
+    console.log(START);
+    return 0;
+  }
+  const [subject = o.flags.has("version") ? "version" : bare ? "stats" : "help", action, name] = o.words;
   if (subject === "help" || o.flags.has("help")) {
     console.log(help(o.words));
     return 0;
@@ -71,6 +78,7 @@ async function main(argv: string[]): Promise<number> {
     }
     const started = performance.now();
     const code = await command.run(call);
+    if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) console.error(`\x1b[2mhs ${command.name}: ${((performance.now() - started) / 1000).toFixed(2)}s\x1b[0m`);
     if (code !== undefined) return code;

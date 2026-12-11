@@ -37,6 +37,8 @@ export function styleLine(line: string): string {
   const body = line.slice(lead.length);
   // The trailer (revision, runner, version, time) is the last line: dim, whole.
   if (/^at [0-9a-f]{7,}\S* on \S+/.test(line) || /^at worktree on /.test(line)) return paint("aside", line);
+  // The porcelain line that ends bare `hs`: dim, whole.
+  if (/^\s+hs help · /.test(line)) return paint("aside", line);
   // A comment, an aside line, or progress: dim, whole.
   if (/^#/.test(body) || /^›/.test(line.trim())) return paint("aside", line);
   // A verdict or a finding: its mark and the words around it.

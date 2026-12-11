@@ -18,6 +18,7 @@ export const command: Command = {
   group: "workflow",
   order: 50,
   mode: "show",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "items the pals think are ready this week",
   usage: ["nominations [--json]                  items the pals think are ready this week (they lift the plan; never change state)"],
   reads: ["nominations"],

@@ -17,6 +17,7 @@ export const command: Command = {
   group: "workflow",
   order: 40,
   mode: "plan",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "what the pals proposed in the outbox, taken within bounds",
   usage: ["intake [--apply] [--json]             what the pals proposed in the outbox (READY, NOTE, LOOKALIKE), taken within bounds"],
   reads: ["items"],

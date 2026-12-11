@@ -178,3 +178,46 @@ test("hs refuses an unknown flag with exit 2 before the command runs; a support 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help leads with it; frozen commands are hidden and still run (NS-487)", async () => {
+  const { cpSync } = await import("node:fs");
+  const cli = (cwd: string, ...args: string[]) => Bun.spawnSync([process.execPath, join(process.cwd(), "apps/haystack/src/cli.ts"), ...args], { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:scene", NO_COLOR: "1" } });
+  const repo = mkdtempSync(join(tmpdir(), "hs-bare-"));
+  const bare = mkdtempSync(join(tmpdir(), "hs-nowhere-"));
+  try {
+    cpSync("examples/orchard", repo, { recursive: true });
+    Bun.spawnSync(["git", "init", "-q"], { cwd: repo });
+    const r = cli(repo);
+    const out = r.stdout.toString();
+    expect(r.exitCode).toBe(0);
+    expect(out).toContain("work");
+    expect(out).toContain("more");
+    const last = out.trimEnd().split("\n").pop()!;
+    expect(last).toStartWith("  hs help · ");
+    expect(last).toContain("verify · ");
+    expect(last).toContain("register · atlas");
+    const outside = cli(bare);
+    expect(outside.exitCode).toBe(0);
+    expect(outside.stdout.toString()).toStartWith("hs — the evidence for what your repository claims");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(bare, { recursive: true, force: true });
+  }
+  const help = cli(process.cwd(), "help").stdout.toString();
+  const at = (w: string) => help.indexOf(`\n  ${w.padEnd(10)}`);
+  const order = ["init", "verify", "register", "atlas", "lane", "land", "sprint", "mission"].filter((n) => COMMANDS.find(n));
+  const places = order.map(at);
+  expect(places.every((p) => p > 0)).toBe(true);
+  expect([...places].sort((a, b) => a - b)).toEqual(places);
+  const start = help.indexOf("start here");
+  expect(places[0]!).toBeGreaterThan(start);
+  expect(places[0]!).toBeLessThan(help.indexOf("core — "));
+  expect(help).toContain("hs help frozen");
+  for (const n of ["work", "warden", "cold", "evolve", "listen", "steward", "intake", "wake", "publish", "nominations", "agent", "agents"]) {
+    expect(COMMANDS.find(n)!.hidden).toBe(true);
+    expect(help).not.toContain(`\n  ${n} `);
+  }
+  expect(cli(process.cwd(), "help", "frozen").stdout.toString()).toContain("warden");
+  expect(cli(process.cwd(), "help", "work").stdout.toString()).toStartWith("hs work — ");
+  expect(cli(process.cwd(), "work", "--help").stdout.toString()).toStartWith("hs work — ");
+});

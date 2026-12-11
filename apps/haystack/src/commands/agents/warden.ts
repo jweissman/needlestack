@@ -32,6 +32,7 @@ export const command: Command = {
   group: "agents",
   order: 60,
   mode: "dispatch",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "one round of the fire warden; --apply runs the safe steps",
   usage: ["warden [--per N] [--profile P] [--apply [--max N]] [--json]", "                                      one round of the fire warden: a green base, a running sprint, lanes landed", "                                      in order, a lane per stream from the burnzone; --apply runs the safe steps"],
   reads: ["items", "verify", "sprint"],

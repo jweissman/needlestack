@@ -22,6 +22,7 @@ export const command: Command = {
   group: "workflow",
   order: 140,
   mode: "publish",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "take what the pals asked for, then put the sheets on the shelf",
   usage: ["wake                                  wake up: put this repository's sheets on the shelf (more to come: due tasks)"],
   beyond: ["outbox"],

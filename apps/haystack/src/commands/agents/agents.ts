@@ -14,6 +14,7 @@ export const command: Command = {
   group: "agents",
   order: 10,
   mode: "show",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "the declared agent profiles",
   usage: ["agents                                declared agent profiles"],
   reads: ["config"],

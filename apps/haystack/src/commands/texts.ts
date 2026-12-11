@@ -14,7 +14,7 @@ export const START = `hs — the evidence for what your repository claims, from 
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
 
   hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
-  hs help all lists every command by group (core, workflow, people, agents, plumbing); hs help COMMAND is its page.
+  hs help lists the porcelain, then every command by group; hs help COMMAND is its page.
   Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
 
 export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)

@@ -150,9 +150,27 @@ export function readsOnly(c: Command, argv: string[]): boolean {
   return c.mode === "show" || c.mode === "check" || (c.mode === "plan" && !argv.includes("--apply"));
 }
 
-/** `hs help all`: every listed command, by group, with its help lines. */
+/** The commands a newcomer starts with, in this order (docs/design/2026-12-11-command-audit.md §1). A name the registry lacks is skipped. */
+export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "sprint", "mission"];
+
+/** The frozen commands: hidden from help, still run by name (docs/decisions/2026-12-09-haystack-alone.md). */
+export const FROZEN = ["agent", "agents", "work", "warden", "cold", "evolve", "listen", "steward", "intake", "wake", "publish", "nominations"];
+
+/** The porcelain that exists in this registry, in order. */
+export function porcelain(r: Registry): Command[] {
+  return PORCELAIN.flatMap((n) => r.find(n) ?? []);
+}
+
+/** The last line of bare `hs`: where to go next. */
+export function porcelainLine(r: Registry): string {
+  return `  hs help · ${porcelain(r).map((c) => c.name).join(" · ")}`;
+}
+
+/** `hs help` and `hs help all`: the porcelain first, then every listed command by area. */
 export function helpAll(r: Registry): string {
-  const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", ""];
+  const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", "", "start here — hs alone shows where things stand", ""];
+  for (const c of porcelain(r)) out.push(`  ${c.name.padEnd(10)}${c.summary}`);
+  out.push("");
   for (const [g, about] of Object.entries(GROUPS)) {
     const cmds = r.all.filter((c) => c.group === g && !c.hidden);
     if (!cmds.length) continue;
@@ -160,7 +178,19 @@ export function helpAll(r: Registry): string {
     for (const c of cmds) for (const l of c.usage) out.push(`  ${l}${c.experimental && l === c.usage[0] ? "   (experimental)" : ""}`);
     out.push("");
   }
+  out.push("Frozen commands still run by name (docs/decisions/2026-12-09-haystack-alone.md); hs help frozen lists them.", "");
   out.push("Mutations are dry runs unless --apply is given. Direct runs leave receipts for", "Space Needle when .needle/ exists or HAYSTACK_TELEMETRY is set.");
+  return out.join("\n");
+}
+
+/** `hs help frozen`: the commands that are hidden and still run. */
+export function helpFrozen(r: Registry): string {
+  const out = ["hs — frozen commands: hidden from help, still run by name (docs/decisions/2026-12-09-haystack-alone.md)", ""];
+  for (const n of FROZEN) {
+    const c = r.find(n);
+    if (c) out.push(`  ${c.name.padEnd(12)}${c.summary}`);
+  }
+  out.push("", "hs help COMMAND shows a page.");
   return out.join("\n");
 }
 

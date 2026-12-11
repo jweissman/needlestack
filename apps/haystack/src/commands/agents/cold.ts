@@ -79,6 +79,7 @@ export const command: Command = {
   mode: "dispatch",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["all"],
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "cold tests: a newcomer agent in a fresh copy, judged by criteria",
   usage: ["cold [run NAME|--all] [report NAME] [--bar 0.8] [--json]", "                                      cold tests: a newcomer agent in a fresh copy, judged by criteria (file, contains,", "                                      hs ARGS, judge: QUESTION); reports in docs/cold; a fifth of hs health", "cold add NAME --prompt P --criteria C... [--fixture PATH] [--profile local] [--about A] [--apply]"],
   beyond: ["cold reports"],

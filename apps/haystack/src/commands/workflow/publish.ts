@@ -16,6 +16,7 @@ export const command: Command = {
   group: "workflow",
   order: 150,
   mode: "publish",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "put Haystack's reports on the postbox shelf",
   usage: ["publish [--topics stats,punchlist,verify,atlas]", "                                      put Haystack's reports on the postbox shelf (~/.postbox)"],
   reads: ["summary", "atlas", "verify"],

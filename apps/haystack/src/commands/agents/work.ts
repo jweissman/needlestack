@@ -21,6 +21,7 @@ export const command: Command = {
   group: "agents",
   order: 30,
   mode: "dispatch",
+  hidden: true, // frozen (docs/decisions/2026-12-09-haystack-alone.md)
   summary: "next item, brief, lane, agent, land; send back on failure, then escalate",
   usage: ["work [ITEM] [--profile P] [--attempts N] [--budget USD]", "                                      next item, brief, lane, agent, land; send back on failure, then escalate"],
   reads: ["items"],
