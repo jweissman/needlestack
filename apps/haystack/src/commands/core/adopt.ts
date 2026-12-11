@@ -22,7 +22,8 @@ async function adoptRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   if (action === "parity") {
     // NS-354: the native gate and hs verify over the same mutations, in a throwaway worktree.
-    const r = await A.adoptParity(ctx.root, ctx.config);
+    const done = (await import("../../announce.ts")).announce(ctx.root, "adopt parity", "adopt parity creates a throwaway git worktree and runs hs verify and the native gate in it, over each case");
+    const r = await A.adoptParity(ctx.root, ctx.config).finally(done);
     console.log(json ? JSON.stringify(r, null, 2) : A.renderParity(r));
     return r.disagreements || r.established === false ? 1 : 0;
   }

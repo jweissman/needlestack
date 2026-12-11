@@ -27,13 +27,19 @@ async function landRun(call: Call): Promise<number | undefined> {
   const landing = await import("../../land.ts");
   if (call.action !== action) names = [action];
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
-  if (!ctx.config.land?.support || names.length > 1 || (await landing.findChange(root, action))) {
-    const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run"), acceptConfig: o.flags.has("accept-config") });
-    console.log(json ? JSON.stringify(l, null, 2) : landing.renderLanding(l));
-    return l.status === "landed" || l.status === "dry-run" ? 0 : 1;
+  const dry = o.flags.has("dry-run");
+  const done = (await import("../../announce.ts")).announce(root, dry ? "land --dry-run" : "land", `land ${names.join(", ")} ${dry ? "predicts the landing: it stacks the lanes on trunk in a throwaway worktree and runs the land gate there" : "stacks the lanes on trunk in a worktree, runs the land gate once, then fast-forwards trunk"}`);
+  try {
+    if (!ctx.config.land?.support || names.length > 1 || (await landing.findChange(root, action))) {
+      const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run"), acceptConfig: o.flags.has("accept-config") });
+      console.log(json ? JSON.stringify(l, null, 2) : landing.renderLanding(l));
+      return l.status === "landed" || l.status === "dry-run" ? 0 : 1;
+    }
+    o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
+    return await runCapability(ctx, "land", o, [action!]);
+  } finally {
+    done();
   }
-  o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
-  return runCapability(ctx, "land", o, [action!]);
 }
 
 export const command: Command = {
