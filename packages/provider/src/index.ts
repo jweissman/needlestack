@@ -129,7 +129,7 @@ export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]
 /** A fault in a manifest, with the identity it concerns when there is one. */
 /** NS-479: what to say when a provider prints a bare JSON array: the shape to wrap it in, and the skeleton that does. */
 export function bareArrayMessage(n: number, skeleton = "scripts/haystack-provider.ts"): string {
-  return `the provider printed a bare JSON array of ${n} ${n === 1 ? "entry" : "entries"}, not a manifest; wrap it as { "schema": 1, "revision": "<git rev>", "items": [ ... ] } (hs adopt provider writes a skeleton, ${skeleton}, that does this with packages/provider)`;
+  return `the provider printed a bare JSON array of ${n} ${n === 1 ? "entry" : "entries"}, not a manifest; wrap it as { "schema": 1, "revision": "<git rev>", "items": [ ... ] } (hs adopt provider writes a skeleton, ${skeleton}, that prints this shape)`;
 }
 
 export interface Fault {
