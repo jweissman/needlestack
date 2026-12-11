@@ -34,7 +34,7 @@ const hs = (...args: string[]) => {
 const plumbing = COMMANDS.all.filter((c) => c.plumbing);
 
 test("the registry declares plumbing: a schema number and exits for each, and a plumbing command with --json cannot omit them", () => {
-  expect(plumbing.map((c) => c.name).sort()).toEqual(["explain", "gate", "measure", "pins", "ratchets", "run", "state", "stats", "support", "verify"]);
+  expect(plumbing.map((c) => c.name).sort()).toEqual(["explain", "gate", "measure", "pins", "ratchets", "repo", "run", "state", "stats", "support", "verify"]);
   expect(plumbingFaults(COMMANDS.all)).toEqual([]);
   const base = { name: "newone", group: "plumbing", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
   expect(plumbingFaults([base])[0]).toContain("declares no schema number and exits");

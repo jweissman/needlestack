@@ -45,6 +45,7 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `explain` | one document | 1 |
 | `state` | one document | 1 |
 | `stats` | one document | 1 |
+| `repo` | one document (`repo --json`) | 1 |
 | `support` | one document (`support NAME --last`) | 1 |
 
 `kernel`, `serve` and `mcp` are wire protocols with their own versioning (the kernel's `hello` says

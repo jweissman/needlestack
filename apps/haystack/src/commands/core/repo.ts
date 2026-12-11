@@ -1,0 +1,169 @@
+// hs repo (NS-489): the code, as deep as the register. A portrait; repo: support tasks by name; push for trunk.
+
+import { basename } from "node:path";
+import { readRegister } from "../../register.ts";
+import { one, runCapability } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+
+const REPO_SCHEMA = 1;
+const SECTIONS = ["tasks", "domains", "boundaries", "hotspots"] as const;
+
+function git(root: string, ...args: string[]): { code: number; out: string } {
+  const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", maxBuffer: 64 * 1024 * 1024 });
+  return { code: r.exitCode, out: r.stdout.toString().trim() };
+}
+
+/** Trunk against its upstream, from local refs only (no network). */
+function trunkOf(root: string, declared?: string) {
+  const branch = git(root, "branch", "--show-current").out || null;
+  const trunk = declared ?? (git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main").code === 0 ? "main" : branch);
+  const upstream = trunk ? git(root, "rev-parse", "--abbrev-ref", `${trunk}@{u}`) : undefined;
+  const up = upstream && upstream.code === 0 ? upstream.out : null;
+  let ahead = 0;
+  let behind = 0;
+  if (up && trunk) {
+    const n = git(root, "rev-list", "--left-right", "--count", `${trunk}...${up}`).out.split(/\s+/).map(Number);
+    ahead = n[0] ?? 0;
+    behind = n[1] ?? 0;
+  }
+  return { branch, trunk, upstream: up, ahead, behind };
+}
+
+async function portrait(call: Call) {
+  const ctx = await call.context();
+  const { recon } = await import("../../recon.ts");
+  const days = one(call.o, "days") ? Number(one(call.o, "days")) : 30;
+  const r = await recon(ctx.root, days);
+  const dirty = git(ctx.root, "status", "--porcelain", "--untracked-files=no").out.split("\n").filter(Boolean).length;
+  const head = git(ctx.root, "rev-parse", "--short", "HEAD").out || null;
+  const t = trunkOf(ctx.root, ctx.config.land?.trunk);
+  // Lines: recon sizes only the largest few, so count the source lines again over the tracked source files.
+  const source = git(ctx.root, "ls-files").out.split("\n").filter((p) => /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/.test(p) && !/\.(test|spec)\.|(^|\/)(test|tests|__tests__)\//.test(p));
+  let lines = 0;
+  for (const p of source) {
+    const f = Bun.file(`${ctx.root}/${p}`);
+    if ((await f.exists()) && f.size < 1_000_000) lines += (await f.text()).split("\n").length;
+  }
+  let domains: { module: string; risk: number; class: string }[] = [];
+  const boundaries: { name: string; status: string; violations: number }[] = [];
+  const all = ctx.config.boundary ?? {};
+  const D = await import("../../domains.ts");
+  const pick = D.pickBoundary(all, undefined);
+  if (pick) {
+    const facts = await readRegister(ctx.root, ctx.config.register);
+    const rep = await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, facts.items);
+    domains = rep.domains.map((d) => ({ module: d.module, risk: d.risk, class: d.class }));
+  }
+  const B = await import("../../boundaries.ts");
+  for (const [name, b] of Object.entries(all)) {
+    const br = await B.checkBoundary(ctx.root, name, b);
+    boundaries.push({ name, status: br.status, violations: br.violations.length });
+  }
+  return {
+    project: { name: basename(ctx.root), branch: t.branch, head, dirty },
+    code: { source_files: r.tests.source_files, lines },
+    tests: r.tests,
+    largest: r.largest.slice(0, 3),
+    hotspots: r.hotspots,
+    window_days: r.window_days,
+    domains,
+    boundaries,
+    trunk: t,
+  };
+}
+
+type Portrait = Awaited<ReturnType<typeof portrait>>;
+
+function render(p: Portrait): string {
+  const out = [`${p.project.name} · ${p.project.branch ?? "no branch"} @ ${p.project.head ?? "no commits"}${p.project.dirty ? ` (+${p.project.dirty} uncommitted)` : ""}`];
+  out.push(`  code       ${p.code.source_files} source files, ${p.code.lines} lines · tests ${p.tests.files} files (${p.tests.ratio} to source)`);
+  out.push(`  largest    ${p.largest.map((l) => `${l.path} ${l.lines}`).join(" · ") || "none"}`);
+  out.push(`  hotspots   ${p.hotspots.slice(0, 3).map((h) => `${h.path} ×${h.commits}`).join(" · ") || "none"} (last ${p.window_days}d)`);
+  if (p.domains.length) out.push(`  domains    ${p.domains.slice(0, 2).map((d) => `${d.module} risk ${d.risk} (${d.class})`).join(" · ")}`);
+  if (p.boundaries.length) {
+    const v = p.boundaries.reduce((n, b) => n + b.violations, 0);
+    const bad = p.boundaries.some((b) => b.status === "regressed");
+    out.push(`  boundaries ${bad ? "✗" : "✓"} ${p.boundaries.map((b) => b.name).join(", ")} · ${v} known violation${v === 1 ? "" : "s"}${bad ? " (some new)" : ""}`);
+  }
+  const t = p.trunk;
+  out.push(`  trunk      ${t.upstream ? `${t.trunk} ${t.ahead} ahead, ${t.behind} behind ${t.upstream}` : `${t.trunk ?? "no trunk"}: no upstream`}`);
+  out.push(`  more       hs repo ${SECTIONS.join(" · ")} · push`);
+  return out.join("\n");
+}
+
+async function push(call: Call): Promise<number> {
+  const ctx = await call.context();
+  const t = trunkOf(ctx.root, ctx.config.land?.trunk);
+  const refuse = (why: string) => {
+    console.error(`hs repo push: ${why}`);
+    return 1;
+  };
+  if (!t.trunk || t.branch !== t.trunk) return refuse(`not on trunk (on ${t.branch ?? "no branch"}, trunk is ${t.trunk ?? "unknown"})`);
+  if (git(ctx.root, "status", "--porcelain", "--untracked-files=no").out) return refuse("the worktree is dirty: commit or discard first");
+  if (!t.upstream) return refuse(`${t.trunk} has no upstream (git branch --set-upstream-to)`);
+  const commits = git(ctx.root, "log", "--format=%h %s", `${t.upstream}..${t.trunk}`).out.split("\n").filter(Boolean);
+  if (!commits.length) {
+    console.log(`nothing to push: ${t.trunk} is level with ${t.upstream}`);
+    return 0;
+  }
+  if (!call.o.flags.has("apply")) {
+    console.log([`dry run: ${commits.length} commit${commits.length === 1 ? "" : "s"} ahead of ${t.upstream} would be pushed`, ...commits.slice(0, 10).map((c) => `  ${c}`), ...(commits.length > 10 ? [`  … ${commits.length - 10} more`] : []), "re-run with --apply"].join("\n"));
+    return 0;
+  }
+  const r = Bun.spawnSync(["git", "push"], { cwd: ctx.root, stdout: "inherit", stderr: "inherit" });
+  if (r.exitCode !== 0) return refuse(`git push failed (exit ${r.exitCode})`);
+  console.log(`pushed ${commits.length} commit${commits.length === 1 ? "" : "s"} to ${t.upstream}`);
+  return 0;
+}
+
+async function repoRun(call: Call): Promise<number | undefined> {
+  const { action, json, o } = call;
+  if (!action) {
+    const p = await portrait(call);
+    console.log(json ? JSON.stringify({ schema: REPO_SCHEMA, ...p }, null, 2) : render(p));
+    return 0;
+  }
+  const ctx = await call.context();
+  const tasks = Object.entries(ctx.config.support ?? {});
+  if (action === "push") return push(call);
+  if (action === "tasks") {
+    if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, tasks: tasks.map(([name, t]) => ({ name, description: t.description ?? "" })) }, null, 2));
+    else for (const [n, t] of tasks) console.log(`${n}\t${t.description ?? ""}`.trimEnd());
+    return 0;
+  }
+  if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));
+  if (action === "domains" || action === "boundaries" || action === "hotspots") {
+    const p = await portrait(call);
+    if (action === "hotspots") console.log(p.hotspots.map((h) => `${h.path} ×${h.commits}`).join("\n") || "none");
+    else if (action === "domains") {
+      const D = await import("../../domains.ts");
+      const all = ctx.config.boundary ?? {};
+      const pick = D.pickBoundary(all, undefined);
+      if (!pick) return (console.log("no boundary with allow edges: add [boundary.NAME] to .haystack"), 2);
+      console.log(D.renderDomains(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, (await readRegister(ctx.root, ctx.config.register)).items)));
+    } else {
+      const B = await import("../../boundaries.ts");
+      const entries = Object.entries(ctx.config.boundary ?? {});
+      if (!entries.length) console.log("no boundaries declared (.haystack [boundary.NAME])");
+      for (const [n, b] of entries) console.log(B.renderBoundary(await B.checkBoundary(ctx.root, n, b)));
+    }
+    return 0;
+  }
+  console.error(`hs repo: no section or task "${action}": ${[...SECTIONS, "push", ...tasks.map(([n]) => n)].join(", ")}`);
+  return 2;
+}
+
+export const command: Command = {
+  name: "repo",
+  group: "core",
+  order: 25,
+  // The most it does: run a named support task, or push trunk with --apply (a dry run otherwise).
+  mode: "run",
+  booleans: ["apply"],
+  summary: "the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push",
+  usage: ["repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk", "repo tasks | domains | boundaries | hotspots", "                                      the repo: support tasks listed, or one section in full", "repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)", "repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply"],
+  plumbing: { schema: REPO_SCHEMA, json: "object", exits: { 0: "the portrait, list or dry run was written, or the push succeeded", 1: "push refused (dirty worktree, not on trunk, no upstream) or failed", 2: "no such section or task (a message on stderr)" } },
+  reads: ["config", "items"],
+  beyond: ["git", "files", "import graph"],
+  run: repoRun,
+};
