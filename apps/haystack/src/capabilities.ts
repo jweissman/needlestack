@@ -1,7 +1,7 @@
 // Capability resolution. Unqualified names are Haystack intrinsics; extensions
 // are always namespaced (`repo:test`). `explain` must make the winner inspectable.
 
-import type { CapabilityAd, HaystackConfig, InputSpec } from "../../../packages/protocol/src/index.ts";
+import { commandWay, type CapabilityAd, type Command, type HaystackConfig, type InputSpec } from "../../../packages/protocol/src/index.ts";
 import { DEFAULT_KINDS, statesOf } from "./register.ts";
 
 export const INTRINSICS = {
@@ -37,7 +37,11 @@ export interface Capability {
   /** Where the definition came from and why it won. */
   source: string;
   resolution: string;
-  command?: string;
+  command?: Command;
+  /** NS-299: how the command runs: "argv, no shell", "shell (shell = true)" or "shell (undeclared; lint warns)". */
+  runs?: string;
+  /** NS-299: the built-in provider the check runs through, if it is one (none exist yet: every command is the repository's own). */
+  provider?: string;
   /** Seconds before the command's process group is killed. */
   timeout?: number;
   inputs: Record<string, InputSpec>;
@@ -135,6 +139,7 @@ export function catalog(config: HaystackConfig): Capability[] {
         source: ".haystack [land]",
         resolution: `intrinsic land → repo:${support} (repository-local definition)`,
         command: task.command,
+        runs: commandWay(task.command, task.shell),
         timeout: task.timeout,
         inputs: intrinsicInputs(name, config),
         version: version({ land: support, task }),
@@ -164,6 +169,7 @@ export function catalog(config: HaystackConfig): Capability[] {
       source: `.haystack [support.${name}]`,
       resolution: "repository-local definition (no profile, organization or default definition consulted yet)",
       command: task.command,
+      runs: commandWay(task.command, task.shell),
       timeout: task.timeout,
       inputs: Object.fromEntries(Object.entries(task.inputs ?? {}).map(([k, d]) => [k, { description: d }])),
       version: version(task),

@@ -39,12 +39,14 @@ cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!**/*.test.
 [support.live]
 description = "End-to-end tests piloted by the local model on :1234"
 command = "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot"
+shell = true
 permissions = ["repository:read", "network:local-model"]
 
 [pin.bun]
 description = "Bun matches the approved version (pins/bun-version)"
 # cmp, not diff: Apple diff cannot read stdin inside Claude Code's sandbox (NS-143).
 command = "bun --version | cmp - pins/bun-version"
+shell = true
 
 # Each app is gated on its own tests and types (hs gate haystack|needle|pals), so one app's failure names that
 # app and does not block work on another. hs verify still runs every ratchet: the repository's gate in CI.
@@ -52,6 +54,7 @@ command = "bun --version | cmp - pins/bun-version"
 [ratchet.type_errors_haystack]
 description = "Type errors in haystack and what it imports may not increase"
 command = "bun check apps/haystack/src/cli.ts 2>&1 | grep -oE 'Found [0-9]+ error' | grep -oE '[0-9]+' || echo 0"
+shell = true
 baseline = "ratchets/type_errors_haystack.json"
 compare = "nonincreasing"
 inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", "packages/provider/**/*", "packages/postbox/**/*", "examples/**/*", "e2e/**/*", "test/**/*", "package.json", "tsconfig.json"]
@@ -148,18 +151,21 @@ grant = ["read", "message"]
 [measure.source_lines]
 description = "Lines of TypeScript that ship: apps/ and packages/ without tests or the frozen needle and pals (docs/decisions/2026-12-09-haystack-alone.md)"
 command = "find apps packages -name '*.ts' ! -name '*.test.ts' ! -path 'apps/needle/*' ! -path 'apps/pals/*' | xargs cat | wc -l"
+shell = true
 unit = "lines"
 inputs = ["apps/**/*.ts", "packages/**/*.ts"]
 
 [measure.test_lines]
 description = "Lines of test code"
 command = "find apps packages e2e -name '*.test.ts' | xargs cat | wc -l"
+shell = true
 unit = "lines"
 inputs = ["**/*.test.ts"]
 
 [measure.open_items]
 description = "Open register items (not initiatives)"
 command = "bun bin/hs register --json | bun -e 'const r=JSON.parse(await Bun.stdin.text()); console.log(r.items.filter(i=>i.state!==\"closed\"&&i.kind!==\"initiative\").length)'"
+shell = true
 inputs = ["docs/register.md"]
 
 [measure.upkeep_haystack_only]

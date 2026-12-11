@@ -17,9 +17,44 @@ export type Effect = (typeof EFFECTS)[number];
 /** A permission nobody has proven: no agent, MCP, steward or warden grant reaches it, only a person at the terminal (NS-359). */
 export const UNKNOWN_PERMISSION = "unknown";
 
+/**
+ * NS-299: a command is an argv array (spawned directly, no shell) or a string. A string with no shell syntax is split on
+ * whitespace and run as argv too; a string with shell syntax runs through `sh -c`, which a table declares with `shell = true`.
+ */
+export type Command = string[] | string;
+
+/** Pipes, redirects, `&&`, `;`, `$`, backticks, globs, quotes, escapes, grouping, comments, and a leading VAR=value. */
+const SHELL_SYNTAX = /[|&;<>()$`*?[\]{}!"'\\~#\n\r]|^\s*[A-Za-z_][A-Za-z0-9_]*=/;
+
+/** Words only a shell understands, so a plain string that starts with one is a shell command (`exit 3`). */
+const SHELL_BUILTINS = new Set(["exit", "cd", "export", "set", "unset", "source", ".", ":", "exec", "eval", "alias", "wait", "read", "ulimit", "umask", "trap", "return", "shift", "true", "false"]);
+
+export type CommandForm = { form: "argv"; argv: string[]; how: "array" | "plain string" } | { form: "shell"; command: string; declared: boolean };
+
+/** How a command runs: argv with no shell, or `sh -c` (declared with `shell = true`, or not yet declared). */
+export function commandForm(command: Command, shell?: boolean): CommandForm {
+  if (Array.isArray(command)) return { form: "argv", argv: command, how: "array" };
+  if (!SHELL_SYNTAX.test(command)) {
+    const argv = command.trim().split(/\s+/).filter(Boolean);
+    if (argv.length && !SHELL_BUILTINS.has(argv[0]!)) return { form: "argv", argv, how: "plain string" };
+  }
+  return { form: "shell", command, declared: shell === true };
+}
+
+/** A command as one line of text: for display, digests and receipts. */
+export const commandText = (command: Command): string => (Array.isArray(command) ? command.map((w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : JSON.stringify(w))).join(" ") : command);
+
+/** The words a person reads for how a command runs (hs explain). */
+export function commandWay(command: Command, shell?: boolean): string {
+  const f = commandForm(command, shell);
+  return f.form === "argv" ? "argv, no shell" : f.declared ? "shell (shell = true)" : "shell (undeclared; lint warns)";
+}
+
 export interface SupportTask {
   description?: string;
-  command: string;
+  command: Command;
+  /** true: the command is a shell pipeline, declared so (NS-299). Without it, shell syntax still runs through the shell and lint warns. */
+  shell?: boolean;
   permissions?: Permission[];
   /**
    * What `hs init` proposed for `permissions` (NS-359). While `permissions` still equals it, the permissions are
@@ -85,7 +120,8 @@ export interface Provider {
 
 export interface Pin {
   description?: string;
-  command: string;
+  command: Command;
+  shell?: boolean;
   /** Globs the result depends on; with them the result is cached by content. */
   inputs?: string[];
   timeout?: number;
@@ -95,7 +131,8 @@ export interface Pin {
 export interface Measure {
   description?: string;
   /** Prints the reading; the last number on stdout is the value. */
-  command: string;
+  command: Command;
+  shell?: boolean;
   unit?: string;
   inputs?: string[];
   timeout?: number;
@@ -104,7 +141,8 @@ export interface Measure {
 export interface Ratchet {
   description?: string;
   /** Prints the current reading; the last number on stdout is the measurement (with a source: JSON in its shape). */
-  command?: string;
+  command?: Command;
+  shell?: boolean;
   /**
    * Instead of a command (NS-450): read the number from a support task's output, as `repo:test`. Within one gate run
    * the task runs at most once, whether a requirement or this ratchet asks first; the output is stdout and stderr.

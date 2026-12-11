@@ -28,7 +28,7 @@ const judge = (compare: string, reading: number, baseline: number): HeldResult["
 export interface HeldSource {
   description?: string;
   source: string;
-  command?: string;
+  command?: unknown;
   compare?: string;
   directions?: Record<string, string>;
   slack?: number;

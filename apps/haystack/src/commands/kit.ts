@@ -4,7 +4,7 @@
 import type { Change } from "../adapters.ts";
 import { basename } from "node:path";
 import { userInfo } from "node:os";
-import { normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
+import { commandText, commandWay, normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
 import { execute, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
@@ -576,6 +576,15 @@ export const EXPLAIN_SCHEMA = 1;
 
 export function explain(ctx: RunContext, name: string, json: boolean): number {
   const c = resolve(ctx.config, name);
+  // NS-299: a pin, measure or ratchet is a check too; `pin:NAME`, `measure:NAME` or `ratchet:NAME` says how its command runs.
+  const check = /^(pin|measure|ratchet):(.+)$/.exec(name);
+  const def = check ? (ctx.config[check[1] as "pin" | "measure" | "ratchet"] as Record<string, { command?: Command; shell?: boolean; description?: string }> | undefined)?.[check[2]!] : undefined;
+  if (!c && def?.command !== undefined) {
+    const runs = commandWay(def.command, def.shell);
+    if (json) console.log(JSON.stringify({ schema: EXPLAIN_SCHEMA, name, source: `.haystack [${check![1]}.${check![2]}]`, command: def.command, runs }, null, 2));
+    else console.log([`${name}${def.description ? ` — ${def.description}` : ""}`, `  source:      .haystack [${check![1]}.${check![2]}]`, `  command:     ${commandText(def.command)}`, `  runs:        ${runs}`].join("\n"));
+    return 0;
+  }
   if (!c) {
     console.error(`unknown capability: ${name}`);
     return 1;
@@ -591,7 +600,8 @@ export function explain(ctx: RunContext, name: string, json: boolean): number {
         `  permissions: ${c.permissions.join(", ") || "none"}`,
         ...(c.basis ? [`  basis:       ${c.basis.kind}: ${c.basis.why}`] : []),
         ...(c.effects_basis ? [`  effects:     ${c.effects ? c.effects.join(", ") : "undeclared"}`, `  effects from: ${c.effects_basis.kind}: ${c.effects_basis.why}`] : []),
-        ...(c.command ? [`  command:     ${c.command}`] : []),
+        ...(c.command ? [`  command:     ${commandText(c.command)}`] : []),
+        ...(c.runs ? [`  runs:        ${c.runs}${c.provider ? `; built-in provider ${c.provider}` : ""}`] : []),
         ...Object.entries(c.inputs).map(([k, s]) => `  input ${k}: ${s.description}${s.values ? ` (${s.values.join(" | ")})` : ""}`),
       ].join("\n"),
     );

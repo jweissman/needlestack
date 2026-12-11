@@ -7,7 +7,7 @@
 //
 // Then the smallest next command. The atlas calls promises pins; this report never needs the word.
 
-import type { AssessConfig } from "../../../packages/protocol/src/index.ts";
+import { commandText, type AssessConfig } from "../../../packages/protocol/src/index.ts";
 import type { Atlas } from "./atlas.ts";
 import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
@@ -264,7 +264,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   if (cfg?.timings) timed = await readTimings(ctx.root, cfg.timings);
   const withLanes = (a: Assessment): Assessment => {
     if (!cfg) return a;
-    const lanes = laneAdvice({ specs: specsOf(a, promises), config: cfg, seconds: timed.seconds, testCommand: ctx.config.support?.test?.command, ...(timed.problem ? { problem: timed.problem } : {}) });
+    const lanes = laneAdvice({ specs: specsOf(a, promises), config: cfg, seconds: timed.seconds, testCommand: ctx.config.support?.test?.command === undefined ? undefined : commandText(ctx.config.support.test.command), ...(timed.problem ? { problem: timed.problem } : {}) });
     const local = lanes.local.length ? [`hs assess --run`] : [];
     // Never offer the plain run when nothing affected may run here.
     return { ...a, lanes, next: a.next.filter((n) => n !== "hs assess --run").concat(local) };

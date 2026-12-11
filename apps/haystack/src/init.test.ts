@@ -91,7 +91,7 @@ describe("hs init", () => {
         expect(d.wrapper).toEqual({ path: "script/support", commands: ["test", "land"] });
         const text = propose(d);
         expect(text).toContain('states = { closed = ["fixed"] }\n# These words are not known yet; add each under the state it means: "zapped"');
-        expect(text).toContain('command = "script/support land \\"$@\\""\npermissions = ["repository:write"]');
+        expect(text).toContain('command = "script/support land \\"$@\\""\nshell = true\npermissions = ["repository:write"]');
         expect(text).toContain('[land]\nsupport = "land"');
         expect(text).not.toContain("[support.check]");
         await Bun.write(join(root, ".haystack"), text);
@@ -249,7 +249,7 @@ test("init proposes a curated support shortlist and lists the rest as found, not
     for (const n of ["finish", "queue-add", "test-watch", "dev", "build"]) expect(all).toContain(`[support.${n}]`);
     expect(all).not.toContain("not proposed");
     // Permissions stay conservative: nothing about a task's text changes with the shortlist.
-    expect(all).toContain('[support.finish]\ndescription = "script/support finish"\ncommand = "script/support finish \\"$@\\""\npermissions = ["unknown"]');
+    expect(all).toContain('[support.finish]\ndescription = "script/support finish"\ncommand = "script/support finish \\"$@\\""\nshell = true\npermissions = ["unknown"]');
   });
 });
 

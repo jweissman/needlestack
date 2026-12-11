@@ -9,6 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { haystackDir } from "./ledger.ts";
+import { commandText, type Command } from "../../../packages/protocol/src/index.ts";
 
 export type CheckKind = "pin" | "ratchet" | "measure";
 
@@ -90,12 +91,12 @@ export interface CacheOptions {
 export async function cached<T>(
   opts: CacheOptions,
   id: string,
-  command: string,
+  command: Command,
   inputs: string[] | undefined,
   compute: () => Promise<T>,
 ): Promise<{ result: T; cached: boolean; key?: string }> {
   if (!inputs?.length) return { result: await compute(), cached: false };
-  const key = `${id}@${await inputsKey(opts.root, command, inputs)}`;
+  const key = `${id}@${await inputsKey(opts.root, commandText(command), inputs)}`;
   const cache = loadCache(opts.root);
   if (!opts.fresh && cache[key]) return { result: cache[key].result as T, cached: true, key };
   const result = await compute();
@@ -137,8 +138,8 @@ export interface PassRecord {
 }
 
 /** The digest of a support task's command (and hs version) and the files its globs match, and the pass kept for it. */
-export async function passFor(root: string, name: string, command: string, globs: string[], version: string): Promise<{ digest: string; hit?: PassRecord }> {
-  const digest = await inputsKey(root, `${command}\0hs ${version}`, globs);
+export async function passFor(root: string, name: string, command: Command, globs: string[], version: string): Promise<{ digest: string; hit?: PassRecord }> {
+  const digest = await inputsKey(root, `${commandText(command)}\0hs ${version}`, globs);
   const d = sharedDir(root);
   const entry = d ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
   return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }) } } : {}) };

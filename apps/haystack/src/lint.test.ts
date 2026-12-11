@@ -83,3 +83,14 @@ test("lint names a pin whose test name was cut short, and hints at backticks", a
   expect(bad[0]!.message).toContain('declares no test named "does x (a); then z"');
   expect(bad[0]!.message).toContain("backticks");
 });
+
+test("lint (NS-299): shell syntax without shell = true warns, naming the table; shell = true, argv and plain commands are clean", async () => {
+  writeFileSync(join(root, "bugs.md"), "| id | what | status | pri |\n|---|---|---|---|\n");
+  const cfg = (support: Record<string, { command: string | string[]; shell?: boolean }>) => lint(root, { register: { sources: ["bugs.md"] }, support });
+  const warned = async (support: Record<string, { command: string | string[]; shell?: boolean }>) => (await cfg(support)).warnings.filter((w) => w.rule === "command-shell-undeclared");
+  const w = await warned({ piped: { command: "a | b" }, quoted: { command: "echo 'x'" }, env: { command: "A=1 bun test" } });
+  expect(w.map((x) => x.where)).toEqual([".haystack [support.piped]", ".haystack [support.quoted]", ".haystack [support.env]"]);
+  expect(w[0]!.message).toContain("shell = true");
+  expect(w[0]!.message).toContain("argv array");
+  expect(await warned({ a: { command: "a | b", shell: true }, b: { command: ["a", "|", "b"] }, c: { command: "bun test --timeout 20000" } })).toEqual([]);
+});

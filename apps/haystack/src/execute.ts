@@ -1,7 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
-import type { HaystackConfig, Ratchet, Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
+import { commandForm, commandText, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent, type RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { OUTCOME_TABLE, type Outcome, envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
@@ -196,7 +196,7 @@ function track(pid: number) {
  * repository's own procedure. Past `timeout` seconds, on abort, or once the shell exits, the group is killed.
  */
 export async function shell(
-  command: string,
+  command: Command,
   root: string,
   env: Record<string, string>,
   onLine?: (line: string, stream: "stdout" | "stderr") => void,
@@ -204,14 +204,20 @@ export async function shell(
   timeout = DEFAULT_TIMEOUT,
   args: string[] = [],
 ): Promise<ShellResult> {
-  // `sh -c CMD hs A B`: A and B are "$1" "$2" ("$@") inside CMD, passed as data, never parsed as shell.
-  const proc = Bun.spawn(["sh", "-c", command, "hs", ...args], {
-    cwd: root,
-    env: { ...process.env, ...env },
-    stdout: "pipe",
-    stderr: "pipe",
-    detached: true,
-  });
+  // NS-299: an argv array, or a string with no shell syntax, is spawned directly: no shell parses it.
+  // Otherwise `sh -c CMD hs A B`: A and B are "$1" "$2" ("$@") inside CMD, passed as data, never parsed as shell.
+  const form = commandForm(command);
+  const spawn = (argv: string[]) => Bun.spawn(argv, { cwd: root, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe", detached: true });
+  const viaShell = (c: string) => ["sh", "-c", c, "hs", ...args];
+  let proc: ReturnType<typeof spawn>;
+  try {
+    proc = spawn(form.form === "argv" ? form.argv : viaShell(form.command));
+  } catch (e) {
+    // A plain string that names no program (a function, an alias, a typo) behaved as the shell's "not found" before: keep that.
+    if (form.form !== "argv") throw e;
+    // An array names exactly one program: report it missing as the shell would (exit 127), never crash the run.
+    proc = form.how === "plain string" ? spawn(viaShell(command as string)) : spawn(["sh", "-c", 'echo "$1: not found" >&2; exit 127', "hs", form.argv[0] ?? ""]);
+  }
   track(proc.pid);
   void proc.exited.then(() => live.delete(proc.pid));
   let timedOut: string | undefined;
@@ -323,7 +329,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
       return { holds: r.exitCode === 0 && !r.timedOut, detail: r.exitCode === 0 ? r.tail.slice(-5) : why(r, 5), ...(error ? { error } : {}) };
     });
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
-    out.push({ name, description: pin.description, ...result, cached: hit, sources: [pin.command, ...(pin.inputs ?? [])], proof: "runner" });
+    out.push({ name, description: pin.description, ...result, cached: hit, sources: [commandText(pin.command), ...(pin.inputs ?? [])], proof: "runner" });
   }
   // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first). The atlas is the command's
   // snapshot (facts.ts), so a projected atlas reads the same register every other requirement reads.

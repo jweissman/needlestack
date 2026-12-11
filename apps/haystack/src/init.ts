@@ -6,7 +6,7 @@
 import { Glob } from "bun";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { EFFECTS } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm } from "../../../packages/protocol/src/index.ts";
 import { pinnable } from "./version.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
@@ -614,7 +614,7 @@ export function propose(d: Discovery, all = false): string {
     const c = classifySupport(name, body);
     if (!all) out.push(`# why proposed: ${whyOf.get(name)}`);
     const perms = `[${c.permissions.map(str).join(", ")}]`;
-    out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`);
+    out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, ...(commandForm(command).form === "shell" ? ["shell = true"] : []), `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`);
     const fx = classifyEffects(name, body);
     if (fx) {
       const list = `[${fx.effects.map(str).join(", ")}]`;

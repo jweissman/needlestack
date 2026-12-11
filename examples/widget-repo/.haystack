@@ -18,10 +18,12 @@ permissions = ["repository:write", "network:github"]
 [pin.exports]
 description = "The public API surface is exactly what pins/exports.txt approves"
 command = "bun script/exports.ts | cmp - pins/exports.txt"
+shell = true
 
 [ratchet.todos]
 description = "TODO markers in src may not increase"
 command = "grep -rho TODO src | wc -l"
+shell = true
 baseline = "ratchets/todos.json"
 compare = "nonincreasing"
 

@@ -2,7 +2,7 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
-import { EFFECTS, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm, type Command, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
@@ -52,6 +52,13 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.permissions === undefined) add("warning", `.haystack [support.${name}]`, "support-permissions", `support task ${name} declares no permissions: agents and MCP cannot run it; add permissions = [...]`);
+  // NS-299: a command with shell syntax says so (shell = true) or becomes an argv array. Undeclared still runs through the shell for now.
+  for (const [table, entries] of [["support", config.support], ["pin", config.pin], ["measure", config.measure], ["ratchet", config.ratchet]] as const)
+    for (const [name, def] of Object.entries((entries ?? {}) as Record<string, { command?: Command; shell?: boolean }>)) {
+      if (def.command === undefined || def.shell === true) continue;
+      const f = commandForm(def.command, def.shell);
+      if (f.form === "shell") add("warning", `.haystack [${table}.${name}]`, "command-shell-undeclared", `[${table}.${name}] command uses shell syntax (pipes, redirects, quotes, $ or similar) but does not say so: add shell = true to [${table}.${name}], or write command as an argv array`);
+    }
   // NS-360: effects come from one vocabulary; a typo is an error, and effects beyond the declared permissions are said.
   for (const [name, task] of Object.entries(config.support ?? {})) {
     if (task.effects === undefined) continue;

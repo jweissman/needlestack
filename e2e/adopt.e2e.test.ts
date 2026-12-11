@@ -27,7 +27,7 @@ describe("adopting an existing repository", () => {
   test("init proposes the register in its own words, the support wrapper, its landing and its baselines", async () => {
     const r = await f.hs("init");
     expect(r.stdout).toContain('[register]\nsources = ["doc/bugs.md"]\nstates = { closed = ["fixed", "wontfix"] }');
-    expect(r.stdout).toContain('[support.land]\ndescription = "script/support land"\ncommand = "script/support land \\"$@\\""\npermissions = ["repository:write"]');
+    expect(r.stdout).toContain('[support.land]\ndescription = "script/support land"\ncommand = "script/support land \\"$@\\""\nshell = true\npermissions = ["repository:write"]');
     expect(r.stdout).toContain('[support.test]\ndescription = "script/support test"');
     expect(r.stdout).toContain('[land]\nsupport = "land"');
     expect(r.stdout).toContain("Held numbers already checked in: test/perf-baseline.json");

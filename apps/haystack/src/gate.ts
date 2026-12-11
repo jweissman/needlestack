@@ -1,7 +1,7 @@
 // Gates: a named list of requirements over checks, register rules and support
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
-import type { Gate } from "../../../packages/protocol/src/index.ts";
+import { commandText, type Gate } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
 import { envelope, outcomeOf, outcomeRow, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
 import { readRegister, type Item } from "./register.ts";
@@ -119,7 +119,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     if (!ctx.config.measure?.[name]) return misconfigured(requirementProblem(req, { ...EMPTY, measure: Object.keys(ctx.config.measure ?? {}) })!);
     const [r] = await takeMeasures(ctx, name);
     const m0 = ctx.config.measure[name]!;
-    const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [m0.command, ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
+    const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [commandText(m0.command), ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
     if (r?.value === undefined) return { passed: false, detail: [`${name} could not be measured (${r?.error})`], outcome: "unknown", observations: [seen], causes: ["broke"], next: [`hs measure ${name}`] };
     const passed = OPS[op]!(r.value, Number(bound));
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
@@ -152,12 +152,12 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const t = await supportRun(ctx, arg, gateName);
     if (t.hit || !t.receipt) {
       const why = t.hit ? `cached (digest ${t.hit.digest}, at ${t.hit.revision})` : "";
-      return { passed: true, detail: [], observations: [{ id: req, value: why, sources: [task.command, ...(t.globs ?? [])], revision: ctx.revision, at, execution: "reused", reused: why }], next: [`hs run ${req} --fresh`] };
+      return { passed: true, detail: [], observations: [{ id: req, value: why, sources: [commandText(task.command), ...(t.globs ?? [])], revision: ctx.revision, at, execution: "reused", reused: why }], next: [`hs run ${req} --fresh`] };
     }
     const r = t.receipt;
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
-    if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [task.command], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };
+    if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [commandText(task.command)], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };
     // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
     const { tail = [], fails = [] } = r.outputs as { tail?: string[]; fails?: string[] };
     return { passed: false, detail: [...fails, ...tail.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };
