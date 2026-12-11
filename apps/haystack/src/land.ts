@@ -458,6 +458,11 @@ const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
  * after each "; " ("NS-1: ...; NS-2: ..."). An id mentioned mid-sentence is not led with and is not returned, and
  * only ids in one of the register's own prefixes count.
  */
+/** NS-493: the members a landing did not stack (a conflict, a culprit of the gate, past the batch limit), each with why. */
+export function leftOut(l: Pick<Landing, "changes">): { name: string; status: ChangeResult["status"]; why: string }[] {
+  return l.changes.filter((c) => c.status === "conflict" || c.status === "culprit" || c.status === "deferred").map((c) => ({ name: c.lane ?? c.name, status: c.status, why: c.detail ?? c.status }));
+}
+
 export function leadingIds(subject: string, prefixes: Set<string>): string[] {
   const ids: string[] = [];
   for (const clause of subject.split("; ")) {
@@ -516,7 +521,7 @@ function gateVerdict(l: Landing): string {
 
 export function renderLanding(l: Landing): string {
   const verdict = {
-    landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})`,
+    landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})${leftOut(l).length ? `; LEFT OUT: ${leftOut(l).map((o) => o.name).join(", ")}` : ""}`,
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
     "gate-failed": `${gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,

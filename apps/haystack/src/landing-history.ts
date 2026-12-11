@@ -2,7 +2,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { closedOf, proposedOf, type Landing } from "./land.ts";
+import { closedOf, leftOut, proposedOf, type Landing } from "./land.ts";
 import { commonDir } from "./lanes.ts";
 
 /** The receipts newer than `since` (a Date), newest first. A receipt that cannot be read is skipped. */
@@ -67,7 +67,8 @@ function renderLocal(ls: Landing[]): string {
     .map((l) => {
       const by = l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name);
       const gate = l.gate ? `${l.gate.name} ${l.gate.passed ? "passed" : "failed"}` : "no gate";
-      return `${l.at.slice(0, 16).replace("T", " ")}  ${l.status.padEnd(15)} ${l.id}  ${l.head.slice(0, 8)}\n    stacked: ${by.join(", ") || "-"}  ${l.status === "landed" ? `closed: ${closedOf(l).join(", ") || "-"}` : `proposed: ${proposedOf(l).join(", ") || "-"}`}  gate: ${gate}`;
+      const out = leftOut(l);
+      return `${l.at.slice(0, 16).replace("T", " ")}  ${l.status.padEnd(15)} ${l.id}  ${l.head.slice(0, 8)}\n    stacked: ${by.join(", ") || "-"}  ${l.status === "landed" ? `closed: ${closedOf(l).join(", ") || "-"}` : `proposed: ${proposedOf(l).join(", ") || "-"}`}  gate: ${gate}${out.length ? `\n    left out: ${out.map((o) => `${o.name} (${o.status}: ${o.why})`).join(", ")}` : ""}`;
     })
     .join("\n");
 }

@@ -23,9 +23,9 @@ import { execute, whyFailed } from "./execute.ts";
 import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
-import { land, findChange } from "./land.ts";
+import { land, findChange, leftOut } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
-import { age, readQueue, resolveRef, transition, type QueueItem } from "./landing-queue.ts";
+import { age, enqueue, readQueue, resolveRef, transition, type QueueItem } from "./landing-queue.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -126,7 +126,7 @@ export async function tidy(root: string, item: QueueItem): Promise<string[]> {
     const lane = lanes.find((l) => l.id === r.name || l.item === r.name);
     if (!lane) continue;
     try {
-      await removeLane(root, lane.id, { deleteBranch: true, trunk: item.trunk === "HEAD" ? undefined : item.trunk });
+      await removeLane(root, lane.id, { deleteBranch: true, tidying: true, trunk: item.trunk === "HEAD" ? undefined : item.trunk });
       said.push(`tidied lane ${lane.id}`);
     } catch (e) {
       said.push(`kept lane ${lane.id}: ${(e as Error).message.split("\n")[0]!.slice(0, 200)}`);
@@ -135,28 +135,36 @@ export async function tidy(root: string, item: QueueItem): Promise<string[]> {
   return said;
 }
 
-/** One entry's landing, through the declared support task or hs land. Returns why it failed, or undefined when it landed. */
-async function execution(ctx: RunContext, item: QueueItem): Promise<string | undefined> {
+/** One entry's landing, through the declared support task or hs land: why it failed, or what landed (NS-493: and which members were left out, and why). */
+interface Executed {
+  failed?: string;
+  landed?: string[];
+  leftOut?: { name: string; why: string }[];
+}
+async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   const { root } = ctx;
   for (const r of item.refs) {
     const now = await resolveRef(root, r.name).catch((e) => e as Error);
-    if (now instanceof Error) return now.message;
-    if (now.sha !== r.sha) return `${r.name} moved since it was enqueued (${r.sha.slice(0, 8)} → ${now.sha.slice(0, 8)}); enqueue it again`;
+    if (now instanceof Error) return { failed: now.message };
+    if (now.sha !== r.sha) return { failed: `${r.name} moved since it was enqueued (${r.sha.slice(0, 8)} → ${now.sha.slice(0, 8)}); enqueue it again` };
   }
   const names = item.refs.map((r) => r.name);
   const support = ctx.config.land?.queue_support;
   if (support) {
     const r = await execute(ctx, { run: `run-lq-${Date.now().toString(36)}`, capability: `repo:${support}`, args: names, origin: "direct" }, quiet);
-    return r.status === "passed" ? undefined : `repo:${support} ${r.status}${r.exit_code != null ? ` (exit ${r.exit_code})` : ""}${whyFailed(r.outputs) ? `: ${whyFailed(r.outputs)}` : ""}`;
+    return r.status === "passed" ? {} : { failed: `repo:${support} ${r.status}${r.exit_code != null ? ` (exit ${r.exit_code})` : ""}${whyFailed(r.outputs) ? `: ${whyFailed(r.outputs)}` : ""}` };
   }
-  for (const n of names) if (!(await findChange(root, n))) return `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)`;
+  for (const n of names) if (!(await findChange(root, n))) return { failed: `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)` };
   try {
     const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig });
-    if (l.status === "landed") return undefined;
+    if (l.status === "landed") {
+      const out = leftOut(l);
+      return { landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
+    }
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${l.gate.failures.slice(0, 2).join(" · ")}` : "";
-    return `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}`.slice(0, 400);
+    return { failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}`.slice(0, 400) };
   } catch (e) {
-    return `hs land: ${(e as Error).message}`.slice(0, 400);
+    return { failed: `hs land: ${(e as Error).message}`.slice(0, 400) };
   }
 }
 
@@ -267,7 +275,8 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         if (noted) say(`${item.id}  ${noted}; proceeding`);
         move(item.id, "gating", `run by ${ctx.runner}${noted ? `; ${noted}` : ""}`);
         worked = true;
-        const failed = await execution(ctx, item);
+        const done = await execution(ctx, item);
+        const failed = done.failed;
         if (failed) {
           move(item.id, "failed", failed);
           report.steps.push({ id: item.id, outcome: "failed", why: failed });
@@ -287,7 +296,17 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           report.stopped = `${item.id}: ${why}; mend trunk, then hs landing resume ${item.id} --apply`;
           return;
         }
-        const why = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
+        const out = done.leftOut ?? [];
+        // NS-493: a batch that landed without every member did not land plainly: say who landed and who did not, and keep the left-out lanes queued as an entry of their own.
+        const outWords = out.length ? `${done.landed?.join(", ") || "none"} landed; LEFT OUT ${out.map((o) => `${o.name} (${o.why})`).join(", ")}` : "";
+        let requeued = "";
+        if (out.length) {
+          const names = out.map((o) => o.name);
+          const q2 = await enqueue(root, names, { batch: true, tags: item.tags, trunk: item.trunk, reason: `left out of ${item.id}: ${out.map((o) => `${o.name}: ${o.why}`).join("; ")}`, ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}), apply: true });
+          requeued = `${q2.entries.map((e) => e.id).join(", ")} re-queued with the left-out ${names.join(", ")}`;
+        }
+        const why0 = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
+        const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}; ${why0.replace(/^landed; /, "")}` : why0;
         const f = await finish(item);
         if ("failed" in f) {
           unpublish(item, f.failed);
@@ -296,6 +315,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         const full = [why, ...f.said].join("; ");
         move(item.id, "landed", full);
         report.steps.push({ id: item.id, outcome: "landed", why: full });
+        if (out.length) report.notes.push(`${item.id}: left out ${out.map((o) => o.name).join(", ")}; re-queued as ${requeued.split(" ")[0]}`);
         say(`${item.id}  ${full}`);
       }
       if (!apply) return;

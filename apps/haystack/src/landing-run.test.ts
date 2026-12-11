@@ -228,6 +228,33 @@ describe("hs landing run (NS-363)", () => {
     expect(readQueue(root).items[0]!.history[0]!.reason).toContain("unknown");
   });
 
+  test("NS-493: a batch whose member does not stack is not plainly landed: the run, the queue and history name who landed and who was left out, and the left-out lane is re-queued as its own entry", () => {
+    const { root, enqueue, states } = repo({ declared: false });
+    sh(root, "checkout", "--quiet", "-b", "clash", "main");
+    writeFileSync(join(root, "alpha.txt"), "clash");
+    sh(root, "add", ".");
+    sh(root, "commit", "--quiet", "-m", "clash");
+    sh(root, "checkout", "--quiet", "main");
+    enqueue("alpha,clash", "--batch");
+    const r = hs(root, "landing", "run", "--apply");
+    expect(r.out).toContain("PARTLY landed");
+    expect(r.out).toContain("alpha landed; LEFT OUT clash (does not apply on the batch with rebase-ff)");
+    const items = readQueue(root).items;
+    const first = items.find((i) => i.refs.length === 2)!;
+    expect(first.state).toBe("landed");
+    expect(first.why).toContain("LEFT OUT clash");
+    const rest = items.find((i) => i.id !== first.id)!;
+    expect(rest.refs.map((x) => x.name)).toEqual(["clash"]);
+    // It is an entry of its own, in the queue: the same run then tries it alone and, still not applying, fails it with why (retryable), so it is never lost.
+    expect(rest.state).toBe("failed");
+    expect(rest.why).toContain("hs land");
+    expect(rest.reason).toContain(`left out of ${first.id}`);
+    expect(states()).toMatchObject({ clash: "failed" });
+    const h = hs(root, "landing", "history");
+    expect(h.out).toContain("left out: clash (conflict: does not apply on the batch with rebase-ff)");
+    expect(existsSync(join(root, "alpha.txt"))).toBe(true);
+  }, 30_000);
+
   test("a task [land] names but [support] lacks is a configuration error, not a pass", () => {
     const { root, enqueue } = repo();
     enqueue("alpha");
