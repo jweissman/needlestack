@@ -16,7 +16,8 @@ const put = (path: string, text: string) => (mkdirSync(join(root, path, ".."), {
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "hs-release-"));
-  put(".haystack", '[register]\nsources = ["docs/register.md"]\nkinds = ["initiative", "defect", "requirement", "friction", "debt"]\n');
+  put(".haystack", '[register]\nsources = ["docs/register.md"]\nkinds = ["initiative", "defect", "requirement", "friction", "debt"]\n\n[gate.release]\ndescription = "x"\nrequires = []\n');
+  put(".github/workflows/release.yml", "name: release\\n");
   put("package.json", '{"name":"x","version":"1.2.3"}');
   put("docs/register.md", table([row("T-1", "old closed thing", "defect", "closed"), row("T-2", "a fix to land", "defect", "open"), row("T-3", "a feature to land", "requirement", "open"), row("T-4", "a rough edge to land", "friction", "open"), row("T-5", "still open", "defect", "open"), row("T-6", "a chore to land", "debt", "open")]));
   git("init", "-q", "-b", "main");
@@ -84,7 +85,7 @@ test("a mission closed since the tag makes a minor", async () => {
 test("--json shape: version, last, groups, preconditions with name, ok and detail", async () => {
   const p = JSON.parse(JSON.stringify(await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })));
   expect(Object.keys(p).sort()).toEqual(["groups", "last", "preconditions", "schema", "version", "why"]);
-  expect(p.preconditions.map((c: { name: string }) => c.name)).toEqual([expect.stringContaining("CI is green"), "the version is newer", "the tag is not taken", "the release gate holds"]);
+  expect(p.preconditions.map((c: { name: string }) => c.name)).toEqual(["main's CI", "the version", "the tag", "the release gate", "the release workflow"]);
   for (const c of p.preconditions) expect(Object.keys(c).sort()).toEqual(["detail", "name", "ok"]);
   expect(p.preconditions.every((c: { ok: boolean }) => c.ok === true)).toBe(true);
 });
@@ -104,7 +105,7 @@ test("a failing precondition blocks --apply, and nothing is dispatched", async (
   }
   expect(calls).toEqual([]);
   const taken = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true, version: "1.2.3" });
-  expect(taken.preconditions.find((c) => c.name === "the tag is not taken")!.ok).toBe(false);
+  expect(taken.preconditions.find((c) => c.name === "the tag")!.ok).toBe(false);
 });
 
 test("--apply with every precondition holding dispatches release.yml with the grouped notes as the summary", async () => {
@@ -131,4 +132,72 @@ test("bare plan does not run the gate, and says so; HAYSTACK_OFFLINE skips the C
   expect(process.env.HAYSTACK_OFFLINE).toBe("1");
   const { realGh } = await import("./release.ts");
   expect((await realGh(root).ciAt("abc")).detail).toBe("not checked (offline)");
+});
+
+test("the not-ready line counts the checks and names them; the lines above carry the detail", async () => {
+  const p = await plan(root, await config(), { gh: gh({ state: "failure", detail: "haystack CI at abc1234 concluded 'failure'" }), runGate: async () => ({ ok: false, detail: "exited 1" }), gate: true });
+  const text = render(p);
+  expect(text).toContain("not ready: 2 checks do not hold (main's CI, the release gate)");
+  expect(text).toContain("✗ main's CI: haystack CI at abc1234 concluded 'failure'");
+});
+
+async function fresh(opts: { tag: boolean; items: number; workflow: boolean; gate: boolean }) {
+  const dir = mkdtempSync(join(tmpdir(), "hs-release-fresh-"));
+  const w = (path: string, text: string) => (mkdirSync(join(dir, path, ".."), { recursive: true }), writeFileSync(join(dir, path), text));
+  w(".haystack", `[register]\nsources = ["docs/register.md"]\nkinds = ["defect", "requirement", "friction"]\n${opts.gate ? '\n[gate.release]\ndescription = "x"\nrequires = []\n' : ""}`);
+  w("package.json", '{"name":"x","version":"0.0.1"}');
+  if (opts.workflow) w(".github/workflows/release.yml", "name: release\n");
+  const kinds = ["requirement", "defect", "friction"];
+  w("docs/register.md", table(Array.from({ length: opts.items }, (_, i) => row(`K-${i + 1}`, `item number ${i + 1}`, kinds[i % 3]!, "closed"))));
+  const g = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=a@b", "-c", "user.name=a", ...a], { cwd: dir });
+  g("init", "-q", "-b", "main");
+  g("add", "-A");
+  g("commit", "-qm", "all of it");
+  if (opts.tag) g("tag", "v0.0.1");
+  return dir;
+}
+
+test("with no release yet, the history is counted and sampled, not dumped; --all lists it", async () => {
+  const dir = await fresh({ tag: false, items: 60, workflow: true, gate: true });
+  try {
+    const p = await plan(dir, await readHaystackConfig(dir), { gh: gh(), runGate: gateOk });
+    const text = render(p);
+    expect(text).toContain("no release yet: the first release would include 60 closed items (by kind: 20 enhancements, 20 fixes, 20 friction)");
+    expect(text).toContain("… and 15 more (hs release --all)");
+    expect(text.split("\n").filter((l) => /^ {2}K-/.test(l))).toHaveLength(15);
+    expect(render(p, { all: true }).split("\n").filter((l) => /^ {2}K-/.test(l))).toHaveLength(60);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with a previous tag, a long group is capped at 15 lines", async () => {
+  const dir = await fresh({ tag: true, items: 0, workflow: true, gate: true });
+  try {
+    const w = (path: string, text: string) => writeFileSync(join(dir, path), text);
+    w("docs/register.md", table(Array.from({ length: 40 }, (_, i) => row(`K-${i + 1}`, `fix ${i + 1}`, "defect", "closed"))));
+    const text = render(await plan(dir, await readHaystackConfig(dir), { gh: gh(), runGate: gateOk }));
+    expect(text).toContain("Fixes (40)");
+    expect(text).toContain("… and 25 more (hs release --all)");
+    expect(text.split("\n").filter((l) => /^ {2}K-/.test(l))).toHaveLength(15);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("without release.yml or [gate.release], it says what does not apply, and --apply refuses with that one line", async () => {
+  const dir = await fresh({ tag: false, items: 3, workflow: false, gate: false });
+  try {
+    calls.length = 0;
+    const p = await plan(dir, await readHaystackConfig(dir), { gh: gh(), runGate: gateOk, gate: true });
+    const text = render(p);
+    expect(text).toContain("- the release gate: does not apply: no [gate.release] in .haystack");
+    expect(text).toContain("✗ the release workflow: no release workflow (.github/workflows/release.yml): hs release --apply cannot dispatch here");
+    expect(text).toContain("not ready: 1 check does not hold (the release workflow)");
+    const r = await apply(p, gh());
+    expect(r).toEqual({ ok: false, message: "refused: no release workflow (.github/workflows/release.yml): hs release --apply cannot dispatch here" });
+    expect(calls).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

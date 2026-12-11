@@ -1,6 +1,7 @@
 // hs release (NS-499): what the next release would hold, the version its semantics give, and every precondition
 // release.yml checks. Reads only; the one thing it can do is dispatch release.yml, as the named capability `dispatchRelease`.
 
+import { existsSync } from "node:fs";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { missionsOf, readMissionRegister } from "./mission-register.ts";
 import { expandSources, isDelivered, normalize, parseRegister, readRegister, type Item } from "./register.ts";
@@ -16,6 +17,8 @@ export interface Precondition {
   /** true holds, false fails, null is unknown or skipped (not a pass: --apply refuses it). */
   ok: boolean | null;
   detail: string;
+  /** false: this repository has no such thing (no [gate.release]), so it neither blocks nor counts as unknown. */
+  applies?: false;
 }
 export interface Plan {
   schema: number;
@@ -25,6 +28,8 @@ export interface Plan {
   groups: Groups;
   preconditions: Precondition[];
 }
+export const RELEASE_WORKFLOW = ".github/workflows/release.yml";
+const blocks = (c: Precondition) => c.ok !== true && c.applies !== false;
 
 /** The gh calls, by name: the only ways this command touches GitHub. Injected so tests never reach the network. */
 export interface Gh {
@@ -182,45 +187,70 @@ export async function plan(root: string, config: HaystackConfig, o: PlanOptions)
   const trunk = git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main").code === 0 ? "main" : "HEAD";
   const sha = git(root, "rev-parse", trunk).out;
   const ci = sha ? await o.gh.ciAt(sha) : { state: "unknown" as const, detail: "no commit to look up" };
-  pre.push({ name: ci.detail === "not checked (offline)" ? "main's CI" : `main's CI is green at ${sha.slice(0, 7) || "HEAD"}`, ok: ci.state === "success" || ci.state === "running" ? true : ci.state === "unknown" ? null : false, detail: ci.detail });
+  pre.push({ name: "main's CI", ok: ci.state === "success" || ci.state === "running" ? true : ci.state === "unknown" ? null : false, detail: ci.detail });
 
   const pkg = await Bun.file(`${root}/package.json`).json().then((j: { version?: string }) => j.version, () => undefined);
   const floor = [last?.slice(1), pkg].filter((v): v is string => !!v && SEMVER.test(v));
   const stale = floor.find((v) => !newer(version, v));
   pre.push({
-    name: "the version is newer",
+    name: "the version",
     ok: SEMVER.test(version) && !stale,
     detail: !SEMVER.test(version) ? `${version} is not MAJOR.MINOR.PATCH` : stale ? `${version} is not newer than ${stale}` : `${version} is newer than ${floor.length ? [...new Set(floor)].join(", ") : "anything released"}`,
   });
 
   const taken = git(root, "rev-parse", "-q", "--verify", `refs/tags/v${version}`).code === 0;
-  pre.push({ name: "the tag is not taken", ok: !taken, detail: taken ? `v${version} exists, and a tag is never moved: release the next version` : `v${version} is free` });
+  pre.push({ name: "the tag", ok: !taken, detail: taken ? `v${version} exists, and a tag is never moved: release the next version` : `v${version} is free` });
 
-  if (!o.gate) pre.push({ name: "the release gate", ok: null, detail: "not run (hs release --gate, or --apply runs it)" });
+  if (!config.gate?.release) pre.push({ name: "the release gate", ok: null, applies: false, detail: "does not apply: no [gate.release] in .haystack" });
+  else if (!o.gate) pre.push({ name: "the release gate", ok: null, detail: "not run (hs release --gate, or --apply runs it)" });
   else {
     const g = await o.runGate();
-    pre.push({ name: "the release gate holds", ok: g.ok, detail: g.detail });
+    pre.push({ name: "the release gate", ok: g.ok, detail: g.detail });
   }
+
+  const wf = existsSync(`${root}/${RELEASE_WORKFLOW}`);
+  pre.push({ name: "the release workflow", ok: wf, detail: wf ? `${RELEASE_WORKFLOW} exists` : `no release workflow (${RELEASE_WORKFLOW}): hs release --apply cannot dispatch here` });
   return { schema: RELEASE_SCHEMA, version, last, why, groups: grouped(closed), preconditions: pre };
 }
 
-export function render(p: Plan): string {
+const CAP = 15;
+const EXAMPLES = 5;
+
+export function render(p: Plan, o: { all?: boolean } = {}): string {
   const n = GROUPS.reduce((s, g) => s + p.groups[g].length, 0);
-  const out = [`release v${p.version}  (${p.why})`, `  ${n} closed since ${p.last ?? "the start"}`];
-  for (const g of GROUPS) {
-    if (!p.groups[g].length) continue;
-    out.push("", `${GROUP_TITLE[g]} (${p.groups[g].length})`, ...p.groups[g].map((l) => `  ${l}`));
+  const out = [`release v${p.version}  (${p.why})`];
+  if (!p.last && !o.all) {
+    // No release yet: the whole history is not the release's notes. Counts, a few examples, and --all.
+    const by = GROUPS.filter((g) => p.groups[g].length).map((g) => `${p.groups[g].length} ${GROUP_TITLE[g].toLowerCase()}`);
+    out.push(`  no release yet: the first release would include ${n} closed items${n ? ` (by kind: ${by.join(", ")})` : ""}`);
+    for (const g of GROUPS) {
+      const l = p.groups[g];
+      if (!l.length) continue;
+      out.push("", `${GROUP_TITLE[g]} (${l.length})`, ...l.slice(0, EXAMPLES).map((x) => `  ${x}`));
+      if (l.length > EXAMPLES) out.push(`  … and ${l.length - EXAMPLES} more (hs release --all)`);
+    }
+  } else {
+    out.push(`  ${n} closed since ${p.last ?? "the start"}`);
+    for (const g of GROUPS) {
+      const l = p.groups[g];
+      if (!l.length) continue;
+      const shown = o.all || l.length <= CAP ? l : l.slice(0, CAP);
+      out.push("", `${GROUP_TITLE[g]} (${l.length})`, ...shown.map((x) => `  ${x}`));
+      if (shown.length < l.length) out.push(`  … and ${l.length - shown.length} more (hs release --all)`);
+    }
   }
   out.push("", "Before it goes");
-  for (const c of p.preconditions) out.push(`  ${c.ok === true ? "✓" : c.ok === false ? "✗" : "?"} ${c.name}: ${c.detail}`);
-  const bad = p.preconditions.filter((c) => c.ok !== true);
-  out.push("", bad.length ? `not ready: ${bad.map((c) => c.name).join("; ")}` : "ready: hs release --apply dispatches release.yml");
+  for (const c of p.preconditions) out.push(`  ${c.applies === false ? "-" : c.ok === true ? "✓" : c.ok === false ? "✗" : "?"} ${c.name}: ${c.detail}`);
+  const bad = p.preconditions.filter(blocks);
+  out.push("", bad.length ? `not ready: ${bad.length} ${bad.length === 1 ? "check does" : "checks do"} not hold (${bad.map((c) => c.name).join(", ")})` : "ready: hs release --apply dispatches release.yml");
   return out.join("\n");
 }
 
 /** Dispatches release.yml when every precondition holds; otherwise says what blocks it and dispatches nothing. */
 export async function apply(p: Plan, gh: Gh): Promise<{ ok: boolean; message: string }> {
-  const bad = p.preconditions.filter((c) => c.ok !== true);
+  const noWf = p.preconditions.find((c) => c.name === "the release workflow" && c.ok === false);
+  if (noWf) return { ok: false, message: `refused: ${noWf.detail}` };
+  const bad = p.preconditions.filter(blocks);
   if (bad.length) return { ok: false, message: `refused: ${bad.map((c) => `${c.name} (${c.ok === null ? "not confirmed" : "fails"}: ${c.detail})`).join("; ")}` };
   const r = await gh.dispatchRelease(p.version, notesOf(p.groups));
   return r.ok ? { ok: true, message: `dispatched release.yml for v${p.version}; hs release status follows it` } : { ok: false, message: `gh workflow run failed: ${r.detail}` };
