@@ -6,7 +6,7 @@
 // and the contents of those files: unchanged inputs, unchanged answer. A check
 // without inputs always runs — Haystack will not guess what it depends on.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { haystackDir } from "./ledger.ts";
 
@@ -59,11 +59,23 @@ function loadCacheAt(d: string): CacheFile {
   }
 }
 
-function saveCache(root: string, cache: CacheFile) {
-  const d = dir(root);
-  if (!d) return;
+/**
+ * NS-495: the cache file is shared by every lane, so a write re-reads the current file, applies this one change and replaces
+ * the file by renaming a temp file from the same directory (a reader sees the old file or the new one, never half of one).
+ * Two writers can still race between the read and the rename; the loser's entry is then recomputed, never corrupted.
+ */
+function updateCache(d: string, change: (cache: CacheFile) => void) {
   mkdirSync(d, { recursive: true });
-  writeFileSync(join(d, "cache.json"), JSON.stringify(cache));
+  const cache = loadCacheAt(d);
+  change(cache);
+  const tmp = join(d, `cache.json.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`);
+  try {
+    writeFileSync(tmp, JSON.stringify(cache));
+    renameSync(tmp, join(d, "cache.json"));
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 export interface CacheOptions {
@@ -88,10 +100,15 @@ export async function cached<T>(
   if (!opts.fresh && cache[key]) return { result: cache[key].result as T, cached: true, key };
   const result = await compute();
   if (opts.peek) return { result, cached: false, key };
-  // Keep only the newest entry per check.
-  for (const k of Object.keys(cache)) if (k.startsWith(`${id}@`)) delete cache[k];
-  cache[key] = { at: new Date().toISOString(), revision: opts.revision, result };
-  saveCache(opts.root, cache);
+  const d = dir(opts.root);
+  if (d) {
+    const entry = { at: new Date().toISOString(), revision: opts.revision, result };
+    // Keep only the newest entry per check.
+    updateCache(d, (c) => {
+      for (const k of Object.keys(c)) if (k.startsWith(`${id}@`)) delete c[k];
+      c[key] = entry;
+    });
+  }
   return { result, cached: false, key };
 }
 
@@ -131,11 +148,11 @@ export function keepPass(root: string, name: string, digest: string, revision: s
   const d = sharedDir(root);
   if (!d) return;
   try {
-    const cache = loadCacheAt(d);
-    for (const k of Object.keys(cache)) if (k.startsWith(`support:${name}@`)) delete cache[k];
-    cache[`support:${name}@${digest}`] = { at: new Date().toISOString(), revision, result: "passed", ...(output === undefined ? {} : { output }) };
-    mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, "cache.json"), JSON.stringify(cache));
+    const entry = { at: new Date().toISOString(), revision, result: "passed", ...(output === undefined ? {} : { output }) };
+    updateCache(d, (cache) => {
+      for (const k of Object.keys(cache)) if (k.startsWith(`support:${name}@`)) delete cache[k];
+      cache[`support:${name}@${digest}`] = entry;
+    });
   } catch {
     // a cache never fails a check
   }
