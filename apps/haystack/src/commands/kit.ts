@@ -387,7 +387,7 @@ async function laneLease(root: string, config: HaystackConfig["register"], items
 function setFields(o: Options, items: Item[]) {
   const dup = one(o, "duplicate-of");
   if (dup && !items.some((i) => i.id === dup)) throw new Error(`--duplicate-of ${dup}: no such item`);
-  if (one(o, "reason") && !one(o, "state") && !dup) throw new Error("--reason says why a state changed: give --state too");
+  if (one(o, "reason") && !one(o, "state") && !dup && !["pri", "capability", "owner", "what"].some((f) => one(o, f))) throw new Error("--reason says why a change was made: give --state, --pri, --capability, --owner or --what with it");
   return {
     state: dup ? (one(o, "state") ?? "closed") : one(o, "state"),
     reason: dup ? `duplicate of ${dup}${one(o, "reason") ? `; ${one(o, "reason")}` : ""}` : one(o, "reason"),

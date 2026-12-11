@@ -20,7 +20,7 @@
 
 import { isAbsolute, normalize as normalizePath } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetState, readRegister, checkClosure, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
+import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetReason, planSetState, readRegister, checkClosure, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
 
 export type Change =
   | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[] } }
@@ -77,7 +77,11 @@ export async function planChange(root: string, config: HaystackConfig, change: C
     const next = await planSetField(root, config.register, change.id, field, value, patch?.next);
     patch = { ...next, description: patch ? `${patch.description}; ${next.description.replace(`set ${change.id} `, "")}` : next.description };
   }
-  if (!patch) throw new Error("a change sets --state, --pri, --capability, --owner or --what (and --reason, or --duplicate-of ID, with a state)");
+  if (!patch) throw new Error("a change sets --state, --pri, --capability, --owner or --what (and --reason to say why, or --duplicate-of ID, with a state)");
+  if (change.fields.reason && !change.fields.state) {
+    const next = await planSetReason(root, config.register, change.id, change.fields.reason, patch.next);
+    patch = { ...next, description: `${patch.description}; reason: ${change.fields.reason.replace(/\s+/g, " ").trim()}` };
+  }
   return checked(root, config, change, [{ path: patch.path, next: patch.next }], [change.id], patch.description);
 }
 

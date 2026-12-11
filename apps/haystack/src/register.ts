@@ -293,6 +293,15 @@ export function closingText(cells: Record<string, string>, state: string): strin
   return [part("state"), part("disposition")].filter(Boolean).join(" | ");
 }
 
+/** NS-515: the words in a not-closed row's state cell, dates left out, so a reason given with a priority change shows in history as a change. */
+export function narrativeOf(cells: Record<string, string>, state: string): string {
+  if (state === "closed") return "";
+  return Object.entries(cells)
+    .filter(([name]) => ALIASES[name] === "state" && cells[name])
+    .map(([, v]) => v.replace(/\(\d{4}-\d{2}-\d{2}\)/g, "").replace(/\s+/g, " ").trim())
+    .join(" ");
+}
+
 /** Column names the register understands (any alias). */
 export const KNOWN_COLUMNS = Object.keys(ALIASES);
 
@@ -898,6 +907,34 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   const why = reason?.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
   const cell = why ? `${word} (${today}): ${why}` : dated;
   return { path: item.source, next: setCell(text, item, "state", cell), description: `set ${id} state ${item.said ?? item.state} → ${word}${meant !== word ? ` (${meant})` : ""}${why ? `: ${why}` : ""}` };
+}
+
+/**
+ * NS-515: a reason that accompanies a change that is not a state change (priority, capability, owner, what). The register
+ * holds it where it holds a state's reason, the state cell's dated narrative, with the state word kept and the earlier
+ * narrative after "was:" so no acceptance text is lost; `hs register history` shows the cell's change. A format with no
+ * such cell says so plainly.
+ */
+export async function planSetReason(root: string, config: RegisterConfig = {}, id: string, reason: string, written?: string): Promise<FilePatch> {
+  const facts = await readRegister(root, config);
+  const item = facts.items.find((i) => i.id === id);
+  if (!item) throw new Error(`no item ${id}`);
+  kept(item);
+  const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
+  const row = parseRegister(text, item.source).find((r) => r.line === item.line);
+  const hasState = Object.keys(row?.cells ?? {}).some((h) => ALIASES[h] === "state");
+  if (row?.shape === "checklist" || !row || !hasState)
+    throw new Error(`--reason: ${id} is ${row?.shape === "checklist" ? "a checklist line (only a box, a priority and an owner)" : `in ${item.source}, which has no state column`}, so it has nowhere to keep a reason; say why in the commit or a note, or leave --reason out`);
+  const words = stateWords(config);
+  const before = rawCell(text, item, "state");
+  const lead = leadingState(before, words);
+  const trimmed = before.trim().replace(/^[*_]+/, "");
+  const word = lead ? trimmed.slice(0, lead.said.length) : item.state;
+  const old = (lead ? trimmed.slice(lead.said.length) : trimmed).replace(/^[*_]*\s*(\(\d{4}-\d{2}-\d{2}\))?\s*[:·—–]?\s*/, "").trim();
+  const today = new Date().toISOString().slice(0, 10);
+  const why = reason.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+  const cell = `${word} (${today}): ${why}${old ? `; was: ${old.replace(/\|/g, "/")}` : ""}`;
+  return { path: item.source, next: setCell(text, item, "state", cell), description: `set ${id} reason: ${why}` };
 }
 
 /** The fields grooming changes besides state (NS-190): priority, capability, owner, and the item's own words. */

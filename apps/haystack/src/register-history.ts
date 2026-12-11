@@ -6,7 +6,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
-import { closingText, expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { closingText, narrativeOf, expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 export const HISTORY_COMMITS = 300;
 const LIST_CAP = 15;
@@ -71,7 +71,7 @@ function rowAt(text: string, source: string, id: string, config: RegisterConfig)
   const rows = parseRegister(text, source).filter((r) => (r.cells.id ?? "").includes(id));
   const item = normalize(rows, config).items.find((i) => i.id === id);
   const cells = item && rows.find((r) => r.source === item.source && r.line === item.line)?.cells;
-  return item && { ...item, reason: cells ? closingText(cells, item.state) : "" };
+  return item && { ...item, reason: cells ? closingText(cells, item.state) || narrativeOf(cells, item.state) : "" };
 }
 
 export async function registerHistory(root: string, config: RegisterConfig, id: string): Promise<History | undefined> {

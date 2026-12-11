@@ -226,7 +226,7 @@ test("grooming by command: reword an item, close it with a reason, or as a dupli
     const { items } = await readRegister(root, { sources: ["register.md"] });
     expect(items.find((i) => i.id === "X-1")?.state).toBe("closed");
     // A reason needs a state; a duplicate needs a real item.
-    expect(hs("register", "set", "X-2", "--reason", "because").stderr.toString()).toContain("--reason says why a state changed");
+    expect(hs("register", "set", "X-2", "--reason", "because").stderr.toString()).toContain("--reason says why a change was made");
     expect(hs("register", "set", "X-2", "--duplicate-of", "X-9").stderr.toString()).toContain("no such item");
     expect(hs("register", "set", "X-2", "--state", "held", "--reason", "waits on the parser rewrite", "--apply").exitCode).toBe(0);
     expect(await Bun.file(join(root, "register.md")).text()).toContain(`| X-2 | The parser / crashes on trailing commas | defect | held (${today}): waits on the parser rewrite | P1 |`);
