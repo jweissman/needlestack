@@ -1,11 +1,21 @@
 // NS-463: parity compares kernels, so it must not run a support task a ratchet reads (a landing runs the suite once).
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NATIVE, notCompared, parity, REQUESTS } from "../scripts/parity.ts";
 
-const hsr = join(import.meta.dir, "../target/release/hsr");
+const built = join(import.meta.dir, "../target/release/hsr");
+
+/** The newest modification time under a directory (0 when it is absent). */
+function newest(dir: string): number {
+  if (!existsSync(dir)) return 0;
+  return Math.max(0, ...readdirSync(dir, { withFileTypes: true }).map((e) => (e.isDirectory() ? newest(join(dir, e.name)) : statSync(join(dir, e.name)).mtimeMs)));
+}
+
+// NS-496: a built hsr older than its sources predates what these tests assert (a stale binary failed them on any machine, not for want of a
+// home or git identity), so it is compared only when it is at least as new as crates/.
+const hsr = existsSync(built) && statSync(built).mtimeMs >= newest(join(import.meta.dir, "../crates")) ? built : "/nonexistent-hsr";
 
 /** A repository whose ratchet reads a support task; the task appends a line to `counter` (outside the repository) each time it runs. */
 function fixture(counter: string): string {
