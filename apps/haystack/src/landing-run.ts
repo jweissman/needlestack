@@ -172,6 +172,8 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
 
 /** Works the queue under the trunk's lease. */
 export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions = {}): Promise<RunReport> {
+  // The gate says what it runs as it runs it (NS-518): an air-traffic controller is never silent for long.
+  process.env.HAYSTACK_PROGRESS ??= "1";
   const { root } = ctx;
   const say = opts.say ?? quiet;
   const apply = !!opts.apply;

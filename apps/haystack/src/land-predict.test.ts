@@ -52,8 +52,10 @@ describe("hs land --dry-run inside a lane (NS-451)", () => {
     const [trunk, lanesBefore] = [sh(root, "rev-parse", "main"), JSON.stringify(await readLanes(root))];
 
     const r = hs(lane.path, "land", "--dry-run");
-    // NS-374: the one line that says what it will create and run; nothing else on stderr.
-    expect(r.err.trim()).toMatch(/^[^\n]*hs: land T-1 predicts the landing: [^\n]*$/);
+    // NS-374: the one line that says what it will create and run; then only the gate's own progress lines (NS-518).
+    const [first, ...rest] = r.err.trim().split("\n");
+    expect(first).toMatch(/hs: land T-1 predicts the landing: /);
+    for (const line of rest) expect(line).toMatch(/gate land/);
     expect(r.code).toBe(0);
     expect(r.out.split("\n")[0]).toContain("would land on main");
     expect(r.out).toContain("T-1");

@@ -4,6 +4,8 @@ import { context, one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function landRun(call: Call): Promise<number | undefined> {
+  // The land gate says what it runs as it runs it, on stderr (NS-518).
+  process.env.HAYSTACK_PROGRESS ??= "1";
   const { o, json } = call;
   let { root, action } = call;
   let ctx = await call.context();
