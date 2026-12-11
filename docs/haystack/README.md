@@ -30,7 +30,7 @@ Start here. Each of these is useful without the others.
 | Page | In one line |
 | --- | --- |
 | [maps](maps.md) | the register read as features (the atlas), defects (the punchlist) and debt |
-| [operator briefing](briefing.md) | `hs stats attention`: trunk, lanes, the queue and stale gates, and what to do first |
+| [operator briefing](briefing.md) | `hs stats attention`: trunk, lanes, the queue and stale gates, and what to do first (`hs stats evidence`: where proof is thin) |
 | [landing queue](landing.md) | reviewed changes waiting their turn to land, in order, at exact commits |
 | [work](work.md) | streams and sprints: what to work on, without a project manager |
 | [epics](epics.md) | named slices of the register, with what they cover and what they miss |

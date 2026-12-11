@@ -1,0 +1,131 @@
+// Evidence health (NS-212): how much of what the atlas claims is actually held up, read from what exists (the atlas and
+// its pins, the register, the kept verify evidence, the recorded readings). Nothing runs. A section of `hs stats`.
+// Each count comes with the rows behind it, so no number stands alone.
+
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { allCapabilities, placer } from "./atlas.ts";
+import { effectiveOf } from "./effective.ts";
+import { keptEvidence, readAtlas } from "./facts.ts";
+import { read as readLedger } from "./ledger.ts";
+import { readings } from "./measure.ts";
+import { checkAtlasPins, atlasPins, runName } from "./pins.ts";
+import { readRegister } from "./register.ts";
+
+/** A test file, or one test, that three or more pins lean on. */
+export const FRAGILE_AT = 3;
+
+export interface EvidenceHealth {
+  schema: 1;
+  /** Test files and tests (`file › test`) that prove FRAGILE_AT or more pins: lose one and several claims go unproven. */
+  fragile: { count: number; rows: { proof: string; kind: "file" | "test"; pins: string[] }[] };
+  /** Pins whose test file or test name is gone (NS-458 detects the rename in lint; this lists the same pins). */
+  gone: { count: number; rows: { pin: string; proof: string; why: string }[] };
+  /** Open items whose capability has no pin at all: nothing executable could prove them. */
+  unproven: { count: number; rows: { id: string; pri?: string; capability: string }[] };
+  /** Open P0, P1 and P2 items with no owner. */
+  unowned: { count: number; rows: { id: string; pri: string }[] };
+  age: {
+    /** When the last kept verify evidence was made, and at which revision; null when none was kept. */
+    last_verify: { at: string; revision: string } | null;
+    /** The newest receipt in the local ledger, any capability. */
+    last_receipt: { at: string; capability: string } | null;
+    pins: number;
+    /** Pins none of whose proofs has a recorded result. */
+    unrecorded: { count: number; rows: string[] };
+  };
+}
+
+export async function evidenceHealth(root: string, config: HaystackConfig): Promise<EvidenceHealth> {
+  const { items } = await readRegister(root, config.register);
+  const { atlas } = await readAtlas(root, config, items);
+  const pins = atlasPins(atlas);
+
+  const byProof = new Map<string, Set<string>>();
+  const byFile = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, k: string, pin: string) => m.set(k, (m.get(k) ?? new Set()).add(pin));
+  for (const { pin } of pins)
+    for (const p of pin.proofs) {
+      add(byProof, runName(p), pin.id);
+      add(byFile, p.file, pin.id);
+    }
+  const fragileRows = [
+    ...[...byFile].map(([proof, s]) => ({ proof, kind: "file" as const, pins: [...s].sort() })),
+    ...[...byProof].map(([proof, s]) => ({ proof, kind: "test" as const, pins: [...s].sort() })),
+  ]
+    .filter((r) => r.pins.length >= FRAGILE_AT)
+    .sort((a, b) => b.pins.length - a.pins.length || a.proof.localeCompare(b.proof));
+
+  const goneRows: EvidenceHealth["gone"]["rows"] = [];
+  for (const r of await checkAtlasPins(root, atlas, ""))
+    for (const d of r.detail) {
+      const m = /^(\S+) declares no test named "(.*)"$/s.exec(d) ?? /^(\S+) does not exist$/.exec(d);
+      if (m) goneRows.push({ pin: r.name, proof: m[2] === undefined ? m[1]! : `${m[1]} › ${m[2]}`, why: m[2] === undefined ? "file gone" : "test gone or renamed" });
+    }
+
+  const eff = effectiveOf(items);
+  const open = items.filter((i) => i.kind !== "initiative" && !["closed", "held"].includes(eff.get(i.id)?.state ?? i.state));
+  const place = placer(atlas, config.atlas?.aliases ?? {});
+  const pinned = new Set(pins.map((p) => p.capability));
+  const caps = allCapabilities(atlas);
+  const hasPin = (cap: string | undefined) => {
+    const at = place(cap);
+    if (at?.cap) return pinned.has(at.cap);
+    if (at?.node) return [...caps.values()].some(({ cap: c, trail }) => pinned.has(c.id) && trail.some((n) => n.path === at.node));
+    return true; // unplaced: lint's unmapped-capability says so; it is not an evidence gap
+  };
+  const unprovenRows = open.filter((i) => i.capability && !hasPin(i.capability)).map((i) => ({ id: i.id, ...(i.pri ? { pri: i.pri } : {}), capability: i.capability! }));
+  const unownedRows = open.filter((i) => /^P[012]$/i.test(i.pri ?? "") && !i.owner).map((i) => ({ id: i.id, pri: i.pri!.toUpperCase() }));
+
+  const kept = keptEvidence(root, "verify");
+  const receipts = readLedger(root);
+  const newest = receipts.reduce<(typeof receipts)[number] | undefined>((a, e) => (!a || e.finished_at > a.finished_at ? e : a), undefined);
+  const recorded = new Set(readings(root, { kind: "pin" }).filter((r) => typeof r.holds === "boolean").map((r) => r.name));
+  const unrecorded = pins.filter(({ pin }) => !pin.proofs.some((p) => recorded.has(runName(p)))).map(({ pin }) => pin.id);
+
+  return {
+    schema: 1,
+    fragile: { count: fragileRows.length, rows: fragileRows },
+    gone: { count: goneRows.length, rows: goneRows },
+    unproven: { count: unprovenRows.length, rows: unprovenRows },
+    unowned: { count: unownedRows.length, rows: unownedRows },
+    age: {
+      last_verify: kept ? { at: kept.created, revision: kept.revision } : null,
+      last_receipt: newest ? { at: newest.finished_at, capability: newest.capability } : null,
+      pins: pins.length,
+      unrecorded: { count: unrecorded.length, rows: unrecorded },
+    },
+  };
+}
+
+/** The human view: a count and its first rows per part; `full` shows every row. */
+export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; now?: Date } = {}): string {
+  const now = opts.now ?? new Date();
+  const LIMIT = 5;
+  const out = ["EVIDENCE     what the claims lean on, read from the atlas, pins and receipts (nothing runs)"];
+  const part = (label: string, count: number, rows: string[], none: string, of = "") => {
+    out.push(`  ${label}  ${count}${count ? of : ` ${none}`}`);
+    for (const r of opts.full ? rows : rows.slice(0, LIMIT)) out.push(`      ${r}`);
+    if (!opts.full && rows.length > LIMIT) out.push(`      +${rows.length - LIMIT} more (--full)`);
+  };
+  part("fragile     ", e.fragile.count, e.fragile.rows.map((r) => `${r.kind} ${r.proof} proves ${r.pins.length}: ${r.pins.slice(0, 2).join(", ")}${r.pins.length > 2 ? ", …" : ""}`), `(no file or test proves ${FRAGILE_AT}+ pins)`);
+  part("proof gone  ", e.gone.count, e.gone.rows.map((r) => `${r.pin}: ${r.proof} (${r.why})`), "(every pin's test is there)");
+  part("no pin      ", e.unproven.count, e.unproven.rows.map((r) => `${r.id}${r.pri ? ` ${r.pri}` : ""} (${r.capability})`), "(every open item's capability has a pin)");
+  part("no owner    ", e.unowned.count, e.unowned.rows.map((r) => `${r.id} ${r.pri}`), "(every open P0-P2 has an owner)");
+  const ago = (at: string) => `${Math.max(0, Math.floor((now.getTime() - Date.parse(at)) / 86_400_000))}d ago`;
+  const a = e.age;
+  out.push(`  last verify  ${a.last_verify ? `${a.last_verify.at.slice(0, 10)} (${ago(a.last_verify.at)}) at ${a.last_verify.revision.slice(0, 7)}` : "no kept verify evidence: hs verify"}${a.last_receipt ? ` · newest receipt ${a.last_receipt.capability} ${ago(a.last_receipt.at)}` : ""}`);
+  part("no result   ", a.unrecorded.count, a.unrecorded.rows, `(all ${a.pins} pins have a recorded result)`, ` of ${a.pins} pins have no recorded result`);
+  return out.join("\n");
+}
+
+/** One summary line, or nothing when every part is clear. */
+export function evidenceLine(e: EvidenceHealth): string | undefined {
+  const bits = [
+    e.gone.count && `${e.gone.count} proof${e.gone.count === 1 ? "" : "s"} gone`,
+    e.unproven.count && `${e.unproven.count} open without a pin`,
+    e.unowned.count && `${e.unowned.count} P0-P2 unowned`,
+    e.fragile.count && `${e.fragile.count} fragile`,
+    e.age.unrecorded.count && `${e.age.unrecorded.count}/${e.age.pins} pins unrecorded`,
+  ].filter(Boolean);
+  return bits.length ? bits.join(" · ") : undefined;
+}

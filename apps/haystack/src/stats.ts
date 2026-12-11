@@ -19,6 +19,7 @@ import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import type { RunContext } from "./execute.ts";
 import { queueLine, readQueue } from "./landing-queue.ts";
+import { evidenceHealth, evidenceLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
 export interface NotRun {
@@ -77,8 +78,20 @@ export interface Stats {
   census?: string;
   /** The landing queue in a line ("2 queued · 1 held"), present only when something waits or the log has a fault (NS-362). */
   landing?: string;
+  /** NS-212: what the claims lean on and where proof is missing; every count has its rows (evidence-health.ts). */
+  evidence: EvidenceHealth;
   needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
 }
+
+/** When the atlas or register cannot be read, the section says nothing rather than failing the report (lint says why). */
+const emptyEvidence = (): EvidenceHealth => ({
+  schema: 1,
+  fragile: { count: 0, rows: [] },
+  gone: { count: 0, rows: [] },
+  unproven: { count: 0, rows: [] },
+  unowned: { count: 0, rows: [] },
+  age: { last_verify: null, last_receipt: null, pins: 0, unrecorded: { count: 0, rows: [] } },
+});
 
 const DAY = 86_400_000;
 const days = (from: string, to: Date) => Math.max(0, Math.floor((to.getTime() - Date.parse(from)) / DAY));
@@ -310,6 +323,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       const census = await censusNotice(ctx);
       return census ? { census } : {};
     })()),
+    evidence: await evidenceHealth(ctx.root, ctx.config).catch(() => emptyEvidence()),
     needle: readNeedle(ctx.root),
   };
 }
@@ -332,7 +346,7 @@ const tally = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `
 export const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "░") : "░░░░░░░░░░");
 
 /** What `hs stats SECTION` shows; `all` is every one. */
-export const SECTIONS = ["register", "plan", "gates", "recent"] as const;
+export const SECTIONS = ["register", "plan", "gates", "evidence", "recent"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** The first line: where this is. */
@@ -358,13 +372,15 @@ export function summary(s: Stats, extra: { sprint?: string; ready?: { held: numb
   const seen = new Set<string>();
   const gates = s.gates.filter((g) => !seen.has(g.capability) && seen.add(g.capability)).slice(0, 3);
   out.push(`  gates    ${gates.length ? gates.map((g) => `${markOf(g)} ${g.capability} ${ago(g.at, now)}${g.behind_head ? " (stale)" : ""}`).join("  ·  ") : "none run yet: hs verify"}`);
+  const proof = evidenceLine(s.evidence);
+  if (proof) out.push(`  evidence ${proof} (hs stats evidence)`);
   if (s.next[0]) out.push(`  next     ${s.next[0].id} ${cut(s.next[0].what, 72)}`);
   out.push(`  more     hs stats ${SECTIONS.join(" · ")} · all`);
   return out.join("\n");
 }
 
 /** One or more sections in full: `hs stats register`, `hs stats all`. */
-export function render(s: Stats, now = new Date(s.generated_at), only: readonly Section[] = SECTIONS): string {
+export function render(s: Stats, now = new Date(s.generated_at), only: readonly Section[] = SECTIONS, opts: { full?: boolean } = {}): string {
   const out: string[] = [];
   const add = (...lines: string[]) => out.push(...lines);
   const want = (x: Section) => only.includes(x);
@@ -444,6 +460,8 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
     add(`  measure    ${m.name.padEnd(16)} ${String(m.value ?? "—").padStart(7)} ${(m.unit ?? "").padEnd(6)} ${m.trend}${m.revisions > 1 && m.first !== undefined && m.value !== undefined ? `  ${m.value - m.first >= 0 ? "+" : ""}${+(m.value - m.first).toFixed(2)} over ${m.revisions} revisions` : ""}`);
   add("");
   }
+
+  if (want("evidence")) add(renderEvidenceHealth(s.evidence, { full: opts.full, now }), "");
 
   if (want("recent")) {
   add("RECENT");
