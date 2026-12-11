@@ -10,12 +10,12 @@ export const START = `hs — the evidence for what your repository claims, from 
   then      hs register             the register in its own words (show · add · set; dry run unless --apply)
             hs atlas --items        the feature map, and the claims that prove it (pins)
             hs ratchets             numbers that may only get better (hs ratchet add NAME --command CMD)
-            hs health               where things stand, by part: defects, features, debt, newcomers
+            hs stats health         where things stand, by part: defects, features, debt, newcomers
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
 
   hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
   hs help lists the porcelain, then every command by group; hs help COMMAND is its page.
-  Docs: docs/adopt.md (an existing repository), docs/haystack.md.`;
+  Docs: docs/adopt.md (an existing repository), docs/haystack/README.md.`;
 
 export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)
 
@@ -29,5 +29,5 @@ export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/
   gate       a named policy over all of these, the same locally and in CI             hs gate NAME
   task       your own commands by name, run alike by people, CI and agents            hs test · hs land X
 
-  Built on them: hs health (defects, features, debt) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
+  Built on them: hs stats health (defects, features, debt) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
   Adopt one rung at a time: hs init → verify in CI → a ratchet → pins → a boundary → a gate → sprints (hs tutor says which)`;

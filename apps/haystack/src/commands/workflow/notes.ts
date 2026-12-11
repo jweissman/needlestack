@@ -37,5 +37,7 @@ export const command: Command = {
   summary: "untriaged notes; notes triage marks the ones an item carries",
   usage: ["notes [--all] [--grep PATTERN] [--json]  untriaged notes (--all: every note; --grep: those that match)", "notes triage --grep TEXT --to ID|none [--apply]", "                                      mark the notes that say TEXT as carried by an item (or none: REASON)"],
   reads: ["notes"],
+  examples: ["notes", "notes --all --json"],
+  see: ["note", "register", "tidy"],
   run: notesRun,
 };

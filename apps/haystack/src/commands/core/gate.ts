@@ -33,5 +33,7 @@ export const command: Command = {
   // `gate --json` lists the gates as one object (the schema beside the gate names); `gate NAME --json` is the receipt stream.
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS, probe: ["gate", "verify"] },
   reads: ["verify", "config"],
+  examples: ["gate", "gate land"],
+  see: ["verify", "land", "release"],
   run: gateRun,
 };

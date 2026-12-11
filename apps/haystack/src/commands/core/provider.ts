@@ -42,5 +42,7 @@ export const command: Command = {
     "                                      run a provider as hs will and say everything wrong with it; accepts nothing, writes no census",
   ],
   beyond: ["check runs", "git worktree"],
+  examples: ["provider check --command \"bun test\"", "provider check --name tests --json"],
+  see: ["adopt", "gate"],
   run: providerRun,
 };

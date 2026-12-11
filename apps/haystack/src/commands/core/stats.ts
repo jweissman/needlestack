@@ -50,5 +50,7 @@ export const command: Command = {
   booleans: ["full"],
   reads: ["summary", "items", "sprint"],
   beyond: ["history", "receipts", "health"],
+  examples: ["stats", "stats register", "stats --days 14"],
+  see: ["next", "repo", "register"],
   run: statsRun,
 };

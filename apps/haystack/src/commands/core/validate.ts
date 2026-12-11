@@ -37,5 +37,7 @@ export const command: Command = {
   usage: ["validate ITEM|CAPABILITY|ASPECT|all [--json]", "                                      run the proofs those pins claim (dynamic truth) and record the results,", "                                      which the next hs verify reads; a quarantined spec's proofs do not hold"],
   reads: ["pins"],
   beyond: ["proof runs"],
+  examples: ["validate NS-326", "validate all --json"],
+  see: ["pins", "pin", "verify"],
   run: validateRun,
 };

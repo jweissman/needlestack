@@ -50,5 +50,7 @@ export const command: Command = {
   usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment"],
   reads: ["atlas", "items", "pins", "readings"],
   beyond: ["git diff"],
+  examples: ["ci --base main", "ci --workflow"],
+  see: ["verify", "assess", "pins"],
   run: ciRun,
 };

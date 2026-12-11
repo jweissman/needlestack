@@ -1,6 +1,6 @@
 // Writes apps/haystack/src/commands/index.gen.ts: one static import per command file under commands/<group>/ (NS-382).
-//   bun scripts/gen-commands.ts             rewrite the index
-//   bun scripts/gen-commands.ts --check     exit 1 if the index is not what the directory says
+//   bun scripts/gen-commands.ts             rewrite the index, and docs/haystack/commands.md (NS-326)
+//   bun scripts/gen-commands.ts --check     exit 1 if either is stale, or a listed command lacks man page fields
 // The index is generated, not found at run time, because a compiled hs (bun build --compile, scripts/build-hs.ts)
 // has no directory to scan: the bundler can only follow imports it can see.
 
@@ -35,14 +35,24 @@ export function render(files: string[]): string {
 
 export const COMMANDS_DIR = join(import.meta.dir, "../apps/haystack/src/commands");
 
+export const DOC = join(import.meta.dir, "../docs/haystack/commands.md");
+
 if (import.meta.main) {
   const target = join(COMMANDS_DIR, "index.gen.ts");
   const text = render(commandFiles(COMMANDS_DIR));
+  const { COMMANDS } = await import("../apps/haystack/src/commands/index.ts");
+  const { commandsDoc, manFaults } = await import("../apps/haystack/src/commands/registry.ts");
+  const doc = commandsDoc(COMMANDS) + "\n";
   if (process.argv.includes("--check")) {
-    if ((await Bun.file(target).text()) === text) process.exit(0);
-    console.error("commands/index.gen.ts is stale: run `bun scripts/gen-commands.ts`");
+    const read = async (f: string) => ((await Bun.file(f).exists()) ? await Bun.file(f).text() : "");
+    const faults = manFaults(COMMANDS);
+    if ((await read(target)) !== text) faults.push("commands/index.gen.ts is stale: run `bun scripts/gen-commands.ts`");
+    if ((await read(DOC)) !== doc) faults.push("docs/haystack/commands.md is stale: run `bun scripts/gen-commands.ts`");
+    if (!faults.length) process.exit(0);
+    for (const f of faults) console.error(f);
     process.exit(1);
   }
   await Bun.write(target, text);
-  console.log(`wrote ${target} (${commandFiles(COMMANDS_DIR).length} commands)`);
+  await Bun.write(DOC, doc);
+  console.log(`wrote ${target} (${commandFiles(COMMANDS_DIR).length} commands) and ${DOC}`);
 }

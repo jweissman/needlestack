@@ -18,5 +18,8 @@ export const command: Command = {
   usage: ["init [--apply] [--register PATH] [--all-support] [--json]"],
   beyond: ["files"],
   context: false,
+  examples: ["init", "init --apply"],
+  see: ["adopt", "verify", "tutor"],
+  antonym: "adopt offboard (what to remove so plain Markdown and tests remain)",
   run: initRun,
 };

@@ -27,5 +27,7 @@ export const command: Command = {
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["verify", "readings"],
   beyond: ["baseline writes"],
+  examples: ["ratchets", "ratchets --update"],
+  see: ["ratchet", "verify", "measure"],
   run: ratchetsRun,
 };

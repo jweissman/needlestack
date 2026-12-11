@@ -45,5 +45,7 @@ export const command: Command = {
   flags: ["limit"],
   usage: ["guru [--sketch [QUESTION]] [--model M] [--json]", "                                      critical paths through the register; --sketch: a frontier model's plan (inference)"],
   reads: ["items"],
+  examples: ["guru", "guru --json"],
+  see: ["next", "register", "recon"],
   run: guruRun,
 };

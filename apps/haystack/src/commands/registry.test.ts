@@ -7,7 +7,8 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS as STEWARD } from "../steward.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
-import { acceptedFlags, applySynonyms, booleanFlags, SYNONYMS, takesWord, GROUPS, helpAll, manPage, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
+import { START } from "./texts.ts";
+import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register wake publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric agents agent work cold baselines validate burnzone warden steward evolve listen gate mcp kernel serve init verify".split(" ");
@@ -258,4 +259,54 @@ describe("synonyms (NS-327)", () => {
     }
     for (const c of COMMANDS.all) for (const e of c.examples ?? []) expect(e).not.toMatch(/--match\b| (rm|ls)\b/);
   });
+});
+
+test("a man page has examples, see also and an antonym where one exists; every listed command is whole (NS-326)", () => {
+  expect(manFaults(COMMANDS)).toEqual([]);
+  const page = manPage(COMMANDS.find("verify")!);
+  expect(page).toContain("examples  hs verify");
+  expect(page).toContain("see also  hs gate");
+  expect(manPage(COMMANDS.find("lane")!)).toContain("antonym   lane rm");
+  expect(manPage(COMMANDS.find("register")!)).toContain("antonym   none:");
+  // An example is a real line: it names its own command and every flag it uses is one the command takes.
+  for (const c of COMMANDS.all.filter((x) => !x.hidden))
+    for (const e of c.examples ?? []) {
+      const words = e.match(/"[^"]*"|'[^']*'|\S+/g)!.map((w) => w.replace(/^["']|["']$/g, ""));
+      const bad = unknownFlag(c, options(words, booleanFlags(COMMANDS)));
+      expect(bad, `${c.name}: ${e}`).toBeUndefined();
+    }
+});
+
+test("lint fails a listed command without a summary, usage, group or examples; hidden ones are exempt (NS-326)", () => {
+  const ok = { name: "x", group: "core", mode: "show", summary: "something it does", usage: ["x"], examples: ["x"], see: ["x"], run: async () => 0 } as Command;
+  expect(manFaults(registry([ok]))).toEqual([]);
+  expect(manFaults(registry([{ ...ok, summary: "" }]))[0]).toContain("no summary");
+  expect(manFaults(registry([{ ...ok, usage: [] }]))[0]).toContain("no usage");
+  expect(manFaults(registry([{ ...ok, group: "nope" as never }]))[0]).toContain("no group");
+  expect(manFaults(registry([{ ...ok, examples: undefined }]))[0]).toContain("needs one to three examples");
+  expect(manFaults(registry([{ ...ok, examples: ["y"] }]))[0]).toContain('does not start with "x"');
+  expect(manFaults(registry([{ ...ok, see: ["ghost"] }]))[0]).toContain("ghost, which is not a command");
+  expect(manFaults(registry([{ ...ok, hidden: true, examples: undefined, summary: "" }]))).toEqual([]);
+});
+
+test("docs/haystack/commands.md is the registry, by group, one page per listed command (NS-326)", async () => {
+  const doc = (await Bun.file("docs/haystack/commands.md").text()).trimEnd();
+  expect(doc).toBe(commandsDoc(COMMANDS).trimEnd());
+  for (const c of COMMANDS.all.filter((x) => !x.hidden)) expect(doc).toContain(`### hs ${c.name}\n`);
+});
+
+test("an unknown command is one line: the nearest command if any, and where the list is, exit 2; the root help has no stale lines (NS-326)", () => {
+  const cli = (...args: string[]) => Bun.spawnSync([process.execPath, "apps/haystack/src/cli.ts", ...args], { stdout: "pipe", stderr: "pipe" });
+  expect(nearestCommands(COMMANDS, "verfy")).toEqual(["verify"]);
+  expect(nearestCommands(COMMANDS, "qqqqqqqq")).toEqual([]);
+  for (const args of [["verfy"], ["help", "verfy"]]) {
+    const r = cli(...args);
+    expect(r.exitCode).toBe(2);
+    expect(r.stderr.toString().trim().split("\n")).toEqual(['hs: no command' + (args[0] === "verfy" ? " or support task" : "") + ' "verfy" (did you mean hs verify?); hs help lists every command']);
+    expect(r.stdout.toString()).toBe("");
+  }
+  const far = cli("qqqqqqqq");
+  expect(far.stderr.toString().trim()).toBe('hs: no command or support task "qqqqqqqq"; hs help lists every command');
+  expect(START).not.toContain("hs health ");
+  expect(START).not.toContain("docs/haystack.md");
 });

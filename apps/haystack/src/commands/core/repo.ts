@@ -165,5 +165,7 @@ export const command: Command = {
   plumbing: { schema: REPO_SCHEMA, json: "object", exits: { 0: "the portrait, list or dry run was written, or the push succeeded", 1: "push refused (dirty worktree, not on trunk, no upstream) or failed", 2: "no such section or task (a message on stderr)" } },
   reads: ["config", "items"],
   beyond: ["git", "files", "import graph"],
+  examples: ["repo", "repo hotspots", "repo push"],
+  see: ["recon", "domains", "boundaries"],
   run: repoRun,
 };

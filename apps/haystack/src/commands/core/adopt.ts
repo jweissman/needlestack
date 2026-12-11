@@ -63,5 +63,8 @@ export const command: Command = {
     "adopt promote [--keep-oracle] [--apply]   once readiness holds, the change that makes hs verify the first gate",
   ],
   beyond: ["check runs", "git worktree", "files"],
+  examples: ["adopt provider --command \"bun test\"", "adopt parity", "adopt offboard"],
+  see: ["init", "provider", "shadow"],
+  antonym: "adopt offboard (undoes what init and adopt wrote)",
   run: adoptRun,
 };

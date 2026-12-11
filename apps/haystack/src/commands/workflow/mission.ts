@@ -103,5 +103,7 @@ export const command: Command = {
   ],
   reads: ["mission"],
   booleans: ["force", "revision"],
+  examples: ["mission", "mission list", "mission show m1"],
+  see: ["gate", "sprint", "register"],
   run: missionRun,
 };

@@ -22,5 +22,7 @@ export const command: Command = {
   summary: "an MCP server over stdio: read, order and run the project",
   usage: ["mcp [--grant read,register,note]    MCP server over stdio: read, order and run the project"],
   reads: ["items", "atlas", "verify"],
+  examples: ["mcp", "mcp --grant read"],
+  see: ["kernel", "capabilities"],
   run: mcpRun,
 };

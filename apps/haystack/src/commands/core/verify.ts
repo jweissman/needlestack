@@ -17,5 +17,7 @@ export const command: Command = {
   usage: ["verify [--pure] [--json]"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["verify"],
+  examples: ["verify", "verify --pure --json"],
+  see: ["gate", "pins", "ratchets", "lint"],
   run: verifyRun,
 };

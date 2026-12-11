@@ -81,5 +81,8 @@ export const command: Command = {
     "landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue",
   ],
   beyond: ["git"],
+  examples: ["landing queue", "landing history --days 3", "landing run"],
+  see: ["land", "lane", "gate"],
+  antonym: "landing hold / landing resume (keep an entry out of the run, put it back)",
   run: landingRun,
 };

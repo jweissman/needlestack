@@ -21,5 +21,7 @@ export const command: Command = {
   booleans: ["stdio"],
   summary: "runner mode (NDJSON runner protocol)",
   usage: ["serve --stdio                         runner mode (NDJSON runner protocol)"],
+  examples: ["serve --stdio"],
+  see: ["kernel", "run"],
   run: serveRun,
 };

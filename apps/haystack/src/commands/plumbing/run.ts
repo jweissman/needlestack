@@ -18,5 +18,7 @@ export const command: Command = {
   summary: "run a capability by name (also: hs NAME)",
   usage: ["run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS, probe: ["run", "verify"] },
+  examples: ["run verify", "run repo:test --json"],
+  see: ["capabilities", "support", "explain"],
   run: runRun,
 };

@@ -27,5 +27,7 @@ export const command: Command = {
   summary: "the feature map with the register rolled up onto it",
   usage: ["atlas [--items] [--open] [--depth N] [--json]", "                                      the feature map with the register rolled up onto it"],
   reads: ["atlas", "items"],
+  examples: ["atlas", "atlas --items --depth 2"],
+  see: ["pins", "register", "lint"],
   run: atlasRun,
 };

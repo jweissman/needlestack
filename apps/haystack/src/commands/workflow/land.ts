@@ -55,5 +55,7 @@ export const command: Command = {
   usage: ["land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt",
     "land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
   beyond: ["git"],
+  examples: ["land --dry-run", "land --dry-run --json"],
+  see: ["lane", "landing", "gate"],
   run: landRun,
 };

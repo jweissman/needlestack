@@ -23,5 +23,7 @@ export const command: Command = {
   usage: ["state [--json]                        what hs keeps in <git-dir>/haystack, by class: authority, evidence, cache, history, personal"],
   plumbing: { schema: STATE_SCHEMA, json: "object", exits: { 0: "the inventory was written", 2: "hs failed (a message on stderr)" } },
   beyond: ["state"],
+  examples: ["state", "state --json"],
+  see: ["stats", "support"],
   run: stateRun,
 };

@@ -51,5 +51,7 @@ export const command: Command = {
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
   beyond: ["check runs"],
+  examples: ["measure", "measure source_lines"],
+  see: ["ratchet", "gate", "verify"],
   run: measureRun,
 };

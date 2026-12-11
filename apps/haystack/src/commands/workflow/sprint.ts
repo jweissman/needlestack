@@ -15,5 +15,7 @@ export const command: Command = {
   summary: "the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one",
   usage: ["sprint [--json]", "sprint plan [--stream S] [--size N] [--apply]", "sprint add ID... --reason R [--apply]   work the plan did not list enters the running sprint under ## Added, with the date and why ([sprint] scope)", "sprint initiatives [--sprint S-N] [--json]   each initiative's measure at the sprint's start and now", "sprint retro [S-N] [--answers FILE] [--apply] [--json]   the sprint's report and questions; --apply records them in the sprint file and files the actions as #retro items", "sprint cycle [--size N] [--apply] [--force [--reason R]] [--no-retro --reason R] [--no-release --reason R]   closing needs the retro and, where [sprint.retro] release = required, a proven release; the flags record why one was skipped"],
   reads: ["items", "sprint", "notes", "nominations"],
+  examples: ["sprint", "sprint plan --size 6", "sprint retro"],
+  see: ["register", "release", "mission", "lease"],
   run: sprintRun,
 };

@@ -40,5 +40,7 @@ export const command: Command = {
   summary: "module boundaries: imports crossing a line, cycles, the largest knot",
   usage: ["boundaries [NAME] [--all] [--update|--adopt] [--json]", "                                      module boundaries: imports crossing a line, module cycles, the largest knot", "                                      of files; a ratchet over the set of violations (--adopt writes the first baseline)"],
   beyond: ["import graph"],
+  examples: ["boundaries", "boundaries layers --json"],
+  see: ["domains", "verify", "lint"],
   run: boundariesRun,
 };

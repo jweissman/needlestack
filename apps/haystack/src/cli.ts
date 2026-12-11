@@ -15,7 +15,7 @@ import type { Call } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
-import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, porcelainLine, unknownFlag } from "./commands/registry.ts";
+import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { expandAlias, setBuiltinWords } from "./aliases.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
@@ -25,6 +25,12 @@ import { styleOutput } from "./style.ts";
 loadHandlers();
 // The words hs itself answers to: what a repository alias may not take, and what it may point at (NS-327).
 setBuiltinWords([...COMMANDS.all.flatMap((c) => [c.name, ...(c.aliases ?? [])]), "help", "version", "status"]);
+
+/** One line for a word that is no command (NS-326): the nearest command or commands, if any, and where the list is. */
+function unknownCommand(word: string, what = "command"): string {
+  const near = nearestCommands(COMMANDS, word);
+  return `hs: no ${what} "${word}"${near.length ? ` (did you mean hs ${near.join(", hs ")}?)` : ""}; hs help lists every command`;
+}
 
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
 async function help(words: string[], root: string): Promise<{ text: string; code: number }> {
@@ -39,7 +45,7 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
   // An unknown name exits 2, like an unknown flag (NS-474).
-  return c ? { text: manPage(c), code: 0 } : { text: `hs: no command "${topic}"\n\n${START}`, code: 2 };
+  return c ? { text: manPage(c), code: 0 } : { text: unknownCommand(topic), code: 2 };
 }
 
 async function main(argv: string[], expandingAliases = true): Promise<number> {
@@ -118,7 +124,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   if (resolve(c.config, subject) && subject.includes(":")) return runCapability(c, subject, o, o.words.slice(1));
   // The repository's own support by its own name: `hs test` is repo:test, `hs release v2` is repo:release v2.
   if (c.config.support?.[subject]) return runCapability(c, `repo:${subject}`, o, o.words.slice(1));
-  console.error(`hs: no command or support task "${subject}"\n\n${START}`);
+  console.error(unknownCommand(subject, "command or support task"));
   return 2;
 }
 

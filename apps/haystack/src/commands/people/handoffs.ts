@@ -23,5 +23,7 @@ export const command: Command = {
   summary: "times a person stepped in on an agent's work, per agent and task kind",
   usage: ["handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind", "                                      (from notes \"Handoff (AGENT, ITEM): …\"), apart from agent friction"],
   reads: ["items", "notes"],
+  examples: ["handoffs", "handoffs --count"],
+  see: ["notes", "stats"],
   run: handoffsRun,
 };

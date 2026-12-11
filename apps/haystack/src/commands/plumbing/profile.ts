@@ -18,5 +18,7 @@ export const command: Command = {
   summary: "the repository's profile",
   usage: ["profile"],
   reads: ["config"],
+  examples: ["profile"],
+  see: ["state", "capabilities"],
   run: profileRun,
 };

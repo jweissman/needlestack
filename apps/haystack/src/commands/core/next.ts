@@ -122,5 +122,7 @@ export const command: Command = {
   plumbing: { schema: NEXT_SCHEMA, json: "object", exits: { 0: "the steps were written (or none was needed)", 2: "hs failed (a message on stderr)" } },
   reads: ["summary", "items"],
   beyond: ["receipts", "lanes", "landing queue", "notes", "design docs"],
+  examples: ["next", "next --json"],
+  see: ["stats", "verify", "register"],
   run: nextRun,
 };

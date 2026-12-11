@@ -78,5 +78,7 @@ export const command: Command = {
   booleans: ["last"],
   plumbing: { schema: SUPPORT_SCHEMA, json: "object", exits: { 0: "the last receipt is shown, or the task has not run here yet (receipt null)", 2: "no support task by that name, or not a use of the command (a message on stderr)" }, probe: ["support", "t", "--last"] },
   reads: ["config"],
+  examples: ["support list", "support explain test", "support test --last"],
+  see: ["run", "capabilities", "repo"],
   run: supportRun,
 };

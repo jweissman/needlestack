@@ -24,5 +24,7 @@ export const command: Command = {
   usage: ["lint [--strict] [--json]              can every downstream tool read the register and atlas?"],
   reads: ["items", "atlas"],
   beyond: ["lint"],
+  examples: ["lint", "lint --strict --json"],
+  see: ["register", "atlas", "verify"],
   run: lintRun,
 };

@@ -19,5 +19,7 @@ export const command: Command = {
   summary: "which widgets this repository uses, and the next to adopt",
   usage: ["tutor [all] [--json]                  which widgets this repository uses, and the next to adopt, with a snippet"],
   reads: ["config"],
+  examples: ["tutor", "tutor all"],
+  see: ["init", "next", "ideas"],
   run: tutorRun,
 };

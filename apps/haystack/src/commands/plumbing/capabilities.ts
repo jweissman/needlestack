@@ -20,5 +20,7 @@ export const command: Command = {
   summary: "what this repository can do",
   usage: ["capabilities [--json]"],
   reads: ["config"],
+  examples: ["capabilities", "capabilities --json"],
+  see: ["explain", "run", "support"],
   run: capabilitiesRun,
 };

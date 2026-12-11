@@ -25,5 +25,7 @@ export const command: Command = {
   flags: ["m"],
   usage: ["note -m TEXT [--as NAME]              write down a raw complaint or observation for triage"],
   beyond: ["notes writes"],
+  examples: ["note -m \"lint is slow on a large register\""],
+  see: ["notes", "register"],
   run: noteRun,
 };

@@ -17,5 +17,7 @@ export const command: Command = {
   summary: "the ideas: register, pin, ratchet, boundary, measure, gate, task",
   usage: ["ideas"],
   context: false,
+  examples: ["ideas"],
+  see: ["help", "tutor"],
   run: ideasRun,
 };

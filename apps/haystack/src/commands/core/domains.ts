@@ -34,5 +34,7 @@ export const command: Command = {
   usage: ["domains [--boundary NAME] [--mermaid [--markdown]] [--json]", "                                      each module of a boundary with the open items placed in it (by cited files, then", "                                      capability), its violations, 30-day churn, lines and a stated risk; ranked"],
   reads: ["items", "config"],
   beyond: ["import graph", "git log"],
+  examples: ["domains", "domains --mermaid"],
+  see: ["boundaries", "repo", "recon"],
   run: domainsRun,
 };

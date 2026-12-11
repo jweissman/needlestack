@@ -53,5 +53,7 @@ export const command: Command = {
   ],
   reads: ["items", "config"],
   beyond: ["git", "gh"],
+  examples: ["release", "release --gate", "release status"],
+  see: ["sprint", "verify", "gate"],
   run: releaseRun,
 };

@@ -24,5 +24,7 @@ export const command: Command = {
   usage: ["assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers"],
   reads: ["atlas", "pins"],
   beyond: ["git diff", "receipts"],
+  examples: ["assess --base main", "assess --run --json"],
+  see: ["ci", "validate", "pins"],
   run: assessRun,
 };
