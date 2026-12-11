@@ -466,7 +466,8 @@ export function leftOut(l: Pick<Landing, "changes">): { name: string; status: Ch
 export function leadingIds(subject: string, prefixes: Set<string>): string[] {
   const ids: string[] = [];
   for (const clause of subject.split("; ")) {
-    const m = /^\s*([A-Za-z]+-\d+(?:\s*(?:,\s*and|,|and|&)\s*[A-Za-z]+-\d+)*)\s*:/.exec(clause);
+    // NS-510: "A-1 A-2:" (spaces alone) is a list too, as "A-1, A-2 and A-3:" is.
+    const m = /^\s*([A-Za-z]+-\d+(?:(?:\s*(?:,\s*and|,|and|&)\s*|\s+)[A-Za-z]+-\d+)*)\s*:/.exec(clause);
     if (m) ids.push(...m[1]!.match(/[A-Za-z]+-\d+/g)!.filter((id) => prefixes.has(idPrefix(id))));
   }
   return ids;
