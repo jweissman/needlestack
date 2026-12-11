@@ -55,3 +55,9 @@ test("install.sh installs the version package.json carries by default (NS-347)",
   const { version } = require("../package.json") as { version: string };
   expect(readFileSync(SCRIPT, "utf8")).toContain(`HS_VERSION:-v${version}}`);
 });
+
+test("every release carries install.sh, so releases/latest/download/install.sh installs the newest release in one line", () => {
+  const workflow = readFileSync(join(import.meta.dir, "../.github/workflows/release.yml"), "utf8");
+  expect(workflow).toMatch(/gh release upload "\$TAG" dist\/\* install\.sh --clobber/);
+  expect(readFileSync(join(import.meta.dir, "../README.md"), "utf8")).toContain("releases/latest/download/install.sh | sh");
+});

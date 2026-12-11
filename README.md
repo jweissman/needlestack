@@ -23,7 +23,13 @@ The full documentation, with a page for every command, is at **https://jweissman
 
 ## Install
 
-A release binary for Linux, macOS and Windows (no Bun needed):
+A release binary for Linux, macOS and Windows (no Bun needed), the latest release in one line:
+
+```sh
+curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh
+```
+
+Or pinned to a release, as CI should be:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.0/install.sh | sh

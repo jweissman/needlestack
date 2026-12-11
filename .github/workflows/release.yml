@@ -210,4 +210,4 @@ jobs:
           awk -v h="## $TAG" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           test -s notes.md || echo "hs $TAG" > notes.md
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "hs $TAG" --notes-file notes.md
-          gh release upload "$TAG" dist/* --clobber
+          gh release upload "$TAG" dist/* install.sh --clobber
