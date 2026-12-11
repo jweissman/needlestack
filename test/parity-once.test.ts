@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { notCompared, parity, REQUESTS } from "../scripts/parity.ts";
+import { NATIVE, notCompared, parity, REQUESTS } from "../scripts/parity.ts";
 
 const hsr = join(import.meta.dir, "../target/release/hsr");
 
@@ -38,8 +38,13 @@ test("a parity run does not run the support task a ratchet reads, and names the 
   const root = fixture(counter);
   try {
     const kernels = existsSync(hsr) ? ["hs kernel", `${hsr} kernel`] : ["hs kernel", "hs kernel"];
-    const results = await parity(kernels[0]!, kernels[1]!, root, REQUESTS.filter((r) => r.op === "verify" || (r.op === "config" && !r.args)));
+    const results = await parity(kernels[0]!, kernels[1]!, root, REQUESTS);
     expect(results.flatMap((r) => r.diffs)).toEqual([]);
+    // NS-501: every request parity sends, to both kernels, not only verify: no support task ran.
+    expect(results.length).toBe(REQUESTS.length);
+    expect(runs(counter)).toBe(0);
+    // The porcelain half of the gate (hs's own native commands) runs no support task either.
+    for (const command of NATIVE) Bun.spawnSync([process.execPath, join(import.meta.dir, "../apps/haystack/src/cli.ts"), "--root", root, ...command], { cwd: root, stdout: "ignore", stderr: "ignore" });
     expect(runs(counter)).toBe(0);
     expect(notCompared(root)).toEqual(["ratchet:passes (reads repo:count, a support task: not run, not compared)"]);
 
