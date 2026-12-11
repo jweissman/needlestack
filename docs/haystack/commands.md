@@ -39,6 +39,7 @@ moving work: notes and triage, the plan, sprints, the board, lanes and landing
 
 - [`hs mission`](#hs-mission): the active mission: goal, targets, scope, status and ETA; list, show, new, advance
 - [`hs note`](#hs-note): write down a raw complaint or observation for triage
+- [`hs plan`](#hs-plan): size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next
 - [`hs notes`](#hs-notes): untriaged notes; notes triage marks the ones an item carries
 - [`hs decide`](#hs-decide): every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
 - [`hs decisions`](#hs-decisions): the log of rulings: docs/decisions/, newest first, with what each supersedes
@@ -598,6 +599,29 @@ hs note — write down a raw complaint or observation for triage
   examples  hs note -m "lint is slow on a large register"
   see also  hs notes, hs register
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs plan
+
+```
+hs plan — size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next
+
+  hs plan "TEXT" [--days N] [--verbose] [--json]
+                                           sizes the work (initiative, epic, story, defect), ranks its register rows,
+                                           proposes missing rows as `hs register add` lines (never applied), lists recent
+                                           commits and proofs of its capabilities and the designs that mention it; an
+                                           optional [plan] advisor in .haystack reads it all and its answer is shown
+
+  group     workflow
+  mode      show: reads only
+  needs     kernel items, atlas · beyond the kernel: git history, docs, an optional advisor command
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+
+  examples
+    hs plan "landing queue that survives a crash"
+    hs plan "faster stats" --verbose
+
+  see also  hs register · hs next · hs atlas · hs sprint
 ```
 
 ### hs notes
