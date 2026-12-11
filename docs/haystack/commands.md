@@ -615,13 +615,11 @@ hs plan — size a piece of work, find its register rows, propose the missing on
   group     workflow
   mode      show: reads only
   needs     kernel items, atlas · beyond the kernel: git history, docs, an optional advisor command
+
+  examples  hs hs plan "landing queue that survives a crash"
+            hs hs plan "faster stats" --verbose
+  see also  hs register, hs next, hs atlas, hs sprint
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
-
-  examples
-    hs plan "landing queue that survives a crash"
-    hs plan "faster stats" --verbose
-
-  see also  hs register · hs next · hs atlas · hs sprint
 ```
 
 ### hs notes

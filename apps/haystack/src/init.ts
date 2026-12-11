@@ -8,6 +8,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { EFFECTS, commandForm } from "../../../packages/protocol/src/index.ts";
 import { pinnable } from "./version.ts";
+import { isBuiltin } from "./support-scripts.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
 export interface Discovery {
@@ -530,7 +531,7 @@ const NOT_A_GATE = /(^|-)(watch|dev|serve|server|start|fix|format|fmt|write|upda
  * Every task init found (the repository's own door first), and which of them it proposes: the best one per role in
  * ROLES, at most ROLES.length; the rest are found, not proposed. `all` proposes every one (--all-support).
  */
-export function supportPlan(d: Discovery, all = false): { tasks: Task[]; wrapped: string[]; proposed: { name: string; why: string }[]; found: { name: string; from: string }[] } {
+export function supportPlan(d: Discovery, all = false): { tasks: Task[]; wrapped: string[]; proposed: { name: string; why: string }[]; found: { name: string; from: string }[]; lander?: string } {
   const run = (name: string) => (d.manager === "npm" && name === "test" ? "npm test" : `${d.manager ?? "npm"} run ${name}`);
   // The repository's own door comes first: script/support land stays the way this repository lands.
   const wrapped = d.wrapper?.commands ?? [];
@@ -557,7 +558,11 @@ export function supportPlan(d: Discovery, all = false): { tasks: Task[]; wrapped
   }
   const proposed = all ? names.map((name) => ({ name, why: picked.get(name) ?? "proposed by --all-support" })) : [...picked].map(([name, why]) => ({ name, why }));
   const found = all ? [] : tasks.filter(([n]) => !picked.has(n)).map(([name, from]) => ({ name, from }));
-  return { tasks, wrapped, proposed, found };
+  // The repository's own landing task stays what it is: [land] support names it. Any other task named for a built-in
+  // command would be shadowed for `hs NAME`, so it is proposed as NAME-script.
+  const lander = wrapped.map(key).find((c, i) => /^(land|ship|merge)$/.test(wrapped[i]!) && picked.has(c) || (all && /^(land|ship|merge)$/.test(wrapped[i]!)));
+  const rename = (n: string) => (isBuiltin(n) && n !== lander ? `${n}-script` : n);
+  return { tasks: tasks.map(([n, ...rest]) => [rename(n), ...rest] as Task), wrapped, proposed: proposed.map((p) => ({ ...p, name: rename(p.name) })), found: found.map((f) => ({ ...f, name: rename(f.name) })), lander };
 }
 
 export function propose(d: Discovery, all = false): string {
@@ -607,15 +612,17 @@ export function propose(d: Discovery, all = false): string {
   }
   if (d.atlas)
     out.push(`# ${d.atlas.file}: a feature map, ${d.atlas.capabilities} capabilities and ${d.atlas.pins} pins`, "[atlas]", `source = ${str(d.atlas.file)}`, "");
-  const { tasks, wrapped, proposed, found } = supportPlan(d, all);
+  const { tasks, proposed, found, lander } = supportPlan(d, all);
   const whyOf = new Map(proposed.map((p) => [p.name, p.why]));
   // Permissions are proposed, never certified (NS-359): a task is read-only only where its name and text agree; else "unknown".
   for (const [name, description, command, body] of tasks.filter(([n]) => whyOf.has(n))) {
-    const c = classifySupport(name, body);
+    const base = name.replace(/-script$/, ""); // a renamed task is classified as the script it runs
+    const kind = base !== name && isBuiltin(base) ? base : name;
+    const c = classifySupport(kind, body);
     if (!all) out.push(`# why proposed: ${whyOf.get(name)}`);
     const perms = `[${c.permissions.map(str).join(", ")}]`;
     out.push(`[support.${name}]`, `description = ${str(description)}`, `command = ${str(command)}`, ...(commandForm(command).form === "shell" ? ["shell = true"] : []), `permissions = ${perms}`, `permissions_inferred = ${perms}`, `permissions_why = ${str(c.why)}`);
-    const fx = classifyEffects(name, body);
+    const fx = classifyEffects(kind, body);
     if (fx) {
       const list = `[${fx.effects.map(str).join(", ")}]`;
       out.push(`effects = ${list}`, `effects_inferred = ${list}`, `effects_why = ${str(fx.why)}`);
@@ -626,8 +633,7 @@ export function propose(d: Discovery, all = false): string {
     out.push(`# Also found, not proposed (${found.length}): ${found.map((f) => f.name).join(", ")}`, "#   add one by hand: [support.NAME] command = \"…\" (hs init --all-support proposes them all, with permissions held to what its text proves)", "");
   }
   if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
-  const lander = wrapped.find((c) => /^(land|ship|merge)$/.test(c) && whyOf.has(key(c)));
-  if (lander) out.push(`[land]`, `support = ${str(key(lander))}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
+  if (lander) out.push(`[land]`, `support = ${str(lander)}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
   if (d.baselines?.length && d.controlPlane) out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}. The control plane keeps them; a provider can give them to hs later.`, "");
   else if (d.baselines?.length) {
     // Read as they are (NS-209): each number a held value, observed until a command gives today's reading.

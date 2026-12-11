@@ -16,15 +16,13 @@ import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
-import { expandAlias, setBuiltinWords } from "./aliases.ts";
+import { expandAlias } from "./aliases.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { styleOutput } from "./style.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
-// The words hs itself answers to: what a repository alias may not take, and what it may point at (NS-327).
-setBuiltinWords([...COMMANDS.all.flatMap((c) => [c.name, ...(c.aliases ?? [])]), "help", "version", "status"]);
 
 /** One line for a word that is no command (NS-326): the nearest command or commands, if any, and where the list is. */
 function unknownCommand(word: string, what = "command"): string {

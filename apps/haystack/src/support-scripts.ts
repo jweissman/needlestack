@@ -5,6 +5,7 @@
 // data to the shell ("$@"), never code.
 
 import { readFileSync } from "node:fs";
+import { builtinWords } from "./aliases.ts";
 import type { HaystackConfig, SupportTask } from "../../../packages/protocol/src/index.ts";
 
 export const SUPPORT_DIR = "script";
@@ -52,6 +53,7 @@ export function discoverScripts(root: string, dir: string): Scripts {
       description,
       script: path,
       command: `exec ${shq(`./${path}`)} "$@"`,
+      shell: true,
       permissions: ["unknown"],
       permissions_why: `discovered in ${dir}/ (# hs: line): nothing proves what it does, and no agent, MCP, steward or warden grant reaches it; add [support.${name}] with permissions to author them`,
     };
@@ -81,10 +83,5 @@ export function withScripts(root: string, config: HaystackConfig): HaystackConfi
   return config;
 }
 
-// Which words are built in is the command registry's to say, and core does not import it: commands/index.ts hands the
-// question over once at startup.
-let builtin: (name: string) => boolean = () => false;
-export function setBuiltins(is: (name: string) => boolean): void {
-  builtin = is;
-}
-export const isBuiltin = (name: string): boolean => builtin(name);
+/** Whether hs itself answers to the word (a command, its alias, help, version, status): the built-in always wins `hs NAME`. The words are aliases.ts's, set at start-up (commands/index.ts). */
+export const isBuiltin = (name: string): boolean => builtinWords()?.has(name) ?? false;

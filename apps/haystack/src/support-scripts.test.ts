@@ -137,3 +137,38 @@ test("lint warns on a built-in collision naming both, and once on scripts withou
     await done(root);
   }
 });
+
+// NS-328: a warning is for a name nothing in the configuration accounts for.
+test("lint: a task named for [land] support is no collision; a script some task runs is not undescribed", async () => {
+  const cfg = '[land]\nsupport = "land"\n[support.land]\ncommand = "script/land"\npermissions = ["unknown"]\n[support.stats]\ncommand = "echo s"\npermissions = ["unknown"]\n[support.shipit]\ncommand = "bash script/ship.sh \\"$@\\""\npermissions = ["unknown"]\n';
+  const root = await repo({ "script/land": "#!/bin/sh\necho l\n", "script/ship.sh": "#!/bin/sh\necho s\n", "script/orphan": "#!/bin/sh\n" }, cfg);
+  try {
+    const warnings: { rule: string; message: string }[] = JSON.parse(hs(root, "lint", "--json").out).warnings;
+    const collisions = warnings.filter((w) => w.rule === "support-name-collision");
+    expect(collisions).toHaveLength(1); // stats shadows the built-in; land is named by [land] support
+    expect(collisions[0]!.message).toContain("support task stats");
+    const undescribed = warnings.filter((w) => w.rule === "support-script-undescribed");
+    expect(undescribed).toHaveLength(1);
+    expect(undescribed[0]!.message).toContain("script/orphan");
+    expect(undescribed[0]!.message).not.toContain("script/land");
+    expect(undescribed[0]!.message).not.toContain("ship.sh");
+  } finally {
+    await done(root);
+  }
+});
+
+test("hs init proposes NAME-script for a built-in's name, and land only with [land] support", async () => {
+  const root = await repo({ "package.json": JSON.stringify({ scripts: { test: "bun test", lint: "eslint .", release: "./r.sh", land: "./l.sh" } }), "bun.lock": "" });
+  try {
+    const out = hs(root, "init", "--all-support").out;
+    expect(out).toContain("[support.lint-script]");
+    expect(out).toContain('package.json script \\"lint\\": eslint .');
+    expect(out).toContain("[support.release-script]");
+    expect(out).toContain("[support.land-script]");
+    expect(out).toContain("[support.test]");
+    expect(out).not.toMatch(/\[support\.(lint|release|land)\]/);
+    expect(out).not.toContain("[land]");
+  } finally {
+    await done(root);
+  }
+});

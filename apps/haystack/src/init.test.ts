@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { choose, discover, justRecipes, makeTargets, propose, rakeTasks, supportPlan, wireTasks, wiring, workflowRuns, wrapperCommands } from "./init.ts";
+import "./commands/index.ts"; // sets the built-in names init avoids (NS-328), the same whichever file runs first
 
 const CI = `name: ci
 on: [push]
@@ -55,7 +56,7 @@ describe("hs init", () => {
         await Bun.write(join(root, ".haystack"), text);
         const config = await readHaystackConfig(root);
         expect(config.register?.sources).toEqual(["docs/register.md"]);
-        expect(Object.keys(config.support ?? {})).toEqual(["test", "lint"]); // test:e2e is found, not proposed (NS-373)
+        expect(Object.keys(config.support ?? {})).toEqual(["test", "lint-script"]); // lint is a built-in, so NAME-script (NS-328); test:e2e is found, not proposed (NS-373)
         expect(config.support?.["test-e2e"]).toBeUndefined();
       },
     );
@@ -171,17 +172,17 @@ describe("hs init", () => {
         // Shortlisted by default: only test is a gate's; the rest are found, not proposed (NS-373).
         const short = propose(d);
         expect(short).toContain("[support.test]");
-        expect(short).not.toContain("[support.release]");
-        expect(short).toContain("# Also found, not proposed (3): release, setup, bootstrap");
+        expect(short).not.toContain("[support.release-script]");
+        expect(short).toContain("# Also found, not proposed (3): release-script, setup, bootstrap");
         const text = propose(d, true); // --all-support keeps every door
         expect(text).toContain('[support.test]\ndescription = "Makefile target \\"test\\""\ncommand = "make test"\npermissions = ["repository:read"]');
-        expect(text).toContain('[support.release]\ndescription = "Makefile target \\"release\\""\ncommand = "make release"\npermissions = ["repository:write"]');
+        expect(text).toContain('[support.release-script]\ndescription = "Makefile target \\"release\\""\ncommand = "make release"\npermissions = ["repository:write"]');
         expect(text).toContain('[support.bootstrap]\ndescription = "the script/bootstrap script"\ncommand = "script/bootstrap"');
         expect(text).toContain('[support.setup]\ndescription = "the bin/setup script"');
         // bin/rails is a tool, not a task.
         expect(text).not.toContain("bin/rails");
         await Bun.write(join(root, ".haystack"), text);
-        expect(Object.keys((await readHaystackConfig(root)).support ?? {})).toEqual(["test", "release", "setup", "bootstrap"]);
+        expect(Object.keys((await readHaystackConfig(root)).support ?? {})).toEqual(["test", "release-script", "setup", "bootstrap"]);
       },
     );
   });
@@ -227,12 +228,12 @@ test("init proposes a curated support shortlist and lists the rest as found, not
     Bun.spawnSync(["chmod", "+x", join(root, "script/support")]);
     const d = await discover(root);
     const { proposed, found } = supportPlan(d);
-    expect(proposed.map((p) => p.name)).toEqual(["test", "typecheck", "lint", "land"]); // role order
+    expect(proposed.map((p) => p.name)).toEqual(["test", "typecheck", "lint-script", "land"]); // role order
     expect(proposed.every((p) => p.why.length > 0)).toBe(true);
     expect(proposed.find((p) => p.name === "land")!.why).toContain("landing procedure");
     expect(proposed.find((p) => p.name === "test")!.why).toContain("gate");
     // test, not test:watch or test:e2e; lint, not lint:fix; format, dev and start are never a gate's.
-    for (const n of ["test-watch", "test-e2e", "lint-fix", "format", "dev", "start", "finish", "queue", "queue-add", "gate", "red", "build"]) expect(found.map((f) => f.name)).toContain(n);
+    for (const n of ["test-watch", "test-e2e", "lint-fix", "format", "dev", "start", "finish", "queue", "queue-add", "gate-script", "red", "build"]) expect(found.map((f) => f.name)).toContain(n);
     expect(proposed.length + found.length).toBe(arms.length + Object.keys(scripts).length - 1); // postinstall is a lifecycle hook
 
     const text = propose(d);
@@ -241,7 +242,7 @@ test("init proposes a curated support shortlist and lists the rest as found, not
     expect(text).toMatch(/# Also found, not proposed \(\d+\): .*finish.*\n#   add one by hand/);
     expect(text).not.toContain("[support.finish]");
     await Bun.write(join(root, ".haystack"), text);
-    expect(Object.keys((await readHaystackConfig(root)).support ?? {})).toEqual(["land", "test", "typecheck", "lint"]);
+    expect(Object.keys((await readHaystackConfig(root)).support ?? {})).toEqual(["land", "test", "typecheck", "lint-script"]);
 
     // --all-support: today's behavior, every task, nothing held back.
     const all = propose(d, true);
@@ -256,7 +257,7 @@ test("init proposes a curated support shortlist and lists the rest as found, not
 test("the shortlist takes one task per role, deterministically: a bare make test, the repository's own verify, and a synthesized bun test", async () => {
   await repo({ "package.json": JSON.stringify({ scripts: { "test:unit": "x", "test:ci": "y", "check:types": "tsc", verify: "z", ci: "w", merge: "m", clean: "rm -rf d" } }) }, async (root) => {
     const { proposed } = supportPlan(await discover(root));
-    expect(proposed.map((p) => p.name)).toEqual(["test-ci", "check-types", "verify", "merge"]);
+    expect(proposed.map((p) => p.name)).toEqual(["test-ci", "check-types", "verify-script", "merge"]);
   });
   await repo({ "x.test.ts": "", "bun.lock": "" }, async (root) => {
     expect(supportPlan(await discover(root)).proposed.map((p) => p.name)).toEqual(["test"]);

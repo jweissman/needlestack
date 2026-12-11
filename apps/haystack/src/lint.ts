@@ -29,6 +29,13 @@ export interface LintResult {
   identities?: Identities;
 }
 
+/** A built-in that reads a support task of its own name from its own table ([land] support = "land") does not shadow it. */
+function builtinConsumes(config: HaystackConfig, name: string): boolean {
+  if (name !== "land") return false;
+  const l = config.land;
+  return [l?.support, l?.queue_support, l?.offload, l?.trunk_status].includes(name);
+}
+
 const SEVERITY = /^(S[0-3]|critical|major|minor|trivial|blocker|high|medium|low|\d+(\.\d+)?)$/i;
 const IMPACT = /^(high|medium|med|low|\d+(\.\d+)?)$/i;
 const PRIORITY = /^P[0-3]$/;
@@ -62,9 +69,13 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     }
   // NS-328: a support task or script that shares a built-in command's name is shadowed for `hs NAME` (`hs support NAME` still runs it); a script/ executable without '# hs:' is not a task.
   for (const [name, task] of Object.entries(config.support ?? {}))
-    if (isBuiltin(name)) add("warning", task.script ?? `.haystack [support.${name}]`, "support-name-collision", `${task.script ? `script ${task.script}` : `support task ${name}`} has the name of the built-in command ${name}: hs ${name} runs the built-in; run the task as hs support ${name}`);
+    if (isBuiltin(name) && !builtinConsumes(config, name)) add("warning", task.script ?? `.haystack [support.${name}]`, "support-name-collision", `${task.script ? `script ${task.script}` : `support task ${name}`} has the name of the built-in command ${name}: hs ${name} runs the built-in; run the task as hs support ${name}`);
+  // A script some [support.*] table already runs is described by that table.
   const scripts = discoverScripts(root, supportDir(config));
-  if (scripts.undescribed.length) add("warning", `${scripts.dir}/`, "support-script-undescribed", `${scripts.undescribed.length} executable${scripts.undescribed.length > 1 ? "s" : ""} in ${scripts.dir}/ without a '# hs: DESCRIPTION' line near the top, so not support tasks: ${scripts.undescribed.join(", ")}`);
+  const commands = Object.values(config.support ?? {}).map((t) => (t.command ?? "").replace(/^exec\s+/, ""));
+  const runs = (path: string) => commands.some((c) => c.split(/[\s"'`;&|()]+/).some((w) => w.replace(/^\.\//, "") === path));
+  const undescribed = scripts.undescribed.filter((p) => !runs(p));
+  if (undescribed.length) add("warning", `${scripts.dir}/`, "support-script-undescribed", `${undescribed.length} executable${undescribed.length > 1 ? "s" : ""} in ${scripts.dir}/ without a '# hs: DESCRIPTION' line near the top, so not support tasks: ${undescribed.join(", ")}`);
   // NS-360: effects come from one vocabulary; a typo is an error, and effects beyond the declared permissions are said.
   for (const [name, task] of Object.entries(config.support ?? {})) {
     if (task.effects === undefined) continue;

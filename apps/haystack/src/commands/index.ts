@@ -4,9 +4,9 @@
 
 import { ALL } from "./index.gen.ts";
 import { ordered, registry } from "./registry.ts";
-import { setBuiltins } from "../support-scripts.ts";
+import { setBuiltinWords } from "../aliases.ts";
 
 export const COMMANDS = registry(ordered(ALL));
 
-// NS-328: lint names a support task or script that shares a built-in command's name (a built-in always wins `hs NAME`).
-setBuiltins((name) => COMMANDS.find(name) !== undefined);
+// The words hs itself answers to: what a repository alias may not take and may point at (NS-327), and what a support task or script may not shadow (NS-328).
+setBuiltinWords([...COMMANDS.all.flatMap((c) => [c.name, ...(c.aliases ?? [])]), "help", "version", "status"]);

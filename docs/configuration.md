@@ -80,7 +80,7 @@ Support tasks are found in `.haystack` first, then in the support directory (NS-
 executable file there with a `# hs: DESCRIPTION` line in its first five lines is the task named for the
 file, listed as from `script/`. A discovered script has `permissions = ["unknown"]` (no agent or MCP grant
 reaches it; a person runs it from the terminal), `[support.NAME]` wins over a script of the same name,
-and `hs NAME` is short for `hs support NAME` unless a built-in command has the name (`hs lint` says so).
+and `hs NAME` is short for `hs support NAME` unless a built-in command has the name (`hs lint` says so), except where a built-in's own table names it (`[land] support = "land"`); `hs init` proposes `NAME-script` for a task that would shadow a built-in.
 Words after the name reach the script as `"$@"`.
 
 Support task `effects` (NS-360) say what a task does, finer than a permission. The

@@ -69,4 +69,4 @@ no agent, MCP, steward or warden grant reaches it, and a person runs it from the
 Add `[support.NAME]` with `permissions` to say more (it then wins over the script). Words
 after the name reach the script as `"$@"`, data to the shell. `hs lint` warns on a script or
 task whose name is a built-in command's (naming both), and, once, on executables in
-`script/` without a `# hs:` line (they are not tasks).
+`script/` without a `# hs:` line (they are not tasks). Neither warns for a task `[land]` names as its support, nor for a script some `[support.*]` command already runs.
