@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBoundary, importsOf, knots, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
+import { checkBoundary, importsOf, knots, mermaidBoundary, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-bounds-"))));
@@ -105,4 +105,24 @@ test("a file beside a layer's listed files that no layer lists is a warning nami
   expect(renderBoundary(r)).toContain("src/stray.ts (nearest: core)");
   b.modules.top = ["src/c.ts", "src/stray.ts"];
   expect((await checkBoundary(root, "layers", b)).unassigned).toEqual([]);
+});
+
+test("--mermaid draws the module graph: bands, an allowed edge, a dotted red crossing, deterministic (NS-529)", async () => {
+  const b: BoundaryConfig = { modules: { core: "src/core/**", app: "src/app/**", ui: "src/ui/**" }, allow: { core: [], app: ["core"], ui: ["app", "core"] }, baseline: "ratchets/m.json" };
+  put("src/core/a.ts", `export const a = 1;`);
+  put("src/app/b.ts", `import { a } from "../core/a.ts";`);
+  put("src/app/c.ts", `import { a } from "../core/a.ts";\nimport { u } from "../ui/u.ts";`);
+  put("src/ui/u.ts", `export const u = 1;`);
+  const run = async () => mermaidBoundary(root, b, await checkBoundary(root, "m", b));
+  const text = await run();
+  expect(text.startsWith("flowchart TD")).toBe(true);
+  expect(text).toContain('subgraph s_ui["layer 2: ui"]');
+  expect(text).toContain('m_core["core<br/>1 file"]');
+  expect(text).toContain('m_app -->|"2"| m_core');
+  expect(text).toContain('m_app -.->|"1 ✗ new"| m_ui');
+  expect(text).toContain("linkStyle 1 stroke:#d33");
+  expect(await run()).toBe(text);
+  // Baselined, the crossing stays dotted red but is no longer new.
+  updateBaseline(root, b, await checkBoundary(root, "m", b), true);
+  expect(await run()).toContain('-.->|"1 ✗"|');
 });

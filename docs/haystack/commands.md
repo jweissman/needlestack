@@ -402,9 +402,10 @@ hs gate — list the gates, or run one (verify is the default gate)
 ```
 hs boundaries — module boundaries: imports crossing a line, cycles, the largest knot
 
-  hs boundaries [NAME] [--all] [--update|--adopt] [--json]
+  hs boundaries [NAME] [--all] [--update|--adopt] [--json] [--mermaid]
                                            module boundaries: imports crossing a line, module cycles, the largest knot
-                                           of files; a ratchet over the set of violations (--adopt writes the first baseline)
+                                           of files; a ratchet over the set of violations (--adopt writes the first baseline);
+                                           --mermaid prints one boundary as a Mermaid flowchart (crossings dotted red)
 
   group     core
   mode      check: reads, runs checks, and exits 1 when one fails
@@ -412,6 +413,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
 
   examples  hs boundaries
             hs boundaries layers --json
+            hs boundaries layers --mermaid
   see also  hs domains, hs verify, hs lint
   aliases   boundary
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed

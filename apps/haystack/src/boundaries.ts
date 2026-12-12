@@ -218,8 +218,8 @@ function cycleIn(knot: string[], graph: Map<string, Set<string>>): string[] {
   return [...knot, start];
 }
 
-/** Every file the boundary covers, and its imports resolved to files. */
-export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge[]> {
+/** Every source file the boundary covers (relative to root, ignores applied). */
+export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<string>> {
   const adapter = ADAPTERS[b.language ?? "typescript"];
   if (!adapter) throw new Error(`no boundaries adapter for language "${b.language}" (known: ${Object.keys(ADAPTERS).join(", ")})`);
   const patterns = b.files ?? Object.values(b.modules).flat().map((g) => (g.endsWith("**") ? `${g}/${adapter.files}` : g));
@@ -228,6 +228,13 @@ export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge
   for (const p of patterns)
     for await (const f of new Bun.Glob(p).scan({ cwd: root, onlyFiles: true }))
       if (!f.includes("node_modules/") && !ignore.some((g) => g.match(f))) files.add(normalize(f));
+  return files;
+}
+
+/** Every file the boundary covers, and its imports resolved to files. */
+export async function importGraph(root: string, b: BoundaryConfig): Promise<Edge[]> {
+  const adapter = ADAPTERS[b.language ?? "typescript"]!;
+  const files = await sourceFiles(root, b);
   const edges: Edge[] = [];
   for (const from of files) {
     const text = readFileSync(join(root, from), "utf8");
@@ -355,6 +362,64 @@ export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): st
   if (r.fixed.length) out.push("", "  fixed (hs boundaries --update tightens the baseline):", ...r.fixed.map((v) => `    ${v}`));
   if (o.all && r.violations.length) out.push("", "  known:", ...r.violations.map((v) => `    ${v}`));
   if (o.all && r.knot.size) out.push("", `  largest knot: ${r.knot.files.join(", ")}`);
+  return out.join("\n");
+}
+
+/**
+ * NS-529: the module graph as a Mermaid flowchart, from the result the check already computed. One node per module
+ * (name and file count), one edge per module pair (import count); a crossing is dotted red, "✗ new" when above baseline.
+ * A boundary whose allow lists make a strict ordering (every layer on its own rank) draws each module as a band.
+ * Sorted, so it diffs cleanly. A picture, not a gate.
+ */
+export async function mermaidBoundary(root: string, b: BoundaryConfig, r: BoundaryResult): Promise<string> {
+  const files = await sourceFiles(root, b);
+  const count: Record<string, number> = {};
+  for (const f of files) {
+    const m = moduleOf(f, b.modules);
+    if (m) count[m] = (count[m] ?? 0) + 1;
+  }
+  const names = Object.keys(b.modules).sort();
+  const id = new Map<string, string>();
+  const used = new Set<string>();
+  for (const n of names) {
+    let k = `m_${n.replace(/[^A-Za-z0-9_]/g, "_")}`;
+    while (used.has(k)) k += "_";
+    used.add(k);
+    id.set(n, k);
+  }
+  const label = (s: string) => s.replace(/"/g, "#quot;");
+  const freshPairs = new Set(r.fresh.map((v) => v.split(" -> ")).map(([x, y]) => `${moduleOf(x!, b.modules)}>${moduleOf(y!, b.modules)}`));
+  // Ranks from the allow lists: a module sits above everything it may import.
+  const rank = new Map<string, number>();
+  const rankOf = (n: string, seen: string[] = []): number => {
+    if (rank.has(n)) return rank.get(n)!;
+    if (seen.includes(n)) return 0;
+    const v = Math.max(-1, ...(b.allow?.[n] ?? []).filter((d) => d in b.modules).map((d) => rankOf(d, [...seen, n]))) + 1;
+    rank.set(n, v);
+    return v;
+  };
+  for (const n of names) rankOf(n);
+  const layered = names.length > 1 && !!b.allow && names.every((n) => n in b.allow!) && new Set(rank.values()).size === names.length;
+  const out = ["flowchart TD"];
+  const node = (n: string, pad: string) => `${pad}${id.get(n)}["${label(n)}<br/>${count[n] ?? 0} file${count[n] === 1 ? "" : "s"}"]`;
+  if (layered) {
+    for (const n of [...names].sort((x, y) => rank.get(y)! - rank.get(x)! || x.localeCompare(y))) {
+      out.push(`  subgraph s_${id.get(n)!.slice(2)}["layer ${rank.get(n)}: ${label(n)}"]`, node(n, "    "), "  end");
+    }
+  } else for (const n of names) out.push(node(n, "  "));
+  const red: number[] = [];
+  let i = 0;
+  for (const a of Object.keys(r.graph).sort())
+    for (const c of Object.keys(r.graph[a]!).sort()) {
+      const n = r.graph[a]![c]!;
+      if (!id.has(a) || !id.has(c)) continue;
+      if (r.crossing.includes(`${a}>${c}`)) {
+        out.push(`  ${id.get(a)} -.->|"${n} ✗${freshPairs.has(`${a}>${c}`) ? " new" : ""}"| ${id.get(c)}`);
+        red.push(i);
+      } else out.push(`  ${id.get(a)} -->|"${n}"| ${id.get(c)}`);
+      i++;
+    }
+  for (const k of red) out.push(`  linkStyle ${k} stroke:#d33,color:#d33`);
   return out.join("\n");
 }
 

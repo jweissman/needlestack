@@ -7,11 +7,18 @@ async function boundariesRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
   // The architecture as a check (boundaries.ts): which imports cross a line, and which files knot together.
-  const { checkBoundary, renderBoundary, updateBaseline } = await import("../../boundaries.ts");
+  const { checkBoundary, mermaidBoundary, renderBoundary, updateBaseline } = await import("../../boundaries.ts");
   const all = Object.entries(ctx.config.boundary ?? {}).filter(([n]) => !action || n === action);
   if (!all.length) {
     console.log(action ? `no boundary ${action} (.haystack [boundary.${action}])` : "no boundaries declared: add [boundary.NAME] modules = {…} allow = {…} to .haystack (docs/ontology.md#boundaries)");
     return action ? 2 : 0;
+  }
+  if (o.flags.has("mermaid")) {
+    // A picture, not a gate (NS-529): only the flowchart on stdout, exit 0 whatever the violations.
+    if (all.length > 1) return (console.error(`--mermaid draws one boundary: name it (${all.map(([n]) => n).join(", ")})`), 2);
+    const [n, b] = all[0]!;
+    console.log(await mermaidBoundary(ctx.root, b, await checkBoundary(ctx.root, n, b)));
+    return 0;
   }
   let code = 0;
   const results = [];
@@ -36,11 +43,11 @@ export const command: Command = {
   order: 150,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["adopt", "update", "all"],
+  booleans: ["adopt", "update", "all", "mermaid"],
   summary: "module boundaries: imports crossing a line, cycles, the largest knot",
-  usage: ["boundaries [NAME] [--all] [--update|--adopt] [--json]", "                                      module boundaries: imports crossing a line, module cycles, the largest knot", "                                      of files; a ratchet over the set of violations (--adopt writes the first baseline)"],
+  usage: ["boundaries [NAME] [--all] [--update|--adopt] [--json] [--mermaid]", "                                      module boundaries: imports crossing a line, module cycles, the largest knot", "                                      of files; a ratchet over the set of violations (--adopt writes the first baseline);", "                                      --mermaid prints one boundary as a Mermaid flowchart (crossings dotted red)"],
   beyond: ["import graph"],
-  examples: ["boundaries", "boundaries layers --json"],
+  examples: ["boundaries", "boundaries layers --json", "boundaries layers --mermaid"],
   see: ["domains", "verify", "lint"],
   run: boundariesRun,
 };

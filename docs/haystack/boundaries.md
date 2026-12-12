@@ -34,6 +34,8 @@ Anything that resolves to no file in the repository, such as the standard
 library or an installed package, is not yours and is skipped. Each language is
 an adapter: it says which files are source, and what each one imports.
 
+**A picture** (NS-529). `hs boundaries layers --mermaid` prints the module graph as a Mermaid `flowchart TD`, to paste into a README or a PR: one node per module with its file count, one arrow per module pair labelled with its import count, crossings dotted red (`✗`, and `✗ new` above the baseline), layered boundaries drawn as bands. It is a picture, not a gate: exit 0 whatever the violations.
+
 **Why it matters alone.** Every codebase has an architecture in someone's
 head, and nothing holds it. A boundary is that architecture written down and
 checked in milliseconds.
