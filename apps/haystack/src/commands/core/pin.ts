@@ -17,6 +17,6 @@ export const command: Command = {
   beyond: ["check runs"],
   examples: ["pin NAME", "pin add NAME --command \"bun test x.test.ts\""],
   see: ["pins", "validate", "atlas"],
-  antonym: "no pin remove yet: delete the pin's line from the atlas by hand",
+  antonym: "pin remove NAME (takes it out of .haystack; refused while a gate requires it)",
   run: pinlikeRun,
 };

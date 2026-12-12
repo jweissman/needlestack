@@ -53,5 +53,6 @@ export const command: Command = {
   beyond: ["check runs"],
   examples: ["measure", "measure source_lines"],
   see: ["ratchet", "gate", "verify"],
+  antonym: "measure remove NAME (takes it out of .haystack; refused while a gate requires it)",
   run: measureRun,
 };

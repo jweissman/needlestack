@@ -2,7 +2,7 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
-import { EFFECTS, commandForm, type Command, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm, commandText, type Command, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { discoverScripts, isBuiltin, supportDir } from "./support-scripts.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
@@ -72,7 +72,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     if (isBuiltin(name) && !builtinConsumes(config, name)) add("warning", task.script ?? `.haystack [support.${name}]`, "support-name-collision", `${task.script ? `script ${task.script}` : `support task ${name}`} has the name of the built-in command ${name}: hs ${name} runs the built-in; run the task as hs support ${name}`);
   // A script some [support.*] table already runs is described by that table.
   const scripts = discoverScripts(root, supportDir(config));
-  const commands = Object.values(config.support ?? {}).map((t) => (t.command ?? "").replace(/^exec\s+/, ""));
+  const commands = Object.values(config.support ?? {}).map((t) => commandText(t.command ?? "").replace(/^exec\s+/, ""));
   const runs = (path: string) => commands.some((c) => c.split(/[\s"'`;&|()]+/).some((w) => w.replace(/^\.\//, "") === path));
   const undescribed = scripts.undescribed.filter((p) => !runs(p));
   if (undescribed.length) add("warning", `${scripts.dir}/`, "support-script-undescribed", `${undescribed.length} executable${undescribed.length > 1 ? "s" : ""} in ${scripts.dir}/ without a '# hs: DESCRIPTION' line near the top, so not support tasks: ${undescribed.join(", ")}`);

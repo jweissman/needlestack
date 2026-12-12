@@ -266,7 +266,7 @@ test("a man page has examples, see also and an antonym where one exists; every l
   const page = manPage(COMMANDS.find("verify")!);
   expect(page).toContain("examples  hs verify");
   expect(page).toContain("see also  hs gate");
-  expect(manPage(COMMANDS.find("lane")!)).toContain("antonym   lane rm");
+  expect(manPage(COMMANDS.find("lane")!)).toContain("antonym   lane remove");
   expect(manPage(COMMANDS.find("register")!)).toContain("antonym   none:");
   // An example is a real line: it names its own command and every flag it uses is one the command takes.
   for (const c of COMMANDS.all.filter((x) => !x.hidden))

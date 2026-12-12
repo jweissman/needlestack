@@ -17,6 +17,6 @@ export const command: Command = {
   beyond: ["check runs"],
   examples: ["ratchet tests_haystack", "ratchet tests_haystack --trend", "ratchet add NAME --command \"grep -rc TODO src\""],
   see: ["ratchets", "measure"],
-  antonym: "no ratchet remove yet: delete its [ratchet.NAME] table and ratchets/NAME.json by hand",
+  antonym: "ratchet remove NAME (takes it out of .haystack; its baseline file stays, and is named)",
   run: pinlikeRun,
 };

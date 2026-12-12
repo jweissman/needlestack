@@ -36,5 +36,8 @@ export const command: Command = {
     "                                      read-only: GET only, no actions; Ctrl-C stops",
   ],
   beyond: ["git"],
+  examples: ["site --serve", "site --serve --port 8080", "site --out public"],
+  see: ["atlas", "doctor"],
+  antonym: "none: --serve stops with Ctrl-C and the built directory is plain files to delete",
   run: siteRun,
 };

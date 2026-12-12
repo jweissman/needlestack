@@ -262,7 +262,7 @@ hs pin — one pin: its definition and last reading; add, remove, run
   examples  hs pin NAME
             hs pin add NAME --command "bun test x.test.ts"
   see also  hs pins, hs validate, hs atlas
-  antonym   no pin remove yet: delete the pin's line from the atlas by hand
+  antonym   pin remove NAME (takes it out of .haystack; refused while a gate requires it)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -309,7 +309,7 @@ hs ratchet — one ratchet: its definition, baseline and last reading; add, remo
             hs ratchet tests_haystack --trend
             hs ratchet add NAME --command "grep -rc TODO src"
   see also  hs ratchets, hs measure
-  antonym   no ratchet remove yet: delete its [ratchet.NAME] table and ratchets/NAME.json by hand
+  antonym   ratchet remove NAME (takes it out of .haystack; its baseline file stays, and is named)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -325,6 +325,12 @@ hs site — the docs site: built to a directory, or served live and read-only on
   group     core
   mode      write: changes files at once, without a dry run
   needs     no kernel operation yet · beyond the kernel: git
+
+  examples  hs site --serve
+            hs site --serve --port 8080
+            hs site --out public
+  see also  hs atlas, hs doctor
+  antonym   none: --serve stops with Ctrl-C and the built directory is plain files to delete
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -345,6 +351,7 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
   examples  hs measure
             hs measure source_lines
   see also  hs ratchet, hs gate, hs verify
+  antonym   measure remove NAME (takes it out of .haystack; refused while a gate requires it)
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -616,8 +623,8 @@ hs plan — size a piece of work, find its register rows, propose the missing on
   mode      show: reads only
   needs     kernel items, atlas · beyond the kernel: git history, docs, an optional advisor command
 
-  examples  hs hs plan "landing queue that survives a crash"
-            hs hs plan "faster stats" --verbose
+  examples  hs plan "landing queue that survives a crash"
+            hs plan "faster stats" --verbose
   see also  hs register, hs next, hs atlas, hs sprint
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -656,8 +663,8 @@ hs decide — every open question that needs a person's ruling, one line each; r
   needs     kernel items · beyond the kernel: notes, design docs, decision records
 
   examples  hs decide
-            hs decide D1 --ruling "yes"
-  see also  hs register, hs atlas
+            hs decide D1 --ruling "ship it" --apply
+  see also  hs decisions
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the questions were written (or a ruling planned or applied)
             2  not a use of the command, or hs failed (a message on stderr)
@@ -727,7 +734,7 @@ hs lane — working copies for work in flight: list, add, adopt, remove
   examples  hs lane list
             hs lane list --json
   see also  hs land, hs landing, hs lease
-  antonym   lane rm (removes the working copy lane new made)
+  antonym   lane remove ID (removes the working copy lane new made)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

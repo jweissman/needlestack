@@ -30,7 +30,7 @@ export const command: Command = {
   group: "workflow",
   order: 15,
   mode: "show",
-  examples: ['hs plan "landing queue that survives a crash"', 'hs plan "faster stats" --verbose'],
+  examples: ['plan "landing queue that survives a crash"', 'plan "faster stats" --verbose'],
   see: ["register", "next", "atlas", "sprint"],
   summary: "size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next",
   usage: ['plan "TEXT" [--days N] [--verbose] [--json]', "                                      sizes the work (initiative, epic, story, defect), ranks its register rows,", "                                      proposes missing rows as `hs register add` lines (never applied), lists recent", "                                      commits and proofs of its capabilities and the designs that mention it; an", "                                      optional [plan] advisor in .haystack reads it all and its answer is shown"],
