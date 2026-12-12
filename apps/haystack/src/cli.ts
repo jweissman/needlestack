@@ -20,6 +20,7 @@ import { expandAlias } from "./aliases.ts";
 import { IDEAS, START } from "./commands/texts.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { styleOutput } from "./style.ts";
+import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();

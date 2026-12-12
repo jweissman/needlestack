@@ -261,8 +261,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       }
       return 0;
     }
-    if (json) console.log(JSON.stringify({ items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}) }, null, 2));
-    else {
+    if (json) {
+      const stale = (await import("../staleness.ts")).staleNote();
+      console.log(JSON.stringify({ items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}), ...(stale ? { stale } : {}) }, null, 2));
+    } else {
       // A terminal cuts a line at its width; a pipe and --json never do.
       const cols = process.stdout.isTTY ? process.stdout.columns : undefined;
       const cut = (l: string) => (cols && l.length > cols ? `${l.slice(0, Math.max(0, cols - 1))}…` : l);

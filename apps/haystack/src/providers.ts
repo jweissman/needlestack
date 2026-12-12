@@ -69,6 +69,8 @@ export interface ProviderResult {
   provider: string;
   revision: string;
   at: string;
+  /** The cache key of the run this result came from (command, revision, digest of its inputs): reads compare it (NS-520). */
+  input?: string;
   /** Pins the provider vouched for (each one checked against the atlas). */
   pins: AtlasPinResult[];
   /** Why the provider as a whole could not be believed; each fault is also a pin that does not hold. */
@@ -319,12 +321,15 @@ export interface ProviderOutput {
   reused?: boolean;
 }
 
+/** The command part of a provider's cache key: the revision without +dirty, so an uncommitted edit changes only the inputs' digest. */
+export const providerCommand = (p: ProviderConfig, revision: string) => `${p.command}#${revision.replace(/\+dirty$/, "")}`;
+
 /** Runs each provider's command once (cached by its inputs and the revision). Reading the output is separate. */
 export async function runProviders(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }): Promise<ProviderOutput[]> {
   const out: ProviderOutput[] = [];
   for (const [name, p] of providersOf(config)) {
     // Bound to the revision and the inputs' digest: the revision is part of the key, so a new commit runs it again.
-    const { result, key, cached: reused } = await cached({ ...o, peek: o.reuseOnly }, `provider:${name}`, `${p.command}#${o.revision.replace(/\+dirty$/, "")}`, p.inputs, async () => {
+    const { result, key, cached: reused } = await cached({ ...o, peek: o.reuseOnly }, `provider:${name}`, providerCommand(p, o.revision), p.inputs, async () => {
       if (o.reuseOnly) return { text: "", failed: `provider ${name}: no accepted result for current inputs` };
       const r = await o.run(p.command, p.timeout);
       if (r.timedOut || r.exitCode !== 0)
@@ -361,7 +366,7 @@ export function judgeProviders(
   const atlasSource = typeof config.atlas === "string" ? config.atlas : config.atlas?.source;
   return outputs.map((r) => {
     const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds);
-    const done: ProviderResult = { ...read, at: new Date().toISOString() };
+    const done: ProviderResult = { ...read, at: new Date().toISOString(), ...(r.input ? { input: r.input } : {}) };
     // What .haystack makes it the authority for, it must give: a register source needs items, an atlas capabilities.
     if (!r.failed) {
       if (config.register?.sources?.includes(`provider:${r.name}`) && !done.items) done.faults.push(`provider ${r.name}: [register] sources names it, but it gave no items list`);
@@ -476,3 +481,9 @@ export function asPins(results: ProviderResult[]): AtlasPinResult[] {
     return [...r.pins, ...loose.map((f) => ({ name: `provider:${r.provider}`, capability: "", claim: f, holds: false, detail: [f] }))];
   });
 }
+
+let freshener: ((root: string, config?: { provider?: Record<string, ProviderConfig> }) => Promise<void>) | undefined;
+/** staleness.ts registers how a read brings a provider up to date (NS-520); it runs a provider, so the layers beneath cannot import it. */
+export const setFreshener = (f: typeof freshener) => void (freshener = f);
+/** Before a read uses a provider's last result: re-run it if its declared inputs changed since (NS-520). A no-op where nothing registered. */
+export const freshenProvided = (root: string, config?: { provider?: Record<string, ProviderConfig> }) => freshener?.(root, config) ?? Promise.resolve();

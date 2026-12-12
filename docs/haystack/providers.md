@@ -231,3 +231,7 @@ format it likes (magpie's are `spec/limits.mag`). A manifest may list them as
   `specs/route_lines: 3 → 2: change spec/limits.mag:7 by hand`. Nothing is ever
   loosened by hs.
 
+
+## Reads and changed inputs
+
+A read that uses a provider's items (`hs register`, `atlas`, `stats` and the rest) compares the digest of the provider's declared `inputs` with the one its last result was made from. If they differ, hs re-runs that provider alone, answers from the fresh result, keeps it, and prints `hs: provider NAME: its inputs changed since the last snapshot; re-ran it (2.1s)` on stderr. If the re-run fails, the answer comes from the snapshot and says so (with `--json`, a top-level `stale`). The native `hsr` answers only where no provider is declared, and hands every other repository to hs.

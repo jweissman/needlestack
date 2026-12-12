@@ -852,6 +852,7 @@ export async function planAdd(
  */
 export async function providerRows(root: string, source: string, provided?: Provided): Promise<RegisterRow[] | undefined> {
   const name = source.slice("provider:".length);
+  if (!provided && root) await (await import("./providers.ts")).freshenProvided(root);
   const items = provided ? provided[name] : (await import("./providers.ts")).providedItems(root, name);
   // A date rides in the state cell as a Markdown register writes it ("open (2026-11-20)"), so age reads one way.
   return items?.map((i, k) => ({

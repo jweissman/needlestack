@@ -111,3 +111,29 @@ pub fn hand_over(args: &[String]) -> crate::Result<u8> {
         Ok(status.code().unwrap_or(1).clamp(0, 255) as u8)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::native;
+    use std::fs;
+
+    // NS-520: hsr answers natively only where no provider is declared. A provider's snapshot can be stale against its
+    // inputs, and the check that says so (and re-runs it) lives in the TypeScript hs, so hsr hands every such repository over.
+    #[test]
+    fn a_repository_with_a_provider_is_handed_over_never_answered_from_a_snapshot() {
+        let dir = std::env::temp_dir().join(format!("hsr-ns520-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let args = |root: &std::path::Path| {
+            ["--root", root.to_str().unwrap(), "register", "--json"].map(str::to_owned)
+        };
+        fs::write(dir.join(".haystack"), "[register]\nsources = [\"BUGS.md\"]\n").unwrap();
+        assert!(native(&args(&dir)).is_some());
+        fs::write(
+            dir.join(".haystack"),
+            "[register]\nsources = [\"provider:bugs\"]\n[provider.bugs]\ncommand = \"bun provide.ts\"\ninputs = [\"bugs.md\"]\n",
+        )
+        .unwrap();
+        assert!(native(&args(&dir)).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

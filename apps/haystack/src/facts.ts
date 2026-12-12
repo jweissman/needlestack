@@ -18,7 +18,7 @@ import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -164,6 +164,7 @@ const providedPins = (results: ProviderResult[]) => results.flatMap((r) => r.pin
  * their capabilities and pins, and a word when those are older than HEAD or the last attempt failed.
  */
 export async function readAtlas(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
+  await freshenProvided(root, config);
   const results = lastProvided(root, config);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
   const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));

@@ -221,6 +221,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
 
   // Numeric ratchets providers supply (NS-333), from each provider's last accepted result (reading runs nothing).
   const { lastProvided } = await import("./providers.ts");
+  await (await import("./providers.ts")).freshenProvided(ctx.root, ctx.config);
   const { judge } = await import("./execute.ts");
   for (const r of lastProvided(ctx.root, ctx.config)) {
     for (const x of r.ratchets ?? []) {
