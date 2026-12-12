@@ -27,7 +27,7 @@ test("hs stats is a few lines and points at its sections; a section shows that p
   expect(s.code).toBe(0);
   const lines = s.out.trimEnd().split("\n");
   expect(lines.length).toBeLessThanOrEqual(7);
-  expect(s.out).toContain("1 open · 1 P1");
+  expect(s.out).toContain("1 open (1 with no owner) · 1 P1");
   expect(s.out).toContain("hs stats register");
   expect(s.out).not.toContain("REGISTER");
   expect(hs(root, "stats", "register").out).toContain("REGISTER");
@@ -35,9 +35,15 @@ test("hs stats is a few lines and points at its sections; a section shows that p
   // NS-512: the sprint section; `plan` is its quiet old name.
   expect(hs(root, "stats", "sprint").code).toBe(0);
   expect(hs(root, "stats", "plan").out).toBe(hs(root, "stats", "sprint").out);
+  // NS-522: proof is the section's name; `evidence` is its quiet old one.
+  expect(hs(root, "stats", "proof").out).toContain("PROOF");
+  expect(hs(root, "stats", "evidence").out).toBe(hs(root, "stats", "proof").out);
+  // The summary opens with one plain sentence; kinds count open items.
+  expect(s.out.split("\n")[1]).toMatch(/^  no lanes in flight; nothing blocked; next: /);
+  expect(hs(root, "stats", "register").out).toMatch(/kinds +open .*\(all time: /);
   const bad = hs(root, "stats", "nope");
   expect(bad.code).toBe(2);
-  expect(bad.err).toContain("register, sprint, gates, evidence, recent, news, attention, health, doctor or all");
+  expect(bad.err).toContain("register, sprint, gates, proof, recent, news, attention, health, doctor or all");
 });
 
 test("a passing check is one line: the verdict and where it was judged", () => {

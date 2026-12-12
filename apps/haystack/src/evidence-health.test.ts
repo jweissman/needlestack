@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { evidenceHealth, evidenceLine, renderEvidenceHealth } from "./evidence-health.ts";
+import { evidenceHealth, proofLine, renderEvidenceHealth } from "./evidence-health.ts";
 
 // NS-212: a fixture repository, no network, nothing run.
 
@@ -61,7 +61,11 @@ test("each part is a count and the rows behind it", async () => {
   expect(e.unowned.rows).toEqual([{ id: "T-2", pri: "P2" }]);
   expect(e.age.last_verify).toBeNull();
   expect(e.age.unrecorded.count).toBe(5);
-  expect(evidenceLine(e)).toContain("2 proofs gone");
+  expect(proofLine(e)).toContain("2 proofs gone");
+  // NS-522: plain words; unowned work is the work line's, not this one's.
+  expect(proofLine(e)).toContain("0 of 5 claims checked here");
+  expect(proofLine(e)).toContain("2 tests or files each hold up 3+ claims");
+  expect(proofLine(e)).not.toContain("unowned");
 });
 
 test("the human view shows at most five rows and says how to see the rest", async () => {

@@ -15,7 +15,7 @@ import { haystackDir } from "./state.ts";
 
 export const TTL_MS = 30_000;
 const FILE = "stats-cache.json";
-const SCHEMA = 1;
+const SCHEMA = 2;
 /** Local state that changes with every run and is not something the report reads. */
 const SKIP = new Set([FILE, "cache.json", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
 

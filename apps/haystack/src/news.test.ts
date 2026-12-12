@@ -83,7 +83,7 @@ test("news: --days widens the window; --json has one key per section and the lin
 test("the mission line heads stats, attention, health, in text and as a mission field in json", async () => {
   fixture();
   // hs stats shows the mission as its readiness gate, the one bar (NS-485); attention and health lead with the line.
-  expect((await hs("stats")).stdout.split("\n")[1]).toMatch(/^ {2}ready +(?:[█░]+ \d+\/\d+ targets hold · )?mission keen-otter/);
+  expect((await hs("stats")).stdout.split("\n")[2]).toMatch(/^ {2}ready +(?:[█░]+ \d+\/\d+ targets hold · )?mission keen-otter/);
   for (const cmd of ["stats", "attention", "health"]) {
     const t = await hs(cmd);
     if (cmd !== "stats") expect(t.stdout.split("\n")[0]).toMatch(/^mission m1-alpha-r1 keen-otter · /);
@@ -104,10 +104,10 @@ test("without missions the output is unchanged: no mission line, no mission fiel
   const bare = same((await hs("stats")).stdout);
   put(".haystack", config());
   const led = (await hs("stats")).stdout;
-  // stats: the ready line is the only addition, second after the title.
+  // stats: the ready line is the only addition, after the title and the one-sentence opening (NS-522).
   const lines = same(led).split("\n");
-  expect(lines[1]).toContain("ready");
-  expect([lines[0], ...lines.slice(2)].join("\n")).toBe(bare);
+  expect(lines[2]).toContain("ready");
+  expect([...lines.slice(0, 2), ...lines.slice(3)].join("\n")).toBe(bare);
 });
 
 test("pure: decisions and the initiative seam", () => {

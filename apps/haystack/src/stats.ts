@@ -20,7 +20,7 @@ import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
 import { gitDirOf } from "./gitmemo.ts";
 import { queueLine, readQueue } from "./landing-queue.ts";
-import { evidenceHealth, evidenceLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
+import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
 export interface NotRun {
@@ -39,6 +39,8 @@ export interface Stats {
     by_state: Record<string, number>;
     by_kind: Record<string, number>;
     open_by_priority: Record<string, number>;
+    /** Open items by kind (NS-522): `by_kind` counts every item ever, closed ones included. */
+    open_by_kind: Record<string, number>;
     /** Open items by role (NS-302): observations, candidates, commitments. */
     open_by_role: Record<string, number>;
     faults: string[];
@@ -77,6 +79,10 @@ export interface Stats {
   notes: { untriaged: number; oldest: string | null };
   /** The identity census's one line, when IDs are not in it yet (NS-404). */
   census?: string;
+  /** Lanes with commits ahead of trunk, not landed and whose item is not closed (NS-522): work in flight. */
+  lanes: { in_flight: { id: string; item?: string; ahead: number }[] };
+  /** What the landing queue holds, as counts and the entries that need a person (NS-522). */
+  queue: { landing: number; queued: number; blocked: string[] };
   /** The landing queue in a line ("2 queued · 1 held"), present only when something waits or the log has a fault (NS-362). */
   landing?: string;
   /** NS-212: what the claims lean on and where proof is missing; every count has its rows (evidence-health.ts). */
@@ -124,6 +130,52 @@ function landingOf(root: string): { landing?: string } {
     return line ? { landing: line } : {};
   } catch {
     return {};
+  }
+}
+
+/** Lanes in flight: ahead of trunk, not landed at their tip, their item not closed. One process for the worktree lanes (NS-522). */
+async function lanesOf(ctx: RunContext, stateOf: (id: string) => string | undefined): Promise<Stats["lanes"]> {
+  const none = { in_flight: [] };
+  try {
+    const { readLanes } = await import("./lanes.ts");
+    const lanes = await readLanes(ctx.root);
+    if (!lanes.length) return none;
+    const trunk = ctx.config.land?.trunk ?? "main";
+    const refs = git(ctx.root, "for-each-ref", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})`, "refs/heads");
+    if (refs === null) return none;
+    const by = new Map(refs.split("\n").filter(Boolean).map((l) => {
+      const [name, sha, ab] = l.split("\t") as [string, string, string];
+      return [name, { sha, ahead: Number(ab.split(" ")[0]) }] as const;
+    }));
+    const in_flight: Stats["lanes"]["in_flight"] = [];
+    for (const l of lanes) {
+      if (!existsSync(l.path) || (l.item && stateOf(l.item) === "closed")) continue;
+      let sha: string | undefined;
+      let ahead: number;
+      if (l.kind === "clone") {
+        const r = Bun.spawnSync(["git", "rev-list", "--count", `${l.base}..HEAD`], { cwd: l.path, stdout: "pipe", stderr: "ignore" });
+        ahead = Number(r.stdout.toString().trim());
+      } else {
+        const b = by.get(l.branch);
+        sha = b?.sha;
+        ahead = b?.ahead ?? 0;
+      }
+      if (l.landed && sha && l.landed.tip === sha) continue;
+      if (ahead > 0) in_flight.push({ id: l.id, ...(l.item ? { item: l.item } : {}), ahead });
+    }
+    return { in_flight };
+  } catch {
+    return none;
+  }
+}
+
+function queueOf(root: string): Stats["queue"] {
+  try {
+    const q = readQueue(root);
+    const n = (...states: string[]) => q.items.filter((i) => states.includes(i.state)).length;
+    return { landing: n("gating", "landing", "waiting-for-ci"), queued: n("queued"), blocked: q.items.filter((i) => ["held", "failed", "remote-red", "unpublished"].includes(i.state)).map((i) => i.id) };
+  } catch {
+    return { landing: 0, queued: 0, blocked: [] };
   }
 }
 
@@ -293,6 +345,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       total: work.length,
       by_state: count(work, (i) => stateOf(i) || "unset"),
       by_kind: count(work, (i) => i.kind),
+      open_by_kind: count(open, (i) => i.kind),
       // NS-468: a priority hs cannot read (a shifted cell, prose) is counted as unreadable, not as a priority of its own.
       open_by_priority: count(open, (i) => (!i.pri ? "none" : /^P[0-9]$/.test(i.pri.trim()) ? i.pri.trim() : "unreadable (hs lint)")),
       open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
@@ -336,6 +389,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       const open = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged);
       return { untriaged: open.length, oldest: open[0]?.at ?? null };
     })(),
+    lanes: await lanesOf(ctx, (id) => (eff.get(id) ? stateOf(byId.get(id)!) : undefined)),
+    queue: queueOf(ctx.root),
     ...landingOf(ctx.root),
     ...(await (async () => {
       const { censusNotice } = await import("./execute.ts");
@@ -361,11 +416,22 @@ function ago(iso: string | undefined, now: Date): string {
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const tally = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `${k} ${v}`).join(" · ") || "none";
+/** One plain sentence: what is in flight, what is blocked, and the one thing to do next (NS-522). */
+export function headline(s: Stats): string {
+  const lanes = s.lanes.in_flight.length;
+  const q = s.queue;
+  const flight = lanes ? `${lanes} lane${lanes === 1 ? "" : "s"} in flight` : "no lanes in flight";
+  const landing = [q.landing && `${q.landing} landing`, q.queued && `${q.queued} queued`].filter(Boolean).join(", ");
+  const blocked = q.blocked.length ? `${q.blocked.length} blocked (${q.blocked.slice(0, 2).join(", ")}${q.blocked.length > 2 ? ", …" : ""})` : "nothing blocked";
+  const next = s.next[0] ? `next: ${s.next[0].id}` : "nothing ready to start";
+  return `${[flight, landing].filter(Boolean).join(", ")}; ${blocked}; ${next}`;
+}
+
 /** A readiness gate's bar (NS-485: bars are for readiness gates only). */
 export const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "░") : "░░░░░░░░░░");
 
 /** What `hs stats SECTION` shows; `all` is every one. */
-export const SECTIONS = ["register", "sprint", "gates", "evidence", "recent"] as const;
+export const SECTIONS = ["register", "sprint", "gates", "proof", "recent"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** The first line: where this is. */
@@ -381,18 +447,19 @@ const markOf = (g: Stats["gates"][number]) => (g.inputs_changed ? "?" : g.status
  * one bar; open work by what matters; the last verdicts; the next thing; and where to look deeper.
  */
 export function summary(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): string {
-  const out: string[] = [`${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`];
+  const out: string[] = [`${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`, `  ${headline(s)}`];
   if (extra.ready)
     out.push(extra.ready.total ? `  ready    ${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `  ready    ${extra.ready.what}: no targets declared yet`);
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
   const urgent = ["P0", "P1"].filter((k) => r.open_by_priority[k]).map((k) => `${r.open_by_priority[k]} ${k}`);
-  out.push(`  work     ${open} open${urgent.length ? ` · ${urgent.join(" · ")}` : ""}${s.notes.untriaged ? ` · ${s.notes.untriaged} note${s.notes.untriaged === 1 ? "" : "s"} to triage` : ""}${r.faults.length ? ` · ✗ ${r.faults.length} register fault${r.faults.length === 1 ? "" : "s"} (hs lint)` : ""}${r.partial?.length ? ` · ? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)` : ""}`);
+  const unowned = s.evidence.unowned.count;
+  out.push(`  work     ${open} open${unowned ? ` (${unowned} with no owner)` : ""}${urgent.length ? ` · ${urgent.join(" · ")}` : ""}${s.notes.untriaged ? ` · ${s.notes.untriaged} note${s.notes.untriaged === 1 ? "" : "s"} to triage` : ""}${r.faults.length ? ` · ✗ ${r.faults.length} register fault${r.faults.length === 1 ? "" : "s"} (hs lint)` : ""}${r.partial?.length ? ` · ? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)` : ""}`);
   const seen = new Set<string>();
   const gates = s.gates.filter((g) => !seen.has(g.capability) && seen.add(g.capability)).slice(0, 3);
   out.push(`  gates    ${gates.length ? gates.map((g) => `${markOf(g)} ${g.capability} ${ago(g.at, now)}${g.behind_head ? " (stale)" : ""}`).join("  ·  ") : "none run yet: hs verify"}`);
-  const proof = evidenceLine(s.evidence);
-  if (proof) out.push(`  evidence ${proof} (hs stats evidence)`);
+  const proof = proofLine(s.evidence);
+  if (proof) out.push(`  proof    ${proof} (hs stats proof)`);
   if (s.next[0]) out.push(`  next     ${s.next[0].id} ${cut(s.next[0].what, 72)}`);
   out.push(`  more     hs stats ${SECTIONS.join(" · ")} · all`);
   return out.join("\n");
@@ -410,7 +477,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
   const lostWhy = r.partial?.length ? `  · PARTIAL, absence unknown: ${r.partial.map((p) => `${p.source} is ${p.why} (${p.restore})`).join("; ")}` : "";
   add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${lostWhy || (r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`)}`);
-  add(`  kinds      ${tally(r.by_kind)}`);
+  add(`  kinds      open ${tally(r.open_by_kind ?? {})} (all time: ${tally(r.by_kind)})`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
   const f = s.flow;
@@ -480,7 +547,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   add("");
   }
 
-  if (want("evidence")) add(renderEvidenceHealth(s.evidence, { full: opts.full, now }), "");
+  if (want("proof")) add(renderEvidenceHealth(s.evidence, { full: opts.full, now }), "");
 
   if (want("recent")) {
   add("RECENT");

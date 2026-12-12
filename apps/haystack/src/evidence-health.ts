@@ -101,7 +101,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
 export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
   const LIMIT = 5;
-  const out = ["EVIDENCE     what the claims lean on, read from the atlas, pins and receipts (nothing runs)"];
+  const out = ["PROOF        what the claims lean on, read from the atlas, pins and receipts (nothing runs)"];
   const part = (label: string, count: number, rows: string[], none: string, of = "") => {
     out.push(`  ${label}  ${count}${count ? of : ` ${none}`}`);
     for (const r of opts.full ? rows : rows.slice(0, LIMIT)) out.push(`      ${r}`);
@@ -118,14 +118,14 @@ export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; 
   return out.join("\n");
 }
 
-/** One summary line, or nothing when every part is clear. */
-export function evidenceLine(e: EvidenceHealth): string | undefined {
+/** One summary line in plain words, or nothing when there is nothing to say (NS-522). The unowned count is the work line's. */
+export function proofLine(e: EvidenceHealth): string | undefined {
+  const checked = e.age.pins - e.age.unrecorded.count;
   const bits = [
+    e.age.pins && `${checked} of ${e.age.pins} claims checked here`,
     e.gone.count && `${e.gone.count} proof${e.gone.count === 1 ? "" : "s"} gone`,
     e.unproven.count && `${e.unproven.count} open without a pin`,
-    e.unowned.count && `${e.unowned.count} P0-P2 unowned`,
-    e.fragile.count && `${e.fragile.count} fragile`,
-    e.age.unrecorded.count && `${e.age.unrecorded.count}/${e.age.pins} pins unrecorded`,
+    e.fragile.count && `${e.fragile.count} test${e.fragile.count === 1 ? "" : "s"} or file${e.fragile.count === 1 ? "" : "s"} each hold${e.fragile.count === 1 ? "s" : ""} up ${FRAGILE_AT}+ claims`,
   ].filter(Boolean);
   return bits.length ? bits.join(" · ") : undefined;
 }
