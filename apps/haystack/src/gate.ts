@@ -5,6 +5,9 @@ import { commandText, type Gate } from "../../../packages/protocol/src/index.ts"
 import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
 import { envelope, outcomeOf, outcomeRow, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
 import { readRegister, type Item } from "./register.ts";
+import { isPure } from "./state.ts";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 
 import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerShape, requirementProblem, type Declared } from "./requirements.ts";
 export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
@@ -188,28 +191,87 @@ export function gateProgress(gate: string): ((req: string) => (r: { passed: bool
   };
 }
 
-/** Runs each requirement in order (sequential: checks share the cache file and the machine). */
-export async function runGate(ctx: RunContext, name: string): Promise<GateResult> {
+/** Where this clone times its support tasks: the shared git dir's haystack/durations.json, so a linked worktree (a landing's) reads what the main one recorded. */
+function timesPath(root: string): string | undefined {
+  if (isPure()) return undefined;
+  try {
+    const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: root, stderr: "ignore" });
+    if (r.exitCode !== 0) return undefined;
+    const dir = r.stdout.toString().trim();
+    return join(isAbsolute(dir) ? dir : join(root, dir), "haystack", "durations.json");
+  } catch {
+    return undefined;
+  }
+}
+
+const TIMES = "gate:";
+function readTimes(file: string | undefined): Record<string, number> {
+  try {
+    return file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The order a gate runs its requirements in (NS-525): built-ins first (lint, pins, ratchets, boundaries, register rules, ...),
+ * then `repo:TASK` shortest recorded time first. Times within 1 s tie and keep declared order; a task with no record ties with
+ * everything, so a first run keeps declared order. Fail-fast gates pass a 40 ms `tie`: stopping early is the point, so a task
+ * clearly cheaper by record goes first. Returns indexes into `reqs`.
+ */
+export function runOrder(reqs: string[], times: Record<string, number>, tie = 1000): number[] {
+  const isTask = (r: string) => r.trim().startsWith("repo:");
+  const order = reqs.map((_, i) => i).filter((i) => !isTask(reqs[i]!));
+  const rest = reqs.map((_, i) => i).filter((i) => isTask(reqs[i]!));
+  const t = (i: number) => times[`${TIMES}${reqs[i]!.trim()}`];
+  while (rest.length) {
+    // The first declared task that no other is known to beat by more than a second.
+    const at = rest.findIndex((c) => !rest.some((o) => t(c) !== undefined && t(o) !== undefined && t(c)! - t(o)! > tie));
+    order.push(...rest.splice(at < 0 ? 0 : at, 1));
+  }
+  return order;
+}
+
+/** Runs each requirement (sequential: checks share the cache file and the machine) in `runOrder`; the result lists them as declared. `failFast` overrides the gate's mode (a bisect trial needs only pass or fail). */
+export async function runGate(ctx: RunContext, name: string, opts: { failFast?: boolean } = {}): Promise<GateResult> {
   const gate = gates(ctx.config)[name];
   if (!gate) throw new Error(`no gate named ${name} (gates: ${Object.keys(gates(ctx.config)).join(", ")})`);
   // A fresh memo for this run (NS-450): support tasks run once in it, and never leak into a later gate.
   ctx = { ...ctx, tasks: new Map() };
   const requirements: RequirementResult[] = [];
-  const mode = gate.mode ?? "collect";
+  const mode = opts.failFast ? "fail-fast" : (gate.mode ?? "collect");
   if (mode !== "collect" && mode !== "fail-fast") throw new Error(`gate ${name}: mode must be "fail-fast" or "collect", not "${mode}"`);
   let blocker: string | undefined;
   const progress = gateProgress(name);
   const gateStarted = performance.now();
-  for (const req of gate.requires ?? []) {
+  const declared = gate.requires ?? [];
+  const file = timesPath(ctx.root);
+  const times = readTimes(file);
+  const timed: Record<string, number> = {};
+  const ran = new Map<number, RequirementResult>();
+  for (const i of runOrder(declared, times, mode === "fail-fast" ? 40 : 1000)) {
+    const req = declared[i]!;
     if (blocker) {
-      requirements.push({ requirement: req, passed: false, detail: [`blocked by ${blocker}`], outcome: "unknown", causes: ["blocked"], notRun: true, blockedBy: blocker });
+      ran.set(i, { requirement: req, passed: false, detail: [`blocked by ${blocker}`], outcome: "unknown", causes: ["blocked"], notRun: true, blockedBy: blocker });
       continue;
     }
     const ended = progress?.(req.trim());
+    const began = performance.now();
     const r = await requirement(ctx, req.trim(), name);
     ended?.(r);
-    requirements.push({ requirement: req, ...r, outcome: r.outcome ?? (r.passed ? "holds" : "fails") });
+    // A task that really ran leaves its time for the next gate's ordering; one answered from a cache says nothing about its cost.
+    if (req.trim().startsWith("repo:") && !r.observations?.some((o) => o.execution === "reused")) timed[`${TIMES}${req.trim()}`] = Math.round(performance.now() - began);
+    ran.set(i, { requirement: req, ...r, outcome: r.outcome ?? (r.passed ? "holds" : "fails") });
     if (mode === "fail-fast" && !r.passed) blocker = req.trim();
+  }
+  requirements.push(...declared.map((_, i) => ran.get(i)!));
+  if (file && Object.keys(timed).length) {
+    try {
+      mkdirSync(join(file, ".."), { recursive: true });
+      writeFileSync(file, `${JSON.stringify({ ...readTimes(file), ...timed })}\n`);
+    } catch {
+      // a timing that cannot be kept is not worth failing a gate for
+    }
   }
   if (progress) console.error(`gate ${name}: ${requirements.every((r) => r.passed) ? "passes" : "fails"} in ${took(performance.now() - gateStarted)}`);
   const failures = requirements.filter((r) => !r.passed && !r.notRun).flatMap((r) => (r.detail.length ? r.detail.map((d) => `${r.requirement}: ${d}`) : [`${r.requirement}: failed`]));

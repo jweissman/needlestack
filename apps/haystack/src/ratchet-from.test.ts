@@ -131,13 +131,13 @@ test("output without the pattern leaves the ratchet unknown, not failed and not 
   }
 });
 
-test("fail-fast: a failing task blocks the ratchet after it, and the task still ran once", async () => {
+test("fail-fast: a ratchet declared after a task runs before it (built-ins first, NS-525), and the task still ran once", async () => {
   const f = await fixture({ print: "echo ' 7 pass' >&2; exit 1" });
   try {
     await Bun.write(join(f.root, ".haystack"), (await Bun.file(join(f.root, ".haystack")).text()) + `\n[gate.fast]\nmode = "fail-fast"\nrequires = ["repo:test", "ratchets"]\n`);
     const g = hs(f.root, "gate", "fast");
     expect(g.code).toBe(1);
-    expect(g.out).toContain("ratchets was not run");
+    expect(g.out).toContain("repo:test failed"); // the ratchet ran first and shared the task's one run
     expect(await f.runs()).toBe(1);
   } finally {
     await rm(f.root, { recursive: true, force: true });

@@ -80,6 +80,14 @@ gate runs, so the landing gate sees the register as it will be on trunk, and tru
 Every bisect trial stages only its own subset's closures. The receipt's `judged` is the revision the gate ran on and
 equals `head`; `hs land` aborts rather than publish a head that differs.
 
+**Gate order and bisect trials (NS-525).** A gate runs its built-in requirements (lint, pins, ratchets, boundaries,
+register rules) first, then its `repo:TASK` requirements shortest recorded time first; a task's time is recorded in the
+clone's `haystack/durations.json` (shared by its worktrees) whenever it runs in a gate. In a collect gate times within 1 s tie and keep
+declared order (a fail-fast gate treats only 40 ms as a tie, to stop early), and a task never timed ties with everything, so a first run keeps declared order. The receipt still
+lists requirements as declared; fail-fast stops at the first failure in run order and the rest are "blocked by" it.
+Bisect trials are always fail-fast, whatever the gate's mode (a trial needs only pass or fail; the full gate on the
+whole batch keeps its own), and each says what it gates on stderr as it starts: `bisect: gating 2 of 3 lanes (ok1, bad)`.
+
 **Proposed is not closed (NS-422).** The receipt keeps `proposed` (the closures staged in the candidate) apart from
 `closed` (applied to trunk), which is set only after trunk actually moved, so it is empty unless the status is
 `landed`. `hs landing history` and `hs register history` show a closure on a landing that did not land as

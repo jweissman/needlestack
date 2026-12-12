@@ -391,7 +391,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     }
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
-    const judge = async (h: string): Promise<{ gate: GateResult; change?: ConfigChange }> => {
+    const judge = async (h: string, failFast = false): Promise<{ gate: GateResult; change?: ConfigChange }> => {
       let cfg = config;
       let found: ConfigChange | undefined;
       if (!okGit(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
@@ -406,14 +406,16 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         found.loosened.push(...lowered);
       }
       const { name, gate: g } = landGate(cfg);
-      return { gate: await runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name), change: found };
+      return { gate: await runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast }), change: found };
     };
-    const trial = async (cs: ChangeResult[]): Promise<{ head: string; proposed: string[]; warnings: string[]; gate?: GateResult; change?: ConfigChange }> => {
+    const trial = async (cs: ChangeResult[], total: number): Promise<{ head: string; proposed: string[]; warnings: string[]; gate?: GateResult; change?: ConfigChange }> => {
       git(wt, "reset", "--hard", "--quiet", from);
       for (const c of cs) if (stack(wt, c, baseOf(c), strategy, driver).status !== "stacked") return { head: from, proposed: [], warnings: [] };
       const staged = await stage(cs);
       gateRuns++;
-      return { ...staged, ...(await judge(staged.head)) };
+      // A trial needs only pass or fail, so it stops at the first failure whatever the gate's mode; the full gate on the batch keeps its own.
+      console.error(`bisect: gating ${cs.length} of ${total} lanes (${cs.map((c) => c.name).join(", ")})`);
+      return { ...staged, ...(await judge(staged.head, true)) };
     };
     if (head !== from) {
       gateRuns++;
@@ -422,6 +424,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     if (gate && !gate.passed) {
       // Bisect: `good` only grows on a passing gate, so what lands is exactly what was last gated.
       const good: ChangeResult[] = [];
+      const stacked = results.filter((c) => c.status === "stacked");
       const bisect = async (cands: ChangeResult[], failed?: GateResult): Promise<void> => {
         if (cands.length === 1) {
           const first = failed ? failureDigest(failed.failures).first : "";
@@ -431,7 +434,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         }
         const mid = Math.ceil(cands.length / 2);
         const [left, right] = [cands.slice(0, mid), cands.slice(mid)];
-        const t = await trial([...good, ...left]);
+        const t = await trial([...good, ...left], stacked.length);
         if (t.gate?.passed) {
           good.push(...left);
           [head, gate, change, proposed, warnings] = [t.head, t.gate, t.change, t.proposed, t.warnings];
@@ -439,13 +442,13 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
           return bisect(right, failed);
         }
         await bisect(left, t.gate);
-        const u = await trial([...good, ...right]);
+        const u = await trial([...good, ...right], stacked.length);
         if (u.gate?.passed) {
           good.push(...right);
           [head, gate, change, proposed, warnings] = [u.head, u.gate, u.change, u.proposed, u.warnings];
         } else await bisect(right, u.gate);
       };
-      await bisect(results.filter((c) => c.status === "stacked"), gate);
+      await bisect(stacked, gate);
     }
     // NS-459: the gate ran with the hs that started this process (trunk's). If the batch changes that hs's own code and .haystack, a failure may be the
     // old hs not understanding the new config. Branch code is never run from here: say so and print the command that judges it with the batch's own hs.
