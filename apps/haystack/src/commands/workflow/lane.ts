@@ -55,6 +55,6 @@ export const command: Command = {
   beyond: ["git worktrees"],
   examples: ["lane list", "lane list --json"],
   see: ["land", "landing", "lease"],
-  antonym: "lane remove ID (removes the working copy lane new made)",
+  antonym: "lane remove ID (removes the working copy lane add made)",
   run: laneRun,
 };

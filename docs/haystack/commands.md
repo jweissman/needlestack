@@ -734,7 +734,7 @@ hs lane — working copies for work in flight: list, add, adopt, remove
   examples  hs lane list
             hs lane list --json
   see also  hs land, hs landing, hs lease
-  antonym   lane remove ID (removes the working copy lane new made)
+  antonym   lane remove ID (removes the working copy lane add made)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
