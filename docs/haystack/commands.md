@@ -119,7 +119,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, s
 ```
 hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
-  hs stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, evidence, recent, all)
+  hs stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)
                                            shows that part in full (reads only: never runs a gate)
   hs stats news|attention|health|doctor    what changed, what needs you, the meter, the checks: each the command it was, with its flags
 
