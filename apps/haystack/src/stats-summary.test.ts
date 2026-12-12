@@ -1,7 +1,11 @@
 // NS-522 and NS-523: what hs stats says, from the data it already has. Pure: no repository, no process.
 
 import { expect, test } from "bun:test";
-import { headline, summary, type Stats } from "./stats.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { activeOf, headline, itemsInQueue, summary, type Stats } from "./stats.ts";
+import { liveItems, queueLine, superseded, type Queue, type QueueItem } from "./landing-queue.ts";
 
 const base = {
   generated_at: "2026-12-11T12:00:00Z",
@@ -28,4 +32,55 @@ test("the summary: the sentence first, unowned work on the work line, proof in p
   expect(lines.find((l) => l.startsWith("  work"))).toBe("  work     4 open (5 with no owner) · 1 P1 · 2 notes to triage");
   expect(lines.find((l) => l.startsWith("  proof"))).toBe("  proof    6 of 10 claims checked here · 3 tests or files each hold up 3+ claims (hs stats proof)");
   expect(lines.some((l) => l.startsWith("  evidence"))).toBe(false);
+});
+
+const sha = (c: string) => c.repeat(40);
+const entry = (id: string, name: string, state: QueueItem["state"], c = "a"): QueueItem =>
+  ({ kind: "entry", id, at: "t", by: "x", refs: [{ name, sha: sha(c), kind: "lane" }], batch: false, trunk: "main", tags: [], state, since: "t", history: [] });
+
+test("landing: a failure a later entry superseded is not counted (NS-523)", () => {
+  const q: Queue = {
+    faults: [],
+    items: [
+      entry("Q-1", "plan", "failed", "a"), // the same lane landed later
+      entry("Q-2", "plan", "landed", "b"),
+      entry("Q-3", "vocab", "failed", "c"), // other name, but the same commit is queued again
+      entry("Q-4", "vocab-again", "queued", "c"),
+      entry("Q-5", "help", "failed", "d"), // nothing replaced it
+      entry("Q-6", "scripts", "failed", "e"), // a later entry for other commits and another name does not
+      entry("Q-7", "other", "landed", "f"),
+    ],
+  };
+  expect(superseded(q, q.items[0]!)).toBe(true);
+  expect(superseded(q, q.items[2]!)).toBe(true);
+  expect(superseded(q, q.items[4]!)).toBe(false);
+  expect(superseded(q, q.items[5]!)).toBe(false);
+  expect(liveItems(q).map((i) => i.id)).toEqual(["Q-2", "Q-4", "Q-5", "Q-6", "Q-7"]);
+  expect(queueLine(q)).toBe("1 queued · 2 failed");
+});
+
+test("active: lanes in flight count when the register marks nothing active (NS-523)", () => {
+  const withLanes = (active: number, n: number) => ({ register: { by_state: { active } }, lanes: { in_flight: Array.from({ length: n }, (_, i) => ({ id: `l${i}`, ahead: 1 })) } }) as unknown as Stats;
+  expect(activeOf(withLanes(0, 0))).toBe("0 active");
+  expect(activeOf(withLanes(0, 3))).toBe("3 active (lanes in flight)");
+  expect(activeOf(withLanes(2, 3))).toBe("2 active");
+});
+
+test("next never names an item whose lane is in the landing queue (NS-523)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-stats-queue-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    const dir = join(root, ".git", "haystack");
+    mkdirSync(dir, { recursive: true });
+    const lane = (id: string, item: string) => ({ id, kind: "worktree", branch: `lane/${id}`, path: join(root, id), base: "x", item, created: "t" });
+    writeFileSync(join(dir, "lanes.json"), JSON.stringify({ lanes: [lane("plan", "NS-1"), lane("help", "NS-2"), lane("old", "NS-3")] }));
+    const line = (id: string, name: string, to: string) => [
+      JSON.stringify({ kind: "entry", id, at: "t", by: "x", refs: [{ name, sha: sha("a"), kind: "lane" }], batch: false, trunk: "main", tags: [] }),
+      ...(to === "queued" ? [] : [JSON.stringify({ kind: "transition", id, at: "t", by: "x", from: "queued", to })]),
+    ];
+    writeFileSync(join(dir, "landing-queue.ndjson"), [...line("Q-1", "plan", "queued"), ...line("Q-2", "help", "gating"), ...line("Q-3", "old", "gating"), JSON.stringify({ kind: "transition", id: "Q-3", at: "t", by: "x", from: "gating", to: "landed" })].join("\n") + "\n");
+    expect([...(await itemsInQueue(root))].sort()).toEqual(["NS-1", "NS-2", "help", "plan"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -223,10 +223,24 @@ export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}):
   return out.join("\n");
 }
 
-/** "2 queued · 1 held", for hs stats; undefined when nothing is waiting or faulty. */
+/**
+ * A failed entry that a later one replaced (NS-523): a later entry for the same lane name, or one that landed or is
+ * queued for the same commits. Its failure is history, not something waiting on a person.
+ */
+export function superseded(q: Queue, item: QueueItem): boolean {
+  const at = q.items.indexOf(item);
+  const names = new Set(item.refs.map((r) => r.name));
+  const shas = item.refs.map((r) => r.sha).sort().join(",");
+  return q.items.slice(at + 1).some((l) => l.refs.some((r) => names.has(r.name)) || (["landed", "queued"].includes(l.state) && l.refs.map((r) => r.sha).sort().join(",") === shas));
+}
+
+/** The entries that still say something: every one but a failure a later entry superseded. */
+export const liveItems = (q: Queue): QueueItem[] => q.items.filter((i) => i.state !== "failed" || !superseded(q, i));
+
+/** "2 queued · 1 held", for hs stats; undefined when nothing is waiting or faulty. A superseded failure is not counted (NS-523). */
 export function queueLine(q: Queue): string | undefined {
   const by: Record<string, number> = {};
-  for (const i of q.items) if (i.state !== "landed") by[i.state] = (by[i.state] ?? 0) + 1;
+  for (const i of liveItems(q)) if (i.state !== "landed") by[i.state] = (by[i.state] ?? 0) + 1;
   const parts = Object.entries(by).map(([k, n]) => `${n} ${k}`);
   if (q.faults.length) parts.push(`${q.faults.length} fault${q.faults.length === 1 ? "" : "s"}`);
   return parts.length ? parts.join(" · ") : undefined;

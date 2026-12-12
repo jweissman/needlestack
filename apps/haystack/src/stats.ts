@@ -19,7 +19,7 @@ import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
 import { gitDirOf } from "./gitmemo.ts";
-import { queueLine, readQueue } from "./landing-queue.ts";
+import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
 import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
@@ -173,10 +173,29 @@ function queueOf(root: string): Stats["queue"] {
   try {
     const q = readQueue(root);
     const n = (...states: string[]) => q.items.filter((i) => states.includes(i.state)).length;
-    return { landing: n("gating", "landing", "waiting-for-ci"), queued: n("queued"), blocked: q.items.filter((i) => ["held", "failed", "remote-red", "unpublished"].includes(i.state)).map((i) => i.id) };
+    // A failure a later entry superseded is history, not a block (NS-523).
+    return { landing: n("gating", "landing", "waiting-for-ci"), queued: n("queued"), blocked: liveItems(q).filter((i) => ["held", "failed", "remote-red", "unpublished"].includes(i.state)).map((i) => i.id) };
   } catch {
     return { landing: 0, queued: 0, blocked: [] };
   }
+}
+
+/** The register items whose lane is in the landing queue now (queued, gating, landing, waiting for CI): they are on their way, not next (NS-523). */
+export async function itemsInQueue(root: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  try {
+    const q = readQueue(root);
+    const live = q.items.filter((i) => ["queued", "gating", "landing", "waiting-for-ci"].includes(i.state));
+    if (!live.length) return out;
+    const lanes = await (await import("./lanes.ts")).readLanes(root);
+    for (const i of live)
+      for (const r of i.refs) {
+        const lane = lanes.find((l) => l.id === r.name || l.item === r.name || l.branch === r.name);
+        if (lane?.item) out.add(lane.item);
+        out.add(r.name); // a ref that names the item itself
+      }
+  } catch {}
+  return out;
 }
 
 function readNeedle(root: string): Stats["needle"] {
@@ -248,6 +267,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     .filter((b) => b.blocks > 0)
     .sort((a, b) => b.blocks - a.blocks)
     .slice(0, 6);
+  const queued = await itemsInQueue(ctx.root);
   const decisions = p.next.filter((c) => c.for === "human" && c.reasons.includes("decision unblocks agent work"));
 
   // Gates, from the ledger.
@@ -378,7 +398,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       unblock: new Set(decisions.flatMap((d) => d.unblocks)).size,
       ids: decisions.map((d) => d.item.id),
     },
-    next: p.next.slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons })),
+    next: p.next.filter((c) => !queued.has(c.item.id)).slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons })),
     gates,
     ratchets,
     measures,
@@ -416,6 +436,13 @@ function ago(iso: string | undefined, now: Date): string {
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const tally = (r: Record<string, number>) => Object.entries(r).map(([k, v]) => `${k} ${v}`).join(" · ") || "none";
+/** "3 active"; lanes with commits ahead of trunk are active work when the register has none marked so (NS-523). */
+export function activeOf(s: Stats): string {
+  const marked = s.register.by_state.active ?? 0;
+  const lanes = s.lanes?.in_flight.length ?? 0;
+  return marked || !lanes ? `${marked} active` : `${lanes} active (lanes in flight)`;
+}
+
 /** One plain sentence: what is in flight, what is blocked, and the one thing to do next (NS-522). */
 export function headline(s: Stats): string {
   const lanes = s.lanes.in_flight.length;
@@ -476,7 +503,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
   const lostWhy = r.partial?.length ? `  · PARTIAL, absence unknown: ${r.partial.map((p) => `${p.source} is ${p.why} (${p.restore})`).join("; ")}` : "";
-  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${r.by_state.active ?? 0} active · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${lostWhy || (r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`)}`);
+  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${activeOf(s)} · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${lostWhy || (r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`)}`);
   add(`  kinds      open ${tally(r.open_by_kind ?? {})} (all time: ${tally(r.by_kind)})`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
