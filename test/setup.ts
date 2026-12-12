@@ -7,6 +7,8 @@ process.env.HAYSTACK_EMBED_ENDPOINT = "";
 process.env.HAYSTACK_OFFLINE = "1";
 // bun test runs in UTC; every hs a test spawns inherits TZ, so "today" is the same day on both sides at any hour.
 process.env.TZ ??= "UTC";
+// A gate's progress lines are for the person at the terminal; tests read hs output and never see them (NS-518).
+delete process.env.HAYSTACK_PROGRESS;
 
 // Every test run gets its own temp dir, removed when the run ends (NS-147): temp repos, lanes
 // (lanesHome follows tmpdir), actor workspaces and pin runs no longer pile up in the system temp dir.

@@ -24,6 +24,7 @@ import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
 import { land, findChange, leftOut } from "./land.ts";
+import { showGateProgress } from "./gate.ts";
 import { landingHistory } from "./landing-history.ts";
 import { age, enqueue, readQueue, resolveRef, transition, type QueueItem } from "./landing-queue.ts";
 import { lockPath, withLock } from "./lock.ts";
@@ -173,7 +174,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
 /** Works the queue under the trunk's lease. */
 export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions = {}): Promise<RunReport> {
   // The gate says what it runs as it runs it (NS-518): an air-traffic controller is never silent for long.
-  process.env.HAYSTACK_PROGRESS ??= "1";
+  showGateProgress();
   const { root } = ctx;
   const say = opts.say ?? quiet;
   const apply = !!opts.apply;

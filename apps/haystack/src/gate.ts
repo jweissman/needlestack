@@ -169,11 +169,17 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
 const took = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m${String(Math.round((ms % 60_000) / 1000)).padStart(2, "0")}s`);
 
 /**
- * A gate that runs long says what it is doing (NS-518): with HAYSTACK_PROGRESS set (hs landing run and hs land set it),
- * one line on stderr as each requirement starts and one as it ends, with its time. stdout and the receipt are unchanged.
+ * A gate that runs long says what it is doing (NS-518): when hs landing run or hs land turns it on in this process
+ * (showGateProgress), or HAYSTACK_PROGRESS is set by whoever runs hs, one line on stderr as each requirement starts and
+ * one as it ends, with its time. stdout and the receipt are unchanged. It is a switch in this process, never an
+ * environment variable hs sets: the land gate's test suite inherited one and every spawned hs --json printed progress.
  */
+let progressOn = false;
+export function showGateProgress(on = true): void {
+  progressOn = on;
+}
 export function gateProgress(gate: string): ((req: string) => (r: { passed: boolean; notRun?: boolean }) => void) | undefined {
-  if (!process.env.HAYSTACK_PROGRESS) return undefined;
+  if (!progressOn && !process.env.HAYSTACK_PROGRESS) return undefined;
   const at = () => new Date().toTimeString().slice(0, 8);
   return (req) => {
     const started = performance.now();

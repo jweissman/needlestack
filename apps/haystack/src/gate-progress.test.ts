@@ -1,6 +1,6 @@
 // NS-518: a long gate says what it runs as it runs it, on stderr, when HAYSTACK_PROGRESS is set; quiet otherwise.
 import { afterEach, expect, test } from "bun:test";
-import { gateProgress } from "./gate.ts";
+import { gateProgress, showGateProgress } from "./gate.ts";
 
 const saved = process.env.HAYSTACK_PROGRESS;
 afterEach(() => {
@@ -37,5 +37,19 @@ test("with HAYSTACK_PROGRESS, each requirement gets a start line and an end line
 
 test("without it, a gate prints nothing extra (NS-518)", () => {
   delete process.env.HAYSTACK_PROGRESS;
+  expect(gateProgress("land")).toBeUndefined();
+});
+
+test("the landing runner turns progress on in its own process and never hands it to what the gate runs (NS-518)", () => {
+  // The land gate's test suite inherited HAYSTACK_PROGRESS=1 from the runner, and every hs --json it spawned ended in a
+  // progress line: 8 tests failed in the landing and passed everywhere else.
+  delete process.env.HAYSTACK_PROGRESS;
+  showGateProgress();
+  try {
+    expect(gateProgress("land")).toBeDefined();
+    expect(process.env.HAYSTACK_PROGRESS).toBeUndefined();
+  } finally {
+    showGateProgress(false);
+  }
   expect(gateProgress("land")).toBeUndefined();
 });
