@@ -190,12 +190,17 @@ requires = ["repo:first", "repo:second", "repo:third"]
     expect(await Bun.file(sentinel).exists()).toBe(true);
     await rm(sentinel);
 
+    // This test is about fail-fast, not run order: before each fail-fast run, forget the times earlier runs recorded, so
+    // the tasks run as declared (NS-525 reorders by recorded time; under load, a few ms of noise between `true` and `test -f` decides).
+    const forget = () => rm(join(root, ".git", "haystack", "durations.json"), { force: true });
+    await forget();
     const fast = hs(root, "gate", "fast");
     expect(fast.code).toBe(1);
     expect(fast.out).toMatch(/✗ repo:second failed[\s\S]*repo:third was not run[\s\S]*✓ held: repo:first/);
     expect(await Bun.file(sentinel).exists()).toBe(false); // the third task was never spawned
 
     // --json is a stream of events ending in the receipt, whose outputs are the gate result.
+    await forget();
     const receipt = JSON.parse(hs(root, "gate", "fast", "--json").out.trim().split("\n").at(-1)!);
     expect(receipt.status).toBe("failed");
     const outputs = receipt.outputs;

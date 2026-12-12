@@ -150,8 +150,13 @@ test("a fail-fast gate's receipt reads as hold, fail and not run in the CI tally
   await execute(ctx(c), { run: "g1", capability: "gate", inputs: { name: "fast" } }, () => {});
   rmSync(join(root, "fixed"));
   await new Promise((r) => setTimeout(r, 5));
+  // About fail-fast receipts, not run order: before each fail-fast run, forget the times earlier runs recorded, so the
+  // tasks run as declared (NS-525 reorders by them; under load, a few ms of noise between `true` and `test -f` decides).
+  const forget = () => rmSync(join(root, ".git", "haystack", "durations.json"), { force: true });
+  forget();
   await execute(ctx(c), { run: "g2", capability: "gate", inputs: { name: "fast" } }, () => {});
 
+  forget();
   const g = await runGate(ctx(c), "fast");
   expect(g.evidence.verdicts.map((v) => `${v.rule} ${v.outcome}`)).toEqual(["repo:first holds", "repo:second fails", "repo:third unknown"]);
   // The CI comment's tally: not run is its own count, not folded into unknown, fail or hold.
