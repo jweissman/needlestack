@@ -86,10 +86,11 @@ const git = (args: string[], env: Record<string, string> = {}) => {
   return p.stdout.toString();
 };
 const hs = async (...args: string[]) => {
-  const p = Bun.spawn([process.execPath, CLI, "--root", root, ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+  const p = Bun.spawn([process.execPath, CLI, "--root", root, ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined, TZ: "UTC" } });
   const [stdout, stderr] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()];
   return { code: await p.exited, stdout, stderr };
 };
+// bun test runs in UTC; the hs it spawns gets TZ=UTC too, or "today" differs between them after 7 p.m. in New York.
 const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 const HEAD = "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n";
