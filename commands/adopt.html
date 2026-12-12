@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs adopt · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs adopt</h1><p>adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion</p><pre><code>hs adopt — adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion
+
+  hs adopt provider --command CMD [--oracle CMD] [--name N] [--inputs &quot;GLOB …&quot;] [--apply] [--json]
+                                           the files a provider-backed gate needs, and why; --apply writes only those
+  hs adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)
+  hs adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain
+  hs adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree
+  hs adopt promote [--keep-oracle] [--apply]   once readiness holds, the change that makes hs verify the first gate
+
+  group     core
+  mode      plan: reads; writes only with --apply
+  needs     no kernel operation yet · beyond the kernel: check runs, git worktree, files
+
+  examples  hs adopt provider --command &quot;bun test&quot;
+            hs adopt parity
+            hs adopt offboard
+  see also  hs init, hs provider, hs shadow
+  antonym   adopt offboard (undoes what init and adopt wrote)
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

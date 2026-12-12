@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The operator briefing · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>The operator briefing</h1>
+<p><code>hs stats attention</code> opens with a briefing (NS-369, the integrator's wishlist, <a href="https://github.com/jweissman/needlestack/issues/10">issue 10</a>):
+what a person needs before choosing what to do, and the one line that says what to do first. <code>--json</code> carries it as
+<code>briefing</code>. The feed below it (&quot;Needs you&quot;, &quot;Watching&quot;) is unchanged.</p>
+<pre><code>trunk:  red since 3h ago, recorded 1h ago at abc1234
+lanes:  alpha open (2 commits ahead), beta refused (gate-failed in L-7)
+queue:  2 queued · 1 held; first Q-1 queued; lease held by pid 4242, 5m ago
+gates:  stale at HEAD: land
+next:   mend main: trunk is red since 3h ago  → hs landing queue
+        because trunk status red since 3h ago, recorded 1h ago at abc1234: repo:trunk failed (exit 1)
+</code></pre>
+<h2>What each line reads</h2>
+<table>
+<thead>
+<tr><th>Line</th><th>From</th><th>Never</th></tr>
+</thead>
+<tbody>
+<tr><td><code>trunk</code></td><td>the newest receipt of the <code>[land] trunk_status</code> task, with its age. Exit 0 is green, exit 1 is red (red since the first red of the unbroken run), anything else is unknown. No receipt: <code>unknown (hs landing run records it)</code>; no task declared: <code>unknown (no [land] trunk_status declared)</code></td><td>runs the task</td></tr>
+<tr><td><code>lanes</code></td><td><code>hs lane list</code>: open (commits ahead of trunk), landed (the landing mark, nothing ahead), refused (the newest non-dry-run landing receipt that took the lane's current tip and did not land)</td><td></td></tr>
+<tr><td><code>queue</code></td><td>the landing queue log: counts by state, the first live entry, faults, and the runner's lease holder (pid and age), read from the lease file without taking it. A lease whose process is gone is not shown as held</td><td>takes the lease</td></tr>
+<tr><td><code>gates</code></td><td>each gate's kept evidence (<code>verify</code>, and each <code>[gate.NAME]</code>): stale when it was taken at a revision other than the current one, a dirty tree included</td><td>runs a gate</td></tr>
+</tbody>
+</table>
+<p>It runs nothing heavy: no support task, no test, no network. It reads receipts, kept evidence, the queue log, the lease
+file and git refs. A test declares a <code>trunk_status</code> task that writes a sentinel file and fails if attention creates it.</p>
+<h2>The next line</h2>
+<p><code>next:</code> names the smallest safe next action and, on the line under it, the rows, receipt or queue position that put it
+first. The first rule that applies wins, so the same state always gives the same line:</p>
+<ol>
+<li><strong>stop the line</strong>: open P0 work (not an initiative, not held).</li>
+<li><strong>mend the trunk</strong>: the last recorded trunk status is red, or a queue entry is remote-red.</li>
+<li><strong>the queue</strong>: a live runner holds the lease (wait); an entry is held or failed (a person decides); entries are
+queued and no runner holds the lease (<code>hs landing run --apply</code>).</li>
+<li><strong>ready lanes</strong>: a lane with commits ahead that has not landed and was not refused at its current tip
+(<code>hs land LANE --dry-run</code>, with the <code>land</code> gate's word at HEAD).</li>
+<li><strong>stale gates</strong>: a gate last judged at another revision (<code>hs gate NAME</code>, or <code>hs verify</code>).</li>
+<li><strong>ranked work</strong>: the first agent- or person-workable item of the plan.</li>
+<li>nothing: it says so.</li>
+</ol>
+<p>The signals and the rules are in <a href="https://github.com/jweissman/needlestack/blob/main/apps/haystack/src/briefing.ts">briefing.ts</a>, tested in
+<a href="https://github.com/jweissman/needlestack/blob/main/apps/haystack/src/briefing.test.ts">briefing.test.ts</a>. The kernel does not serve <code>attention</code>.</p>
+<h2>A receipt speaks for its inputs (NS-429)</h2>
+<p>Every receipt and kept gate envelope records a digest of the worktree when it was taken (<code>worktree.ts</code>: <code>clean</code>, or a
+hash of the changed and untracked-not-ignored paths and their contents; one <code>git status</code>, no whole-tree hashing). <code>hs stats</code>
+and <code>hs stats attention</code> compare it with the digest now. When they differ, <code>stats</code> shows the gate as <code>? verify passed ... for &lt;rev&gt;</code>
+with <code>current: unknown (worktree changed since &lt;rev&gt;)</code> (<code>--json</code>: <code>inputs_changed: true</code>, <code>current: &quot;unknown&quot;</code>), the briefing
+marks the gate stale, and <code>attention</code> lists &quot;Verification is out of date for this worktree&quot; under Needs you instead of saying
+nothing needs you. Running <code>hs verify</code> on the edited tree speaks for it again. A receipt older than the digest is judged by its
+revision: taken clean and dirty now is changed.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

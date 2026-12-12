@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Epics: named selectors, and what they cover · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Epics: named selectors, and what they cover</h1>
+<p>An epic is a name for a selector over the register. Declare any number in <code>.haystack</code>; they use the same language as
+<code>--where</code> and <code>[stream.*]</code> (<a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-ways-of-working.md#2-epics">ways of working §2</a>):</p>
+<pre><code class="language-toml">[epic.landing-queue]
+about = &quot;landing traffic as a queue hs runs&quot;
+where = &quot;tag = landing or capability = landing&quot;
+</code></pre>
+<p>The register's own initiative rows (kind <code>initiative</code>, <code>I-0</code>…) read as epics too: an item whose <code>initiative</code> column names
+one is in it. No register needs rewriting. Initiative rows are the frame, not work: they are in no epic and never count
+as uncovered or toward a total. An item may be in several epics (a declared one that shares an initiative's id is one epic).</p>
+<h2><code>hs register epics [--json]</code></h2>
+<p>For each epic: its items by <strong>effective state</strong> (open, active, held, closed) and <code>closed / total</code> as a percentage
+(nothing excluded, held included). Held is effective: a held item, or an open one in a held initiative, counts as held.
+Then:</p>
+<ul>
+<li>the register's totals (work items, by state, and how many are in an epic);</li>
+<li><strong>uncovered</strong>: work items in no epic;</li>
+<li><strong>overlaps</strong>: work items in two or more epics, each with the epics' names.</li>
+</ul>
+<h2><code>epic</code> as a field</h2>
+<p><code>epic</code> is a multi-valued item field, like <code>tag</code>: <code>hs register --where &quot;epic = landing-queue&quot;</code>, <code>--by epic</code> (an item
+is counted once per epic, and <code>(none)</code> is no epic), <code>--fields id,epic</code>, and the same in the kernel's <code>items</code>. A
+selector inside a <code>[stream.*]</code> or <code>[epic.*]</code> may not use <code>stream</code> or <code>epic</code> (both are worked out from selectors, so one
+inside would recurse); that is an error, and lint reports it as <code>stream-where</code> or <code>epic-where</code>.</p>
+<h2>Lint</h2>
+<p>Once any <code>[epic.*]</code> is declared, work in no epic is one warning, rule <code>epic-uncovered</code>: a count and the first five ids.
+With no epics declared nothing changes. Streams are unchanged: the first match wins, and planning uses them.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

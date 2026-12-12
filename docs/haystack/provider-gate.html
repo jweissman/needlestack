@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A provider-backed gate: the contract · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>A provider-backed gate: the contract</h1>
+<p><em>For a repository whose register, map or proofs already have their own reader,
+such as Kyrie. This is the whole contract for adopting <code>hs verify</code> as a gate
+without moving anything. It's proved end to end in a fresh clone by
+<a href="https://github.com/jweissman/needlestack/blob/main/e2e/candidate.e2e.test.ts"><code>e2e/candidate.e2e.test.ts</code></a>. The design
+behind it is in <a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-04-kyrie-next-attempt.md">the next Kyrie attempt</a>.</em></p>
+<h2>1. Install a pinned hs</h2>
+<pre><code class="language-sh">bun install --global github:jweissman/needlestack#v0.3.1
+hs --version          # hs 0.3.1 (abc1234): the tag's commit, also in its release notes
+</code></pre>
+<p>Every receipt and <code>hs stats</code> name the hs that read them. Pin a tag or a commit,
+never a branch. Bump it on purpose, in a pull request whose own verify shows
+the change (<a href="../release.html">release.md</a>).</p>
+<h2>2. Print a manifest</h2>
+<p>Your provider calls the readers you already have and prints one JSON object
+with schema 1 (field by field in <a href="providers.html">providers.md</a>):</p>
+<pre><code class="language-json">{ &quot;schema&quot;: 1, &quot;revision&quot;: &quot;&lt;git rev-parse HEAD&gt;&quot;,
+  &quot;summary&quot;: { &quot;items&quot;: 2856, &quot;pins&quot;: 1078, &quot;capabilities&quot;: 322,
+               &quot;item_set&quot;: &quot;sha256:…&quot;, &quot;pin_set&quot;: &quot;sha256:…&quot;, &quot;capability_set&quot;: &quot;sha256:…&quot; },
+  &quot;capabilities&quot;: [{ &quot;id&quot;: &quot;wayfinding&quot;, &quot;title&quot;: &quot;Wayfinding&quot;, &quot;path&quot;: [&quot;Play&quot;, &quot;Travel&quot;] }],
+  &quot;items&quot;: [{ &quot;id&quot;: &quot;OR-162&quot;, &quot;what&quot;: &quot;…&quot;, &quot;state&quot;: &quot;open&quot;, &quot;date&quot;: &quot;2026-11-20&quot;, &quot;capability&quot;: &quot;wayfinding&quot; }],
+  &quot;pins&quot;:  [{ &quot;id&quot;: &quot;wayfinding/route-is-continuous&quot;, &quot;capability&quot;: &quot;wayfinding&quot;, &quot;claim&quot;: &quot;…&quot;,
+              &quot;proofs&quot;: [{ &quot;file&quot;: &quot;features/travel.feature&quot;, &quot;test&quot;: &quot;route is continuous&quot; }], &quot;holds&quot;: true }] }
+</code></pre>
+<ul>
+<li>Print one object, never a bare array: <code>[{ &quot;id&quot;: … }]</code> fails with the shape to wrap it in
+(<code>{ &quot;schema&quot;: 1, &quot;revision&quot;: &quot;&lt;git rev&gt;&quot;, &quot;items&quot;: [ … ] }</code>); <code>hs adopt provider</code> writes a skeleton,
+<code>scripts/haystack-provider.ts</code>, that does it.</li>
+<li>IDs are authored and stable. A line number, the claim's words, a file path or
+a test name never makes an ID.</li>
+<li>A set digest is <code>sha256:</code> over the sorted IDs, joined by newlines.</li>
+<li>Optional fields stay optional: history you don't have stays unknown. An item's fields are id, what, state, kind, pri, capability, file, line, said, date, section, owner, needs and source (providers.md lists them).</li>
+<li><a href="https://github.com/jweissman/needlestack/blob/main/examples/magpie/script/spec-pins.ts"><code>examples/magpie/script/spec-pins.ts</code></a>
+is a provider of about 40 lines.</li>
+</ul>
+<p><strong>Don't write the protocol by hand.</strong> <a href="https://github.com/jweissman/needlestack/blob/main/packages/provider/src/index.ts"><code>packages/provider</code></a> has the schema-1
+types and helpers: <code>revision()</code>, <code>manifest()</code> (it sorts the lists and computes the summary and set digests),
+<code>emit()</code> (only the manifest goes to stdout) and <code>note()</code> (diagnostics go to stderr). It imports nothing from hs, and
+it only gains things while the schema is 1. Your script maps your domain to items, pins and capabilities, and
+<code>manifest()</code> does the rest. An adopter repository does not have those helpers installed: <code>bun install --global</code> puts
+<code>hs</code> on your PATH, not needlestack in your <code>node_modules</code>, so <code>import &quot;needlestack/…&quot;</code> fails there with &quot;Cannot find
+module&quot;. <code>hs adopt provider</code> therefore writes <code>scripts/haystack-provider.ts</code> self-contained, with the schema-1 helpers
+inlined (about 15 lines, no imports). Start from it, or copy the same lines into your own provider. If you would
+rather import the helpers, add the dependency yourself, pinned like hs:
+<code>bun add -d github:jweissman/needlestack#vX.Y.Z</code>, then
+<code>import { emit, manifest, revision } from &quot;needlestack/packages/provider/src/index.ts&quot;</code>.</p>
+<p><strong>Check it before adopting it:</strong></p>
+<pre><code class="language-sh">hs provider check --command &quot;bun scripts/haystack.ts provide&quot;   # or --name NAME once it is in .haystack; --json
+</code></pre>
+<p>The command runs your provider twice, then once more from a temporary linked worktree. It checks:</p>
+<ul>
+<li>the process: exit code and timeout;</li>
+<li>stdout: exactly one JSON manifest, with nothing printed around it, and not truncated;</li>
+<li>schema and revision;</li>
+<li>unique, non-empty IDs;</li>
+<li>the summary's counts and set digests;</li>
+<li>capability references;</li>
+<li>items and proofs;</li>
+<li>that two runs agree;</li>
+<li>that the worktree gives the same manifest.</li>
+</ul>
+<p>Each fault names the identities it concerns, and the last line gives the smallest next step. It accepts nothing,
+writes no census and keeps no result.</p>
+<h2>3. One <code>.haystack</code></h2>
+<pre><code class="language-toml">[register]
+sources = [&quot;provider:kyrie&quot;]           # or files beside it
+
+[atlas]
+source = &quot;provider:kyrie&quot;              # or a Markdown map, with provided pins on it
+
+[provider.kyrie]
+command = &quot;bun scripts/haystack.ts provide&quot;
+inputs = [&quot;features/**&quot;, &quot;doc/**&quot;, &quot;scripts/haystack.ts&quot;]
+census = &quot;ratchets/haystack-census.json&quot;
+</code></pre>
+<p>You don't need a requirement order or a generated atlas. A provider named as
+the register or the atlas is required: if it is missing, empty, truncated or
+fails, the gate fails.</p>
+<h2>4. Start the census and run the gate</h2>
+<pre><code class="language-sh">hs verify                 # cold: runs the provider once, judges, accepts the snapshot
+hs ratchets --update      # writes the census of item, pin and capability IDs; commit it
+hs verify                 # the gate, first in CI
+</code></pre>
+<p>If an ID disappears from the census, the gate fails and names it. New IDs are a
+notice until the next <code>--update</code>. Retiring an ID is a person's edit to the
+census file.</p>
+<h2>5. What a pass means, and what views show</h2>
+<p>A passing verify <strong>accepts</strong> the snapshot whole. That means:</p>
+<ul>
+<li>every provider's result;</li>
+<li>an identity record: the revision, hs's version, the configuration digest,
+provider input digests and identity-set digests.</li>
+</ul>
+<p>A failing one accepts nothing. <code>hs stats</code>, <code>hs atlas</code>, health, publish and MCP
+read the accepted snapshot, never run a provider, and say &quot;stale&quot; when it is
+behind HEAD or when the last attempt failed.</p>
+<h2>6. Acceptance, before making it required</h2>
+<p>Run <a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-04-kyrie-next-attempt.md#acceptance-matrix-for-the-next-attempt">the acceptance matrix</a>
+in a fresh worktree:</p>
+<ul>
+<li>cold and warm;</li>
+<li>reports;</li>
+<li>a missing item and a missing pin;</li>
+<li>a failing provider;</li>
+<li>a linked worktree;</li>
+<li>an invalidating edit;</li>
+<li>parity with your native verifier (judged only when the unchanged case passes on both sides; a throwaway worktree needs <code>[adopt] link = [&quot;node_modules&quot;]</code> or <code>setup</code>, see <a href="../adopt.html">adopt.md</a>).</li>
+</ul>
+<p>Run it as an informational CI job first. Make it required after several main
+revisions hold it.</p>
+<h2>7. Reporting a fault upstream</h2>
+<p>Open an issue on jweissman/needlestack with:</p>
+<ul>
+<li><code>hs --version</code>;</li>
+<li>the failing command;</li>
+<li>its <code>--json</code> output;</li>
+<li><code>.git/haystack/providers/NAME.attempt.json</code>;</li>
+<li><code>snapshot.json</code>, from the same directory.</li>
+</ul>
+<p>These say what hs read and why. Don't edit hs's state by hand to get past a
+fault: report it.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

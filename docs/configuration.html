@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration sketch · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Configuration sketch</h1>
+<p><em>Status: file-format sketch. See <a href="https://github.com/jweissman/needlestack/blob/main/docs/haystack.md">Haystack</a> and
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/space-needle.md">Space Needle</a> for component responsibilities.</em></p>
+<p>Needlestack begins with two files because local capability and remote
+coordination have different owners and lifetimes.</p>
+<h2><code>.haystack</code></h2>
+<p><code>.haystack</code> describes what the repository can reliably do. It contains named
+support tasks, pins, ratchets, and the landing entry point. A local user, a local
+runner, or Space Needle should address the same task by the same name.</p>
+<p>The eventual resolution order is expected to be:</p>
+<ol>
+<li>repository-local definition;</li>
+<li>selected repository profile;</li>
+<li>organization support repository;</li>
+<li>Haystack default.</li>
+</ol>
+<p>The CLI must be able to explain the selected implementation before this
+resolution mechanism is added. Hidden precedence would make agent execution
+hard to audit.</p>
+<h2><code>Needlefile</code></h2>
+<p><code>Needlefile</code> gives Space Needle the repository's stable identity, provider
+connections, desired posture, and available runner advertisements. Secrets do
+not belong in it; connection names refer to credentials held by the relevant
+Space Needle or runner installation.</p>
+<p>The initial postures are:</p>
+<ul>
+<li><code>observe</code>: synchronize and report;</li>
+<li><code>recommend</code>: propose work and landing plans;</li>
+<li><code>dispatch</code>: start approved agent work under configured policy.</li>
+</ul>
+<h2>Implemented sections (2026-11-30)</h2>
+<p><code>.haystack</code>:</p>
+<pre><code class="language-toml">[register]                       # Markdown tables with an `id` column
+sources = [&quot;docs/register.md&quot;]
+states = [&quot;open&quot;, &quot;active&quot;, &quot;held&quot;, &quot;closed&quot;]
+
+[lanes]
+root = &quot;../steady-lanes&quot;         # where new lanes live; default &lt;repo&gt;.lanes beside the repository
+
+[support.test]                   # advertised as repo:test
+command = &quot;bun test&quot;
+permissions = [&quot;repository:read&quot;]
+inputs = { filter = &quot;Only tests whose name matches&quot; }   # → HAYSTACK_INPUT_FILTER
+
+[support]
+dir = &quot;script&quot;                   # NS-328: where tracked executables with a `# hs: DESCRIPTION` line become tasks (default)
+
+[support.refresh]
+command = &quot;script/support refresh&quot;
+permissions = [&quot;unknown&quot;]
+effects = [&quot;repo:read&quot;, &quot;worktree:write&quot;, &quot;history:write&quot;, &quot;remote:read&quot;]   # NS-360, beside the command
+
+[pin.exports]                    # holds when the command exits 0
+command = &quot;bun script/exports.ts | cmp - pins/exports.txt&quot;   # not `diff -`: sandboxes may block it reading stdin
+
+[ratchet.todos]                  # last number printed is the reading
+command = &quot;grep -rho TODO src | wc -l&quot;
+baseline = &quot;ratchets/todos.json&quot; # { &quot;value&quot;: n }; `hs ratchets --update` only tightens
+compare = &quot;nonincreasing&quot;
+
+[ratchet.tests]                  # NS-450: read a support task's output instead of running a command
+from = &quot;repo:test&quot;               # the task runs once per gate run, whoever asks first
+pattern = '^\s*(\d+) pass'       # one capture group; the last match is the reading
+baseline = &quot;ratchets/tests.json&quot;
+compare = &quot;nondecreasing&quot;
+</code></pre>
+<p>Support tasks are found in <code>.haystack</code> first, then in the support directory (NS-328): a git-tracked
+executable file there with a <code># hs: DESCRIPTION</code> line in its first five lines is the task named for the
+file, listed as from <code>script/</code>. A discovered script has <code>permissions = [&quot;unknown&quot;]</code> (no agent or MCP grant
+reaches it; a person runs it from the terminal), <code>[support.NAME]</code> wins over a script of the same name,
+and <code>hs NAME</code> is short for <code>hs support NAME</code> unless a built-in command has the name (<code>hs lint</code> says so), except where a built-in's own table names it (<code>[land] support = &quot;land&quot;</code>); <code>hs init</code> proposes <code>NAME-script</code> for a task that would shadow a built-in.
+Words after the name reach the script as <code>&quot;$@&quot;</code>.</p>
+<p>Support task <code>effects</code> (NS-360) say what a task does, finer than a permission. The
+vocabulary is closed, and an unknown word is a <code>hs lint</code> error: <code>repo:read</code>,
+<code>worktree:write</code>, <code>history:write</code>, <code>remote:read</code>, <code>remote:write</code>, <code>external:write</code>,
+<code>delegate</code>. They live in <code>.haystack</code> next to the task's <code>command</code>; the command is never
+copied. Absent <code>effects</code> means undeclared (unknown), not none. <code>permissions</code> mean exactly
+what they meant; effects are additional. A task whose declared effects are not all covered
+by a grant is refused for that grant (MCP <code>run_capability</code> today). The mapping is minimal:
+<code>repository:read</code> covers <code>repo:read</code>; <code>repository:write</code> covers <code>repo:read</code>,
+<code>worktree:write</code>, <code>history:write</code>; <code>network:github</code> covers <code>remote:read</code>; nothing covers
+<code>remote:write</code>, <code>external:write</code> or <code>delegate</code>. Nothing is migrated for you: <code>hs init</code>
+proposes <code>effects</code> (with <code>effects_inferred</code> and <code>effects_why</code>) only where the task's text
+proves them, and <code>hs lint</code> warns where effects go beyond the task's own permissions.
+<code>hs support explain NAME</code> shows <code>effects:</code> and <code>effects from:</code> (authored, inferred or
+undeclared). A receipt for a task with effects records <code>capability.effects</code> and
+<code>capability.definition</code>, the digest of the task definition used (the same as <code>version</code>).</p>
+<p><code>Needlefile</code>:</p>
+<pre><code class="language-toml">[runner.local]
+kind = &quot;local&quot;
+command = &quot;hs serve --stdio&quot;
+
+[pilot.test]
+kind = &quot;deterministic&quot;
+
+[pilot.local]                    # any OpenAI-compatible endpoint with tool calling
+kind = &quot;local-model&quot;
+endpoint = &quot;http://127.0.0.1:1234/v1&quot;
+model = &quot;openai/gpt-oss-20b&quot;
+max_steps = 6
+
+[schedule.daily-support]         # local time; read authority only
+cron = &quot;0 9 * * *&quot;
+run = &quot;verify&quot;                   # or: task = &quot;summarize open defects&quot;, pilot = &quot;local&quot;
+</code></pre>
+<p><code>NEEDLE_PILOT_ENDPOINT</code>, <code>NEEDLE_PILOT_MODEL</code> and <code>NEEDLE_PILOT_KEY</code> override a
+model pilot without editing the Needlefile. <code>HAYSTACK_TELEMETRY</code> is a spool path,
+an HTTP URL, or <code>off</code>.</p>
+<p>On a terminal, register ids in hs's text output are links to their row (an OSC 8
+hyperlink to <code>vscode://file/…/docs/register.md:LINE</code>; the text stays <code>NS-42</code>).
+Piped output and <code>--json</code> stay plain. <code>HAYSTACK_LINKS=off</code> turns links off, <code>on</code>
+forces them (for <code>| less -R</code>), and any other word is the editor's URL scheme
+(<code>HAYSTACK_LINKS=cursor</code>).</p>
+<h3><code>[alias]</code></h3>
+<pre><code class="language-toml">[alias]
+morning = &quot;stats attention&quot;
+open    = &quot;register --state open&quot;
+</code></pre>
+<p>The repository's own word for an hs command and its arguments (NS-327). <code>hs morning</code> runs <code>hs stats attention</code>; words
+after the alias come after the target's (<code>hs open --json</code>). No shell runs: the target is split into words and handed
+back to hs. An alias may not shadow a built-in command or a support task, may not point at an unknown command or at
+another alias (<code>hs lint</code> says so, naming both), and <code>hs help</code> lists the repository's aliases in a short section.</p>
+<h3><code>[assess]</code></h3>
+<pre><code class="language-toml">[assess]
+timings = &quot;test/timings.json&quot;    # JSON map: spec path -&gt; seconds (the repository's own file)
+ceiling = 10                     # seconds a spec may take to run locally (default 10)
+
+[assess.lanes]                   # glob = lane, first match wins; unmatched specs are &quot;local&quot;
+&quot;test/push/**&quot; = &quot;ci&quot;
+&quot;test/e2e/**&quot; = &quot;nightly&quot;
+</code></pre>
+<p>With <code>[assess]</code> declared, <code>hs assess</code> splits the specs a change would run: <strong>run
+locally</strong> (lane <code>local</code>, timed, at or under <code>ceiling</code>), <strong>deferred</strong> (any other lane,
+or timed over the ceiling, with the reason) and <strong>no timing</strong> (named, with the command
+that measures them, derived from <code>[support.test]</code>; never guessed). A deferred spec is
+never in the local command, and <code>hs assess --run</code> does not run it. A timings file that
+is declared but missing or malformed is an error in <code>hs lint</code> and a note in the report.</p>
+<h3><code>[sprint]</code></h3>
+<pre><code class="language-toml">[sprint]
+dir = &quot;docs/sprints&quot;
+days = 14
+scope = &quot;strict&quot;                 # the funnel: &quot;strict&quot; | &quot;warn&quot; (default) | &quot;off&quot;
+</code></pre>
+<p><code>scope</code> decides what happens when work outside the running sprint enters a lane
+(<code>hs lane add --item</code>), is landed (<code>hs land</code>, checked before the gate runs), or is
+closed as delivered (<code>hs register set ID --state closed</code>). <code>strict</code> refuses, <code>warn</code>
+prints the same text to stderr as a note (and stays quiet when no sprint is running),
+<code>off</code> is silent. An item is in the sprint if it is listed under a stream or under
+<code>## Added</code>, or carries <code>#hotfix</code>. See <a href="haystack/work.html#streams-and-sprints">work</a>.</p>
+<h2>Colour</h2>
+<p>hs colours what it prints at a terminal: ✓ green, ✗ red, ? yellow, IDs and commands picked out, asides dim
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-11-output.md">design</a>). The marks and words are the same without colour, so a log reads the same.
+<code>NO_COLOR</code> (any value) turns colour off. <code>FORCE_COLOR</code> (anything but <code>0</code>) turns it on in a pipe; hs reads it once and
+does not pass it to the commands it runs. <code>--json</code> is never coloured.</p>
+<h2>Open questions</h2>
+<ul>
+<li>Whether organization support definitions are fetched as a Git repository or
+exposed by a service.</li>
+<li>How a local runner authenticates and phones home without becoming an ambient
+remote shell.</li>
+<li>Which operations require an interactive approval even in <code>dispatch</code> posture.</li>
+<li>Whether a support task remains command-shaped or grows a small DAG format.</li>
+<li>How pin and ratchet results are bound to a revision and execution environment.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

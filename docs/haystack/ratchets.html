@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratchets: one thing that can only get better from today · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Ratchets: one thing that can only get better from today</h1>
+<p><strong>The experience.</strong> You pick a number you would like to see fall (TODOs, type
+errors, the longest file) or rise (passing tests, coverage). You adopt it at
+<strong>today's value</strong>, whatever that is. From then on, a change that moves it the
+wrong way fails <code>hs verify</code>. A change that moves it the right way lets you
+tighten the baseline with <code>--update</code>, which never loosens it.</p>
+<p>There's no cleanup sprint, and nobody has to agree a target first. The codebase
+improves by refusing to get worse.</p>
+<pre><code class="language-toml">[ratchet.todos]
+command = &quot;grep -rho TODO src | wc -l&quot;   # the last number printed is the reading
+baseline = &quot;ratchets/todos.json&quot;         # { &quot;value&quot;: 1 }
+compare = &quot;nonincreasing&quot;
+inputs = [&quot;src/**&quot;]                      # cached by these files' content
+</code></pre>
+<p><strong>Kinds</strong> (all in examples/orchard):</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Example</th><th>Direction</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>count</strong></td><td>TODO markers, lint warnings, <code>any</code> casts</td><td>down</td></tr>
+<tr><td><strong>floor</strong></td><td>passing tests, coverage</td><td>up</td></tr>
+<tr><td><strong>size</strong></td><td>the longest file, bundle bytes, p95 latency from a baseline file</td><td>down</td></tr>
+<tr><td><strong>existence</strong></td><td><code>console.log</code> in <code>src</code></td><td>held at zero: a rule, not a trend</td></tr>
+<tr><td><strong>boundary</strong></td><td>imports that cross a line</td><td>a set, not a number (<a href="boundaries.html">boundaries</a>)</td></tr>
+</tbody>
+</table>
+<p><strong>Why it matters alone.</strong> It gives you a direction to hold instead of a target
+to argue about. It is also cheap to adopt in a repository with years of debt:
+the baseline is the debt, and it is allowed to exist, just not to grow.</p>
+<p><strong>Try it:</strong></p>
+<pre><code class="language-sh">hs ratchet add any_casts --command &quot;grep -rho ' as any' src | wc -l&quot; --compare nonincreasing --apply
+hs verify                       # passes at today's value
+hs ratchet any_casts --update   # after a cleanup: the baseline only tightens
+hs ratchet remove any_casts     # a dry run; --apply takes it out of .haystack
+</code></pre>
+<p><code>hs ratchet remove NAME</code> edits <code>.haystack</code> as <code>add</code> does, in reverse. Its baseline file is left in place and named in
+the output, so the history is not lost. It refuses while a gate requires the ratchet by name (<code>ratchet:NAME</code>), and says which gate.</p>
+<p><strong>A number a test run already printed.</strong> A ratchet on passing tests should not run the suite a second time just to
+count. Name the support task and a pattern instead of a command (NS-450):</p>
+<pre><code class="language-toml">[ratchet.tests]
+from = &quot;repo:test&quot;                       # a support task
+pattern = '^\s*(\d+) pass'               # one capture group; the last match in the output is the reading
+baseline = &quot;ratchets/tests.json&quot;
+compare = &quot;nondecreasing&quot;
+</code></pre>
+<p>Within one gate run the task runs once, whether a requirement (<code>repo:test</code>) or this ratchet asks first, and every
+reader gets its whole output, stdout and stderr together. A task with <code>cache_inputs</code> keeps the end of a passing run's
+output, so a later gate that finds the cache fresh reads the number without running anything (<code>--fresh</code> runs it
+anyway). A ratchet that asks outside a gate (<code>hs ratchets</code>, <code>hs verify</code>) runs the task itself, once per command. A
+failing task still gives its count (the task's own requirement judges the failure); output without a match, a task that
+timed out or was refused, or no cached output leaves the ratchet <em>unknown</em>, never failed and never held. <code>hs lint</code>
+checks that the task exists and the pattern has exactly one capture group. List the task before <code>ratchets</code> in a
+fail-fast gate, so a red suite blocks the ratchet and does not hide behind it.</p>
+<p><strong>Numbers you already hold.</strong> A repository often keeps its baselines already:
+<code>test/perf-baseline.json</code>, a census, a ratchet file of its own. Name the file
+and every number in it is a held value, named by its path:</p>
+<pre><code class="language-toml">[ratchet.perf]
+source = &quot;test/perf-baseline.json&quot;        # { &quot;p95_ms&quot;: 42, &quot;alloc_mb&quot;: 12 }
+command = &quot;bun run perf --json&quot;           # optional: today's numbers, same shape
+directions = { throughput = &quot;nondecreasing&quot; }
+slack = 0.05                              # noisy numbers may drift 5% the wrong way
+</code></pre>
+<p>Without a command each value is <em>observed</em>: <code>held at 42 since 2026-11-30 by the repository's own tools</code>. With one, each value is judged in its own direction.
+hs never rewrites the file; the repository's own commands do. <code>hs init</code>
+proposes a source for every baseline file it finds (NS-209).</p>
+<p>A provider can supply held numbers its repository keeps in its own format, with the
+file and line each lives in: they gate and tighten the same way, named
+<code>PROVIDER/NAME</code> (<a href="providers.html">providers</a>).</p>
+<p><strong>How it composes:</strong></p>
+<ul>
+<li>a slipped ratchet weighs on the <strong>debt</strong> facet of <code>hs stats health</code>;</li>
+<li>the doctor names it;</li>
+<li>gates can require <code>ratchets</code>;</li>
+<li>a <a href="measures.html">measure</a> is the same number without the judgement.</li>
+</ul>
+<p><strong>Owed.</strong> The gists asked for every held value to be one normalised record (id,
+direction or band, reading, baseline, slack, collector, freshness), so stale
+collectors can be scheduled. Measures in the needle language (NS-238) would
+let a ratchet be a count over the register with no shell at all.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

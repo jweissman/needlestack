@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Providers: the repository's own runner and its own rules · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Providers: the repository's own runner and its own rules</h1>
+<p><em>Adopting a provider-backed gate end to end: <a href="provider-gate.html">provider-gate.md</a>.</em></p>
+<p><strong>The experience.</strong> Some of your claims are proved in a language hs can't read
+(a spec DSL, Cucumber, pytest, a generated test registry). Some of your filing
+rules are your own: defects here, wanted behaviour there, IDs by area, closed
+rows moved to a record. You don't rewrite either to suit hs. Instead you name
+the program that already understands them:</p>
+<pre><code class="language-toml">[provider.specs]                       # pins hs can't read
+description = &quot;magpie's .mag specs&quot;
+command = &quot;bun script/spec-pins.ts&quot;    # prints a pin manifest
+inputs = [&quot;spec/**&quot;, &quot;src/**&quot;]         # with the revision, the cache key
+
+[register]
+sources = [&quot;doc/buglist.md&quot;]
+adapter = &quot;filing&quot;                     # register changes go through it
+
+[provider.filing]                      # your filing rules
+patch = &quot;bun script/register-adapter.ts&quot;
+</code></pre>
+<p>Then <code>hs verify</code> checks those claims, and <code>hs register add</code> and <code>hs register set</code> (and needle, and MCP) file changes your way.</p>
+<p><strong>The pin manifest</strong> (schema 1) is what <code>command</code> prints:</p>
+<pre><code class="language-json">{ &quot;schema&quot;: 1, &quot;revision&quot;: &quot;&lt;git sha&gt;&quot;,
+  &quot;pins&quot;: [{ &quot;id&quot;: &quot;travel.sea/ferry-names-port&quot;, &quot;capability&quot;: &quot;travel.sea&quot;,
+             &quot;claim&quot;: &quot;a ferry keeps the port's name&quot;,
+             &quot;proofs&quot;: [{ &quot;file&quot;: &quot;spec/travel.mag&quot;, &quot;test&quot;: &quot;ferry-names-port&quot; }],
+             &quot;holds&quot;: true, &quot;detail&quot;: [] }] }
+</code></pre>
+<ul>
+<li><strong>Provided pins join the atlas's</strong> under their capability, so the claims stay
+in your files and nothing is projected.</li>
+<li><strong>It fails closed.</strong> Each of these is a pin that does not hold, and says why:
+a command that fails, times out or is refused by the sandbox; output that
+isn't a schema-1 manifest; a revision other than HEAD; a duplicate ID; a
+capability the atlas lacks; an ID the atlas also claims (a pin has one
+owner); a <code>holds</code> that isn't true or false.</li>
+<li><strong>One snapshot per command.</strong> Before any requirement is judged, <code>hs verify</code>,
+<code>hs lint</code>, <code>hs pins</code> and every gate build one snapshot: each provider runs
+once (or its cache is valid for these inputs at this revision), the register
+reads its items from that output, the atlas is loaded, and the pins are
+judged against it. No requirement has to run before another, and requirements
+in any order give the same verdict. Health and <code>hs stats</code> read the last kept
+result (<code>&lt;git-dir&gt;/haystack/providers/NAME.json</code>, so a linked worktree keeps
+its own) and never run a provider.</li>
+<li><strong>Configured means required</strong> (NS-316). A <code>provider:NAME</code> source that names
+no declared provider, or whose provider gave no items in this command, is a
+lint error: never an empty register.</li>
+<li><strong>Completeness.</strong> A manifest may carry a <code>summary</code>: <code>items</code> and <code>pins</code> counts,
+and <code>item_set</code> and <code>pin_set</code>, each <code>sha256:</code> over the sorted IDs joined by
+newlines. A count catches truncation; a digest catches one ID lost while
+another appeared. A summary that disagrees with the lists is a fault.</li>
+<li><strong>A census of IDs.</strong> <code>census = &quot;ratchets/specs-census.json&quot;</code> under
+<code>[provider.NAME]</code> holds <code>{ &quot;items&quot;: [...], &quot;pins&quot;: [...] }</code>. An ID in the
+census that the provider no longer gives fails verify, by name. New IDs are a
+notice until <code>hs ratchets --update</code> adds them. The update never removes an
+ID: retiring one is a person's edit to the file.</li>
+<li><strong>Attempted, then accepted.</strong> Every run's result is kept as the attempt
+(<code>NAME.attempt.json</code>). Only an attempt with no fault replaces the accepted
+result (<code>NAME.json</code>), whole. Read-only views show the last accepted result
+and its revision, so a failed run never leaves them reading half of one.</li>
+<li><strong>Declared, never inferred.</strong> A provider is named in <code>.haystack</code> like any
+check. hs never runs a command it found on its own.</li>
+</ul>
+<p><strong>The adapter</strong> answers a change requested in normalised terms. hs sends it in
+<code>HAYSTACK_REQUEST</code>:</p>
+<pre><code class="language-json">{ &quot;schema&quot;: 1, &quot;op&quot;: &quot;add&quot;, &quot;item&quot;: { &quot;what&quot;: &quot;Page footer overlaps&quot;, &quot;kind&quot;: &quot;defect&quot;, &quot;capability&quot;: &quot;page.render&quot; } }
+{ &quot;schema&quot;: 1, &quot;op&quot;: &quot;set&quot;, &quot;id&quot;: &quot;MG-3&quot;, &quot;fields&quot;: { &quot;state&quot;: &quot;closed&quot; } }
+</code></pre>
+<p>It answers with whole files, <code>{&quot;schema&quot;: 1, &quot;files&quot;: [{&quot;path&quot;, &quot;next&quot;}], &quot;ids&quot;: [&quot;PG-2&quot;]}</code>, or refuses: <code>{&quot;schema&quot;: 1, &quot;error&quot;: &quot;wanted behaviour is a scenario in spec/*.mag&quot;}</code>. hs never takes the answer on trust:</p>
+<ul>
+<li>paths stay inside the repository, never <code>.git</code> or <code>.haystack</code>;</li>
+<li>the patched register is <strong>read back in memory</strong> before anything is written:
+an add must appear exactly once and say what was asked; a set must read as
+asked; nothing else may go missing (closing may move a row out of the
+sources, into a record);</li>
+<li>a dry run lists every file; <code>--apply</code> writes them.</li>
+</ul>
+<p><strong>Try it</strong> in examples/magpie: <code>e2e/magpie.e2e.test.ts</code> walks both. The specs
+in <code>spec/travel.mag</code> are checked through <code>script/spec-pins.ts</code>. The adapter
+<code>script/register-adapter.ts</code> gives a page defect a <code>PG-</code> ID, refuses wanted
+behaviour, and moves a closed row to <code>doc/record/2024.md</code>.</p>
+<p><strong>Items where they live</strong> (NS-215). A manifest may also carry <code>items</code>: wanted
+behaviour kept as scenarios in feature files, met scenarios, anything the
+repository files outside a Markdown register. List the provider among the
+sources and hs reads them as register items, without moving them:</p>
+<pre><code class="language-toml">[register]
+sources = [&quot;doc/buglist.md&quot;, &quot;provider:specs&quot;]
+</code></pre>
+<pre><code class="language-json">&quot;items&quot;: [{ &quot;id&quot;: &quot;MG-20&quot;, &quot;what&quot;: &quot;trains run at night&quot;, &quot;state&quot;: &quot;wanted&quot;,
+            &quot;kind&quot;: &quot;requirement&quot;, &quot;capability&quot;: &quot;travel.road&quot;, &quot;file&quot;: &quot;spec/wanted.mag&quot;, &quot;line&quot;: 3 }]
+</code></pre>
+<p>A command that judges (<code>hs verify</code>, <code>hs lint</code>, <code>hs pins</code>, a gate) reads them
+from its own snapshot. Read-only views read the last kept result and run
+nothing. They change only through the adapter;
+without one, <code>hs register set</code> says where the item lives and refuses. An item
+missing an ID, a description or a state is a fault, not a silent drop.</p>
+<p><strong>Identity and history</strong> (NS-318). Provider IDs are authored, semantic
+identity:</p>
+<ul>
+<li>an ID never comes from a line number, the claim's words, a file path or a
+test name. Those may all change while the ID stays;</li>
+<li>an ID is given once per list. A duplicate is a fault;</li>
+<li>a census, history and caching follow the ID.</li>
+</ul>
+<p>The schema grows only by optional fields within a major version, and a schema
+other than 1 fails clearly. Items may carry their history, all optional:</p>
+<pre><code class="language-json">{ &quot;id&quot;: &quot;OR-162&quot;, &quot;what&quot;: &quot;…&quot;, &quot;state&quot;: &quot;open&quot;, &quot;said&quot;: &quot;open (20 Nov): the cause found …&quot;,
+  &quot;date&quot;: &quot;2026-11-20&quot;, &quot;section&quot;: &quot;I. Play&quot;, &quot;owner&quot;: &quot;human&quot;, &quot;needs&quot;: [&quot;OR-150&quot;],
+  &quot;source&quot;: &quot;doc/architecture/bugs.md&quot; }
+</code></pre>
+<p>Every item field, and only these (an unknown name such as <code>priority</code> is
+ignored, and <code>hs provider check</code> says so):</p>
+<table>
+<thead>
+<tr><th>field</th><th>needed</th><th>meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>yes</td><td>authored and stable</td></tr>
+<tr><td><code>what</code></td><td>yes</td><td>one line: what the item is</td></tr>
+<tr><td><code>state</code></td><td>yes</td><td><code>open</code>, <code>active</code>, <code>closed</code>, <code>held</code>, or a word of yours named in <code>[register] states</code></td></tr>
+<tr><td><code>kind</code></td><td>no</td><td><code>defect</code>, <code>requirement</code>, <code>initiative</code>, …; default <code>requirement</code></td></tr>
+<tr><td><code>pri</code></td><td>no</td><td>priority, named <code>pri</code>: <code>S0</code>-<code>S3</code>, <code>P0</code>-<code>P3</code>, <code>critical</code>/<code>major</code>/<code>minor</code>/<code>trivial</code>, <code>high</code>/<code>medium</code>/<code>low</code> or a number; without it lint says <code>missing-priority</code></td></tr>
+<tr><td><code>capability</code></td><td>no</td><td>the ID of a capability it concerns</td></tr>
+<tr><td><code>file</code>, <code>line</code></td><td>no</td><td>where it is written; findings show <code>file:line</code> instead of an index</td></tr>
+<tr><td><code>said</code></td><td>no</td><td>the state or note as the repository words it</td></tr>
+<tr><td><code>date</code></td><td>no</td><td>when it was opened, YYYY-MM-DD</td></tr>
+<tr><td><code>section</code></td><td>no</td><td>the heading or group it sits under</td></tr>
+<tr><td><code>owner</code></td><td>no</td><td>who holds it</td></tr>
+<tr><td><code>needs</code></td><td>no</td><td>a list of item IDs it waits on</td></tr>
+<tr><td><code>source</code></td><td>no</td><td>the document it lives in</td></tr>
+</tbody>
+</table>
+<p>A pin is <code>id</code>, <code>capability</code>, <code>claim</code>, <code>holds</code> and <code>proofs</code> (each <code>file</code> and <code>test</code>), with <code>detail</code> for why it
+does not hold. <code>hs adopt provider --apply</code> writes a skeleton that types every field above.</p>
+<p>A state hs does not know is one finding per state, not per item: <code>hs provider check</code>, <code>hs verify</code> and <code>hs lint</code>
+say how many items carry it, three example IDs, and the one line to add:
+<code>[register] states = { closed = [&quot;reference&quot;] }</code>.</p>
+<p><code>date</code> is YYYY-MM-DD and <code>needs</code> a list of IDs; anything else is a fault. History
+that is missing stays unknown. <code>hs stats</code> says &quot;(N of unknown age)&quot; and that
+flow in a <code>provider:</code> source is unknown to git. It never shows &quot;0d&quot; or zero
+openings it could not see.</p>
+<p><strong>The map itself</strong> (NS-317). A repository whose capability map already has
+another authority needs no generated atlas on disk. The manifest lists
+capabilities in order, each with its place as a path of headings:</p>
+<pre><code class="language-json">&quot;capabilities&quot;: [{ &quot;id&quot;: &quot;travel.road&quot;, &quot;title&quot;: &quot;Roads&quot;, &quot;path&quot;: [&quot;Play&quot;, &quot;Travel&quot;] },
+                 { &quot;id&quot;: &quot;page.footer&quot;, &quot;title&quot;: &quot;Footer&quot;, &quot;path&quot;: [&quot;Page&quot;] }]
+</code></pre>
+<pre><code class="language-toml">[atlas]
+source = &quot;provider:specs&quot;
+</code></pre>
+<p>It becomes the same atlas Markdown makes. A provider named as the atlas must
+give capabilities, and one named as a register source must give items;
+otherwise its attempt is a fault and is not accepted. <code>summary</code> may also count
+<code>capabilities</code> with a <code>capability_set</code>, and a census may hold <code>capabilities</code>.</p>
+<p><strong>One pin relation.</strong> Provided pins sit on their capabilities beside the
+atlas's own. <code>hs atlas</code> counts both (&quot;2/3 pinned (2 pins)&quot;, &quot;(1 provided)&quot;).
+Health, publish, MCP, <code>hs validate</code> and <code>hs ci</code>'s touched-pin report read the
+same relation; a changed file named as a proof touches a provided pin. Views
+that read the accepted result say so when it is older than HEAD, or when the
+last attempt failed.</p>
+<p><strong>Numbers the repository already holds</strong> (NS-333). A repository may keep numeric
+limits in its own files: a ceiling on lines, a floor on scenarios, in whatever
+format it likes (magpie's are <code>spec/limits.mag</code>). A manifest may list them as
+<code>ratchets</code>, and they gate like the ratchets in <code>.haystack</code>:</p>
+<pre><code class="language-json">&quot;ratchets&quot;: [{ &quot;name&quot;: &quot;route_lines&quot;, &quot;value&quot;: 3, &quot;held&quot;: 3, &quot;direction&quot;: &quot;lower&quot;,
+               &quot;file&quot;: &quot;spec/limits.mag&quot;, &quot;line&quot;: 7, &quot;unit&quot;: &quot;lines&quot; }]
+</code></pre>
+<ul>
+<li>
+<p><code>value</code> is today's reading, <code>held</code> the limit the repository keeps, <code>direction</code>
+<code>lower</code> (a ceiling) or <code>higher</code> (a floor). <code>file</code> and <code>line</code> say where the held
+value is written. Every field is checked: a bad one is a fault, naming the
+ratchet.</p>
+</li>
+<li>
+<p><strong>Named <code>PROVIDER/NAME</code></strong> (<code>specs/route_lines</code>), so no provider can shadow a
+<code>.haystack</code> ratchet. A gate may require <code>ratchets</code> (all, <code>.haystack</code>'s and
+providers'), <code>ratchet:specs/route_lines</code>, or a glob (<code>ratchet:specs/*</code>). A
+slip fails and says where the limit is written. <code>hs ratchets</code> and <code>hs stats</code>
+list them beside <code>.haystack</code>'s, marked with their provider.</p>
+</li>
+<li>
+<p><strong>It fails closed.</strong> A provider that errors, times out or prints output hs
+cannot believe leaves every ratchet it gave before unknown (not held). So does
+one that omits a ratchet it gave before: that is its census's <code>ratchets</code> list
+(without a census, its last accepted result). A gate that names
+<code>ratchet:specs/ghost</code> fails when a declared provider does not give it. A
+ratchet is retired by removing it from the census, a person's edit.</p>
+</li>
+<li>
+<p><strong>Tightening.</strong> <code>hs ratchets --update</code> adds new names to the census, and
+tightens a held value only when today's reading is strictly better. A provider
+that declares <code>tighten</code> (one named command, never a shell hs invents) is asked:</p>
+<pre><code class="language-toml">[provider.specs]
+tighten = &quot;bun script/spec-tighten.ts&quot;   # reads HAYSTACK_REQUEST, answers with whole files
+</code></pre>
+<pre><code class="language-json">{ &quot;schema&quot;: 1, &quot;op&quot;: &quot;tighten&quot;, &quot;ratchets&quot;: [{ &quot;name&quot;: &quot;route_lines&quot;, &quot;to&quot;: 2, &quot;held&quot;: 3, &quot;direction&quot;: &quot;lower&quot;, &quot;file&quot;: &quot;spec/limits.mag&quot;, &quot;line&quot;: 7 }] }
+</code></pre>
+<p>It answers <code>{&quot;schema&quot;: 1, &quot;files&quot;: [{&quot;path&quot;, &quot;next&quot;}]}</code> as an adapter does
+(paths stay inside the repository). hs writes them, runs the provider again,
+and <strong>puts every file back</strong> unless each asked value now reads as held and no
+held value anywhere got looser. Without <code>tighten</code>, <code>--update</code> prints
+<code>specs/route_lines: 3 → 2: change spec/limits.mag:7 by hand</code>. Nothing is ever
+loosened by hs.</p>
+</li>
+</ul>
+<h2>Reads and changed inputs</h2>
+<p>A read that uses a provider's items (<code>hs register</code>, <code>atlas</code>, <code>stats</code> and the rest) compares the digest of the provider's declared <code>inputs</code> with the one its last result was made from. If they differ, hs re-runs that provider alone, answers from the fresh result, keeps it, and prints <code>hs: provider NAME: its inputs changed since the last snapshot; re-ran it (2.1s)</code> on stderr. If the re-run fails, the answer comes from the snapshot and says so (with <code>--json</code>, a top-level <code>stale</code>). The native <code>hsr</code> answers only where no provider is declared, and hands every other repository to hs.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

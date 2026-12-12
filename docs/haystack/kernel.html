@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The kernel contract · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>The kernel contract</h1>
+<p>Haystack's plumbing as a few questions over one snapshot (NS-339, NS-341). Porcelain, models and other
+tools build on it. Any implementation, the TypeScript <code>hs kernel</code> or a Rust <code>hsr kernel</code>, must
+give the same answers. <a href="https://github.com/jweissman/needlestack/blob/main/scripts/parity.ts">scripts/parity.ts</a> checks that they do.</p>
+<h2>The wire</h2>
+<p><code>hs kernel</code> reads one compact JSON request per line on stdin, and writes one response per line on
+stdout, in the order the requests came in.</p>
+<pre><code class="language-text">→ {&quot;id&quot;: 1, &quot;op&quot;: &quot;items&quot;, &quot;args&quot;: {&quot;state&quot;: &quot;open&quot;, &quot;limit&quot;: 20}}
+← {&quot;id&quot;: 1, &quot;ok&quot;: true, &quot;snapshot&quot;: &quot;8e6c1f1:3f2a9c0d11ab&quot;, &quot;result&quot;: {&quot;total&quot;: 69, &quot;offset&quot;: 0, &quot;items&quot;: [...]}}
+← {&quot;id&quot;: 2, &quot;ok&quot;: false, &quot;error&quot;: {&quot;code&quot;: &quot;not_found&quot;, &quot;message&quot;: &quot;no item NS-999&quot;}}
+</code></pre>
+<ul>
+<li><code>id</code> is echoed back as it was sent (any JSON value; <code>null</code> when the line was not JSON).</li>
+<li><code>snapshot</code> is <code>REVISION:STAMP</code>. The revision is git's (with <code>+dirty</code>). The stamp changes whenever a
+file the snapshot read changes: <code>.haystack</code>, the register sources, the atlas. A kernel keeps its
+snapshot warm and rebuilds it only when the stamp moves, so repeated questions are cheap.</li>
+<li>Error codes: <code>bad_request</code> (the request or its arguments are malformed), <code>unknown_op</code>,
+<code>not_found</code>, <code>failed</code> (the kernel could not answer). A kernel never exits because of a bad request.</li>
+<li><code>hs kernel OP '{&quot;arg&quot;: …}'</code> answers one request and exits: 0 when ok, 1 for a refused request, 2 when it failed.</li>
+</ul>
+<h2>The rules</h2>
+<ol>
+<li><strong>Bounded answers.</strong> Lists have a <code>limit</code> (at most 500) and an <code>offset</code>, and say their <code>total</code>.
+The atlas has a <code>depth</code>. Neither a process nor a model receives the whole register by accident.</li>
+<li><strong>Items are sent once.</strong> Only <code>items</code> and <code>item</code> send item fields. Everywhere else an item is its id.</li>
+<li><strong>One snapshot.</strong> Every answer in a session reads the same snapshot, until its inputs change.</li>
+<li><strong>Questions, not commands.</strong> Only <code>verify</code> runs anything, and only the checks <code>.haystack</code>
+declares. With <code>pure</code> (the default), it reads no local state and writes none.</li>
+</ol>
+<h2>Operations</h2>
+<table>
+<thead>
+<tr><th>op</th><th>args</th><th>result</th></tr>
+</thead>
+<tbody>
+<tr><td><code>hello</code></td><td></td><td><code>protocol</code> (1), <code>tool</code>, <code>revision</code>, <code>ops</code></td></tr>
+<tr><td><code>summary</code></td><td></td><td>work-item counts <code>items</code>, <code>initiatives</code>, <code>by_state</code>, <code>by_kind</code>, <code>capabilities</code>, <code>pins</code>, <code>providers</code> (name, fault count)</td></tr>
+<tr><td><code>items</code></td><td><code>state</code>, <code>kind</code>, <code>pri</code>, <code>capability</code>, <code>initiative</code>, <code>ids</code>, <code>where</code>, <code>by</code>, <code>limit</code> (50), <code>offset</code></td><td><code>total</code>, <code>offset</code>, <code>items</code>: every register row that matches, initiatives included. <code>where</code> is a selector (<a href="https://github.com/jweissman/needlestack/blob/main/packages/lang/src/select.ts">packages/lang</a>) read as <code>hs register --where</code> reads it; a selector that does not parse is <code>bad_request</code>. <code>by</code> is a field or a list of fields (<code>pri</code>, <code>[&quot;capability&quot;, &quot;state&quot;]</code>, or <code>&quot;capability,state&quot;</code>): the answer is then <code>total</code>, <code>by</code> and <code>counts</code> (<code>[{key: {FIELD: value}, n}]</code>, the same as <code>hs register --by --json</code>) of every match, with no <code>items</code>. A multi-valued field (tag) counts each value, a missing one is <code>(none)</code>, an unknown field is <code>bad_request</code></td></tr>
+<tr><td><code>item</code></td><td><code>id</code></td><td>the item, plus <code>blocks</code>: ids of the items that need it</td></tr>
+<tr><td><code>atlas</code></td><td><code>depth</code> (1), <code>path</code></td><td><code>source</code>, <code>totals</code>, <code>unmapped</code> (ids), <code>nodes</code>. Each node has <code>path</code>, <code>title</code>, <code>key</code>, <code>rollup</code>; nodes within <code>depth</code> also have <code>direct</code> (ids), <code>capabilities</code> (id, title, pins, rollup, items as ids) and <code>children</code>. Deeper nodes give only the number of children</td></tr>
+<tr><td><code>pins</code></td><td><code>capability</code>, <code>limit</code> (100), <code>offset</code></td><td><code>total</code>, <code>offset</code>, <code>pins</code> (id, capability, claim, proofs, item)</td></tr>
+<tr><td><code>providers</code></td><td></td><td>each provider's name, revision, pin count and faults</td></tr>
+<tr><td><code>verify</code></td><td><code>pure</code> (true), <code>run</code> (false), <code>observations</code> (false), <code>tasks</code> (true; false leaves out ratchets that read a support task, <code>from</code>, so asking runs no task; scripts/parity.ts asks this and names them)</td><td><code>outcome</code> (holds, fails, unknown), <code>verdicts</code> (rule, outcome, explanation, causes), and the observations when asked for</td></tr>
+<tr><td><code>config</code></td><td><code>section</code></td><td>without a section, <code>sections</code>: the names <code>.haystack</code> declares; with one, <code>{section, value}</code> as hs reads it (old names such as <code>[metric.*]</code> appear as <code>measure</code>, defaults filled in)</td></tr>
+<tr><td><code>sprint</code></td><td></td><td><code>sprint</code>: the running sprint's <code>id</code>, <code>path</code>, <code>start</code>, <code>end</code> and <code>streams</code> (stream, done, total, open ids), or <code>null</code></td></tr>
+<tr><td><code>notes</code></td><td><code>all</code> (false), <code>limit</code> (50), <code>offset</code></td><td><code>total</code>, <code>untriaged</code>, <code>offset</code>, <code>notes</code> (line, at, author, text, triaged?). Untriaged only unless <code>all</code></td></tr>
+<tr><td><code>readings</code></td><td><code>name</code>, <code>kind</code> (pin, ratchet, measure), <code>limit</code> (30)</td><td>with a name, <code>{name, total, readings}</code>, the last <code>limit</code>; without, <code>latest</code>: the last reading of each check</td></tr>
+<tr><td><code>nominations</code></td><td></td><td><code>nominations</code>: item id → this week's nominations (by, why, at), one per pal</td></tr>
+<tr><td><code>mission</code></td><td></td><td><code>mission</code>: the active mission as <code>hs mission --json</code> gives it (id, name, phase, goal, targets judged without running commands, scope, velocity, ETA, status), or <code>null</code> when none or several are active; <code>not_found</code> when <code>.haystack</code> has no <code>[missions]</code></td></tr>
+</tbody>
+</table>
+<p>An item is <code>{id, what, kind, state, pri, capability?, initiative?, needs, owner?, tags?, source, line}</code>.
+Placement in the atlas follows <code>hs atlas</code> (aliases, families, hashtags), so counts agree with the
+porcelain.</p>
+<h2>What warm buys</h2>
+<p>At 10k items, the first answer builds the snapshot (about 130 ms). After that, an <code>item</code> lookup takes
+about 0.13 ms and an atlas at depth 0 about 0.6 ms. Before each answer a kernel checks only file
+sizes and times: its inputs, plus git's HEAD, branch ref, packed refs and index. It starts no
+process. Starting git costs about 15 ms on macOS, so a kernel that asked git on every request would
+spend nearly all its time there. A test holds this.</p>
+<p><code>verify</code> always reads the working tree as it is now, not the snapshot's revision. It judges the verify gate, the
+same one <code>hs verify</code> runs (NS-395): <code>[gate.verify]</code> when <code>.haystack</code> configures one, else the built-in checks
+(<code>register</code>, <code>pins</code>, <code>ratchets</code>, <code>boundaries</code>). Verdicts are named by requirement. <code>run</code> (default false here, because agents
+need the cheap answer) changes how a requirement is observed, not which are judged: with <code>run: false</code> one that
+needs a command (<code>repo:test</code>) is not run and is <code>unknown</code>, and says which command would observe it. Recorded
+observations are not read yet, so it never passes such a requirement. With <code>run: true</code> the command runs, as in
+<code>hs verify</code>. <code>pure</code> is a different thing: it keeps no local state, and <code>hs verify --pure</code> still runs every command.</p>
+<p>The snapshot's files are <code>.haystack</code>, the register sources, the atlas, the notes file, the sprint
+files and every provider's inputs. Readings and nominations are local evidence under git's
+directory, not repository files: <code>readings</code> and <code>nominations</code> read them when asked, and they are
+never part of the stamp.</p>
+<h2>What the porcelain is made of</h2>
+<p>Each hs command records in the registry (<code>apps/haystack/src/commands</code>) which operations it reads,
+and what it reads beyond the kernel (<code>hs help COMMAND</code> shows both). A command that reads nothing
+beyond the kernel can run on any implementation that passes parity.</p>
+<h2>Parity</h2>
+<pre><code class="language-sh">bun scripts/parity.ts --b &quot;hsr kernel&quot;                    # on a synthetic 1k register
+bun scripts/parity.ts --b &quot;hsr kernel&quot; --root ../kyrie   # on a real one
+bun scripts/parity.ts --b &quot;hsr kernel&quot; --suite           # the bar: synthetic, every example as adopted, this repository
+</code></pre>
+<p>A kernel command is run with <code>--root PATH</code> inserted before the word <code>kernel</code>. Only the stamp half
+of <code>snapshot</code>, and <code>hello</code>'s <code>tool</code>, may differ. Every other difference is reported by its JSON path.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

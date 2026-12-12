@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs decide · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs decide</h1><p>every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)</p><pre><code>hs decide — every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
+
+  hs decide [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only)
+  hs decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line
+                                       an item: a direction item is closed with the ruling as reason, else the ruling is appended
+                                       a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT
+
+  group     workflow
+  mode      plan: reads; writes only with --apply
+  needs     kernel items · beyond the kernel: notes, design docs, decision records
+
+  examples  hs decide
+            hs decide D1 --ruling &quot;ship it&quot; --apply
+  see also  hs decisions
+  surface   plumbing: --json carries &quot;schema&quot;: 1 at the top level
+  exits     0  the questions were written (or a ruling planned or applied)
+            2  not a use of the command, or hs failed (a message on stderr)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

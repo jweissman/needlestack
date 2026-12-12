@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Item-ID leases · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Item-ID leases</h1>
+<p>Two branches that each file an item take the same next id, and the collision shows only when they meet. A <strong>lease</strong>
+gives a lane a range of ids of its own. <code>hs register add</code> in that lane takes from the range, and <code>hs land</code> checks
+what a lane added against every lease. Design: <a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-ways-of-working.md">ways of working §5</a>.
+NS-423's lock covers concurrent writes in one checkout; a lease is the cross-branch half. Without leases nothing
+changes.</p>
+<pre><code class="language-sh">hs lease ids --lane NS-12                 # dry run: would lease NS-7850..NS-7899 to NS-12
+hs lease ids --lane NS-12 --count 20 --apply
+hs lease list                             # each lease, how many of its ids are used, live or released
+</code></pre>
+<ul>
+<li><strong>Where.</strong> <code>&lt;git common dir&gt;/haystack/id-leases.ndjson</code>: append-only, written under the lock, never committed.
+A lease is <code>{lane, prefix, from, to, at}</code>; a release is <code>{lane, release: true, at}</code>.</li>
+<li><strong>The range.</strong> Starts above the highest id of that prefix in the register sources on any local branch
+(<code>git grep</code> over <code>refs/heads/*</code>) and above every range ever leased, rounded up to a multiple of <code>--count</code>
+(default 50). Ranges never overlap. The prefix is <code>--prefix</code>, else the register's most common one.</li>
+<li><strong><code>hs register add</code>.</strong> In a lane that holds a live lease in the register's main prefix, with no <code>--id</code>, the id is
+one past the highest used in the range. A used-up range is an error that says to lease more. Elsewhere the id is
+chosen as before. A lane knows itself by its path in <code>lanes.json</code>; an isolated clone records its lane and the main
+checkout in its own git config (<code>haystack.lane</code>, <code>haystack.parent</code>) so it reaches the shared file. A register
+adapter files by its own rules and ignores leases.</li>
+<li><strong><code>hs land</code>.</strong> For each change, the ids it added to the register sources against the leases:
+<ul>
+<li>an id inside <strong>another</strong> lane's live lease: the landing is refused, status <code>lease-refused</code>, nothing stacked or
+gated, the offending ids listed (receipt <code>leaseRefusals</code>). This is a new status rather than <code>config-refused</code>,
+because that one means &quot;a person approves with <code>--accept-config</code>&quot;, and nothing here is a person's to accept:
+renumber the item or release the lease.</li>
+<li>an id outside the lane's <strong>own</strong> lease, while it holds one: a warning (<code>leaseWarnings</code>), landing goes on.</li>
+<li>a lane with no lease, and ids in no lease: nothing.</li>
+</ul>
+</li>
+<li><strong>Release.</strong> <code>hs lane rm</code> appends a release record. Unused ids go back to the pool only in the sense that the next
+lease is computed from what exists; every range ever leased still counts, so an id a lane used is never issued
+again.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

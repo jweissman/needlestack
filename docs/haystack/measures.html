@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measures, gates and tasks · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Measures, gates and tasks</h1>
+<h2>Measures: numbers with history, watched and not judged</h2>
+<p>A measure is a ratchet without the judgement: a number, recorded by revision,
+with a trend.</p>
+<pre><code class="language-toml">[measure.source_lines]
+command = &quot;cat src/*/*.ts | wc -l&quot;
+unit = &quot;lines&quot;
+inputs = [&quot;src/**/*.ts&quot;]      # cached by content: a measure costs nothing when its inputs have not changed
+</code></pre>
+<p><code>hs measure</code> reads them all, <code>hs ratchet NAME --trend</code> shows one by revision, and <code>hs stats</code> draws them as sparklines. A measure is where a ratchet starts: watch it
+for a week, and adopt it as a ratchet once you know which way it should go.</p>
+<p>One verdict per ratchet reading (NS-399): <code>hs verify</code>, gates, <code>hs measure</code>,
+<code>hs ratchets</code> and <code>hs ratchet NAME --run</code> all judge it the same way (<code>ratchetOutcome</code>):
+regressed fails, could-not-measure is unknown, anything else holds. The glyphs follow:
+<code>✓</code> only for a value hs read and judged to hold, <code>✗</code> fails, <code>?</code> unknown, <code>·</code> a held value
+no command reads (observed, not judged). Only a hold exits 0; fails and unknown exit 1.
+<code>--json</code> readings and receipts keep their old fields and add <code>verdict</code>; a receipt whose
+ratchet could not be measured is <code>unknown</code>, not <code>failed</code>.</p>
+<h2>Gates: one policy, the same everywhere</h2>
+<p>A gate is a named list of requirements, each one a check, a register rule or a
+support task:</p>
+<pre><code class="language-toml">[gate.land]
+requires = [&quot;lint&quot;, &quot;pins&quot;, &quot;ratchets&quot;, &quot;register: no open P0&quot;, &quot;repo:test&quot;]
+</code></pre>
+<p><code>hs gate land</code> runs it the same way on a laptop, in CI and in an agent's lane.
+<code>hs land</code> uses the <code>land</code> gate to decide each change. <code>verify</code> is the first and
+cheapest gate.</p>
+<h2>Support tasks: your commands, by name</h2>
+<pre><code class="language-toml">[support.test]
+command = &quot;bun test&quot;
+permissions = [&quot;repository:read&quot;]
+</code></pre>
+<p><code>hs test</code> runs it, the same for a person, CI and an agent. An existing
+<code>script/support</code> wrapper is read as it is: <code>hs init</code> turns its <code>case</code> arms into
+tasks, and words after the task name reach it as <code>&quot;$@&quot;</code>. Nothing runs that a
+repository didn't name; there is no &quot;run any command&quot; path.</p>
+<p><strong>Removing one.</strong> <code>hs measure remove NAME</code> is <code>measure add</code> in reverse: a dry run that shows the edit to <code>.haystack</code>, applied with
+<code>--apply</code>. It refuses while a gate requires the measure by name (<code>measure:NAME</code>) and says which gate.</p>
+<p>A task is found one way, and the first definition of a name wins:</p>
+<ol>
+<li><code>[support.NAME]</code> in <code>.haystack</code>;</li>
+<li>an executable file tracked by git in <code>script/</code> (<code>[support] dir = &quot;tools&quot;</code> changes the
+directory; direct children only) with a <code># hs: DESCRIPTION</code> line in its first five
+lines. The task's name is the file's name.</li>
+</ol>
+<p><code>hs support NAME [ARGS]</code> runs it, and <code>hs NAME</code> is short for that unless a built-in command
+has the name (the built-in always wins; <code>hs support NAME</code> still reaches the task). Both are
+listed by <code>hs support</code> and <code>hs repo tasks</code>, a script marked <code>(from script/NAME)</code>. A
+discovered script has <code>permissions = [&quot;unknown&quot;]</code>, exactly like a task that declares none:
+no agent, MCP, steward or warden grant reaches it, and a person runs it from the terminal.
+Add <code>[support.NAME]</code> with <code>permissions</code> to say more (it then wins over the script). Words
+after the name reach the script as <code>&quot;$@&quot;</code>, data to the shell. <code>hs lint</code> warns on a script or
+task whose name is a built-in command's (naming both), and, once, on executables in
+<code>script/</code> without a <code># hs:</code> line (they are not tasks). Neither warns for a task <code>[land]</code> names as its support, nor for a script some <code>[support.*]</code> command already runs.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

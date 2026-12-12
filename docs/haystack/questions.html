@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The questions a maintainer asks · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>The questions a maintainer asks</h1>
+<p>Twenty questions that came up again and again while one person and a director agent ran this repository on 9 December 2026.
+Each was answered at the time with a script over <code>hs register --json</code>, a <code>grep</code> of <code>docs/register.md</code> or <code>git log</code>.
+Each should be one hs line. This page lists them, with the line that answers each today and the item that closes any gap.
+The utilities stream (<code>hs register streams</code>, items tagged <code>#utilities</code>) carries the gaps. Every line here is pinned by
+<a href="https://github.com/jweissman/needlestack/blob/main/apps/haystack/src/questions.test.ts">questions.test.ts</a>, which reads this page and runs each backticked line on a
+fixture repository. Add a row and it must run: a row with no case fails the test. A line that cannot run on a fixture
+(<code>hs stats attention</code> reads remote state) is allow-listed in the test with its reason.</p>
+<p>Every list reads the same selector everywhere: <code>--where</code> on the command line, <code>where</code> in a stream, and the kernel's
+<code>items</code> op (<a href="https://github.com/jweissman/needlestack/blob/main/packages/lang/src/select.ts">packages/lang/src/select.ts</a>). Its fields include <code>state</code>, <code>pri</code>, <code>kind</code>,
+<code>capability</code>, <code>owner</code>, <code>facet</code>, <code>tag</code>, <code>needs</code> and <code>what</code>. <code>~</code> means &quot;contains, ignoring case&quot;, and <code>pri &lt;= P1</code> means P0 or P1.</p>
+<h2>Where things stand</h2>
+<table>
+<thead>
+<tr><th>#</th><th>Question</th><th>One line</th><th>Gap</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>How many items in each state?</td><td><code>hs register --by state</code></td><td>none</td></tr>
+<tr><td>2</td><td>How much open work is there, by priority?</td><td><code>hs register --where &quot;state in (open, active)&quot; --by pri</code></td><td>none</td></tr>
+<tr><td>3</td><td>What is urgent and open?</td><td><code>hs register --where &quot;pri &lt;= P1 and state in (open, active) and kind != initiative&quot;</code></td><td>none</td></tr>
+<tr><td>4</td><td>How big is each workstream?</td><td><code>hs register streams</code></td><td>none</td></tr>
+<tr><td>5</td><td>What is in one stream, or in none?</td><td><code>hs register --where &quot;stream = landing&quot;</code>, <code>&quot;stream = unsorted&quot;</code></td><td>none</td></tr>
+<tr><td>6</td><td>What needs me, a person, now?</td><td><code>hs stats attention</code>, or <code>hs register --where &quot;owner = human and state = open&quot;</code></td><td>none</td></tr>
+<tr><td>7</td><td>What should be worked next?</td><td><code>hs register punchlist --why</code>, <code>hs register burnzone</code></td><td>none</td></tr>
+</tbody>
+</table>
+<h2>Tracing</h2>
+<table>
+<thead>
+<tr><th>#</th><th>Question</th><th>One line</th><th>Gap</th></tr>
+</thead>
+<tbody>
+<tr><td>8</td><td>Which items carry GitHub issue N, and are they done?</td><td><code>hs register --where 'what ~ &quot;issue #8&quot;' --by state</code></td><td>none</td></tr>
+<tr><td>9</td><td>Which items mention a word (Kyrie, a file, a command)?</td><td><code>hs register --where 'what ~ Kyrie'</code></td><td>none</td></tr>
+<tr><td>10</td><td>Show me these few items.</td><td><code>hs register show NS-362 NS-363 NS-364</code></td><td>none</td></tr>
+<tr><td>11</td><td>Where did this item come from, what changed it, what closed it, and who cites it?</td><td><code>hs register history NS-362</code></td><td>none</td></tr>
+<tr><td>12</td><td>Is there already an item like the one I am about to file?</td><td><code>hs register similar &quot;landing queue run&quot;</code></td><td>none</td></tr>
+<tr><td>13</td><td>What ID does a new item get, and which capabilities exist?</td><td><code>hs register add --what …</code> (assigns the next ID); <code>hs register --by capability</code></td><td>none</td></tr>
+</tbody>
+</table>
+<h2>Flow</h2>
+<table>
+<thead>
+<tr><th>#</th><th>Question</th><th>One line</th><th>Gap</th></tr>
+</thead>
+<tbody>
+<tr><td>14</td><td>Which lanes are open, for which items, and which can go?</td><td><code>hs lane list</code></td><td>none</td></tr>
+<tr><td>15</td><td>What landed today, and what did it close?</td><td><code>hs landing history --days 1</code></td><td>none</td></tr>
+<tr><td>16</td><td>What is waiting to land, in what order?</td><td><code>hs landing queue</code></td><td>none</td></tr>
+<tr><td>17</td><td>Which notes has nobody triaged?</td><td><code>hs notes</code></td><td>none</td></tr>
+<tr><td>18</td><td>Which items look alike, or have no owner or capability?</td><td><code>hs register tidy</code></td><td>none</td></tr>
+</tbody>
+</table>
+<h2>Evidence</h2>
+<table>
+<thead>
+<tr><th>#</th><th>Question</th><th>One line</th><th>Gap</th></tr>
+</thead>
+<tbody>
+<tr><td>19</td><td>Do the numbers still hold, and where does each stand?</td><td><code>hs ratchets --verbose</code>, <code>hs ratchet NAME --trend</code></td><td>none</td></tr>
+<tr><td>20</td><td>Did anything people wrote disappear (an item, a capability, a pin)?</td><td><code>hs lint</code> (the identity census)</td><td>none</td></tr>
+</tbody>
+</table>
+<h2>Rules for a new question</h2>
+<ul>
+<li><strong>Prefer a field or a flag on an existing list</strong> (<code>--where</code>, <code>--by</code>, <code>--fields</code>) to a new command. A new command
+is right only when the answer joins sources (history: the register, git and the landing receipts).</li>
+<li><strong>Silence is never an answer.</strong> A field the items do not have is an error that names the fields there are. A list
+that could not be read in full says so. This follows <a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-a-formal-model-of-haystack.md">the formal model</a>'s
+&quot;missing never counts as passing&quot;.</li>
+<li><strong>One answer everywhere.</strong> The CLI text, <code>--json</code>, the kernel and MCP answer a question the same way, because an agent asks
+through the kernel what a person asks at the terminal.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

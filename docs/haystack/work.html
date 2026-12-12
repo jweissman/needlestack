@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work: streams, sprints, the burnzone and the fire warden · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Work: streams, sprints, the burnzone and the fire warden</h1>
+<p>How the register becomes motion, without a project manager in the loop and
+without splitting the world into flags.</p>
+<h2>Streams and sprints</h2>
+<ul>
+<li><strong>A stream</strong> is a selector over the register:
+<code>[stream.quality] where = &quot;facet = defects or facet = debt&quot;</code>. An item belongs to
+the first stream that picks it.</li>
+<li><strong><code>hs sprint plan --apply</code></strong> writes a sprint (<code>docs/sprints/S-N.md</code>): each
+stream's ready items ranked by <strong>severity × prevalence</strong>.
+<ul>
+<li>Severity is priority, with defects weighted half again.</li>
+<li>Prevalence is how widespread the problem is: other open items in the same
+area, look-alikes, what it unblocks, nominations, and notes that mention it.</li>
+</ul>
+</li>
+<li><strong>People edit the file freely.</strong> While it runs, its items rise in every plan.</li>
+<li><strong><code>hs sprint retro [S-N] [--answers FILE] [--apply] [--json]</code></strong> is the sprint's
+retro (default: the running sprint). It prints a report computed from what
+exists: the plan (done, carried, left), unplanned work and how each item came in
+(<code>## Added</code> with its reason, <code>#hotfix</code>, <code>#review</code>, an issue number, or nothing),
+intake, landing receipts, each gate's last receipt and its age, defects found
+late, the surface (commands now, new <code>.haystack</code> sections since the sprint's
+start) and decision records added. What cannot be computed says &quot;not measured&quot;.
+<ul>
+<li>Questions: five by default; <code>[sprint.retro] questions = [...]</code> replaces them.</li>
+<li>Answers come from a person: asked on a terminal (with <code>--apply</code>), or read
+from <code>--answers FILE</code>, a Markdown file with one <code>## &lt;question&gt;</code> section each.
+A question with no answer is recorded as &quot;(no answer)&quot;; hs never writes one.</li>
+<li>Without <code>--apply</code> it prints and writes nothing. With <code>--apply</code> it appends
+<code>## Retro</code> (the report, then each question with its answer, and who ran it) to
+the sprint file, and each <code>- </code> line of the last answer becomes a register item
+tagged <code>#retro</code>. A sprint file takes one retro.</li>
+<li><code>[sprint.retro] support = &quot;NAME&quot;</code> runs that declared <code>[support.NAME]</code> task
+with <code>--apply</code> and appends its output under &quot;Also&quot;.</li>
+</ul>
+</li>
+<li><strong><code>hs sprint add ID [ID...] --reason R [--apply]</code></strong> lets work the plan did not
+list into the running sprint. It appends <code>- [ ] **ID** P? kind: what — added YYYY-MM-DD: R</code> under <code>## Added</code> (the section is made before <code>## Review</code> or
+<code>## Retro</code> if it is missing). It refuses without <code>--reason</code> and for an id the
+register does not have; an id already in the sprint is said so and left alone. A
+dry run unless <code>--apply</code>. The retro lists these as unplanned work, with the reason.</li>
+<li><strong>The funnel: <code>[sprint] scope = &quot;strict&quot; | &quot;warn&quot; | &quot;off&quot;</code></strong> (default <code>warn</code>;
+needlestack runs <code>strict</code>). Work goes through the sprint: an item is <em>in</em> it when
+it is listed under a stream or under <code>## Added</code>, or carries <code>#hotfix</code> in its
+words. The check runs at <code>hs lane add ID --item X</code> (a lane without <code>--item</code> is
+not checked), at <code>hs land</code> (for each item the landing would close, before the gate
+runs), and at <code>hs register set ID --state closed|done</code> (delivered closings only:
+a duplicate, superseded or won't-fix closing is grooming and is never checked).
+<code>strict</code> refuses with <code>NS-450 is not in S-7: hs sprint add NS-450 --reason &quot;…&quot; --apply, or tag it #hotfix</code>, and with no sprint running tells you to start one
+(<code>hs sprint plan --apply</code>). <code>warn</code> prints that text to stderr and proceeds (and
+says nothing when no sprint runs, so a repository that does not use sprints is not
+nagged); <code>off</code> is silent.</li>
+<li><strong><code>hs sprint cycle --apply</code></strong> is the ceremony. Verify must pass. The sprint is
+frozen with a review (done, carried, left behind), tagged <code>sprint/S-N</code>, and
+the next one is planned with the carried items first. It refuses until the
+sprint file's <code>## Retro</code> has a section for every question: run <code>hs sprint retro --apply</code> first. <code>--force</code> still means &quot;close despite a failed verify or a
+missed initiative&quot;; <code>--no-retro --reason R</code> closes without a retro and writes
+<code>_Closed without a retro: R_</code> in its place. <code>[sprint.retro] required = false</code>
+turns the check off (it is on wherever sprints are cycled). With <code>[sprint.retro] release = &quot;required&quot;</code> (default <code>optional</code>) it also refuses until a <code>v*</code> tag cut from
+the sprint has a succeeded release run (<code>hs sprint retro</code> shows the release and the
+command that cuts one); <code>--no-release --reason R</code> closes without one, recorded.</li>
+<li><strong><code>hs register kanban</code></strong> is the board; <code>--sprint</code> shows only the sprint's cards.</li>
+</ul>
+<h2>The burnzone</h2>
+<p><code>hs register burnzone</code> is the tranche an agent may work <strong>with nobody watching</strong>. An item
+is in it when:</p>
+<ul>
+<li>an agent owns it, and it is ready (its needs are closed, no lane works it);</li>
+<li>it is not a P0 (stop-the-line items get a person's eye) and not a decision;</li>
+<li>its capability is not protected (<code>[burnzone] protect</code>, default <code>security</code>);</li>
+<li>it says <strong>where</strong> (it names a file, or a judge waits for it) and <strong>how to tell</strong>
+(an example, or its capability has pins);</li>
+<li>it is one change, not several.</li>
+</ul>
+<p>Everything else is <strong>near</strong>, with the one thing that keeps it out:</p>
+<ul>
+<li>&quot;says not where: name the file it changes&quot;;</li>
+<li>&quot;waits on NS-123&quot;;</li>
+<li>&quot;too big for one lane: split it&quot;.</li>
+</ul>
+<p>That makes the burnzone a grooming tool too: on needlestack, 58 items were one
+sentence away from it.</p>
+<h2>The fire warden</h2>
+<blockquote>
+<p><strong>Frozen.</strong> <code>hs warden</code> still runs by name, but it is hidden from help and no gate counts it while hs comes first (<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-09-haystack-alone.md">decision</a>). For what to do next, use <code>hs next</code>.</p>
+</blockquote>
+<p><code>hs warden</code> is one round of keeping the work moving. It says, in order, what to
+do next:</p>
+<ol>
+<li><strong>The base must be green.</strong> If verify fails, that is the only step.</li>
+<li><strong>A sprint must be running,</strong> and an ended one cycled.</li>
+<li><strong>Traffic.</strong> Lanes that carry work land one at a time, highest priority first,
+then oldest, and the gate decides each. Leftover lanes (closed items) are for
+a person to remove. Lanes far behind trunk are named for a person to rebase or
+drop. Evolution worktrees wait for review.</li>
+<li><strong>A lane per stream,</strong> from the burnzone, sprint items first.</li>
+</ol>
+<p><code>hs warden --apply</code> runs the first safe steps itself (<code>--max N</code>), all of them
+<code>hs</code> commands. The warden is a composition of hs's own views (doctor, sprint,
+lanes, burnzone), so an agent driving it needs almost nothing. This one line
+was enough for a local model (codex on gpt-oss-20b) on 2026-12-03:</p>
+<blockquote>
+<p>You are the fire warden for this repository. Run <code>bun bin/hs warden</code>, then
+<code>bun bin/hs register burnzone</code>, and write a plan for a person in at most eight lines.</p>
+</blockquote>
+<p>It ran both, and returned an accurate plan: three lanes to remove, an item per
+stream with its reason, and what blocks the rest.</p>
+<h2>Guidelines for long-horizon, unattended work</h2>
+<ul>
+<li><strong>No flags for the burnzone.</strong> An item lands behind the same gates as any
+change, or not at all. There is one trunk.</li>
+<li><strong>Small and checkable beats big and clever.</strong> If it doesn't fit one lane, split
+it in the register first. That is grooming, and it is the person's lever.</li>
+<li><strong>Existing beats not:</strong> a prototype may land if it is honest. Its pins claim
+only what it does, the item stays open for what it does not, and the debt is
+filed as <code>kind = debt</code>.</li>
+<li><strong>Every attempt leaves a receipt.</strong> A failure says why in its own words; the
+next brief carries a rejection's reason (NS-203).</li>
+<li><strong>People decide, agents work:</strong> directions, P0s, protected capabilities and
+stale lanes are always a person's call. The warden only names them.</li>
+<li><strong>Measure the hand-offs.</strong> A note each time a person steps in (<code>hs handoffs</code>)
+is how we learn what the burnzone can safely hold.</li>
+</ul>
+<h2>What a local model can and cannot do here (2026-12-03)</h2>
+<ul>
+<li><strong>Drive:</strong> yes. Running hs commands and reading their output works well, and
+that is all the warden needs.</li>
+<li><strong>Edit real files through codex:</strong> not yet. gpt-oss-20b loses its patch in a
+tool-call shape codex doesn't read (NS-253). Until that is fixed, <code>hs work</code>
+on the local profile gets stuck on files of any size, and the frontier profile
+does the edits.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

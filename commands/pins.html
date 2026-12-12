@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs pins · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs pins</h1><p>the atlas pins: whether each claim's proof holds (--run runs them)</p><pre><code>hs pins — the atlas pins: whether each claim's proof holds (--run runs them)
+
+  hs pins [--run] [--json]
+
+  group     core
+  mode      check: reads, runs checks, and exits 1 when one fails
+  needs     kernel pins · beyond the kernel: proof runs
+
+  examples  hs pins
+            hs pins --run
+  see also  hs pin, hs validate, hs verify
+  surface   plumbing: --json carries &quot;schema&quot;: 1 on its final line (the receipt)
+  exits     0  the receipt's status is passed: every check holds
+            1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
+            2  not a use of the command, or hs itself failed (a message on stderr, no receipt)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

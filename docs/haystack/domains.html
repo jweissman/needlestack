@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domains: where the work and the risk sit · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Domains: where the work and the risk sit</h1>
+<p><code>hs domains [--boundary NAME] [--mermaid [--markdown]] [--json]</code> reads a boundary's modules as the project's domains
+(<a href="boundaries.html">boundaries</a>). Nothing new is declared. Without <code>--boundary</code> it uses the first boundary that has <code>allow</code>
+edges, and says so. It reads only; the design is
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-ways-of-working.md#4-domains-and-the-architecture-map">ways of working §4</a>.</p>
+<h2>Placing items</h2>
+<p>Each open item (state open or active; initiatives excluded) goes to a domain, by the strongest evidence:</p>
+<ol>
+<li><strong>Files it cites:</strong> paths written in its text (or proof) that match a module's globs. A directory counts when a file
+under it would. An item citing files in several domains is placed in each.</li>
+<li><strong>Capability:</strong> through an optional map on the boundary, for items that cite no code:
+<pre><code class="language-toml">[boundary.architecture]
+capabilities = { haystack = [&quot;register&quot;, &quot;landing&quot;], pals = [&quot;page&quot;] }
+</code></pre>
+</li>
+<li>Otherwise it is <strong>unplaced</strong>; the report says how many.</li>
+</ol>
+<h2>Per domain</h2>
+<ul>
+<li>open items by priority, split into defects and other kinds (<code>facetOf</code>: defect, friction, bug are defects);</li>
+<li>violations: the boundary's violating imports that start in this module (the same check as <code>hs boundaries</code>);</li>
+<li>churn: commits in the last 30 days that touch the module's files (one <code>git log --name-only</code>);</li>
+<li>lines: non-test TypeScript lines under the module's globs.</li>
+</ul>
+<h2>Risk</h2>
+<pre><code>risk = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10
+</code></pre>
+<p>The formula is printed with every report. A domain is <code>risk</code> at 10 or more, <code>watch</code> at 4 or more, else <code>ok</code>. Domains
+are ranked by risk (ties: more violations, then name). The report ends with a line naming the riskiest domain and why;
+<code>riskiestLine</code> in <code>apps/haystack/src/domains.ts</code> returns it for <code>hs stats news</code>.</p>
+<h2>Mermaid</h2>
+<p><code>--mermaid</code> prints a <code>flowchart LR</code>: a node per module (its counts: open, P0/P1 defects, violations) classed <code>ok</code>,
+<code>watch</code> or <code>risk</code>; the allowed edges as arrows; an edge with violations drawn red and thick (<code>linkStyle</code>) with its
+count. <code>--markdown</code> wraps it in a fenced <code>mermaid</code> block, for a page such as an architecture map.</p>
+<p><code>--json</code> gives the same data: domains (with their placed items), edges, unplaced ids, formula and thresholds.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

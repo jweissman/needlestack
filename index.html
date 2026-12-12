@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>haystack</title><link rel="stylesheet" href="site.css"></head>
+<body><header><nav><a class="home" href="index.html">haystack</a><a href="docs/adopt.html">Adopt</a><a href="docs/haystack/README.html">Ideas</a><a href="commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>haystack (<code>hs</code>)</h1>
+<p><strong>Know what your repository claims, and know the moment a claim stops being true.</strong></p><video src="scene.mp4" controls muted playsinline loop autoplay></video>
+<p>Your repository already says a lot about itself: a bugs file, a feature list, its tests, a few numbers you try to
+keep down. <code>hs</code> reads those files as they are and checks them on every push. If a test behind a feature is renamed
+away, a bug row quietly disappears, or a count creeps up, <code>hs verify</code> says so and names the line.</p>
+<pre><code class="language-console">$ hs verify
+✗ verify: 1 thing no longer holds
+
+  ✗ a dozen is a tenth off  (pin price/a-dozen-is-a-tenth-off)
+      its test is gone: test/basket.test.ts › a dozen of one fruit is a tenth off
+
+  next: hs validate price
+</code></pre>
+<p>When everything holds it prints one line. Markdown stays the database and git stays its history; <code>hs</code> needs no
+server and keeps no second copy of the truth.</p>
+<p>The full documentation, with a page for every command, is at <strong>https://jweissman.github.io/needlestack/</strong>.</p>
+<h2>Install</h2>
+<p>A release binary for Linux, macOS and Windows (no Bun needed), the latest release in one line:</p>
+<pre><code class="language-sh">curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh
+</code></pre>
+<p>Or pinned to a release, as CI should be:</p>
+<pre><code class="language-sh">curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.1/install.sh | sh
+</code></pre>
+<p>Or from source with Bun, pinned to a tag or a commit, never a branch:</p>
+<pre><code class="language-sh">bun install --global github:jweissman/needlestack#v0.3.1
+hs --version
+</code></pre>
+<p><a href="docs/release.html">docs/release.md</a> covers pinning and upgrades.</p>
+<h2>Five minutes</h2>
+<pre><code class="language-sh">cd your-repo
+hs                    # where things stand; works before any configuration
+hs init               # what hs found: your register, your scripts, your CI. Writes nothing.
+hs init --apply       # keep the proposed .haystack and put hs verify in your checks
+hs verify             # run it on every push
+</code></pre>
+<p>If your repository already has planning scripts of its own, <code>hs</code> adopts them as a provider instead of reading
+around them. <a href="docs/adopt.html">Adopting hs</a> walks through one in ten minutes.</p>
+<h2>The ideas</h2>
+<table>
+<thead>
+<tr><th>Idea</th><th>What it is</th><th>Looks like</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>register</strong></td><td>one list of what is wrong and what is wanted, in your own words</td><td>a Markdown table: <code>| OR-5 | loading &quot;apple:x&quot; gives NaN | defect | open | P1 |</code></td></tr>
+<tr><td><strong>pin</strong></td><td>a claim about the product, tied to the test that proves it</td><td><code>- pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off</code></td></tr>
+<tr><td><strong>ratchet</strong></td><td>a number that may only move one way from today</td><td><code>[ratchet.todos] command = &quot;grep -rho TODO src | wc -l&quot;</code></td></tr>
+<tr><td><strong>boundary</strong></td><td>which parts of the code may import which</td><td><code>[boundary.layers] allow = { ui = [&quot;core&quot;], core = [] }</code></td></tr>
+<tr><td><strong>gate</strong></td><td>a named rule over all of these, the same on a laptop and in CI</td><td><code>[gate.land] requires = [&quot;pins&quot;, &quot;ratchets&quot;, &quot;repo:test&quot;]</code></td></tr>
+<tr><td><strong>support task</strong></td><td>your own commands, by name, run the same way by everyone</td><td><code>[support.test] command = &quot;bun test&quot;</code></td></tr>
+</tbody>
+</table>
+<p>Each idea has its own page in <a href="docs/haystack/README.html">docs/haystack/</a>, and <code>hs ideas</code> explains them in the
+terminal. <a href="https://github.com/jweissman/needlestack/blob/main/examples/orchard"><code>examples/orchard</code></a> is a small shop that uses all of them.</p>
+<h2>One step at a time</h2>
+<p>Every step is worth having without the next.</p>
+<table>
+<thead>
+<tr><th>Step</th><th>Do</th><th>You get</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td><code>hs</code></td><td>your register read in its own words, and recent flow from git</td></tr>
+<tr><td>1</td><td><code>hs init --apply</code></td><td>a <code>.haystack</code>, and <code>hs verify</code> in your checks</td></tr>
+<tr><td>2</td><td><code>hs verify</code> on every push</td><td>a register that can't rot, and pins that always name a real test</td></tr>
+<tr><td>3</td><td>one <code>[ratchet.*]</code></td><td>one number that can only get better</td></tr>
+<tr><td>4</td><td>a feature list with a few pins</td><td>a feature list that checks itself</td></tr>
+<tr><td>5</td><td>a <code>[boundary.*]</code></td><td>the architecture you intend, held</td></tr>
+<tr><td>6</td><td>a <code>[gate.*]</code></td><td>one landing rule, locally and in CI</td></tr>
+</tbody>
+</table>
+<h2>Everyday commands</h2>
+<pre><code class="language-sh">hs                    # where things stand, in a few lines
+hs next               # up to four next steps, each with its reason
+hs verify             # the first gate
+hs register --where &quot;kind = defect and pri &lt;= P1&quot;
+hs atlas              # the feature list, with the register rolled up onto it
+hs lane add ID        # a working copy for one item; hs land --dry-run predicts its landing
+hs decide             # the questions waiting for a person's ruling
+hs decisions          # the log of rulings, newest first
+hs release            # what the next release would hold, and whether it is ready
+hs site --serve        # the same, as a read-only local page on 127.0.0.1: status, sprint, landing, lanes, register, docs
+hs help               # every command, by group
+</code></pre>
+<h2>This repository</h2>
+<p>needlestack builds <code>hs</code> with <code>hs</code>. The backlog is <a href="https://github.com/jweissman/needlestack/blob/main/docs/register.md">docs/register.md</a>, the feature list is
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/atlas.md">docs/atlas.md</a>, and the current mission is in <a href="https://github.com/jweissman/needlestack/blob/main/docs/missions.md">docs/missions.md</a>. To work on it,
+start with <a href="https://github.com/jweissman/needlestack/blob/main/CLAUDE.md">CLAUDE.md</a>.</p>
+<p>Two companion tools live here too. They are frozen while <code>hs</code> comes first
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-09-haystack-alone.md">decision</a>):</p>
+<ul>
+<li><a href="https://github.com/jweissman/needlestack/blob/main/apps/needle/README.md"><code>needle</code></a> puts agents to work on register items;</li>
+<li><a href="https://github.com/jweissman/needlestack/blob/main/apps/pals/README.md"><code>pals</code></a> are small companions that read what the tools publish.</li>
+</ul>
+<h2>Licence</h2>
+<p>MIT. See <a href="https://github.com/jweissman/needlestack/blob/main/LICENSE">LICENSE</a>.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

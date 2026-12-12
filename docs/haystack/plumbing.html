@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The plumbing contract · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>The plumbing contract</h1>
+<p>What a script, CI job or other tool may rely on from hs. It is the first row of the
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-07-surfaces-registry-and-scale.md">surfaces table</a>: plumbing promises <code>--json</code> with a
+schema number, stable exit codes and no prose to parse. Porcelain is free to change; plumbing changes only by
+the rules below. (NS-335)</p>
+<h2>The promise</h2>
+<p>For each plumbing command, <code>hs NAME --json</code>:</p>
+<ol>
+<li><strong>carries a schema number</strong>, a top-level <code>&quot;schema&quot;: N</code>, where N is a whole number from 1;</li>
+<li><strong>exits with one of its declared codes</strong>, listed in the registry and on its page (<code>hs help NAME</code>);</li>
+<li>keeps every field it had at that number: fields are added, never renamed, retyped or removed.</li>
+</ol>
+<p>Where the number sits depends on the shape:</p>
+<ul>
+<li><strong>One document</strong> (<code>state</code>, <code>stats</code>, <code>explain</code>, <code>support NAME --last</code>, and <code>gate</code> with no name, which lists the gates): <code>schema</code> is
+the first key of the object.</li>
+<li><strong>A stream of records</strong> (<code>verify</code>, <code>gate NAME</code>, <code>ratchets</code>, <code>pins</code>, <code>measure</code>, <code>run NAME</code>: NDJSON, one event
+per line, then the receipt): <code>schema</code> is on the <strong>final line</strong>, the receipt (<code>&quot;type&quot;:&quot;receipt&quot;</code>). Events
+carry none. Read the last line.</li>
+</ul>
+<p>A command that is plumbing says so in the registry with one field, <code>plumbing: { schema, json, exits, probe? }</code>
+(<a href="https://github.com/jweissman/needlestack/blob/main/apps/haystack/src/commands/registry.ts">registry.ts</a>). The two conventions for exits that matter:</p>
+<table>
+<thead>
+<tr><th>Exit</th><th>Meaning, for the commands that run checks (<code>verify</code>, <code>gate NAME</code>, <code>ratchets</code>, <code>pins</code>, <code>measure</code>, <code>run</code>)</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>the receipt's status is <code>passed</code>: every check holds</td></tr>
+<tr><td>1</td><td>the receipt's status is <code>failed</code>, <code>unknown</code> or <code>refused</code>: a check fails, could not be run, or was not allowed to run</td></tr>
+<tr><td>2</td><td>not a use of the command, or hs itself failed (message on stderr, no receipt)</td></tr>
+</tbody>
+</table>
+<p><code>explain</code> also exits 1 for a name it does not know; <code>state</code> and <code>stats</code> exit 0 or 2; <code>support NAME --last</code> exits 0 (with <code>receipt: null</code> when the task has not run here) or 2 for a task that is not declared.</p>
+<h2>Which commands</h2>
+<table>
+<thead>
+<tr><th>Command</th><th>Shape</th><th>Schema</th></tr>
+</thead>
+<tbody>
+<tr><td><code>verify</code></td><td>stream, receipt last</td><td>1</td></tr>
+<tr><td><code>gate</code></td><td>stream (<code>gate NAME</code>) or one document (list)</td><td>1</td></tr>
+<tr><td><code>ratchets</code></td><td>stream</td><td>1</td></tr>
+<tr><td><code>pins</code></td><td>stream</td><td>1</td></tr>
+<tr><td><code>measure</code></td><td>stream (with <code>--json</code>)</td><td>1</td></tr>
+<tr><td><code>run</code></td><td>stream</td><td>1</td></tr>
+<tr><td><code>explain</code></td><td>one document</td><td>1</td></tr>
+<tr><td><code>state</code></td><td>one document</td><td>1</td></tr>
+<tr><td><code>stats</code></td><td>one document</td><td>1</td></tr>
+<tr><td><code>next</code></td><td>one document (<code>options</code>)</td><td>1</td></tr>
+<tr><td><code>decide</code></td><td>one document (<code>questions</code>)</td><td>1</td></tr>
+<tr><td><code>repo</code></td><td>one document (<code>repo --json</code>)</td><td>1</td></tr>
+<tr><td><code>support</code></td><td>one document (<code>support NAME --last</code>)</td><td>1</td></tr>
+</tbody>
+</table>
+<p><code>kernel</code>, <code>serve</code> and <code>mcp</code> are wire protocols with their own versioning (the kernel's <code>hello</code> says
+<code>protocol</code>: <a href="kernel.html">kernel.md</a>); <code>profile</code> has no <code>--json</code>. They carry no <code>plumbing</code> field.
+<code>capabilities --json</code> is a bare array, which cannot carry a number without being wrapped; it is named in
+<code>AWAITING_SCHEMA</code> in the registry until someone decides the wrapper. <code>register</code>, <code>atlas</code> and <code>lint</code> have a native
+<code>hsr</code> twin that must match byte for byte (<a href="https://github.com/jweissman/needlestack/blob/main/scripts/parity.ts">parity.ts</a>), so they join this table when
+<code>hsr</code> emits the field too.</p>
+<h2>When to bump the number</h2>
+<ul>
+<li><strong>Do not bump</strong> for an added field, an added event kind, an added exit code that existing codes do not
+cover, or a new value in an open set. Readers ignore what they do not know.</li>
+<li><strong>Bump</strong> (in the registry entry and where the command emits it, together) for anything that can break a
+reader of the old shape: a field renamed, removed or retyped, a changed meaning, an exit code reassigned, or
+the number's place moving. Say so in the commit, and keep the old shape reachable for a release where
+you can.</li>
+</ul>
+<h2>How it is proved</h2>
+<p><a href="https://github.com/jweissman/needlestack/blob/main/apps/haystack/src/commands/plumbing.test.ts">plumbing.test.ts</a> walks every command with a <code>plumbing</code>
+field, runs it with <code>--json</code> on a fixture repository, and checks that the schema number is the declared one and
+that the exit code is one of the declared ones. A plumbing-group command that advertises <code>--json</code> and declares
+no schema number and exits fails the same test, so a new one cannot be added without them.</p>
+<p>The same file guards the other half: hs's own porcelain never parses another hs command's prose. The files
+that start hs as a child (<code>cold.ts</code>, the steward, the warden, and <code>land.ts</code>'s git merge driver) are a known list;
+the first two only pass output on to a person or read the exit code. Anything that needs a value from another
+command calls the function, or reads that command's <code>--json</code>.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

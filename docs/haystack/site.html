@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The local app: hs site · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>The local app: hs site</h1>
+<p><code>hs site</code> is the docs site and, with <code>--serve</code>, a live read-only view of the repository (NS-461, first slice).</p>
+<pre><code>hs site [--out DIR]            build the static site: the README, the docs, one page per command (default site/)
+hs site --serve [--port N]     serve it, and the live pages, on 127.0.0.1
+</code></pre>
+<p>On start it prints one line, <code>hs site: serving &lt;repo&gt; at http://127.0.0.1:4173 (read-only; Ctrl-C stops)</code>. The default
+port is 4173; if it is taken, the next free one is used and the line says so. (<code>hs serve</code> is the runner over stdio, a
+different thing.)</p>
+<table>
+<thead>
+<tr><th>Page</th><th>What it shows</th></tr>
+</thead>
+<tbody>
+<tr><td><code>/</code></td><td><code>hs stats</code>: where things stand</td></tr>
+<tr><td><code>/sprint</code></td><td><code>hs sprint</code></td></tr>
+<tr><td><code>/landing</code></td><td><code>hs landing queue --all</code>: the landing queue</td></tr>
+<tr><td><code>/lanes</code></td><td><code>hs lane list</code></td></tr>
+<tr><td><code>/register</code>, <code>/register/ID</code></td><td>the register (<code>?state=open|active|held|closed|all</code>, <code>?grep=TEXT</code>), and <code>hs register show ID</code></td></tr>
+<tr><td><code>/index.html</code>, <code>/docs/...</code>, <code>/commands/...</code></td><td>the same pages the static build makes</td></tr>
+</tbody>
+</table>
+<p>The live pages run the commands' own code in the same process at each request, never a spawned <code>hs</code>, and refresh every 30 seconds.</p>
+<p>What it will not do: it binds 127.0.0.1 only and has no option to widen that; it answers GET only (anything else is
+405); it has no forms that act, no actions, and runs no capability; every piece of repository text is escaped; and static
+files are served only from the built set, so a path outside it is a 404. Actions through named capabilities and grants
+are the rest of NS-461.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

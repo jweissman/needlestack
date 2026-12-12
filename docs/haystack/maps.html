@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maps: the register as features, defects and debt · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Maps: the register as features, defects and debt</h1>
+<p>The register is one list. Haystack reads it as three maps, and gives each a
+meter.</p>
+<h2>The feature map (the atlas)</h2>
+<p><strong>The experience.</strong> A tree of what the product does:</p>
+<ul>
+<li>aspects (<code>## I. Stand</code>);</li>
+<li>sections;</li>
+<li>capabilities (<code>- `price` What a basket costs</code>);</li>
+<li>pins under each capability.</li>
+</ul>
+<p><code>hs atlas --items</code> rolls the register onto it. Under each capability you see its
+open items, its closed ones, and its claims with their state.</p>
+<p>The atlas can be <strong>authored</strong>, or <strong>projected</strong>. In a projection, items of kind
+<code>feature</code>, grouped by their hashtags in the order applied, <em>are</em> the map. That's
+how Kyrie works, and Haystack reads it the same way.</p>
+<p><strong>Broad families.</strong> A mature register often files history against a family
+(<code>travel</code>), not a leaf (<code>travel.road</code>). Give the heading that family's name,
+<code>### A. Travel \</code>travel`<code>, and those items belong to the section itself. The atlas shows them as &quot;filed here&quot;, apart from everything rolled up below, and counts each item once. A name that matches nothing in the atlas can be pointed somewhere in </code>.haystack<code>: </code>[atlas] aliases = { &quot;page-ui&quot; = &quot;page.render&quot; }`.
+Nothing is guessed from titles, and the register keeps its own word.</p>
+<p><strong>Why it matters alone.</strong> It answers &quot;what does this thing do, and is it true?&quot;
+on one page. It is also the join the gists called central: issue, capability
+and proof.</p>
+<h2>The defect map (the punchlist)</h2>
+<p><code>hs register punchlist --why</code> puts open defects and friction in work order:</p>
+<ul>
+<li>P0s first;</li>
+<li>then severity × impact;</li>
+<li>impact read from the capability each one sits in.</li>
+</ul>
+<p>Each line says why it is where it is.</p>
+<h2>The debt map</h2>
+<p>Debt is a kind (<code>debt</code>), or a hashtag (<code>#debt</code>, <code>#refactor</code>). Slipped ratchets
+and a pile of untriaged notes count too. <code>hs register --where &quot;facet = debt&quot;</code>
+lists it. Boundary crossings are debt with an address.</p>
+<h2>The meter</h2>
+<p><code>hs stats health</code> turns the three maps into one score, 0 to 100, with each part
+labelled by what it counts:</p>
+<table>
+<thead>
+<tr><th>Part</th><th>Counts</th><th>Weight</th></tr>
+</thead>
+<tbody>
+<tr><td>defects</td><td>open defects and friction, weighted by priority (P0 40, P1 15, P2 5, P3 2)</td><td>40%</td></tr>
+<tr><td>features</td><td>promised items delivered (held ones are not yet promised), and pins that hold</td><td>35%</td></tr>
+<tr><td>debt</td><td>debt items, slipped ratchets, more than ten untriaged notes</td><td>25%</td></tr>
+</tbody>
+</table>
+<p>A part with nothing to judge does not count. A repository with no register is
+<strong>unknown</strong>, never &quot;thriving&quot;. <code>hs stats</code> opens with the meter, <code>hs fleet</code> shows
+it per repository, and the pals read it from the shelf.</p>
+<p><strong>Try it:</strong> <code>hs stats health</code> in examples/orchard shows 71, healthy. OR-5 (a P1
+defect) weighs most.</p>
+<p><strong>Owed:</strong> human acceptance as a fourth part (NS-250), and the meter over time
+(NS-232).</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

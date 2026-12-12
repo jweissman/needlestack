@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinning hs: versions, installs and compatibility · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Pinning hs: versions, installs and compatibility</h1>
+<p>A repository that makes <code>hs verify</code> a required gate needs to know exactly which
+hs it is running, and to get the same one tomorrow (NS-273).</p>
+<p><strong>Which hs is this?</strong> <code>hs --version</code> prints the version and the revision it was
+built from: <code>hs 0.1.0 (8dc1b1a)</code>. Every receipt carries the same thing as
+<code>tool</code>, and the terminal line ends with <code>· hs 0.1.0@8dc1b1a</code>. A checkout with
+uncommitted changes says <code>+dirty</code>. A source install (<code>bun install github:…#tag</code>)
+names the commit it was cut from: git stamps it into <code>apps/haystack/REVISION</code>
+when GitHub makes the archive (<code>export-subst</code>). Any other copy outside git says
+<code>unknown</code>. Nothing is guessed.</p>
+<p><strong>Installing a pinned hs:</strong></p>
+<pre><code class="language-sh"># the release binaries: the native front door as hs, the TypeScript hs beside it (the fastest)
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.1/install.sh | sh
+# from source, at an exact revision (what CI does)
+bun install --global github:jweissman/needlestack#v0.3.1    # hs --version: hs 0.3.1 (abc1234)
+# or any exact revision
+bun install --global github:jweissman/needlestack#8dc1b1a
+# or a checkout you control
+git clone https://github.com/jweissman/needlestack &amp;&amp; cd needlestack &amp;&amp; git checkout 8dc1b1a
+bun install &amp;&amp; bun link
+</code></pre>
+<p><strong>Without Bun</strong> (a Python, Go or Ruby repository): each release tag carries, per platform:</p>
+<ul>
+<li><code>hs-&lt;platform&gt;</code>: the TypeScript hs, compiled (NS-292);</li>
+<li><code>hsr-&lt;platform&gt;</code>: the native front door (NS-346). It answers <code>register</code>, <code>atlas</code> and <code>lint --json</code> natively and
+hands every other command to <code>hs-ts</code> beside it.</li>
+</ul>
+<p>The release also carries one <code>SHA256SUMS</code>. <code>.github/workflows/release.yml</code> builds them when the tag is pushed,
+and <code>install.sh</code> installs the pair. The platforms are linux x64 and arm64, darwin x64 and arm64, and windows x64.
+For Windows, download the two binaries by hand and name them <code>hs.exe</code> and <code>hs-ts.exe</code>. The binary needs
+only git, and says what it was built from (<code>hs --version</code>). Binaries start with
+<code>v0.2.0</code>.</p>
+<pre><code class="language-sh">curl -fsSLo hs https://github.com/jweissman/needlestack/releases/download/&lt;tag&gt;/hs-linux-x64
+chmod +x hs &amp;&amp; ./hs verify
+</code></pre>
+<p>To build one yourself: <code>bun run build:hs</code> (this platform, into <code>dist/</code>) or
+<code>bun scripts/build-hs.ts --all</code>. A build from a checkout with uncommitted changes
+says <code>+dirty</code>.</p>
+<p><code>hs ci --workflow</code> and <code>hs init --apply</code> write a workflow that installs <strong>the
+revision of the hs that wrote it</strong>. Bump it on purpose, in a pull request whose
+own verify shows the change.</p>
+<p><strong>What a version promises:</strong></p>
+<ul>
+<li><strong><code>version</code> in package.json</strong> moves when what a repository writes or reads
+changes meaning: <code>.haystack</code> keys, register grammar, pin syntax, or the
+manifest and adapter schemas. A revision pin is always exact; a version is
+for people.</li>
+<li><strong><code>.haystack</code> stays readable.</strong> Renamed keys keep their old names as quiet
+aliases (<code>[metric.*]</code> for <code>[measure.*]</code>). A key that will stop working is
+warned about by <code>hs lint</code> first.</li>
+<li><strong>Schemas carry numbers.</strong> Pin manifests and adapter answers say <code>schema: 1</code>.
+A provider printing another number fails closed, never half-read.</li>
+<li><strong>Receipts only gain fields.</strong> A field is never renamed in place.</li>
+</ul>
+<p><strong>Licence:</strong> MIT (<a href="https://github.com/jweissman/needlestack/blob/main/LICENSE">LICENSE</a>), chosen by the owner on 2026-12-04, so a
+repository may vendor or redistribute hs.</p>
+<p><strong>Releases:</strong> each one, with what it closed and its commits, is in <a href="https://github.com/jweissman/needlestack/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
+<p>Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new tag.</p>
+<p><strong>A release closes a sprint</strong> (NS-511). In a repository with <code>[sprint]</code>, <code>hs release</code> names the running sprint and its
+state as a precondition, and <code>hs release --apply</code> refuses until the sprint's retro is recorded (<code>hs sprint retro --apply</code>
+first): <code>✗ the sprint: S-8 is on day 1 of 14 and its retro is not recorded</code>. A sprint's close is a patch, a mission's a minor.
+<strong>A hotfix</strong> is a release outside that cycle: <code>hs release --hotfix --reason &quot;install.sh is broken&quot; --apply</code>. The line reads
+<code>! the sprint: a hotfix during S-8: …</code>, and <code>--apply</code> adds a row (date, version, reason) under <code>## Hotfixes</code> in the
+sprint's file, which the person commits like any other sprint write. Without <code>[sprint]</code> the line says it does not apply.</p>
+<p><strong>Cutting a release</strong> (the owner, from GitHub: Actions → release → Run workflow, or
+<code>gh workflow run release.yml -f version=X.Y.Z [-f summary=&quot;…&quot;]</code>). One run does the whole ceremony:</p>
+<ol>
+<li><strong>Prepare</strong> refuses unless the version is newer than package.json's, the tag does not exist yet, and main's
+<code>haystack</code> CI passed at the commit being released (a run still going is waited for). Then <code>bun scripts/release.ts prepare</code> moves every pin
+(package.json, install.sh, README.md, this file, provider-gate.md) and writes the release's notes at the top of
+CHANGELOG.md: the summary, the register items its commits closed, and the commits. The version test holds,
+and the run commits <code>release vX.Y.Z</code>, tags it and pushes both.</li>
+<li><strong>Build</strong> the binaries from that tag, and check each prints <code>hs &lt;version&gt; (&lt;commit&gt;)</code>, as does
+<code>bun install --global github:…#v&lt;version&gt;</code>.</li>
+<li><strong>Publish</strong> the release with those notes, the binaries and one SHA256SUMS, once install.sh installs them.</li>
+</ol>
+<p>If a check fails, nothing is attached: fix it, and release the next version. If a run pushed its tag but never
+published (a build failed after prepare), run the workflow again with the same version: it checks the tag names that
+version and has no release, and builds and publishes from it without moving it. Pushing a <code>v*</code> tag by hand is
+refused straight away unless package.json already names it; the workflow is the way to release.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

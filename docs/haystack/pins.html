@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pins: your feature list checks itself · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Pins: your feature list checks itself</h1>
+<p><strong>The experience.</strong> You write what the product does as plain claims, under the
+capability they belong to, and point each claim at the test that proves it:</p>
+<pre><code class="language-markdown">### B. Prices
+- `price` What a basket costs
+  - pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off
+</code></pre>
+<p>From then on the claim can't quietly stop being true:</p>
+<ul>
+<li>rename or delete that test, mark it <code>skip</code>, <code>todo</code> or <code>failing</code>, or let its last run fail: <code>hs verify</code> says which claim no longer holds;</li>
+<li><code>hs validate NS-12</code> runs the proofs one item claims (or a capability, an
+aspect, <code>all</code>), and records the results for the next <code>hs verify</code>: is it
+still true?</li>
+<li><code>hs pins --run</code> runs every proof;</li>
+<li>the atlas page shows each capability with its claims and their state.</li>
+</ul>
+<p><strong>Why it matters alone.</strong> A feature list in a README goes stale the day it is
+written. Pins turn it into <strong>executable documentation</strong>. In the gists' words:
+&quot;every claimed proof still names a real, runnable test with its intended
+semantic address.&quot;</p>
+<p>The quasi-static check costs milliseconds, so it runs first in CI. When a person
+asks &quot;is this still true?&quot;, the answer is a command, not an archaeology dig.</p>
+<p><strong>Try it</strong> (examples/orchard):</p>
+<pre><code class="language-sh">hs atlas --items                     # the map, with each capability's pins and open items
+hs verify                            # rename a pinned test in test/receipt.test.ts and watch it fail
+hs pins --run                        # run every pin's proof and record the results
+</code></pre>
+<p><strong>How it composes:</strong></p>
+<ul>
+<li>pins feed the <strong>features</strong> facet of <code>hs stats health</code> (delivered, and proven);</li>
+<li><code>hs stats proof</code> (NS-212; NS-522 renamed it from <code>evidence</code>, which still runs; the summary line says &quot;N of M claims checked here&quot;) reads the atlas, pins, register and receipts, runs nothing, and counts where proof is thin, each count with its rows: tests or files that prove 3+ pins (fragile), pins whose test is gone or renamed, open items whose capability has no pin, open P0-P2 items with no owner (counted on the summary's work line), and the age of the last kept verify evidence with the pins that have no recorded result. Five rows per part; <code>--full</code> shows all; <code>--json</code> carries it as <code>evidence</code>;</li>
+<li>the tutor's &quot;atlas and pins&quot; lesson;</li>
+<li>the burnzone: an item in a pinned capability is checkable;</li>
+<li><code>hs ci</code>'s PR comment: which pins a change touches.</li>
+</ul>
+<p><strong>Where proofs live.</strong> Any <code>test</code>, <code>it</code> or <code>describe</code> in a spec file, with
+describe blocks joined by <code>&gt;</code>. A literal <code>it.each</code> table is one test per row,
+named as the runner names it: <code>at 1280 by 800 it holds</code>. A spec listed in
+<code>test/quarantine.json</code> (or <code>[pins] quarantine</code>) is held out on purpose: its
+proofs don't hold, and say so.</p>
+<p><strong>Rules.</strong></p>
+<ul>
+<li>One claim per line: <code>- pin: CLAIM → FILE › TEST</code>.</li>
+<li>Several proofs are separated by <code>;</code>.</li>
+<li>A test name in backticks is taken literally, so it may contain <code>;</code> or <code>›</code>. NS-201 will make the backticks unnecessary.</li>
+<li>A pin's id is its capability and its claim (<code>price/a-dozen-is-a-tenth-off</code>). Give it a name only when you need one: <code>- pin \</code>shard-2`: CLAIM → …<code>. Then the same claim can appear twice (sharded proofs), and rewording the claim keeps its recorded runs. When two pins collide, </code>hs verify` suggests this.</li>
+</ul>
+<p><strong>Owed</strong> (from the gists):</p>
+<ul>
+<li><strong>Kinds of pin:</strong> presence, absence, causality, contrast, continuity, parity,
+invariants, budgets, editorial acceptance (NS-210). The atlas could then say
+which capabilities have only shallow presence pins.</li>
+<li><strong>Human acceptance</strong> as its own state, where &quot;not read&quot; is honest (NS-250).</li>
+</ul>
+<p><strong>Removing one.</strong> <code>hs pin remove NAME</code> is <code>pin add</code> in reverse: a dry run that shows the edit to <code>.haystack</code>, applied with
+<code>--apply</code>. It refuses while a gate requires the pin by name (<code>pin:NAME</code>) and says which gate.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

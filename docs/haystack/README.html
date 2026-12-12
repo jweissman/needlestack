@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haystack, one idea at a time · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Haystack, one idea at a time</h1>
+<p>Each page explains one idea: what using it is like, why it is worth having on its own, how to try it on
+<a href="https://github.com/jweissman/needlestack/blob/main/examples/orchard">examples/orchard</a>, and how it fits with the rest. In a terminal, <code>hs ideas</code> gives the
+same overview in one screen.</p>
+<h2>The core</h2>
+<p>Start here. Each of these is useful without the others.</p>
+<table>
+<thead>
+<tr><th>Page</th><th>In one line</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="register.html">register</a></td><td>one list of what is wrong and what is wanted, in your own words; Markdown is the database</td></tr>
+<tr><td><a href="pins.html">pins</a></td><td>each claim about the product tied to the test that proves it, so the feature list checks itself</td></tr>
+<tr><td><a href="ratchets.html">ratchets</a></td><td>a number that may only get better from today: a count, a floor, a size, or zero</td></tr>
+<tr><td><a href="boundaries.html">boundaries</a></td><td>which parts of the code may import which, held on every push</td></tr>
+<tr><td><a href="measures.html">measures, gates and tasks</a></td><td>numbers with history; one landing rule everywhere; your own commands by name</td></tr>
+</tbody>
+</table>
+<h2>Adopting a repository that has its own tools</h2>
+<table>
+<thead>
+<tr><th>Page</th><th>In one line</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="providers.html">providers</a></td><td>your repository's own scripts supply the register and proofs; hs checks what they say</td></tr>
+<tr><td><a href="provider-gate.html">provider-gate</a></td><td>the whole contract for a provider-backed gate: install, manifest, census, acceptance</td></tr>
+</tbody>
+</table>
+<p><a href="../adopt.html">Adopting hs</a> walks an existing repository through it, step by step.</p>
+<h2>Working day to day</h2>
+<table>
+<thead>
+<tr><th>Page</th><th>In one line</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="maps.html">maps</a></td><td>the register read as features (the atlas), defects (the punchlist) and debt</td></tr>
+<tr><td><a href="briefing.html">operator briefing</a></td><td><code>hs stats attention</code>: trunk, lanes, the queue and stale gates, and what to do first (<code>hs stats proof</code>: where proof is thin; <code>hs stats</code> opens with one sentence of what is in flight, blocked and next)</td></tr>
+<tr><td><a href="landing.html">landing queue</a></td><td>reviewed changes waiting their turn to land, in order, at exact commits</td></tr>
+<tr><td><a href="work.html">work</a></td><td>streams and sprints: what to work on, without a project manager</td></tr>
+<tr><td><a href="epics.html">epics</a></td><td>named slices of the register, with what they cover and what they miss</td></tr>
+<tr><td><a href="initiatives.html">initiatives</a></td><td>a measure that must move each sprint; the sprint does not close while it hasn't</td></tr>
+<tr><td><a href="missions.html">missions</a></td><td>a goal with targets held as a gate, and status from evidence</td></tr>
+<tr><td><a href="news.html">news</a></td><td>what changed since you last looked</td></tr>
+<tr><td><a href="leases.html">item-id leases</a></td><td>ranges of register ids for parallel branches, so two never take the same id</td></tr>
+<tr><td><a href="questions.html">questions</a></td><td>the everyday questions, each answered by one hs command</td></tr>
+<tr><td><a href="site.html">local app</a></td><td><code>hs site --serve</code>: status, sprint, landing queue, lanes, register and the docs, read-only on 127.0.0.1</td></tr>
+</tbody>
+</table>
+<h2>For scripts and tools</h2>
+<table>
+<thead>
+<tr><th>Page</th><th>In one line</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="plumbing.html">the plumbing contract</a></td><td>what scripts may rely on: <code>--json</code> with a schema number, and declared exit codes</td></tr>
+<tr><td><a href="kernel.html">kernel</a></td><td>the small core that both hs and the native hsr answer from</td></tr>
+<tr><td><a href="domains.html">domains</a></td><td>the code's parts and how they depend on each other, as a map</td></tr>
+</tbody>
+</table>
+<h2>Frozen</h2>
+<p>These still run, but they are hidden from help while hs comes first
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-09-haystack-alone.md">decision</a>).</p>
+<table>
+<thead>
+<tr><th>Page</th><th>In one line</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="cold.html">cold tests</a></td><td>an agent that has never seen the project tries a journey, judged by a rubric</td></tr>
+</tbody>
+</table>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

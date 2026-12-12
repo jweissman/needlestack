@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>News</h1>
+<p><code>hs stats news [--since REF | --days N] [--json]</code> is the short answer to &quot;what is going on&quot;: at most eight lines, most
+important first, each computed from evidence. The design is
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-ways-of-working.md">ways of working, section 6</a>. It is a workflow command, beside <code>attention</code>
+and <code>sprint</code>: it says what moved and what needs a person, and it writes nothing.</p>
+<p>A section with nothing to say is omitted. A line whose evidence is missing says <code>unknown</code>; nothing is guessed.</p>
+<table>
+<thead>
+<tr><th>#</th><th>Line</th><th>From</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td><code>mission m22-beta-r3 keen-otter · on track · ETA 3–4 sprints · 14/31 scope</code></td><td><a href="missions.html">missions</a>; omitted without <code>[missions]</code>; <code>mission: unknown (no single active mission)</code> when none is active</td></tr>
+<tr><td>2</td><td><code>riskiest domain: lib, risk 7 (watch): …</code></td><td><a href="domains.html">domains</a>, on the first boundary with allow edges; omitted without one</td></tr>
+<tr><td>3</td><td><code>initiatives in S-3 so far: 1 met, 1 missed; lean (source_lines -2%) missed: …</code></td><td><code>[initiative.*]</code> in <code>.haystack</code>, judged over the running sprint as <code>hs sprint cycle</code> judges them (the latest reading against the one at the sprint's start), so it is progress so far, not the sprint's verdict; the first missed or unknown one is spelled out. With no sprint running: <code>N declared; no sprint is running</code>. Omitted when none are declared</td></tr>
+<tr><td>4</td><td><code>landed the last day: 2 landings, 3 items closed (…)</code></td><td>landing receipts; only status <code>landed</code> counts, and only the items it closed (<code>closedOf</code>)</td></tr>
+<tr><td>5</td><td><code>needs a decision: N (a owned by a human, b held P0/P1); first ID …</code></td><td>the register: open items with <code>owner</code> human, and held P0/P1 items</td></tr>
+<tr><td>6</td><td><code>trunk: …</code></td><td><code>[landing] trunk_status</code>, when declared; omitted otherwise</td></tr>
+</tbody>
+</table>
+<p>The window is the last day; <code>--days N</code> or <code>--since REF</code> (a git ref, by its commit time) changes it. <code>--json</code> has one
+key per section (<code>mission</code>, <code>riskiest</code>, <code>initiatives</code>, <code>landed</code>, <code>decision</code>, <code>trunk</code>; absent when omitted) and <code>lines</code>,
+the same lines as strings.</p>
+<h2>The mission line elsewhere</h2>
+<p>When <code>.haystack</code> has <code>[missions]</code> and one mission is active, <code>hs stats</code>, <code>hs stats attention</code>, <code>hs stats health</code> and <code>hs publish</code>
+start with the mission line, and their <code>--json</code> carries it as a <code>mission</code> field (the same object <code>hs mission --json</code>
+gives). Without <code>[missions]</code>, or with no single active mission, their output is byte-identical to before.</p>
+<p>The kernel has no <code>news</code> op: it would need landing receipts and git history, which the kernel does not serve.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

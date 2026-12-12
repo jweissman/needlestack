@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boundaries: the architecture you mean, held · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Boundaries: the architecture you mean, held</h1>
+<p><strong>The experience.</strong> You say which parts of the code are modules, and which may
+import which:</p>
+<pre><code class="language-toml">[boundary.layers]
+modules = { core = &quot;src/core/**&quot;, ui = &quot;src/ui/**&quot;, store = &quot;src/store/**&quot; }
+allow = { core = [], ui = [&quot;core&quot;], store = [&quot;core&quot;] }   # a module not listed may import anything
+ignore = [&quot;**/*.test.ts&quot;]
+baseline = &quot;ratchets/layers.json&quot;
+</code></pre>
+<p><code>hs boundaries --adopt</code> reads every import (static, re-export, dynamic,
+type-only) and keeps today's crossings as the baseline. From then on:</p>
+<ul>
+<li><strong>a new crossing fails <code>hs verify</code>,</strong> even if another was fixed the same day;</li>
+<li><strong>a cycle between modules</strong> is always a violation;</li>
+<li><strong>the largest knot</strong> (files that import each other in a ring) may not grow;</li>
+<li><strong><code>--update</code></strong> drops fixed crossings from the baseline, and never adds one.</li>
+</ul>
+<p><strong>Python too</strong> (NS-293). Say which language reads the imports:</p>
+<pre><code class="language-toml">[boundary.layers]
+language = &quot;python&quot;                  # default &quot;typescript&quot; (also .tsx, .js, .mjs)
+roots = [&quot;src&quot;]                      # where absolute imports resolve from (default: the repository and src/)
+modules = { web = &quot;src/app/web/**&quot;, data = &quot;src/app/data/**&quot; }
+allow = { web = [&quot;data&quot;], data = [] }
+</code></pre>
+<p><code>import a.b</code>, <code>from a import b</code> (a submodule when <code>a/b.py</code> exists) and
+relative imports (<code>from ..data import store</code>) become edges between files.
+Anything that resolves to no file in the repository, such as the standard
+library or an installed package, is not yours and is skipped. Each language is
+an adapter: it says which files are source, and what each one imports.</p>
+<p><strong>A picture</strong> (NS-529). <code>hs boundaries layers --mermaid</code> prints the module graph as a Mermaid <code>flowchart TD</code>, to paste into a README or a PR: one node per module with its file count, one arrow per module pair labelled with its import count, crossings dotted red (<code>✗</code>, and <code>✗ new</code> above the baseline), layered boundaries drawn as bands. It is a picture, not a gate: exit 0 whatever the violations.</p>
+<p><strong>Why it matters alone.</strong> Every codebase has an architecture in someone's
+head, and nothing holds it. A boundary is that architecture written down and
+checked in milliseconds.</p>
+<p>It also works <strong>in reverse</strong>, as a plan for pulling code apart. Declare the
+layout you want, adopt today's crossings, and the baseline becomes the work
+list. Needlestack did exactly that on 2026-12-03:</p>
+<ul>
+<li>37 crossings under the new rule (apps never import apps);</li>
+<li>23 after one move;</li>
+<li>the remaining 23 are needle reaching into haystack and pals (NS-235, NS-236).</li>
+</ul>
+<p><strong>Try it</strong> (examples/orchard):</p>
+<pre><code class="language-sh">hs boundaries                   # modules, imports between them, crossings marked ✗
+# add `import { save } from &quot;../store/save.ts&quot;` to src/ui/receipt.ts, then:
+hs verify                       # boundary: layers: src/ui/receipt.ts -&gt; src/store/save.ts crosses a line
+</code></pre>
+<p><strong>How it composes:</strong></p>
+<ul>
+<li><code>hs verify</code> and the doctor;</li>
+<li>the tutor proposes modules from your own top-level directories;</li>
+<li>crossings are debt: file them as <code>kind = debt</code> and the architecture stream
+picks them up.</li>
+</ul>
+<p><strong>Next:</strong></p>
+<ul>
+<li>Go's and Ruby's imports;</li>
+<li>a crossing that names its register item;</li>
+<li>a module map drawn on haystack-web.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

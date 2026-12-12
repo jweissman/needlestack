@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs next · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs next</h1><p>what to do next: at most four steps, each a different intent (fix, ship, decide, learn)</p><pre><code>hs next — what to do next: at most four steps, each a different intent (fix, ship, decide, learn)
+
+  hs next [--json]   up to four steps, each a command and why (reads only: never runs a gate)
+                      --json is [{intent, command, why}] under &quot;options&quot;, so an agent picks one
+
+  group     core
+  mode      show: reads only
+  needs     kernel summary, items · beyond the kernel: receipts, lanes, landing queue, notes, design docs
+
+  examples  hs next
+            hs next --json
+  see also  hs stats, hs verify, hs register
+  surface   plumbing: --json carries &quot;schema&quot;: 1 at the top level
+  exits     0  the steps were written (or none was needed)
+            2  hs failed (a message on stderr)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

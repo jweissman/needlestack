@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs repo · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs repo</h1><p>the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push</p><pre><code>hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push
+
+  hs repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk
+  hs repo tasks | domains | boundaries | hotspots
+                                           the repo: support tasks listed, or one section in full
+  hs repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)
+  hs repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply
+
+  group     core
+  mode      run: runs a named capability and leaves a receipt
+  needs     kernel config, items · beyond the kernel: git, files, import graph
+
+  examples  hs repo
+            hs repo hotspots
+            hs repo push
+  see also  hs recon, hs domains, hs boundaries
+  surface   plumbing: --json carries &quot;schema&quot;: 1 at the top level
+  exits     0  the portrait, list or dry run was written, or the push succeeded
+            1  push refused (dirty worktree, not on trunk, no upstream) or failed
+            2  no such section or task (a message on stderr)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

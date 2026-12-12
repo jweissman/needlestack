@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs provider · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs provider</h1><p>check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing</p><pre><code>hs provider — check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing
+
+  hs provider check --command CMD | --name NAME [--timeout S] [--no-worktree] [--json]
+                                           run a provider as hs will and say everything wrong with it; accepts nothing, writes no census
+
+  group     core
+  mode      check: reads, runs checks, and exits 1 when one fails
+  needs     no kernel operation yet · beyond the kernel: check runs, git worktree
+
+  examples  hs provider check --command &quot;bun test&quot;
+            hs provider check --name tests --json
+  see also  hs adopt, hs gate
+  exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

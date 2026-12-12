@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The register: one list, in your own words · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>The register: one list, in your own words</h1>
+<p><strong>The experience.</strong> You keep doing what you already do: a Markdown table of
+what is wrong and what is wanted, in a file you already have. Haystack reads it
+as written. It takes your state words (&quot;fixed&quot;, &quot;wontfix&quot;, &quot;in progress&quot;) as one
+of four states, keeps your columns and your id scheme, and reads hashtags as
+tags. Closed is not delivered: where the source says how an item closed (a
+<code>disposition</code> column, a word like &quot;wontfix&quot;, or a state cell that opens with
+&quot;duplicate of NS-12&quot; or &quot;superseded by NS-9&quot;) the item carries a <code>disposition</code>,
+and health and sprints count only delivered or bare closed rows as done; a bare
+closed row is closed, with nothing invented about delivery. <code>hs register set</code>
+refuses a duplicate of itself, and a duplicate or wontfix reason on an item that
+is not being closed. With no configuration, <code>hs stats</code> already shows the register, its flow
+from git history, and what is ready.</p>
+<p><strong>Five minutes with it.</strong> The register is useful before you learn anything about pins or ratchets.
+In any repository with a Markdown table of work:</p>
+<pre><code class="language-sh">hs register add --what &quot;Saving twice loses the first save&quot; --kind defect --pri P1 --apply
+#   add T-2 to docs/register.md            (the next free id, in your scheme)
+hs register add --what &quot;saving two times drops the earlier save&quot; --apply
+#   reads like an existing item; merge into one, or write it so the difference shows:
+#     0.93 T-2: Saving twice loses the first save
+hs register --state open                   # what is open, highest priority first
+hs next                                    # what to do next, if you'd rather be told
+hs register set T-2 --state closed --reason &quot;fixed in save.ts&quot; --apply
+hs register history T-2                    # added, changed, closed: each with its commit
+</code></pre>
+<p>Every write is a dry run until <code>--apply</code>, and each one is a plain edit to your file that you commit as usual.</p>
+<p><strong>The history window</strong> (NS-428). Flow and <code>hs register history</code> read the last 200 commits that touched the register.
+One event model serves both: an item is <em>created</em>, <em>edited</em> (a material field changed: what, kind, pri, owner,
+capability, severity, impact), changes <em>state</em>, or has its closing <em>disposition</em> (the reason or the disposition column
+of an item that stays closed) edited. Only transitions the window observed count as throughput. When older commits
+fall outside the window, the rows in its first snapshot were already there: they are not opened or closed by it, and
+their ages and &quot;unchanged&quot; times print as lower bounds (<code>≥12d</code>, <code>at_least</code> in <code>--json</code>). An item's last change is its
+last event of any kind, so an edit today is not &quot;unchanged for 38 days&quot;.</p>
+<pre><code class="language-markdown">| id | what | kind | state | pri | capability | owner |
+| --- | --- | --- | --- | --- | --- | --- |
+| OR-5 | load in src/store/save.ts turns &quot;apple:x&quot; into NaN apples | defect | open | P1 | store | agent |
+</code></pre>
+<p><strong>Why it matters alone:</strong></p>
+<ul>
+<li><strong>Markdown is the database and git is its history.</strong> There is no server and
+no export, and a person can always edit it in any editor.</li>
+<li><strong><code>hs lint</code> says</strong> whether every tool can read it: duplicate ids, unknown
+states, broken <code>needs</code>, unknown capabilities.</li>
+<li><strong><code>hs register add</code> and <code>set</code></strong> write a patch, and only with <code>--apply</code>.</li>
+<li><strong>Concurrent writers in one checkout are serialized (NS-423).</strong> <code>add</code>, <code>set</code>, <code>hs note</code> and <code>notes triage --apply</code> take a lock under the git common directory, re-read the file, and write it atomically. A second <code>add</code> that planned from the same read is planned again and gets the next id; a <code>set</code> whose row changed underneath is refused. A lock left by a dead process, or older than 30 seconds, is broken with a note. Separate clones are not serialized: git's merge driver (NS-95) handles those.</li>
+<li><strong>A write keeps what you asked for, or refuses (NS-424).</strong> Before the preview and again before the apply, haystack parses the patched file in memory: every field you gave (<code>--kind</code>, <code>--pri</code>, <code>--capability</code>, <code>--initiative</code>, <code>--needs</code>, <code>--owner</code>, <code>--section</code>, and on a set <code>--state</code>, <code>--reason</code>, <code>--what</code>) must read back as given, and every other item must be unchanged. If a field cannot survive, nothing is written and the message says what to do (&quot;this table has no <code>needs</code> column; add one (| needs |) or leave --needs out&quot;). An adapter's patch is held to the same test. <code>--section</code> takes an exact section name first; with no exact match and several partial ones it refuses and names them. <code>--needs</code> and <code>--initiative</code> must name existing items. A checklist line holds a box, a priority and an owner only: a title word that looks like one (<code>@scope/pkg</code>, <code>P0</code>) is written with a backslash (<code>\@scope/pkg</code>) and read back without it, and <code>--reason</code> on a checklist close is refused, since the line cannot hold it.</li>
+<li><strong>A dry run shows the change itself:</strong> the file and line it lands on, its section, and the lines removed (<code>-</code>) and added (<code>+</code>).</li>
+<li><strong><code>--where</code> takes a selector:</strong> <code>hs register --where &quot;facet = defects and pri &lt;= P1&quot;</code>.</li>
+</ul>
+<p><strong>What it carries:</strong> kind, state, priority, capability, initiative, needs
+(dependencies), owner (<code>agent</code> or a person) and tags. From those come:</p>
+<ul>
+<li>the plan (<code>needle next</code>, <code>hs stats</code>): next best, with reasons;</li>
+<li>the three maps (<a href="maps.html">maps</a>);</li>
+<li>streams, sprints and the burnzone (<a href="work.html">work</a>).</li>
+</ul>
+<p><strong>What a priority means.</strong> The same rubric for every kind; a feature starts at P2.</p>
+<table>
+<thead>
+<tr><th>Priority</th><th>Means</th><th>Effect</th></tr>
+</thead>
+<tbody>
+<tr><td>P0</td><td>Broken now: trunk red, lost work, a security hole, or a gate that passes when it should fail</td><td>drop everything; blocks any release</td></tr>
+<tr><td>P1</td><td>Blocks the active mission or a committed adopter: a defect that gives a wrong answer or loses work, or a feature the mission's goal cannot be met without</td><td>closed, or moved with a written reason, before the sprint closes</td></tr>
+<tr><td>P2</td><td>Planned, valuable work: features, and friction that costs time every day</td><td>the sprint's normal work</td></tr>
+<tr><td>P3</td><td>Polish, ideas, someday</td><td>never blocks anything</td></tr>
+</tbody>
+</table>
+<p><strong>A census of its IDs (opt in).</strong> <code>[register] census = &quot;ratchets/identities.json&quot;</code>
+holds the IDs of the register's items, the atlas's capabilities and its pins
+(<code>CAPABILITY/claim-slug</code>, or the pin's own id), as
+<code>{ &quot;items&quot;: [...], &quot;capabilities&quot;: [...], &quot;pins&quot;: [...] }</code>. It follows the
+provider census's rules: an ID that disappears (a deleted row, a deleted
+<code>- pin:</code> line) fails <code>hs verify</code> and <code>hs lint</code> by name, with the commit that
+last touched it; new IDs are fine, and <code>hs ratchets --update</code> records them; it
+never removes one. To retire an ID on purpose, remove it from the census file in
+the same change. A census that was committed and is gone is an error, never
+read as empty. It sits under <code>[register]</code> because every identity in it is
+written in the register's or the atlas's Markdown; without the key nothing
+changes. <code>hs init</code> proposes it, commented out.</p>
+<p><strong>Merging, when several people or agents change it at once.</strong> Two changes to
+different rows of one table (a state change here, a new row there) are a text
+conflict in git. <code>hs register merge BASE OURS THEIRS</code> is a git merge driver
+that merges by row id: each side's change to a row is taken, new rows land
+beside their neighbours, headings, prose and table headers come from OURS, and
+only a row both sides changed differently conflicts, with the usual markers
+around that row alone (exit 1). When THEIRS changed anything that is not a row,
+or the file has no table with an <code>id</code> column, the driver does what git would
+have done: <code>git merge-file</code> over the whole text.</p>
+<p><code>hs land</code> uses it by itself for the register sources, for its integration
+worktree's cherry-picks and merges only, and writes nothing to your
+configuration. To have it in your own checkout, install it once per clone, with
+hs on the PATH (<code>hs</code> below is however you run it):</p>
+<pre><code class="language-sh">git config merge.hs-register.name &quot;hs register merge&quot;
+git config merge.hs-register.driver &quot;hs register merge %O %A %B&quot;
+echo &quot;docs/register.md merge=hs-register&quot; &gt;&gt; .gitattributes   # one line per [register] source
+</code></pre>
+<p>Commit <code>.gitattributes</code> only if everyone who merges has hs installed: git
+uses its ordinary text merge in a clone where the driver is not configured,
+but a configured driver that cannot start fails the merge.</p>
+<p><strong>Notes</strong> are the step before an item: <code>hs note -m &quot;…&quot;</code> writes raw friction to
+<code>docs/notes.md</code>, and a person triages it.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

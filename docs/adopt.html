@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adopting hs in a repository you already have · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Adopting hs in a repository you already have</h1>
+<p><code>hs</code> reads the planning and procedure your repository already has. It doesn't
+replace them. Your bugs file stays your bugs file, with your columns and your
+words. <code>script/support land</code> stays the way you land. <code>hs</code> adds:</p>
+<ul>
+<li>a cheap first gate for CI;</li>
+<li>health and flow reports;</li>
+<li>a feature map;</li>
+<li>grooming help;</li>
+<li>one door that a person, a script or an agent can use the same way.</li>
+</ul>
+<p>Everything below runs against <a href="https://github.com/jweissman/needlestack/blob/main/examples/kestrel"><code>examples/kestrel</code></a>, a small
+repository that has never heard of needlestack.
+<a href="https://github.com/jweissman/needlestack/blob/main/e2e/adopt.e2e.test.ts"><code>e2e/adopt.e2e.test.ts</code></a> checks every step.</p>
+<h2>1. Install, then look before configuring anything</h2>
+<pre><code class="language-sh">bun install &amp;&amp; bun link              # in a needlestack checkout: puts hs on your PATH
+hs --version                        # the version and revision; pin it in CI (docs/release.md)
+cd your-repo
+hs stats
+</code></pre>
+<p><code>hs</code> works before there is a <code>.haystack</code>. It reads the repository the way
+<code>hs init</code> would and says so once, on stderr:</p>
+<pre><code class="language-text">hs: no .haystack yet; reading this repository as `hs init` would (hs init --apply keeps it)
+kestrel · main @ 108dfa8 · 1 commits in 7d
+
+REGISTER     5 items · 3 open · 0 active · 2 closed   (doc/bugs.md)
+  open by    P1 1 · P2 1 · P0 1
+  oldest     KS-201 (52d) · KS-101 (30d) · KS-103 (7d)
+
+NEXT BEST
+  1. KS-201      Deep recursion overflows without a message
+  2. KS-101 dana Trailing commas crash the tokenizer
+</code></pre>
+<p>Ages come from the dates your register writes (<code>open (2026-11-02)</code>), and owners
+are whoever your register names.</p>
+<h2>2. See what hs found, then keep it</h2>
+<pre><code class="language-sh">hs init            # a proposal; nothing is written
+hs init --apply    # writes .haystack (never over one), and wires hs into what you already run
+</code></pre>
+<p>The wiring is the integration in one step:</p>
+<ul>
+<li><strong>package.json</strong> gains <code>&quot;haystack&quot;: &quot;hs verify&quot;</code>, and your fast check (the
+first of <code>check:fast</code>, <code>check</code>, <code>verify</code>, <code>ci</code>, <code>test:ci</code>, <code>precommit</code>,
+<code>test</code>) becomes <code>hs verify &amp;&amp; …</code>;</li>
+<li><strong>CI</strong> gets <code>.github/workflows/haystack.yml</code>, unless a workflow already runs
+<code>hs verify</code>. On each pull request it installs hs
+(<code>bun install --global github:jweissman/needlestack</code>), runs <code>hs verify</code>, and
+comments the touched pins, ratchet deltas and items.</li>
+</ul>
+<p>Nothing that is already there is added again.</p>
+<p><code>hs init</code> proposes only what is already there:</p>
+<table>
+<thead>
+<tr><th>It finds</th><th>It proposes</th></tr>
+</thead>
+<tbody>
+<tr><td>Markdown tables with an <code>id</code> column and a status column (or any id table in a file named like a register: bugs, backlog, issues, todo…)</td><td><code>[register] sources</code></td></tr>
+<tr><td>The words your register uses for states</td><td><code>states = { closed = [&quot;fixed&quot;, &quot;wontfix&quot;] }</code>; it lists unknown words for you to place</td></tr>
+<tr><td>A support wrapper (<code>script/support</code>, <code>bin/dev</code>, …) and the commands in its <code>case</code></td><td><code>[support.NAME] command = &quot;script/support NAME \&quot;$@\&quot;&quot;</code>, for the shortlist below</td></tr>
+<tr><td>A <code>land</code>, <code>ship</code> or <code>merge</code> command in that wrapper</td><td><code>[land] support = &quot;land&quot;</code></td></tr>
+<tr><td><code>package.json</code> scripts that don't just call the wrapper, Makefile, just and rake targets, task scripts</td><td><code>[support.NAME]</code>, for the shortlist below</td></tr>
+<tr><td><code>*baseline*.json</code>, <code>*ratchet*.json</code>, <code>*census*.json</code>, and <code>ratchets/</code> or <code>baselines/</code> folders</td><td>a note; <code>hs ratchets --baselines</code> shows every held number and whether a ratchet gates it</td></tr>
+<tr><td>CI <code>run:</code> steps</td><td>a note on any step that nothing above covers</td></tr>
+</tbody>
+</table>
+<p><code>hs init</code> proposes a short list of support tasks, not every script and wrapper arm
+(a large repository has dozens, and each proposed task is one more thing to read,
+grant and keep true). It takes the best one per role, at most five, each with a
+<code># why proposed:</code> line above it: the <strong>test</strong> command (<code>test</code>, then <code>test:ci</code>,
+<code>test:unit</code>, <code>tests</code>, <code>spec</code>, else the shortest name starting <code>test</code>); the type or static
+<strong>check</strong> (<code>typecheck</code>, <code>type-check</code>, <code>check:types</code>, <code>types</code>, <code>tsc</code>, <code>check</code>,
+<code>check:fast</code>); the repository's own <strong>verify</strong> (<code>verify</code>, <code>ci</code>, <code>precommit</code>,
+<code>check:all</code>); the <strong>lint</strong> (<code>lint</code>, <code>lint:check</code>, <code>eslint</code>, <code>rubocop</code>, <code>clippy</code>);
+and your <strong>landing</strong> procedure (<code>land</code>, <code>ship</code>, <code>merge</code>, <code>finish</code>, <code>queue-add</code>,
+<code>queue</code>), which <code>[land]</code> runs. A name that watches, serves, formats, fixes, updates,
+benchmarks or runs only end-to-end (<code>test:watch</code>, <code>lint:fix</code>, <code>dev</code>, <code>format</code>,
+<code>test:e2e</code>) is never the pick for a role. Everything else is listed once, as names
+only, under <code># Also found, not proposed</code>, and in <code>hs init --json</code>
+(<code>support.found_not_proposed</code>, beside <code>support.proposed</code> with each why); none of it is
+written into <code>.haystack</code>. To keep one, add <code>[support.NAME] command = &quot;…&quot;</code> by hand;
+<code>hs init --all-support</code> proposes every task found, as <code>hs init</code> once did. A
+repository with no <code>.haystack</code> yet is still read with every task, so <code>hs NAME</code> works
+the day it arrives. The rules below apply to whatever is proposed, unchanged.</p>
+<p>Permissions are never guessed down. A task named like a check (<code>test</code>, <code>lint</code>,
+<code>check</code>, <code>typecheck</code>) whose text, where hs can read it, runs a known check command
+and has no write, network, history or redirection construct in it is proposed as
+<code>repository:read</code>, and says so as inferred. A command named land, merge, release or
+push is <code>repository:write</code>. Every other task is <code>permissions = [&quot;unknown&quot;]</code>, and so
+is a check whose text holds <code>git push</code>, <code>rebase</code>, <code>cherry-pick</code>, <code>&gt;&gt;</code>, <code>rm</code>, <code>gh</code>,
+<code>curl</code> or the like: those words only raise the authority a task needs, never
+lower it. <code>unknown</code> is reached by no agent or MCP grant, even one
+named <code>--allow unknown</code>; a person runs it from the terminal, or reads the task
+and declares its permissions in <code>.haystack</code>. Each proposed task carries
+<code>permissions_inferred</code> and <code>permissions_why</code>; once you change <code>permissions</code>, hs
+treats them as authored. <code>hs support explain NAME</code> shows <code>basis:</code> authored,
+inferred, unknown or absent, and why. Existing permissions you wrote mean what they meant.</p>
+<p>A task with no <code>permissions</code> key at all is <code>absent</code>, and absent means unknown: no agent or
+MCP grant reaches it. A person still
+runs it from the terminal (<code>hs NAME</code>, <code>hs run NAME</code>, <code>hs support NAME</code>). <code>hs lint</code>
+warns once per such task, &quot;support task NAME declares no permissions&quot;; to migrate, read
+the task and add <code>permissions = [&quot;repository:read&quot;]</code> (or what it truly needs) under its
+<code>[support.NAME]</code>. Nothing is rewritten for you.</p>
+<p><code>hs init</code> also proposes <code>effects</code> (<code>repo:read</code>, <code>worktree:write</code>, <code>history:write</code>,
+<code>remote:read</code>, <code>remote:write</code>, <code>external:write</code>, <code>delegate</code>) for a task, but only when its
+text proves them: <code>git push</code> is <code>remote:write</code> and <code>history:write</code>, <code>rm</code> or <code>&gt;</code> is
+<code>worktree:write</code>. A task that reaches out through <code>gh</code>, <code>curl</code>, <code>$(…)</code> or anything init
+cannot read gets no <code>effects</code>, which means undeclared. Effects are additional to
+permissions and a grant must cover each one; see docs/configuration.md.</p>
+<h2>3. Your words, as written</h2>
+<p><code>hs</code> thinks in four states: open, active, held and closed. Your register keeps
+its own words, and common ones are understood without configuration:</p>
+<table>
+<thead>
+<tr><th>State</th><th>Words understood</th></tr>
+</thead>
+<tbody>
+<tr><td>closed</td><td>fixed, done, resolved, shipped, merged, wontfix, duplicate, obsolete…</td></tr>
+<tr><td>active</td><td>in progress, doing, wip, review…</td></tr>
+<tr><td>held</td><td>blocked, on hold, parked, deferred, later…</td></tr>
+<tr><td>open</td><td>new, todo, triage, backlog, ready…</td></tr>
+</tbody>
+</table>
+<p>For anything else, say what it means in <code>.haystack</code>. The first word listed for
+a state is the one <code>hs</code> writes:</p>
+<pre><code class="language-toml">[register]
+sources = [&quot;doc/bugs.md&quot;]
+states = { closed = [&quot;fixed&quot;, &quot;wontfix&quot;], held = [&quot;icebox&quot;] }
+</code></pre>
+<pre><code class="language-sh">hs register --state closed                       # KS-102 fixed, KS-202 wontfix
+hs register set KS-101 --state closed --apply    # writes &quot;fixed (2026-12-02)&quot;: your word, with a date if your cells carry one
+</code></pre>
+<p>Columns that <code>hs</code> doesn't read (<code>Source</code>, <code>Notes</code>, <code>Links</code>) are yours and are
+left alone. <code>hs lint</code> only speaks up about a near miss, such as <code>stauts</code> or
+<code>impcat</code>. An <code>Owner</code> can be anyone.</p>
+<h2>4. The everyday commands</h2>
+<table>
+<thead>
+<tr><th>To</th><th>Run</th></tr>
+</thead>
+<tbody>
+<tr><td>see where things stand</td><td><code>hs stats</code></td></tr>
+<tr><td>be told what to do next</td><td><code>hs next</code> (at most four steps: fix, ship, decide, learn)</td></tr>
+<tr><td>see the questions that need a person</td><td><code>hs decide</code></td></tr>
+<tr><td>work the defects in order</td><td><code>hs register punchlist --why</code></td></tr>
+<tr><td>see the feature map</td><td><code>hs atlas --items</code> (until you write one, it uses your register's sections, such as <code>## 1. Parser</code>)</td></tr>
+<tr><td>groom</td><td><code>hs register tidy</code> (look-alike items, items nobody owns, items with no capability)</td></tr>
+<tr><td>write down friction without opening a ticket</td><td><code>hs note -m &quot;…&quot;</code></td></tr>
+<tr><td>see the code: size, tests, hotspots</td><td><code>hs repo</code></td></tr>
+<tr><td>gate</td><td><code>hs verify</code>, the cheap first gate: the register parses, pins name real tests, ratchets hold</td></tr>
+<tr><td>run your own procedure</td><td><code>hs test</code>, <code>hs land feature-x</code>: the words after the name reach your wrapper as <code>&quot;$@&quot;</code></td></tr>
+</tbody>
+</table>
+<p><code>hs NAME</code> runs your support task <code>NAME</code> when <code>hs</code> has no command of that name;
+<code>hs repo NAME</code> always does. Arguments are passed to the shell as data and are
+never parsed as code. Every run leaves a receipt, and <code>hs stats</code> shows the last
+gates.</p>
+<h2>5. Put the gate in CI</h2>
+<p><code>hs init --apply</code> already did this. To write or refresh the workflow alone:</p>
+<pre><code class="language-sh">hs ci --workflow            # a GitHub Action: verify, then a PR comment with touched pins, ratchet deltas and items
+hs ci --workflow --apply
+</code></pre>
+<p>Or call it from your own door, for example <code>check) hs verify &amp;&amp; bun test ;;</code> in
+<code>script/support</code>.</p>
+<h2>6. Grow into the rest, one step at a time</h2>
+<p>None of these is needed on day one:</p>
+<ul>
+<li><strong>Pins:</strong> claims about the product, each tied to a test that proves it. Write
+them in an atlas (<code>[atlas] source = &quot;doc/atlas.md&quot;</code>). <code>hs verify</code> checks that
+each named test exists, and <code>hs pins --run</code> runs them. See the
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/ontology.md">ontology</a>.</li>
+<li><strong>Ratchets:</strong> numbers that may only improve, such as TODO count, bundle size
+or a p95 from your baseline files:
+<code>hs ratchet add p95 --command &quot;…&quot; --compare nonincreasing --apply</code>.</li>
+<li><strong>Boundaries:</strong> which parts of the code may import which, held like a
+ratchet over the set of crossings: <code>[boundary.layers] modules = {…} allow = {…}</code>, then <code>hs boundaries --adopt</code> keeps today's crossings as the
+baseline. A new one fails verify, and fixed ones tighten it.</li>
+<li><strong>Gates:</strong> named lists of requirements (<code>[gate.release]</code>) for when <code>verify</code>
+isn't the whole story.</li>
+<li><strong>Streams and sprints:</strong> <code>[stream.NAME] where = &quot;facet = defects&quot;</code>, then
+<code>hs sprint plan --apply</code>, and <code>hs sprint cycle</code> at the end.</li>
+</ul>
+<p><code>hs tutor</code> says which of these this repository uses, and gives the next as a
+snippet made from your repository. <code>hs ideas</code> explains them in one screen.</p>
+<ul>
+<li><strong>needle:</strong> a project front door with orientation, reports, schedules and
+agents working in lanes. It needs a <code>Needlefile</code>, and <code>hs</code> never does.</li>
+<li><strong>pals:</strong> read-only companions. Both needle and pals are frozen
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-09-haystack-alone.md">decision</a>); you do not need them.</li>
+</ul>
+<h2>7. What it costs, and how to leave</h2>
+<p>Haystack is something else to maintain. <code>hs upkeep</code> says how much, from the
+history already there:</p>
+<ul>
+<li><strong>haystack-only edits:</strong> commits that changed nothing but <code>.haystack</code>, its
+baselines, its workflow or the atlas's pin lines;</li>
+<li><strong>pin churn:</strong> pins removed or rewritten while no source changed but tests
+and docs, which is re-pointing, not proving;</li>
+<li><strong>false gate failures:</strong> a verify that failed, then passed at the same clean
+revision.</li>
+</ul>
+<p>If it costs more than it saves, leave. <code>hs adopt offboard</code> lists what exists only for
+hs; <code>hs adopt offboard --apply</code> removes it from the working tree (you commit):
+<code>.haystack</code>, the baselines, the haystack workflow, this clone's local state,
+and the hs step in each package.json script (a script init chained hs onto gets
+its own command back). Lines elsewhere that call hs, such as a Makefile, are
+listed for you to edit. What remains is the register and the atlas as plain
+Markdown, and your tests, which run as they did.</p>
+<h2>When the repository already has a control plane</h2>
+<p>Some repositories have no Markdown table to adopt: their authority is their own
+program (a <code>haystack</code> package script, a <code>scripts/haystack.ts</code>, a planning tool
+with a <code>verify</code> mode). <code>hs init</code> says &quot;Existing control plane detected&quot;, names
+the evidence, proposes no table, and writes nothing with <code>--apply</code>. Adopt it as
+a provider instead, in steps that each leave the native gate in charge until the
+evidence says otherwise (the fixture is <code>examples/ledger</code>):</p>
+<ol>
+<li>
+<p><strong>Plan.</strong> <code>hs adopt provider --command &quot;bun scripts/haystack.ts provide&quot; --oracle &quot;bun scripts/haystack.ts verify --json&quot;</code> lists every file it would
+write (<code>.haystack</code>, <code>test/haystack-adoption.test.ts</code>, a non-blocking
+<code>.github/workflows/haystack-shadow.yml</code>, and <code>scripts/haystack-provider.ts</code>
+when you give no command) and why. <code>--apply</code> writes them and never
+overwrites. The skeleton is self-contained (it imports nothing from needlestack, so
+it runs in your repository after <code>bun install --global</code>); it inlines the schema-1
+helpers (<code>packages/provider</code> is their source), so keep the digest, the order and
+the summary as it writes them.</p>
+</li>
+<li>
+<p><strong>Check.</strong> <code>hs provider check --name native</code> runs it twice and from a
+linked worktree, and keeps nothing. The worktree is prepared as <code>[adopt] link</code> and <code>setup</code> say (step 4).</p>
+</li>
+<li>
+<p><strong>Census.</strong> <code>hs verify</code>, then <code>hs ratchets --update</code> writes the provider's
+census (<code>ratchets/haystack-census.json</code>). Adoption never writes it.</p>
+</li>
+<li>
+<p><strong>Parity.</strong> <code>hs adopt parity</code> runs hs verify and the native gate over the
+same mutations in a throwaway worktree: unchanged, cold, warm, a missing
+item, pin and capability, a failed, malformed and truncated provider, a
+changed input, a linked worktree and recovery. Each case is <code>agree</code>,
+<code>disagree</code> or <code>not run</code>, with why. hs removes an item or a pin by its file
+and line; anything else is a command you declare:</p>
+<pre><code class="language-toml">[adopt.mutations]
+missing_capability = &quot;bun -e '…remove one capability from doc/feature-map.json…'&quot;
+</code></pre>
+<p><strong>Parity judges only a working baseline.</strong> If the unchanged case does not
+pass on both sides (hs and the native gate), no case is judged: the others
+are <code>not judged</code>, never a tick; the verdict is &quot;parity not established&quot;;
+<code>hs adopt parity</code> exits nonzero; and the output names each failing side
+(hs, the native gate, the provider) with its first and last error lines and
+the next step. Two gates that both fail for the same unrelated reason
+would otherwise &quot;agree&quot; on every mutation. The usual cause is a throwaway
+worktree with none of the checkout's git-ignored files (no <code>node_modules</code>).
+Say what it needs in <code>.haystack</code>; the same preparation runs in <code>hs provider check</code>'s worktree:</p>
+<pre><code class="language-toml">[adopt]
+link = [&quot;node_modules&quot;]                 # symlinked from the main checkout; no install, nothing to fail
+# setup = &quot;bun install --frozen-lockfile&quot;  # or a declared command, run once in each worktree after the links
+</code></pre>
+<p><code>link</code> takes repository-relative paths (a monorepo with a package's own
+<code>node_modules</code> lists it too). <code>setup</code> is a declared command, like a support
+task, never one from the command line. <code>hs adopt provider</code> writes <code>link = [&quot;node_modules&quot;]</code> when the repository has a <code>node_modules</code> and a lockfile,
+and a commented <code>setup</code> otherwise. When the failure reads &quot;Cannot find
+package/module&quot;, the next step says to add one. <code>hs lint</code> checks both keys.</p>
+</li>
+<li>
+<p><strong>Observe.</strong> In CI (the shadow workflow) or by hand, <code>hs adopt shadow --adoption</code>
+records, per revision, whether hs and the native gate pass, and whether the
+provider holds.</p>
+</li>
+<li>
+<p><strong>Readiness.</strong> <code>hs adopt shadow report --gate-readiness</code> gives a disposition, not a
+score: &quot;not ready: …&quot; with each blocker, or &quot;no known blocker: …&quot;. It
+needs <code>[adopt] revisions</code> (default 5) observed revisions in the window, a
+recent parity run where every case agrees, no provider failures, and no
+unexplained disagreement. A disagreement you understand is explained by
+revision, and stays in the report:</p>
+<pre><code class="language-toml">[adopt.explained]
+80fa073 = &quot;the native census held LG-99, which never existed&quot;
+</code></pre>
+</li>
+<li>
+<p><strong>Promote.</strong> <code>hs adopt promote</code> is refused, with the blockers, until
+readiness holds. Then it plans <code>.github/workflows/haystack.yml</code>, removes the
+shadow workflow (<code>--keep-oracle</code> keeps it running beside), and writes
+<code>.haystack-adoption.json</code>, the receipt of the evidence. It never changes a
+census. <code>--apply</code> writes it; you commit.</p>
+</li>
+</ol>
+<p><code>hs adopt offboard</code> removes what adoption wrote and the provider's census; your
+control plane stays as it was.</p>
+<h2>What hs will not do</h2>
+<ul>
+<li><strong>It won't move your register or rename your words.</strong> Derived views are never
+written back as a second source of truth.</li>
+<li><strong>It won't run anything you didn't declare.</strong> Support tasks are commands your
+repository already runs, and there is no &quot;run any command&quot; path.</li>
+<li><strong>It won't make edits without a dry run.</strong> <code>register add</code> and <code>register set</code>
+show the patch, and <code>--apply</code> writes it.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Initiatives: standing deltas per sprint · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Initiatives: standing deltas per sprint</h1>
+<p>An initiative is a target phrased as a change per sprint over something hs already measures
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-ways-of-working.md#3-initiatives">ways of working §3</a>):</p>
+<pre><code class="language-toml">[initiative.lean]
+about = &quot;the product gets smaller while it grows&quot;
+measure = &quot;source_lines&quot;     # any [measure.NAME] or [ratchet.NAME]
+per_sprint = &quot;-2%&quot;           # or &quot;-50&quot; (absolute), &quot;+1&quot; (a count that must grow)
+</code></pre>
+<p><code>per_sprint</code> is a sign and a number, with <code>%</code> for a share of the start value. <strong>The sign is the required direction</strong>:
+<code>-2%</code> is met by a fall of at least 2% of the start value, <code>+1</code> by a rise of at least 1. A value with no sign is a lint error,
+as is a <code>measure</code> that is not declared.</p>
+<p>(In the register, rows of kind <code>initiative</code> are epics, see <a href="epics.html">epics</a>. In <code>.haystack</code>, <em>initiative</em> means this.)</p>
+<h2>How a sprint is judged</h2>
+<p>A sprint records its start as a date (its file's heading, <code># Sprint S-4: 2026-12-01 → 2026-12-14</code>) and, once cycled,
+the day it closed. hs compares two readings from <code>readings.ndjson</code> (the history <code>hs ratchet NAME --trend</code> reads, per clone, in
+git's directory):</p>
+<ul>
+<li><strong>start:</strong> the latest reading of the measure on or before the start date;</li>
+<li><strong>now:</strong> the latest reading (for a closed sprint, the latest on or before the day it closed).</li>
+</ul>
+<p>With no reading at or before the start, or none after it, the verdict is <strong>unknown</strong>, never met. Otherwise it is <strong>met</strong>
+or <strong>missed</strong>. Run <code>hs measure</code> at sprint start to keep a baseline.</p>
+<h2>Where it acts</h2>
+<ul>
+<li><strong><code>hs sprint initiatives [--sprint S-N] [--json]</code></strong> lists each initiative's delta in the running sprint against its target:
+start value, value now, delta, the delta needed. A separate command rather than a <code>hs sprint</code> subcommand, because it
+needs no streams and is read on its own (and <code>hs sprint</code> is the ceremony). <code>hs sprint cycle</code> prints the same lines.</li>
+<li><strong><code>hs sprint cycle --apply</code> refuses to close</strong> while an initiative is missed or unknown, naming it, the start value, the
+value now and the delta it needed. <code>--force --reason R</code> closes anyway; the reason is recorded in the sprint's file, in
+its review (<code>Forced close: … Reason: R</code>). <code>--force</code> without a reason is refused. (<code>--force</code> also still closes over a
+failing verify, as before.)</li>
+<li><strong><code>hs stats health</code>:</strong> an initiative missed in each of the last two closed sprints counts as debt, like a slipped
+ratchet (a load of 10), and the debt line says so (<code>1 initiative missed two sprints running (lean)</code>). An unknown is
+not a miss, and the running sprint is not judged until it closes.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

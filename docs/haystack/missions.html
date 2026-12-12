@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missions · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>Missions</h1>
+<p>A mission is the main unit of agentic work: a goal, measurable targets, a scope of register items, and one answer to
+&quot;where are we&quot;. The design is <a href="https://github.com/jweissman/needlestack/blob/main/docs/design/2026-12-09-ways-of-working.md">ways of working, section 1</a>. Nothing here
+exists until <code>.haystack</code> has a <code>[missions]</code> section; without it, no command, lint rule or kernel answer changes.</p>
+<pre><code class="language-toml">[missions]
+register = &quot;docs/missions.md&quot;          # one table: the mission register
+dir = &quot;docs/missions&quot;                  # &lt;dir&gt;/&lt;N&gt;/&lt;phase&gt;/r&lt;k&gt;/brief.md
+phases = [&quot;alpha&quot;, &quot;beta&quot;, &quot;gamma&quot;]    # in order; this is the default
+</code></pre>
+<h2>The register</h2>
+<p>A Markdown table with the columns <code>id</code>, <code>name</code>, <code>state</code>, <code>started</code>, <code>target</code>, <code>brief</code>:</p>
+<pre><code>| id          | name       | state  | started    | target     | brief                                  |
+|-------------|------------|--------|------------|------------|----------------------------------------|
+| m1-alpha-r1 |            | done   | 2026-10-01 |            | docs/missions/1/alpha/r1/brief.md      |
+| m1-alpha-r2 | keen-otter | active | 2026-11-12 | 2026-12-31 | docs/missions/1/alpha/r2/brief.md      |
+</code></pre>
+<ul>
+<li><strong>Ids</strong> are <code>m&lt;N&gt;-&lt;phase&gt;-r&lt;k&gt;</code>: mission number, a phase from the configured list, revision. The id is the
+authority; a <strong>name</strong> is a label shaped <code>adjective-animal</code> (lowercase, one hyphen). <code>hs mission new</code> mints one
+when <code>--name</code> is left out, the way pals are named (alliterative, the same for the same mission number,
+never one the register already uses); <code>--name</code> overrides it.</li>
+<li><strong>States</strong> are <code>planned</code>, <code>active</code>, <code>done</code>, <code>dropped</code>. Exactly one mission is active. To start a planned mission,
+change its state by hand (this page's <code>new</code> only plans).</li>
+<li>An empty <code>brief</code> cell means the default place, <code>&lt;dir&gt;/&lt;N&gt;/&lt;phase&gt;/r&lt;k&gt;/brief.md</code>.</li>
+</ul>
+<p><code>hs lint</code> reports, as errors: two active missions, a malformed id, an unknown phase, a duplicate id, an unknown state,
+a name that is not adjective-animal, and a brief that does not exist. As a warning: no active mission.</p>
+<h2>The brief</h2>
+<p>Front matter (YAML), then prose for people:</p>
+<pre><code>---
+goal: &quot;Landing is a queue hs runs&quot;
+targets:                       # gate requirements, as in [gate.*] requires
+  - &quot;pins&quot;
+  - &quot;measure:p95_ms &lt;= 40&quot;
+  - &quot;register: no open P0 in runtime&quot;
+epics: []                      # named and shown; not judged yet
+initiatives: []                # named and shown; not judged yet
+target: 2026-12-31             # the date this revision should be met by
+scope: &quot;capability = runtime&quot;  # see below
+---
+</code></pre>
+<p><strong>Scope.</strong> The design takes a mission's scope from its epics. Epics do not exist yet, so for now <code>scope</code> is a selector
+in the same language as <code>hs register --where</code> (and <code>[stream.*] where</code>); the work items it picks are the scope.
+<code>epics</code> and <code>initiatives</code> are read and shown, never judged. When epics arrive they replace <code>scope</code>.</p>
+<h2>Commands</h2>
+<table>
+<thead>
+<tr><th></th><th></th></tr>
+</thead>
+<tbody>
+<tr><td><code>hs mission</code></td><td>the active mission: id, name, phase, goal, targets and whether each holds, scope, velocity, ETA, status</td></tr>
+<tr><td><code>hs mission list</code> / <code>show ID</code></td><td>the register; one mission as it stands</td></tr>
+<tr><td><code>hs mission new N [--phase alpha] [--name keen-otter] [--goal TEXT] [--apply]</code></td><td>a planned <code>m&lt;N&gt;-&lt;phase&gt;-r1</code>: a register row and a brief skeleton. A dry run without <code>--apply</code>; an id that exists is refused</td></tr>
+<tr><td><code>hs mission advance [--revision] [--force --reason R] [--apply]</code></td><td>the active mission becomes <code>done</code>; the next phase (or, with <code>--revision</code>, or in the last phase, the next revision) becomes active, with its brief carried over. A dry run without <code>--apply</code></td></tr>
+<tr><td><code>hs gate mission</code></td><td>the active mission's <code>targets</code> as an ad-hoc gate, through the ordinary gate machinery</td></tr>
+</tbody>
+</table>
+<p><code>--json</code> works on all of them. Writes take the register lock and replace files whole (NS-423). <code>advance</code> is refused
+unless <code>hs gate mission</code> holds. <code>--force</code> overrides, needs <code>--reason</code>, and the reason is recorded in the new brief's
+front matter (<code>forced: {reason, from}</code>) and shown by <code>hs mission</code>. A missing or doubled active mission is an error
+that says so. The kernel has a read op, <code>mission</code> (<a href="kernel.html">kernel</a>): the same JSON as <code>hs mission --json</code>, with
+targets judged and never run (<code>hs mission</code> also judges without running commands; <code>hs gate mission</code> runs them).</p>
+<h2>Status and ETA</h2>
+<p>All of it is computed from evidence; none of it is typed in.</p>
+<ul>
+<li><strong>Targets:</strong> each requirement judged by the gate machinery; holding / total.</li>
+<li><strong>Scope progress:</strong> scope items closed / all.</li>
+<li><strong>Velocity:</strong> scope items closed per sprint over the last three sprints, read from the register's history in git.
+A sprint here is a window of <code>[sprint] days</code> ending now. Only observed transitions count: an item that was already
+closed the first time hs saw it was closed by nobody hs watched (NS-428).</li>
+<li><strong>ETA:</strong> remaining scope divided by velocity, as a range of whole sprints (min is the best sprint's rate, max the
+worst sprint that closed anything). It is <code>unknown</code> with fewer than two sprints of history, or when no scope item
+closed in the sprints observed. It is never guessed.</li>
+<li><strong>Status:</strong> <code>on track</code> when the ETA's upper end is within the brief's <code>target</code>; <code>at risk</code> when the range straddles
+it; <code>off track</code> when even the lower end is past it; <code>unknown</code> when there is no target or no ETA.</li>
+</ul>
+<p>Not judged yet: a target that regressed this sprint makes a mission off track in the design. Hs keeps no previous
+sprint's gate result to compare with, so that rule is left out rather than guessed.</p>
+<p>The one-line form, <code>mission m1-alpha-r2 keen-otter · on track · ETA 2–3 sprints · 9/14 scope</code>, is the line the
+other reports will lead with (a later item); <code>hs stats</code>, <code>attention</code>, <code>health</code> and <code>publish</code> do not show it yet.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

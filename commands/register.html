@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs register · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs register</h1><p>the register: list, show one, add or set (dry run unless --apply)</p><pre><code>hs register — the register: list, show one, add or set (dry run unless --apply)
+
+  hs register [--state S] [--kind K] [--pri P] [--capability C] [--where S] [--grep PATTERN] [--fields F] [--json]
+  hs register --by F[,F]                  count the selected items by field (state, pri, kind, capability, facet, tag, owner, ...)
+  hs register show ID [ID ...] [--why] [--json]   the row as written, the item as read, and where it lands in each view (--why: all of it)
+  hs register history ID [--json]         where an item came from, what changed it, what closed it, who cites it
+  hs register similar TEXT [--json]       the five items most like TEXT (add warns when a new item reads like an open one)
+  hs register add [--id ID] --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
+                  (no --id: the next free ID)  [--initiative I] [--needs &quot;A B&quot;] [--owner agent|human] [--apply]
+  hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
+  hs register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags
+  hs register merge BASE OURS THEIRS       git merge driver: merge a register by row id into OURS; exit 1 on a row both sides changed (docs/haystack/register.md)
+
+  group     core
+  mode      plan: reads; writes only with --apply
+  needs     kernel items, item · beyond the kernel: register writes
+
+  examples  hs register --state open --pri P1
+            hs register show NS-326
+            hs register --by capability
+  see also  hs atlas, hs lint, hs sprint, hs note
+  antonym   none: items are closed with a reason, never deleted (hs register set ID --state done)
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/fcb4a4d">fcb4a4d</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>
