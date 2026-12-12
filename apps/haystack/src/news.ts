@@ -20,12 +20,12 @@ export interface News {
 }
 
 /** The mission for the head of another report: null when missions are not configured, or no single mission is active. */
-export async function missionHead(ctx: RunContext, items?: Item[]): Promise<import("./missions.ts").MissionView | null> {
+export async function missionHead(ctx: RunContext, items?: Item[], o: { keep?: boolean } = {}): Promise<import("./missions.ts").MissionView | null> {
   if (!ctx.config.missions) return null;
   try {
     const M = await import("./missions.ts");
     const all = items ?? (await (await import("./register.ts")).readRegister(ctx.root, ctx.config.register)).items;
-    return (await M.missionReport({ ...ctx, run: false } as RunContext, all)).mission;
+    return (await M.missionReport({ ...ctx, run: false } as RunContext, all, o)).mission;
   } catch {
     return null;
   }

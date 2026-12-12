@@ -233,7 +233,7 @@ export function runOrder(reqs: string[], times: Record<string, number>, tie = 10
 }
 
 /** Runs each requirement (sequential: checks share the cache file and the machine) in `runOrder`; the result lists them as declared. `failFast` overrides the gate's mode (a bisect trial needs only pass or fail). */
-export async function runGate(ctx: RunContext, name: string, opts: { failFast?: boolean } = {}): Promise<GateResult> {
+export async function runGate(ctx: RunContext, name: string, opts: { failFast?: boolean; /** False for a read that must leave nothing behind: the envelope is not kept (NS-521). */ keep?: boolean } = {}): Promise<GateResult> {
   const gate = gates(ctx.config)[name];
   if (!gate) throw new Error(`no gate named ${name} (gates: ${Object.keys(gates(ctx.config)).join(", ")})`);
   // A fresh memo for this run (NS-450): support tasks run once in it, and never leak into a later gate.
@@ -285,8 +285,8 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
     ...(r.passed ? {} : { causes: r.causes ?? (r.outcome === "fails" ? (["product"] as Cause[]) : ["broke" as Cause]), ...(r.next?.length ? { next: r.next } : {}) }),
   }));
   const evidence = envelope(ctx.revision, observations, verdicts);
-  (await import("./facts.ts")).keepEvidence(ctx.root, name === "verify" ? "verify" : `gate:${name}`, evidence);
+  if (opts.keep !== false) (await import("./facts.ts")).keepEvidence(ctx.root, name === "verify" ? "verify" : `gate:${name}`, evidence);
   // Only the verify gate's passing verdict accepts a provider snapshot (facts.ts acceptSnapshot, NS-394); any other gate leaves it.
-  if (ctx.config.provider) (await import("./facts.ts")).acceptSnapshot(ctx.root, await factsOf(ctx), name, outcomeOf(verdicts));
+  if (opts.keep !== false && ctx.config.provider) (await import("./facts.ts")).acceptSnapshot(ctx.root, await factsOf(ctx), name, outcomeOf(verdicts));
   return { name, description: gate.description, passed: outcomeOf(verdicts) === "holds", requirements, failures, evidence };
 }

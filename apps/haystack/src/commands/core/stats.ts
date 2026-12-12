@@ -2,35 +2,63 @@
 
 import { MOVES } from "../moves.ts";
 import { one, register } from "../kit.ts";
+import type { RunContext } from "../../execute.ts";
 import type { Call, Command } from "../registry.ts";
 
 const STATS_SCHEMA = 1;
 
+/** Everything the report reads, in one piece: what is kept between runs (NS-521). */
+interface Computed {
+  stats: import("../../stats.ts").Stats;
+  mission: import("../../missions.ts").MissionView | null;
+  sprint: { id: string; start: string; end: string } | null;
+}
+
+async function compute(ctx: RunContext, days: number | undefined): Promise<Computed> {
+  const { stats } = await import("../../stats.ts");
+  const S = await import("../../sprint.ts");
+  const s = await stats(ctx, { windowDays: days });
+  // NS-434: when missions are configured, the mission leads. A read: it keeps no evidence and runs no gate (NS-521).
+  const mission = await (await import("../../news.ts")).missionHead(ctx, undefined, { keep: false });
+  const sp = S.currentSprint(ctx.root, ctx.config);
+  return { stats: s, mission, sprint: sp ? { id: sp.id, start: sp.start, end: sp.end } : null };
+}
+
 async function statsRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
-  const { stats, render } = await import("../../stats.ts");
-  const { projectHealth } = await import("../../health.ts");
-  const s = await stats(ctx, { windowDays: one(o, "days") ? Number(one(o, "days")) : undefined });
-  const { phase } = await import("../../phase.ts");
-  const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
-  // NS-434: when missions are configured, the mission leads (a `mission` field, or the first line); otherwise nothing changes.
-  const mission = await (await import("../../news.ts")).missionHead(ctx);
-  if (json) console.log(JSON.stringify(mission ? { schema: STATS_SCHEMA, mission, ...s, health } : { schema: STATS_SCHEMA, ...s, health }, null, 2));
-  else {
-    const { summary, SECTIONS } = await import("../../stats.ts");
-    const S = await import("../../sprint.ts");
-    const sp = S.currentSprint(ctx.root, ctx.config);
-    const day = sp ? Math.max(1, Math.ceil((Date.now() - Date.parse(sp.start)) / 86_400_000)) : 0;
+  const days = one(o, "days") ? Number(one(o, "days")) : undefined;
+  // A repeat with nothing changed reads one file and starts no process; the key is made without git (stats-cache.ts).
+  const { statsKey, readStatsCache, writeStatsCache } = await import("../../stats-cache.ts");
+  const key = ctx.fresh ? undefined : statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
+  let data = readStatsCache<Computed>(ctx.root, key);
+  if (!data) {
+    const { memoScope } = await import("../../gitmemo.ts");
+    const { withoutReadings } = await import("../../measure.ts");
+    data = await memoScope(() => withoutReadings(() => compute(ctx, days)));
+    // Keyed by what is there now: reading the repository may itself refresh git's index, which is no change in what was read.
+    if (key) writeStatsCache(ctx.root, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), data);
+  }
+  const { stats: s, mission, sprint: sp } = data;
+  const { summary, SECTIONS, render } = await import("../../stats.ts");
+  if (json) {
+    // The meter is another command's (hs health); the JSON keeps it for the callers that read it.
+    const { projectHealth } = await import("../../health.ts");
+    const { phase } = await import("../../phase.ts");
+    const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
+    console.log(JSON.stringify(mission ? { schema: STATS_SCHEMA, mission, ...s, health } : { schema: STATS_SCHEMA, ...s, health }, null, 2));
+  } else {
+    const now = new Date();
+    const day = sp ? Math.max(1, Math.ceil((now.getTime() - Date.parse(sp.start)) / 86_400_000)) : 0;
     const span = sp ? Math.round((Date.parse(sp.end) - Date.parse(sp.start)) / 86_400_000) : 0;
     const sprint = sp ? `${sp.id} day ${Math.min(day, span || day)} of ${span || "?"}` : undefined;
     const ready = mission ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
     // `plan` is the old word for the sprint section (NS-512): it still runs, and is not listed.
     const section = call.action === "plan" ? "sprint" : call.action;
     // NS-485: the summary by default; a section, or all of them, on request. The health meter lives in hs health.
-    if (!section) console.log(summary(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }));
-    else if (section === "all") console.log(render(s, undefined, undefined, { full: o.flags.has("full") }));
-    else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, undefined, [section as (typeof SECTIONS)[number]], { full: o.flags.has("full") }));
+    if (!section) console.log(summary(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now));
+    else if (section === "all") console.log(render(s, now, undefined, { full: o.flags.has("full") }));
+    else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], { full: o.flags.has("full") }));
     else {
       console.error(`hs stats: no section "${section}": ${SECTIONS.join(", ")}, ${MOVES.filter((m) => m.host === "stats").map((m) => m.word).join(", ")} or all`);
       return 2;

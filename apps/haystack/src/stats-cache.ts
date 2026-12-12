@@ -1,0 +1,88 @@
+// The summary's computed data, kept in this checkout's haystack state so a repeat `hs stats` with nothing changed
+// reads one file and starts no process (NS-521). Reading never writes evidence and never runs a gate.
+//
+// The key is made without git: HEAD and the refs as the files hold them, the git index, and the size and mtime of what
+// the report reads (the register and atlas, the docs tree, the ratchet baselines, the local state that is not a cache).
+// A file it does not stat, a test edited in place, can move the proof counts without moving the key, so an entry also
+// expires after TTL_MS; HAYSTACK_FRESH=1 skips it.
+
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { commonDirOf, gitDirOf } from "./gitmemo.ts";
+import { haystackDir } from "./state.ts";
+
+export const TTL_MS = 30_000;
+const FILE = "stats-cache.json";
+const SCHEMA = 1;
+/** Local state that changes with every run and is not something the report reads. */
+const SKIP = new Set([FILE, "cache.json", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
+
+function stamp(path: string): string {
+  try {
+    const st = statSync(path);
+    return `${path}:${st.size}:${st.mtimeMs}`;
+  } catch {
+    return `${path}:-`;
+  }
+}
+
+function tree(dir: string, out: string[], skip?: Set<string>): void {
+  let names: string[];
+  try {
+    names = readdirSync(dir).sort();
+  } catch {
+    return void out.push(`${dir}:-`);
+  }
+  for (const n of names) {
+    if (skip?.has(n)) continue;
+    const path = join(dir, n);
+    let isDir = false;
+    try {
+      isDir = statSync(path).isDirectory();
+    } catch {}
+    if (isDir) tree(path, out);
+    else out.push(stamp(path));
+  }
+}
+
+/** The key for this report, or undefined when there is no repository to key it by (then nothing is cached). */
+export function statsKey(root: string, config: HaystackConfig, extra: string): string | undefined {
+  const git = gitDirOf(root);
+  const common = commonDirOf(root);
+  if (!git || !common) return undefined;
+  const parts: string[] = [`v${SCHEMA}`, extra, readFileSync(join(git, "HEAD"), "utf8").trim()];
+  parts.push(stamp(join(git, "index")), stamp(join(common, "packed-refs")));
+  tree(join(common, "refs"), parts);
+  parts.push(stamp(join(root, ".haystack")));
+  for (const s of config.register?.sources ?? []) if (!s.startsWith("provider:")) parts.push(stamp(join(root, s)));
+  tree(join(root, "docs"), parts);
+  tree(join(root, "ratchets"), parts);
+  for (const dir of new Set([join(git, "haystack"), join(common, "haystack")])) tree(dir, parts, SKIP);
+  return createHash("sha1").update(parts.join("\n")).digest("hex");
+}
+
+/** What was kept under `key`, when it is still fresh. */
+export function readStatsCache<T>(root: string, key: string | undefined, now = Date.now()): T | undefined {
+  const dir = haystackDir(root);
+  if (!key || !dir) return undefined;
+  try {
+    const kept = JSON.parse(readFileSync(join(dir, FILE), "utf8")) as { key: string; at: number; data: T };
+    return kept.key === key && now - kept.at >= 0 && now - kept.at < TTL_MS ? kept.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps `data` under `key`; a failure to write is no failure of the report. */
+export function writeStatsCache(root: string, key: string | undefined, data: unknown, now = Date.now()): void {
+  const dir = haystackDir(root);
+  if (!key || !dir) return;
+  try {
+    mkdirSync(dir, { recursive: true });
+    const tmp = join(dir, `${FILE}.${process.pid}`);
+    writeFileSync(tmp, JSON.stringify({ key, at: now, data }));
+    renameSync(tmp, join(dir, FILE));
+  } catch {}
+}

@@ -10,6 +10,7 @@
 //   personal    this person's working state: cursors, lanes, trials, logs
 //   projection  derived from the others for a view; rebuilt when missing
 
+import { gitDirOf } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
@@ -30,6 +31,7 @@ export const STORES: Store[] = [
   { path: "providers", class: "evidence", version: 1, what: "each provider's last result and attempt" },
   { path: "cache.json", class: "cache", version: 1, what: "check results, reused while their declared inputs are unchanged" },
   { path: "history.json", class: "cache", version: 1, what: "the register's committed history as changes per commit, so a command parses only commits it has not seen" },
+  { path: "stats-cache.json", class: "cache", version: 1, what: "what hs stats computed, reused while HEAD, the refs and the files it reads are unchanged" },
   { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },
@@ -66,15 +68,9 @@ export function haystackDir(root: string): string | undefined {
   if (pure) return undefined;
   const known = gitDirs.get(root);
   if (known) return known;
-  let r: ReturnType<typeof Bun.spawnSync>;
-  try {
-    r = Bun.spawnSync(["git", "rev-parse", "--git-dir"], { cwd: root, stderr: "ignore" });
-  } catch {
-    return undefined; // the directory is gone (spawning in it fails before git runs): no state
-  }
-  if (r.exitCode !== 0) return undefined;
-  const dir = (r.stdout ?? "").toString().trim();
-  const found = join(isAbsolute(dir) ? dir : join(root, dir), "haystack");
+  const dir = gitDirOf(root);
+  if (!dir) return undefined;
+  const found = join(dir, "haystack");
   gitDirs.set(root, found);
   return found;
 }

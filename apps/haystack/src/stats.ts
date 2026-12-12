@@ -17,7 +17,8 @@ import { readRegister, type Item } from "./register.ts";
 import { readNominations } from "./intake.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
-import type { RunContext } from "./execute.ts";
+import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
+import { gitDirOf } from "./gitmemo.ts";
 import { queueLine, readQueue } from "./landing-queue.ts";
 import { evidenceHealth, evidenceLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 
@@ -107,6 +108,16 @@ function git(root: string, ...args: string[]): string | null {
   return r.exitCode === 0 ? r.stdout.toString().trim() : null;
 }
 
+/** The checked-out branch, read from HEAD (no process); null when HEAD is detached. */
+function branchOf(root: string): string | null {
+  const dir = gitDirOf(root);
+  try {
+    return dir ? (/^ref: refs\/heads\/(.+)$/m.exec(readFileSync(`${dir}/HEAD`, "utf8"))?.[1] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 function landingOf(root: string): { landing?: string } {
   try {
     const line = queueLine(readQueue(root));
@@ -188,10 +199,14 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const decisions = p.next.filter((c) => c.for === "human" && c.reasons.includes("decision unblocks agent work"));
 
   // Gates, from the ledger.
-  const head = git(ctx.root, "rev-parse", "--short", "HEAD");
+  const head = headOf(ctx.root);
   const entries = readLedger(ctx.root);
   const last = latest(entries);
-  const now_inputs = worktreeDigest(ctx.root);
+  // The digest only matters to a gate receipt; with none, nothing asks the worktree anything.
+  const inputs = (() => {
+    let d: string | undefined;
+    return () => (d ??= worktreeDigest(ctx.root));
+  })();
   const gates = [...last.values()]
     .filter((e) => !e.capability.startsWith("register") && e.origin !== "observation")
     .sort((a, b) => b.finished_at.localeCompare(a.finished_at))
@@ -201,7 +216,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       at: e.finished_at,
       revision: e.revision,
       behind_head: !!head && !e.revision.startsWith(head),
-      ...(receiptStale(e, now_inputs) ? { inputs_changed: true, current: "unknown" as const } : {}),
+      ...(receiptStale(e, inputs()) ? { inputs_changed: true, current: "unknown" as const } : {}),
       detail: [...((e.digest.failures as string[]) ?? []), ...((e.digest.result as string[]) ?? []), ...(e.digest.reason ? [String(e.digest.reason)] : [])].slice(0, 3),
       // The envelope's word (NS-296): a gate that could not run is unknown, not failed.
       ...(evidenceOf(e) ? { outcome: evidenceOf(e)!.outcome, reused: evidenceOf(e)!.reused } : {}),
@@ -242,8 +257,11 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     (r as { values?: number[] }).values = s.map((x) => x.value);
   }
 
-  const log = git(ctx.root, "log", "-n8", "--format=%h%x09%cI%x09%s") ?? "";
-  const commits = log.split("\n").filter(Boolean).map((l) => {
+  // One process answers both questions: every commit in the window (counted), and the newest eight (a second one only when the window holds fewer).
+  const fmt = "--format=%h%x09%cI%x09%s";
+  const inWindowLog = (git(ctx.root, "log", `--since=${since}`, fmt) ?? "").split("\n").filter(Boolean);
+  const log = inWindowLog.length >= 8 ? inWindowLog.slice(0, 8) : (git(ctx.root, "log", "-n8", fmt) ?? "").split("\n").filter(Boolean);
+  const commits = log.map((l) => {
     const [sha, at, subject] = l.split("\t") as [string, string, string];
     return { sha, at, subject };
   });
@@ -265,10 +283,10 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     window_days: windowDays,
     project: {
       name: basename(ctx.root),
-      branch: git(ctx.root, "branch", "--show-current"),
+      branch: branchOf(ctx.root),
       head,
-      dirty: (git(ctx.root, "status", "--porcelain") ?? "").split("\n").filter(Boolean).length,
-      commits_in_window: Number(git(ctx.root, "rev-list", "--count", `--since=${since}`, "HEAD") ?? 0),
+      dirty: statusPorcelain(ctx.root).split("\n").filter(Boolean).length,
+      commits_in_window: inWindowLog.length,
     },
     register: {
       sources: ctx.config.register?.sources ?? [],

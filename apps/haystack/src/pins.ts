@@ -97,6 +97,15 @@ export function rspecDeclared(source: string): Map<string, { disabled: boolean }
 
 /** Test names a file declares, with describe blocks joined by " > ", and whether each is disabled. */
 export function declaredTests(source: string): Map<string, { disabled: boolean }> {
+  // The same file read twice in one process (a gate and a report both check the pins) is scanned once (NS-521).
+  let hit = declared.get(source);
+  if (!hit) declared.set(source, (hit = scanDeclared(source)));
+  return new Map(hit);
+}
+
+const declared = new Map<string, Map<string, { disabled: boolean }>>();
+
+function scanDeclared(source: string): Map<string, { disabled: boolean }> {
   // Brace depth at every offset, ignoring braces inside strings and comments; comments are -1.
   const depth = new Int32Array(source.length + 1);
   let d = 0;

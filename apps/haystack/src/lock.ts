@@ -4,6 +4,7 @@
 // driver (NS-95) handles those. A lock is stale when its process is gone or it is older than the TTL; it is broken
 // with a note on stderr. Never hold it across a network call.
 
+import { commonDirOf } from "./gitmemo.ts";
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,10 +14,9 @@ export const LOCK_TTL_MS = 30_000;
 const WAIT_MS = 15_000;
 
 function lockDir(root: string): string {
-  const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  const common = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+  const common = commonDirOf(root);
   // Outside git, the system temp dir: never <root>/.haystack, which is the config file, not a directory.
-  return common ? join(resolve(root, common), "haystack/locks") : join(tmpdir(), "haystack-locks");
+  return common ? join(common, "haystack/locks") : join(tmpdir(), "haystack-locks");
 }
 
 /** Where the lock for `name` in this checkout lives. */

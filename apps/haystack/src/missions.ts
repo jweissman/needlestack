@@ -140,7 +140,7 @@ export function judge(eta: MissionView["eta"], target: string | undefined, now: 
 }
 
 /** One mission as it stands: its brief, its targets judged by the gate machinery, scope, velocity, ETA and status. */
-export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date } = {}): Promise<MissionView> {
+export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean } = {}): Promise<MissionView> {
   const m = requireMissions(ctx);
   const now = o.now ?? new Date();
   const { path, brief } = await readBrief(ctx.root, m, row);
@@ -149,7 +149,7 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
 
   let targets: TargetView[] = [];
   if (brief.targets.length) {
-    const g = await runGate({ ...withMissionGate(ctx, row.id, brief.targets), run: o.run ?? false }, "mission");
+    const g = await runGate({ ...withMissionGate(ctx, row.id, brief.targets), run: o.run ?? false }, "mission", { keep: o.keep });
     targets = g.requirements.map((r) => ({ requirement: r.requirement, outcome: r.outcome ?? (r.passed ? "holds" : "fails"), detail: r.detail }));
   }
 
@@ -202,7 +202,7 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
 }
 
 /** `hs mission` and the kernel's `mission` op: the active mission, or null. */
-export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date } = {}): Promise<MissionReport> {
+export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean } = {}): Promise<MissionReport> {
   const m = requireMissions(ctx);
   const { rows } = await readMissionRegister(ctx.root, m);
   const active = rows.filter((r) => r.state === "active");

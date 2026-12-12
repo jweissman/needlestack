@@ -6,6 +6,7 @@
 // and the contents of those files: unchanged inputs, unchanged answer. A check
 // without inputs always runs — Haystack will not guess what it depends on.
 
+import { commonDirOf } from "./gitmemo.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { haystackDir } from "./ledger.ts";
@@ -120,13 +121,8 @@ export async function cached<T>(
  */
 function sharedDir(root: string): string | undefined {
   if (!dir(root)) return undefined; // --pure: no local state
-  try {
-    const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: root, stderr: "ignore" });
-    const d = r.exitCode === 0 ? r.stdout.toString().trim() : "";
-    return d ? join(resolve(root, d), "haystack") : undefined;
-  } catch {
-    return undefined;
-  }
+  const d = commonDirOf(root);
+  return d ? join(d, "haystack") : undefined;
 }
 
 export interface PassRecord {
@@ -159,9 +155,21 @@ export function keepPass(root: string, name: string, digest: string, revision: s
   }
 }
 
+let readOnly = 0;
+
+/** Runs `f` with readings not recorded: a report that judges checks without running them leaves no history behind (NS-521). */
+export async function withoutReadings<T>(f: () => Promise<T>): Promise<T> {
+  readOnly++;
+  try {
+    return await f();
+  } finally {
+    readOnly--;
+  }
+}
+
 export function recordReading(root: string, r: Reading) {
   const d = dir(root);
-  if (!d) return;
+  if (!d || readOnly) return;
   try {
     mkdirSync(d, { recursive: true });
     appendFileSync(join(d, "readings.ndjson"), `${JSON.stringify(r)}\n`);

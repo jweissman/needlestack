@@ -1,6 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
+import { inScope, memoized, statusLines, statusZ } from "./gitmemo.ts";
 import { commandForm, commandText, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent, type RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { OUTCOME_TABLE, type Outcome, envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
@@ -111,11 +112,26 @@ export async function revisionOf(root: string): Promise<string> {
 
 /** The revision, asked of git now: two processes, so a run context asks only when something reads it (NS-331). */
 export function revisionNow(root: string): string {
-  const head = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stderr: "ignore" });
-  if (head.exitCode !== 0) return "worktree";
-  const dirty = Bun.spawnSync(["git", "status", "--porcelain"], { cwd: root, stderr: "ignore" });
-  const rev = head.stdout.toString().trim();
-  return dirty.stdout.toString().trim() ? `${rev}+dirty` : rev;
+  return memoized(root, "revision", () => {
+    const rev = headOf(root);
+    if (!rev) return "worktree";
+    return statusPorcelain(root) ? `${rev}+dirty` : rev;
+  });
+}
+
+/** HEAD, abbreviated; null outside a repository or before the first commit. Asked once per memoScope (NS-521). */
+export function headOf(root: string): string | null {
+  return memoized(root, "head", () => {
+    const r = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stderr: "ignore" });
+    return r.exitCode === 0 ? r.stdout.toString().trim() : null;
+  });
+}
+
+/** `git status --porcelain`, trimmed. Asked once per memoScope (NS-521). */
+export function statusPorcelain(root: string): string {
+  // Inside a report's scope the one `status -z` answers this too (the same paths, one process).
+  if (inScope()) return statusLines(statusZ(root) ?? "").join("\n");
+  return Bun.spawnSync(["git", "status", "--porcelain"], { cwd: root, stderr: "ignore" }).stdout.toString().trim();
 }
 
 export interface ShellResult {

@@ -17,6 +17,7 @@
 // Reading imports is an adapter's job (NS-293): `language = "python"` reads Python's (`import a.b`, `from . import c`),
 // resolved against `roots` (default: the repository and src/). TypeScript and JavaScript are the default.
 
+import { memoized } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative, resolve } from "node:path";
 
@@ -80,6 +81,14 @@ const EXTS = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
 
 /** The relative imports in a source file: [specifier, type-only]. Comments are skipped; bare packages are not ours. */
 export function importsOf(source: string): { spec: string; typeOnly: boolean }[] {
+  let hit = imported.get(source);
+  if (!hit) imported.set(source, (hit = scanImports(source)));
+  return hit.map((i) => ({ ...i }));
+}
+
+const imported = new Map<string, { spec: string; typeOnly: boolean }[]>();
+
+function scanImports(source: string): { spec: string; typeOnly: boolean }[] {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   const out: { spec: string; typeOnly: boolean }[] = [];
   for (const m of code.matchAll(IMPORT)) {
@@ -91,12 +100,15 @@ export function importsOf(source: string): { spec: string; typeOnly: boolean }[]
 
 const typescript: DependencyAdapter = {
   files: "*.{ts,tsx,js,mjs}",
+  // Inside a report's scope (hs stats) the two boundary checks resolve each file once (NS-521).
   imports: (root, from, text) =>
-    importsOf(text).map(({ spec, typeOnly }) => {
-      const base = resolve(root, dirname(from), spec);
-      const hit = EXTS.map((e) => base + e).find((p) => existsSync(p) && !p.endsWith("/"));
-      return { to: relative(root, hit ?? base), typeOnly };
-    }),
+    memoized(root, `imports\0${from}\0${text}`, () =>
+      importsOf(text).map(({ spec, typeOnly }) => {
+        const base = resolve(root, dirname(from), spec);
+        const hit = EXTS.map((e) => base + e).find((p) => existsSync(p) && !p.endsWith("/"));
+        return { to: relative(root, hit ?? base), typeOnly };
+      }),
+    ),
 };
 
 /** Python's imports, as module names: "a.b" for `import a.b`, ".c" / "..d.e" for relative ones, each with what it names. */

@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { commonDirOf } from "./gitmemo.ts";
 import { releaseLeases } from "./leases.ts";
 
 export type LaneKind = "clone" | "worktree" | "adopted";
@@ -88,8 +89,9 @@ function tryGit(cwd: string, ...args: string[]): string | undefined {
 
 /** The shared .git directory, the same from the main checkout and every worktree. */
 export function commonDir(root: string): string {
-  const dir = git(root, "rev-parse", "--git-common-dir").trim();
-  return isAbsolute(dir) ? dir : resolve(root, dir);
+  const dir = commonDirOf(root);
+  if (!dir) throw new Error(`${root} is not in a git repository`);
+  return dir;
 }
 
 const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");

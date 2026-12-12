@@ -5,6 +5,7 @@
 // each changed or untracked-not-ignored path and its content. It reads `git status` and hashes only the paths git
 // reports, never the whole tree, so a clean tree costs one process.
 
+import { memoized, statusZ } from "./gitmemo.ts";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -14,9 +15,12 @@ const CONTENT_LIMIT = 500;
 
 /** "clean", "none" when this is not a git repository, or "dirty:<sha256>" of the changed paths and their contents. */
 export function worktreeDigest(root: string): string {
-  const r = Bun.spawnSync(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: root, stderr: "ignore" });
-  if (r.exitCode !== 0) return "none";
-  const out = r.stdout.toString();
+  return memoized(root, "digest", () => digestNow(root));
+}
+
+function digestNow(root: string): string {
+  const out = statusZ(root);
+  if (out === null) return "none";
   if (!out) return "clean";
   const entries = out.split("\0").filter(Boolean);
   const h = createHash("sha256");
