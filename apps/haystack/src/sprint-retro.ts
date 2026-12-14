@@ -347,9 +347,24 @@ export function parseAnswers(text: string, questions: string[]): Map<string, str
 export const NO_ANSWER = "(no answer)";
 export const answerOf = (answers: Map<string, string>, q: string) => answers.get(q)?.trim() || NO_ANSWER;
 
-/** Each non-empty line of an answer that starts "- ": one action. */
+/**
+ * The actions an answer lists, one per line (NS-527). Bulleted lines ("- ", "* ") are the actions when there are any;
+ * an answer with no bullets is one action per non-empty line, as the question says.
+ */
 export function actionsOf(answer: string): string[] {
-  return answer.split("\n").map((l) => l.trimEnd()).filter((l) => l.startsWith("- ") && l.slice(2).trim()).map((l) => l.slice(2).trim());
+  const lines = answer.split("\n").map((l) => l.trimEnd());
+  const bullet = lines.filter((l) => /^[-*] /.test(l) && l.slice(2).trim()).map((l) => l.slice(2).trim());
+  if (bullet.length) return bullet;
+  return lines.filter((l) => l.trim()).map((l) => l.trim().replace(/^(?:\d+[.)]|[-*])\s+/, ""));
+}
+
+/** The register item an action already has: an item whose text is the action's (tag aside), or one the action names last, as "(NS-516)". */
+export function itemFor(action: string, items: { id: string; what: string }[]): string | undefined {
+  const norm = (t: string) => t.replace(/(^|\s)#retro\b/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  const same = items.find((i) => norm(i.what) === norm(action));
+  if (same) return same.id;
+  const cited = /\(([A-Za-z]+-\d+)\)\s*$/.exec(action.replace(/(^|\s)#retro\b/g, "").trim())?.[1];
+  return cited ? items.find((i) => i.id.toLowerCase() === cited.toLowerCase())?.id : undefined;
 }
 
 /**

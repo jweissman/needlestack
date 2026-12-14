@@ -202,8 +202,11 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   const kinds = ctx.config.register?.kinds ?? (await import("../../register.ts")).DEFAULT_KINDS;
   const changes = actions.map((a) => ({ op: "add" as const, item: { id: "", what: /(^|\s)#retro\b/.test(a) ? a : `${a} #retro`, ...(kinds.includes("requirement") ? { kind: "requirement" } : {}) } }));
   const notes: string[] = [];
+  // NS-527: an action that already has an item (its text, or the id it ends with) is linked, not filed again.
+  const known = (await seeRegister(ctx.root, ctx.config)).items;
+  const linked = changes.map((c) => R.itemFor(c.item.what, known));
   if (!apply) {
-    for (const c of changes) notes.push(`  would plan: ${(await planChange(ctx.root, ctx.config, c, run)).description}`);
+    for (const [n, c] of changes.entries()) notes.push(linked[n] ? `  would link: ${linked[n]} already holds "${c.item.what.replace(/ #retro$/, "")}"` : `  would plan: ${(await planChange(ctx.root, ctx.config, c, run)).description}`);
     if (!json) {
       if (notes.length) console.log(`\nactions (${notes.length}), each an item tagged #retro:\n${notes.join("\n")}`);
       console.log("\n(dry run: --apply records the retro in the sprint file and files the actions)");
@@ -223,11 +226,20 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   const { appendFileSync } = await import("node:fs");
   appendFileSync(file, R.renderRetro({ report, questions: settings.questions, answers, who, day: new Date().toISOString().slice(0, 10), also }));
   if (!json) console.log(`\nrecorded the retro in ${sprint.path}`);
-  for (const c of changes) {
+  const filed: string[] = [];
+  const links: string[] = [];
+  for (const [n, c] of changes.entries()) {
+    if (linked[n]) { links.push(linked[n]!); if (!json) console.log(`  linked: ${linked[n]} already holds "${c.item.what.replace(/ #retro$/, "")}"`); continue; }
     const seen = await seeRegister(ctx.root, ctx.config);
+    const { similar, LOOKALIKE } = await import("../../tidy.ts");
+    const like = similar(c.item.what, seen.items.filter((i) => i.state !== "closed"), 1)[0];
+    if (like && like.score >= LOOKALIKE) console.error(`warning: reads like open item ${like.id} (score ${like.score.toFixed(2)}): ${like.what.length > 70 ? `${like.what.slice(0, 69)}…` : like.what}; hs register similar shows more`);
     const written = await commitChange(ctx.root, ctx.config, c, undefined, seen, run);
+    const id = /add (\S+)/.exec(written.description)?.[1];
+    if (id) filed.push(id);
     if (!json) console.log(`  ${written.description}`);
   }
+  if (!json && changes.length) console.log(`filed ${filed.length} of ${changes.length} actions as #retro items${filed.length ? `: ${filed.join(", ")}` : ""}${links.length ? `; linked ${links.join(", ")}` : ""}`);
   return 0;
 }
 

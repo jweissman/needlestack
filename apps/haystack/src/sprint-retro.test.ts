@@ -194,6 +194,19 @@ test("--apply records the report and every answer in the sprint file, runs by gi
   expect(JSON.parse(status.stdout).streams.map((s: { name: string }) => s.name)).toEqual(["all", "Added"]);
 });
 
+test("NS-527: actions written one per line without dashes are filed too, the landing says which ids, and an action that already has an item is linked", async () => {
+  fixture();
+  write("answers.md", `## What do we change?\n\nmake landing cheaper\nfile repros with defects\nrename the thing (P-1)\n`);
+  expect(actionsOf("one\n\n2. two\n")).toEqual(["one", "two"]);
+  const r = await hs("sprint", "retro", "--answers", "answers.md", "--apply");
+  expect(r.code).toBe(0);
+  const register = read("docs/register.md");
+  expect(register).toMatch(/make landing cheaper #retro/);
+  expect(register).toMatch(/file repros with defects #retro/);
+  expect(register).not.toContain("rename the thing");
+  expect(r.stdout).toMatch(/filed 2 of 3 actions as #retro items: [A-Z]+-\d+, [A-Z]+-\d+; linked P-1/);
+});
+
 test("[sprint.retro] questions replace the defaults, and the answers file follows them", async () => {
   fixture(CONFIG('[sprint.retro]\nquestions = ["Did it ship?", "What next?"]'));
   write("answers.md", "## Did it ship?\n\nyes\n\n## What next?\n\n- one thing\n");
