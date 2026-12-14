@@ -74,8 +74,9 @@ after the batch is stacked and before the gate's first requirement:
 
 ```toml
 [land]
-link  = ["node_modules"]               # dependency directories, symlinked from the main checkout
-setup = "bun install --frozen-lockfile"  # a declared command, run once in the worktree after the links
+setup = "bun install --frozen-lockfile"  # a declared command, run once in the worktree: the safe default
+# or, faster, when no workspace package is linked and nothing in setup writes there:
+# link = ["node_modules"]               # dependency directories, symlinked from the main checkout
 ```
 
 `link` and `setup` mean what they mean under `[adopt]`. If `[land]` sets neither, `[adopt]`'s are used, so a repository
@@ -88,6 +89,8 @@ Bisect trials only reset tracked files in the same worktree, so setup does not r
 would make the worktree run the *main checkout's* source, not the batch's, so a bad branch can pass. Workspace packages
 need `setup` (an install in the worktree) instead. When a linked directory holds a symlink that resolves into the main
 checkout's tracked tree (its top level and `@scope` directories are looked at), the progress line warns, naming one.
+Don't link a directory that `setup` writes to: a link is the main checkout's own directory, so an install in the
+worktree would rewrite the main checkout's `node_modules` with the batch's lockfile.
 
 ## What closes (NS-419)
 
