@@ -1121,12 +1121,17 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         // NS-372: a support task's receipt says what its inputs were, when it declares them (the digest a cached pass is kept by).
         const task = capability.name.startsWith("repo:") ? ctx.config.support?.[capability.name.slice(5)] : undefined;
         const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version)).digest : undefined;
-        const r = await shell(capability.command, ctx.root, env(req, capability, ctx), (line, stream) =>
+        const runIt = (slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) =>
           event("output", line, { stream }),
           signal,
           capability.timeout,
           req.args ?? [],
         );
+        // NS-542: a heavy task takes a machine slot first (not in CI, not under --pure), and gives it back whatever happens.
+        const slots = await import("./slots.ts");
+        const r = task?.heavy && !slots.slotsOff()
+          ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal }, runIt)
+          : await runIt();
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
         return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
       }

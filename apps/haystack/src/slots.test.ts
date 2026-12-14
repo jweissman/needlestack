@@ -1,0 +1,135 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
+import { join } from "node:path";
+import { listSlots, slotsOff, withSlot } from "./slots.ts";
+
+const BIN = join(import.meta.dir, "../../../bin/hs");
+const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const opts = (dir: string, task: string, say: string[]) => ({ dir, slots: 1, task, root: "/r", pollMs: 10, say: (l: string) => say.push(l) });
+
+test("two runs for one slot: the second waits, says so once, and runs after the first releases", async () => {
+  const dir = tmp("hs-slots-");
+  const said: string[] = [];
+  const order: string[] = [];
+  const first = withSlot(opts(dir, "one", said), async () => {
+    order.push("one in");
+    await sleep(120);
+    order.push("one out");
+  });
+  await sleep(30);
+  expect(listSlots(dir, 1)[0]).toMatchObject({ held: true, alive: true, holder: { task: "one", pid: process.pid } });
+  const second = withSlot(opts(dir, "two", said), async () => void order.push("two in"));
+  await Promise.all([first, second]);
+  expect(order).toEqual(["one in", "one out", "two in"]);
+  expect(said.filter((l) => l.startsWith("waiting for a machine slot: held by one in /r (pid"))).toHaveLength(1);
+  expect(said.some((l) => l.startsWith("machine slot taken"))).toBe(true);
+  expect(readdirSync(dir)).toEqual([]);
+});
+
+test("a dead holder is cleared with a note, and the run goes on", async () => {
+  const dir = tmp("hs-slots-");
+  const dead = Bun.spawnSync(["true"]);
+  writeFileSync(join(dir, "slot-1.lock"), JSON.stringify({ pid: dead.pid, host: hostname(), task: "ghost", root: "/gone", started: Date.now() - 1000 }));
+  expect(listSlots(dir, 1)[0]!.alive).toBe(false);
+  const said: string[] = [];
+  let ran = false;
+  await withSlot(opts(dir, "t", said), async () => void (ran = true));
+  expect(ran).toBe(true);
+  expect(said[0]).toContain("cleared a machine slot held by ghost in /gone");
+  expect(said.some((l) => l.startsWith("waiting"))).toBe(false);
+});
+
+test("a failing task still releases its slot", async () => {
+  const dir = tmp("hs-slots-");
+  await expect(withSlot(opts(dir, "t", []), async () => { throw new Error("boom"); })).rejects.toThrow("boom");
+  expect(existsSync(join(dir, "slot-1.lock"))).toBe(false);
+});
+
+test("CI=true takes no slot", () => {
+  const was = process.env.CI;
+  process.env.CI = "true";
+  try {
+    expect(slotsOff()).toBe(true);
+  } finally {
+    if (was === undefined) delete process.env.CI;
+    else process.env.CI = was;
+  }
+});
+
+function repo(heavy: boolean): string {
+  const root = tmp("hs-slots-repo-");
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  writeFileSync(join(root, "docs.md"), "x");
+  writeFileSync(join(root, ".haystack"), `[machine]\nslots = 1\n\n[support.job]\ncommand = "sh -c 'exit 3'"\n${heavy ? "heavy = true\n" : ""}permissions = ["repository:read"]\n`);
+  return root;
+}
+const hs = (root: string, env: Record<string, string>, ...args: string[]) => {
+  const p = Bun.spawnSync(["bun", BIN, "--root", root, ...args], { cwd: root, env: { ...process.env, CI: "", HAYSTACK_TELEMETRY: "", ...env } });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+
+test("hs run of a heavy task waits behind a live holder, and a failing run releases the slot", async () => {
+  const root = repo(true);
+  const dir = tmp("hs-slots-dir-");
+  const env = { HAYSTACK_SLOTS_DIR: dir };
+  const release = Promise.withResolvers<void>();
+  const holding = withSlot(opts(dir, "other", []), () => release.promise);
+  await sleep(30);
+  const child = Bun.spawn(["bun", BIN, "--root", root, "run", "repo:job"], { cwd: root, env: { ...process.env, CI: "", ...env }, stderr: "pipe", stdout: "pipe" });
+  await sleep(1500);
+  expect(child.exitCode).toBeNull(); // still waiting
+  release.resolve();
+  await holding;
+  const err = await new Response(child.stderr).text();
+  await child.exited;
+  expect(err).toContain("waiting for a machine slot: held by other in /r");
+  expect(err).toContain("machine slot taken");
+  expect(child.exitCode).not.toBe(0); // the task exits 3
+  expect(existsSync(join(dir, "slot-1.lock"))).toBe(false);
+}, 15000);
+
+test("CI=true and a task that is not heavy take no slot; hs support slots lists them", () => {
+  const dir = tmp("hs-slots-dir-");
+  const held = { pid: process.pid, host: hostname(), task: "test", root: "/lane/a", started: Date.now() - 130_000 };
+  writeFileSync(join(dir, "slot-1.lock"), JSON.stringify(held));
+  const env = { HAYSTACK_SLOTS_DIR: dir };
+  const ci = hs(repo(true), { ...env, CI: "true" }, "run", "repo:job");
+  expect(ci.err).not.toContain("waiting");
+  const light = hs(repo(false), env, "run", "repo:job");
+  expect(light.err).not.toContain("waiting");
+  const list = hs(repo(true), env, "support", "slots");
+  expect(list.code).toBe(0);
+  expect(list.out).toContain("slot 1  held by test in /lane/a");
+  expect(list.out).toMatch(/for 2m1\ds {2}alive/);
+  const json = JSON.parse(hs(repo(true), env, "support", "slots", "--json").out);
+  expect(json.slots[0]).toMatchObject({ slot: 1, held: true, task: "test", alive: true });
+});
+
+test("a heavy task that runs another heavy task completes with one slot (re-entrant for descendants)", () => {
+  const root = tmp("hs-slots-repo-");
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  writeFileSync(join(root, ".haystack"), `[machine]\nslots = 1\n\n[support.inner]\ncommand = "echo inner-ran"\nheavy = true\npermissions = ["repository:read"]\n\n[support.outer]\ncommand = ["bun", "${BIN}", "--root", "${root}", "run", "repo:inner"]\nheavy = true\npermissions = ["repository:read"]\n`);
+  const dir = tmp("hs-slots-dir-");
+  const r = hs(root, { HAYSTACK_SLOTS_DIR: dir }, "run", "repo:outer");
+  expect(r.code).toBe(0);
+  expect(r.out + r.err).toContain("inner-ran");
+  expect(r.err).not.toContain("waiting");
+  expect(existsSync(join(dir, "slot-1.lock"))).toBe(false);
+}, 8000);
+
+test("the wait line repeats at the given interval, not every poll", async () => {
+  const dir = tmp("hs-slots-");
+  const said: string[] = [];
+  const hold = Promise.withResolvers<void>();
+  const first = withSlot(opts(dir, "one", []), () => hold.promise);
+  await sleep(20);
+  const second = withSlot({ ...opts(dir, "two", said), repeatMs: 100 }, async () => {});
+  await sleep(250);
+  hold.resolve();
+  await Promise.all([first, second]);
+  const waits = said.filter((l) => l.startsWith("waiting")).length;
+  expect(waits).toBeGreaterThanOrEqual(2);
+  expect(waits).toBeLessThanOrEqual(4);
+});

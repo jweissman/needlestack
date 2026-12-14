@@ -129,6 +129,7 @@ Commands (`bun bin/haystack …` or `bun bin/hs …`, and `bun bin/needle …`):
 | see where things stand | `haystack stats`, `needle` |
 | see the feature map, defects, next work | `haystack atlas --open`, `haystack punchlist --why`, `needle next` |
 | check your work | `bun test`, `bun check`, `haystack verify` (all three are the gates a patch must pass) |
+| run the whole suite (agents do) | `bun run test:slot`: takes the machine's one heavy slot, so lanes' suites queue instead of starving a landing's (`haystack support slots` shows who holds it; `bun test` itself is unchanged and takes no slot) |
 | write down friction you hit | `haystack note -m "…"` (raw intake; a person triages it) |
 
 Rules:

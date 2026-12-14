@@ -82,6 +82,8 @@ export interface SupportTask {
    * or any run under --fresh, is never reused. (Not `inputs`: those are parameters.)
    */
   cache_inputs?: string[];
+  /** NS-542: true: running the task first takes one of the machine's slots ([machine]), so heavy runs queue instead of piling on. Not in CI or with --pure. */
+  heavy?: boolean;
   /** Seconds before the command's whole process group is killed (default 1200). Also on pins, measures and ratchets. */
   timeout?: number;
 }
@@ -337,6 +339,8 @@ export interface HaystackConfig {
   atlas?: AtlasConfig;
   punchlist?: PunchlistConfig;
   support?: Record<string, SupportTask>;
+  /** NS-542: the machine's heavy-run slots, shared by every checkout and lane of this user: `slots` (default 1), `dir` (default ~/.cache/haystack/slots, or $HAYSTACK_SLOTS_DIR). */
+  machine?: { slots?: number; dir?: string };
   /** The repository's own words for hs commands: `morning = "stats attention"` (NS-327). The target is hs argv, never a shell line. */
   alias?: Record<string, string>;
   /** NS-328: `[support] dir = "…"`, where executable scripts are discovered (default script/). Moved out of `support` on read. */

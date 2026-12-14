@@ -70,7 +70,7 @@ for programs: the kernel, the runner, MCP, capabilities by name
 - [`hs capabilities`](#hs-capabilities): what this repository can do
 - [`hs explain`](#hs-explain): which definition of a capability wins, and why
 - [`hs run`](#hs-run): run a capability by name (also: hs NAME)
-- [`hs support`](#hs-support): the repository's own tasks: support list, support explain NAME, support NAME --last
+- [`hs support`](#hs-support): the repository's own tasks: support list, support explain NAME, support NAME --last, support slots
 - [`hs profile`](#hs-profile): the repository's profile
 - [`hs state`](#hs-state): what hs keeps in <git-dir>/haystack, by class
 
@@ -1035,9 +1035,11 @@ hs run — run a capability by name (also: hs NAME)
 ### hs support
 
 ```
-hs support — the repository's own tasks: support list, support explain NAME, support NAME --last
+hs support — the repository's own tasks: support list, support explain NAME, support NAME --last, support slots
 
   hs support NAME [ARGS]
+  hs support slots [--json]
+       the machine's slots for heavy tasks: free or held, by which task in which checkout, for how long, and whether the holder is alive
        run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)
   hs support list
   hs support explain NAME

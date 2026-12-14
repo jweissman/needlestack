@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "verify": "bun test --parallel --timeout 20000 && bun check",
+    "test:slot": "bun bin/hs run repo:test",
     "test:e2e": "bun test e2e",
     "test:live": "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot",
     "hs": "bun bin/hs",

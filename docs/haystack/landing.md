@@ -221,3 +221,24 @@ external queue (bun examples/landing-external/kyrie-queue.ts /var/tmp/kyrie ...)
 ## The landing gate includes parity (NS-420)
 
 `[gate.land]` requires `repo:parity` (`scripts/parity-gate.ts`): it builds hsr and runs the kernel suite and the porcelain comparison against it, the same two CI's `hsr` job runs, so a change that makes hs and hsr answer differently fails in the lane, not on main. It always runs (a gate has no per-path conditions; cargo's incremental build keeps it cheap when nothing changed). Without cargo the result is exit 3, unknown, never a pass.
+
+## Heavy tasks take a machine slot (NS-542)
+
+Several lanes running the whole suite at once starve a landing's: on 2026-12-14 four parallel suites pushed the load to 23 and a landing's suite took 4m51s instead of 90 s. A support task declared `heavy = true` first takes one of the machine's slots, wherever it is run from (a gate, `hs run`, `hs NAME`, a landing):
+
+```toml
+[machine]
+slots = 1                    # default 1; dir = "…" overrides where they live
+
+[support.test]
+command = "bun test --parallel --timeout 20000"
+heavy = true
+```
+
+- A slot is an exclusive file `slot-K.lock` in `$HAYSTACK_SLOTS_DIR`, else `[machine] dir`, else `~/.cache/haystack/slots`: one directory for every checkout and lane of the user, so lanes see each other. It names its holder (pid, host, task, checkout, start).
+- A run that must wait prints one line on stderr when the wait starts (`waiting for a machine slot: held by test in /…/lanes/a (pid 4242, for 2m10s)`), one when it gets the slot, and is quiet between. The slot is released when the task ends, however it ends: pass, failure, timeout.
+- A heavy task's own processes may run heavy tasks without waiting on their parent: the task's environment carries `HAYSTACK_SLOT` (the held lock file), and a run that finds it names a slot still held by a live process takes none. A long wait repeats its line at most once a minute.
+- A holder whose process is gone is cleared, with a note on stderr. hs never kills anything.
+- In CI (`CI=true`) and with `--pure` no slot is taken, and a task served from the cache never needs one. Without `[machine]`, only heavy tasks take a slot, and then with the defaults.
+- `hs support slots [--json]` lists them: free or held, by which task in which checkout, for how long, and whether the holder is alive.
+- An adopter with its own lock keeps it: wrap the command instead of declaring `heavy`, e.g. `command = "scripts/machine/heavy.sh bun test"`.
