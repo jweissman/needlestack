@@ -44,8 +44,8 @@ export interface Gh {
   ciAt(sha: string): Promise<{ state: "success" | "failure" | "running" | "none" | "unknown"; detail: string }>;
   /** The last release workflow run. */
   lastRun(): Promise<{ state: string; url?: string } | undefined | "unknown">;
-  /** Dispatch release.yml with its two inputs, and nothing else. */
-  dispatchRelease(version: string, summary: string): Promise<{ ok: boolean; detail: string }>;
+  /** Dispatch release.yml with its version, and a summary only when one is given (NS-533: a long one got HTTP 500). */
+  dispatchRelease(version: string, summary?: string): Promise<{ ok: boolean; detail: string }>;
 }
 
 function run(cmd: string[], cwd: string): { code: number; out: string; err: string } | undefined {
@@ -93,7 +93,7 @@ export function realGh(root: string): Gh {
       }
     },
     async dispatchRelease(version, summary) {
-      const r = gh("workflow", "run", "release.yml", "-f", `version=${version}`, "-f", `summary=${summary}`);
+      const r = gh("workflow", "run", "release.yml", "-f", `version=${version}`, ...(summary?.trim() ? ["-f", `summary=${summary.trim()}`] : []));
       return r ? { ok: r.code === 0, detail: r.code === 0 ? r.out || "dispatched" : r.err || `gh exited ${r.code}` } : { ok: false, detail: "gh is not installed" };
     },
   };
@@ -165,7 +165,7 @@ export async function missionClosedSince(root: string, config: HaystackConfig, t
   return now.filter((r) => !then.has(r.id)).map((r) => r.id);
 }
 
-/** The notes text: what the workflow takes as its summary, and puts at the top of the release's notes. */
+/** The grouped notes: what hs release shows, and what release.yml writes from the register itself (NS-533). */
 export function notesOf(groups: Groups): string {
   const out: string[] = [];
   for (const g of GROUPS) if (groups[g].length) out.push(`### ${GROUP_TITLE[g]}`, "", ...groups[g].map((l) => `- ${l}`), "");
@@ -321,7 +321,8 @@ export async function apply(p: Plan, gh: Gh): Promise<{ ok: boolean; message: st
   if (noWf) return { ok: false, message: `refused: ${noWf.detail}` };
   const bad = p.preconditions.filter(blocks);
   if (bad.length) return { ok: false, message: `refused: ${bad.map((c) => `${c.name} (${c.ok === null ? "not confirmed" : "fails"}: ${c.detail})`).join("; ")}` };
-  const r = await gh.dispatchRelease(p.version, notesOf(p.groups));
+  // NS-533: no summary is sent; release.yml groups what closed itself (scripts/release.ts), the same notesOf.
+  const r = await gh.dispatchRelease(p.version);
   return r.ok ? { ok: true, message: `dispatched release.yml for v${p.version}; hs release status follows it` } : { ok: false, message: `gh workflow run failed: ${r.detail}` };
 }
 

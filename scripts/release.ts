@@ -50,7 +50,7 @@ export function ids(subject: string): string[] {
 }
 
 /** The release's notes, from the commits since the last release's tag and the register's words for what they closed. */
-export function notes(root: string, opts: { version: string; since?: string; summary?: string; date?: string; closed?: Map<string, string> }): string {
+export function notes(root: string, opts: { version: string; since?: string; summary?: string; date?: string; closed?: Map<string, string>; grouped?: string }): string {
   const range = opts.since && git(root, "rev-parse", "--verify", "-q", opts.since).ok ? `${opts.since}..HEAD` : "HEAD";
   const commits = git(root, "log", range, "--no-merges", "--format=%h %s").out.split("\n").filter(Boolean).filter((l) => !/^\w+ release v/.test(l));
   const closed = [...new Set(commits.flatMap((l) => ids(l.slice(l.indexOf(" ") + 1))))].filter((id) => opts.closed?.has(id)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -59,7 +59,9 @@ export function notes(root: string, opts: { version: string; since?: string; sum
   out.push(`Install: \`curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v${opts.version}/install.sh | sh\``, "");
   // A summary that already lists the items (hs release --apply sends them grouped) is the notes' account of them.
   const listed = /^- [A-Z]+-\d+: /m.test(opts.summary ?? "");
-  if (closed.length && !listed) out.push("Closed in the register:", "", ...closed.map((id) => `- ${id}: ${opts.closed!.get(id)}`), "");
+  // NS-533: the grouped account comes from the register here, so hs release --apply sends no summary.
+  if (opts.grouped?.trim() && !listed) out.push(opts.grouped.trim(), "");
+  else if (closed.length && !listed) out.push("Closed in the register:", "", ...closed.map((id) => `- ${id}: ${opts.closed!.get(id)}`), "");
   out.push(opts.since ? `Commits since ${opts.since}:` : "Commits:", "", ...(commits.length ? commits.map((l) => `- ${l}`) : ["- none"]), "");
   return out.join("\n");
 }
@@ -70,6 +72,18 @@ export function record(root: string, section: string): void {
   const title = "# Changelog\n\nEach release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.\n";
   const rest = existsSync(path) ? readFileSync(path, "utf8").replace(/^# Changelog\n[\s\S]*?(?=^## |$(?![\s\S]))/m, "") : "";
   writeFileSync(path, `${title}\n${section}\n${rest}`.replace(/\n{3,}/g, "\n\n"));
+}
+
+/** What closed since the tag, grouped as hs release shows it (NS-533); empty when the register cannot be read. */
+async function groupedSince(root: string, tag: string): Promise<string> {
+  try {
+    const { readHaystackConfig } = await import("../packages/protocol/src/index.ts");
+    const R = await import("../apps/haystack/src/release.ts");
+    const config = await readHaystackConfig(root);
+    return R.notesOf(R.grouped(await R.closedSince(root, config, git(root, "rev-parse", "--verify", "-q", tag).ok ? tag : null)));
+  } catch {
+    return "";
+  }
 }
 
 async function closedItems(root: string): Promise<Map<string, string>> {
@@ -95,7 +109,7 @@ if (import.meta.main) {
   const fail = (why: string) => (console.error(`release v${next}: ${why}`), process.exit(1));
   if (!newer(next, current)) fail(`${next} is not a version newer than ${current} (MAJOR.MINOR.PATCH)`);
   if (git(root, "rev-parse", "--verify", "-q", `refs/tags/v${next}`).ok) fail(`the tag v${next} already exists, and a tag is never moved: choose the next version`);
-  const section = notes(root, { version: next, since: `v${current}`, summary: flag("summary"), date: new Date().toISOString().slice(0, 10), closed: await closedItems(root) });
+  const section = notes(root, { version: next, since: `v${current}`, summary: flag("summary"), date: new Date().toISOString().slice(0, 10), closed: await closedItems(root), grouped: await groupedSince(root, `v${current}`) });
   const changed = bump(root, current, next);
   record(root, section);
   writeFileSync(join(root, ".release-notes.md"), section);

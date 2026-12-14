@@ -133,3 +133,11 @@ test("release.yml runs the release gate before it moves pins, tags or pushes: [g
   expect(gate).toBeGreaterThan(-1);
   expect(gate).toBeLessThan(prepare);
 });
+
+test("NS-533: notes take the grouped account in place of the flat closed list", () => {
+  const root = mkdtempSync(join(tmpdir(), "notes-grouped-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const text = notes(root, { version: "9.9.9", grouped: "### Fixes\n\n- NS-1: the first thing", closed: new Map([["NS-1", "the first thing"]]) });
+  expect(text).toContain("### Fixes\n\n- NS-1: the first thing");
+  expect(text).not.toContain("Closed in the register:");
+});

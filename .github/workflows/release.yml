@@ -1,5 +1,6 @@
 # A release, as one run (NS-358). The owner starts it: Actions → release → Run workflow, or
-#   gh workflow run release.yml -f version=X.Y.Z [-f summary="…"]
+#   gh workflow run release.yml -f version=X.Y.Z [-f summary="a sentence"]   (hs release --apply sends no summary:
+#   prepare groups what closed from the register itself; a long summary got HTTP 500 from GitHub, NS-533)
 # prepare: refuse unless the version is newer, its tag is new, and main's CI passed here; move every pin and write the
 #          notes into CHANGELOG.md (scripts/release.ts); commit "release vX.Y.Z", tag it, push both
 # build:   for each platform from that tag
@@ -16,7 +17,7 @@ on:
         description: "The version to release, X.Y.Z (newer than package.json's)"
         required: true
       summary:
-        description: "A sentence or two for the top of the notes (optional)"
+        description: "A sentence for the top of the notes (optional; keep it short: the grouped items are added here)"
         required: false
   push:
     tags: ["v*"]

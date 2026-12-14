@@ -109,14 +109,14 @@ test("a failing precondition blocks --apply, and nothing is dispatched", async (
   expect(taken.preconditions.find((c) => c.name === "the tag")!.ok).toBe(false);
 });
 
-test("--apply with every precondition holding dispatches release.yml with the grouped notes as the summary", async () => {
+test("--apply with every precondition holding dispatches release.yml with the version alone (NS-533: release.yml groups the notes)", async () => {
   calls.length = 0;
   const p = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true });
   const r = await apply(p, gh());
   expect(r.ok).toBe(true);
   expect(calls).toHaveLength(1);
-  expect(calls[0]).toStartWith("1.2.4\n### Enhancements");
-  expect(calls[0]).toContain("### Fixes\n\n- T-2: a fix to land");
+  expect(calls[0]).toBe("1.2.4\nundefined");
+  expect(notesOf(p.groups)).toContain("### Fixes\n\n- T-2: a fix to land");
 });
 
 test("trim and grouped keep short words whole", () => {
