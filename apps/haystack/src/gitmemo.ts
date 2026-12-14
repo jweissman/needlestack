@@ -96,3 +96,29 @@ export function statusLines(z: string): string[] {
   }
   return out;
 }
+
+/**
+ * HEAD's full sha read from the files git keeps (HEAD, a loose ref, packed-refs), with no process; undefined when it
+ * cannot be read that way (a detached or unusual layout falls back to asking git). NS-550: a git spawn is ~25 ms, more
+ * than the rest of a read's freshness check on a large tree.
+ */
+export function headShaFromFiles(root: string): string | undefined {
+  const dirs = dirsOf(root);
+  if (!dirs) return undefined;
+  try {
+    const head = readFileSync(join(dirs.git, "HEAD"), "utf8").trim();
+    if (/^[0-9a-f]{40,64}$/.test(head)) return head;
+    const ref = /^ref: (.+)$/.exec(head)?.[1];
+    if (!ref) return undefined;
+    for (const dir of [dirs.git, dirs.common]) {
+      const loose = join(dir, ref);
+      if (existsSync(loose)) return readFileSync(loose, "utf8").trim();
+    }
+    const packed = join(dirs.common, "packed-refs");
+    if (!existsSync(packed)) return undefined;
+    for (const line of readFileSync(packed, "utf8").split("\n")) if (line.endsWith(` ${ref}`)) return line.slice(0, line.indexOf(" "));
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}

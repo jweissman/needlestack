@@ -9,6 +9,7 @@
 import { commonDirOf } from "./gitmemo.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { stat } from "node:fs/promises";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type Command } from "../../../packages/protocol/src/index.ts";
 
@@ -32,33 +33,36 @@ function dir(root: string): string | undefined {
 export async function inputsKey(root: string, command: string, inputs: string[]): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(command);
-  const files = new Set<string>();
-  // A pattern led by "!" takes its matches out again (NS-441), whatever order they are listed in.
-  const skip = inputs.filter((p) => p.startsWith("!")).map((p) => new Bun.Glob(p.slice(1)));
-  for (const pattern of inputs.filter((p) => !p.startsWith("!")))
-    for await (const path of new Bun.Glob(pattern).scan({ cwd: root, dot: true }))
-      if (!path.includes("node_modules/") && !path.startsWith(".git/") && !skip.some((g) => g.match(path))) files.add(path);
-  const sorted = [...files].sort();
+  const setKey = new Bun.CryptoHasher("sha256").update(`${command}\0${inputs.join("\0")}`).digest("hex").slice(0, 24);
+  const { files: sorted, listHash } = await inputFiles(root, inputs, setKey);
+  const files = { size: sorted.length };
   // NS-530: reading every input is the cost (Kyrie: 282 MB in 7,297 files, ~0.8 s on each read). As git's index does,
   // a file whose size, mtime and inode are as they were when last hashed is not read again. Two memos, in the clone's
-  // haystack dir: per set of inputs, the stat fingerprint of the whole set and the key it gave (~35 ms to check there);
-  // per file, its stat and content hash, read only when the set changed, so one edited file costs one file's read.
-  const stats = sorted.map((path) => {
-    try {
-      const st = statSync(join(root, path));
-      return `${st.size}\0${st.mtimeMs}\0${st.ino}`;
-    } catch {
-      return "gone";
-    }
-  });
-  const fp = new Bun.CryptoHasher("sha256");
-  sorted.forEach((path, i) => fp.update(`\0${path}\0${stats[i]}`));
-  const fingerprint = fp.digest("hex").slice(0, 32);
-  const setKey = new Bun.CryptoHasher("sha256").update(`${command}\0${inputs.join("\0")}`).digest("hex").slice(0, 24);
+  // haystack dir: per set of inputs, the stat fingerprint of the whole set and the key it gave; per file, its stat and
+  // content hash, read only when the set changed, so one edited file costs one file's read. NS-550: the stat numbers go
+  // into one typed array hashed once (not a string per file), with the list's own hash: ~25 ms for 7,297 files.
+  const nums = new Float64Array(sorted.length * 3);
+  // Concurrently: on Kyrie's 7,297 files ~6 ms, against ~13 ms one at a time.
+  await Promise.all(
+    sorted.map((path, i) =>
+      stat(join(root, path)).then(
+        (st) => {
+          nums[i * 3] = st.size;
+          nums[i * 3 + 1] = st.mtimeMs;
+          nums[i * 3 + 2] = st.ino;
+        },
+        () => {
+          nums[i * 3] = -1;
+        },
+      ),
+    ),
+  );
+  const fingerprint = new Bun.CryptoHasher("sha256").update(listHash).update(new Uint8Array(nums.buffer)).digest("hex").slice(0, 32);
   const sets = readMemo<Record<string, { stat: string; key: string }>>(root, "inputs-sets.json");
   const hit = sets[setKey];
   if (hit?.stat === fingerprint) return hit.key;
   const known = readMemo<Record<string, [string, string]>>(root, "inputs-files.json");
+  const stats = sorted.map((_, i) => (nums[i * 3] === -1 ? "gone" : `${nums[i * 3]}\0${nums[i * 3 + 1]}\0${nums[i * 3 + 2]}`));
   for (const [i, path] of sorted.entries()) {
     const was = known[path];
     let sum = was && was[0] === stats[i] ? was[1] : undefined;
@@ -72,6 +76,46 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   writeMemo(root, "inputs-files.json", () => known);
   writeMemo(root, "inputs-sets.json", (m: Record<string, { stat: string; key: string }>) => ({ ...m, [setKey]: { stat: fingerprint, key } }));
   return key;
+}
+
+/**
+ * The files a set of input globs matches (NS-550). Globbing a large tree costs more than statting it (Kyrie: ~25 ms to
+ * glob 7,297 files under 620 directories, ~3 ms to stat the directories), so the sorted list is kept with the mtime of
+ * every directory it was read from: each pattern's static base, and every directory below it when the pattern reaches
+ * deeper. A file added, removed or renamed changes its directory's mtime, and the list is globbed again.
+ */
+async function inputFiles(root: string, inputs: string[], setKey: string): Promise<{ files: string[]; listHash: string }> {
+  type Listed = { dirs: [string, number][]; files: string[]; hash: string };
+  const memo = readMemo<Record<string, Listed>>(root, "inputs-lists.json");
+  const was = memo[setKey];
+  const mtime = (d: string) => {
+    try {
+      return statSync(join(root, d)).mtimeMs;
+    } catch {
+      return -1;
+    }
+  };
+  if (was && was.dirs.every(([d, m]) => mtime(d) === m)) return { files: was.files, listHash: was.hash };
+  const files = new Set<string>();
+  const dirs = new Set<string>();
+  const kept = (path: string) => !path.includes("node_modules/") && !path.startsWith(".git/") && !path.startsWith("node_modules");
+  // A pattern led by "!" takes its matches out again (NS-441), whatever order they are listed in.
+  const skip = inputs.filter((p) => p.startsWith("!")).map((p) => new Bun.Glob(p.slice(1)));
+  for (const pattern of inputs.filter((p) => !p.startsWith("!"))) {
+    for await (const path of new Bun.Glob(pattern).scan({ cwd: root, dot: true }))
+      if (kept(path) && !skip.some((g) => g.match(path))) files.add(path);
+    const segments = pattern.split("/");
+    const wild = segments.findIndex((seg) => /[*?[{]/.test(seg));
+    const base = (wild < 0 ? segments.slice(0, -1) : segments.slice(0, wild)).join("/") || ".";
+    dirs.add(base);
+    if (wild >= 0 && (wild < segments.length - 1 || pattern.includes("**")))
+      for await (const d of new Bun.Glob(base === "." ? "**" : `${base}/**`).scan({ cwd: root, dot: true, onlyFiles: false }))
+        if (kept(d) && mtime(d) >= 0 && statSync(join(root, d)).isDirectory()) dirs.add(d);
+  }
+  const sorted = [...files].sort();
+  const hash = new Bun.CryptoHasher("sha256").update(sorted.join("\0")).digest("hex").slice(0, 32);
+  writeMemo(root, "inputs-lists.json", (m: Record<string, Listed>) => ({ ...m, [setKey]: { dirs: [...dirs].sort().map((d) => [d, mtime(d)] as [string, number]), files: sorted, hash } }));
+  return { files: sorted, listHash: hash };
 }
 
 function readMemo<T extends object>(root: string, name: string): T {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cached, inputsKey, series, sparkline, type Reading } from "./measure.ts";
@@ -53,6 +53,54 @@ test("NS-530: the stat memo answers what a cold read would: an edit changes the 
     expect(k3).not.toBe(k2);
     expect(k3.startsWith("3:")).toBe(true);
     expect(await cold()).toBe(k3);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("NS-550: the kept file list follows adds, removals, renames and new directories, and a key matches a cold read", async () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const memo = join(root, ".git", "haystack");
+  const key = () => inputsKey(root, "count", ["doc/**", "scripts/x*.ts"]);
+  const cold = async () => {
+    for (const f of ["inputs-sets.json", "inputs-files.json", "inputs-lists.json"]) rmSync(join(memo, f), { force: true });
+    return key();
+  };
+  try {
+    mkdirSync(join(root, "doc", "a"), { recursive: true });
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    writeFileSync(join(root, "doc", "a", "one.md"), "one");
+    writeFileSync(join(root, "scripts", "x1.ts"), "x1");
+    writeFileSync(join(root, "scripts", "y.ts"), "not an input");
+    const k1 = await key();
+    expect(existsSync(join(memo, "inputs-lists.json"))).toBe(true);
+    expect(k1.startsWith("2:")).toBe(true);
+    expect(await key()).toBe(k1);
+
+    writeFileSync(join(root, "doc", "a", "two.md"), "two"); // added beside
+    const k2 = await key();
+    expect(k2.startsWith("3:")).toBe(true);
+    expect(await cold()).toBe(k2);
+
+    mkdirSync(join(root, "doc", "a", "deep"));
+    writeFileSync(join(root, "doc", "a", "deep", "three.md"), "three"); // added in a new directory
+    const k3 = await key();
+    expect(k3.startsWith("4:")).toBe(true);
+    expect(await cold()).toBe(k3);
+
+    renameSync(join(root, "doc", "a", "two.md"), join(root, "doc", "a", "deep", "two.md")); // renamed
+    const k4 = await key();
+    expect(k4).not.toBe(k3);
+    expect(await cold()).toBe(k4);
+
+    writeFileSync(join(root, "scripts", "x2.ts"), "x2"); // a non-recursive pattern's directory
+    rmSync(join(root, "doc", "a", "one.md")); // removed
+    const k5 = await key();
+    expect(k5.startsWith("4:")).toBe(true);
+    expect(await cold()).toBe(k5);
+    writeFileSync(join(root, "scripts", "y2.ts"), "still not an input");
+    expect(await key()).toBe(k5);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

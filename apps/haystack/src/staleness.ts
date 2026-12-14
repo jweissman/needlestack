@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir } from "./ledger.ts";
+import { headShaFromFiles } from "./gitmemo.ts";
 import { loadAtlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { headOf, revisionNow, shell } from "./execute.ts";
@@ -49,7 +50,11 @@ function freshenProviders(root: string, config?: HaystackConfig): Promise<void> 
       if (!saved.input) continue;
       // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
       // whole check (Kyrie: ~170 ms), so the full revision is asked only when a provider must re-run (NS-530).
-      const key = `provider:${name}@${await inputsKey(root, providerCommand(p, headOf(root) ?? "worktree"), p.inputs)}`;
+      // HEAD from git's files when it is the snapshot's own revision (no process, NS-550); git's short form otherwise.
+      const savedHead = saved.revision.replace(/\+dirty$/, "");
+      const full = headShaFromFiles(root);
+      const head = full && savedHead.length >= 7 && full.startsWith(savedHead) ? savedHead : (headOf(root) ?? "worktree");
+      const key = `provider:${name}@${await inputsKey(root, providerCommand(p, head), p.inputs)}`;
       if (key === saved.input) continue;
       revision ??= revisionNow(root);
       const memo = `${root}\0${name}\0${key}`;
