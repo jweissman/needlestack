@@ -2,6 +2,56 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.3 (2026-12-14)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.3/install.sh | sh`
+
+### Enhancements
+
+- NS-552: Kyrie's landing day, replayed with hs (owner, 2026-12-14: the landing pattern never came across in issue…
+- NS-553: A [landing.external] adapter for Kyrie's queue (issue #10, 15 December): a script that reads queue.sh's…
+- NS-554: Map Kyrie's landing and machine scripts (18 files, about 750 lines in scripts/landing and scripts/machine) to…
+- NS-555: Lead with landing (owner, 2026-12-14: the landing flow was not advertised and the surface is large): the…
+- NS-557: The integration worktree hs land gates in is prepared as the adopter's lanes are (NS-554 map of Kyrie's…
+
+### Fixes
+
+- NS-565: A failed landing entry's headline names the gate's command and a count, not the failing test, and gives no…
+- NS-566: After a partial landing, the left-out lane is re-queued and gated again in the same run at the same sha it…
+- NS-568: hs landing history prints UTC times while landing run's progress lines are local: reproduce…
+
+### Friction
+
+- NS-533: gh workflow run release.yml with a ~400-character -f summary got HTTP 500 twice from GitHub; without it the…
+- NS-567: hs landing run --apply prints nothing for its first ~11 s: reproduce: docs/adopt/kyrie-landing-replay/run.sh…
+
+Commits since v0.3.2:
+
+- d272eac S-10 retro (NS-575..NS-577 filed as #retro items); release gate source_lines bound 30,341 → 30,489 with the owner (2026-12-14), S-11 starts with NS-549
+- fe5c750 Land NS-533 NS-555: close their register items
+- fc0c490 NS-555: the README and docs/adopt.md lead with landing: the replay's real run (a batch split, the bad branch named, main green), three commands, and the script-by-script map for a repository with its own landing script
+- cfa367c NS-533: hs release --apply sends release.yml the version alone; the workflow groups what closed from the register itself, so a long -f summary (HTTP 500 from GitHub) is never sent
+- d055642 Land NS-557 NS-568 NS-567 NS-565 NS-566: close their register items
+- 9797cd6 NS-568: landing history shows local times and says the zone once
+- 45774e1 NS-567: landing run --apply says trunk status and sha, then the entry and its lanes, before the gate starts
+- a7a83af NS-565: a failed entry leads with the failing requirement and test, then a next: line
+- 543e5b5 NS-566: a left-out lane is kept as failed at its sha and trunk, not gated again in the same run
+- bb389c8 NS-557: the [land] example uses setup alone; say that a linked directory must not be one setup writes to
+- 7bfd979 NS-557: [land] link and setup prepare the integration worktree once, before the gate
+- 032a5d9 File NS-570..NS-574: Kyrie's issue #10 asks not yet filed (feature-map test selection, next ranking, mission layout, writes to the kind's home, ratchets a branch moves)
+- e53534b S-10: add NS-567 and NS-568 (landing-words lane)
+- 2de774c Ratchet after NS-552..NS-554
+- 8c45085 Land NS-553 NS-554 NS-552: close their register items
+- 1bc32cb NS-552: the rerun steps use a fresh temporary directory, not this machine's scratch path
+- 0c1bfdb NS-552: Kyrie's landing day replayed with hs landing on a local sandbox
+- beea58f NS-554: map Kyrie's landing and machine scripts to hs in docs/adopt.md
+- c2a55d8 NS-553: commit the queue.log fixtures, which the repository's logs ignore rule had kept out
+- ed6b41c NS-553: Kyrie adapter reads the queue file by path, batch lines and queue.log's red stops; fixtures in Kyrie's formats and a tier-0 test; the config line in landing.md
+- ab6e84f File NS-565..NS-569 from the replay of Kyrie's landing day (NS-552), with reproductions; NS-565 and NS-566 enter S-10; NS-557 gains the replay's evidence
+- 75374b3 File NS-557..NS-564, the gaps the map of Kyrie's landing scripts found (NS-554); NS-557 and NS-558 enter S-10
+- 24c4e2d Plan S-10 with the owner: landing shown on Kyrie's own repository (NS-552..NS-556, filed here) and NS-549's cut; eight items, the planner's 24 carried back
+- 6b0171f Close S-9 (29 of 47 done, 18 carried; released as v0.3.2) and open S-10
+
 ## v0.3.2 (2026-12-14)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.2/install.sh | sh`
