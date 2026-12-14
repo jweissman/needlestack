@@ -187,6 +187,19 @@ while a process holds it and `wt-gate` as a stale lock when the watcher is gone,
 conclusion,status,createdAt,url` output from the files `--nightly` and `--main` name (it never calls the network; save
 the output with `gh run list --workflow nightly.yml --limit 20 --json ... > nightly.json` from a cron or wrapper).
 
+NS-553: the adapter also takes the queue file itself (`queue.sh` is given one by path; `KYRIE_QUEUE` works too), reads a batch
+line (`<tag> - <sha>,<sha>`) as one entry, and reads `KYRIE_LOGS/queue.log`: when the watcher is gone and its last line is
+"main is red: stopped before ..." (exit 3) or "... pushed and main is red: stopped" (exit 4), `main` is reported red (a
+`--main` file, if given, wins). Fixtures in Kyrie's formats are in `examples/landing-external/fixtures/`. The one line Kyrie adds:
+
+```toml
+[landing.external]
+command = ["bun", "examples/landing-external/kyrie-queue.ts", "/var/tmp/kyrie/queue.txt"]
+```
+
+and `hs landing` then shows the queue's entries and, first, what needs a person (failed not requeued, a dead watcher, a lock
+whose holder is gone, main red), as below.
+
 A worked example. Kyrie adds to `.haystack`:
 
 ```toml

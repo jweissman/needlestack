@@ -127,4 +127,19 @@ describe("the Kyrie adapter", () => {
     expect(j.entries.map((e: { state: string }) => e.state)).toEqual(["gating", "queued"]);
     expect(j.watcher).toEqual({ alive: true, pid: 99 });
   });
+  test("Kyrie's own file formats: a queue file by path, a batch line, a red stop in queue.log, a stale land.lock", () => {
+    const fx = join(import.meta.dir, "..", "..", "..", "examples", "landing-external", "fixtures");
+    const r = Bun.spawnSync(["bun", ADAPTER, join(fx, "queue.txt"), "--ps", join(fx, "ps.txt"), "--holders", join(fx, "holders.txt")], { stdout: "pipe", stderr: "pipe", env: { ...process.env, KYRIE_LAND_LOCK: join(fx, "land.lock") } });
+    expect(r.exitCode).toBe(0);
+    const j = JSON.parse(r.stdout.toString());
+    expect(j.entries.map((e: { tag: string; state: string; sha: string }) => `${e.tag}:${e.state}:${e.sha}`)).toEqual(["alpha:landed:a1b2c3d", "beta:failed:b2c3d4e", "batch-1:landed:c3d4e5f,d4e5f6a", "gamma:failed:e5f6a7b", "delta:queued:0a1b2c3"]);
+    expect(j.entries[1].note).toBe("check:fast exit 1");
+    expect(j.entries[2].worktree).toBeUndefined();
+    expect(j.watcher).toEqual({ alive: false });
+    expect(j.locks).toEqual([{ path: join(fx, "land.lock"), holder: "pid 4242", alive: false }]);
+    expect(j.main).toEqual({ status: "red" });
+    // hs parses it and raises the failed (beta, gamma), watcher, lock and main alerts
+    const q = parseExternal(r.stdout.toString()) as ExternalQueue;
+    expect(externalAlerts(q).map((a) => a.kind)).toEqual(["failed", "failed", "watcher", "lock", "main"]);
+  });
 });
