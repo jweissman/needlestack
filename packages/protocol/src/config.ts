@@ -389,6 +389,13 @@ export interface HaystackConfig {
     gate?: string;
     /** The most lanes to try at once; the rest are deferred. */
     batch?: number;
+    /**
+     * NS-557: what the integration worktree needs before the gate's first requirement, as [adopt] link and setup mean it
+     * (link: dependency directories only, symlinked from the main checkout; setup: a declared command, run once per
+     * worktree, e.g. an install). When neither is set here, [adopt]'s are used.
+     */
+    link?: string[];
+    setup?: string;
     /** A support task appended to the landing gate, e.g. one that pushes the batch and waits for CI. */
     offload?: string;
     /** A support task `hs landing run` reads before each entry (NS-363): exit 0 is green, exit 1 red, anything else unknown. */

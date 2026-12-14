@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
+import { prepareWorktree } from "./worktree.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister } from "./register.ts";
@@ -49,7 +50,7 @@ export interface Landing {
   gate?: GateResult;
   /** How many times the gate ran: 1, plus the bisect's trials. */
   gateRuns: number;
-  status: "landed" | "dry-run" | "gate-failed" | "config-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
+  status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
   closed: string[];
@@ -63,6 +64,8 @@ export interface Landing {
   leaseRefusals?: string[];
   /** Ids a lane added outside the lease it holds (NS-438): said, not refused. */
   leaseWarnings?: string[];
+  /** NS-557: how the integration worktree was prepared before the gate ([land] link and setup, else [adopt]'s): the progress line, its time, and on failure the step and its output tail. */
+  prepare?: { line: string; ms: number; ok: boolean; problem?: string[] };
   /** Set when status is ff-failed: why trunk did not move (NS-408). */
   failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
@@ -331,6 +334,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let selfJudged: Landing["selfJudged"];
   let proposed: string[] = [];
   let warnings: string[] = [];
+  let prepared: Landing["prepare"];
   const leaseRefusals: string[] = [];
   const leaseWarnings: string[] = [];
   /**
@@ -396,6 +400,19 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     if (proposed.length) {
       const S = await import("./sprint.ts");
       S.enforceFunnel(await S.funnel(root, config, proposed, new Date(), (await readRegister(wt, config.register)).items));
+    }
+    // NS-557: the worktree gets the dependency setup the repository declares, once, before the gate's first requirement.
+    // (A bisect trial only resets tracked files, which leaves what this made in place, so it needs no second run.)
+    const prep = head !== from ? { link: config.land?.link ?? (config.land?.setup ? undefined : config.adopt?.link), setup: config.land?.setup ?? (config.land?.link ? undefined : config.adopt?.setup) } : {};
+    if (prep.link?.length || prep.setup) {
+      const t0 = performance.now();
+      const p = prepareWorktree(root, wt, prep, config.land?.link || config.land?.setup ? "land" : "adopt");
+      const ms = Math.round(performance.now() - t0);
+      const took = `${(ms / 1000).toFixed(1)}s`;
+      const line = `prepare: ${[...p.did.filter((d) => d.startsWith("linked ")).map((d) => d.replace(/^linked /, "linked ")), ...(prep.setup && p.ok ? [`setup ${took}`] : [])].join(", ") || "nothing to do"}${p.warnings?.length ? `; warning: ${p.warnings[0]}, so the worktree runs the main checkout's source there: link is for dependency directories, use setup for workspace packages` : ""}`;
+      console.error(p.ok ? line : `prepare: setup failed (${took})`);
+      prepared = { line: p.ok ? line : `setup failed after ${took}`, ms, ok: p.ok, ...(p.problem ? { problem: p.problem } : {}) };
+      if (!p.ok) throw new SetupFailed();
     }
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
@@ -479,13 +496,15 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         if (blocking.length) throw new Error(`untracked files in the main worktree are in the way of this landing (${blocking.join(", ")}): move or remove them, then land again`);
       }
     }
+  } catch (e) {
+    if (!(e instanceof SetupFailed)) throw e;
   } finally {
     git(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
   }
 
-  let failure: string | undefined;
-  let status: Landing["status"] = leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
+  let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
+  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
   if (status === "landed") {
     // Fast-forward the trunk; compare-and-swap so a trunk that moved meanwhile is never clobbered.
     const current = ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "";
@@ -536,10 +555,13 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
+
+/** NS-557: thrown inside the landing's try when the worktree could not be prepared; nothing is gated, and the landing says setup failed. */
+class SetupFailed extends Error {}
 
 const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
 
@@ -627,6 +649,7 @@ export function renderLanding(l: Landing): string {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})${leftOut(l).length ? `; LEFT OUT: ${leftOut(l).map((o) => o.name).join(", ")}` : ""}`,
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
     "gate-failed": `${gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
+    "setup-failed": `✗ setup failed before the gate ran (${l.prepare?.line ?? "[land] setup"}); ${l.trunk} stays at ${l.from.slice(0, 8)}${l.prepare?.problem?.length ? `\n${l.prepare.problem.map((p) => `  ${p}`).join("\n")}` : ""}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
     "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lease list; renumber the item, or release that lease)`,
     "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
@@ -656,6 +679,7 @@ export function renderLanding(l: Landing): string {
   // NS-484: a pin, ratchet or boundary that broke says its claim and its reason; a failing task keeps its own (fail) lines (NS-464).
   lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));
   for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x))).lines) lines.push(`  gate: ${f}`);
+  if (l.prepare?.ok) lines.push(`  ${l.prepare.line}`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
   else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);

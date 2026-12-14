@@ -1,12 +1,15 @@
 // hs provider check (NS-351, issue #5): run a provider the way hs will, and say everything wrong with it before
 // anything depends on it. It accepts nothing, writes no census and keeps no result: hs's state is untouched.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { shell } from "./execute.ts";
+import { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup } from "./worktree.ts";
+// NS-557: these live in the core layer (worktree.ts) so landing can prepare its worktree; re-exported for their old importers.
+export { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup };
 import { normalize, providerRows } from "./register.ts";
 
 export const CHECK_SCHEMA = 1;
@@ -89,61 +92,7 @@ export function readStdout(stdout: string): { value?: unknown; problem?: string 
   }
 }
 
-/** NS-476: what a throwaway worktree needs before anything runs in it: [adopt] link and [adopt] setup. */
-export interface WorktreeSetup {
-  link?: string[];
-  setup?: string;
-}
 
-export interface Prepared {
-  ok: boolean;
-  /** What was done, one line each (links made, the setup that ran). */
-  did: string[];
-  /** Why it failed: the step and its stderr tail. */
-  problem?: string[];
-}
-
-/** The lines worth showing from a failure's output: all when short, else its first lines, the line that says what is missing or wrong, and its last. */
-export function tail(text: string, n = 6): string[] {
-  const lines = text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
-  if (lines.length <= n) return lines;
-  const first = lines.slice(0, 3);
-  const last = lines.slice(-2);
-  const why = lines.slice(3, -2).find((l) => MISSING_DEPENDENCY.test(l) || /\b(error|ENOENT|not found|no such)\b/i.test(l));
-  return [...first, ...(why ? [why] : []), "…", ...last];
-}
-
-/**
- * A fresh worktree has none of the checkout's git-ignored files (node_modules above all). The repository says what it
- * needs, in .haystack, never from the command line: `link` paths are symlinked from the main checkout, then `setup`
- * (a declared command) runs once in the worktree. A step that cannot be done is a failure to prepare, said as such.
- */
-export function prepareWorktree(root: string, worktree: string, s: WorktreeSetup = {}): Prepared {
-  const did: string[] = [];
-  for (const path of s.link ?? []) {
-    const clean = path.replace(/\/+$/, "");
-    if (!clean || isAbsolute(clean) || clean.split("/").includes("..")) return { ok: false, did, problem: [`[adopt] link ${JSON.stringify(path)}: a path inside the repository, relative to its root`] };
-    const from = join(root, clean);
-    const to = join(worktree, clean);
-    if (!existsSync(from)) return { ok: false, did, problem: [`[adopt] link ${JSON.stringify(path)}: there is no ${clean} in the main checkout to link`] };
-    if (existsSync(to)) {
-      did.push(`${clean} is already in the worktree (tracked); not linked`);
-      continue;
-    }
-    mkdirSync(dirname(to), { recursive: true });
-    symlinkSync(from, to, statSync(from).isDirectory() ? "dir" : "file");
-    did.push(`linked ${clean}`);
-  }
-  if (s.setup) {
-    const r = Bun.spawnSync(["sh", "-c", s.setup], { cwd: worktree, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
-    if (r.exitCode !== 0) return { ok: false, did, problem: [`[adopt] setup ${JSON.stringify(s.setup)} exited ${r.exitCode}`, ...tail(r.stderr.toString() || r.stdout.toString())] };
-    did.push(`ran setup: ${s.setup}`);
-  }
-  return { ok: true, did };
-}
-
-/** Whether output looks like a dependency missing from the worktree (a package or module that is not installed). */
-export const MISSING_DEPENDENCY = /Cannot find (package|module)|ModuleNotFoundError|No module named|Module not found|error\[E0463\]|could not find crate/i;
 
 /**
  * The file a "not found" line names, when it is a path and not a package: Bun's `Module not found "x.ts"`, Node's

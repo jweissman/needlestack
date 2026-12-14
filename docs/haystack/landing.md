@@ -68,6 +68,27 @@ no lane and writes no receipt, so `hs landing history` and `hs stats` never coun
 lane are named in the output (`warning: lane X has uncommitted changes (...)`), because they do not land and the
 verdict does not include them. With no name, outside a lane, it is an error. `hs lane add` prints the reminder (just before the path, which stays the last line).
 
+**The integration worktree is prepared (NS-557).** A fresh worktree has none of the checkout's git-ignored files
+(`node_modules` above all). `hs land` and `hs landing run` prepare it from the repository's own config, once per landing,
+after the batch is stacked and before the gate's first requirement:
+
+```toml
+[land]
+link  = ["node_modules"]               # dependency directories, symlinked from the main checkout
+setup = "bun install --frozen-lockfile"  # a declared command, run once in the worktree after the links
+```
+
+`link` and `setup` mean what they mean under `[adopt]`. If `[land]` sets neither, `[adopt]`'s are used, so a repository
+that configured `hs adopt` gets the same preparation at landing; if `[land]` sets either, `[adopt]`'s are not mixed in.
+Bisect trials only reset tracked files in the same worktree, so setup does not run again for them. Progress prints
+`prepare: linked node_modules, setup 4.1s` and the receipt keeps it (`prepare`). A failing setup fails the landing as
+`setup-failed` ("setup failed" with the tail of its output), gates nothing, and is not blamed on a lane.
+
+`link` is for dependency directories only. A workspace package that `node_modules` links to a path in the checkout
+would make the worktree run the *main checkout's* source, not the batch's, so a bad branch can pass. Workspace packages
+need `setup` (an install in the worktree) instead. When a linked directory holds a symlink that resolves into the main
+checkout's tracked tree (its top level and `@scope` directories are looked at), the progress line warns, naming one.
+
 ## What closes (NS-419)
 
 `hs land` closes the register item of each landed lane, and every open item that a landed commit's subject *leads

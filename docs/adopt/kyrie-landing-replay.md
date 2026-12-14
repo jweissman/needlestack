@@ -114,7 +114,9 @@ green throughout and was pushed; the failed entry stays in `hs landing` until so
 4. `hs landing history` times are UTC (`17:28`) where the progress lines are local (`12:27`).
 5. The gate's worktree has no node_modules or generated files, and `[land]` has no link or setup (only `[adopt]`
    does), so the replay needs `prep.sh` in each task. A workspace package linked from `node_modules` pointed at the
-   original clone's source until `prep.sh` relinked it, so a first gate ran the wrong `kyr-lang`.
+   original clone's source until `prep.sh` relinked it, so a first gate ran the wrong `kyr-lang`. (Found here; NS-557
+   added `[land] link` and `[land] setup`, which now cover this: the replay's `prep.sh` is what `setup` replaces, and a
+   linked directory that reaches the main checkout's sources is warned about.)
 
 ## What this replaces
 
