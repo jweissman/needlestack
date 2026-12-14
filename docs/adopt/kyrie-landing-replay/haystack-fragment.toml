@@ -1,0 +1,33 @@
+# NS-552 replay: the landing gate runs Kyrie's own fast checks (typecheck:fast, test:ultrafast) and a small subset for
+# the rules arithmetic (test/arithmetic.test.ts and the kyr-lang package's specs), not the whole suite.
+[support.typecheck]
+description = "Kyrie's fast typecheck (tsgo, app and web)"
+command = "scripts/replay-prep.sh && bun run typecheck:fast"
+permissions = ["repository:read"]
+shell = true
+
+[support.fast]
+description = "Kyrie's ultrafast specs: those that start no world, under a quarter second each"
+command = "scripts/replay-prep.sh && bun run test:ultrafast"
+permissions = ["repository:read"]
+shell = true
+
+[support.rules]
+description = "The rules arithmetic: test/arithmetic.test.ts and the kyr-lang package's specs"
+command = "scripts/replay-prep.sh && bun test --no-isolate --timeout 20000 test/arithmetic.test.ts packages/kyr-lang/test"
+permissions = ["repository:read"]
+shell = true
+
+[support.trunk]
+description = "Is trunk green: the rules subset, on the main checkout"
+command = "scripts/replay-prep.sh && bun test --no-isolate --timeout 20000 test/arithmetic.test.ts packages/kyr-lang/test"
+permissions = ["repository:read"]
+shell = true
+
+[gate.land]
+description = "A branch lands: types hold, the ultrafast specs pass, the rules arithmetic holds"
+requires = ["repo:typecheck", "repo:fast", "repo:rules"]
+
+[land]
+trunk_status = "trunk"
+publish = "push"
