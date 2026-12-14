@@ -171,16 +171,18 @@ describe("hs land", () => {
     expect(register).toContain("| NS-7 | item 7 | open |");
   });
 
-  test("NS-526: a lane's --item closes only when a landed commit subject leads with it (alone or in a list); otherwise it stays open, said", async () => {
+  test("NS-526: a lane's --item stays open when its commits name it only in passing; a lead (alone or in a list) closes it, and so does a lane whose commits never name it", async () => {
     const ctx = repo({ ...CONFIG, register: { sources: ["register.md"] } });
-    commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| NS-1 | one | open |\n| NS-2 | two | open |\n| NS-3 | three | open |\n");
+    commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| NS-1 | one | open |\n| NS-2 | two | open |\n| NS-3 | three | open |\n| NS-4 | four | open |\n");
     const a = await newLane(ctx.root, "alpha", { item: "NS-1" });
     sh(a.path, "commit", "--quiet", "--allow-empty", "-m", "Toward NS-1: a slice");
     const b = await newLane(ctx.root, "beta", { item: "NS-2" });
     sh(b.path, "commit", "--quiet", "--allow-empty", "-m", "NS-3, NS-2: a batch");
-    const l = await land(ctx, ["alpha", "beta"]);
-    expect(l.closed).toEqual(["NS-2", "NS-3"]);
-    expect(renderLanding(l)).toContain("NS-1 stays open: no commit leads with it");
+    const c = await newLane(ctx.root, "gamma", { item: "NS-4" });
+    sh(c.path, "commit", "--quiet", "--allow-empty", "-m", "the work, said plainly");
+    const l = await land(ctx, ["alpha", "beta", "gamma"]);
+    expect([...l.closed].sort()).toEqual(["NS-2", "NS-3", "NS-4"]);
+    expect(renderLanding(l)).toContain("NS-1 stays open: its commits name it only in passing, none leads with it");
     expect(sh(ctx.root, "show", "main:register.md")).toContain("| NS-1 | one | open |");
   });
 

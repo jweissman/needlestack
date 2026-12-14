@@ -344,11 +344,15 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     const wanted: string[] = [];
     const unknown: string[] = [];
     for (const c of cs) {
-      const leading = git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n").flatMap((subject) => leadingIds(subject, prefixes));
-      // NS-526: a lane's --item closes only when some landed commit's subject leads with it; otherwise it stays open, said.
+      const subjects = git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n");
+      const leading = subjects.flatMap((subject) => leadingIds(subject, prefixes));
+      // NS-526: a lane's --item closes on landing, unless its commits name the item only in passing ("Toward NS-461: …")
+      // and none leads with it: that lane did part of the work, so the item stays open, said. Commits that never name it
+      // (a lane made for the item, its commits saying what they did) still close it.
+      const mentions = (id: string) => subjects.some((s) => !s.trimStart().startsWith(id) && new RegExp(`(^|[^A-Za-z0-9-])${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^0-9]|$)`).test(s));
       if (!c.item) wanted.push(c.name);
-      else if (leading.includes(c.item)) wanted.push(c.item);
-      else if (items.some((i) => i.id === c.item && i.state !== "closed")) unknown.push(`${c.item} stays open: no commit leads with it`);
+      else if (leading.includes(c.item) || !mentions(c.item)) wanted.push(c.item);
+      else if (items.some((i) => i.id === c.item && i.state !== "closed")) unknown.push(`${c.item} stays open: its commits name it only in passing, none leads with it`);
       for (const id of leading) {
         if (items.some((i) => i.id === id)) wanted.push(id);
         else if (!unknown.includes(id)) unknown.push(id);
