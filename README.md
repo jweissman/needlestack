@@ -1,10 +1,37 @@
 # haystack (`hs`)
 
-**Know what your repository claims, and know the moment a claim stops being true.**
+**Land many branches without breaking main, and know the moment a claim stops being true.**
 
-Your repository already says a lot about itself: a bugs file, a feature list, its tests, a few numbers you try to
-keep down. `hs` reads those files as they are and checks them on every push. If a test behind a feature is renamed
-away, a bug row quietly disappears, or a count creeps up, `hs verify` says so and names the line.
+Queue the branches that are ready. `hs` stacks them, gates the batch once, and when the batch fails it splits it
+until it finds the branch that broke it. The good ones land; the bad one is named with its failing test and stays in
+the queue until someone fixes or drops it. Main stays green throughout. This is a real run, four branches on a copy of
+Kyrie, a large public repository, one of which broke its arithmetic rules
+([the whole replay](docs/adopt/kyrie-landing-replay.md), which reruns in about two minutes):
+
+```console
+$ hs landing enqueue quotient-spec,rules-arith,readme-landing,arith-comment --batch --apply
+queued Q-b1d5b1: quotient-spec → rules-arith → readme-landing → arith-comment onto main
+$ hs landing run --apply
+[+ 27s] gate land: fails in 16.2s
+[+ 29s] bisect: gating 2 of 4 lanes (quotient-spec, rules-arith)
+[+ 31s] bisect: gating 1 of 4 lanes (quotient-spec)
+[+ 44s] bisect: gating 3 of 4 lanes (quotient-spec, readme-landing, arith-comment)
+[+ 59s] Q-b1d5b1  PARTLY landed: quotient-spec, readme-landing, arith-comment landed; LEFT OUT rules-arith
+        (fails gate land: repo:rules: (fail) arithmetic > takes a product before a sum); trunk green
+$ hs landing
+ 1. Q-ad0eb8  failed  rules-arith
+      failed: repo:rules: (fail) arithmetic > takes a product before a sum, and parentheses group
+      next: fix it, then hs landing resume Q-ad0eb8 --apply
+```
+
+The gate is yours: `[gate.land]` names your own checks, run the same way on a laptop and in CI. If you already land
+through a script of your own, `hs landing` can show your queue beside its own, and
+[If you already have a landing script](docs/adopt.md#if-you-already-have-a-landing-script) says, script by script,
+what `hs` does for you and what stays yours.
+
+The gate also reads what your repository says about itself: a bugs file, a feature list, its tests, a few numbers
+you try to keep down. If a test behind a feature is renamed away, a bug row quietly disappears, or a count creeps up,
+`hs verify` says so and names the line.
 
 ```console
 $ hs verify
@@ -85,7 +112,7 @@ Every step is worth having without the next.
 | 3 | one `[ratchet.*]` | one number that can only get better |
 | 4 | a feature list with a few pins | a feature list that checks itself |
 | 5 | a `[boundary.*]` | the architecture you intend, held |
-| 6 | a `[gate.*]` | one landing rule, locally and in CI |
+| 6 | a `[gate.land]` and `hs landing` | branches land in batches, a failing one is found and left out, main stays green |
 
 ## Everyday commands
 
@@ -95,6 +122,8 @@ hs next               # up to four next steps, each with its reason
 hs verify             # the first gate
 hs register --where "kind = defect and pri <= P1"
 hs atlas              # the feature list, with the register rolled up onto it
+hs landing enqueue A,B --batch --apply   # queue ready branches; hs landing run --apply gates and lands them
+hs landing            # the queue: what waits, what failed and why, with each next step
 hs lane add ID        # a working copy for one item; hs land --dry-run predicts its landing
 hs decide             # the questions waiting for a person's ruling
 hs decisions          # the log of rulings, newest first

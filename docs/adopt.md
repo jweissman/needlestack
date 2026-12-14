@@ -2,8 +2,13 @@
 
 `hs` reads the planning and procedure your repository already has. It doesn't
 replace them. Your bugs file stays your bugs file, with your columns and your
-words. `script/support land` stays the way you land. `hs` adds:
+words, and your own landing script keeps working while you try `hs`'s. `hs` adds:
 
+- **landing in batches** (`hs landing`): queue the branches that are ready; `hs` gates them once as a batch, splits a
+  failing batch to find the branch that broke it, lands the rest and keeps main green.
+  [The replay of a real landing day](adopt/kyrie-landing-replay.md) shows it end to end, and
+  [If you already have a landing script](#if-you-already-have-a-landing-script) says what it does for a script you
+  have and what stays yours;
 - a cheap first gate for CI;
 - health and flow reports;
 - a feature map;
