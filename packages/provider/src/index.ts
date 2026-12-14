@@ -8,6 +8,9 @@
 // Stability: this module changes only by adding. A field or function is never renamed or removed while schema is 1.
 // It imports nothing from hs, so a provider pinned to one release keeps working with the next.
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 export const SCHEMA = 1 as const;
 
 export interface Proof {
@@ -17,6 +20,12 @@ export interface Proof {
   test: string;
 }
 
+/** Where an identity is written (NS-535): a file in the repository and a 1-based line, apart from the proofs that vouch for it. */
+export interface Declared {
+  file: string;
+  line: number;
+}
+
 export interface Pin {
   /** Authored and stable: never a line number, the claim's words, a file path or a test name. */
   id: string;
@@ -24,6 +33,8 @@ export interface Pin {
   claim: string;
   holds: boolean;
   proofs: Proof[];
+  /** Where the pin is declared (a feature scenario, say), when that is not where its proof lives: hs adopt parity removes this line. */
+  declared?: Declared;
   /** Why it does not hold, when it does not. */
   detail?: string[];
 }
@@ -37,6 +48,8 @@ export interface Item {
   capability?: string;
   file?: string;
   line?: number;
+  /** Where the item is declared, when that differs from file and line. */
+  declared?: Declared;
   said?: string;
   /** When it was opened, YYYY-MM-DD. Leave it out when unknown: missing history stays unknown. */
   date?: string;
@@ -52,6 +65,8 @@ export interface Capability {
   description?: string;
   /** Its place in the map, as headings from the top. */
   path?: string[];
+  /** Where the capability is declared. */
+  declared?: Declared;
 }
 
 /** A numeric limit the repository holds in its own files (NS-333): gated like a .haystack ratchet, as `PROVIDER/NAME`. */
@@ -139,10 +154,22 @@ export interface Fault {
 }
 
 /**
+ * What is wrong with an identity's `declared` field (NS-535), in plain words, or undefined. With `root`, a file that
+ * does not exist there is a fault too: the declaration is what a parity mutation removes, so it must be real.
+ */
+export function declaredFault(what: string, declared: unknown, root?: string): string | undefined {
+  if (declared === undefined) return undefined;
+  const d = declared as { file?: unknown; line?: unknown } | null;
+  if (!d || typeof d !== "object" || typeof d.file !== "string" || !d.file || !Number.isInteger(d.line) || (d.line as number) < 1) return `${what}: declared needs a file and a 1-based line, like { "file": "features/a.feature", "line": 3 }`;
+  if (root && !existsSync(join(root, d.file))) return `${what}: declared names ${d.file}, which does not exist in the repository`;
+  return undefined;
+}
+
+/**
  * Everything wrong with a manifest that can be known without the repository's atlas: schema, revision, IDs, summary,
  * capability references and proofs. hs reads a manifest by the same rules (apps/haystack/src/providers.ts).
  */
-export function validate(value: unknown, opts: { revision?: string } = {}): Fault[] {
+export function validate(value: unknown, opts: { revision?: string; root?: string } = {}): Fault[] {
   const faults: Fault[] = [];
   const fault = (rule: string, message: string, id?: string) => faults.push({ rule, message, ...(id ? { id } : {}) });
   if (Array.isArray(value)) return [{ rule: "json", message: bareArrayMessage(value.length) }];
@@ -190,15 +217,23 @@ export function validate(value: unknown, opts: { revision?: string } = {}): Faul
     if ((item as { priority?: unknown })?.priority !== undefined && item.pri === undefined) fault("items", `item ${item.id}: "priority" is not a field; priority is "pri" (S0-S3, P0-P3, high/medium/low or a number)`, item.id);
     if (item?.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(item.date))) fault("items", `item ${item.id}: date ${JSON.stringify(item.date)} is not YYYY-MM-DD`, item.id);
     if (caps && item?.capability && !caps.has(item.capability)) fault("references", `item ${item.id}: capability ${item.capability} is not in the capabilities list`, item.id);
+    const bad = declaredFault(`item ${item?.id}`, item?.declared, opts.root);
+    if (bad) fault("declared", bad, item?.id);
   }
   for (const pin of Array.isArray(m.pins) ? (m.pins as Pin[]) : []) {
     if (!pin?.capability) fault("references", `pin ${pin?.id ?? "?"} names no capability`, pin?.id);
     else if (caps && !caps.has(pin.capability)) fault("references", `pin ${pin.id}: capability ${pin.capability} is not in the capabilities list`, pin.id);
+    const bad = declaredFault(`pin ${pin?.id}`, pin?.declared, opts.root);
+    if (bad) fault("declared", bad, pin?.id);
     if (typeof pin?.holds !== "boolean") fault("proofs", `pin ${pin?.id ?? "?"}: holds is not true or false`, pin?.id);
     if (!Array.isArray(pin?.proofs) || !pin.proofs.length) fault("proofs", `pin ${pin?.id ?? "?"} names no proof`, pin?.id);
     else pin.proofs.forEach((p, k) => {
       if (typeof p?.file !== "string" || !p.file || typeof p?.test !== "string" || !p.test) fault("proofs", `pin ${pin.id}: proofs[${k}] needs a file and a test`, pin.id);
     });
+  }
+  for (const cap of Array.isArray(m.capabilities) ? (m.capabilities as Capability[]) : []) {
+    const bad = declaredFault(`capability ${cap?.id}`, cap?.declared, opts.root);
+    if (bad) fault("declared", bad, cap?.id);
   }
   if (m.ratchets !== undefined && !Array.isArray(m.ratchets)) fault("ratchets", "ratchets is not a list");
   const names = new Set<string>();

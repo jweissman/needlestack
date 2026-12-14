@@ -61,6 +61,8 @@ export interface ProvidedPin {
   capability: string;
   claim: string;
   proofs: PinProof[];
+  /** Where the pin is declared, apart from its proofs (NS-535); hs adopt parity removes this line. */
+  declared?: { file: string; line: number };
   holds: boolean;
   detail: string[];
 }
@@ -99,6 +101,8 @@ export interface ProvidedItem {
   /** Where the item is written, for pointers: a file and line in the repository's own format. */
   file?: string;
   line?: number;
+  /** Where the item is declared, when that differs from file and line (NS-535). */
+  declared?: { file: string; line: number };
   // Optional history (NS-318). Missing history is unknown: an item with no date has no age, never "0d".
   /** The repository's own words for the state ("open (20 Nov): the cause found …"); `state` is the normalised one. */
   said?: string;
@@ -116,7 +120,7 @@ export interface ProvidedItem {
 export const providersOf = (config: { provider?: Record<string, ProviderConfig> }) =>
   Object.entries(config.provider ?? {}).filter((e): e is [string, ProviderConfig & { command: string }] => !!e[1].command);
 
-function readCapabilities(name: string, list: unknown[], faults: string[]): ProvidedCapability[] {
+function readCapabilities(name: string, list: unknown[], faults: string[], root?: string): ProvidedCapability[] {
   const out: ProvidedCapability[] = [];
   const seen = new Set<string>();
   for (const raw of list as Partial<ProvidedCapability>[]) {
@@ -125,6 +129,8 @@ function readCapabilities(name: string, list: unknown[], faults: string[]): Prov
     else if (seen.has(id)) faults.push(`provider ${name}: capability ${id} is listed twice`);
     else if (raw.path !== undefined && (!Array.isArray(raw.path) || raw.path.some((p) => typeof p !== "string" || !p))) faults.push(`provider ${name}: capability ${id}: path is not a list of headings`);
     else {
+      const bad = declaredFault(`capability ${id}`, (raw as { declared?: unknown }).declared, root);
+      if (bad) faults.push(`provider ${name}: ${bad}`);
       seen.add(id);
       out.push({ id, ...(raw.title ? { title: String(raw.title) } : {}), ...(raw.description ? { description: String(raw.description) } : {}), ...(raw.path ? { path: raw.path } : {}) });
     }
@@ -134,7 +140,7 @@ function readCapabilities(name: string, list: unknown[], faults: string[]): Prov
 
 /** "sha256:" over a set of IDs, sorted and joined by newlines: what a manifest's summary may claim. */
 export { setDigest } from "../../../packages/provider/src/index.ts";
-import { bareArrayMessage, setDigest } from "../../../packages/provider/src/index.ts";
+import { bareArrayMessage, declaredFault, setDigest } from "../../../packages/provider/src/index.ts";
 
 const idsIn = (list: unknown) => (Array.isArray(list) ? list.map((x) => String((x as { id?: unknown })?.id ?? "")) : []);
 
@@ -154,7 +160,7 @@ function checkSummary(name: string, summary: unknown, items: unknown, pins: unkn
  * Reads a manifest against the atlas; every problem is a fault, never a silent drop. Without an atlas only the header
  * and the items are read: the register needs a provider's items before the atlas can be loaded (facts.ts).
  */
-export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set()): Omit<ProviderResult, "at"> {
+export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set(), root?: string): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
   let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown; ratchets?: unknown };
   const t = text.trim();
@@ -188,6 +194,8 @@ export function readManifest(name: string, text: string, revision: string, atlas
     if (seen.has(id)) problems.push(`${id} is listed twice`);
     if (atlasIds.has(id)) problems.push(`${id} is also in the atlas; a pin has one owner`);
     if (!raw?.capability || !caps.has(raw.capability)) problems.push(`${id}: capability "${raw?.capability}" is not in the atlas`);
+    const badDeclared = declaredFault(id, raw?.declared, root);
+    if (badDeclared) problems.push(badDeclared);
     if (typeof raw?.holds !== "boolean") problems.push(`${id}: holds is not true or false`);
     if (!Array.isArray(raw?.proofs) || !raw.proofs.length) problems.push(`${id}: names no proof`);
     seen.add(id);
@@ -202,7 +210,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
   }
   // Capabilities (NS-317): each needs an id, once; a path is a list of headings. Read with or without an atlas,
   // because the atlas may be made from them.
-  const capabilities = Array.isArray(m.capabilities) ? readCapabilities(name, m.capabilities, base.faults) : undefined;
+  const capabilities = Array.isArray(m.capabilities) ? readCapabilities(name, m.capabilities, base.faults, root) : undefined;
   if (capabilities) Object.assign(base, { capabilities });
   if (m.ratchets !== undefined) Object.assign(base, readRatchets(name, m.ratchets, base.faults));
   // Items: each needs an id, what it is, and a state; one that lacks them is a fault, not a silent drop.
@@ -220,6 +228,8 @@ export function readManifest(name: string, text: string, revision: string, atlas
         continue;
       }
       ids.add(id);
+      const badDeclared = declaredFault(`item ${id}`, (raw as { declared?: unknown }).declared, root);
+      if (badDeclared) base.faults.push(`provider ${name}: ${badDeclared}`);
       if (raw.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(raw.date))) base.faults.push(`provider ${name}: item ${id}: date "${raw.date}" is not YYYY-MM-DD`);
       if (raw.needs !== undefined && (!Array.isArray(raw.needs) || raw.needs.some((n) => typeof n !== "string"))) base.faults.push(`provider ${name}: item ${id}: needs is not a list of IDs`);
       const history = Object.fromEntries((["said", "date", "section", "owner", "source"] as const).filter((k) => typeof raw[k] === "string" && raw[k]).map((k) => [k, raw[k]]));
@@ -365,7 +375,7 @@ export function judgeProviders(
 ): ProviderResult[] {
   const atlasSource = typeof config.atlas === "string" ? config.atlas : config.atlas?.source;
   return outputs.map((r) => {
-    const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds);
+    const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds, root);
     const done: ProviderResult = { ...read, at: new Date().toISOString(), ...(r.input ? { input: r.input } : {}) };
     // What .haystack makes it the authority for, it must give: a register source needs items, an atlas capabilities.
     if (!r.failed) {

@@ -223,6 +223,8 @@ const items: Item[] = []; // e.g. { id: "OR-162", what: "…", state: "open", ki
 // A pin maps a claim to its proof, and a capability groups them; for each feature of yours that says "this holds":
 //   pins.push({ id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "a route has no gaps", holds: true,
 //     proofs: [{ file: "features/travel.feature", test: "route is continuous" }] });
+// Where an identity is DECLARED may differ from where its proof is: give it \`declared: { file, line }\` (1-based) on a pin,
+// item or capability, and hs adopt parity removes that line for its "missing …" case (else the proof's test line, or the item's file and line).
 //   capabilities.push({ id: "wayfinding", title: "Wayfinding", path: ["Play", "Travel"] });
 const pins: Pin[] = []; // e.g. { id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "…", holds: true, proofs: [{ file: "features/travel.feature", test: "route is continuous" }] }
 
@@ -339,9 +341,18 @@ test.skipIf(!Bun.which("hs"))("the ${name} provider holds hs's provider contract
   expect(report.checks.filter((c: { verdict: string }) => c.verdict === "fails")).toEqual([]);
 }, TIMEOUT);
 
-test.skipIf(!Bun.which("hs") || !process.env.HS_ADOPTION_PARITY)("hs verify and the native gate agree on every mutation", () => {
-  const report = hs("adopt", "parity", "--json");
+// Opt-in (it makes a throwaway worktree and runs both gates over every case). It fails when a required case did not run,
+// not only when an executed one disagrees: agreement over some of the cases is not parity.
+test.skipIf(!Bun.which("hs") || !process.env.HS_ADOPTION_PARITY)("hs verify and the native gate agree on every mutation, and every required case ran", () => {
+  const run = Bun.spawnSync(["hs", "adopt", "parity", "--json"], { stdout: "pipe", stderr: "pipe", timeout: TIMEOUT * 5 - 1000 });
+  const out = run.stdout.toString();
+  // Exit 1 is a disagreement, an incomplete run or a baseline that fails; the report on stdout says which. Anything that is not a report is an error.
+  if (!out.trim().startsWith("{")) throw new Error(\`hs adopt parity printed no report (exit \${run.exitCode}): \${run.stderr.toString().trim() || "(empty stderr)"}\`);
+  const report = JSON.parse(out);
   expect(report.cases.filter((c: { verdict: string }) => c.verdict === "disagree")).toEqual([]);
+  expect(report.completeness.not_run, \`required cases that did not run (hs adopt parity says why): \${report.completeness.not_run.join(", ")}\`).toEqual([]);
+  expect(report.established).toBe(true);
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
 }, TIMEOUT * 5);
 `;
 }
@@ -435,6 +446,13 @@ export interface ParityRun {
    * parity. Absent in runs recorded before this existed (read as established).
    */
   established?: boolean;
+  /**
+   * NS-534: how much of the matrix ran. `required` is every case hs adopt parity names; `run` those with a verdict (not
+   * "not run", "not judged" or "baseline fails"); `not_run` the rest, in case order. Absent in earlier runs.
+   */
+  completeness?: Completeness;
+  /** NS-534: true when no executed case disagrees. Agreement is not parity: established also needs completeness. */
+  agreement?: boolean;
   baseline?: { failures: BaselineFailure[]; next: string[] };
   /**
    * NS-538: where the time went, so lane placement and optimisation are obvious. `setup_ms` is the worktree and
@@ -444,11 +462,28 @@ export interface ParityRun {
   timings?: { setup_ms: number; census_ms: number; provider_ms: number; provider_runs: number; hs_ms: number; oracle_ms: number; total_ms: number };
 }
 
+export interface Completeness {
+  required: number;
+  run: number;
+  not_run: string[];
+}
+
+const UNRUN: ParityCase["verdict"][] = ["not run", "not judged", "baseline fails"];
+
+/** NS-534: what ran of the required cases (the one list, CASES), from the cases as recorded. */
+export function completenessOf(cases: ParityCase[]): Completeness {
+  const not_run = CASES.filter((name) => { const c = cases.find((x) => x.case === name); return !c || UNRUN.includes(c.verdict); });
+  return { required: CASES.length, run: CASES.length - not_run.length, not_run: [...not_run] };
+}
+
+/** The one list of cases a parity run must run: shadow readiness reads it too. */
 export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"] as const;
 
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
 
-function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number }[]; pins?: { id: string; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string }[] } } {
+type Declared = { file: string; line: number };
+
+function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number; declared?: Declared }[]; pins?: { id: string; declared?: Declared; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string; declared?: Declared }[] } } {
   const t = performance.now();
   const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
   const base = { exit: r.exitCode ?? 1, ms: Math.round(performance.now() - t), stderr: r.stderr.toString() };
@@ -492,6 +527,9 @@ function deleteLine(cwd: string, file: string, line: number): boolean {
 
 /** The default mutation for a kind, from what the provider says about where its identities are written. */
 function defaultMutation(cwd: string, kind: "item" | "pin" | "capability", m: ReturnType<typeof provided>["manifest"]): string | undefined {
+  // NS-535: where the identity is declared, when the provider says; else today's fallbacks.
+  const list: { id: string; declared?: Declared }[] = kind === "item" ? (m?.items ?? []) : kind === "pin" ? (m?.pins ?? []) : (m?.capabilities ?? []);
+  for (const x of list) if (x.declared && deleteLine(cwd, x.declared.file, x.declared.line)) return `deleted ${x.declared.file}:${x.declared.line}, where the ${kind} is declared (${kind} ${x.id})`;
   if (kind === "item") {
     const it = (m?.items ?? []).find((i) => i.file && i.line);
     if (it && deleteLine(cwd, it.file!, it.line!)) return `deleted ${it.file}:${it.line} (item ${it.id})`;
@@ -543,8 +581,9 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
           ? { ...(first ?? { kind: "source" as const, removed: [] }), case: label, verdict: "baseline fails", why: `the unchanged case does not pass on both sides (${failures.map((f) => f.side).join(", ")}): parity is not established` }
           : { case: label, kind: "source", removed: [], verdict: "not judged", why: "the unchanged case does not pass on both sides, so nothing can be told from a change" });
     }
+    const completeness = completenessOf(cases);
     const v = toolVersion();
-    const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length, timings: timings(), ...(failures ? { established: false, baseline: { failures, next: baselineNext(root, config, failures) } } : { established: true }) };
+    const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length, timings: timings(), completeness, agreement: !cases.some((c) => c.verdict === "disagree"), ...(failures || completeness.not_run.length ? { established: false } : { established: true }), ...(failures ? { baseline: { failures, next: baselineNext(root, config, failures) } } : {}) };
     if (!isPure()) {
       const path = localState(root, "adopt.ndjson");
       mkdirSync(dirname(path), { recursive: true });
@@ -626,7 +665,10 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
       const after = prov(wt, provider.command);
       const removed = [...base.ids].filter((id) => !after.ids.has(id)).sort();
       if (!removed.length) cases.push({ case: label, kind: "source", removed, verdict: "not run", why: `${how}: the provider still gives every identity` });
-      else cases.push(judge({ case: label, kind: "source", removed, ...gates(removed) }, true));
+      else {
+        const judged = judge({ case: label, kind: "source", removed, ...gates(removed) }, true);
+        cases.push({ ...judged, why: `${judged.why}; mutation: ${how}` }); // NS-535: say which line went, so the mutation can be read
+      }
       restore();
     }
 
@@ -712,11 +754,17 @@ export function timingLines(r: ParityRun): string[] {
 export function renderParity(r: ParityRun): string {
   const mark = { agree: "✓", stricter: "+", disagree: "✗", "not run": "?", "not judged": "-", "baseline fails": "✗" } as const;
   const out = [`ADOPT PARITY  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
+  // NS-534: completeness leads when the matrix did not all run (a failing baseline says its own, below).
+  const comp = r.completeness ?? completenessOf(r.cases);
+  if (comp.not_run.length && !r.baseline) {
+    const named = comp.not_run.map((n) => { const c = r.cases.find((x) => x.case === n); return c?.why ? `${n} (${c.why})` : n; });
+    out.push(`? ${comp.run} of ${comp.required} required cases ran; not run: ${named.join("; ")}`, "");
+  }
   for (const c of r.cases) {
     const gates = [c.hs ? `hs ${c.hs.fails ? "fails" : "passes"}` : "", c.oracle ? `native ${c.oracle.fails ? "fails" : "passes"}` : ""].filter(Boolean).join(", ");
     out.push(`  ${mark[c.verdict]} ${c.case.padEnd(20)} ${gates.padEnd(30)} ${c.why}`);
   }
-  if (r.established === false) {
+  if (r.established === false && r.baseline) {
     out.push(...timingLines(r), "✗ parity not established: the unchanged case does not pass on both sides, so no case was judged", "");
     for (const f of r.baseline?.failures ?? []) out.push(`  ${f.side}${f.exit !== undefined ? ` (exit ${f.exit})` : ""}: ${f.what}`, ...(f.lines.length ? f.lines.map((l) => `    ${l}`) : ["    (it printed nothing)"]));
     out.push("", "Next:", ...(r.baseline?.next ?? []).map((n) => `  - ${n}`));

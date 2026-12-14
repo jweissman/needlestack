@@ -254,13 +254,28 @@ evidence says otherwise (the fixture is `examples/ledger`):
    same mutations in a throwaway worktree: unchanged, cold, warm, a missing
    item, pin and capability, a failed, malformed and truncated provider, a
    changed input, a linked worktree and recovery. Each case is `agree`,
-   `disagree` or `not run`, with why. hs removes an item or a pin by its file
-   and line; anything else is a command you declare:
+   `disagree` or `not run`, with why. hs removes an identity at the line where
+   the provider says it is **declared**: a pin, item or capability may carry
+   `declared: { "file": …, "line": … }` (1-based), apart from the proofs that
+   vouch for it (a pin declared by a feature scenario and proved by a test
+   elsewhere). Without `declared`, hs falls back to the item's `file` and `line`
+   or the pin's first proof line; anything else is a command you declare:
 
    ```toml
    [adopt.mutations]
    missing_capability = "bun -e '…remove one capability from doc/feature-map.json…'"
    ```
+
+   **Agreement is not completeness.** The JSON report carries
+   `completeness: { required, run, not_run }` (every case above is required) and
+   `agreement` (no executed case disagrees). `established` is true only when the
+   baseline holds and every required case ran; a `not run` case leaves it false,
+   the text output leads with "11 of 12 required cases ran; not run: …", and
+   `hs adopt parity` exits 1. It exits 0 only when parity is established with no
+   disagreement. `hs shadow report --gate-readiness --json` carries the latest
+   run's `completeness` and names "parity incomplete: … not run" as a blocker.
+   The generated `test/haystack-adoption.test.ts` asserts the same under
+   `HS_ADOPTION_PARITY=1`; its focused provider-contract test never runs parity.
 
    **Parity judges only a working baseline.** If the unchanged case does not
    pass on both sides (hs and the native gate), no case is judged: the others

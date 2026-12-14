@@ -141,6 +141,7 @@ ignored, and `hs provider check` says so):
 | `pri` | no | priority, named `pri`: `S0`-`S3`, `P0`-`P3`, `critical`/`major`/`minor`/`trivial`, `high`/`medium`/`low` or a number; without it lint says `missing-priority` |
 | `capability` | no | the ID of a capability it concerns |
 | `file`, `line` | no | where it is written; findings show `file:line` instead of an index |
+| `declared` | no | `{ "file", "line" }` (1-based): where the identity is declared, when that is not `file`/`line`; `hs adopt parity` removes this line. A file that does not exist is a provider fault |
 | `said` | no | the state or note as the repository words it |
 | `date` | no | when it was opened, YYYY-MM-DD |
 | `section` | no | the heading or group it sits under |
@@ -149,7 +150,9 @@ ignored, and `hs provider check` says so):
 | `source` | no | the document it lives in |
 
 A pin is `id`, `capability`, `claim`, `holds` and `proofs` (each `file` and `test`), with `detail` for why it
-does not hold. `hs adopt provider --apply` writes a skeleton that types every field above.
+does not hold, and `declared` (`{ "file", "line" }`) when the pin is declared somewhere other than its proof (a
+feature scenario, say): `hs adopt parity`'s missing-pin case removes that line, not the proof's. A capability may
+carry `declared` too. `hs adopt provider --apply` writes a skeleton that types every field above.
 
 A state hs does not know is one finding per state, not per item: `hs provider check`, `hs verify` and `hs lint`
 say how many items carry it, three example IDs, and the one line to add:

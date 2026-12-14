@@ -10,6 +10,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { CASES, completenessOf, type Completeness } from "./adopt.ts";
 import { localState } from "./ledger.ts";
 
 export interface Finding {
@@ -273,8 +274,6 @@ export async function observeAdoption(ctx: import("./execute.ts").RunContext): P
   };
 }
 
-/** The acceptance cases a parity run must have agreed on at least once before promotion. */
-export const REQUIRED_CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"];
 
 export interface Readiness {
   days: number;
@@ -292,6 +291,8 @@ export interface Readiness {
   tools: string[];
   configs: number;
   cases: { case: string; agreed: boolean; seen: boolean; latest?: string }[];
+  /** NS-534: what the latest parity run in the window ran of the required cases; absent when there was no run. */
+  completeness?: Completeness;
   blockers: string[];
   disposition: string;
 }
@@ -337,11 +338,13 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const tools = [...new Set(obs.map((o) => o.adoption!.tool))];
   const configs = new Set(obs.map((o) => o.adoption!.config)).size;
   const runs = parity.filter((r) => Date.parse(r.at) >= from);
-  const cases = REQUIRED_CASES.map((name) => {
+  const cases = CASES.map((name) => {
     const seen = runs.flatMap((r) => r.cases.filter((c) => c.case === name));
     const latest = seen.at(-1);
     return { case: name, seen: seen.some((c) => c.verdict === "agree" || c.verdict === "stricter" || c.verdict === "disagree"), agreed: latest?.verdict === "agree" || latest?.verdict === "stricter", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
   });
+  const latestRun = runs.at(-1);
+  const completeness = latestRun ? (latestRun.completeness ?? completenessOf(latestRun.cases)) : undefined;
   const blockers: string[] = [];
   if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed`);
   const unexplained = disagreements.filter((d) => !d.explained).length;
@@ -352,13 +355,14 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const unseen = cases.filter((c) => !c.seen).map((c) => c.case);
   const disagreeing = cases.filter((c) => c.seen && !c.agreed).map((c) => c.case);
   if (!runs.length) blockers.push("no parity run in the window: hs adopt parity");
-  else if (runs.at(-1)!.established === false) blockers.push("parity not established in the latest run: the unchanged case does not pass on both sides (hs adopt parity says why)");
+  else if (latestRun!.established === false && latestRun!.baseline) blockers.push("parity not established in the latest run: the unchanged case does not pass on both sides (hs adopt parity says why)");
   else {
+    if (completeness?.not_run.length) blockers.push(`parity incomplete: ${completeness.not_run.join(", ")} not run`);
     if (unseen.length) blockers.push(`acceptance never observed: ${unseen.join(", ")}`);
     if (disagreeing.length) blockers.push(`acceptance not agreeing in the latest run: ${disagreeing.join(", ")}`);
   }
   const disposition = blockers.length ? `not ready: ${blockers[0]}${blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ""}` : `no known blocker: ${observed.length} revisions agree with the native gate and every acceptance case agreed; promotion is a person's decision (hs adopt promote)`;
-  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, blockers, disposition };
+  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), blockers, disposition };
 }
 
 export function renderReadiness(r: Readiness): string {

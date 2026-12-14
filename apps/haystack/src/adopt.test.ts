@@ -5,10 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
-import { adoptParity, applyAdoption, planAdoption, planPromotion, renderParity, renderPlan, testTimeout, testTopology, type ParityRun } from "./adopt.ts";
+import { adoptParity, applyAdoption, CASES, planAdoption, planPromotion, renderParity, renderPlan, testTimeout, testTopology, type ParityRun } from "./adopt.ts";
 import { manifest, validate } from "../../../packages/provider/src/index.ts";
 import { controlPlane, propose, type Discovery } from "./init.ts";
-import { gateReadiness, REQUIRED_CASES, type ShadowObservation } from "./shadow.ts";
+import { gateReadiness, type ShadowObservation } from "./shadow.ts";
 
 const made: string[] = [];
 afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -129,7 +129,7 @@ const obs = (revision: string, hsFails: boolean, nativeFails: boolean, at = "202
   checks: [],
   adoption: { tool: "0.2.1@abc1234", config: "c1", hs: { fails: hsFails, families: [], ms: 10 }, oracle: { fails: nativeFails, exit: nativeFails ? 1 : 0, ms: 10 }, provider: { holds: true, failed: [], nondeterministic: false, timedOut: false }, accepted: !hsFails, ids: { items: 4, pins: 4, capabilities: 3, sets: "s" } },
 });
-const parity = (verdict: "agree" | "disagree" = "agree"): ParityRun => ({ schema: 1, at: "2026-12-08T09:00:00Z", revision: "r0", tool: "t", provider: "native", cases: REQUIRED_CASES.map((c) => ({ case: c, kind: "source" as const, removed: [], verdict: c === "missing pin" ? verdict : "agree", why: "" })), disagreements: verdict === "disagree" ? 1 : 0 });
+const parity = (verdict: "agree" | "disagree" = "agree"): ParityRun => ({ schema: 1, at: "2026-12-08T09:00:00Z", revision: "r0", tool: "t", provider: "native", cases: CASES.map((c) => ({ case: c, kind: "source" as const, removed: [], verdict: c === "missing pin" ? verdict : "agree", why: "" })), disagreements: verdict === "disagree" ? 1 : 0 });
 const now = new Date("2026-12-09T00:00:00Z");
 
 test("readiness refuses while revisions are missing, a disagreement is unexplained, or a case never agreed; then names no blocker (NS-356)", () => {
@@ -232,6 +232,8 @@ test("parity does not judge when the unchanged case fails on both sides, names w
   expect(r.established).toBe(false);
   expect(r.disagreements).toBe(0);
   expect(r.cases).toHaveLength(12);
+  expect(r.completeness).toEqual({ required: 12, run: 0, not_run: [...CASES] }); // NS-534: nothing was judged
+  expect(r.agreement).toBe(true);
   expect(r.cases.find((c) => c.case === "unchanged")!.verdict).toBe("baseline fails");
   const others = r.cases.filter((c) => c.case !== "unchanged");
   expect(others.every((c) => c.verdict === "not judged")).toBe(true);
@@ -259,7 +261,8 @@ test("a missing node_modules gets the link advice; link makes the baseline pass 
   expect(broke.baseline!.next.join(" ")).toContain('link = ["node_modules"]');
 
   const r = await parityIn(root);
-  expect(r.established).toBe(true);
+  expect(r.baseline).toBeUndefined(); // NS-534: the baseline held; established also needs every required case to have run, which this fixture does not give
+  expect(r.agreement).toBe(true);
   expect(r.cases.find((c) => c.case === "unchanged")!.verdict).toBe("agree");
   expect(r.cases.filter((c) => c.verdict === "not judged")).toEqual([]);
   expect(r.cases.find((c) => c.case === "missing item")!.verdict).toBe("agree");
@@ -270,7 +273,8 @@ test("setup runs once in each throwaway worktree, before any case; a failing set
   const count = join(dir(), "count");
   const root = needy(`setup = "mkdir -p deps && echo ok > deps/marker.txt && echo x >> ${count}"`);
   const r = await parityIn(root);
-  expect(r.established).toBe(true);
+  expect(r.baseline).toBeUndefined(); // NS-534: the baseline held; established also needs every required case to have run, which this fixture does not give
+  expect(r.agreement).toBe(true);
   expect(readFileSync(count, "utf8")).toBe("x\n");
   expect(existsSync(join(root, "deps/marker.txt"))).toBe(true); // the checkout's own, untouched
 
@@ -364,7 +368,8 @@ test("a native gate that misses a deleted row is stricter-hs, not a disagreement
   writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8").replace('oracle = "sh gate.sh"', 'oracle = "test -f deps/marker.txt"'));
   Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "lax gate"], { cwd: root });
   const r = await parityIn(root);
-  expect(r.established).toBe(true);
+  expect(r.baseline).toBeUndefined(); // NS-534: the baseline held; established also needs every required case to have run, which this fixture does not give
+  expect(r.agreement).toBe(true);
   expect(r.cases.find((c) => c.case === "missing item")).toMatchObject({ verdict: "stricter" });
   expect(r.disagreements).toBe(0);
 }, 60_000);
@@ -472,3 +477,10 @@ test("parity reports setup apart from the provider and the gates, in json and in
   expect(text).toContain("provider (");
   expect(JSON.parse(JSON.stringify(r)).timings.setup_ms).toBe(t.setup_ms);
 }, 60_000);
+test("readiness names an incomplete parity run as a blocker and carries its completeness (NS-534)", () => {
+  const p = parity();
+  const cases = p.cases.map((c) => (c.case === "missing capability" ? { ...c, verdict: "not run" as const, why: "no way to remove a capability" } : c));
+  const r = gateReadiness([], [{ ...p, cases, established: false }], { now: new Date("2026-12-09T09:00:00Z") });
+  expect(r.completeness).toEqual({ required: 12, run: 11, not_run: ["missing capability"] });
+  expect(r.blockers).toContain("parity incomplete: missing capability not run");
+});

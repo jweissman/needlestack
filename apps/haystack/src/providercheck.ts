@@ -220,8 +220,8 @@ export async function checkProvider(root: string, command: string, opts: { timeo
   if (read.value === undefined) return finish(command, revision, runs, checks, undefined, opts.name, () => setupMs, t0);
 
   // The manifest's own rules, shared with every provider (packages/provider).
-  const faults = validate(read.value, { revision });
-  for (const rule of ["schema", "revision", "lists", "ids", "summary", "references", "items", "proofs"]) {
+  const faults = validate(read.value, { revision, root });
+  for (const rule of ["schema", "revision", "lists", "ids", "summary", "references", "declared", "items", "proofs"]) {
     const mine = faults.filter((f: Fault) => f.rule === rule || (rule === "lists" && f.rule === "json"));
     const messages = mine.map((f) => f.message);
     // The state vocabulary is judged by the function hs verify uses (normalize), so this fails first, with the same line.
