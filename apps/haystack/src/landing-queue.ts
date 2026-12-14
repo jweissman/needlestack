@@ -64,6 +64,8 @@ export interface Transition {
   from: QueueState;
   to: QueueState;
   reason?: string;
+  /** NS-566: for a failed entry, the commit trunk was at when it failed; the run gates it again only once trunk is somewhere else. */
+  trunkSha?: string;
 }
 
 export interface QueueItem extends QueueEntry {
@@ -187,13 +189,13 @@ export async function enqueue(root: string, names: string[], opts: EnqueueOption
 }
 
 /** Moves one entry to another state, appending the transition; refuses what the state machine does not allow. */
-export function transition(root: string, id: string, to: QueueState, opts: { reason?: string; apply?: boolean; now?: Date }): Transition {
+export function transition(root: string, id: string, to: QueueState, opts: { reason?: string; apply?: boolean; now?: Date; trunkSha?: string }): Transition {
   const q = readQueue(root);
   const item = q.items.find((i) => i.id === id);
   if (!item) throw new Error(`no queue entry ${id}`);
   if (!NEXT[item.state].includes(to)) throw new Error(`${id} is ${item.state}; it cannot go to ${to}`);
   if (to === "held" && !opts.reason?.trim()) throw new Error(`holding ${id} needs a reason (--reason R): a held entry says why it waits`);
-  const t: Transition = { kind: "transition", id, at: (opts.now ?? new Date()).toISOString(), by: submitter(), from: item.state, to, ...(opts.reason ? { reason: opts.reason } : {}) };
+  const t: Transition = { kind: "transition", id, at: (opts.now ?? new Date()).toISOString(), by: submitter(), from: item.state, to, ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.trunkSha ? { trunkSha: opts.trunkSha } : {}) };
   if (opts.apply) append(root, t);
   return t;
 }

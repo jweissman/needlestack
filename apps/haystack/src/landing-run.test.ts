@@ -246,19 +246,65 @@ describe("hs landing run (NS-363)", () => {
     expect(first.why).toContain("LEFT OUT clash");
     const rest = items.find((i) => i.id !== first.id)!;
     expect(rest.refs.map((x) => x.name)).toEqual(["clash"]);
-    // It is an entry of its own, in the queue: the same run then tries it alone and, still not applying, fails it with why (retryable), so it is never lost.
+    // NS-566: it is an entry of its own, in the queue, failed at the sha and trunk it failed against; the run does not gate it again.
     expect(rest.state).toBe("failed");
-    expect(rest.why).toContain("hs land");
-    // NS-516: the failure keeps what the dry run says: the conflict, and the file trunk changed under the lane.
-    expect(rest.why).toContain("clash conflict — does not apply on the batch with rebase-ff");
-    expect(rest.why).toContain("changes to 1 file it also changes (alpha.txt)");
-    expect(rest.why).toContain("git rebase main");
+    expect(rest.history.map((t) => t.to)).toEqual(["failed"]);
+    expect(rest.why).toContain("clash: does not apply on the batch with rebase-ff");
+    expect(rest.why).toContain(`failed at clash@${rest.refs[0]!.sha.slice(0, 8)}`);
+    expect(rest.history[0]!.trunkSha).toBe(sh(root, "rev-parse", "main"));
+    expect(rest.why).toContain(`hs landing resume ${rest.id}`);
     expect(rest.reason).toContain(`left out of ${first.id}`);
     expect(states()).toMatchObject({ clash: "failed" });
     const h = hs(root, "landing", "history");
     expect(h.out).toContain("left out: clash (conflict: does not apply on the batch with rebase-ff)");
     expect(existsSync(join(root, "alpha.txt"))).toBe(true);
   }, 30_000);
+
+  test("NS-566: a left-out lane is not gated again until the trunk moves or a person resumes it", () => {
+    const { root, enqueue } = repo({ declared: false });
+    sh(root, "checkout", "--quiet", "-b", "clash", "main");
+    writeFileSync(join(root, "alpha.txt"), "clash");
+    sh(root, "add", ".");
+    sh(root, "commit", "--quiet", "-m", "clash");
+    sh(root, "checkout", "--quiet", "main");
+    enqueue("alpha,clash", "--batch");
+    hs(root, "landing", "run", "--apply");
+    const rest = () => readQueue(root).items.find((i) => i.refs.length === 1 && i.refs[0]!.name === "clash")!;
+    expect(rest().history.map((t) => t.to)).toEqual(["failed"]);
+    // A second run: nothing to do, the entry stays failed and is not gated.
+    const again = hs(root, "landing", "run", "--apply");
+    expect(again.out).toContain("nothing to run");
+    expect(rest().history.map((t) => t.to)).toEqual(["failed"]);
+    // A person resumes it: it is gated again (and fails again, at the same sha).
+    expect(hs(root, "landing", "resume", rest().id, "--apply").code).toBe(0);
+    hs(root, "landing", "run", "--apply");
+    expect(rest().history.map((t) => t.to)).toEqual(["failed", "queued", "gating", "failed"]);
+    // Trunk moves: the failed entry is gated again by the run.
+    writeFileSync(join(root, "other.txt"), "x");
+    sh(root, "add", ".");
+    sh(root, "commit", "--quiet", "-m", "trunk moves");
+    // that entry failed by hs land, not as a left-out member: it carries no trunk sha, so it waits for a person
+    hs(root, "landing", "run", "--apply");
+    expect(rest().history.map((t) => t.to)).toEqual(["failed", "queued", "gating", "failed"]);
+  }, 60_000);
+
+  test("NS-566: a left-out entry whose trunk moved since is gated again by the run", () => {
+    const { root, enqueue } = repo({ declared: false });
+    sh(root, "checkout", "--quiet", "-b", "clash", "main");
+    writeFileSync(join(root, "alpha.txt"), "clash");
+    sh(root, "add", ".");
+    sh(root, "commit", "--quiet", "-m", "clash");
+    sh(root, "checkout", "--quiet", "main");
+    enqueue("alpha,clash", "--batch");
+    hs(root, "landing", "run", "--apply");
+    writeFileSync(join(root, "other.txt"), "x");
+    sh(root, "add", ".");
+    sh(root, "commit", "--quiet", "-m", "trunk moves");
+    hs(root, "landing", "run", "--apply");
+    const rest = readQueue(root).items.find((i) => i.refs.length === 1 && i.refs[0]!.name === "clash")!;
+    expect(rest.history.map((t) => t.to)).toEqual(["failed", "queued", "gating", "failed"]);
+    expect(rest.history[1]!.reason).toContain("trunk moved");
+  }, 60_000);
 
   test("NS-516: a lane whose changes are already on trunk is said to be", () => {
     const c = { name: "vocab", lane: "vocab", branch: "vocab", commits: 0, tip: "x", status: "empty" as const, detail: "nothing on vocab that main lacks" };

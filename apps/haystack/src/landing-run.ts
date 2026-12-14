@@ -26,7 +26,7 @@ import { commonDir, readLanes, removeLane } from "./lanes.ts";
 import { land, findChange, leftOut, whyNothing } from "./land.ts";
 import { showGateProgress } from "./gate.ts";
 import { landingHistory } from "./landing-history.ts";
-import { age, enqueue, readQueue, resolveRef, transition, type QueueItem } from "./landing-queue.ts";
+import { age, enqueue, readQueue, resolveRef, superseded, transition, type QueueItem } from "./landing-queue.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -76,6 +76,10 @@ export async function trunkStatus(ctx: RunContext): Promise<TrunkStatus> {
   return { state: "unknown", declared: true, why: `repo:${name} could not say (${r.status}${r.exit_code != null ? `, exit ${r.exit_code}` : ""})${detail ? `: ${detail}` : ""}` };
 }
 
+const trunkSha = (root: string, trunk: string) => {
+  const r = Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", `${trunk}^{commit}`], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+};
 const isAncestor = (root: string, sha: string, ref: string) => Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, ref], { cwd: root, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
 const refExists = (root: string, ref: string) => Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", ref], { cwd: root, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
 
@@ -192,7 +196,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
     const idleMs = opts.idleMs ?? 30_000;
     const pollMs = opts.pollMs ?? Math.max(5, Math.min(1000, Math.floor(idleMs / 4)));
     let lastWork = Date.now();
-    const move = (id: string, to: Parameters<typeof transition>[2], reason: string) => apply && transition(root, id, to, { reason, apply: true });
+    const move = (id: string, to: Parameters<typeof transition>[2], reason: string, trunkSha?: string) => apply && transition(root, id, to, { reason, apply: true, ...(trunkSha ? { trunkSha } : {}) });
     const note = (n: string) => report.notes.includes(n) || report.notes.push(n);
     const thenDo = [publishing && `push ${trunk} to its upstream`, tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
     const via = ctx.config.land?.queue_support ? `repo:${ctx.config.land.queue_support}` : "hs land";
@@ -228,6 +232,25 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         report.status = "stopped";
         report.stopped = `${redEntry.id} is remote-red (${redEntry.why ?? "no reason"}); mend trunk, then hs landing resume ${redEntry.id} --apply`;
         return;
+      }
+      // NS-566: a left-out lane failed at a sha against a trunk; it is gated again only when its lane or trunk has moved since (or a person resumes it).
+      if (apply) {
+        let changed = false;
+        for (const item of q.items) {
+          const failedAt = item.state === "failed" && item.trunk === trunk ? item.history[item.history.length - 1]?.trunkSha : undefined;
+          if (!failedAt || superseded(q, item)) continue;
+          const now = await Promise.all(item.refs.map((r) => resolveRef(root, r.name).catch(() => undefined)));
+          if (now.some((n, i) => n && n.sha !== item.refs[i]!.sha)) {
+            const e = await enqueue(root, item.refs.map((r) => r.name), { batch: item.batch, tags: item.tags, trunk: item.trunk, reason: `${item.refs.map((r) => r.name).join(", ")} moved since ${item.id} failed`, ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}), apply: true });
+            say(`${item.id}  its lane moved since it failed; queued again as ${e.entries.map((x) => x.id).join(", ")}`);
+            changed = true;
+          } else if (trunkSha(root, item.trunk) !== failedAt) {
+            move(item.id, "queued", `trunk moved since it failed (${failedAt.slice(0, 8)} → ${trunkSha(root, item.trunk)?.slice(0, 8)}); gated again`);
+            say(`${item.id}  trunk moved since it failed; gating again`);
+            changed = true;
+          }
+        }
+        if (changed) continue;
       }
       const todo = q.items.filter((i) => i.trunk === trunk && ["queued", "gating", "landing", "waiting-for-ci"].includes(i.state));
       let worked = false;
@@ -309,7 +332,14 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         if (out.length) {
           const names = out.map((o) => o.name);
           const q2 = await enqueue(root, names, { batch: true, tags: item.tags, trunk: item.trunk, reason: `left out of ${item.id}: ${out.map((o) => `${o.name}: ${o.why}`).join("; ")}`, ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}), apply: true });
-          requeued = `${q2.entries.map((e) => e.id).join(", ")} re-queued with the left-out ${names.join(", ")}`;
+          // NS-566: it just failed at these shas against this trunk: keep it as failed, not queued, so this run does not gate it again.
+          const at = trunkSha(root, item.trunk);
+          const failedAt = at ? `trunk ${item.trunk}@${at.slice(0, 8)}` : item.trunk;
+          for (const e of q2.entries) {
+            const mine = out.filter((o) => e.refs.some((r) => r.name === o.name));
+            move(e.id, "failed", `left out of ${item.id}: ${mine.map((o) => `${o.name}: ${o.why}`).join("; ")}; failed at ${e.refs.map((r) => `${r.name}@${r.sha.slice(0, 8)}`).join(", ")} on ${failedAt}; not gated again until the lane or trunk changes, or hs landing resume ${e.id} --apply`, at);
+          }
+          requeued = `${q2.entries.map((e) => e.id).join(", ")} kept as failed for the left-out ${names.join(", ")}`;
         }
         const why0 = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
         const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}; ${why0.replace(/^landed; /, "")}` : why0;
