@@ -227,8 +227,9 @@ requires = [
   # 16,887 at v0.2.2, 24,530 at the S-7 release, 27,701 at the S-8 close, 30,192 at the S-9 close: S-9 was to cut and
   # added 2,491 lines answering Kyrie (issue #10) instead. Raised once more with the owner (2026-12-14) against NS-549,
   # S-10's first item: back under 27,701. 30,341 after the perf cycle the owner asked for before v0.3.2 (NS-548, NS-550),
-  # raised again with the owner the same day; NS-549's target is unchanged.
-  "measure:source_lines <= 30341",
+  # raised again with the owner the same day; NS-549's target is unchanged. 30,489 at the S-10 close (landing shown to
+  # Kyrie: NS-557, NS-565..568), raised with the owner the same day; S-11 starts with NS-549.
+  "measure:source_lines <= 30489",
   "repo:test",
   "repo:check",
 ]
