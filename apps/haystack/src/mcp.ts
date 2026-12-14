@@ -179,7 +179,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
         const run = `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
         const tail: string[] = [];
         const matches: string[] = [];
-        const receipt = await execute(ctx, { run, capability: c.name, inputs: a.inputs ?? {}, origin: "direct" }, (e) => {
+        const receipt = await execute(ctx, { run, capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
           if (e.kind !== "output" || e.message === undefined) return;
           tail.push(e.message), tail.length > 40 && tail.shift();
           if (pattern?.test(e.message) && matches.length < 500) matches.push(e.message);

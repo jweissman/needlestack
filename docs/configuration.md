@@ -81,7 +81,7 @@ executable file there with a `# hs: DESCRIPTION` line in its first five lines is
 file, listed as from `script/`. A discovered script has `permissions = ["unknown"]` (no agent or MCP grant
 reaches it; a person runs it from the terminal), `[support.NAME]` wins over a script of the same name,
 and `hs NAME` is short for `hs support NAME` unless a built-in command has the name (`hs lint` says so), except where a built-in's own table names it (`[land] support = "land"`); `hs init` proposes `NAME-script` for a task that would shadow a built-in.
-Words after the name reach the script as `"$@"`.
+Words after the name reach the script as `"$@"`, only from a person's terminal (NS-517). MCP `run_capability` (it has no `args` field) and needle jobs pass only the inputs a task declares by name (`inputs = { NAME = "…" }`, delivered as `HAYSTACK_INPUT_NAME`); the execution layer refuses words on any request the CLI did not mark, with an error naming the declared inputs. MCP runs carry receipt origin `mcp`. The landing queue passes its own ref names to `[land] queue_support`. See [the decision](decisions/2026-12-11-support-task-inputs.md).
 
 Support task `effects` (NS-360) say what a task does, finer than a permission. The
 vocabulary is closed, and an unknown word is a `hs lint` error: `repo:read`,

@@ -100,6 +100,24 @@ export interface Request {
   origin?: Receipt["origin"];
 }
 
+/**
+ * NS-517: the requests that entered at a person's terminal (or from hs's own landing queue), and so may carry words.
+ * A request is marked by being passed through terminalWords / queueWords, which only those two entry points call;
+ * an MCP call, a job or a request built anywhere else is not in the set, and the one check in executeOnce refuses
+ * its args. `origin: "direct"` is not the proof: MCP sets it too.
+ */
+const withWords = new WeakSet<Request>();
+/** The CLI entry point's mark: `hs <task> WORDS` passes the words as "$@". */
+export function terminalWords(req: Request): Request {
+  withWords.add(req);
+  return req;
+}
+/** The landing queue's mark: the names of the refs hs's own queue holds, given to the declared queue_support task. */
+export function queueWords(req: Request): Request {
+  withWords.add(req);
+  return req;
+}
+
 export type Emit = (event: RunEvent) => void;
 
 const TAIL = 20;
@@ -1019,6 +1037,12 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
     event("refused", `no capability named ${req.capability}`);
     return receipt("refused", { reason: `unknown capability ${req.capability}` });
   }
+  if (req.args?.length && !withWords.has(req)) {
+    const declared = Object.keys(capability.inputs);
+    const reason = `${capability.name} takes no free words from here: words reach a support task only from a person's terminal. Pass its declared inputs by name instead (${declared.length ? declared.join(", ") : "it declares none"}).`;
+    event("refused", reason);
+    return receipt("refused", { reason, inputs: capability.inputs });
+  }
   const invalid = invalidInputs(capability, req.inputs ?? {});
   if (invalid.length) {
     for (const reason of invalid) event("refused", reason);
@@ -1101,7 +1125,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           event("output", line, { stream }),
           signal,
           capability.timeout,
-          req.origin === "direct" ? (req.args ?? []) : [],
+          req.args ?? [],
         );
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
         return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);

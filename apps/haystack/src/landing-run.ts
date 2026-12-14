@@ -19,7 +19,7 @@
 
 import { dirname } from "node:path";
 import type { RunContext } from "./execute.ts";
-import { execute, whyFailed } from "./execute.ts";
+import { execute, queueWords, whyFailed } from "./execute.ts";
 import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
@@ -154,7 +154,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   const names = item.refs.map((r) => r.name);
   const support = ctx.config.land?.queue_support;
   if (support) {
-    const r = await execute(ctx, { run: `run-lq-${Date.now().toString(36)}`, capability: `repo:${support}`, args: names, origin: "direct" }, quiet);
+    const r = await execute(ctx, queueWords({ run: `run-lq-${Date.now().toString(36)}`, capability: `repo:${support}`, args: names, origin: "direct" }), quiet);
     return r.status === "passed" ? {} : { failed: `repo:${support} ${r.status}${r.exit_code != null ? ` (exit ${r.exit_code})` : ""}${whyFailed(r.outputs) ? `: ${whyFailed(r.outputs)}` : ""}` };
   }
   for (const n of names) if (!(await findChange(root, n))) return { failed: `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)` };

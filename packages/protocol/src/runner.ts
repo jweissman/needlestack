@@ -73,8 +73,8 @@ export interface Receipt {
   /** The tool that wrote it: hs's version and the revision it was built from (NS-273), so a pinned gate can say which. */
   tool?: { name: string; version: string; revision: string };
   /** Present when the receipt was produced outside any coordinator request. */
-  /** direct: someone ran hs; requested: a coordinator asked; observation: needle looked; agent: run inside an agent's copy, not project truth. */
-  origin?: "direct" | "requested" | "observation" | "agent";
+  /** direct: someone ran hs; requested: a coordinator asked; observation: needle looked; mcp: an MCP client (run_capability) asked, with named inputs only (NS-517); agent: run inside an agent's copy, not project truth. */
+  origin?: "direct" | "requested" | "observation" | "agent" | "mcp";
 }
 
 export type RunnerMessage = Hello | RunEvent | Receipt;

@@ -8,7 +8,7 @@ import { withScripts } from "../support-scripts.ts";
 import { commandText, commandWay, normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
-import { execute, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
+import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
@@ -204,7 +204,7 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
     pending = [];
   };
   const timer = json || verbose ? undefined : setTimeout(flush, 1000);
-  const receipt = await execute(ctx, { run, capability: name, inputs: inputs(o), args, origin: "direct" }, (e) =>
+  const receipt = await execute(ctx, terminalWords({ run, capability: name, inputs: inputs(o), args, origin: "direct" }), (e) =>
     json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : printEvent(e),
   ).finally(() => clearTimeout(timer));
   const spooled = await report(ctx.root, receipt);

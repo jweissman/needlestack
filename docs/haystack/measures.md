@@ -67,6 +67,6 @@ listed by `hs support` and `hs repo tasks`, a script marked `(from script/NAME)`
 discovered script has `permissions = ["unknown"]`, exactly like a task that declares none:
 no agent, MCP, steward or warden grant reaches it, and a person runs it from the terminal.
 Add `[support.NAME]` with `permissions` to say more (it then wins over the script). Words
-after the name reach the script as `"$@"`, data to the shell. `hs lint` warns on a script or
+after the name reach the script as `"$@"`, data to the shell, from a person's terminal only: MCP and jobs pass declared named inputs, never words (NS-517). `hs lint` warns on a script or
 task whose name is a built-in command's (naming both), and, once, on executables in
 `script/` without a `# hs:` line (they are not tasks). Neither warns for a task `[land]` names as its support, nor for a script some `[support.*]` command already runs.
