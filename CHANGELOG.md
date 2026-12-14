@@ -2,6 +2,112 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.2 (2026-12-14)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.2/install.sh | sh`
+
+Closed in the register:
+
+- NS-326: Help from the registry: hs help groups commands; hs help COMMAND prints its man page (description, options, examples, exit codes, see also, antonym); docs/haystack/commands.md is generated; lint fails a command without summary, man page or group (docs/decisions/2026-12-07-surfaces-registry-and-scale.md)
+- NS-328: hs support NAME runs the repository's own scripts, found one way: [support.NAME] first, then executable tracked files in script/ ([support] dir) described by a '# hs: …' line; hs NAME is short for it unless a built-in has the name, and lint names the collision (docs/decisions/2026-12-07-surfaces-registry-and-scale.md)
+- NS-336: hs plan "my work": size the work (initiative, epic, story, defect), find and rank its register rows and propose missing ones as a dry-run patch, summarise recent changes and touched proofs, have a planning agent (local first, advisory) read the designs and decisions that mention it, show its numbers as progress bars, and end with one literal next step: an hs command, or a short script of hs commands to read and run (docs/decisions/2026-12-07-surfaces-registry-and-scale.md)
+- NS-511: hs release knows the sprint: on 2026-12-11 it offered v0.3.1 on day 1 of S-8 with 9 of 37 planned items done and nothing said; a release is the close of a sprint ([sprint.retro] release = required), so hs release names the running sprint and its state, refuses before the sprint's retro is recorded, and allows an out-of-cycle release only as --hotfix --reason R, recorded in the sprint file
+- NS-516: A queue entry whose lane no longer applies records only "hs land: nothing-to-land"; the dry run names the conflict and the file. Repro 2026-12-11: Q-ef39bb vocab@f7dcc165 after NS-300 landed → queue said nothing-to-land; hs land vocab said "conflict vocab (4 commits) — does not apply… behind main changes to apps/haystack/src/commands/kit.ts". The queue should keep that line and name the rebase.
+- NS-517: Free words reach a support task only from a terminal (NS-217's decision, docs/decisions/2026-12-11-support-task-inputs.md): MCP run_capability tags its runs origin "direct", the terminal's tag, so only the absence of args keeps words out. Give MCP its own origin, and refuse args from any origin but a terminal.
+- NS-520: Register reads are silently stale when a provider's inputs changed (Kyrie, issue #10, 2026-12-11, hs 0.3.1): after an uncommitted edit to doc/architecture/bugs.md, hs register show answered 'no item' for a row the provider emits, until hs verify ran, and nothing said the answer was stale. Check the provider's declared inputs (content hash) on read and re-run when they changed, or at least print 'snapshot at REV, inputs changed since: hs verify' #kyrie
+- NS-521: hs stats reads in under 100 ms (owner, 2026-12-11: 0.65s): start git once per process, cache the summary by HEAD and worktree digest, compute only what it prints (today: about 12 git spawns, a scan of every test file, and health and gate work it never prints) #retro
+- NS-522: hs stats says what it means (owner, 2026-12-11: 'blank', 'what is evidence?'): the evidence line becomes proof in plain words (claims checked here, tests holding up 3+ claims), unowned moves to the work line, kinds counts open items (91 defects ever, 1 open), and the summary opens with one sentence of what is in flight, blocked and next #retro
+- NS-523: hs stats is stale while work lands (2026-12-11): next named NS-340 while it was landing, landing counted 14 failed entries that later entries superseded, and it said 0 active with 6 lanes in flight #retro
+- NS-524: Tier the suite (owner, 2026-12-11: the inner loop is too slow): the land gate runs check, lint, boundaries, parity, fast tests and the tests of touched files in about 2 minutes (durations.json picks); the nightly and the release gate run everything; a red nightly opens an issue and bisects. Kyrie's feature-map-domain selection (issue #10) is the experiment to try for 'touched' #retro
+- NS-525: A gate runs its cheapest requirements first and a bisect says so (2026-12-11: Q-2575b5 ran the 6-minute suite 7 times before reaching a 6-second parity failure each time): order check, lint, boundaries and parity before the suite; announce each bisect or retry step #retro
+- NS-526: A lane's --item closes on landing even when no commit leads with that id: NS-461 was closed by 'Toward NS-461' commits (Q-601b06, 2026-12-11) and had to be reopened #retro
+- NS-527: hs sprint retro --apply says it files the actions as #retro items but filed none: S-8's nine actions stayed only in docs/sprints/S-8.md (2026-12-11, hs sprint retro --answers … --apply)
+- NS-528: hs register history prints a reason change as 'reason  → closed : fixed in save.ts'; it should read 'closed: fixed in save.ts' (repro: register set T-2 --state closed --reason 'fixed in save.ts' --apply; register history T-2) #retro
+- NS-529: hs boundaries --mermaid: the module graph as a Mermaid flowchart (layers as subgraphs, crossings marked), to paste into a README or PR; hs site can draw it (owner, 2026-12-11)
+- NS-530: hs verify is about 10x Kyrie's native gate (4-6 s vs 0.48 s, issue #10): most is the provider (2-2.5 s warm) and its 1.9 MB manifest. An incremental provider protocol (only sources whose inputs changed) and a compact transport #kyrie
+- NS-531: hs next knows an adopter's plan (Kyrie, issue #10: 3.1 s, and it suggested '383 questions need a ruling' and a random row): read a declared supported slice and active queue (Kyrie's planning.json slice and active), rank slice P0/P1 defects first, respect queue caps, and run in under 0.5 s #kyrie
+- NS-534: hs adopt parity separates agreement from completeness (Kyrie, issue #10, adoption report req. 1): --json says established:true while the item, pin and capability mutations were not run; add counts of cases run, not run and required, and established only when every required case ran
+- NS-535: A provider names where an identity is declared apart from the proofs that vouch for it (Kyrie req. 2): the missing-pin mutation deleted a proof test line, but Kyrie's pin identity comes from a feature scenario, so the provider still emitted it; the manifest gives a declaration location, and the mutation removes that
+- NS-536: The promotion parity test fails when a required case did not run (Kyrie req. 3): the focused provider test stays cheap; an opt-in promotion test asserts complete coverage, not only that executed cases agree
+- NS-537: Generated subprocess tests are robust (Kyrie req. 4): the generated provider-contract test crossed bun's 5 s default on a cold run, then parsed empty stdout as a JSON error; assert exit status with stderr before parsing, and take the repository's timeout
+- NS-538: Report setup and provider cost separately (Kyrie req. 5): provider 2-3 s, clean-worktree validation 29 s, parity 75 s, dominated by repository bootstrap; say which is which, so lane placement and optimisation are obvious
+- NS-539: Adoption census plans authored identities without inventing them (Kyrie req. 6): 1,359 met scenarios, 200 with stable ids; list the 1,159 gaps and suggest reviewable ids, never derive durable identity from prose, test names, paths or lines
+- NS-540: init and adopt respect test topology (Kyrie, issue #10): a generated test file changed Kyrie's modulo shard membership and exposed unrelated isolation failures; read explicit lane and shard configuration, offer workflow-only validation, and never write a discovered test file without showing which lanes or shards change
+- NS-541: hs landing shows an external queue (Kyrie, issue #10, 12 Dec): a command prints the adopter's queue (Kyrie: <tag> <worktree> <sha> lines marked done or failed) and hs landing shows it with what bit Kyrie: a failed entry nobody requeued or retired, a dead watcher or held locks, a red nightly beside a green push lane; no change to how they land
+- NS-542: Heavy runs take a machine slot (Kyrie's heavy.sh, issue #10): a support task declared heavy waits for one of [machine] slots (a lock directory shared by every checkout and lane on the machine, holders named, dead holders cleared) so a landing's suite is not starved by lanes' suites; on 2026-12-14 four agents' parallel suites (load 23) made a landing's suite take 4m51s instead of 90 s and time out land tests
+- NS-548: register history on a large tree spends almost all its time in git grep over every tracked file (1.8 s on Kyrie's clone here): search the register's sources and text files only, or say what it searched #retro
+- NS-550: The freshness check costs ~80 ms per read on a large tree (Kyrie: glob ~25 ms and stat ~50 ms over 7,297 input files; register show 0.09 s on 0.3.1, 0.19 s now, the price of never answering stale): keep the matched file list while no directory under the inputs changed, and stat in one pass; aim at 30 ms
+
+Commits since v0.3.1:
+
+- 6c02926 Release gate: source_lines bound 30,192 → 30,341 with the owner (2026-12-14), after the perf cycle (NS-548, NS-550); NS-549 still cuts back under 27,701
+- 8a82ec9 Ratchet: tests_haystack 1085 → 1088 (NS-548, NS-550)
+- 41f76ff Land NS-548 NS-550: close their register items
+- 05607d3 NS-550: a read's freshness check on a large tree costs ~10 ms, not ~80: the input file list is kept while no directory under it changed, files are statted concurrently into one hashed array, and HEAD is read from git's files when it is the snapshot's own revision
+- 1762fd0 NS-548: register history reads citations from a per-commit index, not a grep of every tracked file
+- ebb8234 S-9: add NS-548 and NS-550 (a perf cycle before v0.3.2)
+- c6d6415 File NS-550 (the freshness check's cost on a large tree) and NS-551 (an incremental provider protocol), from the perf review on Kyrie's tree
+- fba388c Release gate: source_lines bound 27,701 → 30,192 with the owner (2026-12-14), against NS-549 (P1, S-10's first item: back under 27,701)
+- aa0e5dd Place the S-9 retro items (NS-543..NS-548) under their capabilities
+- 366d9e1 S-9 retro: what went well and badly, and six actions filed as #retro items (NS-543..NS-548); census +6
+- e6e3a2a Tests forget the machine slot their parent holds: a suite run as a heavy task (NS-542) passed HAYSTACK_SLOT to its tests, and the slot tests found their slot already held (4 failed under hs run repo:test, passed under bare bun test)
+- 973af0f Ratchets: tests_haystack 1062 → 1081
+- 57c2d1d Land NS-517 NS-539 NS-542 NS-527 NS-526 NS-528 NS-516: close their register items
+- 7614906 NS-526: refine: an item stays open only when the lane's commits name it in passing and none leads with it; a lane whose commits never name its item still closes it (the first rule broke lanes made for an item, whose commits say what they did)
+- 7970494 NS-528: register history reads a reason given at closing as 'closed: fixed in save.ts'
+- bdd60a0 NS-516: a queue entry that cannot land records the conflict, the file and the rebase the dry run names, or that its changes are already on trunk
+- cafdc96 NS-526: a lane's --item closes on landing only when a commit subject leads with it; otherwise the landing says it stays open
+- abc41d4 NS-527: sprint retro --apply files actions written one per line, says which ids it filed, and links an action that already has an item
+- a0cb2ad NS-542: heavy support tasks take a machine slot
+- 36ed3b2 NS-539: hs adopt ids, the identity census: authored vs unidentified claims (a provider's optional unidentified list), and a suggested id per gap for a person to review; never derives identity, never edits sources
+- 61e3ee2 NS-517: free words reach a support task only from the CLI; MCP runs carry origin mcp
+- e157325 S-9: add NS-526 NS-516 NS-528 (the S-8 retro's defects)
+- 7c84d0b S-9: add NS-542 and NS-539
+- 781bee0 Adopting hs leads with what a repository with its own control plane gets on day one, with nothing replaced
+- 9128709 Close NS-530 (verify on Kyrie's tree is as fast as their native gate)
+- 1d87620 Ratchets: census +1 (NS-542), tests_haystack 1022 → 1062
+- 2bdc647 Land NS-541 NS-540 NS-534 NS-531 NS-537 NS-538 NS-535 NS-536: close their register items
+- 7db59cb NS-531: hs next knows an adopter's declared plan ([plan] command: slice defects, queues with owners and caps, recent ids), and stops computing what it does not print
+- 0be5d64 NS-534 NS-535 NS-536: hs adopt parity separates agreement from completeness, a provider names where an identity is declared, and the promotion test fails when a required case did not run
+- 37dda4b NS-534 NS-535 NS-536 acceptance: parity completeness, declared identities, promotion test
+- 901c3d2 Layers: staleness.ts (NS-520) is workflow: it runs a provider, and only the experience layer imports it
+- 85f60bc NS-537, NS-538, NS-540: adoption respects test topology, the generated test is robust, and setup is timed apart from the provider
+- 91245b5 NS-541: hs landing shows an external queue ([landing.external]), with the alerts a person needs; Kyrie adapter and worked example
+- d2f5c23 File NS-542: heavy runs take a machine slot (a landing's suite starved by lanes' suites, 2026-12-14)
+- c4834b0 Ratchets: census +8 (NS-534..NS-541)
+- a58ce70 S-9: add NS-531
+- d4af279 S-9: file NS-534..NS-541 (Kyrie's adoption report, test topology, a view of their landing queue) and plan them
+- 0311853 NS-530: on Kyrie's tree, reads and verify stop re-reading 282 MB of inputs and stop asking git twice
+- fcb4a4d Close NS-524 (met by --parallel; the tiers experiment stays on lane/tiers)
+- 04144c7 NS-524: the suite runs its files in parallel, one worker per core: the whole suite in ~90 s, not 6.5 min, so the land gate keeps every test and the passing-tests ratchet
+- a2eb931 Land NS-529: close its register item
+- 65cb2c2 NS-529: hs boundaries --mermaid prints the module graph as a Mermaid flowchart
+- 3710322 Ratchets: census +14 (NS-520..NS-533), tests_haystack 971 → 1022 after the S-9 batch
+- d4e2338 Land NS-336 NS-520 NS-525 NS-521 NS-326 NS-328 NS-511 NS-523 NS-522: close their register items
+- d7bdb37 Regenerate the command docs after restacking stats-fast
+- 8388968 NS-523: hs stats is current
+- 484916b NS-522: hs stats says what it means
+- a3ab58f NS-521: hs stats reads in under 100 ms warm: git asked once, only what the summary prints, kept between runs
+- 3444664 NS-525: a gate runs built-ins first, then its support tasks shortest-first by recorded time (the receipt keeps the declared order); bisect trials are fail-fast and announce what they gate
+- 85443c4 NS-525 acceptance: a gate runs its cheap requirements first and a bisect says what it gates (tests first; they fail until the fix)
+- b592fab NS-520: a register read re-runs a provider whose inputs changed since its snapshot (hs and the native hsr, which hands over), and says so; never a silent stale answer
+- be79f89 NS-520 acceptance: register reads never answer silently from a snapshot whose provider inputs changed (tests first; they fail until the fix)
+- 7ba7791 NS-326: the lane antonym says lane add, as the vocabulary test requires
+- df53c83 NS-326: reconcile with the vocabulary work: main's see and examples (no hs prefix), one built-in words source, examples and see-also for site, antonyms for the remove verbs
+- 1b4d0bc NS-328: the collision and undescribed-script warnings skip what config already names; hs init proposes NAME-script for a built-in's name
+- b9c7975 NS-328: discover script/ tasks lazily (no git process for commands that never read tasks); adopt e2e allows the collision and undescribed-script warnings
+- 13c09a5 NS-336: plan's examples and see-also (NS-326's registry check); regenerate commands.md
+- e206d77 NS-336: hs plan "my work": size it, rank its register rows, propose missing ones as a dry run, recent changes and proofs, designs, an optional [plan] advisor, one next step
+- aea8c48 NS-511: regenerate docs/haystack/commands.md
+- 5b1cf3e NS-511: the json-shape test allows the sprint line that does not apply
+- 2b91495 NS-511: hs release knows the sprint: a precondition line, refuses before the retro, --hotfix --reason R recorded under ## Hotfixes
+- ec2dbd8 NS-328: hs support runs the repository's script/ executables ('# hs:' line), found after [support.NAME]; lint names built-in collisions
+- 3c777c3 NS-326: man pages from the registry: examples, see also, antonym; generated docs/haystack/commands.md; a registry check that every listed command is whole; an unknown command is one line with the nearest
+- c57704a Gate progress is a switch in the landing runner's process, not an environment variable it sets: the land gate's suite inherited HAYSTACK_PROGRESS=1 and every hs --json a test spawned ended in a progress line (8 tests failed in the landing only)
+- a9f6225 Tests run hs in UTC, as bun test runs itself: after 7 p.m. in New York the retro test's note dated 'today' (UTC) was tomorrow to the hs it spawned (local), and main's suite failed
+- 7eca1aa S-9: file NS-520..NS-533 (the S-8 retro's actions, the owner's points, Kyrie's first trial on issue #10) and plan the first nine
+- 31c2030 S-8 closed (56 of 70 done; review frozen, tagged sprint/S-8); S-9 planned
+
 ## v0.3.1 (2026-12-11)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.1/install.sh | sh`
