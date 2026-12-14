@@ -281,6 +281,45 @@ reads a plain-text queue of `<tag> <worktree> <sha>` lines.
 Promotion (step 7) is optional. Running beside your own gate, as a shadow
 that reports, is a fine place to stay.
 
+### If you already have a landing script
+
+This maps one real adopter's landing and machine scripts (Kyrie: `scripts/landing/`, 15 files, and
+`scripts/machine/`, 3 files, 748 lines) to hs, read from the code and `hs <cmd> --help`. "Covered" means the
+script could be deleted; "partly" means hs does the main job and the named part stays yours; "not covered" has no
+hs counterpart today. Kyrie's own pieces that hs would still call (a `trunk_status` task that reads CI, a
+wrapper such as `systemd-run`) are small and are not counted as lines to keep.
+
+| Script | Lines | What it does | What in hs does it | What you could delete |
+| --- | --- | --- | --- | --- |
+| `queue.sh` | 52 | Runs a queue file in order; stops on a red main unless the tag starts `mend`; a failed gate is marked and the queue goes on; a landing that leaves main red stops it; a batch line | `hs landing enqueue REF[,REF] --batch --tag mend`, `hs landing run --apply --watch`, `[land] trunk_status` | All of it. Write the `trunk_status` task (exit 0 green, 1 red) in a few lines of `gh run list`. Exit codes 3, 4 and 5 become `hs landing run --json` |
+| `gate.sh` | 44 | Throwaway worktree at a sha, rebase, reverts guard, `check:fast` and `test:small` under the lock (retried once), cache seed, then `land.sh` | `hs land` (integration worktree, gate once), `[gate.land]` requirements, `heavy = true` | The worktree, rebase, gate and lock steps. Kept: the reverts guard, the install and cache seed, the retry-once |
+| `land.sh` | 88 | One landing at a time; waits for main's CI to be idle; rebases and re-gates if main moved; lint; pushes; watches that run by sha; fast-forwards the owner's checkout only to a green main; lists rows citing a changed spec | `hs landing run` (lease, one runner), `[land] publish = "push"`, a `[gate.land]` lint requirement, `trunk_status` read after the landing | The lock and the push. Kept: waiting for CI to be idle, watching the run (hs reads trunk status once after the landing; it never waits on CI itself), holding the owner's checkout back on red (hs fast-forwards trunk before it publishes), the "READ AGAIN" list |
+| `full.sh` | 22 | Pushes a commit to a check branch, dispatches the full CI there, lands only if it is green | Nothing | Nothing. A gap: a per-entry "needs a green full CI first" policy |
+| `finish.sh` | 25 | Readies a rebased branch: check:fast, test:small, push, dispatch CI, cancel the push run | `hs land --dry-run` in the lane runs the landing gate's exact checks | The gate runs. Kept: push, dispatch, cancel |
+| `fold.sh` | 30 | Cherry-picks a branch onto the checked-out one; resolves the mechanical conflicts (generated files dropped, rows unioned) | `hs land LANE` stacks by cherry-pick; `hs register merge` unions register rows | The cherry-pick loop and the register-row case. Kept: the rules for generated files and kept traces |
+| `stack.sh` | 35 | Cherry-picks a batch in a worktree of its own, never the owner's checkout; register conflicts resolved; bundle rebuilt | `hs land A B C` or `hs landing enqueue A,B,C --batch` (scratch worktree under `.git/haystack`, trunk's checkout never touched) | The stacking and the refusal. Kept: the non-register conflict rules and the rebuild |
+| `rebase-register.sh` | 63 | Rebases a worktree on main; resolves register-file conflicts; measures ratchets again; checks for duplicate ids | `hs land` (rebase-ff by cherry-pick, `hs register merge` for the register sources), `hs lint` (duplicate ids), the gate's ratchets | The register-table conflicts, the duplicate check and the ratchet re-measure. Kept: `.feature` files, `register-kinds.json`, `timings.json` and the other generated files |
+| `resolve-register.py` | 75 | Three-way merge by row id of the register's files: tables, `.feature` scenarios, JSON pairs | `hs register merge BASE OURS THEIRS` (markdown tables only; a row both sides changed is a conflict) | The table half. Kept: `.feature`, `features.json` pairs, `register-kinds.json`, `timings.json` |
+| `resolve-rows.py` | 25 | Resolves conflicted register and `features.json` rows by id | `hs register merge` | The table rows. Kept: the `features.json` pairs |
+| `set-status.py` | 34 | Sets a row's status, priority or appended text by id | `hs register set ID --state S --pri P --what TEXT --reason WHY --apply` | All of it, when the register is an hs source. `--what` replaces the text; it does not append |
+| `reverts-guard.sh` | 11 | Refuses a landing that deletes a file main touched in the last three days, unless `REVERTS_OK=1` | Nothing. A deleted pinned spec fails the gate's pins check, but an unpinned file can go, and there is no override by name | Nothing. A gap |
+| `features-merge.ts` | 52 | Git merge driver: `features.json` merged key by key, ours on a clash | Nothing. `hs register merge` reads markdown tables, not JSON | Nothing. A gap |
+| `feature-map-merge.py` | 56 | Merges the feature map's JSON tree, taking the union of each capability's pins and words | Nothing for JSON (hs's atlas is Markdown, so its pins merge as text) | Nothing |
+| `planning-merge.py` | 32 | Three-way merge of the planning JSON by id: what theirs added or removed since the base | Nothing | Nothing |
+| `cache-seed.sh` | 40 | Seeds `tsc`, parse and ESLint caches into a new worktree | Nothing. `[adopt] link` and `setup` are read by `hs adopt` and `hs provider check`, not by `hs land` | Nothing |
+| `heavy.sh` | 23 | Takes one of three locks and runs the command under a 5 GB ceiling; no lock where there is no lock directory | `[machine] slots = 3` and `heavy = true` on the task (`hs support slots` shows holders); no slot under `CI=true`; a nested heavy task is not blocked | The lock. Keep the memory ceiling as a prefix in the task command (`systemd-run ...`): hs never kills anything |
+| `worktree.sh` | 41 | A worktree without `assets/` (sparse), merge drivers set per worktree, install, bootstrap, seed | `hs lane add ID --from origin/main` makes the worktree (or a clone); `hs land` sets the register driver itself | The worktree add and the register driver setting. Kept: the sparse checkout, install, bootstrap, seed |
+
+Kyrie's ratchets file is a special case. Its merge driver (`scripts/ratchets.ts`, not among these files) keeps
+the stricter value and throws on a weakened one. hs keeps each ratchet's baseline in its own file, so two lanes
+moving different ratchets do not meet. Two lanes moving the same one meet as an ordinary git conflict, which a
+person resolves; and `hs land` refuses a batch that loosens a baseline unless `--accept-config` approves it
+(`baselineLoosening` in `apps/haystack/src/land.ts`). That is an explicit conflict, as Kyrie asked, but not a merge
+driver.
+
+Of 748 lines, 109 are covered (`queue.sh`, `set-status.py`, `heavy.sh`), 426 are partly covered and 213 have no hs
+counterpart, so about 640 lines stay until the gaps close.
+
 ### Adopting it as a provider, step by step
 
 Each step leaves the native gate in charge until the evidence says otherwise
