@@ -9,6 +9,8 @@ process.env.HAYSTACK_OFFLINE = "1";
 process.env.TZ ??= "UTC";
 // A gate's progress lines are for the person at the terminal; tests read hs output and never see them (NS-518).
 delete process.env.HAYSTACK_PROGRESS;
+// A suite run as a heavy task (NS-542) inherits the slot its parent holds; tests take and test slots of their own.
+delete process.env.HAYSTACK_SLOT;
 
 // Every test run gets its own temp dir, removed when the run ends (NS-147): temp repos, lanes
 // (lanesHome follows tmpdir), actor workspaces and pin runs no longer pile up in the system temp dir.
