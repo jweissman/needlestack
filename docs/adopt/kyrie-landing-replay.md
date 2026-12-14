@@ -26,7 +26,7 @@ what hs printed. Nothing here touched GitHub: the "remote" is a local bare repos
 ## Rerun
 
 ```sh
-S=/private/tmp/claude-501/s/012416224376/scratchpad     # any scratch directory
+S=$(mktemp -d)     # any scratch directory
 KYRIE=$S/kyrie ROOT=$S/replay-run HS="bun /path/to/needlestack/bin/hs" \
   docs/adopt/kyrie-landing-replay/run.sh
 ```
