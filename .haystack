@@ -224,8 +224,10 @@ requires = [
   "ratchets",
   "register: no open P0",
   "register: no open P1 in security",
-  # 16,887 at v0.2.2, 24,530 at the S-7 release, 27,701 at the S-8 close. Cutting shipped code is next sprint's work.
-  "measure:source_lines <= 27701",
+  # 16,887 at v0.2.2, 24,530 at the S-7 release, 27,701 at the S-8 close, 30,192 at the S-9 close: S-9 was to cut and
+  # added 2,491 lines answering Kyrie (issue #10) instead. Raised once more with the owner (2026-12-14) against NS-549,
+  # S-10's first item: back under 27,701.
+  "measure:source_lines <= 30192",
   "repo:test",
   "repo:check",
 ]
