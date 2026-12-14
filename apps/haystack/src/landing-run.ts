@@ -301,6 +301,10 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           say(`${item.id}  would land via ${via}`);
           continue;
         }
+        // NS-567: the first thing a person sees, before the gate takes its time.
+        const tip = trunkSha(root, item.trunk);
+        say(`trunk ${item.trunk}${tip ? `@${tip.slice(0, 8)}` : ""}: ${before!.declared ? before!.state : "status unknown"}`);
+        say(`landing ${item.id} (${item.refs.length} lane${item.refs.length === 1 ? "" : "s"}: ${item.refs.map((r) => r.name).join(", ")})`);
         if (noted) say(`${item.id}  ${noted}; proceeding`);
         move(item.id, "gating", `run by ${ctx.runner}${noted ? `; ${noted}` : ""}`);
         worked = true;

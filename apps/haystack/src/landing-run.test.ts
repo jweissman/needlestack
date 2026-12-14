@@ -260,6 +260,26 @@ describe("hs landing run (NS-363)", () => {
     expect(existsSync(join(root, "alpha.txt"))).toBe(true);
   }, 30_000);
 
+  test("NS-567: --apply says the trunk's status and sha, then which entry and lanes it is landing, before the gate starts", () => {
+    const { root, enqueue } = repo();
+    enqueue("alpha,beta,gamma", "--batch");
+    const id = readQueue(root).items[0]!.id;
+    const sha = sh(root, "rev-parse", "main").slice(0, 8);
+    const lines = hs(root, "landing", "run", "--apply").out.split("\n");
+    expect(lines[0]).toBe(`trunk main@${sha}: green`);
+    expect(lines[1]).toBe(`landing ${id} (3 lanes: alpha, beta, gamma)`);
+  }, 30_000);
+
+  test("NS-567: with no trunk status declared the first line says so", () => {
+    const { root, enqueue } = repo({ declared: false });
+    enqueue("alpha");
+    const id = readQueue(root).items[0]!.id;
+    const lines = hs(root, "landing", "run", "--apply").out.split("\n");
+    expect(lines[0]).toContain("trunk main@");
+    expect(lines[0]).toContain("status unknown");
+    expect(lines.find((l) => l.startsWith("landing "))).toBe(`landing ${id} (1 lane: alpha)`);
+  }, 30_000);
+
   test("NS-566: a left-out lane is not gated again until the trunk moves or a person resumes it", () => {
     const { root, enqueue } = repo({ declared: false });
     sh(root, "checkout", "--quiet", "-b", "clash", "main");
