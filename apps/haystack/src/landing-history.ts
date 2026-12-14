@@ -55,9 +55,24 @@ export function refTime(root: string, ref: string): Date {
   return new Date(r.stdout.toString().trim());
 }
 
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** NS-568: a time as the person reading sees it, in this machine's zone (as the run's progress lines are), to the minute. */
+export function localStamp(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 16).replace("T", " ") : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** Which zone the times are in, said once: "UTC" or "local, UTC+05:30". */
+export function zoneWords(now = new Date()): string {
+  const off = -now.getTimezoneOffset();
+  if (off === 0) return "UTC";
+  return `local, UTC${off < 0 ? "-" : "+"}${two(Math.floor(Math.abs(off) / 60))}:${two(Math.abs(off) % 60)}`;
+}
+
 export function renderHistory(ls: Landing[], recovered: Recovered[] = []): string {
-  const note = "landing history is local to this checkout: receipts live under .git and do not travel with a clone";
-  const rec = recovered.length ? [`recovered from git (closure commits, no receipt here):`, ...recovered.map((r) => `${r.at.slice(0, 16).replace("T", " ")}  closed: ${r.closed.join(", ")}  ${r.sha.slice(0, 8)}  (from git)`)] : [];
+  const note = `landing history is local to this checkout: receipts live under .git and do not travel with a clone; ${zoneWords() === "UTC" ? "times are UTC" : `times are ${zoneWords()}`}`;
+  const rec = recovered.length ? [`recovered from git (closure commits, no receipt here):`, ...recovered.map((r) => `${localStamp(r.at)}  closed: ${r.closed.join(", ")}  ${r.sha.slice(0, 8)}  (from git)`)] : [];
   if (!ls.length && !recovered.length) return `no landings in that time\n${note}`;
   return [note, ...(ls.length ? [renderLocal(ls)] : []), ...rec].join("\n");
 }
@@ -68,7 +83,7 @@ function renderLocal(ls: Landing[]): string {
       const by = l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name);
       const gate = l.gate ? `${l.gate.name} ${l.gate.passed ? "passed" : "failed"}` : "no gate";
       const out = leftOut(l);
-      return `${l.at.slice(0, 16).replace("T", " ")}  ${l.status.padEnd(15)} ${l.id}  ${l.head.slice(0, 8)}\n    stacked: ${by.join(", ") || "-"}  ${l.status === "landed" ? `closed: ${closedOf(l).join(", ") || "-"}` : `proposed: ${proposedOf(l).join(", ") || "-"}`}  gate: ${gate}${out.length ? `\n    left out: ${out.map((o) => `${o.name} (${o.status}: ${o.why})`).join(", ")}` : ""}`;
+      return `${localStamp(l.at)}  ${l.status.padEnd(15)} ${l.id}  ${l.head.slice(0, 8)}\n    stacked: ${by.join(", ") || "-"}  ${l.status === "landed" ? `closed: ${closedOf(l).join(", ") || "-"}` : `proposed: ${proposedOf(l).join(", ") || "-"}`}  gate: ${gate}${out.length ? `\n    left out: ${out.map((o) => `${o.name} (${o.status}: ${o.why})`).join(", ")}` : ""}`;
     })
     .join("\n");
 }
