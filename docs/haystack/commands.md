@@ -785,6 +785,7 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 hs landing — the queue of changes waiting to land: queue, enqueue, hold, resume, run, history
 
   hs landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason
+                                           with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)
   hs landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--accept-config] [--apply]
                                            lane ids, branches or SHAs, resolved to commits now; --batch is one ordered entry
                                            --accept-config (needs --reason R) records your approval of a .haystack loosening with the entry

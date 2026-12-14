@@ -12,7 +12,13 @@ async function landingRun(call: Call): Promise<number | undefined> {
     const grep = grepOf(o);
     const read = q.readQueue(root);
     const queue = { ...read, items: read.items.filter((i) => matches(grep, i.id, ...i.refs.map((r) => r.name), ...i.tags, i.reason)) };
-    console.log(json ? JSON.stringify(queue, null, 2) : q.renderQueue(queue, { all: o.flags.has("all") }));
+    const ctx = await call.context();
+    const ext = await (await import("../../landing-external.ts")).readExternal(root, ctx.config);
+    if (json) console.log(JSON.stringify(ext ? { ...queue, external: ext } : queue, null, 2));
+    else {
+      console.log(q.renderQueue(queue, { all: o.flags.has("all") }));
+      if (ext) console.log(`\n${(await import("../../landing-external.ts")).renderExternal(ext)}`);
+    }
     return queue.faults.length ? 1 : 0;
   }
   if (action === "enqueue" && name) {
@@ -68,6 +74,7 @@ export const command: Command = {
   summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, run, history",
   usage: [
     "landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
+    "                                      with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)",
     "landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--accept-config] [--apply]",
     "                                      lane ids, branches or SHAs, resolved to commits now; --batch is one ordered entry",
     "                                      --accept-config (needs --reason R) records your approval of a .haystack loosening with the entry",

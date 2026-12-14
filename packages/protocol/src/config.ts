@@ -387,6 +387,8 @@ export interface HaystackConfig {
     /** NS-490: `hs landing run` removes a landed lane (worktree and branch) once it has nothing trunk lacks. */
     tidy?: boolean;
   };
+  /** NS-541: a queue kept elsewhere that `hs landing` shows beside its own. Read only; nothing hs does writes to it. */
+  landing?: { external?: { command?: Command; shell?: boolean; /** seconds; default 30 */ timeout?: number } };
   agent?: Record<string, AgentProfile>;
   /**
    * What Haystack takes from the pals' outbox (hs intake): "ready" (a nomination that lifts an item in the plan),

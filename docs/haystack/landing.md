@@ -148,6 +148,71 @@ tidy          = true               # after landing (and publishing), remove the 
 - **Output.** Text lines as entries move, then a summary; `--json` gives `{trunk, apply, status, stopped, steps,
   notes}`. Status is drained, idle, stopped or refused; the exit is 1 when stopped, refused, or any entry failed.
 
+## An external queue (NS-541)
+
+A repository that keeps its own landing queue can have `hs landing` show it, without changing how it lands. hs reads;
+nothing hs does writes to that queue.
+
+```toml
+[landing.external]
+command = ["bun", "examples/landing-external/kyrie-queue.ts", "/var/tmp/kyrie"]   # argv, or a string; shell = true for a pipeline
+timeout = 30                                                                      # seconds; default 30
+```
+
+The command prints one JSON object (a failing command, a timeout or text that is not this shape is reported as one line,
+`external queue: COMMAND failed: WHY`, and `hs landing` still shows its own queue):
+
+```json
+{ "entries": [{ "tag": "…", "sha": "…", "state": "queued|gating|landed|failed", "at": "…", "worktree": "…", "note": "…" }],
+  "watcher": { "alive": true, "pid": 1234, "since": "…" },
+  "locks":   [{ "path": "…", "holder": "…", "alive": false }],
+  "nightly": { "status": "green|red|unknown", "since": "…", "url": "…" },
+  "main":    { "status": "green|red|unknown" } }
+```
+
+Only `entries` is required; `tag`, `sha` and `state` of each entry too. Entries are in queue order. `hs landing` (and
+`--json`, under `external`) prints an "external queue (COMMAND)" section, led by what needs a person, in this order, each
+with one next step:
+
+- **failed, not requeued or retired**: a `failed` entry with no later entry for the same tag.
+- **watcher not running** while entries are queued or gating, naming the locks listed as held.
+- **a lock whose holder is not alive** (`alive: false`): safe to clear.
+- **nightly red since ...; push CI green**: `nightly` red while `main` is green.
+- **main red**: the queue stops; only mend lines land.
+
+`examples/landing-external/kyrie-queue.ts DIR [--ps FILE] [--holders FILE] [--nightly FILE] [--main FILE]` is an adapter for
+Kyrie's `scripts/landing/queue.sh`: it reads `DIR/queue-*.txt` (`<tag> <worktree> <sha>` lines; `# done`, `# failed` and
+`# red` mark a line the runner has taken), takes the watcher to be a process running `queue.sh`, reports `land.lock` only
+while a process holds it and `wt-gate` as a stale lock when the watcher is gone, and reads `gh run list --json
+conclusion,status,createdAt,url` output from the files `--nightly` and `--main` name (it never calls the network; save
+the output with `gh run list --workflow nightly.yml --limit 20 --json ... > nightly.json` from a cron or wrapper).
+
+A worked example. Kyrie adds to `.haystack`:
+
+```toml
+[landing.external]
+command = ["bun", "examples/landing-external/kyrie-queue.ts", "/var/tmp/kyrie", "--nightly", "/var/tmp/kyrie/nightly.json", "--main", "/var/tmp/kyrie/main.json"]
+```
+
+With one landed, one failed, one queued line, the watcher dead and `wt-gate` left behind, `hs landing` prints:
+
+```text
+landing queue is empty (hs landing enqueue REF --apply)
+
+needs a person:
+  ! beta failed, not requeued or retired
+    next: look at why it failed, then requeue beta or retire it from the queue file
+  ! watcher is not running while gamma queued; locks held: /var/tmp/kyrie/wt-gate
+    next: restart the watcher; a lock listed with a dead holder is safe to clear first
+  ! lock /var/tmp/kyrie/wt-gate: its holder (queue.sh (not running)) is not alive; safe to clear
+    next: remove /var/tmp/kyrie/wt-gate, then restart the watcher
+external queue (bun examples/landing-external/kyrie-queue.ts /var/tmp/kyrie ...)
+  landed  alpha  aaa11111
+  failed  beta  bbb22222
+  queued  gamma  ccc33333
+  watcher: not running
+```
+
 ## What is coming
 
 - **NS-364 (done):** `e2e/landing-queue.e2e.test.ts` walks the whole journey on a fixture with a bare file remote and a fake remote CI, without a network.

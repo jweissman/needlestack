@@ -67,6 +67,10 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       const f = commandForm(def.command, def.shell);
       if (f.form === "shell") add("warning", `.haystack [${table}.${name}]`, "command-shell-undeclared", `[${table}.${name}] command uses shell syntax (pipes, redirects, quotes, $ or similar) but does not say so: add shell = true to [${table}.${name}], or write command as an argv array`);
     }
+  // NS-541: [landing.external] command is run like any other declared command.
+  const ext = config.landing?.external;
+  if (ext?.command !== undefined && ext.shell !== true && commandForm(ext.command, ext.shell).form === "shell")
+    add("warning", ".haystack [landing.external]", "command-shell-undeclared", "[landing.external] command uses shell syntax but does not say so: add shell = true, or write command as an argv array");
   // NS-328: a support task or script that shares a built-in command's name is shadowed for `hs NAME` (`hs support NAME` still runs it); a script/ executable without '# hs:' is not a task.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (isBuiltin(name) && !builtinConsumes(config, name)) add("warning", task.script ?? `.haystack [support.${name}]`, "support-name-collision", `${task.script ? `script ${task.script}` : `support task ${name}`} has the name of the built-in command ${name}: hs ${name} runs the built-in; run the task as hs support ${name}`);
