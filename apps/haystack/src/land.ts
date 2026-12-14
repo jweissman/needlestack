@@ -57,7 +57,7 @@ export interface Landing {
   proposed: string[];
   /** The revision the gate judged. It equals head: what is published is what was judged (NS-397). */
   judged?: string;
-  /** Ids a stacked commit subject led with that the register does not have (NS-419): ignored, and said. */
+  /** Ids a stacked commit subject led with that the register does not have (NS-419): ignored, and said. Also "ID stays open: no commit leads with it" for a lane's --item no subject led with (NS-526). */
   warnings?: string[];
   /** Item ids a stacked change added to the register that sit inside another lane's live id lease (NS-438): status lease-refused. */
   leaseRefusals?: string[];
@@ -341,14 +341,18 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const stage = async (cs: ChangeResult[]): Promise<{ head: string; proposed: string[]; warnings: string[] }> => {
     const { items } = await readRegister(wt, config.register);
     const prefixes = new Set([...(config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
-    const wanted = cs.map((c) => c.item ?? c.name);
+    const wanted: string[] = [];
     const unknown: string[] = [];
     for (const c of cs) {
-      for (const subject of git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n"))
-        for (const id of leadingIds(subject, prefixes)) {
-          if (items.some((i) => i.id === id)) wanted.push(id);
-          else if (!unknown.includes(id)) unknown.push(id);
-        }
+      const leading = git(root, "log", "--format=%s", `${from}..${c.branch}`).split("\n").flatMap((subject) => leadingIds(subject, prefixes));
+      // NS-526: a lane's --item closes only when some landed commit's subject leads with it; otherwise it stays open, said.
+      if (!c.item) wanted.push(c.name);
+      else if (leading.includes(c.item)) wanted.push(c.item);
+      else if (items.some((i) => i.id === c.item && i.state !== "closed")) unknown.push(`${c.item} stays open: no commit leads with it`);
+      for (const id of leading) {
+        if (items.some((i) => i.id === id)) wanted.push(id);
+        else if (!unknown.includes(id)) unknown.push(id);
+      }
     }
     const ids: string[] = [];
     for (const id of new Set(wanted)) {
@@ -628,7 +632,7 @@ export function renderLanding(l: Landing): string {
   if (l.status === "landed") {
     if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
   } else if (attempted.length) lines.push(`  proposed (not closed; ${l.status}): ${attempted.join(" ")}`);
-  for (const w of l.warnings ?? []) lines.push(`  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
+  for (const w of l.warnings ?? []) lines.push(w.includes(" stays open: ") ? `  ${w}` : `  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
   for (const b of l.behind ?? []) {
