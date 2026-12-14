@@ -8,7 +8,7 @@ import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir } from "./ledger.ts";
 import { loadAtlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { revisionNow, shell } from "./execute.ts";
+import { headOf, revisionNow, shell } from "./execute.ts";
 import { inputsKey } from "./measure.ts";
 import { capabilitiesOf, itemsOf, judgeProviders, lastProvided, providerCommand, providerSavedPath, providersOf, runProviders, setFreshener, type ProviderResult } from "./providers.ts";
 import { readRegister, type Provided } from "./register.ts";
@@ -47,9 +47,11 @@ function freshenProviders(root: string, config?: HaystackConfig): Promise<void> 
         continue;
       }
       if (!saved.input) continue;
-      revision ??= revisionNow(root);
-      const key = `provider:${name}@${await inputsKey(root, providerCommand(p, revision), p.inputs)}`;
+      // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
+      // whole check (Kyrie: ~170 ms), so the full revision is asked only when a provider must re-run (NS-530).
+      const key = `provider:${name}@${await inputsKey(root, providerCommand(p, headOf(root) ?? "worktree"), p.inputs)}`;
       if (key === saved.input) continue;
+      revision ??= revisionNow(root);
       const memo = `${root}\0${name}\0${key}`;
       let done = freshened.get(memo);
       if (!done) freshened.set(memo, (done = rerun(root, cfg, name, saved, revision)));

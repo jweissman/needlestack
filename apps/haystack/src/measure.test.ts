@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cached, inputsKey, series, sparkline, type Reading } from "./measure.ts";
@@ -13,6 +13,46 @@ test("inputs key follows file contents and the command, not timestamps", async (
     expect(await inputsKey(root, "wc -c", ["*.ts"])).not.toBe(k1);
     writeFileSync(join(root, "a.ts"), "two");
     expect(await inputsKey(root, "wc -l", ["*.ts"])).not.toBe(k1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("NS-530: the stat memo answers what a cold read would: an edit changes the key, a touch does not, a new file does", async () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const memo = join(root, ".git", "haystack");
+  // The key with no memo at all: what every read computed before NS-530 kept one.
+  const cold = async () => {
+    rmSync(join(memo, "inputs-sets.json"), { force: true });
+    rmSync(join(memo, "inputs-files.json"), { force: true });
+    return inputsKey(root, "count", ["**/*.md"]);
+  };
+  try {
+    writeFileSync(join(root, "a.md"), "one");
+    writeFileSync(join(root, "b.md"), "two");
+    const k1 = await inputsKey(root, "count", ["**/*.md"]);
+    expect(existsSync(join(memo, "inputs-sets.json"))).toBe(true);
+    expect(await inputsKey(root, "count", ["**/*.md"])).toBe(k1);
+    expect(await cold()).toBe(k1);
+
+    // Touched, not changed: the stat differs, the content hash does not, so the key holds.
+    const later = new Date(Date.now() + 5000);
+    utimesSync(join(root, "a.md"), later, later);
+    expect(await inputsKey(root, "count", ["**/*.md"])).toBe(k1);
+
+    // One file edited: only it is read again, and the key is the one a cold read gives.
+    writeFileSync(join(root, "b.md"), "two, edited");
+    const k2 = await inputsKey(root, "count", ["**/*.md"]);
+    expect(k2).not.toBe(k1);
+    expect(await cold()).toBe(k2);
+
+    // A new file joins the set.
+    writeFileSync(join(root, "c.md"), "three");
+    const k3 = await inputsKey(root, "count", ["**/*.md"]);
+    expect(k3).not.toBe(k2);
+    expect(k3.startsWith("3:")).toBe(true);
+    expect(await cold()).toBe(k3);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

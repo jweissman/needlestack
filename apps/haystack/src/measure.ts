@@ -7,7 +7,7 @@
 // without inputs always runs — Haystack will not guess what it depends on.
 
 import { commonDirOf } from "./gitmemo.ts";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type Command } from "../../../packages/protocol/src/index.ts";
@@ -28,7 +28,7 @@ function dir(root: string): string | undefined {
   return haystackDir(root);
 }
 
-/** sha256 over the command and every matched input file's path and contents. */
+/** sha256 over the command and every matched input file's path and content hash. */
 export async function inputsKey(root: string, command: string, inputs: string[]): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(command);
@@ -38,11 +38,63 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   for (const pattern of inputs.filter((p) => !p.startsWith("!")))
     for await (const path of new Bun.Glob(pattern).scan({ cwd: root, dot: true }))
       if (!path.includes("node_modules/") && !path.startsWith(".git/") && !skip.some((g) => g.match(path))) files.add(path);
-  for (const path of [...files].sort()) {
-    hasher.update(`\0${path}\0`);
-    hasher.update(await Bun.file(join(root, path)).arrayBuffer());
+  const sorted = [...files].sort();
+  // NS-530: reading every input is the cost (Kyrie: 282 MB in 7,297 files, ~0.8 s on each read). As git's index does,
+  // a file whose size, mtime and inode are as they were when last hashed is not read again. Two memos, in the clone's
+  // haystack dir: per set of inputs, the stat fingerprint of the whole set and the key it gave (~35 ms to check there);
+  // per file, its stat and content hash, read only when the set changed, so one edited file costs one file's read.
+  const stats = sorted.map((path) => {
+    try {
+      const st = statSync(join(root, path));
+      return `${st.size}\0${st.mtimeMs}\0${st.ino}`;
+    } catch {
+      return "gone";
+    }
+  });
+  const fp = new Bun.CryptoHasher("sha256");
+  sorted.forEach((path, i) => fp.update(`\0${path}\0${stats[i]}`));
+  const fingerprint = fp.digest("hex").slice(0, 32);
+  const setKey = new Bun.CryptoHasher("sha256").update(`${command}\0${inputs.join("\0")}`).digest("hex").slice(0, 24);
+  const sets = readMemo<Record<string, { stat: string; key: string }>>(root, "inputs-sets.json");
+  const hit = sets[setKey];
+  if (hit?.stat === fingerprint) return hit.key;
+  const known = readMemo<Record<string, [string, string]>>(root, "inputs-files.json");
+  for (const [i, path] of sorted.entries()) {
+    const was = known[path];
+    let sum = was && was[0] === stats[i] ? was[1] : undefined;
+    if (!sum) {
+      sum = new Bun.CryptoHasher("sha256").update(await Bun.file(join(root, path)).arrayBuffer()).digest("hex").slice(0, 32);
+      known[path] = [stats[i]!, sum];
+    }
+    hasher.update(`\0${path}\0${sum}`);
   }
-  return `${files.size}:${hasher.digest("hex").slice(0, 24)}`;
+  const key = `${files.size}:${hasher.digest("hex").slice(0, 24)}`;
+  writeMemo(root, "inputs-files.json", () => known);
+  writeMemo(root, "inputs-sets.json", (m: Record<string, { stat: string; key: string }>) => ({ ...m, [setKey]: { stat: fingerprint, key } }));
+  return key;
+}
+
+function readMemo<T extends object>(root: string, name: string): T {
+  const d = dir(root);
+  if (!d || !existsSync(join(d, name))) return {} as T;
+  try {
+    return JSON.parse(readFileSync(join(d, name), "utf8")) as T;
+  } catch {
+    return {} as T;
+  }
+}
+/** Re-read, change, rename a temp file over it (NS-495's pattern): a reader never sees half a file. A memo that cannot be written only costs the next read a hash. */
+function writeMemo<T extends object>(root: string, name: string, change: (current: T) => T) {
+  const d = dir(root);
+  if (!d) return;
+  try {
+    mkdirSync(d, { recursive: true });
+    const tmp = join(d, `${name}.${process.pid}.tmp`);
+    writeFileSync(tmp, JSON.stringify(change(readMemo<T>(root, name))));
+    renameSync(tmp, join(d, name));
+  } catch {
+    // ignored: see above
+  }
 }
 
 type CacheFile = Record<string, { at: string; revision: string; result: unknown; output?: string }>;
