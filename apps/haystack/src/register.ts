@@ -288,7 +288,7 @@ export function closingText(cells: Record<string, string>, state: string): strin
   const part = (field: string) =>
     Object.entries(cells)
       .filter(([name]) => ALIASES[name] === field && cells[name])
-      .map(([, v]) => v.replace(/\(\d{4}-\d{2}-\d{2}\)/g, "").replace(/\s+/g, " ").trim())
+      .map(([, v]) => v.replace(/\(\d{4}-\d{2}-\d{2}\)/g, "").replace(/\s+/g, " ").replace(/ ([:;,])/g, "$1").trim())
       .join(" ");
   return [part("state"), part("disposition")].filter(Boolean).join(" | ");
 }
@@ -296,10 +296,12 @@ export function closingText(cells: Record<string, string>, state: string): strin
 /** NS-515: the words in a not-closed row's state cell, dates left out, so a reason given with a priority change shows in history as a change. */
 export function narrativeOf(cells: Record<string, string>, state: string): string {
   if (state === "closed") return "";
-  return Object.entries(cells)
+  const words = Object.entries(cells)
     .filter(([name]) => ALIASES[name] === "state" && cells[name])
-    .map(([, v]) => v.replace(/\(\d{4}-\d{2}-\d{2}\)/g, "").replace(/\s+/g, " ").trim())
+    .map(([, v]) => v.replace(/\(\d{4}-\d{2}-\d{2}\)/g, "").replace(/\s+/g, " ").replace(/ ([:;,])/g, "$1").trim())
     .join(" ");
+  // NS-528: the bare state word is the state, not a reason.
+  return words.toLowerCase() === state.toLowerCase() ? "" : words;
 }
 
 /** Column names the register understands (any alias). */

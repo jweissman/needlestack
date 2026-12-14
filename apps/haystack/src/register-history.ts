@@ -151,7 +151,7 @@ export function renderRegisterHistory(h: History): string {
     const at = `${day(e.date)}  ${e.sha.slice(0, 7)}`;
     if (e.event === "added") out.push(`  added      ${at}  ${e.subject}`);
     else if (e.event === "removed") out.push(`  removed    ${at}  ${e.subject}`);
-    else out.push(`  changed    ${at}  ${e.changes.map((c) => `${c.field} ${cut(c.from)} → ${cut(c.to)}`).join("; ")}  (${cut(e.subject, 50)})`);
+    else out.push(`  changed    ${at}  ${e.changes.map((c) => (c.field === "reason" && !c.from && c.to ? cut(c.to) : `${c.field} ${cut(c.from)} → ${cut(c.to)}`)).join("; ")}  (${cut(e.subject, 50)})`);
   }
   for (const l of h.landings) out.push(`  ${l.closed ? "closed by" : "proposed by (not closed)"} landing ${l.id}  ${day(l.at)}  ${l.head.slice(0, 7)}  ${l.status}`);
   for (const l of h.lanes) out.push(`  lane       ${l.id}  ${l.branch}  ${day(l.created)}${l.landed ? "  landed" : ""}`);

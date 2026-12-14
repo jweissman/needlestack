@@ -75,3 +75,24 @@ test("similar ranks the item that shares the most words first, and add warns on 
   expect(warn.err).toContain("reads like open item T-41");
   expect(warn.out).toContain("add");
 });
+
+test("NS-528: a reason given when an item closes reads 'closed: fixed in save.ts', not 'reason  → closed : fixed in save.ts'", () => {
+  const was = root;
+  root = mkdtempSync(join(tmpdir(), "hs-reghist-reason-"));
+  try {
+    git("init", "-q", "-b", "main");
+    mkdirSync(join(root, "docs"));
+    writeFileSync(join(root, ".haystack"), '[register]\nsources = ["docs/register.md"]\n');
+    writeFileSync(join(root, "docs/register.md"), table(["| T-2 | a thing | defect | open | P2 |"]));
+    commit("add T-2");
+    writeFileSync(join(root, "docs/register.md"), table(["| T-2 | a thing | defect | closed (2026-12-14): fixed in save.ts | P2 |"]));
+    commit("close T-2");
+    const line = hs("register", "history", "T-2").out.split("\n").find((l) => l.includes("changed"))!;
+    expect(line).toContain("state open → closed; closed: fixed in save.ts");
+    expect(line).not.toContain("reason");
+    expect(line).not.toContain("closed :");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    root = was;
+  }
+});
