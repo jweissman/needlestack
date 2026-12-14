@@ -9,7 +9,7 @@ async function adoptRun(call: Call): Promise<number | undefined> {
   if (action === "provider") {
     // NS-353: every file adoption would write, and why; --apply writes only those.
     const inputs = one(o, "inputs")?.split(/\s+/).filter(Boolean);
-    const plan = A.planAdoption(root, { command: one(o, "command"), name: one(o, "name"), oracle: one(o, "oracle"), inputs });
+    const plan = A.planAdoption(root, { command: one(o, "command"), name: one(o, "name"), oracle: one(o, "oracle"), inputs, testFile: o.flags.has("test-file") });
     if (o.flags.has("apply")) {
       const written = A.applyAdoption(root, plan);
       if (json) return console.log(JSON.stringify({ ...plan, written }, null, 2)), 0;
@@ -51,12 +51,14 @@ export const command: Command = {
   order: 200,
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["keep-oracle"],
+  booleans: ["keep-oracle", "test-file"],
   summary: "adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion",
   flags: ["days"],
   usage: [
-    "adopt provider --command CMD [--oracle CMD] [--name N] [--inputs \"GLOB …\"] [--apply] [--json]",
-    "                                      the files a provider-backed gate needs, and why; --apply writes only those",
+    "adopt provider --command CMD [--oracle CMD] [--name N] [--inputs \"GLOB …\"] [--test-file] [--apply] [--json]",
+    "                                      the files a provider-backed gate needs, and why; --apply writes only those.",
+    "                                      With test lane or shard configuration found, no test file is planned (it would change",
+    "                                      membership): the workflow validates; --test-file writes it anyway",
     "adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)",
     "adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain",
     "adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree",

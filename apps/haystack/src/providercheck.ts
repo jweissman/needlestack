@@ -24,6 +24,11 @@ export interface ProviderCheck {
   schema: typeof CHECK_SCHEMA;
   command: string;
   revision: string;
+  /**
+   * NS-538: where the time went. `setup_ms` is the throwaway worktree and [adopt] link / setup (repository bootstrap,
+   * 0 with --no-worktree); `runs` below are the provider command alone; `total_ms` is the whole check.
+   */
+  timings: { setup_ms: number; provider_ms: number; total_ms: number };
   runs: { where: "here" | "worktree"; ms: number; exit: number; bytes: number; timedOut?: boolean }[];
   counts?: { items: number; pins: number; capabilities: number };
   checks: Check[];
@@ -196,6 +201,8 @@ const head = (root: string) => Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd
 export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup; register?: RegisterConfig } = {}): Promise<ProviderCheck> {
   const timeout = opts.timeout ?? 600;
   const revision = head(root);
+  const t0 = performance.now();
+  let setupMs = 0;
   const checks: Check[] = [];
   const put = (rule: string, verdict: Check["verdict"], detail: string[] = [], ids?: string[]) => checks.push({ rule, verdict, detail, ...(ids?.length ? { ids: [...new Set(ids)] } : {}) });
   const runs: ProviderCheck["runs"] = [];
@@ -204,13 +211,13 @@ export async function checkProvider(root: string, command: string, opts: { timeo
   runs.push({ where: "here", ms: first.ms, exit: first.exit, bytes: first.stdout.length, ...(first.timedOut ? { timedOut: true } : {}) });
   if (first.timedOut || first.exit !== 0) {
     put("process", "fails", [first.timedOut ? `${first.timedOut}` : `exited ${first.exit}`, ...first.stderr.slice(-3)]);
-    return finish(command, revision, runs, checks, undefined, opts.name);
+    return finish(command, revision, runs, checks, undefined, opts.name, () => setupMs, t0);
   }
   put("process", "holds");
 
   const read = readStdout(first.stdout);
   put("stdout", read.problem ? "fails" : "holds", read.problem ? [read.problem] : []);
-  if (read.value === undefined) return finish(command, revision, runs, checks, undefined, opts.name);
+  if (read.value === undefined) return finish(command, revision, runs, checks, undefined, opts.name, () => setupMs, t0);
 
   // The manifest's own rules, shared with every provider (packages/provider).
   const faults = validate(read.value, { revision });
@@ -239,15 +246,17 @@ export async function checkProvider(root: string, command: string, opts: { timeo
   // A linked worktree: the command must not assume the main checkout's paths or state.
   if (opts.worktree === false) put("worktree", "unknown", ["skipped (--no-worktree)"]);
   else {
+    const tw = performance.now();
     const dir = mkdtempSync(join(tmpdir(), "hs-provider-worktree-"));
     const add = Bun.spawnSync(["git", "worktree", "add", "--detach", "-q", dir, "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" });
     try {
       if (add.exitCode !== 0) put("worktree", "unknown", [`could not add a worktree: ${add.stderr.toString().trim()}`]);
       else {
         const prepared = prepareWorktree(root, dir, opts.adopt);
+        setupMs = Math.round(performance.now() - tw);
         if (!prepared.ok) {
           put("worktree", "fails", ["the worktree could not be prepared", ...prepared.problem!]);
-          return finish(command, revision, runs, checks, counts, opts.name);
+          return finish(command, revision, runs, checks, counts, opts.name, () => setupMs, t0);
         }
         const there = await runOnce(command, dir, timeout);
         runs.push({ where: "worktree", ms: there.ms, exit: there.exit, bytes: there.stdout.length, ...(there.timedOut ? { timedOut: true } : {}) });
@@ -262,7 +271,7 @@ export async function checkProvider(root: string, command: string, opts: { timeo
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  return finish(command, revision, runs, checks, counts, opts.name);
+  return finish(command, revision, runs, checks, counts, opts.name, () => setupMs, t0);
 }
 
 /** Unknown-state findings for a manifest's items, exactly as the register reads them (grouped by state). */
@@ -290,7 +299,7 @@ function differs(a: Manifest, b: Manifest): string {
   return a.revision !== b.revision ? `the revision differs: ${a.revision} ≠ ${b.revision}` : "the summary or another field differs between runs";
 }
 
-function finish(command: string, revision: string, runs: ProviderCheck["runs"], checks: Check[], counts?: ProviderCheck["counts"], name?: string): ProviderCheck {
+function finish(command: string, revision: string, runs: ProviderCheck["runs"], checks: Check[], counts: ProviderCheck["counts"] | undefined, name: string | undefined, setup: () => number, t0: number): ProviderCheck {
   const failed = checks.filter((c) => c.verdict === "fails");
   const order = Object.keys(RULES);
   checks.sort((a, b) => order.indexOf(a.rule) - order.indexOf(b.rule));
@@ -299,7 +308,8 @@ function finish(command: string, revision: string, runs: ProviderCheck["runs"], 
     : name
       ? "hs verify (runs it, judges, accepts the first snapshot), then hs ratchets --update (writes the census)"
       : `declare it in .haystack ([provider.NAME] command = ${JSON.stringify(command)}), then hs verify and hs ratchets --update`;
-  return { schema: CHECK_SCHEMA, command, revision, runs, ...(counts ? { counts } : {}), checks, outcome: failed.length ? "fails" : "holds", next };
+  const timings = { setup_ms: setup(), provider_ms: runs.reduce((a, r) => a + r.ms, 0), total_ms: Math.round(performance.now() - t0) };
+  return { schema: CHECK_SCHEMA, command, revision, timings, runs, ...(counts ? { counts } : {}), checks, outcome: failed.length ? "fails" : "holds", next };
 }
 
 /** The smallest corrective action for the first failure. */
@@ -334,6 +344,7 @@ export function renderCheck(r: ProviderCheck): string {
     for (const d of c.detail.slice(0, 5)) lines.push(`      ${d}`);
     if (c.detail.length > 5) lines.push(`      … ${c.detail.length - 5} more`);
   }
-  lines.push("", `  runs: ${r.runs.map((x) => `${x.where} ${x.ms} ms`).join(" · ")}`, "", `${r.outcome === "holds" ? "✓ the provider is ready" : "✗ not ready"}. Next: ${r.next}`);
+  const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+  lines.push("", `  time: ${secs(r.timings.total_ms)} in all`, `    setup (worktree, [adopt] link and setup)  ${r.timings.setup_ms ? secs(r.timings.setup_ms) : "none"}`, `    provider (${r.runs.length} run${r.runs.length === 1 ? "" : "s"})  ${secs(r.timings.provider_ms)}: ${r.runs.map((x) => `${x.where} ${secs(x.ms)}`).join(" · ")}`, "", `${r.outcome === "holds" ? "✓ the provider is ready" : "✗ not ready"}. Next: ${r.next}`);
   return lines.join("\n");
 }

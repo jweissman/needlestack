@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
-import { adoptParity, applyAdoption, planAdoption, planPromotion, renderParity, type ParityRun } from "./adopt.ts";
+import { adoptParity, applyAdoption, planAdoption, planPromotion, renderParity, renderPlan, testTimeout, testTopology, type ParityRun } from "./adopt.ts";
 import { manifest, validate } from "../../../packages/provider/src/index.ts";
 import { controlPlane, propose, type Discovery } from "./init.ts";
 import { gateReadiness, REQUIRED_CASES, type ShadowObservation } from "./shadow.ts";
@@ -367,4 +367,108 @@ test("a native gate that misses a deleted row is stricter-hs, not a disagreement
   expect(r.established).toBe(true);
   expect(r.cases.find((c) => c.case === "missing item")).toMatchObject({ verdict: "stricter" });
   expect(r.disagreements).toBe(0);
+}, 60_000);
+
+// ── NS-537, NS-538, NS-540: robust adoption (Kyrie, issue #10) ──────────────────────────────────────────────────
+
+const TEST_FILE = "test/haystack-adoption.test.ts";
+const repoWith = (files: Record<string, string>) => {
+  const root = dir();
+  writeFileSync(join(root, "package.json"), files["package.json"] ?? "{}");
+  for (const [path, text] of Object.entries(files)) {
+    if (path === "package.json") continue;
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+};
+
+test("a repository with a lane file or a CI shard gets no test file, names what it found, and says the workflow validates (NS-540)", () => {
+  for (const files of <Record<string, string>[]>[
+    { "test/lanes.json": "{}" },
+    { ".github/workflows/ci.yml": "jobs:\n  t:\n    strategy:\n      matrix:\n        shard: [1, 2]\n    steps:\n      - run: bun test --shard=${{ matrix.shard }}/2\n" },
+    { "package.json": JSON.stringify({ scripts: { test: "bun scripts/test-lane.ts push | xargs bun test" } }) },
+    { "bunfig.toml": '[test]\npathIgnorePatterns = ["e2e/**"]\n' },
+  ]) {
+    const root = repoWith(files);
+    const plan = planAdoption(root, { command: "bun p.ts" });
+    expect(plan.files.map((f) => f.path)).not.toContain(TEST_FILE);
+    expect(plan.topology.length).toBeGreaterThan(0);
+    expect(plan.validation).toMatchObject({ where: "workflow", path: ".github/workflows/haystack-shadow.yml" });
+    expect(plan.validation.why).toContain("lane or shard");
+    expect(plan.notes.join("\n")).toContain("--test-file");
+    expect(renderPlan(plan)).toContain("validation lives in: workflow");
+    // The workflow does the validating: it runs the provider check.
+    expect(plan.files.find((f) => f.path.endsWith("haystack-shadow.yml"))!.text).toContain("hs provider check --name native");
+  }
+});
+
+test("--test-file writes the test file anyway, saying it changes membership (NS-540)", () => {
+  const root = repoWith({ "test/lanes.json": "{}" });
+  const plan = planAdoption(root, { command: "bun p.ts", testFile: true });
+  expect(plan.files.map((f) => f.path)).toContain(TEST_FILE);
+  expect(plan.validation).toMatchObject({ where: "test file", path: TEST_FILE });
+  expect(plan.topology.map((t) => t.where)).toContain("test/lanes.json");
+});
+
+test("a plain repository keeps today's behaviour: the test file, no topology (NS-540)", () => {
+  const root = repoWith({ "src/a.ts": "" });
+  const plan = planAdoption(root, { command: "bun p.ts" });
+  expect(plan.files.map((f) => f.path)).toEqual([".haystack", TEST_FILE, ".github/workflows/haystack-shadow.yml"]);
+  expect(plan.topology).toEqual([]);
+  expect(plan.validation).toMatchObject({ where: "test file", path: TEST_FILE });
+  expect(renderPlan(plan)).toContain(`validation lives in: test file ${TEST_FILE}`);
+  expect(JSON.parse(JSON.stringify(plan)).validation.where).toBe("test file");
+  // hs's own workflow step is not itself a topology.
+  mkdirSync(join(root, ".github/workflows"), { recursive: true });
+  writeFileSync(join(root, ".github/workflows/haystack-shadow.yml"), "# shard\n");
+  expect(testTopology(root)).toEqual([]);
+  // A bunfig with no roots or ignore patterns, and a plain matrix, are not topology either.
+  writeFileSync(join(root, "bunfig.toml"), "[test]\nsmol = true\n");
+  writeFileSync(join(root, ".github/workflows/ci.yml"), "strategy:\n  matrix:\n    os: [a, b]\n");
+  expect(testTopology(root)).toEqual([]);
+});
+
+test("the generated test checks the exit status with stderr before parsing, and never rides bun's 5 s default (NS-537)", () => {
+  const text = (root: string) => planAdoption(root, { command: "bun p.ts" }).files.find((f) => f.path === TEST_FILE)!.text;
+  const plain = text(repoWith({ "src/a.ts": "" }));
+  expect(plain).toContain("const TIMEOUT = 60000;");
+  expect(plain).toContain("}, TIMEOUT);");
+  expect(plain.indexOf("toBe(0)")).toBeLessThan(plain.indexOf("JSON.parse"));
+  expect(plain).toContain("stderr");
+  expect(plain).toContain("exitCode");
+  expect(plain).toContain("timeout: TIMEOUT - 1000");
+  // The repository's own timeout: bunfig's, or one passed in its test script.
+  expect(text(repoWith({ "bunfig.toml": "[test]\ntimeout = 20000\n" }))).toContain("const TIMEOUT = 20000;");
+  expect(text(repoWith({ "package.json": JSON.stringify({ scripts: { test: "bun test --timeout 30000 src" } }) }))).toContain("const TIMEOUT = 30000;");
+  expect(testTimeout(repoWith({ "bunfig.toml": '[install]\ntimeout = 5\n[test]\nsmol = true\n' }))).toBeUndefined();
+  // And it is valid TypeScript that runs: an hs that fails prints its stderr, not a JSON parse error.
+  const root = repoWith({ "src/a.ts": "" });
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "hs"), "#!/bin/sh\necho 'boom: no setup' >&2\nexit 3\n");
+  Bun.spawnSync(["chmod", "+x", join(bin, "hs")]);
+  mkdirSync(join(root, "test"), { recursive: true });
+  writeFileSync(join(root, TEST_FILE), plain);
+  const r = Bun.spawnSync([process.execPath, "test", TEST_FILE], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const out = r.stdout.toString() + r.stderr.toString();
+  expect(r.exitCode).not.toBe(0);
+  expect(out).toContain("exited 3");
+  expect(out).toContain("boom: no setup");
+  expect(out).not.toContain("JSON Parse error");
+}, 60_000);
+
+test("parity reports setup apart from the provider and the gates, in json and in text (NS-538)", async () => {
+  const root = needy('link = ["deps"]');
+  const r = await parityIn(root);
+  const t = r.timings!;
+  expect(t.provider_runs).toBeGreaterThan(0);
+  expect(t.total_ms).toBeGreaterThanOrEqual(t.setup_ms + t.provider_ms);
+  expect(typeof t.setup_ms).toBe("number");
+  expect(r.cases.find((c) => c.case === "unchanged")!.hs!.ms).toBeGreaterThan(0);
+  expect(r.cases.find((c) => c.case === "unchanged")!.oracle!.ms).toBeGreaterThanOrEqual(0);
+  const text = renderParity(r);
+  expect(text).toContain("setup (worktree, [adopt] link and setup)");
+  expect(text).toContain("provider (");
+  expect(JSON.parse(JSON.stringify(r)).timings.setup_ms).toBe(t.setup_ms);
 }, 60_000);

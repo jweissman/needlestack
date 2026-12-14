@@ -33,10 +33,26 @@ export interface PlannedFile {
   action: "write" | "keep" | "remove";
 }
 
+/** NS-540: explicit configuration that decides which test files run where. */
+export interface TopologyFinding {
+  where: string;
+  what: string;
+}
+
+/** NS-540: where the provider's validation will live, and why. */
+export interface Validation {
+  where: "test file" | "workflow";
+  path: string;
+  why: string;
+}
+
 export interface AdoptPlan {
   name: string;
   command: string;
   oracle?: string;
+  /** NS-540: the explicit test lane / shard configuration found (empty when there is none). */
+  topology: TopologyFinding[];
+  validation: Validation;
   files: PlannedFile[];
   notes: string[];
   next: string[];
@@ -61,8 +77,72 @@ function worktreeNeeds(root: string): string {
   return `${link}\n# setup = "${manager(root) === "bun" ? "bun install --frozen-lockfile" : "…"}"   # or a declared command run once in each throwaway worktree, after the links`;
 }
 
+const read = (root: string, path: string): string | undefined => {
+  try {
+    return readFileSync(join(root, path), "utf8");
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * NS-540: explicit test lane or shard configuration: a lanes/shards file under a test directory, bunfig.toml's test
+ * roots and ignore patterns, CI workflows that shard or split the suite, a package script that splits the file list.
+ * A file added under the tests changes which lane or shard runs what (a modulo shard moves every file after it).
+ */
+export function testTopology(root: string): TopologyFinding[] {
+  const found: TopologyFinding[] = [];
+  for (const dir of ["test", "tests", "__tests__", "."])
+    for (const f of ["lanes.json", "lanes.toml", "lanes.yml", "shards.json", "test-lanes.json"]) {
+      const path = dir === "." ? f : `${dir}/${f}`;
+      if (existsSync(join(root, path))) found.push({ where: path, what: "a lane file: it says which test files run in which lane" });
+    }
+  const bunfig = read(root, "bunfig.toml");
+  const section = bunfig && /^\[test\][^\n]*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(bunfig)?.[1];
+  for (const key of ["root", "pathIgnorePatterns"]) if (section && new RegExp(`^\\s*${key}\\s*=`, "m").test(section)) found.push({ where: "bunfig.toml", what: `[test] ${key}: it chooses which paths are tests` });
+  const shardWord = /--shard\b|\bshards?\b|\bsharded\b/i;
+  for (const dir of [".github/workflows"]) {
+    let names: string[] = [];
+    try {
+      names = new Bun.Glob("*.{yml,yaml}").scanSync({ cwd: join(root, dir) }) as unknown as string[];
+      names = [...names].sort();
+    } catch {}
+    for (const n of names) {
+      if (n === WORKFLOW.split("/").pop()) continue;
+      const text = read(root, `${dir}/${n}`) ?? "";
+      const hit = text.split("\n").find((l) => !l.trim().startsWith("#") && shardWord.test(l));
+      if (hit) found.push({ where: `${dir}/${n}`, what: `CI splits the suite (${hit.trim().slice(0, 70)})` });
+    }
+  }
+  try {
+    const scripts = JSON.parse(read(root, "package.json") ?? "{}").scripts ?? {};
+    for (const [k, v] of Object.entries<string>(scripts))
+      if (typeof v === "string" && /--shard\b|\bshards?\b|test-lane|lanes?\.json|\bsplit\b.*\btests?\b/i.test(v)) found.push({ where: `package.json scripts.${k}`, what: `a script that splits or selects the test file list (${v.slice(0, 60)})` });
+  } catch {}
+  return found;
+}
+
+/** NS-537: the repository's own test timeout in ms, when it declares one: bunfig.toml [test] timeout, or --timeout in a test script. */
+export function testTimeout(root: string): number | undefined {
+  const bunfig = read(root, "bunfig.toml");
+  const section = bunfig && /^\[test\][^\n]*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(bunfig)?.[1];
+  const m = section && /^\s*timeout\s*=\s*([\d_]+)/m.exec(section);
+  if (m) return Number(m[1]!.replace(/_/g, ""));
+  try {
+    const scripts = JSON.parse(read(root, "package.json") ?? "{}").scripts ?? {};
+    for (const v of Object.values<string>(scripts)) {
+      const t = typeof v === "string" && /\bbun\s+test\b[^&|;]*--timeout[= ]\s*(\d+)/.exec(v);
+      if (t) return Number(t[1]);
+    }
+  } catch {}
+  return undefined;
+}
+
+/** NS-537: a generous explicit timeout where the repository declares none (bun's own default is 5 s: a cold run crosses it). */
+export const TEST_TIMEOUT_MS = 60_000;
+
 /** NS-353: every file adoption would write, and why. Writes nothing. */
-export function planAdoption(root: string, opts: { command?: string; name?: string; oracle?: string; inputs?: string[] }): AdoptPlan {
+export function planAdoption(root: string, opts: { command?: string; name?: string; oracle?: string; inputs?: string[]; testFile?: boolean }): AdoptPlan {
   const name = opts.name ?? "native";
   const command = opts.command ?? `bun ${SKELETON}`;
   const notes: string[] = [];
@@ -161,27 +241,24 @@ console.log(JSON.stringify({ schema: 1, revision, summary, ...sorted }));
 `,
     );
 
-  if (manager(root))
+  // NS-540: with explicit lane or shard configuration, a new test file changes which lane or shard runs what, so none
+  // is written unless asked (--test-file); the validation then lives in the workflow, outside the test tree.
+  const topology = testTopology(root);
+  const wantTest = manager(root) && (!topology.length || opts.testFile);
+  let validation: Validation;
+  if (wantTest) {
+    const timeout = testTimeout(root);
+    validation = { where: "test file", path: TEST, why: topology.length ? "written because --test-file asked; it changes test membership (see the configuration found)" : "no test lane or shard configuration found: the contract is checked in the repository's own tests" };
     plan(
       TEST,
-      "the provider's contract, checked in this repository's own tests (and, with HS_ADOPTION_PARITY=1, parity with the native gate)",
-      `// Written by hs adopt provider: the ${name} provider keeps hs's provider contract. Skipped where hs is not installed.
-import { expect, test } from "bun:test";
-
-const hs = (...args: string[]) => Bun.spawnSync(["hs", ...args], { stdout: "pipe", stderr: "pipe" });
-
-test.skipIf(!Bun.which("hs"))("the ${name} provider holds hs's provider contract", () => {
-  const report = JSON.parse(hs("provider", "check", "--name", ${q(name)}, "--no-worktree", "--json").stdout.toString());
-  expect(report.checks.filter((c: { verdict: string }) => c.verdict === "fails")).toEqual([]);
-});
-
-test.skipIf(!Bun.which("hs") || !process.env.HS_ADOPTION_PARITY)("hs verify and the native gate agree on every mutation", () => {
-  const report = JSON.parse(hs("adopt", "parity", "--json").stdout.toString());
-  expect(report.cases.filter((c: { verdict: string }) => c.verdict === "disagree")).toEqual([]);
-});
-`,
+      `the provider's contract, checked in this repository's own tests (and, with HS_ADOPTION_PARITY=1, parity with the native gate); ${timeout ? `its timeout is the repository's own, ${timeout} ms` : `no repository timeout is declared, so each test takes ${TEST_TIMEOUT_MS / 1000} s, not bun's 5 s`}`,
+      adoptionTest(name, timeout ?? TEST_TIMEOUT_MS),
     );
-  else notes.push(`no package.json: no test skeleton; run hs provider check --name ${name} in CI instead`);
+  } else {
+    validation = { where: "workflow", path: WORKFLOW, why: topology.length ? "this repository configures test lanes or shards: a new test file would change which lane or shard runs what, so the check runs from the workflow, outside the test tree (hs adopt provider --test-file writes the test file anyway)" : "no package.json: no test file; the workflow runs hs provider check" };
+    if (topology.length) notes.push(`not written: ${TEST}. Found test lane or shard configuration (${topology.map((t) => t.where).join(", ")}): a new test file would change lane or shard membership, as it did on Kyrie. The workflow step "hs provider check --name ${name}" validates the provider instead; pass --test-file to write ${TEST} anyway`);
+    else notes.push(`no package.json: no test skeleton; run hs provider check --name ${name} in CI instead`);
+  }
 
   const pin = pinnable();
   if (!pin) notes.push("this hs is not a clean commit, so the workflow installs an unpinned hs: adopt from a tagged hs to pin it");
@@ -236,11 +313,44 @@ ${m && deps[m] ? `      - run: ${deps[m]}\n` : ""}      - run: bun install --glo
     `hs adopt parity                         ${opts.oracle ? "the native gate and hs verify over the same mutations" : "needs [adopt] oracle: the native gate to compare with"}`,
     "hs shadow --adoption, then hs shadow report --gate-readiness      evidence per revision, and what still blocks promotion",
   ];
-  return { name, command, ...(opts.oracle ? { oracle: opts.oracle } : {}), files, notes, next };
+  return { name, command, ...(opts.oracle ? { oracle: opts.oracle } : {}), topology, validation, files, notes, next };
+}
+
+/** NS-537: the generated contract test. It asserts the exit status, with stderr, before it parses stdout, and never rides bun's 5 s default. */
+function adoptionTest(name: string, timeout: number): string {
+  return `// Written by hs adopt provider: the ${name} provider keeps hs's provider contract. Skipped where hs is not installed.
+import { expect, test } from "bun:test";
+
+// The repository's own timeout where it declares one, else a generous explicit one: a cold run (the repository's
+// bootstrap, a cold cache) crosses bun's 5 s default, and the test then parsed nothing and said "JSON parse error".
+const TIMEOUT = ${timeout};
+
+// Runs hs, and fails with its exit status and stderr (before anything is parsed) when it did not exit 0.
+function hs(...args: string[]) {
+  const r = Bun.spawnSync(["hs", ...args], { stdout: "pipe", stderr: "pipe", timeout: TIMEOUT - 1000 });
+  const stdout = r.stdout.toString();
+  const stderr = r.stderr.toString();
+  expect(r.exitCode, \`hs \${args.join(" ")} exited \${r.exitCode}\${r.signalCode ? \` (\${r.signalCode}: past \${TIMEOUT - 1000} ms?)\` : ""}\\nstderr: \${stderr.trim() || "(empty)"}\\nstdout: \${stdout.slice(0, 600) || "(empty)"}\`).toBe(0);
+  return JSON.parse(stdout);
+}
+
+test.skipIf(!Bun.which("hs"))("the ${name} provider holds hs's provider contract", () => {
+  const report = hs("provider", "check", "--name", ${q(name)}, "--no-worktree", "--json");
+  expect(report.checks.filter((c: { verdict: string }) => c.verdict === "fails")).toEqual([]);
+}, TIMEOUT);
+
+test.skipIf(!Bun.which("hs") || !process.env.HS_ADOPTION_PARITY)("hs verify and the native gate agree on every mutation", () => {
+  const report = hs("adopt", "parity", "--json");
+  expect(report.cases.filter((c: { verdict: string }) => c.verdict === "disagree")).toEqual([]);
+}, TIMEOUT * 5);
+`;
 }
 
 export function renderPlan(p: AdoptPlan, applied = false): string {
   const out = [`ADOPT PROVIDER  ${p.name}: ${p.command}${p.oracle ? `  ·  oracle: ${p.oracle}` : ""}`, ""];
+  out.push(`  validation lives in: ${p.validation.where} ${p.validation.path}`, `         ${p.validation.why}`);
+  for (const t of p.topology ?? []) out.push(`         found ${t.where}: ${t.what}`);
+  out.push("");
   for (const f of p.files) {
     out.push(`  ${f.action === "write" ? (applied ? "wrote" : "write") : "keep "}  ${f.path}`, `         ${f.why}`);
     if (!applied && f.action === "write") out.push(...f.text.trimEnd().split("\n").map((l) => `         │ ${l}`));
@@ -272,6 +382,8 @@ export function applyAdoption(root: string, p: { files: PlannedFile[] }): string
 
 export interface Disposition {
   exit: number;
+  /** NS-538: how long this run took. */
+  ms?: number;
   /** Whether it failed. */
   fails: boolean;
   /** Which of the case's vanished identities its output names. */
@@ -324,15 +436,22 @@ export interface ParityRun {
    */
   established?: boolean;
   baseline?: { failures: BaselineFailure[]; next: string[] };
+  /**
+   * NS-538: where the time went, so lane placement and optimisation are obvious. `setup_ms` is the worktree and
+   * [adopt] link / setup (repository bootstrap); `census_ms` makes a census not yet committed; `provider_ms` is every
+   * run of the provider command; each case's own hs and oracle runs carry `ms`.
+   */
+  timings?: { setup_ms: number; census_ms: number; provider_ms: number; provider_runs: number; hs_ms: number; oracle_ms: number; total_ms: number };
 }
 
 export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"] as const;
 
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
 
-function provided(cwd: string, command: string): { exit: number; stderr: string; ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number }[]; pins?: { id: string; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string }[] } } {
+function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number }[]; pins?: { id: string; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string }[] } } {
+  const t = performance.now();
   const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
-  const base = { exit: r.exitCode ?? 1, stderr: r.stderr.toString() };
+  const base = { exit: r.exitCode ?? 1, ms: Math.round(performance.now() - t), stderr: r.stderr.toString() };
   try {
     const m = JSON.parse(r.stdout.toString());
     return { ...base, ids: new Set([...(m.items ?? []), ...(m.pins ?? []), ...(m.capabilities ?? [])].map((x: { id: string }) => x.id)), manifest: m };
@@ -341,13 +460,14 @@ function provided(cwd: string, command: string): { exit: number; stderr: string;
   }
 }
 
-function run(argv: string[], cwd: string): { exit: number; out: string; err: string } {
+function run(argv: string[], cwd: string): { exit: number; ms: number; out: string; err: string } {
+  const t = performance.now();
   const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
-  return { exit: r.exitCode ?? 1, out: `${r.stdout.toString()}\n${r.stderr.toString()}`, err: r.stderr.toString() || r.stdout.toString() };
+  return { exit: r.exitCode ?? 1, ms: Math.round(performance.now() - t), out: `${r.stdout.toString()}\n${r.stderr.toString()}`, err: r.stderr.toString() || r.stdout.toString() };
 }
 
-function disposition(r: { exit: number; out: string; err?: string }, removed: string[], families = false): Disposition {
-  const d: Disposition = { exit: r.exit, fails: r.exit !== 0, names: removed.filter((id) => r.out.includes(id)) };
+function disposition(r: { exit: number; ms?: number; out: string; err?: string }, removed: string[], families = false): Disposition {
+  const d: Disposition = { exit: r.exit, ...(r.ms !== undefined ? { ms: r.ms } : {}), fails: r.exit !== 0, names: removed.filter((id) => r.out.includes(id)) };
   if (r.exit !== 0 && r.err !== undefined) d.tail = tail(r.err);
   if (families) {
     const last = r.out.trim().split("\n").reverse().find((l) => l.startsWith("{") && l.includes('"evidence"'));
@@ -400,9 +520,20 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
   const revision = git(root, "rev-parse", "HEAD").stdout.toString().trim();
   const wt = mkdtempSync(join(tmpdir(), "hs-adopt-parity-"));
   const cases: ParityCase[] = [];
+  const t0 = performance.now();
+  let setupMs = 0;
+  let censusMs = 0;
+  const providerMs: number[] = [];
   const hs = (...a: string[]) => run([...(opts.self ?? selfArgv()), "--root", wt, ...a], wt);
   const census = provider.census;
   // The run, recorded. `failures` (NS-476): the unchanged case did not pass on both sides, so every case but it is "not judged".
+  const sum = (xs: (number | undefined)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
+  const timings = () => ({ setup_ms: setupMs, census_ms: censusMs, provider_ms: sum(providerMs), provider_runs: providerMs.length, hs_ms: sum(cases.map((c) => c.hs?.ms)), oracle_ms: sum(cases.map((c) => c.oracle?.ms)), total_ms: Math.round(performance.now() - t0) });
+  const prov = (cwd: string, command: string) => {
+    const r = provided(cwd, command);
+    providerMs.push(r.ms);
+    return r;
+  };
   const finishRun = (failures?: BaselineFailure[]): ParityRun => {
     if (failures) {
       const first = cases.find((c) => c.case === "unchanged");
@@ -413,7 +544,7 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
           : { case: label, kind: "source", removed: [], verdict: "not judged", why: "the unchanged case does not pass on both sides, so nothing can be told from a change" });
     }
     const v = toolVersion();
-    const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length, ...(failures ? { established: false, baseline: { failures, next: baselineNext(root, config, failures) } } : { established: true }) };
+    const out: ParityRun = { schema: 1, at: new Date().toISOString(), revision, tool: `${v.version}@${v.revision}`, provider: name, ...(oracle ? { oracle } : {}), cases, disagreements: cases.filter((c) => c.verdict === "disagree").length, timings: timings(), ...(failures ? { established: false, baseline: { failures, next: baselineNext(root, config, failures) } } : { established: true }) };
     if (!isPure()) {
       const path = localState(root, "adopt.ndjson");
       mkdirSync(dirname(path), { recursive: true });
@@ -425,17 +556,20 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
     const added = git(root, "worktree", "add", "--detach", "-q", wt, "HEAD");
     if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
     const prepared = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
+    setupMs = Math.round(performance.now() - t0);
     if (!prepared.ok) return finishRun([{ side: "worktree setup", what: "the worktree could not be prepared", lines: prepared.problem! }]);
     const wtState = git(wt, "rev-parse", "--absolute-git-dir").stdout.toString().trim();
     // A census not yet committed is made here, in the worktree: the harness needs one; the repository's is untouched.
     if (census && !existsSync(join(wt, census))) {
+      const tc = performance.now();
       hs("verify");
       hs("ratchets", "--update");
+      censusMs = Math.round(performance.now() - tc);
     }
     // The census, and the linked paths: a symlink is untracked unless .gitignore matches it as a file, and git clean would remove it.
     const keep = [...(census ? [census] : []), ...(config.adopt?.link ?? []).map((l) => l.replace(/\/+$/, ""))].flatMap((e) => ["-e", e]);
     const restore = () => (git(wt, "checkout", "--", "."), git(wt, "clean", "-fdq", ...keep));
-    const base = provided(wt, provider.command);
+    const base = prov(wt, provider.command);
     const gates = (removed: string[]) => ({
       hs: disposition(hs("verify", "--json"), removed, true),
       ...(oracle ? { oracle: disposition(run(["sh", "-c", oracle], wt), removed) } : {}),
@@ -489,7 +623,7 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
         restore();
         continue;
       }
-      const after = provided(wt, provider.command);
+      const after = prov(wt, provider.command);
       const removed = [...base.ids].filter((id) => !after.ids.has(id)).sort();
       if (!removed.length) cases.push({ case: label, kind: "source", removed, verdict: "not run", why: `${how}: the provider still gives every identity` });
       else cases.push(judge({ case: label, kind: "source", removed, ...gates(removed) }, true));
@@ -562,6 +696,19 @@ export function parityRuns(root: string): ParityRun[] {
   });
 }
 
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** NS-538: where a parity run's time went, one line each: repository bootstrap apart from the provider and the gates. */
+export function timingLines(r: ParityRun): string[] {
+  const t = r.timings;
+  if (!t) return [];
+  return [
+    `  time: ${secs(t.total_ms)} in all`,
+    `    setup (worktree, [adopt] link and setup)  ${secs(t.setup_ms)}${t.census_ms ? `  ·  census made in the worktree  ${secs(t.census_ms)}` : ""}`,
+    `    provider (${t.provider_runs} run${t.provider_runs === 1 ? "" : "s"})  ${secs(t.provider_ms)}  ·  hs verify  ${secs(t.hs_ms)}${r.oracle ? `  ·  native gate  ${secs(t.oracle_ms)}` : ""}`,
+  ];
+}
+
 export function renderParity(r: ParityRun): string {
   const mark = { agree: "✓", stricter: "+", disagree: "✗", "not run": "?", "not judged": "-", "baseline fails": "✗" } as const;
   const out = [`ADOPT PARITY  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
@@ -570,7 +717,7 @@ export function renderParity(r: ParityRun): string {
     out.push(`  ${mark[c.verdict]} ${c.case.padEnd(20)} ${gates.padEnd(30)} ${c.why}`);
   }
   if (r.established === false) {
-    out.push("✗ parity not established: the unchanged case does not pass on both sides, so no case was judged", "");
+    out.push(...timingLines(r), "✗ parity not established: the unchanged case does not pass on both sides, so no case was judged", "");
     for (const f of r.baseline?.failures ?? []) out.push(`  ${f.side}${f.exit !== undefined ? ` (exit ${f.exit})` : ""}: ${f.what}`, ...(f.lines.length ? f.lines.map((l) => `    ${l}`) : ["    (it printed nothing)"]));
     out.push("", "Next:", ...(r.baseline?.next ?? []).map((n) => `  - ${n}`));
     return out.join("\n");
@@ -579,7 +726,7 @@ export function renderParity(r: ParityRun): string {
   const stricter = r.cases.filter((c) => c.verdict === "stricter");
   const ran = r.cases.length - notRun.length;
   const unrun = notRun.some((c) => c.why.includes("[adopt.mutations]")) ? " (no [adopt.mutations])" : notRun.some((c) => c.why.startsWith("no oracle")) ? " (no [adopt] oracle)" : "";
-  out.push("");
+  out.push("", ...timingLines(r), ...(r.timings ? [""] : []));
   if (r.disagreements) out.push(`✗ ${r.disagreements} disagreement${r.disagreements === 1 ? "" : "s"}: each is a reason not to promote yet`);
   else if (notRun.length) out.push(`? ${notRun.length} of ${r.cases.length} cases not run${unrun}: parity is incomplete; ${ran} that ran show no disagreement`);
   else out.push("✓ no disagreement");

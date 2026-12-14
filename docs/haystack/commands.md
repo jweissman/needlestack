@@ -516,8 +516,10 @@ hs init — what hs found here: one register, your tasks, CI (--apply keeps it)
 ```
 hs adopt — adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion
 
-  hs adopt provider --command CMD [--oracle CMD] [--name N] [--inputs "GLOB …"] [--apply] [--json]
-                                           the files a provider-backed gate needs, and why; --apply writes only those
+  hs adopt provider --command CMD [--oracle CMD] [--name N] [--inputs "GLOB …"] [--test-file] [--apply] [--json]
+                                           the files a provider-backed gate needs, and why; --apply writes only those.
+                                           With test lane or shard configuration found, no test file is planned (it would change
+                                           membership): the workflow validates; --test-file writes it anyway
   hs adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)
   hs adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain
   hs adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree

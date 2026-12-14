@@ -4,7 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkProvider, missingHint, readStdout } from "./providercheck.ts";
+import { checkProvider, missingHint, readStdout, renderCheck } from "./providercheck.ts";
 
 const PROVIDER = join(import.meta.dir, "../../../packages/provider/src/index.ts");
 const made: string[] = [];
@@ -183,3 +183,15 @@ test("a missing path is told from a missing package: uncommitted, generated, or 
   expect(missingHint(root, { link: ["node_modules"] }, "Cannot find package 'deem' from 'x.ts'")).toContain("node_modules is linked");
   expect(missingHint(root, undefined, "Cannot find module 'deem'")).toContain("add [adopt] link");
 });
+
+test("the check reports setup apart from the provider's own runs, and the total (NS-538)", async () => {
+  const root = repo();
+  const here = await checkProvider(root, "bun provide.ts", { worktree: false });
+  expect(here.timings.setup_ms).toBe(0);
+  expect(here.timings.provider_ms).toBe(here.runs.reduce((a, r) => a + r.ms, 0));
+  expect(here.timings.total_ms).toBeGreaterThanOrEqual(here.timings.provider_ms);
+  const there = await checkProvider(root, "bun provide.ts", { adopt: { setup: "sleep 0.3" } });
+  expect(there.timings.setup_ms).toBeGreaterThanOrEqual(300);
+  expect(renderCheck(there)).toContain("setup (worktree, [adopt] link and setup)");
+  expect(JSON.parse(JSON.stringify(there)).timings).toHaveProperty("total_ms");
+}, 60_000);
