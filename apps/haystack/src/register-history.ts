@@ -2,10 +2,13 @@
 // (the register source's own history, parsed with the register's parser), the landing receipts, the lanes and
 // the repository's text. Nothing is written.
 
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
+import { haystackDir, localState, stampSchemas } from "./state.ts";
 import { closingText, narrativeOf, expandSources, normalize, parseRegister, type Item } from "./register.ts";
 
 export const HISTORY_COMMITS = 300;
@@ -74,6 +77,78 @@ function rowAt(text: string, source: string, id: string, config: RegisterConfig)
   return item && { ...item, reason: cells ? closingText(cells, item.state) || narrativeOf(cells, item.state) : "" };
 }
 
+const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
+const INDEX_FILE = "citations.json";
+/** An id with more hits than this is not stored; it is searched directly (the index stays small, and exact). */
+const INDEX_CAP = 200;
+interface CitationIndex {
+  tree: string;
+  prefixes: string[];
+  /** Per id, its `file:line` hits in the committed tree; an id over the cap is absent from here and searched directly. */
+  ids: Record<string, string[]>;
+  over: string[];
+}
+
+const direct = (root: string, id: string, paths: string[]): string[] =>
+  git(root, ["grep", "-I", "-n", "-w", "-F", "-e", id, "--", ...paths]).split("\n").filter(Boolean).map((l) => l.split(":").slice(0, 2).join(":"));
+
+/** The citation index of HEAD's tree for these prefixes: one `git grep` of the committed tree for every id (NS-548), kept in the clone's state. */
+function citationIndex(root: string, prefixes: string[], tree: string): CitationIndex {
+  const file = localState(root, INDEX_FILE);
+  const use = haystackDir(root) !== undefined;
+  if (use && existsSync(file)) {
+    try {
+      const k = JSON.parse(readFileSync(file, "utf8")) as CitationIndex;
+      if (k.tree === tree && prefixes.every((p) => k.prefixes.includes(p))) return k;
+    } catch {}
+  }
+  const t0 = performance.now();
+  const known = new Set(prefixes);
+  const ids: Record<string, Set<string>> = {};
+  const pat = `(${[...known].map(idPattern).join("|")})[-_]?[0-9]+`;
+  for (const l of git(root, ["grep", "-I", "-n", "-w", "-o", "-E", "-e", pat, tree, "--", "."]).split("\n")) {
+    if (!l.startsWith(`${tree}:`)) continue;
+    const m = /^(.*?):(\d+):(.+)$/.exec(l.slice(tree.length + 1));
+    if (m) (ids[m[3]!] ??= new Set()).add(`${m[1]}:${m[2]}`);
+  }
+  const out: CitationIndex = { tree, prefixes: [...known].sort(), ids: {}, over: [] };
+  for (const [id, set] of Object.entries(ids)) {
+    if (set.size > INDEX_CAP) out.over.push(id);
+    else out.ids[id] = [...set];
+  }
+  const took = performance.now() - t0;
+  if (took > 1000) console.error(`hs: indexed citations at ${git(root, ["rev-parse", "--short", "HEAD"]).trim()} (${(took / 1000).toFixed(1)} s), once per commit`);
+  if (use) {
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      stampSchemas(dirname(file));
+      const tmp = `${file}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(out));
+      renameSync(tmp, file);
+    } catch {}
+  }
+  return out;
+}
+
+/** The files citing `id` as `file:line`, as `git grep -w -F` over the working tree of tracked files would say, the register's sources excluded. */
+function citations(root: string, config: RegisterConfig, id: string, sources: string[]): string[] {
+  const excluded = (f: string) => sources.some((s) => f === s || f.startsWith(`${s}/`));
+  const everything = () => direct(root, id, [".", ...sources.map((s) => `:(exclude)${s}`)]);
+  if (!/^[A-Za-z]+[-_]?\d+$/.test(id)) return everything();
+  const tree = git(root, ["rev-parse", "--verify", "-q", "HEAD^{tree}"]).trim();
+  if (!tree) return everything();
+  const idx = citationIndex(root, [...new Set([...(config.prefixes ?? []), idPrefix(id)])], tree);
+  if (idx.over.includes(id)) return everything();
+  // Tracked files that differ from HEAD (edited, staged, added, deleted) are read as they are now; the rest as committed.
+  const changed = git(root, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]).split("\0").filter(Boolean);
+  const gone = new Set(changed);
+  const at = (h: string) => h.slice(0, h.lastIndexOf(":"));
+  const hits = (idx.ids[id] ?? []).filter((h) => !gone.has(at(h)) && !excluded(at(h)));
+  const live = changed.filter((f) => !excluded(f) && existsSync(`${root}/${f}`));
+  for (let i = 0; i < live.length; i += 400) hits.push(...direct(root, id, live.slice(i, i + 400)));
+  return hits.sort((a, b) => (at(a) === at(b) ? Number(a.slice(at(a).length + 1)) - Number(b.slice(at(b).length + 1)) : at(a) < at(b) ? -1 : 1));
+}
+
 export async function registerHistory(root: string, config: RegisterConfig, id: string): Promise<History | undefined> {
   const sources = expandSources(root, config.sources).filter((s) => !s.startsWith("provider:"));
   const log = sources.length
@@ -120,10 +195,7 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
     })
     .filter((c) => re.test(c.subject))
     .reverse();
-  const hits = git(root, ["grep", "-I", "-n", "-w", "-F", "-e", id, "--", ".", ...sources.map((s) => `:(exclude)${s}`)])
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => l.split(":").slice(0, 2).join(":"));
+  const hits = citations(root, config, id, sources);
 
   if (!events.length && !landings.length && !lanes.length && !cited.length && !hits.length) return undefined;
   return {

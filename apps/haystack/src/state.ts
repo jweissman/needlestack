@@ -32,6 +32,7 @@ export const STORES: Store[] = [
   { path: "cache.json", class: "cache", version: 1, what: "check results, reused while their declared inputs are unchanged" },
   { path: "inputs-sets.json", class: "cache", version: 1, what: "per set of declared inputs, the stat fingerprint of its files and the content key it gave, so an unchanged set is not read again (NS-530)" },
   { path: "inputs-files.json", class: "cache", version: 1, what: "per input file, its size, mtime and inode and its content hash, so only changed files are read again (NS-530)" },
+  { path: "citations.json", class: "cache", version: 1, what: "per id of the register's prefixes, the file:line places that cite it in HEAD's tree, rebuilt once per commit (NS-548)" },
   { path: "history.json", class: "cache", version: 1, what: "the register's committed history as changes per commit, so a command parses only commits it has not seen" },
   { path: "stats-cache.json", class: "cache", version: 1, what: "what hs stats computed, reused while HEAD, the refs and the files it reads are unchanged" },
   { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
