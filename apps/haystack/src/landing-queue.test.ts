@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { queueFile, readQueue, transition } from "./landing-queue.ts";
+import { queueFile, readQueue, renderQueue, transition, type QueueItem } from "./landing-queue.ts";
 import { serveMcp } from "./mcp.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -180,5 +180,39 @@ describe("the landing queue (NS-362)", () => {
     expect(readsOnly(command, ["landing", "queue"])).toBe(true);
     expect(readsOnly(command, ["landing", "enqueue", "alpha", "--apply"])).toBe(false);
     expect(readsOnly(command, ["landing", "hold", "Q-1", "--apply"])).toBe(false);
+  });
+});
+
+describe("NS-565: a failed entry's headline", () => {
+  const failed = (why: string, extra: Partial<QueueItem> = {}): QueueItem => ({ kind: "entry", id: "Q-ad0eb8", at: "2026-12-14T17:00:00Z", by: "t", refs: [{ name: "rules-arith", sha: "f".repeat(40), kind: "lane" }], batch: false, trunk: "main", tags: [], state: "failed", since: "2026-12-14T17:00:30Z", why, history: [], ...extra });
+  const view = (i: QueueItem) => renderQueue({ items: [i], faults: [] }, { now: new Date("2026-12-14T17:01:00Z") });
+
+  test("leads with the failing requirement and test, then a next: line; not the command or the count", () => {
+    const why = "hs land: gate-failed; gate land: repo:fast: $ bun scripts/test-ultrafast.ts · repo:fast: 190 spec files under 0.25 s each that start no world · repo:rules: (fail) arithmetic > takes a product before a sum [7.06ms]";
+    const out = view(failed(why));
+    const lines = out.split("\n");
+    expect(lines.some((l) => l.trim() === "failed: repo:rules: (fail) arithmetic > takes a product before a sum")).toBe(true);
+    expect(out).not.toContain("$ bun scripts");
+    expect(out).not.toContain("190 spec files");
+    const next = lines.find((l) => l.trim().startsWith("next:"))!;
+    expect(next).toContain("hs landing resume Q-ad0eb8 --apply");
+    expect(next).toContain("enqueue");
+  });
+
+  test("a left-out entry's order line does not repeat the whole reason", () => {
+    const out = view(failed("left out of Q-b1d5b1: rules-arith: fails gate land: repo:rules: (fail) arithmetic > sums [7ms]; failed at rules-arith@ffffffff", { reason: "left out of Q-b1d5b1: rules-arith: fails gate land: repo:rules: (fail) arithmetic > sums [7ms]" }));
+    expect(out).toContain("failed: repo:rules: (fail) arithmetic > sums");
+    expect(out).toContain("order: left out of Q-b1d5b1");
+    expect(out).not.toContain("order: left out of Q-b1d5b1:");
+  });
+
+  test("with no failing test line it keeps the reason, still with a next: line", () => {
+    const out = view(failed("rules-arith moved since it was enqueued (aaaaaaaa → bbbbbbbb); enqueue it again"));
+    expect(out).toContain("failed: rules-arith moved since it was enqueued");
+    expect(out).toContain("next:");
+  });
+
+  test("other states have no next: line", () => {
+    expect(view(failed("held for now", { state: "held" }))).not.toContain("next:");
   });
 });

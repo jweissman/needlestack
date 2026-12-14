@@ -207,6 +207,14 @@ export function age(iso: string, now: Date): string {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`;
 }
 
+/** NS-565: what a failed entry's reason says first: the failing requirement and its first failing test line, else the reason with its command lines dropped. The whole reason stays in --json. */
+export function failureHeadline(why: string): string {
+  const m = /([A-Za-z0-9_.:-]+: \(fail\) .+?)(?: \[[\d.]+m?s\])?(?:\)(?:;|$)| · |; |$)/.exec(why);
+  if (m) return m[1]!;
+  const parts = why.split(" · ").filter((p) => !/: \$ /.test(p));
+  return (parts.length ? parts : [why]).join(" · ");
+}
+
 /** The ordered view: enqueue order, one block per entry. Landed entries are counted, shown with --all. */
 export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
@@ -216,8 +224,11 @@ export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}):
   shown.forEach((i, n) => {
     const refs = i.refs.map((r) => `${r.name}@${short(r.sha)}`).join(" → ");
     out.push(`${String(n + 1).padStart(2)}. ${i.id}  ${i.state.padEnd(14)} ${i.batch ? "batch " : ""}${refs}${i.tags.length ? `  [${i.tags.join(", ")}]` : ""}  ${age(i.since, now)} in state, ${age(i.at, now)} old`);
-    const why = [i.why && `${i.state}: ${i.why}`, i.reason && `order: ${i.reason}`, i.acceptConfig && `config accepted: ${i.acceptConfig.reason}`].filter(Boolean);
+    const failed = i.state === "failed";
+    const order = i.reason && (failed ? i.reason.replace(/^(left out of Q-\w+):.*$/s, "$1") : i.reason);
+    const why = [i.why && `${i.state}: ${failed ? failureHeadline(i.why) : i.why}`, order && `order: ${order}`, i.acceptConfig && `config accepted: ${i.acceptConfig.reason}`].filter(Boolean);
     if (why.length) out.push(`      ${why.join(" · ")}`);
+    if (failed) out.push(`      next: fix it, then hs landing resume ${i.id} --apply; or enqueue the lane again (a newer entry replaces this one)`);
   });
   const hidden = q.items.length - shown.length;
   if (hidden) out.push(`(${hidden} landed hidden; --all shows them)`);

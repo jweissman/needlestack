@@ -168,7 +168,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
       const out = leftOut(l);
       return { landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
     }
-    const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${l.gate.failures.slice(0, 2).join(" · ")}` : "";
+    const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${[...l.gate.failures.filter((f) => f.includes("(fail)")), ...l.gate.failures.filter((f) => !f.includes("(fail)"))].slice(0, 2).join(" · ")}` : "";
     const why = l.status === "nothing-to-land" ? whyNothing(l) : "";
     return { failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}${why ? `: ${why}` : ""}`.slice(0, why ? 900 : 400) };
   } catch (e) {
