@@ -226,6 +226,9 @@ const items: Item[] = []; // e.g. { id: "OR-162", what: "…", state: "open", ki
 // Where an identity is DECLARED may differ from where its proof is: give it \`declared: { file, line }\` (1-based) on a pin,
 // item or capability, and hs adopt parity removes that line for its "missing …" case (else the proof's test line, or the item's file and line).
 //   capabilities.push({ id: "wayfinding", title: "Wayfinding", path: ["Play", "Travel"] });
+// Claims the repository makes that carry NO authored id yet (NS-539): list them here, never give them an id yourself.
+// hs adopt ids counts them and suggests ids for a person to review; it derives nothing from prose, test names, paths or lines.
+const unidentified: { kind: "pin" | "item" | "capability"; file: string; line: number; text: string; under?: string }[] = []; // e.g. { kind: "pin", file: "features/travel.feature", line: 12, text: "a ford can be crossed", under: "wayfinding" }
 const pins: Pin[] = []; // e.g. { id: "wayfinding/route-is-continuous", capability: "wayfinding", claim: "…", holds: true, proofs: [{ file: "features/travel.feature", test: "route is continuous" }] }
 
 // The wire format: stdout is exactly one JSON manifest; anything for people goes to stderr.
@@ -239,7 +242,7 @@ const summary = {
 };
 
 console.error(\`${name}: \${items.length} items, \${pins.length} pins, \${capabilities.length} capabilities\`);
-console.log(JSON.stringify({ schema: 1, revision, summary, ...sorted }));
+console.log(JSON.stringify({ schema: 1, revision, summary, ...sorted, ...(unidentified.length ? { unidentified } : {}) }));
 `,
     );
 

@@ -85,6 +85,31 @@ export interface Ratchet {
   unit?: string;
 }
 
+/** A claim the repository makes that carries no authored id (NS-539). hs lists these and suggests ids for review; it never turns one into an identity. */
+export interface Unidentified {
+  kind: "pin" | "item" | "capability";
+  file: string;
+  /** 1-based. */
+  line: number;
+  /** The claim as the repository words it, for a person to recognise. Never used to derive an id. */
+  text: string;
+  /** The capability or item it sits under, when there is one. */
+  under?: string;
+}
+
+/** What is wrong with a manifest's `unidentified` list, in plain words, or undefined. */
+export function unidentifiedFault(list: unknown): string | undefined {
+  if (!Array.isArray(list)) return "unidentified is not a list";
+  for (const [k, u] of list.entries()) {
+    const x = u as Partial<Unidentified> | null;
+    if (!x || typeof x !== "object" || !["pin", "item", "capability"].includes(x.kind as string)) return `unidentified[${k}]: kind is "pin", "item" or "capability"`;
+    if (typeof x.file !== "string" || !x.file || !Number.isInteger(x.line) || (x.line as number) < 1) return `unidentified[${k}]: needs a file and a 1-based line`;
+    if (typeof x.text !== "string" || !x.text) return `unidentified[${k}]: needs the claim's text`;
+    if (x.under !== undefined && typeof x.under !== "string") return `unidentified[${k}]: under is not text`;
+  }
+  return undefined;
+}
+
 export interface Summary {
   items: number;
   pins: number;
@@ -103,6 +128,8 @@ export interface Manifest {
   pins: Pin[];
   /** Optional: the repository's held numbers (NS-333). */
   ratchets?: Ratchet[];
+  /** Optional: claims with no authored id (NS-539), for `hs adopt ids`. Never ids in waiting: hs derives nothing from them. */
+  unidentified?: Unidentified[];
 }
 
 /** "sha256:" over a set of IDs, sorted and joined by newlines: the digest a summary carries. */
@@ -133,12 +160,12 @@ export function summarize(lists: { items?: { id: string }[]; pins?: { id: string
 }
 
 /** A complete manifest: lists sorted by ID, so two runs over the same repository print the same bytes. */
-export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[]; ratchets?: Ratchet[] }): Manifest {
+export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[]; ratchets?: Ratchet[]; unidentified?: Unidentified[] }): Manifest {
   const items = byId(parts.items ?? []);
   const pins = byId(parts.pins ?? []).map((p) => ({ ...p, proofs: [...p.proofs].sort((a, b) => `${a.file}\n${a.test}`.localeCompare(`${b.file}\n${b.test}`)) }));
   const capabilities = byId(parts.capabilities ?? []);
   const ratchets = parts.ratchets && [...parts.ratchets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins, ...(ratchets ? { ratchets } : {}) };
+  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins, ...(ratchets ? { ratchets } : {}), ...(parts.unidentified ? { unidentified: parts.unidentified } : {}) };
 }
 
 /** A fault in a manifest, with the identity it concerns when there is one. */
@@ -236,6 +263,10 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     if (bad) fault("declared", bad, cap?.id);
   }
   if (m.ratchets !== undefined && !Array.isArray(m.ratchets)) fault("ratchets", "ratchets is not a list");
+  if (m.unidentified !== undefined) {
+    const bad = unidentifiedFault(m.unidentified);
+    if (bad) fault("unidentified", bad);
+  }
   const names = new Set<string>();
   for (const r of Array.isArray(m.ratchets) ? (m.ratchets as Partial<Ratchet>[]) : []) {
     const n = typeof r?.name === "string" ? r.name : "";

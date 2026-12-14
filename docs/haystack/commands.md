@@ -521,6 +521,8 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
                                            the files a provider-backed gate needs, and why; --apply writes only those.
                                            With test lane or shard configuration found, no test file is planned (it would change
                                            membership): the workflow validates; --test-file writes it anyway
+  hs adopt ids [--name P] [--patch FILE] [--json]   the identity census: claims with and without authored ids, and ids to consider for the
+                                           gaps, in the repository's own pattern (suggestions, not identities; --patch writes a list to review)
   hs adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)
   hs adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain
   hs adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree

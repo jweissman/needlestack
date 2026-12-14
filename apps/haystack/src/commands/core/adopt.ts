@@ -20,6 +20,20 @@ async function adoptRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   const ctx = await call.context();
+  if (action === "ids") {
+    // NS-539: the identity census and suggested ids, for review. Runs the provider; writes nothing but --patch FILE.
+    const I = await import("../../adopt-ids.ts");
+    try {
+      const p = I.readProvider(ctx.root, one(o, "name"), ctx.config);
+      const plan = I.planIds(p.name, p.m, I.retiredOf(ctx.root, p.census, p.m));
+      const wrote = one(o, "patch") ? I.writePatch(ctx.root, plan, one(o, "patch")!) : undefined;
+      console.log(json ? JSON.stringify({ ...plan, ...(wrote ? { patch: wrote } : {}) }, null, 2) : I.renderIds(plan, wrote));
+      return 0;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 1;
+    }
+  }
   if (action === "parity") {
     // NS-354: the native gate and hs verify over the same mutations, in a throwaway worktree.
     const done = (await import("../../announce.ts")).announce(ctx.root, "adopt parity", "adopt parity creates a throwaway git worktree and runs hs verify and the native gate in it, over each case");
@@ -59,6 +73,8 @@ export const command: Command = {
     "                                      the files a provider-backed gate needs, and why; --apply writes only those.",
     "                                      With test lane or shard configuration found, no test file is planned (it would change",
     "                                      membership): the workflow validates; --test-file writes it anyway",
+    "adopt ids [--name P] [--patch FILE] [--json]   the identity census: claims with and without authored ids, and ids to consider for the",
+    "                                      gaps, in the repository's own pattern (suggestions, not identities; --patch writes a list to review)",
     "adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)",
     "adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain",
     "adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree",

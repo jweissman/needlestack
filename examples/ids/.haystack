@@ -1,0 +1,6 @@
+# hs adopt ids reads this provider and counts the claims that carry no authored id.
+[provider.features]
+description = "Gherkin-like scenarios; a scenario's id is its @XX-nn tag"
+command = "bun scripts/haystack-provider.ts"
+inputs = ["features/**", "scripts/haystack-provider.ts"]
+census = "ratchets/haystack-census.json"

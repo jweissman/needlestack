@@ -140,7 +140,7 @@ function readCapabilities(name: string, list: unknown[], faults: string[], root?
 
 /** "sha256:" over a set of IDs, sorted and joined by newlines: what a manifest's summary may claim. */
 export { setDigest } from "../../../packages/provider/src/index.ts";
-import { bareArrayMessage, declaredFault, setDigest } from "../../../packages/provider/src/index.ts";
+import { bareArrayMessage, declaredFault, setDigest, unidentifiedFault } from "../../../packages/provider/src/index.ts";
 
 const idsIn = (list: unknown) => (Array.isArray(list) ? list.map((x) => String((x as { id?: unknown })?.id ?? "")) : []);
 
@@ -212,6 +212,10 @@ export function readManifest(name: string, text: string, revision: string, atlas
   // because the atlas may be made from them.
   const capabilities = Array.isArray(m.capabilities) ? readCapabilities(name, m.capabilities, base.faults, root) : undefined;
   if (capabilities) Object.assign(base, { capabilities });
+  if ((m as { unidentified?: unknown }).unidentified !== undefined) {
+    const bad = unidentifiedFault((m as { unidentified?: unknown }).unidentified);
+    if (bad) base.faults.push(`provider ${name}: ${bad}`);
+  }
   if (m.ratchets !== undefined) Object.assign(base, readRatchets(name, m.ratchets, base.faults));
   // Items: each needs an id, what it is, and a state; one that lacks them is a fault, not a silent drop.
   if (Array.isArray(m.items)) {

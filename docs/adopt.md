@@ -300,6 +300,22 @@ Each step leaves the native gate in charge until the evidence says otherwise
    link` and `setup` say (step 4).
 3. **Census.** `hs verify`, then `hs ratchets --update` writes the provider's
    census (`ratchets/haystack-census.json`). Adoption never writes it.
+3a. **Identity census (optional).** When some of your claims carry no authored
+   id (Kyrie: 1,359 met scenarios, 200 with an id), the provider lists the rest
+   in an optional manifest field, `unidentified: [{ kind: "pin" | "item" |
+   "capability", file, line, text, under? }]`, and `hs adopt ids [--name P]
+   [--json] [--patch FILE]` runs the provider and reports: how many claims of
+   each kind have authored ids and how many do not, by file and by capability,
+   then a **suggested** id for every gap, with the file and line to add it at.
+   A suggestion follows the pattern your own ids use (prefix and number width,
+   learned from the ids in that file, else under that capability, else of that
+   kind), takes the next free number, and never reuses an id the census holds
+   that the provider no longer gives. Where there is no numbered pattern to
+   follow, the id is left for you to choose. `--patch FILE` writes the list
+   (Markdown, or JSON for a `.json` name) for you to edit and apply with your
+   own tools. **Suggestions are not identities until a person writes them into
+   the source.** hs does not derive identity from prose, test names, paths or
+   line numbers; it edits no source and writes no census. See `examples/ids`.
 4. **Parity.** `hs adopt parity` runs hs verify and the native gate over the
    same mutations in a throwaway worktree: unchanged, cold, warm, a missing
    item, pin and capability, a failed, malformed and truncated provider, a
