@@ -223,6 +223,16 @@ function readNeedle(root: string): Stats["needle"] {
   }
 }
 
+/**
+ * The register's ranked next candidates, nothing else (NS-531): what `hs next` prints from the stats `next` list without
+ * reading the register's git history, the receipts, the lanes or the measures that the full stats read.
+ */
+export async function nextWork(ctx: RunContext, items: Item[], now = new Date()): Promise<Stats["next"]> {
+  const p = plan(items, undefined, readNominations(ctx.root, now), sprintLift(ctx.root, ctx.config, now));
+  const queued = await itemsInQueue(ctx.root);
+  return p.next.filter((c) => !queued.has(c.item.id)).slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons }));
+}
+
 export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: Date } = {}): Promise<Stats> {
   const now = opts.now ?? new Date();
   const windowDays = opts.windowDays ?? 7;

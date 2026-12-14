@@ -9,7 +9,7 @@
 the evidence: the register, the atlas and its pins, ratchets, measures, gates, boundaries
 
 - [`hs verify`](#hs-verify): the cheap first gate: register, pins, ratchets, boundaries (CI runs it first, with --pure)
-- [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, ship, decide, learn)
+- [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
 - [`hs repo`](#hs-repo): the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
@@ -97,14 +97,15 @@ hs verify — the cheap first gate: register, pins, ratchets, boundaries (CI run
 ### hs next
 
 ```
-hs next — what to do next: at most four steps, each a different intent (fix, ship, decide, learn)
+hs next — what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 
   hs next [--json]   up to four steps, each a command and why (reads only: never runs a gate)
                       --json is [{intent, command, why}] under "options", so an agent picks one
+                      [plan] command = "…" in .haystack adds a plan step: your slice's live defects, then your queues' open entries
 
   group     core
   mode      show: reads only
-  needs     kernel summary, items · beyond the kernel: receipts, lanes, landing queue, notes, design docs
+  needs     kernel summary, items · beyond the kernel: receipts, lanes, landing queue, notes, design docs, the [plan] command
 
   examples  hs next
             hs next --json

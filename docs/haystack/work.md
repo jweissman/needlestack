@@ -62,6 +62,31 @@ without splitting the world into flags.
   command that cuts one); `--no-release --reason R` closes without one, recorded.
 - **`hs register kanban`** is the board; `--sprint` shows only the sprint's cards.
 
+## hs next knows your plan
+
+`hs next` ranks by what it can read: failing checks, lanes, the landing queue, the register. If you keep a plan of your
+own (a supported slice whose live defects gate a release, an active queue with owners and a cap), declare one command
+that prints it, and `hs next` ranks by it:
+
+```toml
+[plan]
+command = "bun examples/plan/kyrie-plan.ts doc/architecture/mission-22/planning.json --kinds doc/architecture/register-kinds.json"
+inputs = ["doc/architecture/mission-22/planning.json", "doc/architecture/register-kinds.json"]   # the cache key
+timeout = 30
+```
+
+The command runs like a provider's: cached by its `inputs` and the commit, so an unchanged plan is not run again. It prints
+`{ "slice"?: { "name", "members": [id], "gate"?: { "pri": ["P0","P1"], "kinds": ["defect"] } }, "queues"?: [{ "name",
+"limit"?, "entries": [{ "id", "owner"?, "accept"? }] }], "recent"?: [id] }`. The gate counts every declared member, so
+narrowing the slice is the plan's own act, never a way to zero it. `hs next` then offers, as its `plan` step and after
+anything already failing: (1) an open slice member that matches the gate, P0 before P1 ("in the slice NAME: N live P0/P1
+defects"); (2) the first open entry of the first queue that has one, with its owner and acceptance, and "queue NAME is
+full (n/limit): finish one before adding" when the open entries reach the limit; (3) a recent id. Each pick says which
+rule chose it. It comes before `decide`, so a pile of open questions never outranks the plan. With no `[plan]`, `hs next`
+is unchanged; a plan command that fails or prints something else is one line on stderr, and the rest is as before.
+[`examples/plan/kyrie-plan.ts`](../../examples/plan/kyrie-plan.ts) is a worked mapping from one adopter's planning file
+(it also orders a queue by how many rows each entry blocks, when given a `blockedBy` file).
+
 ## The burnzone
 
 `hs register burnzone` is the tranche an agent may work **with nobody watching**. An item

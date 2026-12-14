@@ -1,11 +1,14 @@
 // hs next (NS-491): at most four next steps, each a different intent (fix, ship, decide, learn), each a command and
 // why in a clause. It only reads: receipts, the register, lanes, the landing queue, the sprint and the notes. It never
-// runs a gate, a support task or a model (NS-482).
+// runs a gate, a support task or a model (NS-482). With a declared [plan] command (NS-531) it also reads the adopter's
+// own plan (cached by its inputs, like a provider) and offers a `plan` step after fix: the slice's live defects, then the
+// queues' open entries, then recent ids; a plan that cannot be read is said in one line and the rest is unchanged.
 
+import type { PlanView } from "../../next-plan.ts";
 import type { Call, Command } from "../registry.ts";
 
 const NEXT_SCHEMA = 1;
-const INTENTS = ["fix", "ship", "decide", "learn"] as const;
+const INTENTS = ["fix", "plan", "ship", "decide", "learn"] as const;
 type Intent = (typeof INTENTS)[number];
 export interface NextOption {
   intent: Intent;
@@ -63,12 +66,19 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
 /** ship: a lane with commits not on trunk; else a waiting landing queue. */
 async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOption | undefined> {
   const lanes = await import("../../lanes.ts");
-  const views = lanes.annotateLanes(await lanes.listLanes(ctx.root, { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root }), new Map());
+  const views = lanes.annotateLanes(await lanes.listLanes(ctx.root, { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root, claimedAhead: true }), new Map());
   const lane = views.find((l) => l.claimed && !l.missing && (l.ahead ?? 0) > 0);
   if (lane) return { intent: "ship", command: `hs land ${lane.id} --dry-run`, why: `lane ${lane.id} has ${lane.ahead} commit${lane.ahead === 1 ? "" : "s"} not on trunk: see what landing would do` };
   const q = (await import("../../landing-queue.ts")).readQueue(ctx.root).items.filter((i) => i.state === "queued");
   if (q.length) return { intent: "ship", command: "hs landing run --apply", why: `${q.length} queued to land` };
   return undefined;
+}
+
+/** plan: the adopter's own plan (NS-531): the slice's live defects, then the queues' open entries, then recent ids. */
+async function planOf(plan: PlanView | undefined, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
+  if (!plan) return undefined;
+  const pick = (await import("../../next-plan.ts")).planPicks(plan, items)[0];
+  return pick && { intent: "plan", command: `hs register show ${pick.id}`, why: pick.why };
 }
 
 async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
@@ -78,18 +88,20 @@ async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import
   return { intent: "decide", command: "hs decide", why: `${qs.length} question${qs.length === 1 ? "" : "s"} need${qs.length === 1 ? "s" : ""} a ruling: ${cut(qs[0]!.question)}` };
 }
 
-async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, taken: string[]): Promise<NextOption | undefined> {
-  const s = await (await import("../../stats.ts")).stats(ctx);
-  const n = s.next.find((x) => !taken.some((c) => c.endsWith(` ${x.id}`)));
+async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[], taken: string[]): Promise<NextOption | undefined> {
+  const next = await (await import("../../stats.ts")).nextWork(ctx, items);
+  const n = next.find((x) => !taken.some((c) => c.endsWith(` ${x.id}`)));
   if (n) return { intent: "learn", command: `hs register show ${n.id}`, why: `the next piece of work: ${cut(n.what)}` };
   return undefined;
 }
 
 /** The options, in intent order, at most one each; a step that cannot be read is left out, never fatal. */
-export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOption[]> {
+export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, notes: string[] = []): Promise<NextOption[]> {
   const { items } = await (await import("../../register.ts")).readRegister(ctx.root, ctx.config.register);
   const out: NextOption[] = [];
-  const tries = [() => fixOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, out.map((o) => o.command))];
+  const { view, failed } = ctx.config.plan?.command ? await (await import("../../next-plan.ts")).readPlan(ctx) : ({} as { view?: PlanView; failed?: string });
+  if (failed) notes.push(failed);
+  const tries = [() => fixOf(ctx, items), () => planOf(view, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
   for (const t of tries) {
     try {
       const o = await t();
@@ -98,11 +110,14 @@ export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>): Pr
       // an unreadable source is not a next step
     }
   }
-  return out;
+  // At most four: with a plan there can be five intents, and today's ranking (learn, the last) gives way.
+  return out.slice(0, 4);
 }
 
 async function nextRun(call: Call): Promise<number | undefined> {
-  const options = await nextOptions(await call.context());
+  const notes: string[] = [];
+  const options = await nextOptions(await call.context(), notes);
+  for (const n of notes) console.error(`hs: ${n}`);
   if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options }, null, 2));
   else if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
   else {
@@ -117,11 +132,12 @@ export const command: Command = {
   group: "core",
   order: 15,
   mode: "show",
-  summary: "what to do next: at most four steps, each a different intent (fix, ship, decide, learn)",
-  usage: ["next [--json]   up to four steps, each a command and why (reads only: never runs a gate)", "                 --json is [{intent, command, why}] under \"options\", so an agent picks one"],
+  summary: "what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)",
+  usage: ["next [--json]   up to four steps, each a command and why (reads only: never runs a gate)", "                 --json is [{intent, command, why}] under \"options\", so an agent picks one",
+    "                 [plan] command = \"…\" in .haystack adds a plan step: your slice's live defects, then your queues' open entries"],
   plumbing: { schema: NEXT_SCHEMA, json: "object", exits: { 0: "the steps were written (or none was needed)", 2: "hs failed (a message on stderr)" } },
   reads: ["summary", "items"],
-  beyond: ["receipts", "lanes", "landing queue", "notes", "design docs"],
+  beyond: ["receipts", "lanes", "landing queue", "notes", "design docs", "the [plan] command"],
   examples: ["next", "next --json"],
   see: ["stats", "verify", "register"],
   run: nextRun,

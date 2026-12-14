@@ -52,6 +52,8 @@ export interface LaneOptions {
   cloneUnderMb?: number;
   /** [lanes] root (NS-452): where new lanes go; relative to the repository root, `~` expanded. */
   lanesRoot?: string;
+  /** NS-531: only the lanes hs recorded, with `ahead` and no `behind` or unclaimed worktrees, stopping at the first lane that is ahead: what `hs next` prints, at a fraction of the git calls. */
+  claimedAhead?: boolean;
 }
 
 export const CLONE_UNDER_MB = 10;
@@ -171,8 +173,9 @@ const count = (cwd: string, range: string) => Number(tryGit(cwd, "rev-list", "--
 
 /** Every lane: those Haystack recorded plus unclaimed worktrees, with ahead/behind trunk. */
 export async function listLanes(root: string, opts: LaneOptions = {}): Promise<LaneView[]> {
-  const trunk = trunkOf(root, opts.trunk);
   const lanes = await readLanes(root);
+  if (opts.claimedAhead && !lanes.length) return [];
+  const trunk = trunkOf(root, opts.trunk);
   // Compare real paths: on macOS a lane recorded under /var/folders is the worktree git lists under /private/var (NS-259).
   const real = (p: string) => {
     try {
@@ -183,7 +186,7 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
   };
   const known = new Set(lanes.map((l) => real(l.path)));
   const views: LaneView[] = lanes.map((l) => ({ ...l, claimed: true }));
-  for (const w of worktrees(root)) {
+  for (const w of opts.claimedAhead ? [] : worktrees(root)) {
     if (known.has(real(w.path))) continue;
     const base = tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
     views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
@@ -197,7 +200,8 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
     v.ahead = count(v.path, `${v.base}..HEAD`);
     // A landed lane's commits are on trunk (cherry-picked, squashed or merged): only what came after the landed tip is ahead.
     if (v.landed && ok(v.path, "merge-base", "--is-ancestor", v.landed.tip, "HEAD")) v.ahead = count(v.path, `${v.landed.tip}..HEAD`);
-    v.behind = count(root, `${v.base}..${trunk}`);
+    if (opts.claimedAhead && v.ahead) break; // the first lane ahead is the answer `hs next` prints (NS-531)
+    if (!opts.claimedAhead) v.behind = count(root, `${v.base}..${trunk}`);
   }
   return views;
 }

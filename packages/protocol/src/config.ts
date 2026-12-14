@@ -289,6 +289,15 @@ export interface SprintConfig {
 export interface PlanConfig {
   /** argv, or one line split on spaces (quotes group); never run through a shell. */
   advisor?: string | string[];
+  /**
+   * NS-531: the repository's own plan for `hs next`: a command that prints JSON `{ slice?, queues?, recent? }` (a supported
+   * slice whose live P0/P1 defects come first, active queues with owners, caps and acceptance, recent ids). Run like a provider.
+   */
+  command?: Command;
+  /** Globs whose content is the plan command's cache key: unchanged inputs and revision do not run it again. */
+  inputs?: string[];
+  /** Seconds the plan command may run. */
+  timeout?: number;
 }
 
 /** [assess] (NS-370): the repository's own test lanes and recorded timings, so hs assess never proposes what policy gives to CI. */
