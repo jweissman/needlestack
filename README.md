@@ -54,8 +54,10 @@ hs init --apply       # keep the proposed .haystack and put hs verify in your ch
 hs verify             # run it on every push
 ```
 
-If your repository already has planning scripts of its own, `hs` adopts them as a provider instead of reading
-around them. [Adopting hs](docs/adopt.md) walks through one in ten minutes.
+If your repository already has planning scripts, a gate and a landing queue of its own, `hs` reads them as they are
+and replaces none of them: fast register queries that never answer stale, `hs next` ranked from your plan, `hs landing`
+over your queue, and a verify as fast as your own gate. [What you get on day one](docs/adopt.md#what-you-get-on-day-one-with-nothing-replaced)
+shows it on a 3,466-row register; [Adopting hs](docs/adopt.md) walks through it.
 
 ## The ideas
 

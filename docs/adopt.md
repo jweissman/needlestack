@@ -232,9 +232,59 @@ Markdown, and your tests, which run as they did.
 Some repositories have no Markdown table to adopt: their authority is their own
 program (a `haystack` package script, a `scripts/haystack.ts`, a planning tool
 with a `verify` mode). `hs init` says "Existing control plane detected", names
-the evidence, proposes no table, and writes nothing with `--apply`. Adopt it as
-a provider instead, in steps that each leave the native gate in charge until the
-evidence says otherwise (the fixture is `examples/ledger`):
+the evidence, proposes no table, and writes nothing with `--apply`.
+
+### What you get on day one, with nothing replaced
+
+Your gate stays your gate and your landing queue stays your landing queue. Declare
+your control plane as a provider (step 1 below), and hs is a fast, honest
+place to ask questions of the tools you already have. Measured on a large
+adopter's tree (3,466 register rows, 322 capabilities, a 1.9 MB manifest, 7,297
+input files), with the release binary:
+
+| Ask | Command | Time |
+| --- | --- | --- |
+| one row, and where it lands (stream, board, atlas, pins) | `hs register show ID` | 0.2 s |
+| open P1 rows, or any filter | `hs register --state open --pri P1` | 0.13 s |
+| is this a duplicate? (also a warning on `add`) | `hs register similar "TEXT"` | 0.14 s |
+| where a row came from, what changed it, who cites it | `hs register history ID` | ~1 s |
+| what to do next, from **your** plan | `hs next` | 0.15 s |
+| does every claim still hold | `hs verify` | 0.26 s (their own gate: 0.26 s) |
+
+Reads are never silently stale. When a provider's input files change (an
+uncommitted edit to your bugs file, say), the next read re-runs that provider
+and says so in one line. Unchanged inputs are not read again: size, mtime and
+inode decide, as git's index does.
+
+**`hs next` reads your plan.** Declare a command that prints your slice and your
+work queues (`[plan]`, [work.md](haystack/work.md)), and next ranks from them:
+
+```console
+$ hs next
+  plan    hs register show OR-23      in the slice The supported first hour: 15 live P0/P1 defects; P1 first: Setting out is a loading screen …
+  decide  hs decide                   383 questions need a ruling: …
+  learn   hs register show OR-8545    the next piece of work: …
+```
+
+A full queue says "queue blockers is full (10/10): finish one before adding".
+[`examples/plan/kyrie-plan.ts`](../examples/plan/kyrie-plan.ts) maps one real
+planning file in about sixty lines.
+
+**`hs landing` shows your queue.** Declare a command that prints your queue
+(`[landing.external]`, [landing.md](haystack/landing.md)), and `hs landing`
+leads with what needs a person: a failed entry nobody requeued or retired, a
+watcher that died with locks held, a lock whose holder is gone (safe to clear),
+a red nightly behind a green push lane, a red main. hs never writes to your
+queue. [`examples/landing-external/kyrie-queue.ts`](../examples/landing-external/kyrie-queue.ts)
+reads a plain-text queue of `<tag> <worktree> <sha>` lines.
+
+Promotion (step 7) is optional. Running beside your own gate, as a shadow
+that reports, is a fine place to stay.
+
+### Adopting it as a provider, step by step
+
+Each step leaves the native gate in charge until the evidence says otherwise
+(the fixture is `examples/ledger`):
 
 1. **Plan.** `hs adopt provider --command "bun scripts/haystack.ts provide"
    --oracle "bun scripts/haystack.ts verify --json"` lists every file it would
