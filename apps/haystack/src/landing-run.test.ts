@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { commonDir } from "./lanes.ts";
 import { readQueue, transition } from "./landing-queue.ts";
 import { leaseName } from "./landing-run.ts";
+import { whyNothing } from "./land.ts";
 import { withLock } from "./lock.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -248,12 +249,21 @@ describe("hs landing run (NS-363)", () => {
     // It is an entry of its own, in the queue: the same run then tries it alone and, still not applying, fails it with why (retryable), so it is never lost.
     expect(rest.state).toBe("failed");
     expect(rest.why).toContain("hs land");
+    // NS-516: the failure keeps what the dry run says: the conflict, and the file trunk changed under the lane.
+    expect(rest.why).toContain("clash conflict — does not apply on the batch with rebase-ff");
+    expect(rest.why).toContain("changes to 1 file it also changes (alpha.txt)");
+    expect(rest.why).toContain("git rebase main");
     expect(rest.reason).toContain(`left out of ${first.id}`);
     expect(states()).toMatchObject({ clash: "failed" });
     const h = hs(root, "landing", "history");
     expect(h.out).toContain("left out: clash (conflict: does not apply on the batch with rebase-ff)");
     expect(existsSync(join(root, "alpha.txt"))).toBe(true);
   }, 30_000);
+
+  test("NS-516: a lane whose changes are already on trunk is said to be", () => {
+    const c = { name: "vocab", lane: "vocab", branch: "vocab", commits: 0, tip: "x", status: "empty" as const, detail: "nothing on vocab that main lacks" };
+    expect(whyNothing({ trunk: "main", changes: [c], behind: [] })).toBe("vocab already on trunk — nothing on vocab that main lacks");
+  });
 
   test("a task [land] names but [support] lacks is a configuration error, not a pass", () => {
     const { root, enqueue } = repo();

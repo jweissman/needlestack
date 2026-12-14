@@ -606,6 +606,18 @@ function gateVerdict(l: Landing): string {
   return fs.length ? verdictWords(`gate ${l.gate?.name}`, fs).replace(/^([✗?]) (.*?): /, "✗ $2 failed: ") : `✗ gate ${l.gate?.name} failed`;
 }
 
+/** NS-400: a lane behind trunk changes to files it also changes, in words (the dry run and a queue entry's failure say the same). */
+function behindWords(l: Pick<Landing, "trunk">, b: NonNullable<Landing["behind"]>[number]): string {
+  const more = (n: number, k: number) => (n > k ? `, +${n - k} more` : "");
+  return `lane ${b.name} is based on ${b.base.slice(0, 8)}, behind ${l.trunk} changes to ${b.files.length} file${b.files.length === 1 ? "" : "s"} it also changes (${b.files.slice(0, 5).join(", ")}${more(b.files.length, 5)}); trunk commits: ${b.commits.slice(0, 5).join("; ")}${more(b.commits.length, 5)}; run git rebase ${l.trunk} in the lane to meet the conflicts now`;
+}
+
+/** NS-516: why a landing took nothing, as the dry run says it: each member that did not stack (a conflict names how it fails, an empty one is already on trunk), then the files trunk changed under it. */
+export function whyNothing(l: Pick<Landing, "trunk" | "changes" | "behind">): string {
+  const members = l.changes.filter((c) => c.status !== "stacked").map((c) => `${c.lane ?? c.name} ${c.status === "empty" ? "already on trunk" : c.status}${c.detail ? ` — ${c.detail}` : ""}`);
+  return [...members, ...(l.behind ?? []).map((b) => behindWords(l, b))].join("; ");
+}
+
 export function renderLanding(l: Landing): string {
   const verdict = {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})${leftOut(l).length ? `; LEFT OUT: ${leftOut(l).map((o) => o.name).join(", ")}` : ""}`,
@@ -635,10 +647,7 @@ export function renderLanding(l: Landing): string {
   for (const w of l.warnings ?? []) lines.push(w.includes(" stays open: ") ? `  ${w}` : `  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
-  for (const b of l.behind ?? []) {
-    const more = (n: number, k: number) => (n > k ? `, +${n - k} more` : "");
-    lines.push(`  warning: lane ${b.name} is based on ${b.base.slice(0, 8)}, behind ${l.trunk} changes to ${b.files.length} file${b.files.length === 1 ? "" : "s"} it also changes (${b.files.slice(0, 5).join(", ")}${more(b.files.length, 5)}); trunk commits: ${b.commits.slice(0, 5).join("; ")}${more(b.commits.length, 5)}; run git rebase ${l.trunk} in the lane to meet the conflicts now`);
-  }
+  for (const b of l.behind ?? []) lines.push(`  warning: ${behindWords(l, b)}`);
   for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
   // NS-484: a pin, ratchet or boundary that broke says its claim and its reason; a failing task keeps its own (fail) lines (NS-464).
   lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));

@@ -23,7 +23,7 @@ import { execute, queueWords, whyFailed } from "./execute.ts";
 import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
-import { land, findChange, leftOut } from "./land.ts";
+import { land, findChange, leftOut, whyNothing } from "./land.ts";
 import { showGateProgress } from "./gate.ts";
 import { landingHistory } from "./landing-history.ts";
 import { age, enqueue, readQueue, resolveRef, transition, type QueueItem } from "./landing-queue.ts";
@@ -165,7 +165,8 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
       return { landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
     }
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${l.gate.failures.slice(0, 2).join(" · ")}` : "";
-    return { failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}`.slice(0, 400) };
+    const why = l.status === "nothing-to-land" ? whyNothing(l) : "";
+    return { failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}${why ? `: ${why}` : ""}`.slice(0, why ? 900 : 400) };
   } catch (e) {
     return { failed: `hs land: ${(e as Error).message}`.slice(0, 400) };
   }
