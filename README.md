@@ -1,10 +1,12 @@
 # haystack (`hs`)
 
-**Land many branches without breaking main, and know the moment a claim stops being true.**
+**Gate batches of branches and check the claims your repository makes about itself.**
+
+[Start with landing](docs/adopt.md#try-landing-with-your-existing-check) or [start with checks and a register](docs/adopt.md#1-install-then-look-before-configuring-anything).
 
 Queue the branches that are ready. `hs` stacks them, gates the batch once, and when the batch fails it splits it
 until it finds the branch that broke it. The good ones land; the bad one is named with its failing test and stays in
-the queue until someone fixes or drops it. Main stays green throughout. This is a real run, four branches on a copy of
+the queue until someone fixes or drops it. This run used four branches on a copy of
 Kyrie, a large public repository, one of which broke its arithmetic rules
 ([the whole replay](docs/adopt/kyrie-landing-replay.md), which reruns in about two minutes):
 
@@ -29,28 +31,31 @@ through a script of your own, `hs landing` can show your queue beside its own, a
 [If you already have a landing script](docs/adopt.md#if-you-already-have-a-landing-script) says, script by script,
 what `hs` does for you and what stays yours.
 
-The gate also reads what your repository says about itself: a bugs file, a feature list, its tests, a few numbers
-you try to keep down. If a test behind a feature is renamed away, a bug row quietly disappears, or a count creeps up,
-`hs verify` says so and names the line.
+## Watch a check fail and recover
+
+Orchard links its dozen-fruit discount claim to a named test and caps the number of TODO markers.
+The recording starts with a passing verify, then renames the test and adds a TODO.
+`hs verify` reports both changes. After restoring the files, `hs validate price` runs the pricing proofs.
 
 ```console
 $ hs verify
-✗ verify: 1 thing no longer holds
+✗ verify: 2 things no longer hold
 
   ✗ a dozen is a tenth off  (pin price/a-dozen-is-a-tenth-off)
       its test is gone: test/basket.test.ts › a dozen of one fruit is a tenth off
 
-  next: hs validate price
+  ✗ todos rose 1 → 2, and may only fall  (ratchet todos)
 ```
 
-When everything holds it prints one line. Markdown stays the database and git stays its history; `hs` needs no
-server and keeps no second copy of the truth.
+A pin can hold by reference when the named test exists. Use `hs validate` to run the proof.
+Detecting a missing register identity requires a configured census.
 
 The full documentation, with a page for every command, is at **https://jweissman.github.io/needlestack/**.
 
 ## Install
 
-A release binary for Linux, macOS and Windows (no Bun needed), the latest release in one line:
+Install the standalone release on Linux or macOS. It requires Git.
+The [release guide](docs/release.md) covers Windows x64 downloads.
 
 ```sh
 curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh
@@ -81,9 +86,8 @@ hs init --apply       # keep the proposed .haystack and put hs verify in your ch
 hs verify             # run it on every push
 ```
 
-If your repository already has planning scripts, a gate and a landing queue of its own, `hs` reads them as they are
-and replaces none of them: fast register queries that never answer stale, `hs next` ranked from your plan, `hs landing`
-over your queue, and a verify as fast as your own gate. [What you get on day one](docs/adopt.md#what-you-get-on-day-one-with-nothing-replaced)
+Connect an existing planning source through a provider, use your checks in a Haystack gate, or display an external
+landing queue through an adapter. [What you get on day one](docs/adopt.md#what-you-get-on-day-one-with-nothing-replaced)
 shows it on a 3,466-row register; [Adopting hs](docs/adopt.md) walks through it.
 
 ## The ideas
@@ -112,7 +116,8 @@ Every step is worth having without the next.
 | 3 | one `[ratchet.*]` | one number that can only get better |
 | 4 | a feature list with a few pins | a feature list that checks itself |
 | 5 | a `[boundary.*]` | the architecture you intend, held |
-| 6 | a `[gate.land]` and `hs landing` | branches land in batches, a failing one is found and left out, main stays green |
+
+[Batch landing](docs/adopt.md#try-landing-with-your-existing-check) has its own setup path using `[gate.land]` and your existing checks.
 
 ## Everyday commands
 

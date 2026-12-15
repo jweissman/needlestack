@@ -33,6 +33,19 @@ export function relink(html: string, doc: string, rendered: Set<string>): string
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Preserve links to Markdown headings when moving a document off GitHub. */
+function headingIds(html: string): string {
+  const used = new Set<string>();
+  return html.replace(/<h([1-6])>(.*?)<\/h\1>/g, (_, level: string, content: string) => {
+    const base = content.replace(/<[^>]*>|&(?:amp|lt|gt|quot|apos|#\d+);/g, "")
+      .toLowerCase().trim().replace(/[^\p{L}\p{N}\p{M}_\s-]/gu, "").replace(/\s/g, "-");
+    let id = base;
+    for (let suffix = 1; used.has(id); suffix++) id = `${base}-${suffix}`;
+    used.add(id);
+    return `<h${level} id="${id}">${content}</h${level}>`;
+  });
+}
+
 const CSS = `
 :root { color-scheme: light dark; --ink: #1d1f23; --soft: #5b616b; --line: #e3e5e8; --bg: #fbfbfa; --code: #f1f1ee; --accent: #a4622a; }
 @media (prefers-color-scheme: dark) { :root { --ink: #e7e5df; --soft: #a3a29c; --line: #34363a; --bg: #17181a; --code: #222326; --accent: #e0a066; } }
@@ -52,7 +65,9 @@ pre { background: var(--code); padding: 0.9rem 1rem; border-radius: 6px; overflo
 pre code { background: none; padding: 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.93em; display: block; overflow-x: auto; }
 th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 0.45rem 0.6rem; vertical-align: top; }
-video { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin: 0.5rem 0 1rem; }
+figure.demo { margin: 1.5rem 0; }
+figure.demo figcaption { color: var(--soft); }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; border: 1px solid var(--line); margin: 0.5rem 0; background: #0f1012; }
 .group { margin-top: 2rem; } .group p { color: var(--soft); margin-top: -0.5rem; }
 dl.commands { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1.25rem; }
 dl.commands dt a { font-family: ui-monospace, Menlo, monospace; }
@@ -115,8 +130,11 @@ export function pages(root: string, commands: Registry, opts: { live?: string; s
   const out = new Map<string, string>();
   out.set("site.css", CSS);
   for (const doc of docs) {
-    let html = relink(Bun.markdown.html(readFileSync(join(root, doc), "utf8")), doc, rendered);
-    if (doc === "README.md" && opts.scene) html = html.replace("</p>", `</p><video src="scene.mp4" controls muted playsinline loop autoplay></video>`);
+    let html = relink(headingIds(Bun.markdown.html(readFileSync(join(root, doc), "utf8"))), doc, rendered);
+    if (doc === "README.md" && opts.scene) html = html.replace(/(<h2[^>]*>Watch a check fail and recover<\/h2>)/, `$1<figure class="demo">
+<video controls playsinline preload="metadata" aria-label="Terminal recording of Orchard verification"><source src="scene.mp4" type="video/mp4"></video>
+<figcaption>Silent terminal recording. A renamed test and an extra TODO fail verify. The demo restores the files and runs the pricing proofs.</figcaption>
+</figure>`);
     const title = /<h1[^>]*>(.*?)<\/h1>/.exec(html)?.[1]?.replace(/<[^>]+>/g, "") ?? doc;
     out.set(pageOf(doc), page(doc === "README.md" ? "haystack" : `${title} · haystack`, html, pageOf(doc).split("/").length - 1, frame));
   }

@@ -11,19 +11,21 @@ import { dirname, join } from "node:path";
 const ROOT = join(import.meta.dir, "..");
 
 /** A step: a caption (typed as a shell comment), or a command that runs, keeping at most `keep` lines of what it prints. */
-export type Step = { say: string } | { run: string; keep?: number; quiet?: boolean };
+export type Step = { say: string } | { run: string; keep?: number; quiet?: boolean; exit?: number };
 
 export const SCENE: Step[] = [
-  { say: "# orchard: a small shop. Its feature list makes claims; each claim names its test." },
+  { say: "# Orchard pins its dozen-fruit discount to a named test." },
   { run: "hs verify", keep: 3 },
-  { say: "# quiet when all is well. Now a refactor renames a test, and a TODO slips in:" },
-  { run: "sed -i.bak 's/a dozen of one fruit is a tenth off/dozen discount/' test/basket.test.ts && rm test/basket.test.ts.bak", quiet: true },
-  { run: "echo '// TODO: refunds' >> src/core/basket.ts", quiet: true },
-  { run: "hs verify", keep: 10 },
-  { say: "# the claim that broke, why, and what to do. Put it right:" },
-  { run: "git checkout -q -- . && hs verify", keep: 3 },
-  { say: "# and where things stand, at a glance:" },
-  { run: "hs stats", keep: 8 },
+  { say: "# A refactor renames the test. The old pin now points at a missing name." },
+  { run: "sed -i.bak 's/a dozen of one fruit/dozen fruit/' test/basket.test.ts", quiet: true },
+  { say: "# An unrelated TODO also exceeds the saved budget." },
+  { run: "sed -i.bak '1s/A basket/TODO: refunds. A basket/' src/core/basket.ts", quiet: true },
+  { run: "hs verify", keep: 12, exit: 1 },
+  { say: "# Undo the demo edits, then run the pricing proofs." },
+  { run: "git restore -- . && rm test/basket.test.ts.bak src/core/basket.ts.bak", quiet: true },
+  { run: "hs validate price", keep: 8 },
+  { say: "# Verify can now cite a recorded run for those pins." },
+  { run: "hs verify", keep: 4 },
 ];
 
 const COLS = 104;
@@ -128,7 +130,7 @@ export function svg(lines: Line[]): string {
 <g font-family="Menlo, DejaVu Sans Mono, monospace" font-size="17" xml:space="preserve">${rows}</g></svg>`;
 }
 
-function run(stage: string, cmd: string): string {
+function run(stage: string, { run: cmd, exit = 0 }: Extract<Step, { run: string }>): string {
   const bin = join(ROOT, "bin");
   const p = Bun.spawnSync(["sh", "-c", cmd], {
     cwd: stage,
@@ -136,7 +138,9 @@ function run(stage: string, cmd: string): string {
     stderr: "pipe",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORCE_COLOR: "1", NO_COLOR: "", COLUMNS: String(COLS), HAYSTACK_RUNNER: "local:scene" },
   });
-  return p.stdout.toString() + p.stderr.toString();
+  const output = p.stdout.toString() + p.stderr.toString();
+  if (p.exitCode !== exit) throw new Error(`scene command ${cmd} exited ${p.exitCode}, expected ${exit}\n${output}`);
+  return output;
 }
 
 export async function record(outFile: string): Promise<void> {
@@ -149,7 +153,7 @@ export async function record(outFile: string): Promise<void> {
     git("init", "-q", "-b", "main");
     git("add", "-A");
     git("commit", "-qm", "orchard");
-    const steps = SCENE.map((s) => ("say" in s ? s : { ...s, output: printed(run(stage, s.run), s.keep ?? 12) }));
+    const steps = SCENE.map((s) => ("say" in s ? s : { ...s, output: printed(run(stage, s), s.keep ?? 12) }));
     const shots = frames(steps);
     const dir = join(work, "frames");
     mkdirSync(dir);

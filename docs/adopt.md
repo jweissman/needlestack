@@ -5,7 +5,7 @@ replace them. Your bugs file stays your bugs file, with your columns and your
 words, and your own landing script keeps working while you try `hs`'s. `hs` adds:
 
 - **landing in batches** (`hs landing`): queue the branches that are ready; `hs` gates them once as a batch, splits a
-  failing batch to find the branch that broke it, lands the rest and keeps main green.
+  failing batch to isolate failing changes and lands the subset that passes the configured gate.
   [The replay of a real landing day](adopt/kyrie-landing-replay.md) shows it end to end, and
   [If you already have a landing script](#if-you-already-have-a-landing-script) says what it does for a script you
   have and what stays yours;
@@ -15,18 +15,40 @@ words, and your own landing script keeps working while you try `hs`'s. `hs` adds
 - grooming help;
 - one door that a person, a script or an agent can use the same way.
 
-Everything below runs against [`examples/kestrel`](../examples/kestrel), a small
+## Try landing with your existing check
+
+In a Git repository, create or extend `.haystack`:
+
+```toml
+[support.check]
+command = "test -s README.md"
+
+[gate.land]
+requires = ["repo:check"]
+```
+
+This example checks for a nonempty README. Replace the command with your own check and commit the configuration on
+trunk. Run `hs land BRANCH --dry-run` with a local branch that has changes. Haystack shows the candidate and
+runs the gate in a temporary integration worktree. Add a register, atlas, or ratchets when you want their checks in the gate.
+
+## Try the register and checks
+
+This walkthrough runs against [`examples/kestrel`](../examples/kestrel), a small
 repository that has never heard of needlestack.
 [`e2e/adopt.e2e.test.ts`](../e2e/adopt.e2e.test.ts) checks every step.
 
 ## 1. Install, then look before configuring anything
 
 ```sh
-bun install && bun link              # in a needlestack checkout: puts hs on your PATH
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.3/install.sh | sh
 hs --version                        # the version and revision; pin it in CI (docs/release.md)
 cd your-repo
 hs stats
 ```
+
+The installer above uses the pinned standalone release on Linux or macOS. The [release guide](release.md) covers
+Windows downloads and Bun source installs. Haystack is the tool, `hs` is its command, and needlestack is its repository.
+See the [repository overview](../README.md#this-repository) for the frozen companion tools.
 
 `hs` works before there is a `.haystack`. It reads the repository the way
 `hs init` would and says so once, on stderr:
@@ -254,12 +276,11 @@ input files), with the release binary:
 | is this a duplicate? (also a warning on `add`) | `hs register similar "TEXT"` | 0.14 s |
 | where a row came from, what changed it, who cites it | `hs register history ID` | ~1 s |
 | what to do next, from **your** plan | `hs next` | 0.15 s |
-| does every claim still hold | `hs verify` | 0.26 s (their own gate: 0.26 s) |
+| does the configured verify gate pass | `hs verify` | 0.26 s (their own gate: 0.26 s) |
 
-Reads are never silently stale. When a provider's input files change (an
-uncommitted edit to your bugs file, say), the next read re-runs that provider
-and says so in one line. Unchanged inputs are not read again: size, mtime and
-inode decide, as git's index does.
+A CLI read can refresh a provider when its declared inputs change. Haystack reports the refresh on stderr.
+If the refresh fails, the CLI reports the failure and can show the previously saved result.
+Declare the files your provider reads so Haystack can detect changes.
 
 **`hs next` reads your plan.** Declare a command that prints your slice and your
 work queues (`[plan]`, [work.md](haystack/work.md)), and next ranks from them:

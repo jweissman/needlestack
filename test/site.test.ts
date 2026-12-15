@@ -1,6 +1,6 @@
 // NS-481: the docs site and the terminal scene, without ffmpeg or the network.
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
@@ -41,4 +41,26 @@ test("the scene keeps colour, bounds what it shows, and its screens never outgro
   expect(shots.at(-1)!.lines.at(-1)!.map((x) => x.text).join("")).toContain("$ ▌");
   expect(shots.some((f) => f.lines.some((l) => l.some((x) => x.text === "two")))).toBe(true);
   expect(svg([[{ text: "a <b> & c" }]])).toContain("a &lt;b&gt; &amp; c");
+});
+
+test("the homepage links to both adoption paths and shows the recording only when present", () => {
+  const out = mkdtempSync(join(tmpdir(), "site-demo-"));
+  try {
+    build(out);
+    const home = () => readFileSync(join(out, "index.html"), "utf8");
+    const adopt = readFileSync(join(out, "docs/adopt.html"), "utf8");
+    for (const id of ["try-landing-with-your-existing-check", "1-install-then-look-before-configuring-anything"]) {
+      expect(home()).toContain(`href="docs/adopt.html#${id}"`);
+      expect(adopt).toContain(`id="${id}"`);
+    }
+    expect(home()).not.toContain("<video");
+    writeFileSync(join(out, "scene.mp4"), "");
+    build(out);
+    const video = home().match(/<video[^>]*>/)?.[0];
+    expect(video).toContain("controls");
+    expect(video).not.toContain("autoplay");
+    expect(home()).toContain('<source src="scene.mp4" type="video/mp4">');
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
