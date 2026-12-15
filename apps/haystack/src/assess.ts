@@ -7,6 +7,7 @@
 //
 // Then the smallest next command. The atlas calls promises pins; this report never needs the word.
 
+import { dirtyProofInputs } from "./worktree.ts";
 import { commandText, type AssessConfig } from "../../../packages/protocol/src/index.ts";
 import type { Atlas } from "./atlas.ts";
 import { readTimings } from "./lint.ts";
@@ -22,6 +23,7 @@ export interface Promise_ {
 }
 
 export interface Run {
+  current?: boolean;
   holds: boolean;
   revision: string;
   at: string;
@@ -164,10 +166,10 @@ function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file
     return p.provider.holds ? { state: "proved", says: `proved by ${p.provider.name} at this revision` } : { state: "failed", says: `${p.provider.name} says it does not hold` };
   }
   const runs = p.proofs.map((proof) => input.lastRun(proof));
-  const here = runs.filter((r): r is Run => !!r && r.revision === input.revision);
+  const here = runs.filter((r): r is Run => !!r && r.revision === input.revision && r.current !== false);
   if (here.length === p.proofs.length) return here.every((r) => r.holds) ? { state: "proved", says: "proved at this revision" } : { state: "failed", says: "its proof failed at this revision" };
   const last = runs.filter((r): r is Run => !!r).sort((a, b) => b.at.localeCompare(a.at))[0];
-  return { state: "not run", says: last ? `not run here; last ran at ${last.revision.slice(0, 7)}` : "never run" };
+  return { state: "not run", says: last ? last.revision === input.revision ? "not run against these inputs" : `not run here; last ran at ${last.revision.slice(0, 7)}` : "never run" };
 }
 
 /** The promises an atlas holds, written and provided, with their proofs. */
@@ -225,7 +227,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const { readRegister } = await import("./register.ts");
   const { importGraph } = await import("./boundaries.ts");
   const { readings } = await import("./measure.ts");
-  const { runAtlasPins, runName } = await import("./pins.ts");
+  const { runAtlasPins, runName, pinReadingMatches } = await import("./pins.ts");
   let base: string;
   try {
     base = mergeBase(ctx.root, opts.base ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
@@ -255,7 +257,10 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const promises = promisesOf(atlas, providers);
   const answer = () => {
     const newest = new Map<string, Run>();
-    for (const r of readings(ctx.root, { kind: "pin" })) if (r.holds !== undefined) newest.set(r.name, { holds: r.holds, revision: r.revision, at: r.at });
+    const recorded = readings(ctx.root, { kind: "pin" });
+    const inputs = recorded.length ? dirtyProofInputs(ctx.root, ctx.revision) : undefined;
+    for (const r of recorded) if (r.holds !== undefined)
+      newest.set(r.name, { holds: r.holds, revision: r.revision, at: r.at, current: pinReadingMatches(r, ctx.revision, inputs) });
     return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun: (p) => newest.get(runName(p)), exists: (f) => existsSync(`${ctx.root}/${f}`) });
   };
   // NS-370: with [assess] declared, the repository's lanes and timings decide what runs here.

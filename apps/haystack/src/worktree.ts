@@ -18,11 +18,19 @@ export function worktreeDigest(root: string): string {
   return memoized(root, "digest", () => digestNow(root));
 }
 
-function digestNow(root: string): string {
-  const out = statusZ(root);
+/** Dirty proof reuse requires content, including a fresh status read around a test run. */
+export function dirtyProofInputs(root: string, revision: string): string | undefined {
+  if (!revision.endsWith("+dirty")) return;
+  const digest = digestNow(root, true);
+  return digest.startsWith("dirty:") ? digest : undefined;
+}
+
+function digestNow(root: string, proof = false): string {
+  const out = statusZ(root, proof);
   if (out === null) return "none";
   if (!out) return "clean";
   const entries = out.split("\0").filter(Boolean);
+  if (proof && entries.length > CONTENT_LIMIT) return "none";
   const h = createHash("sha256");
   let hashed = 0;
   for (const e of entries) {
@@ -30,11 +38,17 @@ function digestNow(root: string): string {
     // A rename lists its source as a separate field; only the destination exists on disk, and a missing path hashes as absent.
     const path = e.slice(3);
     try {
-      const st = statSync(join(root, path));
+      const st = proof ? lstatSync(join(root, path)) : statSync(join(root, path));
+      if (proof && !st.isFile()) return "none";
       if (!st.isFile()) h.update(`dir:${st.size}\0`);
-      else if (hashed++ < CONTENT_LIMIT) h.update(readFileSync(join(root, path)));
+      else if (hashed++ < CONTENT_LIMIT) {
+        const bytes = readFileSync(join(root, path));
+        if (proof) h.update(createHash("sha256").update(bytes).digest());
+        else h.update(bytes);
+      }
       else h.update(`size:${st.size}:${st.mtimeMs}\0`);
-    } catch {
+    } catch (error) {
+      if (proof && (error as NodeJS.ErrnoException).code !== "ENOENT") return "none";
       h.update("absent\0");
     }
   }

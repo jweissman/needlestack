@@ -22,6 +22,7 @@ export interface Reading {
   revision: string;
   value?: number;
   holds?: boolean;
+  inputs?: string;
   cached: boolean;
 }
 

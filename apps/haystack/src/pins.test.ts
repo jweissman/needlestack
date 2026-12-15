@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { atlasView, parseAtlas, renderAtlas } from "./atlas.ts";
@@ -175,4 +175,22 @@ describe("a recorded run counts only at its revision (NS-394)", () => {
     expect(works!.proof).toBe("runner");
     expect(works!.stale).toBeUndefined();
   });
+});
+
+test("NS-583: changed dirty inputs invalidate a recorded pin run at the same HEAD", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-dirty-pin-"));
+  try {
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd: root }).exitCode).toBe(0);
+    const { atlas } = parseAtlas("## Text\n- `slugify` Slugs\n  - pin: keeps a name → widget.test.ts › keeps a name\n", "atlas.md");
+    const file = join(root, "widget.test.ts");
+    const source = 'import { test, expect } from "bun:test";\ntest("keeps a name", () => expect(1).toBe(1));\n';
+    const revision = "1234567+dirty";
+    writeFileSync(file, source);
+    expect((await runAtlasPins(root, atlas, revision))[0]).toMatchObject({ proof: "runner", holds: true });
+    writeFileSync(file, source.replace("toBe(1)", "toBe(2)"));
+    expect((await checkAtlasPins(root, atlas, revision))[0]).toMatchObject({ proof: "reference", stale: expect.stringContaining("different worktree inputs") });
+    expect((await runAtlasPins(root, atlas, revision))[0]).toMatchObject({ holds: false });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

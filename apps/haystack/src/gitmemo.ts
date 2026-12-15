@@ -76,11 +76,12 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
 }
 
 /** `git status --porcelain=v1 -z --untracked-files=all`, raw; null when git cannot say. */
-export function statusZ(root: string): string | null {
-  return memoized(root, "statusZ", () => {
+export function statusZ(root: string, fresh = false): string | null {
+  const read = () => {
     const r = Bun.spawnSync(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: root, stderr: "ignore" });
     return r.exitCode === 0 ? r.stdout.toString() : null;
-  });
+  };
+  return fresh ? read() : memoized(root, "statusZ", read);
 }
 
 /** Whether a memoScope is open: a caller that can answer from what it has already asked may. */

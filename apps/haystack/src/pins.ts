@@ -6,7 +6,8 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { readings, recordReading } from "./measure.ts";
+import { dirtyProofInputs } from "./worktree.ts";
+import { readings, recordReading, type Reading } from "./measure.ts";
 
 export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
@@ -167,7 +168,7 @@ export interface AtlasPinResult {
   detail: string[];
   /** reference: declared and present, no recorded passing run; runner: every proof passed on its last recorded run (NS-300, NS-392). */
   proof?: "reference" | "runner";
-  /** A recorded passing run exists, but at another revision: it proves nothing about this one (NS-394). Run the pin again. */
+  /** A recorded passing run exists, but for different inputs: it proves nothing about these (NS-394). Run the pin again. */
   stale?: string;
   /** Why it could not be run at all (the runner left no report): no verdict on the claim, so unknown, never "failed" (NS-393). */
   error?: string;
@@ -179,9 +180,13 @@ export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[]
 
 export const runName = (p: PinProof) => `${p.file} › ${p.test}`;
 
+export function pinReadingMatches(reading: Reading, revision: string, inputs?: string): boolean {
+  return reading.revision === revision && (!revision.endsWith("+dirty") || (inputs !== undefined && reading.inputs === inputs));
+}
+
 /**
  * The quasi-static check: cheap, no tests run. Recorded results are read back, but a run counts only at the revision
- * it was recorded at (NS-394): a pin has no inputs key, so a run at another revision is stale, never a verdict here.
+ * and dirty inputs it was recorded at (NS-394, NS-583).
  */
 export async function checkAtlasPins(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
@@ -189,9 +194,11 @@ export async function checkAtlasPins(root: string, atlas: Atlas, revision: strin
   const held = await quarantined(root, quarantineFile);
   const last = new Map<string, boolean>();
   const elsewhere = new Set<string>();
-  for (const r of readings(root, { kind: "pin" })) {
+  const recorded = readings(root, { kind: "pin" });
+  const inputs = recorded.length ? dirtyProofInputs(root, revision) : undefined;
+  for (const r of recorded) {
     if (typeof r.holds !== "boolean") continue;
-    if (r.revision === revision) last.set(r.name, r.holds);
+    if (pinReadingMatches(r, revision, inputs)) last.set(r.name, r.holds);
     else if (r.holds) elsewhere.add(r.name);
   }
   const out: AtlasPinResult[] = [];
@@ -213,7 +220,7 @@ export async function checkAtlasPins(root: string, atlas: Atlas, revision: strin
     }
     const proof = pin.proofs.length && pin.proofs.every((p) => last.get(runName(p)) === true) ? "runner" : "reference";
     const stale = proof === "reference" && !detail.length && pin.proofs.some((p) => last.get(runName(p)) === undefined && elsewhere.has(runName(p)));
-    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof, ...(stale ? { stale: `its last recorded passing run was at another revision, not ${revision}` } : {}) });
+    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof, ...(stale ? { stale: `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
   }
   return out;
 }
@@ -290,6 +297,7 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
     const py = file.endsWith(".py");
     if (!py && !/\.(m?[jt]sx?|cjs|mts|cts)$/.test(file)) continue;
     const argv = py ? ["python3", "-m", "pytest", file, "-q", `--junitxml=${tmp}`] : ["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`];
+    const inputs = dirtyProofInputs(root, revision);
     const proc = Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" });
     await proc.exited;
     const report = Bun.file(tmp);
@@ -301,8 +309,9 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
     const results = (py ? pytestResults : junitResults)(await report.text());
     await report.delete().catch(() => {});
     const at = new Date().toISOString();
+    const stable = inputs && inputs === dirtyProofInputs(root, revision);
     for (const p of proofs.filter((p) => p.file === file))
-      recordReading(root, { kind: "pin", name: runName(p), at, revision, holds: results.get(p.test) ?? false, cached: false });
+      recordReading(root, { kind: "pin", name: runName(p), at, revision, ...(stable ? { inputs } : {}), holds: results.get(p.test) ?? false, cached: false });
   }
   const ids = new Set(chosen.map(({ pin }) => pin.id));
   const pinFiles = new Map(chosen.map(({ pin }) => [pin.id, pin.proofs.map((p) => p.file)]));
