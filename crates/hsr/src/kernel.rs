@@ -135,6 +135,34 @@ struct Response<'a> {
 impl Kernel<'_> {
     fn answer(&mut self, request: &Value, output: &mut impl Write) -> Result<u8> {
         let id = &request["id"];
+        if request["op"] == "verify"
+            && snapshot::config(self.root)
+                .is_ok_and(|config| config["gate"].get("verify").is_some())
+        {
+            let result = (|| -> Result<u8> {
+                let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+                let child = crate::front::reference(self.root)?
+                    .args(["kernel", "verify", &args.to_string()])
+                    .output()?;
+                let mut response: Value =
+                    serde_json::from_slice(&child.stdout).map_err(|error| {
+                        format!(
+                            "configured verify: {error}: {}",
+                            String::from_utf8_lossy(&child.stderr)
+                        )
+                    })?;
+                response["id"] = id.clone();
+                send(output, &response)?;
+                Ok(child.status.code().unwrap_or(2).clamp(0, 255) as u8)
+            })();
+            return match result {
+                Ok(code) => Ok(code),
+                Err(error) => {
+                    send(output, &rejection(id, Refused::failed(error)))?;
+                    Ok(2)
+                }
+            };
+        }
         match self.query(request) {
             Ok((snapshot, result)) => {
                 send(
@@ -193,7 +221,11 @@ impl Kernel<'_> {
             let mut snapshot = snapshot;
             if args["tasks"] == false {
                 // NS-463: leave out ratchets that read a support task's output, so a comparison does not rerun the task.
-                if let Some(ratchets) = snapshot.config.get_mut("ratchet").and_then(Value::as_object_mut) {
+                if let Some(ratchets) = snapshot
+                    .config
+                    .get_mut("ratchet")
+                    .and_then(Value::as_object_mut)
+                {
                     ratchets.retain(|_, ratchet| !ratchet["from"].is_string());
                 }
             }

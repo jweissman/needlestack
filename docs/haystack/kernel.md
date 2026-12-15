@@ -63,6 +63,10 @@ sizes and times: its inputs, plus git's HEAD, branch ref, packed refs and index.
 process. Starting git costs about 15 ms on macOS, so a kernel that asked git on every request would
 spend nearly all its time there. A test holds this.
 
+When a repository declares `[gate.verify]`, the standalone Rust kernel asks the
+TypeScript implementation to evaluate it. It uses the companion `hs-ts`, the
+configured `HS_FALLBACK`, or the source launcher in a development build.
+
 `verify` always reads the working tree as it is now, not the snapshot's revision. It judges the verify gate, the
 same one `hs verify` runs (NS-395): `[gate.verify]` when `.haystack` configures one, else the built-in checks
 (`register`, `pins`, `ratchets`, `boundaries`). Verdicts are named by requirement. `run` (default false here, because agents

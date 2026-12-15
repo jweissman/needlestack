@@ -93,6 +93,14 @@ fn run() -> Result<u8> {
         return kernel::serve(root, &args[1..]);
     }
     let config = snapshot::config(root)?;
+    if words[0] == "verify" && config["gate"].get("verify").is_some() {
+        let mut command = front::reference(root)?;
+        command.args(&args);
+        if json_output {
+            command.arg("--json");
+        }
+        return Ok(command.status()?.code().unwrap_or(2).clamp(0, 255) as u8);
+    }
     let revision = if config["provider"]
         .as_object()
         .is_some_and(|table| !table.is_empty())

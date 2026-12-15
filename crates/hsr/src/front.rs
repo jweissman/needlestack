@@ -25,6 +25,21 @@ pub fn fallback() -> Option<PathBuf> {
     sibling.is_file().then_some(sibling)
 }
 
+/// The configured verify gate is evaluated by the reference implementation.
+pub fn reference(root: &Path) -> crate::Result<Command> {
+    let mut command = if let Some(target) = fallback() {
+        Command::new(target)
+    } else {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/hs");
+        if !source.is_file() {
+            return Err("configured verify needs hs-ts beside hsr or HS_FALLBACK".into());
+        }
+        Command::new(source)
+    };
+    command.arg("--root").arg(root);
+    Ok(command)
+}
+
 /// Whether this process is the front door: run as `hs`, or given a fallback.
 pub fn active() -> bool {
     env::var_os("HS_FALLBACK").is_some()
@@ -126,7 +141,11 @@ mod tests {
         let args = |root: &std::path::Path| {
             ["--root", root.to_str().unwrap(), "register", "--json"].map(str::to_owned)
         };
-        fs::write(dir.join(".haystack"), "[register]\nsources = [\"BUGS.md\"]\n").unwrap();
+        fs::write(
+            dir.join(".haystack"),
+            "[register]\nsources = [\"BUGS.md\"]\n",
+        )
+        .unwrap();
         assert!(native(&args(&dir)).is_some());
         fs::write(
             dir.join(".haystack"),
