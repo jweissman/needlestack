@@ -205,6 +205,11 @@ inputs = ["docs/notes.md", "docs/register.md"]
 [atlas]
 source = "docs/atlas.md"
 
+# CI needs both the suite exit status and the passing-test count from the same run.
+[gate.verify]
+description = "Repository checks hold and the test suite passes"
+requires = ["lint", "pins", "ratchets", "boundaries", "repo:test"]
+
 # What must hold to call needlestack releasable (docs/ontology.md → Gates).
 [gate.haystack]
 description = "Haystack holds: register and atlas lint clean, its tests and types hold, no layer crossed"
