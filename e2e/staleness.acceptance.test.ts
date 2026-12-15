@@ -101,6 +101,26 @@ describe("register reads and provider inputs (NS-520)", () => {
       expect(fresh || owns(all), `neither fresh nor marked stale (exit ${r.code}):\n${all}`).toBe(true);
     });
 
+    test("NS-584: a failed verify and subsequent reads cannot promote provider data", async () => {
+      const config = join(root, ".haystack");
+      const accepted = join(root, ".git/haystack/providers/bugs.json");
+      const before = readFileSync(accepted, "utf8");
+      writeFileSync(config, CONFIG + '\n[support.block]\ncommand = "false"\n[gate.verify]\nrequires = ["pins", "repo:block"]\n');
+      try {
+        expect((await hs("verify")).code).toBe(1);
+        const beforeReads = runs();
+        const cli = await hs("register", "show", "B-2");
+        expect(owns(cli.stdout + cli.stderr)).toBe(true);
+        expect(cli.code).not.toBe(0);
+        const kernel = await hs("kernel", "item", '{"id":"B-2"}');
+        expect(kernel.json()).toMatchObject({ ok: false });
+        expect(runs()).toBe(beforeReads);
+        expect(readFileSync(accepted, "utf8")).toBe(before);
+      } finally {
+        writeFileSync(config, CONFIG);
+      }
+    });
+
     test("6. after hs verify the edit is accepted: B-2 is found and nothing warns (NS-520)", async () => {
       expect((await hs("verify")).code).toBe(0);
       const r = await hs("register", "show", "B-2");

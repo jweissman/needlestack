@@ -1,3 +1,4 @@
+import { inputsKey } from "./measure.ts";
 // One facts snapshot per command (NS-315, Kyrie's N1). Before any requirement is judged, a command hydrates:
 //
 //   1. each configured provider runs once (or its cache is valid for these inputs at this revision);
@@ -18,7 +19,7 @@ import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerCommand, providersOf, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -61,7 +62,21 @@ export function hydrate(ctx: FactsContext, run: ProviderRun["run"], fresh = !!ct
 }
 
 async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean): Promise<Facts> {
-  const outputs = await runProviders({ root: ctx.root, revision: ctx.revision, fresh, run, reuseOnly: ctx.reuseOnly }, ctx.config);
+  if (ctx.reuseOnly) {
+    const saved = new Map(lastProvided(ctx.root, ctx.config).map((result) => [result.provider, result]));
+    const providers = await Promise.all(providersOf(ctx.config).map(async ([name, config]): Promise<ProviderResult> => {
+      const prior = saved.get(name);
+      const key = config.inputs?.length ? `provider:${name}@${await inputsKey(ctx.root, providerCommand(config, ctx.revision), config.inputs)}` : undefined;
+      if (prior && !prior.faults.length && (key ? prior.input === key : prior.revision === ctx.revision)) return prior;
+      return { provider: name, revision: ctx.revision, at: new Date().toISOString(), pins: [], proofs: {}, faults: [`provider ${name}: no accepted result for current inputs`] };
+    }));
+    const provided = Object.fromEntries(providers.map((result) => [result.provider, result.items]));
+    const caps = Object.fromEntries(providers.map((result) => [result.provider, result.capabilities]));
+    const register = await readRegister(ctx.root, ctx.config.register, providers.length ? provided : undefined);
+    const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, caps);
+    return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs: [], created: new Date().toISOString() };
+  }
+  const outputs = await runProviders({ root: ctx.root, revision: ctx.revision, fresh, run }, ctx.config);
   const provided = itemsOf(outputs, ctx.revision);
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, ctx.revision));

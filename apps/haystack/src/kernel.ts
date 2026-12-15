@@ -1,3 +1,4 @@
+import { providerSavedPath } from "./providers.ts";
 // The kernel contract (NS-339): Haystack's plumbing as a few query-shaped operations over one snapshot, the same
 // whichever implementation answers (this one, or hsr). It is what porcelain and models are built on, and what a
 // parity harness compares. docs/haystack/kernel.md is the contract in words.
@@ -93,11 +94,12 @@ const num = (v: unknown, name: string, dflt: number): number => {
 /** The files a snapshot reads: the configuration, the register sources, the atlas and every provider's inputs. */
 function inputsOf(ctx: RunContext): string[] {
   const globbed = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
+  const accepted = Object.keys(ctx.config.provider ?? {}).map((name) => providerSavedPath(ctx.root, name));
   const provided = globbed.flatMap((g) => [...new Bun.Glob(g).scanSync({ cwd: ctx.root, onlyFiles: true })]);
   const sprints = [...new Bun.Glob(`${sprintDir(ctx.config)}/*.md`).scanSync({ cwd: ctx.root, onlyFiles: true })];
   const mission = ctx.config.missions;
   const briefs = mission ? [mission.register ?? "docs/missions.md", ...new Bun.Glob(`${mission.dir ?? "docs/missions"}/**/brief.md`).scanSync({ cwd: ctx.root, onlyFiles: true })] : [];
-  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided];
+  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided, ...accepted];
 }
 
 /** git's own files that move with HEAD: HEAD, the branch it names, packed refs, the index. Read, never spawned. */

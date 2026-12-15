@@ -278,9 +278,9 @@ input files), with the release binary:
 | what to do next, from **your** plan | `hs next` | 0.15 s |
 | does the configured verify gate pass | `hs verify` | 0.26 s (their own gate: 0.26 s) |
 
-A CLI read can refresh a provider when its declared inputs change. Haystack reports the refresh on stderr.
-If the refresh fails, the CLI reports the failure and can show the previously saved result.
-Declare the files your provider reads so Haystack can detect changes.
+CLI reports use the last provider result accepted by verify. When declared inputs change, the report flags the result
+as stale and points to `hs verify` to judge the current inputs. Declare the files your provider reads so Haystack can
+detect changes.
 
 **`hs next` reads your plan.** Declare a command that prints your slice and your
 work queues (`[plan]`, [work.md](haystack/work.md)), and next ranks from them:
