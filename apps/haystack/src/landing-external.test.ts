@@ -129,6 +129,10 @@ describe("the Kyrie adapter", () => {
   });
   test("Kyrie's own file formats: a queue file by path, a batch line, a red stop in queue.log, a stale land.lock", () => {
     const fx = join(import.meta.dir, "..", "..", "..", "examples", "landing-external", "fixtures");
+    const fixtures = ["queue.txt", "ps.txt", "holders.txt", "land.lock", "logs/queue.log", "logs/beta-run.log"];
+    const tracked = Bun.spawnSync(["git", "ls-files", "--error-unmatch", "--", ...fixtures], { cwd: fx, stderr: "pipe", stdout: "pipe" });
+    expect(tracked.stderr.toString()).toBe("");
+    expect(tracked.exitCode).toBe(0);
     const r = Bun.spawnSync(["bun", ADAPTER, join(fx, "queue.txt"), "--ps", join(fx, "ps.txt"), "--holders", join(fx, "holders.txt")], { stdout: "pipe", stderr: "pipe", env: { ...process.env, KYRIE_LAND_LOCK: join(fx, "land.lock") } });
     expect(r.exitCode).toBe(0);
     const j = JSON.parse(r.stdout.toString());
