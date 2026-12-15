@@ -1,7 +1,7 @@
 // NS-490: hs landing run publishes (push) and tidies after a landing, and carries a config approval with the entry.
 // Temp repositories with a local bare remote; no network.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig, landPublishProblem } from "../../../packages/protocol/src/index.ts";
@@ -97,14 +97,10 @@ describe("[land] publish and tidy (NS-490)", () => {
     await lane("NS-1");
     await lane("NS-2");
     hs(root, "landing", "enqueue", "NS-1,NS-2", "--apply");
-    // The remote moved on: a non-fast-forward push is rejected.
-    const other = tmp("hs-pub-other-");
-    sh(other, "clone", "--quiet", bare, "w");
-    const w = join(other, "w");
-    writeFileSync(join(w, "x.txt"), "x");
-    sh(w, "add", ".");
-    sh(w, "commit", "--quiet", "-m", "elsewhere");
-    sh(w, "push", "--quiet", "origin", "main");
+    // Reject one push, then allow retry of the same judged candidate.
+    const hook = join(bare, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    chmodSync(hook, 0o755);
     const r = run("--json");
     expect(r.code).toBe(1);
     const report = JSON.parse(r.out);
@@ -116,8 +112,7 @@ describe("[land] publish and tidy (NS-490)", () => {
     const landedHead = sh(root, "rev-parse", "main");
     // A second run refuses to go on while an entry is unpublished.
     expect(JSON.parse(run("--json").out).stopped).toContain("landed but not published");
-    // The person resolves (integrates the remote), then resumes.
-    sh(root, "pull", "--quiet", "--no-rebase", "--no-edit", "origin", "main");
+    rmSync(hook);
     const id = readQueue(root).items[0]!.id;
     expect(hs(root, "landing", "resume", id, "--apply").code).toBe(0);
     const again = run();

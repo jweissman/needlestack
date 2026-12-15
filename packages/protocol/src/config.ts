@@ -96,6 +96,8 @@ export function landPublishProblem(land: HaystackConfig["land"]): string | undef
   const p: unknown = land?.publish;
   if (p !== undefined && !(typeof p === "string" && (PUBLISH_STEPS as readonly string[]).includes(p)))
     return `[land] publish = ${JSON.stringify(p)} is not a step hs knows; the only value is "push" (git push to the trunk's upstream). It is never a command.`;
+  if (p === "push" && land?.queue_support)
+    return "[land] queue_support owns publication; remove publish when using an external landing task";
   const t: unknown = land?.tidy;
   if (t !== undefined && typeof t !== "boolean") return `[land] tidy = ${JSON.stringify(t)} must be true or false`;
   return undefined;

@@ -9,12 +9,8 @@
 //   "$@") or, by default, hs land. Execution is only ever one of those two: nothing here runs a command it was handed.
 // - A gate (or support) failure fails that entry, with its reason, and the run continues. A landing after which trunk
 //   reads red moves the entry to remote-red and stops the run; a person resumes it once trunk is mended.
-// - It resumes from evidence: an entry whose commits are already on trunk (an ancestor, or stacked by a landed hs land
-//   receipt) is marked landed without landing again, so a crash mid-run converges and nothing is pushed twice.
-// - After a landing (and the trunk-status read), a declared `[land] publish = "push"` runs `git push <upstream remote>
-//   <trunk>` (the trunk's configured upstream; nothing from config or the queue is passed along), and `[land] tidy =
-//   true` removes a landed lane as `hs lane remove --delete-branch` would, never one with work trunk lacks. A failed push
-//   moves the entry to unpublished and stops the run; `hs landing resume` retries only the publish.
+// - Local-only landings recover from ancestry or receipts. Publishing uses the saved candidate and upstream ref,
+//   and reconciles that ref before retrying. An entry without durable publication evidence stops for inspection.
 // Every move is an appended transition (NS-362); a dry run reads and plans and writes nothing.
 
 import { dirname } from "node:path";
@@ -23,10 +19,10 @@ import { execute, queueWords, whyFailed } from "./execute.ts";
 import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
-import { land, findChange, leftOut, whyNothing } from "./land.ts";
+import { land, findChange, leftOut, whyNothing, type Landing } from "./land.ts";
 import { showGateProgress } from "./gate.ts";
 import { landingHistory } from "./landing-history.ts";
-import { age, enqueue, readQueue, resolveRef, superseded, transition, type QueueItem } from "./landing-queue.ts";
+import { age, enqueue, readQueue, resolveRef, superseded, transition, type Publication, type QueueItem } from "./landing-queue.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -106,20 +102,35 @@ function holder(root: string, trunk: string): string {
   }
 }
 
-/** `[land] publish = "push"`: git push to the trunk's configured upstream, nothing else. Returns the pushed SHA, or why it failed. */
-export function publish(root: string, trunk: string): { sha: string } | { failed: string } {
-  const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  const out = (...a: string[]) => {
-    const r = git(...a);
-    return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
-  };
-  const remote = out("config", "--get", `branch.${trunk}.remote`);
-  if (!remote || !out("config", "--get", `branch.${trunk}.merge`)) return { failed: `${trunk} has no upstream (branch.${trunk}.remote/merge), so there is nowhere to push; set one (git branch --set-upstream-to), then hs landing resume` };
-  const sha = out("rev-parse", trunk);
-  if (!sha) return { failed: `${trunk} names no commit` };
-  const r = git("push", remote, trunk);
-  if (r.exitCode !== 0) return { failed: `git push ${remote} ${trunk} failed: ${r.stderr.toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}` };
-  return { sha };
+function gitOutput(root: string, ...args: string[]): string | undefined {
+  const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
+}
+
+function destination(root: string, trunk: string) {
+  const remote = gitOutput(root, "config", "--get", `branch.${trunk}.remote`);
+  const ref = gitOutput(root, "config", "--get", `branch.${trunk}.merge`);
+  const url = remote && gitOutput(root, "remote", "get-url", "--push", "--all", "--", remote);
+  if (!remote || !ref?.startsWith("refs/heads/") || !url || url.includes("\n")) return;
+  const endpoint = new Bun.CryptoHasher("sha256").update(url).digest("hex");
+  return { remote, ref, endpoint, url };
+}
+
+function publish(root: string, trunk: string, saved: Publication): { sha: string } | { failed: string } {
+  const upstream = destination(root, trunk);
+  if (!upstream || upstream.remote !== saved.remote || upstream.ref !== saved.ref || upstream.endpoint !== saved.endpoint)
+    return { failed: "the saved upstream changed or is unavailable; restore it before resuming" };
+
+  const prior = gitOutput(root, "ls-remote", "--refs", "--", upstream.url, saved.ref);
+  if (prior === `${saved.candidate}\t${saved.ref}`) return { sha: saved.candidate };
+  if (prior === undefined) return { failed: `could not read ${saved.remote}/${saved.ref}` };
+  if (prior !== `${saved.base}\t${saved.ref}`)
+    return { failed: `${saved.remote}/${saved.ref} moved from the judged base ${saved.base.slice(0, 8)}; inspect and re-gate before publishing` };
+  if (!isAncestor(root, saved.candidate, `refs/heads/${trunk}`))
+    return { failed: "local trunk no longer contains the judged candidate" };
+  const r = Bun.spawnSync(["git", "push", "--", saved.remote, `${saved.candidate}:${saved.ref}`], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) return { failed: `git push to ${saved.remote}/${saved.ref} failed: ${r.stderr.toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}` };
+  return { sha: saved.candidate };
 }
 
 /** `[land] tidy = true`: remove each lane of a landed entry (only those in `landed`, when given: a left-out member keeps its lane and branch) as `hs lane remove --delete-branch` would; what it cannot take safely is kept and said. */
@@ -146,6 +157,7 @@ export async function tidy(root: string, item: QueueItem, landed?: string[]): Pr
 interface Executed {
   failed?: string;
   landed?: string[];
+  landing?: Landing;
   leftOut?: { name: string; why: string }[];
 }
 async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
@@ -166,7 +178,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
     const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig });
     if (l.status === "landed") {
       const out = leftOut(l);
-      return { landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
+      return { landing: l, landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
     }
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${[...l.gate.failures.filter((f) => f.includes("(fail)")), ...l.gate.failures.filter((f) => !f.includes("(fail)"))].slice(0, 2).join(" · ")}` : "";
     const why = l.status === "nothing-to-land" ? whyNothing(l) : "";
@@ -201,10 +213,11 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
     const thenDo = [publishing && `push ${trunk} to its upstream`, tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
     const via = ctx.config.land?.queue_support ? `repo:${ctx.config.land.queue_support}` : "hs land";
     /** After a landing: publish, then tidy. Returns the words for the landed transition, or why the publish failed. */
-    const finish = async (item: QueueItem, landed?: string[]): Promise<{ said: string[] } | { failed: string }> => {
+    const finish = async (item: QueueItem, landed?: string[], publication?: Publication): Promise<{ said: string[] } | { failed: string }> => {
       const said: string[] = [];
       if (publishing) {
-        const p = publish(root, item.trunk);
+        if (!publication) return { failed: "no saved judged candidate and destination; inspect local and remote trunk before publishing" };
+        const p = publish(root, item.trunk, publication);
         if ("failed" in p) return { failed: p.failed };
         said.push(`published ${p.sha.slice(0, 8)}`);
       }
@@ -218,6 +231,22 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       say(`${item.id}  ${why}`);
       report.status = "stopped";
       report.stopped = `${item.id}: ${why}`;
+    };
+    const requeueLeftOut = async (item: QueueItem, out: NonNullable<Executed["leftOut"]>, at?: string): Promise<string> => {
+      if (!out.length) return "";
+      const names = out.map((o) => o.name);
+      const reason = `left out of ${item.id}: ${out.map((o) => `${o.name}: ${o.why}`).join("; ")}`;
+      const existing = readQueue(root).items.find((entry) => entry.reason === reason);
+      const entries = existing ? [existing] : (await enqueue(root, names, {
+        batch: true, tags: item.tags, trunk: item.trunk, reason, apply: true,
+        ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}),
+      })).entries;
+      const failedAt = at ? `trunk ${item.trunk}@${at.slice(0, 8)}` : item.trunk;
+      for (const e of entries) {
+        if ("state" in e && e.state !== "queued") continue;
+        move(e.id, "failed", `${reason}; failed at ${e.refs.map((r) => `${r.name}@${r.sha.slice(0, 8)}`).join(", ")} on ${failedAt}; not gated again until the lane or trunk changes, or hs landing resume ${e.id} --apply`, at);
+      }
+      return `${entries.map((e) => e.id).join(", ")} kept as failed for the left-out ${names.join(", ")}`;
     };
     for (;;) {
       const q = readQueue(root);
@@ -256,26 +285,34 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       let worked = false;
       let waitingOnRed = false;
       for (const item of todo) {
-        // An entry left mid-run by a crash, or already landed by someone else: evidence first, never a second push.
-        const ev = await evidenceOf(root, item);
+        const publication = item.history.findLast((step) => step.publication)?.publication;
+        const ev = publication ? "saved judged candidate" : await evidenceOf(root, item);
         if (ev) {
           if (item.state === "queued") move(item.id, "gating", "resumed from evidence");
-          // Only an entry a failed publish left behind is published or tidied here: landing again is never needed, and one landed by someone else is not ours to push.
           let more = "";
-          if (apply && item.history.some((h) => h.to === "unpublished")) {
-            const f = await finish(item);
+          if ((publishing || publication) && !apply) {
+            report.steps.push({ id: item.id, outcome: "skipped", why: "publication needs reconciliation; use --apply" });
+            continue;
+          }
+          if (publication && !publishing) return void unpublish(item, "restore publish = push to reconcile the saved candidate");
+          if (publishing && apply) {
+            await requeueLeftOut(item, publication?.leftOut ?? [], publication?.candidate);
+            const f = await finish(item, publication?.landed, publication);
             if ("failed" in f) return void unpublish(item, f.failed);
             more = f.said.length ? `; ${f.said.join("; ")}` : "";
           }
           move(item.id, "landed", `already landed: ${ev}${more}`);
           report.steps.push({ id: item.id, outcome: "already-landed", why: `${ev}${more}` });
-          say(`${item.id}  already landed (${ev}); not landing again${more}`);
+          say(`${item.id}  already landed (${ev})${more}`);
           worked = true;
           continue;
         }
         if (item.state !== "queued") {
           // Mid-run with nothing on trunk: gating is safe to retry; past that something may have been published, so a person decides.
           if (item.state === "gating") {
+            const base = item.history.at(-1)?.trunkSha;
+            if (publishing && (!base || trunkSha(root, item.trunk) !== base))
+              return void unpublish(item, "trunk changed during an interrupted gate with no saved candidate");
             move(item.id, "queued", "interrupted while gating; retried");
             if (apply) worked = true;
           } else {
@@ -306,7 +343,8 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         say(`trunk ${item.trunk}${tip ? `@${tip.slice(0, 8)}` : ""}: ${before!.declared ? before!.state : "status unknown"}`);
         say(`landing ${item.id} (${item.refs.length} lane${item.refs.length === 1 ? "" : "s"}: ${item.refs.map((r) => r.name).join(", ")})`);
         if (noted) say(`${item.id}  ${noted}; proceeding`);
-        move(item.id, "gating", `run by ${ctx.runner}${noted ? `; ${noted}` : ""}`);
+        const upstream = publishing ? destination(root, item.trunk) : undefined;
+        move(item.id, "gating", `run by ${ctx.runner}${noted ? `; ${noted}` : ""}`, tip);
         worked = true;
         const done = await execution(ctx, item);
         const failed = done.failed;
@@ -316,7 +354,14 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           say(`${item.id}  failed: ${failed}`);
           continue;
         }
-        move(item.id, "landing", "gate passed");
+        const l = done.landing;
+        const saved = upstream && l?.judged && l.gate?.passed ? {
+          base: l.from, candidate: l.judged, receipt: l.receipt, remote: upstream.remote, ref: upstream.ref,
+          endpoint: upstream.endpoint, landed: done.landed ?? [], leftOut: done.leftOut,
+        } : undefined;
+        transition(root, item.id, "landing", { apply: true, reason: "gate passed", publication: saved });
+        const out = done.leftOut ?? [];
+        const requeued = await requeueLeftOut(item, out, l?.judged);
         // The entry waits for CI while the status is read (a status task may block until CI answers), so a crash then leaves it waiting-for-ci.
         if (ctx.config.land?.trunk_status) move(item.id, "waiting-for-ci", "landed; reading trunk status");
         const after = await trunkStatus(ctx);
@@ -329,25 +374,11 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           report.stopped = `${item.id}: ${why}; mend trunk, then hs landing resume ${item.id} --apply`;
           return;
         }
-        const out = done.leftOut ?? [];
         // NS-493: a batch that landed without every member did not land plainly: say who landed and who did not, and keep the left-out lanes queued as an entry of their own.
         const outWords = out.length ? `${done.landed?.join(", ") || "none"} landed; LEFT OUT ${out.map((o) => `${o.name} (${o.why})`).join(", ")}` : "";
-        let requeued = "";
-        if (out.length) {
-          const names = out.map((o) => o.name);
-          const q2 = await enqueue(root, names, { batch: true, tags: item.tags, trunk: item.trunk, reason: `left out of ${item.id}: ${out.map((o) => `${o.name}: ${o.why}`).join("; ")}`, ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}), apply: true });
-          // NS-566: it just failed at these shas against this trunk: keep it as failed, not queued, so this run does not gate it again.
-          const at = trunkSha(root, item.trunk);
-          const failedAt = at ? `trunk ${item.trunk}@${at.slice(0, 8)}` : item.trunk;
-          for (const e of q2.entries) {
-            const mine = out.filter((o) => e.refs.some((r) => r.name === o.name));
-            move(e.id, "failed", `left out of ${item.id}: ${mine.map((o) => `${o.name}: ${o.why}`).join("; ")}; failed at ${e.refs.map((r) => `${r.name}@${r.sha.slice(0, 8)}`).join(", ")} on ${failedAt}; not gated again until the lane or trunk changes, or hs landing resume ${e.id} --apply`, at);
-          }
-          requeued = `${q2.entries.map((e) => e.id).join(", ")} kept as failed for the left-out ${names.join(", ")}`;
-        }
         const why0 = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
         const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}; ${why0.replace(/^landed; /, "")}` : why0;
-        const f = await finish(item, out.length ? done.landed : undefined);
+        const f = await finish(item, out.length ? done.landed : undefined, saved);
         if ("failed" in f) {
           unpublish(item, f.failed);
           return;

@@ -150,19 +150,15 @@ tidy          = true               # after landing (and publishing), remove the 
   the transition, and the run goes on to the next. After a landing the trunk status is read again: green or unknown
   lands the entry; red, where it was not red before, moves it to `remote-red` and stops the run. While any entry is
   `remote-red` no run proceeds; mend trunk, then `hs landing resume ID --apply`.
-- **Resume from evidence.** Before it runs an entry, `hs landing run` asks whether its commits are already on trunk
-  (ancestors of it or of `origin/TRUNK`, or stacked by a landed `hs land` receipt). If so the entry is marked landed
-  and nothing is pushed again. An entry left in `gating` by a crash with nothing on trunk goes back to `queued`; one
-  left in `landing` or `waiting-for-ci` with nothing on trunk is failed for a person to check, since something may
-  have been published. Rerunning converges.
-- **Publish and tidy (NS-490).** What a person did after `hs land`, as named steps. `publish = "push"` runs
-  `git push <remote> <trunk>` with the remote the trunk already tracks (`branch.TRUNK.remote`); nothing from `.haystack`
-  or the queue is passed to it, any other value is refused by the run and by `hs lint`, and the landed line records the
-  pushed sha. A push that fails (no upstream, a rejected non-fast-forward) moves the entry to `unpublished`, says why
-  and stops the run, since trunk has the change and the remote does not. Resolve it, then `hs landing resume ID
-  --apply`: the entry is already on trunk, so it only retries the publish (and tidy) and is marked landed. `tidy = true`
-  removes a landed lane's worktree and branch exactly as `hs lane remove LANE --delete-branch` does, so a lane with commits
-  no landing took, or uncommitted changes, is kept and the line says so.
+- **Resume from evidence.** For local-only runs, ancestry and landing receipts show which changes are already on trunk.
+  For publishing runs, the queue records the gate receipt, judged SHA, base and upstream before pushing. It checks the
+  upstream ref on restart. If the ref already names the judged SHA, the queue records publication without repeating
+  the push. A publishing entry with missing evidence stops for inspection.
+- **Publish and tidy (NS-490, NS-578).** `publish = "push"` pushes the saved SHA to the configured upstream branch.
+  The remote must still name the base the gate used. A changed base, unavailable upstream, or rejected push leaves
+  the entry `unpublished`. After fixing a transient failure, `hs landing resume ID --apply` retries the saved SHA.
+  A changed base requires a fresh judgment before publishing. A task declared through `queue_support` owns its own
+  publication. `tidy = true` removes eligible landed lanes and keeps lanes with work that the batch left out.
 - **A config approval travels with the entry.** `hs landing enqueue REF --accept-config --reason R --apply` records
   that a person approved the entry's `.haystack` loosening (the same approval as `hs land --accept-config`), with the
   reason (required). The run passes accept-config to `hs land` for that entry only; `hs landing queue` shows
