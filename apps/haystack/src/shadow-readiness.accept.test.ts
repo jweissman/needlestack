@@ -56,7 +56,6 @@ describe("NS-581 acceptance: the fixture and today's readiness (these pass today
     expect(report.blockers).toContain("parity incomplete: missing item, missing pin, missing capability not run");
     expect(report.blockers).toContain("1 of 5 revisions observed");
     expect(report.completeness).toEqual({ required: 12, run: 9, not_run: ["missing item", "missing pin", "missing capability"] });
-    expect(report.responsibilities).toBeUndefined();
   }, 120_000);
 
   test("with command-form mutations and five observed revisions, today's readiness has no blocker (so a ready gate is reachable)", () => {
@@ -73,7 +72,7 @@ describe("NS-581 acceptance: readiness by responsibility", () => {
   const root = observed();
   const r = readiness(root);
 
-  test.failing("7. six responsibilities, in order, each with a status in {ready, trial-ready, blocked} and reasons", () => {
+  test("7. six responsibilities, in order, each with a status in {ready, trial-ready, blocked} and reasons", () => {
     expect(r.code).toBe(1); // the gate still has blockers; the exit code keeps its meaning
     const report = json(r.out);
     expect(report.responsibilities.map((x: any) => x.id)).toEqual(IDS);
@@ -85,7 +84,7 @@ describe("NS-581 acceptance: readiness by responsibility", () => {
     }
   });
 
-  test.failing("7. with parity incomplete the active provider gate is blocked and says 9/12 and the window; read-side queries and provider integrity are not blocked", () => {
+  test("7. with parity incomplete the active provider gate is blocked and says 9/12 and the window; read-side queries and provider integrity are not blocked", () => {
     const report = json(r.out);
     const gate = by(report, "quasi-static-gate");
     expect(gate.status).toBe("blocked");
@@ -101,7 +100,7 @@ describe("NS-581 acceptance: readiness by responsibility", () => {
     expect(report.blockers.length).toBeGreaterThan(0);
   });
 
-  test.failing("7. active landing is blocked for a repository with no landing configuration, and says what is missing; the queue view is its own verdict", () => {
+  test("7. active landing is blocked for a repository with no landing configuration, and says what is missing; the queue view is its own verdict", () => {
     const report = json(r.out);
     const active = by(report, "active-landing");
     expect(active.status).toBe("blocked");
@@ -111,7 +110,7 @@ describe("NS-581 acceptance: readiness by responsibility", () => {
     expect(STATUSES).toContain(by(report, "support-task-execution").status);
   });
 
-  test.failing("text output prints each responsibility by name with its status word, and the gate's blockers", () => {
+  test("text output prints each responsibility by name with its status word, and the gate's blockers", () => {
     const text = hs(root, "shadow", "report", "--gate-readiness");
     expect(text.code).toBe(1);
     for (const name of NAMES) expect(text.out).toContain(name);
@@ -123,7 +122,7 @@ describe("NS-581 acceptance: readiness by responsibility", () => {
 });
 
 describe("NS-581 acceptance: the active gate is never ready while the observation window is incomplete", () => {
-  test.failing("parity complete (12/12) but one revision of five observed: the gate is blocked on the window alone, and the others do not borrow its verdict", () => {
+  test("parity complete (12/12) but one revision of five observed: the gate is blocked on the window alone, and the others do not borrow its verdict", () => {
     const root = observed(COMMAND_MUTATIONS);
     const r = readiness(root);
     const report = json(r.out);
@@ -137,7 +136,7 @@ describe("NS-581 acceptance: the active gate is never ready while the observatio
     expect(r.code).toBe(1);
   }, 240_000);
 
-  test.failing("invariant: whenever blockers remain, no status of the quasi-static gate is ready; with none, it is ready", () => {
+  test("invariant: whenever blockers remain, no status of the quasi-static gate is ready; with none, it is ready", () => {
     const blocked = json(readiness(observed()).out);
     expect(blocked.blockers.length).toBeGreaterThan(0);
     expect(by(blocked, "quasi-static-gate").status).not.toBe("ready");

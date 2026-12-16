@@ -14,7 +14,8 @@ async function shadowRun(call: Call): Promise<number | undefined> {
     const days = one(o, "days") ? Number(one(o, "days")) : 14;
     const trunk = Bun.spawnSync(["git", "rev-list", "--first-parent", `--since=${days} days ago`, "HEAD"], { cwd: ctx.root, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim().split("\n").filter(Boolean);
     const r = sh.gateReadiness(sh.shadowObservations(ctx.root), parityRuns(ctx.root), { days, need: one(o, "need") ? Number(one(o, "need")) : (ctx.config.adopt?.revisions ?? 5), trunk, explained: ctx.config.adopt?.explained });
-    console.log(json ? JSON.stringify(r, null, 2) : sh.renderReadiness(r));
+    const rs = sh.responsibilitiesOf(r, ctx.config);
+    console.log(json ? JSON.stringify({ ...r, responsibilities: rs }, null, 2) : sh.renderReadiness(r, rs));
     return r.blockers.length ? 1 : 0;
   }
   if (action === "report") {

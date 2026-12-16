@@ -365,8 +365,82 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), blockers, disposition };
 }
 
-export function renderReadiness(r: Readiness): string {
+/** NS-581: readiness is not one verdict: what hs is trusted with is several responsibilities, each at its own stage. */
+export interface Responsibility {
+  id: "read-side-queries" | "provider-integrity" | "quasi-static-gate" | "support-task-execution" | "landing-queue-observation" | "active-landing";
+  name: string;
+  status: "ready" | "trial-ready" | "blocked";
+  reasons: string[];
+}
+
+/**
+ * NS-581: the six responsibilities, in a fixed order, from the evidence readiness already holds and the repository's
+ * configuration. Only the gate depends on parity and the window; its status is "ready" exactly when `blockers` is empty,
+ * and nothing here changes `blockers`, the disposition or the exit code.
+ */
+export function responsibilitiesOf(r: Readiness, config: { support?: Record<string, unknown>; land?: { queue_support?: string }; landing?: { external?: { command?: unknown } } } = {}): Responsibility[] {
+  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  const window = r.observed.length >= r.need;
+  const seen = `${r.observed.length} of ${r.need} revisions observed`;
+  const integrity: string[] = [];
+  if (r.providerFailures.length) integrity.push(`the provider failed its check at ${n(r.providerFailures.length, "revision")}`);
+  if (r.nondeterministic.length) integrity.push(`the provider was nondeterministic at ${n(r.nondeterministic.length, "revision")}`);
+  if (r.rejected.length) integrity.push(`hs passed without accepting a snapshot at ${n(r.rejected.length, "revision")}`);
+  const trial = (reasons: string[], hold: string) => ({ status: (window ? "ready" : "trial-ready") as Responsibility["status"], reasons: [hold, ...reasons, ...(window ? [] : [`${seen}: usable now, trusted when the window is complete`])] });
+  const read = r.observed.length
+    ? r.providerFailures.length || r.nondeterministic.length
+      ? { status: "blocked" as const, reasons: integrity }
+      : trial([], "the provider held its check at every observed revision, so hs reads items, pins and the atlas from it")
+    : { status: "blocked" as const, reasons: ["no revision observed yet: hs shadow --adoption observes one"] };
+  const prov = r.observed.length
+    ? integrity.length
+      ? { status: "blocked" as const, reasons: integrity }
+      : trial([r.identityChanges.length ? `identities changed at ${n(r.identityChanges.length, "revision")}: ${r.identityChanges.map((c) => c.what).join("; ")}` : "no identity changed between observed revisions"], "the provider is deterministic and its snapshots were accepted at every observed revision")
+    : { status: "blocked" as const, reasons: ["no revision observed yet: hs shadow --adoption observes one"] };
+  const gate = r.blockers.length
+    ? r.blockers.map((b) => (b.startsWith("parity incomplete:") && r.completeness ? `parity incomplete: ${r.completeness.run}/${r.completeness.required} cases run; not run: ${r.completeness.not_run.join(", ")}` : b))
+    : [`no known blocker: ${seen}, every acceptance case agreed with the native gate (promotion is a person's decision: hs adopt promote)`];
+  const tasks = Object.keys(config.support ?? {});
+  const external = !!config.landing?.external?.command;
+  const queue = !!config.land?.queue_support;
+  return [
+    { id: "read-side-queries", name: "read-side queries", ...read },
+    { id: "provider-integrity", name: "provider and census integrity", ...prov },
+    { id: "quasi-static-gate", name: "required quasi-static gate", status: r.blockers.length ? "blocked" : "ready", reasons: gate },
+    {
+      id: "support-task-execution",
+      name: "support-task execution",
+      status: tasks.length ? "trial-ready" : "ready",
+      reasons: tasks.length ? [`${n(tasks.length, "support task")} declared (${tasks.slice(0, 5).join(", ")}): hs runs them by name through the repository's own door, so trust builds by use`] : ["no support task is declared, so hs takes none over; the repository's own door stays"],
+    },
+    {
+      id: "landing-queue-observation",
+      name: "landing-queue observation",
+      status: external ? "ready" : "trial-ready",
+      reasons: external ? ["a queue kept elsewhere is declared ([landing.external]); hs landing shows it beside its own, read only"] : ["hs landing shows this repository's own queue, read only; no external queue is declared ([landing.external])"],
+    },
+    {
+      id: "active-landing",
+      name: "active landing orchestration",
+      status: external || queue ? "trial-ready" : "blocked",
+      reasons: external || queue
+        ? [`${queue ? "[land] queue_support lands entries" : "[landing.external] shows a queue"}: orchestration is a separate decision from the gate and is never ready from this evidence`]
+        : ["no [landing.external] and no [land] queue_support: no landing queue or task is declared for hs to orchestrate"],
+    },
+  ];
+}
+
+/** The responsibilities as lines: name, status word, first reason; the others indented beneath. */
+export function renderResponsibilities(rs: Responsibility[]): string[] {
+  const w = Math.max(...rs.map((x) => x.name.length));
+  const out = ["RESPONSIBILITIES", ""];
+  for (const x of rs) out.push(`  ${x.name.padEnd(w)}  ${x.status.padEnd(11)}  ${x.reasons[0]}`, ...x.reasons.slice(1).map((m) => `  ${" ".repeat(w)}  ${" ".repeat(11)}  ${m}`));
+  return out;
+}
+
+export function renderReadiness(r: Readiness, rs?: Responsibility[]): string {
   const out = [`GATE READINESS  last ${r.days} days`, ""];
+  if (rs) out.push(...renderResponsibilities(rs), "");
   out.push(`  revisions observed   ${r.observed.length} (need ${r.need})${r.missing.length ? ` · ${r.missing.length} trunk revision${r.missing.length === 1 ? "" : "s"} without evidence: ${r.missing.slice(0, 5).map((x) => x.slice(0, 7)).join(", ")}` : ""}`);
   out.push(`  disagreements        ${r.disagreements.length}${r.disagreements.length ? ` (${r.disagreements.slice(0, 5).map((d) => `${d.revision.slice(0, 7)}: hs ${d.hs}, native ${d.native}${d.explained ? `, explained: ${d.explained}` : ""}`).join("; ")})` : ""}`);
   out.push(`  provider             ${r.providerFailures.length} failed check${r.providerFailures.length === 1 ? "" : "s"}, ${r.nondeterministic.length} nondeterministic`);
