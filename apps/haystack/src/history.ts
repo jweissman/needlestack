@@ -5,6 +5,7 @@
 // whole register again. Committed versions never change, so they are kept in a cache under git's directory and a
 // command parses only commits it has not seen; before, every command re-read and re-parsed 200 copies of the register.
 
+import { counted } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
@@ -152,6 +153,7 @@ export async function blobs(root: string, refs: string[]): Promise<(string | und
 
 /** Committed versions of the register (oldest first), then the working tree if it differs. */
 export function registerVersions(root: string, config: RegisterConfig = {}, limit = 200): Promise<Version[]> {
+  counted("register history");
   return phase(`reading the register's history in git (last ${limit} commits)`, () => readVersions(root, config, limit));
 }
 

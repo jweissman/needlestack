@@ -15,7 +15,7 @@ import { haystackDir } from "./state.ts";
 
 export const TTL_MS = 30_000;
 const FILE = "stats-cache.json";
-const SCHEMA = 3;
+const SCHEMA = 4;
 /** Local state that changes with every run and is not something the report reads. */
 const SKIP = new Set([FILE, "cache.json", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
 
@@ -63,12 +63,20 @@ export function statsKey(root: string, config: HaystackConfig, extra: string): s
   return createHash("sha1").update(parts.join("\n")).digest("hex");
 }
 
-/** What was kept under `key`, when it is still fresh. */
-export function readStatsCache<T>(root: string, key: string | undefined, now = Date.now()): T | undefined {
+/** The stamp of the files a report declared it read (the proof files a pin names, the quarantine list: NS-607). */
+export const depsStamp = (deps: string[]): string => createHash("sha1").update(deps.map(stamp).join("\n")).digest("hex");
+
+/**
+ * What was kept under `key`, when it is still fresh. `checkDeps`: the section asked for leans on the files the report read
+ * outside the key's trees (proof files), so it is served only while those are as they were; a section that does not
+ * (register, sprint, recent) is not made stale by them (NS-607).
+ */
+export function readStatsCache<T>(root: string, key: string | undefined, now = Date.now(), checkDeps = true): T | undefined {
   const dir = haystackDir(root);
   if (!key || !dir) return undefined;
   try {
-    const kept = JSON.parse(readFileSync(join(dir, FILE), "utf8")) as { key: string; at: number; data: T };
+    const kept = JSON.parse(readFileSync(join(dir, FILE), "utf8")) as { key: string; at: number; data: T; deps?: string[]; depsStamp?: string };
+    if (checkDeps && kept.deps && kept.depsStamp !== depsStamp(kept.deps)) return undefined;
     return kept.key === key && now - kept.at >= 0 && now - kept.at < TTL_MS ? kept.data : undefined;
   } catch {
     return undefined;
@@ -76,13 +84,13 @@ export function readStatsCache<T>(root: string, key: string | undefined, now = D
 }
 
 /** Keeps `data` under `key`; a failure to write is no failure of the report. */
-export function writeStatsCache(root: string, key: string | undefined, data: unknown, now = Date.now()): void {
+export function writeStatsCache(root: string, key: string | undefined, data: unknown, now = Date.now(), deps: string[] = []): void {
   const dir = haystackDir(root);
   if (!key || !dir) return;
   try {
     mkdirSync(dir, { recursive: true });
     const tmp = join(dir, `${FILE}.${process.pid}`);
-    writeFileSync(tmp, JSON.stringify({ key, at: now, data }));
+    writeFileSync(tmp, JSON.stringify({ key, at: now, data, deps, depsStamp: depsStamp(deps) }));
     renameSync(tmp, join(dir, FILE));
   } catch {}
 }

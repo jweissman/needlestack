@@ -5,6 +5,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { counted, dependOn } from "./gitmemo.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { dirtyProofInputs } from "./worktree.ts";
 import { readings, recordReading, type Reading } from "./measure.ts";
@@ -190,6 +191,7 @@ export function pinReadingMatches(reading: Reading, revision: string, inputs?: s
  */
 export async function checkAtlasPins(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
+  counted("pin declarations");
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
   const last = new Map<string, boolean>();
@@ -206,6 +208,7 @@ export async function checkAtlasPins(root: string, atlas: Atlas, revision: strin
     const detail: string[] = [];
     for (const proof of pin.proofs) {
       if (!files.has(proof.file)) {
+        dependOn(join(root, proof.file));
         const f = Bun.file(join(root, proof.file));
         files.set(proof.file, (await f.exists()) ? (declaredTestsIn(proof.file, await f.text()) ?? null) : undefined);
       }
@@ -230,6 +233,7 @@ export async function checkAtlasPins(root: string, atlas: Atlas, revision: strin
  * says why. Accepts { "files": { path: reason } }, { path: reason } or [path, …]. Default: test/quarantine.json.
  */
 export async function quarantined(root: string, file = "test/quarantine.json"): Promise<Map<string, string>> {
+  dependOn(join(root, file));
   const f = Bun.file(join(root, file));
   if (!(await f.exists())) return new Map();
   try {

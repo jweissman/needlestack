@@ -1,3 +1,4 @@
+import { counted } from "./gitmemo.ts";
 import { observing } from "./observation.ts";
 import { inputsKey } from "./measure.ts";
 // One facts snapshot per command (NS-315, Kyrie's N1). Before any requirement is judged, a command hydrates:
@@ -183,6 +184,7 @@ const providedPins = (results: ProviderResult[]) => results.flatMap((r) => r.pin
  * their capabilities and pins, and a word when those are older than HEAD or the last attempt failed.
  */
 export async function readAtlas(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
+  counted("atlas");
   await freshenProvided(root, config);
   const results = lastProvided(root, config);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
@@ -221,6 +223,7 @@ export function keepEvidence(root: string, name: string, e: Envelope): void {
 
 /** The last envelope kept under NAME, if it reads. */
 export function keptEvidence(root: string, name: string): Envelope | undefined {
+  counted("kept evidence");
   const path = evidencePath(root, name);
   if (!existsSync(path)) return undefined;
   try {

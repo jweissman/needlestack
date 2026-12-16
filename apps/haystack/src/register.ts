@@ -6,6 +6,7 @@
 // `id` column is part of the register. Column names are matched loosely so a
 // repository can keep its own words (status/state, title/what, priority/pri).
 
+import { counted } from "./gitmemo.ts";
 import { Glob } from "bun";
 import { selector } from "../../../packages/lang/src/select.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
@@ -557,6 +558,7 @@ export type Provided = Record<
  * without it, the provider's last saved result.
  */
 export async function readRegister(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
+  counted("register");
   const rows: RegisterRow[] = [];
   const unread: string[] = [];
   const partial: PartialSource[] = [];

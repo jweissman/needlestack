@@ -3,6 +3,7 @@
 // per-clone, never committed, and needs no ignore rule. `hs stats` reads it to
 // say what was last known about each gate without running anything.
 
+import { counted } from "./gitmemo.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
@@ -123,6 +124,7 @@ export function record(root: string, r: Receipt): void {
 }
 
 export function read(root: string): LedgerEntry[] {
+  counted("ledger");
   const path = ledgerPath(root);
   if (!path || !existsSync(path)) return [];
   return readFileSync(path, "utf8")

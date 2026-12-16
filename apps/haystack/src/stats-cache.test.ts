@@ -85,3 +85,18 @@ test("a repeat hs stats is the cached answer; a register edit shows at once; a r
   expect(existsSync(join(state, "readings.ndjson"))).toBe(false);
   expect(existsSync(join(state, "receipts.ndjson"))).toBe(false);
 });
+
+// NS-607: the key covered broad trees but not the proof files the atlas references, so a renamed test was served as present.
+test("a test a pin names is renamed: the next hs stats proof says it is gone, with no --fresh", () => {
+  fixture();
+  write(".haystack", `[repository]\n[register]\nsources = ["docs/register.md"]\n[atlas]\nsource = "docs/atlas.md"\n`);
+  write("docs/atlas.md", "## I. Things\n### A. Runtime\n- `runtime` Runtime\n  - pin: it works → test/a.test.ts › one\n");
+  write("test/a.test.ts", `import { test } from "bun:test";\ntest("one", () => {});\n`);
+  git("add", "-A");
+  git("commit", "-q", "-m", "atlas");
+  expect(hs("stats", "proof")).toContain("proof gone    0");
+  write("test/a.test.ts", `import { test } from "bun:test";\ntest("renamed", () => {});\n`);
+  const cached = hs("stats", "proof");
+  expect(cached).toContain("proof gone    1");
+  expect(hs("stats", "proof", "--fresh")).toBe(cached);
+});

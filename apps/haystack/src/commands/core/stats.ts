@@ -31,13 +31,17 @@ async function statsRun(call: Call): Promise<number | undefined> {
   // A repeat with nothing changed reads one file and starts no process; the key is made without git (stats-cache.ts).
   const { statsKey, readStatsCache, writeStatsCache } = await import("../../stats-cache.ts");
   const key = ctx.fresh ? undefined : statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
-  let data = readStatsCache<Computed>(ctx.root, key);
+  // NS-607: the sections that show proof lean on the proof files the atlas names, which the key does not stat.
+  const section = call.action === "plan" ? "sprint" : call.action === "evidence" ? "proof" : call.action;
+  const leansOnProof = json || !section || !["register", "sprint", "recent"].includes(section);
+  let data = readStatsCache<Computed>(ctx.root, key, Date.now(), leansOnProof);
   if (!data) {
-    const { memoScope } = await import("../../gitmemo.ts");
+    const { memoScope, collectDeps } = await import("../../gitmemo.ts");
     const { withoutReadings } = await import("../../measure.ts");
-    data = await memoScope(() => withoutReadings(() => compute(ctx, days)));
+    const got = await collectDeps(() => memoScope(() => withoutReadings(() => compute(ctx, days))));
+    data = got.value;
     // Keyed by what is there now: reading the repository may itself refresh git's index, which is no change in what was read.
-    if (key) writeStatsCache(ctx.root, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), data);
+    if (key) writeStatsCache(ctx.root, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), data, Date.now(), got.deps);
   }
   const { stats: s, mission, sprint: sp } = data;
   const { summary, SECTIONS, render } = await import("../../stats.ts");
@@ -54,7 +58,6 @@ async function statsRun(call: Call): Promise<number | undefined> {
     const sprint = sp ? `${sp.id} day ${Math.min(day, span || day)} of ${span || "?"}` : undefined;
     const ready = mission ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
     // `plan` is the old word for the sprint section (NS-512) and `evidence` for the proof section (NS-522): they still run, and are not listed.
-    const section = call.action === "plan" ? "sprint" : call.action === "evidence" ? "proof" : call.action;
     // NS-485: the summary by default; a section, or all of them, on request. The health meter lives in hs health.
     if (!section) console.log(summary(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now));
     else if (section === "all") console.log(render(s, now, undefined, { full: o.flags.has("full") }));
@@ -64,6 +67,7 @@ async function statsRun(call: Call): Promise<number | undefined> {
       return 2;
     }
   }
+  if (process.env.HS_READS) console.error(JSON.stringify((await import("../../gitmemo.ts")).reads));
   return 0;
 }
 

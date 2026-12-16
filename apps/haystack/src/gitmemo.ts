@@ -75,6 +75,30 @@ export async function memoScope<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+/** How many times each kind of read really happened in this process: a report's reads are counted so they cannot creep back (NS-609). */
+export const reads: Record<string, number> = {};
+export const counted = (what: string): void => void (reads[what] = (reads[what] ?? 0) + 1);
+
+let depsOpen: Set<string> | undefined;
+
+/** Runs `f` and says which files it declared it read (dependOn): what a kept report must be checked against (NS-607). */
+export async function collectDeps<T>(f: () => Promise<T>): Promise<{ value: T; deps: string[] }> {
+  const outer = depsOpen;
+  const mine = (depsOpen = new Set<string>());
+  try {
+    const value = await f();
+    return { value, deps: [...mine].sort() };
+  } finally {
+    depsOpen = outer;
+    for (const d of mine) outer?.add(d);
+  }
+}
+
+/** Declares that the report being computed read this file (absolute path), existing or not. */
+export function dependOn(path: string): void {
+  depsOpen?.add(path);
+}
+
 /** `f()`, remembered under `key` for this root while a memoScope is open; otherwise just `f()`. */
 export function memoized<T>(root: string, key: string, f: () => T): T {
   if (!scope) return f();
@@ -86,6 +110,7 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
 /** `git status --porcelain=v1 -z --untracked-files=all`, raw; null when git cannot say. */
 export function statusZ(root: string, fresh = false): string | null {
   const read = () => {
+    counted("git status");
     const r = Bun.spawnSync(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: root, stderr: "ignore" });
     return r.exitCode === 0 ? r.stdout.toString() : null;
   };

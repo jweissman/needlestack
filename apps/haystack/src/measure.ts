@@ -6,6 +6,7 @@
 // and the contents of those files: unchanged inputs, unchanged answer. A check
 // without inputs always runs — Haystack will not guess what it depends on.
 
+import { counted } from "./gitmemo.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -300,6 +301,7 @@ export function recordReading(root: string, r: Reading) {
 }
 
 export function readings(root: string, filter?: { kind?: CheckKind; name?: string }): Reading[] {
+  counted("readings");
   const d = dir(root);
   if (!d || !existsSync(join(d, "readings.ndjson"))) return [];
   return readFileSync(join(d, "readings.ndjson"), "utf8")
