@@ -12,9 +12,9 @@
 // pins under their capability. A provider is declared and named like any check, never inferred. It fails closed:
 // a failed, refused or timed-out command, output that is not a schema-1 manifest, a stale revision, a duplicate id,
 // a capability the atlas lacks, or an id the atlas also claims is a pin that does not hold, and says why. The last
-// result is kept (.git/haystack/providers/NAME.json) so health reads it without running anything.
+// result is kept (.git/haystack/providers/accepted.json names the generation, whole) so health reads it without running anything.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { allCapabilities, type Atlas, type ProvidedCapability } from "./atlas.ts";
 import { haystackDir, localState } from "./ledger.ts";
@@ -277,20 +277,87 @@ function readRatchets(name: string, list: unknown, faults: string[]): { ratchets
 
 /** The items a `provider:NAME` source names, from that provider's last accepted result (reading runs nothing). */
 export function providedItems(root: string, name: string): ProvidedItem[] | undefined {
-  const p = providerSavedPath(root, name);
-  if (!existsSync(p)) return undefined;
+  return acceptedResults(root).get(name)?.items;
+}
+
+// A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
+// worktree's real git dir; retain the literal fallback for git-less fixtures.
+//
+// NS-608: accepted results are generation-qualified and immutable: providers/gen-ID/NAME.json is written once and never
+// changed. providers/accepted.json is the one manifest naming the generation a reader believes ({ schema: 2,
+// generation, providers: { NAME: "gen-ID/NAME.json" } }); it is published by writing a temp file and renaming it. A
+// reader opens the manifest once and reads only the files it names, so two verifies are never mixed. The attempts
+// (providers/NAME.attempt.json, failed or not) are kept apart and are never read as accepted. Anything else (the
+// layout before schema 2: providers/NAME.json) is no accepted result.
+export const providerSavedPath = (root: string, name: string) => localState(root, "providers", `${name}.json`);
+export const acceptedManifestPath = (root: string) => localState(root, "providers", "accepted.json");
+/** The last attempt, accepted or not: what a failed run actually said. */
+export const attemptPath = (accepted: string) => accepted.replace(/\.json$/, ".attempt.json");
+
+/** The accepted manifest as read once: the generation and the file each provider's result lives in (relative to providers/). */
+export function readAcceptedManifest(root: string): { generation: string; providers: Record<string, string> } | undefined {
   try {
-    return (JSON.parse(readFileSync(p, "utf8")) as ProviderResult).items;
+    const m = JSON.parse(readFileSync(acceptedManifestPath(root), "utf8"));
+    if (m?.schema !== 2 || typeof m.generation !== "string" || !m.providers || typeof m.providers !== "object") return undefined;
+    for (const f of Object.values(m.providers)) if (typeof f !== "string" || !/^gen-[\w.-]+\/[\w.-]+\.json$/.test(f)) return undefined;
+    return m;
   } catch {
     return undefined;
   }
 }
 
-// A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
-// worktree's real git dir; retain the literal fallback for git-less fixtures.
-export const providerSavedPath = (root: string, name: string) => localState(root, "providers", `${name}.json`);
-/** The last attempt, accepted or not: what a failed run actually said. */
-export const attemptPath = (accepted: string) => accepted.replace(/\.json$/, ".attempt.json");
+/** Every accepted result of one generation: the manifest is opened once. A file it names that cannot be read leaves that provider out. */
+export function acceptedResults(root: string): Map<string, ProviderResult> {
+  const out = new Map<string, ProviderResult>();
+  const m = readAcceptedManifest(root);
+  if (!m) return out;
+  for (const [name, file] of Object.entries(m.providers)) {
+    try {
+      out.set(name, JSON.parse(readFileSync(localState(root, "providers", file), "utf8")) as ProviderResult);
+    } catch {}
+  }
+  return out;
+}
+
+/**
+ * Publishes results as the accepted ones: each is written once into a new generation directory, then one manifest
+ * naming that generation (the providers not given keep the file the current manifest names) replaces the old one by
+ * rename. A crash before the rename leaves the previous generation whole. Superseded generations older than `grace`
+ * ms (readers that opened the old manifest may still be reading it) are removed; one the manifest names never is.
+ */
+export function publishAccepted(root: string, results: ProviderResult[], grace = 60_000): string {
+  const dir = localState(root, "providers");
+  const generation = `gen-${Date.now().toString(36)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  mkdirSync(join(dir, generation), { recursive: true });
+  const providers: Record<string, string> = { ...(readAcceptedManifest(root)?.providers ?? {}) };
+  for (const r of results) {
+    const file = `${generation}/${r.provider.replace(/[^\w.-]+/g, "_")}.json`;
+    writeFileSync(join(dir, file), JSON.stringify(r));
+    providers[r.provider] = file;
+  }
+  const next = join(dir, `accepted.json.${generation}.next`);
+  writeFileSync(next, JSON.stringify({ schema: 2, generation, providers }));
+  renameSync(next, acceptedManifestPath(root));
+  sweepGenerations(root, grace);
+  return generation;
+}
+
+/** Removes generations (and abandoned temp manifests) the current manifest does not name and that are older than grace ms. */
+export function sweepGenerations(root: string, grace = 60_000): void {
+  const dir = localState(root, "providers");
+  const named = new Set(Object.values(readAcceptedManifest(root)?.providers ?? {}).map((f) => f.split("/")[0]));
+  const now = Date.now();
+  try {
+    for (const entry of readdirSync(dir)) {
+      const gen = entry.startsWith("gen-");
+      if (!gen && !/^accepted\.json\..+\.next$/.test(entry)) continue;
+      if (named.has(entry)) continue;
+      try {
+        if (now - statSync(join(dir, entry)).mtimeMs >= grace) rmSync(join(dir, entry), { recursive: true, force: true });
+      } catch {}
+    }
+  } catch {}
+}
 
 /** The last attempt a provider made, for saying why the accepted result is older. */
 export function lastAttempt(root: string, name: string): ProviderResult | undefined {
@@ -301,17 +368,10 @@ export function lastAttempt(root: string, name: string): ProviderResult | undefi
   }
 }
 
-/** The last accepted result of each provider (no fault), for readers that must not run anything (health, stats). */
+/** The last accepted result of each provider (no fault), for readers that must not run anything (health, stats): one generation. */
 export function lastProvided(root: string, config: { provider?: Record<string, ProviderConfig> }): ProviderResult[] {
-  return providersOf(config).flatMap(([name]) => {
-    const p = providerSavedPath(root, name);
-    if (!existsSync(p)) return [];
-    try {
-      return [JSON.parse(readFileSync(p, "utf8")) as ProviderResult];
-    } catch {
-      return [];
-    }
-  });
+  const accepted = acceptedResults(root);
+  return providersOf(config).flatMap(([name]) => (accepted.has(name) ? [accepted.get(name)!] : []));
 }
 
 export interface ProviderRun {
@@ -394,8 +454,7 @@ export function judgeProviders(
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(attemptPath(path), JSON.stringify(done));
       if (accept && !done.faults.length) {
-        writeFileSync(`${path}.next`, JSON.stringify(done));
-        renameSync(`${path}.next`, path);
+        publishAccepted(root, [done]);
       }
     } catch (e) {
       if (haystackDir(root)) done.faults.push(`provider ${r.name}: its result could not be kept (${(e as Error).message}); read-only views would show an older one`);
@@ -415,8 +474,7 @@ function expectRatchets(root: string, censusPath: string | undefined, name: stri
   } catch {}
   if (!before) {
     try {
-      const saved = providerSavedPath(root, name);
-      before = existsSync(saved) ? ((JSON.parse(readFileSync(saved, "utf8")) as ProviderResult).ratchets ?? []).map((x) => x.name) : [];
+      before = (acceptedResults(root).get(name)?.ratchets ?? []).map((x) => x.name);
     } catch {
       before = [];
     }

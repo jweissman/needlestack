@@ -83,7 +83,7 @@ test("a read-only lint, after a snapshot with items was accepted, calls the lost
   expect((await verify(context())).failures).toEqual([]);
   const { lint } = await import("./lint.ts");
   const { localState } = await import("./ledger.ts");
-  rmSync(localState(root, "providers", "specs.json"), { force: true });
+  rmSync(localState(root, "providers", "accepted.json"), { force: true });
   const r = await lint(root, config());
   expect(r.errors.find((e) => e.rule === "missing-source")?.message).toContain("the accepted snapshot held 2 items");
 });

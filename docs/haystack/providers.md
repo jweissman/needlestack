@@ -48,7 +48,7 @@ set` (and needle, and MCP) file changes your way.
   reads its items from that output, the atlas is loaded, and the pins are
   judged against it. No requirement has to run before another, and requirements
   in any order give the same verdict. Health and `hs stats` read the last kept
-  result (`<git-dir>/haystack/providers/NAME.json`, so a linked worktree keeps
+  result (`<git-dir>/haystack/providers/accepted.json`, which names one generation of results, so a linked worktree keeps
   its own) and never run a provider. So does `hs lint` over a provider's register
   and every other read: a read carries the *observe* policy (`observation.ts`), which uses an
   accepted result for the current inputs or reports none, and refuses to start a

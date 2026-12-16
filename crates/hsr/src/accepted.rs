@@ -1,4 +1,5 @@
-// NS-595: the accepted provider results the TypeScript hs keeps (<git-dir>/haystack/providers/NAME.json), read the way
+// NS-595: the accepted provider results the TypeScript hs keeps (<git-dir>/haystack/providers/accepted.json naming one
+// generation: gen-ID/NAME.json, NS-608; the manifest is opened once and only the files it names are read), read the way
 // its views that run nothing read them (apps/haystack/src/facts.ts, reuseOnly): a result is believed when it has no
 // fault and, for a provider that declares inputs, was made under the same key (command, short HEAD, the digest of its
 // input files: measure.ts inputsKey), else when it was made at this revision. Anything else is None, and the front door
@@ -42,6 +43,35 @@ pub fn known_head(root: &Path) -> Option<String> {
         .map(|(_, head)| head.clone())
 }
 
+/// NS-608: the accepted manifest, opened once: { schema: 2, generation, providers: { NAME: "gen-ID/NAME.json" } }. A
+/// missing, malformed or other-schema manifest (the old layout kept providers/NAME.json) is no accepted result.
+fn accepted_files(directory: &Path) -> Option<Map<String, Value>> {
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(directory.join("accepted.json")).ok()?).ok()?;
+    if manifest["schema"].as_u64()? != 2 || !manifest["generation"].is_string() {
+        return None;
+    }
+    let files = manifest["providers"].as_object()?.clone();
+    for file in files.values() {
+        let parts: Vec<&str> = file.as_str()?.split('/').collect();
+        let word = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        };
+        if parts.len() != 2
+            || !parts[0].starts_with("gen-")
+            || !parts[1].ends_with(".json")
+            || !parts.iter().all(|part| word(part))
+            || parts.iter().any(|part| part.starts_with(".."))
+        {
+            return None;
+        }
+    }
+    Some(files)
+}
+
 /// The accepted manifests of every provider, or None when any one is missing, faulty or stale.
 pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     let providers = commands(config)?;
@@ -60,9 +90,10 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     let directory = state.join("providers");
     // Everything that needs no git and no walk decides first: each saved result, then the file memo's version.
     let mut all = Vec::new();
+    let files = accepted_files(&directory)?;
     for (name, provider) in providers {
-        let saved: Value =
-            serde_json::from_slice(&fs::read(directory.join(format!("{name}.json"))).ok()?).ok()?;
+        let file = files.get(name.as_str())?.as_str()?;
+        let saved: Value = serde_json::from_slice(&fs::read(directory.join(file)).ok()?).ok()?;
         if saved["provider"] != *name || !saved["faults"].as_array().is_some_and(Vec::is_empty) {
             return None;
         }
@@ -428,7 +459,19 @@ mod tests {
             "pins":[],"faults":[],"proofs":{},"items":[{"id":"S-1","what":"one","state":"open"}]});
         let providers = crate::state::directory(&dir).unwrap().join("providers");
         fs::create_dir_all(&providers).unwrap();
+        // The old layout (providers/NAME.json, no manifest) is no accepted result.
         fs::write(providers.join("specs.json"), saved.to_string()).unwrap();
+        assert!(read(&dir, &config).is_none(), "old layout: handed over");
+        let publish = |generation: &str, saved: &Value| {
+            fs::create_dir_all(providers.join(generation)).unwrap();
+            fs::write(providers.join(generation).join("specs.json"), saved.to_string()).unwrap();
+            fs::write(
+                providers.join("accepted.json"),
+                json!({"schema":2,"generation":generation,"providers":{"specs":format!("{generation}/specs.json")}}).to_string(),
+            )
+            .unwrap();
+        };
+        publish("gen-a", &saved);
         let manifests = read(&dir, &config).expect("fresh: answered from the accepted result");
         assert_eq!(manifests["specs"]["items"][0]["id"], "S-1");
         fs::write(
@@ -442,6 +485,21 @@ mod tests {
             "a later failed attempt is the TypeScript hs's to say"
         );
         fs::remove_file(providers.join("specs.attempt.json")).unwrap();
+        assert!(read(&dir, &config).is_some());
+        // A generation written but never named leaves the named one readable; a manifest naming a file that is not
+        // there, or a path outside providers/gen-ID/, is no accepted result.
+        fs::create_dir_all(providers.join("gen-b")).unwrap();
+        fs::write(providers.join("gen-b/specs.json"), "{ torn").unwrap();
+        assert!(read(&dir, &config).is_some(), "an unnamed generation is never read");
+        for named in ["gen-c/specs.json", "../specs.json", "gen-a/../specs.json"] {
+            fs::write(
+                providers.join("accepted.json"),
+                json!({"schema":2,"generation":"gen-c","providers":{"specs":named}}).to_string(),
+            )
+            .unwrap();
+            assert!(read(&dir, &config).is_none(), "{named}: not a readable generation");
+        }
+        publish("gen-a", &saved);
         assert!(read(&dir, &config).is_some());
         fs::write(dir.join("spec/a.mag"), "two").unwrap();
         assert!(

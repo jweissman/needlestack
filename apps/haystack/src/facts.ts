@@ -21,7 +21,7 @@ import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerCommand, providersOf, providerSavedPath, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerCommand, providersOf, publishAccepted, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -156,12 +156,12 @@ function acceptFacts(root: string, facts: Facts, by: string): AcceptedSnapshot |
       };
     }),
   };
-  const writes: [string, string][] = [...facts.providers.map((p) => [providerSavedPath(root, p.provider), JSON.stringify(p)] as [string, string]), [snapshotPath(root), JSON.stringify(snapshot, null, 2)]];
-  for (const [path, text] of writes) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.next`, text);
-  }
-  for (const [path] of writes) renameSync(`${path}.next`, path);
+  // One generation: the results are written once, then one manifest names them (NS-608). The identity record follows.
+  publishAccepted(root, facts.providers);
+  const path = snapshotPath(root);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.next`, JSON.stringify(snapshot, null, 2));
+  renameSync(`${path}.next`, path);
   return snapshot;
 }
 

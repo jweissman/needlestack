@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAtlas } from "./atlas.ts";
-import { asPins, lastProvided, providePins, providerSavedPath, readManifest } from "./providers.ts";
+import { localState } from "./ledger.ts";
+import { acceptedResults, asPins, lastAttempt, lastProvided, providePins, providerSavedPath, publishAccepted, readAcceptedManifest, readManifest, type ProviderResult } from "./providers.ts";
 
 const { atlas } = parseAtlas("## I. World\n- `travel` Travel\n  - pin: a road joins → t.test.ts › road\n", "a.md");
 const atlasIds = new Set(["travel/a-road-joins"]);
@@ -83,4 +84,75 @@ test("provider memory follows a linked worktree's real git dir", async () => {
     rmSync(repo, { recursive: true, force: true });
     rmSync(worktree, { recursive: true, force: true });
   }
+});
+
+// NS-608: accepted results are generation-qualified; one manifest names one generation, whole.
+describe("accepted provider generations (NS-608)", () => {
+  const result = (provider: string, tag: string): ProviderResult => ({ provider, revision: "5bd1e2c", at: "2026-12-16T10:00:00.000Z", pins: [], proofs: {}, faults: [], items: [{ id: tag, what: tag, state: "open" }] });
+  const tagsOf = (root: string) => [...acceptedResults(root).values()].map((r) => `${r.provider}:${r.items![0]!.id}`).sort();
+  const fresh = () => {
+    const root = mkdtempSync(join(tmpdir(), "hs-ns608-"));
+    mkdirSync(join(root, ".git"));
+    return root;
+  };
+
+  test("an interrupted publish leaves the previous generation fully readable", () => {
+    const root = fresh();
+    try {
+      publishAccepted(root, [result("a", "A1"), result("b", "B1")]);
+      expect(tagsOf(root)).toEqual(["a:A1", "b:B1"]);
+      // A crash after the new generation's results and before the manifest rename: results on disk, manifest untouched.
+      const dir = localState(root, "providers");
+      mkdirSync(join(dir, "gen-crashed"));
+      writeFileSync(join(dir, "gen-crashed", "a.json"), JSON.stringify(result("a", "A2")));
+      writeFileSync(join(dir, "gen-crashed", "b.json"), "{ torn");
+      writeFileSync(join(dir, "accepted.json.gen-crashed.next"), "{ torn");
+      expect(tagsOf(root)).toEqual(["a:A1", "b:B1"]);
+      // The next publish replaces it whole, and the sweep never removes what the manifest names.
+      publishAccepted(root, [result("a", "A3"), result("b", "B3")], 0);
+      expect(tagsOf(root)).toEqual(["a:A3", "b:B3"]);
+      expect(readdirSync(dir).filter((f) => f.startsWith("gen-"))).toHaveLength(1);
+      expect(readdirSync(dir).some((f) => f.endsWith(".next"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("two overlapping verifies never yield a mixed read", () => {
+    const root = fresh();
+    try {
+      publishAccepted(root, [result("a", "X1"), result("b", "X1")]);
+      // A reader opened the manifest, then a second verify published and swept (grace 0) before it read the files.
+      const opened = readAcceptedManifest(root)!;
+      publishAccepted(root, [result("a", "Y1"), result("b", "Y1")], 0);
+      expect(Object.values(opened.providers).every((f) => f.startsWith(opened.generation))).toBe(true);
+      // Every full read sees one generation, never an X with a Y.
+      for (let i = 0; i < 20; i++) {
+        publishAccepted(root, [result("a", `Z${i}`), result("b", `Z${i}`)], 0);
+        const tags = [...acceptedResults(root).values()].map((r) => r.items![0]!.id);
+        expect(new Set(tags).size).toBe(1);
+      }
+      // A provider accepted alone (providePins) keeps the others' files from the current generation.
+      publishAccepted(root, [result("a", "Q")]);
+      expect(tagsOf(root)).toEqual(["a:Q", "b:Z19"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("the old layout is no accepted result, and attempts are kept apart", () => {
+    const root = fresh();
+    try {
+      const dir = localState(root, "providers");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(providerSavedPath(root, "a"), JSON.stringify(result("a", "OLD")));
+      expect(lastProvided(root, { provider: { a: { command: "x" } } })).toEqual([]);
+      writeFileSync(join(dir, "a.attempt.json"), JSON.stringify({ ...result("a", "ATT"), faults: ["failed"] }));
+      publishAccepted(root, [result("a", "A1")]);
+      expect(lastProvided(root, { provider: { a: { command: "x" } } })[0]!.items![0]!.id).toBe("A1");
+      expect(lastAttempt(root, "a")!.faults).toEqual(["failed"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

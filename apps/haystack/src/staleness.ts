@@ -7,7 +7,7 @@ import { haystackDir } from "./ledger.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
 import { headOf } from "./execute.ts";
 import { inputsKey } from "./measure.ts";
-import { providerCommand, providerSavedPath, providersOf, setFreshener, type ProviderResult } from "./providers.ts";
+import { acceptedResults, providerCommand, providersOf, setFreshener, type ProviderResult } from "./providers.ts";
 
 /** What a read said about a provider it could not bring up to date (NS-520), for `--json` to carry. */
 export interface StaleNote {
@@ -22,17 +22,11 @@ function freshenProviders(root: string, config?: HaystackConfig): Promise<void> 
     if (!root || !haystackDir(root)) return;
     const cfg = config ?? (await readHaystackConfig(root).catch(() => undefined));
     if (!cfg) return;
+    const accepted = acceptedResults(root);
     for (const [name, p] of providersOf(cfg)) {
       if (!p.inputs?.length) continue;
-      const path = providerSavedPath(root, name);
-      if (!existsSync(path)) continue;
-      let saved: ProviderResult;
-      try {
-        saved = JSON.parse(readFileSync(path, "utf8")) as ProviderResult;
-      } catch {
-        continue;
-      }
-      if (!saved.input) continue;
+      const saved = accepted.get(name);
+      if (!saved?.input) continue;
       // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
       // whole check (Kyrie: ~170 ms), so the full revision is asked only when a provider must re-run (NS-530).
       // HEAD from git's files when it is the snapshot's own revision (no process, NS-550); git's short form otherwise.
