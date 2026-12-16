@@ -101,19 +101,6 @@ describe("NS-487: the porcelain is obvious", () => {
     expect(r.out).not.toMatch(/^\s+publish\s/m);
     expect(r.out).not.toMatch(/^\s+hs (intake|publish)\b/m);
   });
-
-  test("frozen commands are hidden yet still answer by name", async () => {
-    for (const name of ["intake", "publish"]) {
-      const a = await hs(root, name, "--help");
-      expect(a.code, `hs ${name} --help`).toBe(0);
-      expect(a.out).toContain(`hs ${name}`);
-      expect(a.all).not.toMatch(/no command or support task/);
-      const b = await hs(root, "help", name);
-      expect(b.code, `hs help ${name}`).toBe(0);
-      expect(b.out).toContain(`hs ${name}`);
-      expect(b.all).not.toMatch(/no command or support task/);
-    }
-  });
 });
 
 describe("NS-488: every bare command does something", () => {

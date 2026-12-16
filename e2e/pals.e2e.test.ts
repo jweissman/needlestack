@@ -19,7 +19,7 @@ describe("the shelf and a pal that reads it", () => {
   afterAll(() => f.cleanup());
 
   test("hs publish puts Haystack's reports on the shelf in the standard envelope", async () => {
-    expect((await f.hs("publish")).code).toBe(0);
+    expect((await f.fromHs("publish")).code).toBe(0);
     const shelf = pals(f, "shelf", "--json");
     const docs = JSON.parse(shelf.stdout) as { publisher: string; topic: string; summary: string; spec: string }[];
     expect(docs.map((d) => d.topic).sort()).toEqual(["example/widget-repo/atlas", "example/widget-repo/attention", "example/widget-repo/backlog", "example/widget-repo/health", "example/widget-repo/items", "example/widget-repo/punchlist", "example/widget-repo/stats", "example/widget-repo/tidy", "example/widget-repo/verify"]);

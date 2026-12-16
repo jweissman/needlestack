@@ -3,7 +3,8 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import type { NeedleConfig, Receipt } from "../../../packages/protocol/src/index.ts";
+import type { Receipt } from "../../../packages/protocol/src/index.ts";
+import type { NeedleConfig } from "./config.ts";
 import type { Coordinator } from "./coordinator.ts";
 import { runnerToken, serve } from "./server.ts";
 import { stalled, sweepStalls } from "./stalls.ts";

@@ -22,7 +22,7 @@ import type { RunContext } from "./execute.ts";
 import { facetOf } from "./health.ts";
 import { listLanes, type LaneView } from "./lanes.ts";
 import { plan } from "./plan.ts";
-import { readNominations } from "./intake.ts";
+import { readNominations } from "./nominations.ts";
 import { readRegister, type Item } from "./register.ts";
 import { sprintLift, streamOf, streamsOf } from "./sprint.ts";
 import { localState } from "./ledger.ts";

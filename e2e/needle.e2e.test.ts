@@ -65,16 +65,6 @@ describe("the capability loop", () => {
     expect(o.runners[0]).toMatchObject({ id: "local:e2e", revision: f.revision() });
   });
 
-  test("a direct hs run phones home through the spool", async () => {
-    const r = await f.hs("pins");
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain(".needle/spool.ndjson");
-    const o = (await f.needle("--json")).json();
-    const pins = o.recent.find((x: { text: string }) => x.text.includes("pins passed"));
-    expect(pins.source).toBe("local:e2e · direct");
-    expect(await Bun.file(`${f.root}/.needle/spool.ndjson`).exists()).toBe(false);
-  });
-
   test("a breaking change fails the job and surfaces in orientation at a dirty revision", async () => {
     const src = await f.read("src/widget.ts");
     await f.write("src/widget.ts", src.replace('.replace(/^-|-$/g, "")', '.replace(/^-|-$/g, "") + "!"'));
@@ -249,19 +239,20 @@ describe("needle serve", () => {
     f.cleanup();
   });
 
-  test("Haystack telemetry posted over HTTP shows up in orientation", async () => {
-    const r = await f.hs("repo:test");
-    expect(r.code).toBe(0); // spool path: .needle exists because serve created the store
-    const direct = await Bun.spawn(
-      [process.execPath, new URL("../apps/haystack/src/cli.ts", import.meta.url).pathname, "--root", f.root, "verify"],
-      { env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: `${url}/api/telemetry` }, stdout: "pipe" },
-    );
-    const out = await new Response(direct.stdout).text();
-    expect(out).toContain(`receipt → ${url}/api/telemetry`);
+  test("telemetry posted over HTTP shows up in orientation", async () => {
+    const run = await f.hs("verify", "--json");
+    const receipt = JSON.parse(run.stdout.trim().split("\n").at(-1)!);
+    const res = await fetch(`${url}/api/telemetry`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "telemetry", source: "haystack", observed_at: receipt.finished_at, receipt }),
+    });
+    expect(res.ok).toBe(true);
     const o = (await (await fetch(`${url}/api/orient`)).json()) as { recent: { text: string; source: string }[]; register: unknown };
     expect(o.recent.some((x) => x.text.includes("verify passed") && x.source.includes("direct"))).toBe(true);
     expect(o.register).not.toBeNull();
   });
+
 
   test("agents can start read-only jobs and read their traces", async () => {
     const res = await fetch(`${url}/api/jobs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: "run the tests", kind: "ask" }) });
@@ -375,7 +366,6 @@ describe("hs stats", () => {
     expect(s.gates[0]).toMatchObject({ capability: "verify", status: "passed", behind_head: true });
     expect(s.ratchets).toEqual([expect.objectContaining({ name: "todos", reading: 2, baseline: 2 })]);
     expect(s.recent.commits[0].subject).toBe("close WG-10");
-    expect(s.needle).toBeNull();
 
     const text = (await f.hs("stats")).stdout;
     expect(text).toContain("REGISTER     4 work items · 2 open · 1 active · 2 closed");

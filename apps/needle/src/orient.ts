@@ -1,7 +1,7 @@
 // Orientation: what is happening here? A projection over the store, rebuilt on
 // every call. Every line carries its source and observation time.
 
-import type { NeedleConfig } from "../../../packages/protocol/src/index.ts";
+import type { NeedleConfig } from "./config.ts";
 import { schedules, type ScheduleView } from "./schedules.ts";
 import type { Coordinator } from "./coordinator.ts";
 import type { Job, RunnerSeen } from "./store.ts";

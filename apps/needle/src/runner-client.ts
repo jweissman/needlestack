@@ -1,15 +1,8 @@
 // Coordinator side of the runner protocol over stdio. The coordinator only ever
 // sends `run` and `cancel` for named capabilities.
 
-import {
-  decodeLines,
-  encode,
-  type CoordinatorMessage,
-  type Hello,
-  type Receipt,
-  type RunEvent,
-  type RunnerConfig,
-} from "../../../packages/protocol/src/index.ts";
+import { decodeLines, encode, type CoordinatorMessage, type Hello, type Receipt, type RunEvent } from "../../../packages/protocol/src/index.ts";
+import { type RunnerConfig } from "./config.ts";
 
 import { MOVED } from "./from-hs/commands.ts";
 

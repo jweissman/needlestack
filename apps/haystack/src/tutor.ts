@@ -28,17 +28,6 @@ function moduleDirs(root: string): string[] {
   return out.slice(0, 6);
 }
 
-/** Has this repository put its sheets on the pals' shelf? */
-function publishes(ctx: RunContext): boolean {
-  try {
-    const { Postbox } = require("../../../packages/postbox/src/postbox.ts") as typeof import("../../../packages/postbox/src/postbox.ts");
-    // Each sheet says which repository it came from.
-    return new Postbox().shelf("haystack/*").some((d) => (d as { source?: string }).source === ctx.root);
-  } catch {
-    return false;
-  }
-}
-
 export async function lessons(ctx: RunContext): Promise<Lesson[]> {
   const c = ctx.config;
   const { items } = await readRegister(ctx.root, c.register);
@@ -63,7 +52,6 @@ export async function lessons(ctx: RunContext): Promise<Lesson[]> {
     { widget: "streams", learned: !!Object.keys((c as { stream?: object }).stream ?? {}).length, why: "The backlog in work streams, each a selector, so sprints can be planned per stream.", try: '[stream.quality]\nwhere = "facet = defects or facet = debt"\n\n[stream.product]\nwhere = "facet = features"', check: "hs streams" },
     { widget: "sprint", learned: existsSync(join(ctx.root, (c as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints")), why: "Two weeks of the most severe, most widespread work per stream; hs ranks it, you edit it, hs sprint cycle closes it.", try: "hs sprint plan --apply", check: "hs sprint" },
     { widget: "health", learned: items.some((i) => i.kind === "debt" || (i.tags ?? []).some((t) => /debt|refactor/.test(t))), why: "The meter reads defects, features and debt. Debt it cannot see is debt it cannot weigh: file it as kind debt or #debt.", try: 'hs register add --id XX-2 --kind debt --what "the module everyone is afraid of" --apply', check: "hs health" },
-    { widget: "pals", learned: publishes(ctx), why: "Haystack's sheets on the shelf: the pals read the meter and the backlog, and may nominate what is ready.", try: "hs publish", check: "pals read haystack" },
   ];
 }
 

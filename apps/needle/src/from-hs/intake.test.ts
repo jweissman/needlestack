@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
-import { intake, parseProposals, readNominations } from "./intake.ts";
-import { plan } from "./plan.ts";
-import { readRegister } from "./register.ts";
+import { Postbox } from "../../../../packages/postbox/src/postbox.ts";
+import { readNominations } from "../../../haystack/src/nominations.ts";
+import { intake, parseProposals } from "./intake.ts";
+import { plan } from "../../../haystack/src/plan.ts";
+import { readRegister } from "../../../haystack/src/register.ts";
 
 let root: string;
 let home: string;

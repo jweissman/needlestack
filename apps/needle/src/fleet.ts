@@ -13,7 +13,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { readNeedleConfig, type NeedleConfig } from "../../../packages/protocol/src/index.ts";
+import { readNeedleConfig, type NeedleConfig } from "./config.ts";
 import { fleetNext, fleetOf, fleetView, configFor, type FleetProject } from "../../haystack/src/fleet.ts";
 import type { Facet } from "../../haystack/src/health.ts";
 import { steer, type Coordinator } from "./coordinator.ts";

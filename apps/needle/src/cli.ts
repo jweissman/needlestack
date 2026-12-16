@@ -3,7 +3,8 @@
 
 import { userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { findRoot, readHaystackConfig, readNeedleConfig } from "../../../packages/protocol/src/index.ts";
+import { findRoot, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { readNeedleConfig } from "./config.ts";
 import {
   agentResult, applyAgentPatch, cancelJob, clearAttempts, currentPlan, dispatchAgent, dispatchItem, rejectAgentPatch, runCapability, runTask, steer,
   type Coordinator, type Progress,

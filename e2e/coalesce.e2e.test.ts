@@ -26,8 +26,6 @@ const MOVES: [string, string][] = [
   ["burnzone --all --json", "register burnzone --all --json"],
   ["initiatives", "sprint initiatives"],
   ["initiatives --json", "sprint initiatives --json"],
-  ["nominations", "sprint nominations"],
-  ["nominations --json", "sprint nominations --json"],
   ["trend verify", "ratchet verify --trend"],
   ["trend verify --json", "ratchet verify --trend --json"],
   ["baselines", "ratchets --baselines"],
@@ -39,7 +37,7 @@ const MOVES: [string, string][] = [
   ["kanban --bogus", "register kanban --bogus"],
 ];
 
-const OLD = ["news", "attention", "health", "doctor", "kanban", "punchlist", "streams", "epics", "tidy", "burnzone", "initiatives", "nominations", "trend", "baselines", "shadow", "offboard"];
+const OLD = ["news", "attention", "health", "doctor", "kanban", "punchlist", "streams", "epics", "tidy", "burnzone", "initiatives", "trend", "baselines", "shadow", "offboard"];
 
 test("each moved command gives the same stdout and exit code under its new home", async () => {
   const f = fixture({ NO_COLOR: "1" }, "orchard");

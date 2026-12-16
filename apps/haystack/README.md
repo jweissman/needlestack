@@ -26,7 +26,7 @@ hs tutor            # the next widget worth adopting here
 - **Writes:**
   - its register, dry run until `--apply`;
   - a ledger of readings in `.git/haystack`;
-  - sheets on the pals' shelf (`hs publish`).
+  - sheets on the pals' shelf (`hs publish`, moved with needle: `bun apps/needle/src/from-hs/cli.ts publish`).
 - **Never:** acts in another repository, or runs anything a repository didn't
   name. Support tasks are named; there is no "run any command".
 

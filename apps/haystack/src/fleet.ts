@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { normalizeHaystackConfig, readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, healthLine, meter, projectHealth, type Facet, type Health } from "./health.ts";
-import { readNominations } from "./intake.ts";
+import { readNominations } from "./nominations.ts";
 import { sprintLift } from "./sprint.ts";
 import { discover, propose } from "./init.ts";
 import { plan } from "./plan.ts";

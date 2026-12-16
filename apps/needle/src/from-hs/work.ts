@@ -10,8 +10,9 @@ import { execute, whyFailed, type RunContext } from "../../../haystack/src/execu
 import { land } from "../../../haystack/src/land.ts";
 import { newLane, readLanes, removeLane } from "../../../haystack/src/lanes.ts";
 import { addNote, readNotes } from "../../../haystack/src/notes.ts";
-import { brief, plan } from "../../../haystack/src/plan.ts";
-import { readNominations } from "../../../haystack/src/intake.ts";
+import { plan } from "../../../haystack/src/plan.ts";
+import { brief } from "../plan.ts";
+import { readNominations } from "../../../haystack/src/nominations.ts";
 import { sprintLift } from "../../../haystack/src/sprint.ts";
 import { gatherPointers, renderPointers } from "./pointers.ts";
 import { goalWith } from "./genes.ts";

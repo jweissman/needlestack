@@ -1,9 +1,7 @@
 // hs stats: what is happening with this project, from what Haystack can read
 // cheaply and without running anything: the register and its git history, the
 // plan over it, the local receipt ledger, git activity, and — when a Space
-// Needle lives here — its room and working agents.
 
-import { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { effectiveOf } from "./effective.ts";
@@ -14,7 +12,7 @@ import { readings, series, sparkline } from "./measure.ts";
 import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
 import { readRegister, type Item } from "./register.ts";
-import { readNominations } from "./intake.ts";
+import { readNominations } from "./nominations.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
@@ -88,7 +86,6 @@ export interface Stats {
   landing?: string;
   /** NS-212: what the claims lean on and where proof is missing; every count has its rows (evidence-health.ts). */
   evidence: EvidenceHealth;
-  needle: { messages: { at: string; author: string; subject: string | null; body: string }[]; working: { id: number; goal: string; agent: string | null; status: string }[]; awaiting_review: number } | null;
 }
 
 /** When the atlas or register cannot be read, the section says nothing rather than failing the report (lint says why). */
@@ -190,31 +187,6 @@ export async function itemsInQueue(root: string): Promise<Set<string>> {
       }
   } catch {}
   return out;
-}
-
-function readNeedle(root: string): Stats["needle"] {
-  const path = `${root}/.needle/needle.db`;
-  if (!existsSync(path)) return null;
-  try {
-    const db = new Database(path, { readonly: true });
-    try {
-      type Message = { at: string; author: string; subject: string | null; body: string };
-      const messages = (db.query("select at, author, subject, body from messages order by id desc limit 5").all() as Message[]).reverse();
-      const working = db.query("select id, goal, pilot as agent, status from jobs where status in ('queued','running') order by id").all() as { id: number; goal: string; agent: string | null; status: string }[];
-      const review = db
-        .query(
-          `select count(*) as n from jobs j where kind = 'agent' and status = 'done'
-           and not exists (select 1 from trace t where t.job_id = j.id and t.kind in ('apply','reject'))
-           and exists (select 1 from runs r where r.job_id = j.id and json_extract(r.receipt, '$.outputs.files') > 0)`,
-        )
-        .get() as { n: number };
-      return { messages, working, awaiting_review: review.n };
-    } finally {
-      db.close();
-    }
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -452,7 +424,6 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       return census ? { census } : {};
     })()),
     evidence: await evidenceHealth(ctx.root, ctx.config).catch(() => emptyEvidence()),
-    needle: readNeedle(ctx.root),
   };
 }
 
@@ -623,11 +594,6 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   for (const e of s.recent.register.slice(0, 5))
     add(`  ${e.id.padEnd(7)} ${ago(e.at, now).padEnd(8)} ${e.change === "edited" || e.change === "disposition" ? `${e.change} ${e.fields?.join(", ")}` : `${e.from ?? "new"} → ${e.to}`}  ${cut(e.what, 70)}`);
 
-  if (s.needle) {
-    add("", `SPACE NEEDLE ${s.needle.working.length} agent job(s) working · ${s.needle.awaiting_review} patch(es) awaiting review`);
-    for (const w of s.needle.working) add(`  job ${w.id} ${w.status} ${w.agent ?? ""}  ${cut(w.goal.split("\n")[0]!, 80)}`);
-    for (const m of s.needle.messages.slice(-4)) add(`  ${ago(m.at, now).padEnd(8)} ${cut(m.author, 22).padEnd(22)} ${cut(m.body.split("\n")[0]!, 78)}`);
-  }
   }
   return out.join("\n");
 }

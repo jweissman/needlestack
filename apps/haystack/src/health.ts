@@ -10,7 +10,7 @@
 // #debt). A repository may say otherwise in .haystack: [health] defects = [...], features = [...], debt = [...].
 //
 // The meter is read-only and cheap (no tests are run): `hs health`, a line in `hs stats`, a sheet on the shelf
-// for the pals (`hs publish`), and a column in `hs fleet`.
+// for the pals (`publish`, now in apps/needle/src/from-hs), and a column in `hs fleet`.
 
 import { closedNotDelivered, isDelivered, type Item } from "./register.ts";
 import { FACETS, commitsAnything, committed, facetOf, type Commitments, type Facet, type HealthConfig } from "./facets.ts";

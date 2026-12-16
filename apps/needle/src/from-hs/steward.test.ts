@@ -6,6 +6,7 @@ import { Postbox } from "../../../../packages/postbox/src/postbox.ts";
 import { score, variants } from "./evolve.ts";
 import { GENES, goalWith } from "./genes.ts";
 import { COMMANDS as HS } from "../../../haystack/src/commands/index.ts";
+import { MOVED } from "./commands.ts";
 import { readsOnly } from "../../../haystack/src/commands/registry.ts";
 import { act, COMMANDS, digest, route, steward } from "./steward.ts";
 
@@ -35,7 +36,7 @@ test("the steward runs only what it is granted; anything else it describes for a
   expect(denied.ran).toBe(false);
   expect(denied.text).toContain("needs the intake grant");
   expect(denied.text).toContain("hs intake --apply");
-  const ran = await act(ctx(["read", "intake"]), intake, ["echo"]);
+  const ran = await act(ctx(["read", "intake"]), intake, ["echo"], ["echo"]);
   expect(ran.ran).toBe(true);
   expect(ran.text).toContain("intake --apply");
 });
@@ -72,7 +73,7 @@ test("evolve: variants are the parent and its mutations; a worktree scores by th
 // The steward names only commands hs's registry holds, and its read grant reaches only what reads (NS-295).
 test("the steward names only commands the registry holds, and the read grant reaches only what reads", () => {
   for (const s of COMMANDS) {
-    const c = HS.find(s.argv[0]!);
+    const c = HS.find(s.argv[0]!) ?? MOVED.find((m) => m.name === s.argv[0]);
     expect(c).toBeDefined();
     if (s.grant === "read") expect(readsOnly(c!, s.argv)).toBe(true);
   }

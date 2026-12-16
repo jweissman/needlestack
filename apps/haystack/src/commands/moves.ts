@@ -17,7 +17,7 @@ export interface Move {
 export const MOVES: Move[] = [
   ...["news", "attention", "health", "doctor"].map((t) => ({ host: "stats", word: t, target: t })),
   ...["kanban", "punchlist", "streams", "epics", "tidy", "burnzone"].map((t) => ({ host: "register", word: t, target: t })),
-  ...["initiatives", "nominations"].map((t) => ({ host: "sprint", word: t, target: t })),
+  ...["initiatives"].map((t) => ({ host: "sprint", word: t, target: t })),
   { host: "ratchet", flag: "trend", target: "trend" },
   { host: "ratchets", flag: "baselines", target: "baselines" },
   // `adopt provider` already means something else (the adoption plan), so `provider` stays where it is.

@@ -2,7 +2,8 @@
 // deterministic pilot (tests), a local model (LM Studio, Ollama, llama.cpp — any
 // OpenAI-compatible endpoint with tool calling), or later a frontier model.
 
-import type { CapabilityAd, PilotConfig, Receipt } from "../../../packages/protocol/src/index.ts";
+import type { CapabilityAd, Receipt } from "../../../packages/protocol/src/index.ts";
+import type { PilotConfig } from "./config.ts";
 
 export type Decision =
   | { type: "run"; capability: string; inputs?: Record<string, string>; why?: string }

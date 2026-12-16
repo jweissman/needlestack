@@ -19,7 +19,6 @@ test("hs verify --pure reuses nothing and leaves nothing: no local state, no spo
     join(root, ".haystack"),
     '[register]\nsources = ["register.md"]\n\n[pin.truth]\ndescription = "always"\ncommand = "true"\ninputs = ["register.md"]\n',
   );
-  mkdirSync(join(root, ".needle")); // a listening needle would get a spool line from a plain run
   git("add", "-A");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "start");
   const hs = (...a: string[]) => {
@@ -32,7 +31,6 @@ test("hs verify --pure reuses nothing and leaves nothing: no local state, no spo
   const pure = hs("verify", "--pure", "--json");
   expect(pure.exitCode).toBe(0);
   expect(existsSync(state)).toBe(false);
-  expect(existsSync(join(root, ".needle", "spool.ndjson"))).toBe(false);
   expect(git("status", "--porcelain", "--untracked-files=all")).toBe("");
 
   // A plain run keeps its state, every piece of it declared, with the schemas it wrote.
@@ -41,7 +39,6 @@ test("hs verify --pure reuses nothing and leaves nothing: no local state, no spo
   const inv = inventory(root);
   expect(inv.undeclared).toEqual([]);
   expect(inv.stores.find((s) => s.path === "receipts.ndjson")).toMatchObject({ class: "history", present: true, onDisk: 1, newer: false });
-  expect(existsSync(join(root, ".needle", "spool.ndjson"))).toBe(true);
 
   // With a reusable result on disk, a pure run still runs the check rather than reuse it, and writes nothing more.
   const before = readdirSync(state).sort();

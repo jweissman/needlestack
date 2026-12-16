@@ -13,11 +13,11 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Postbox, type Post } from "../../../packages/postbox/src/postbox.ts";
-import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { haystackDir } from "./ledger.ts";
-import { addNote } from "./notes.ts";
-import { readRegister } from "./register.ts";
+import { Postbox, type Post } from "../../../../packages/postbox/src/postbox.ts";
+import type { HaystackConfig } from "../../../../packages/protocol/src/index.ts";
+import { addNote } from "../../../haystack/src/notes.ts";
+import { readNominations, stateDir, type Nomination } from "../../../haystack/src/nominations.ts";
+import { readRegister } from "../../../haystack/src/register.ts";
 
 export const OUTBOX = "outbox";
 export const KINDS = ["ready", "note", "lookalike"] as const;
@@ -49,32 +49,6 @@ export function parseProposals(body: string): Proposal[] {
       const ids = rest.match(new RegExp(ID.source, "g")) ?? [];
       if (ids.length >= 2) out.push({ kind: "lookalike", a: ids[0]!, b: ids[1]!, why: rest.split(DASH).slice(1).join(" ").trim().slice(0, 240) });
     }
-  }
-  return out;
-}
-
-export interface Nomination {
-  id: string;
-  by: string;
-  face?: string;
-  why: string;
-  at: string;
-  post: string;
-}
-
-const stateDir = (root: string) => haystackDir(root) ?? join(root, ".haystack-state");
-
-/** Open nominations: from the last `days` days, newest first, one per pal and item. */
-export function readNominations(root: string, now = new Date(), days = 7): Map<string, Nomination[]> {
-  const file = join(stateDir(root), "nominations.ndjson");
-  const out = new Map<string, Nomination[]>();
-  if (!existsSync(file)) return out;
-  const since = now.getTime() - days * 86_400_000;
-  const all = readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as Nomination).filter((n) => Date.parse(n.at) >= since).reverse();
-  for (const n of all) {
-    const list = out.get(n.id) ?? [];
-    if (!list.some((x) => x.by === n.by)) list.push(n);
-    out.set(n.id, list);
   }
   return out;
 }

@@ -13,7 +13,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   const S = await import("../../sprint.ts");
   const { readNotes } = await import("../../notes.ts");
   const { tidy } = await import("../../tidy.ts");
-  const { readNominations } = await import("../../intake.ts");
+  const { readNominations } = await import("../../nominations.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const streams = S.streamsOf(ctx.config);
   if (action === "retro") return retroRun(call, ctx);

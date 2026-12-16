@@ -202,8 +202,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a receipt seen twice is recorded once → apps/needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
   - pin: messages attach to jobs and read as JSON → e2e/needle.e2e.test.ts › the project room > messages attach to jobs and are readable by agents as JSON
 - `intake` What the pals propose, taken within Haystack's bounds: nominations that lift the plan, notes for triage (decisions/2026-12-02-pals-propose.md)
-  - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → apps/haystack/src/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
-  - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → apps/haystack/src/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
+  - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → apps/needle/src/from-hs/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
+  - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → apps/needle/src/from-hs/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
 - `cli` The needle and hs command lines
   - pin: needle names the missing file; hs reads the repository as init would → e2e/needle.e2e.test.ts › `a repository without configuration > needle names the missing file and suggests init; hs reads the repository as init would` (NS-5)
   - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)

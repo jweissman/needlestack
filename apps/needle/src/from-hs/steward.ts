@@ -109,18 +109,20 @@ export async function route(text: string, mind?: { endpoint: string; model: stri
 export const grantsOf = (config: RunContext["config"]) => ((config as { steward?: { grant?: string[] } }).steward?.grant ?? ["read"]) as Command["grant"][];
 
 /** Runs a granted command with hs in this repository; a command not granted is described, not run. */
-export async function act(ctx: RunContext, r: Routed, hs: string[]): Promise<{ ran: boolean; text: string; argv?: string[] }> {
+export async function act(ctx: RunContext, r: Routed, hs: string[], fromHs = [process.execPath, join(import.meta.dir, "cli.ts")]): Promise<{ ran: boolean; text: string; argv?: string[] }> {
   if (!r.command) return { ran: false, text: `${r.none ?? "I didn't follow"}. I can: ${COMMANDS.map((c) => c.name).join(", ")}.` };
   const argv = [...r.command.argv, ...(r.command.takes ? [r.text ?? ""] : [])];
   // Only what the registry holds (NS-295); under the read grant, only what reads.
   const { COMMANDS: REGISTRY } = await import("../../../haystack/src/commands/index.ts");
   const { readsOnly } = await import("../../../haystack/src/commands/registry.ts");
-  const known = REGISTRY.find(argv[0] ?? "");
+  const { MOVED } = await import("./commands.ts");
+  const moved = MOVED.find((c) => c.name === argv[0]);
+  const known = moved ?? REGISTRY.find(argv[0] ?? "");
   if (!known) return { ran: false, argv, text: `hs has no command ${argv[0]}; I only run hs's own commands.` };
   if (r.command.grant === "read" && !readsOnly(known, argv)) return { ran: false, argv, text: `hs ${known.name} can write (${known.mode}), so the read grant does not reach it.` };
   if (!grantsOf(ctx.config).includes(r.command.grant))
     return { ran: false, argv, text: `That needs the ${r.command.grant} grant, which I don't have here. A person can run: hs ${argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}` };
-  const p = Bun.spawnSync([...hs, "--root", ctx.root, ...argv], { cwd: ctx.root, env: { ...process.env, NO_COLOR: "1" }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync([...(moved ? fromHs : hs), "--root", ctx.root, ...argv], { cwd: ctx.root, env: { ...process.env, NO_COLOR: "1" }, stdout: "pipe", stderr: "pipe" });
   const out = (p.stdout.toString() + (p.exitCode ? `\n${p.stderr.toString()}` : "")).replace(/\x1b\[[0-9;]*m/g, "").trim();
   return { ran: true, argv, text: out };
 }

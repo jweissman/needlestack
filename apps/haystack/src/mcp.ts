@@ -13,7 +13,7 @@
 import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
 import { plan } from "./plan.ts";
-import { readNominations } from "./intake.ts";
+import { readNominations } from "./nominations.ts";
 import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";

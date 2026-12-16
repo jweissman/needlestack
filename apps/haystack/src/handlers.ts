@@ -3,7 +3,6 @@
 // here, and every process that dispatches (hs, hs serve, MCP) loads this module once. This is the seed of one command
 // registry (NS-295): a name, and the handler that answers it.
 
-import { readNeedleConfig } from "../../../packages/protocol/src/index.ts";
 import { handle } from "./execute.ts";
 import { rule } from "./gate.ts";
 import { readRegister, select } from "./register.ts";
@@ -36,15 +35,6 @@ export function loadHandlers(): void {
       firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
     });
     return receipt("passed", { punchlist: list.map((p) => ({ ...p, item: { id: p.item.id, what: p.item.what, pri: p.item.pri, kind: p.item.kind, capability: p.item.capability } })) });
-  });
-
-  handle("publish", async ({ ctx, req, event, receipt }) => {
-    const { publishReports, projectSlug, TOPICS } = await import("./publish.ts");
-    const id = await readNeedleConfig(ctx.root).then((c) => c.repository.id).catch(() => undefined);
-    const topics = (req.inputs?.topics?.split(",").map((t) => t.trim()) ?? [...TOPICS]) as (typeof TOPICS)[number][];
-    const done = await publishReports(ctx, projectSlug(ctx.root, id), topics);
-    for (const d of done) event("finding", `published ${d.topic}: ${d.summary}`);
-    return receipt("passed", { published: done });
   });
 
   handle("recon", async ({ ctx, req, receipt }) => {

@@ -9,18 +9,18 @@
 //   haystack/<project>/tidy       tidying to do: look-alike items, no owner, no capability (for the mouse)
 
 import { basename } from "node:path";
-import { publish as put } from "../../../packages/postbox/src/postbox.ts";
-import { atlasView, renderAtlas } from "./atlas.ts";
-import { readAtlas } from "./facts.ts";
-import { verify, type RunContext } from "./execute.ts";
-import { registerVersions, transitions } from "./history.ts";
-import { punchlist, renderPunchlist } from "./punchlist.ts";
-import { defectsLabel, readRegister } from "./register.ts";
-import { render as renderStats, stats } from "./stats.ts";
-import { tidy } from "./tidy.ts";
-import { plan } from "./plan.ts";
-import { readNominations } from "./intake.ts";
-import { sprintLift } from "./sprint.ts";
+import { publish as put } from "../../../../packages/postbox/src/postbox.ts";
+import { atlasView, renderAtlas } from "../../../haystack/src/atlas.ts";
+import { readAtlas } from "../../../haystack/src/facts.ts";
+import { verify, type RunContext } from "../../../haystack/src/execute.ts";
+import { registerVersions, transitions } from "../../../haystack/src/history.ts";
+import { punchlist, renderPunchlist } from "../../../haystack/src/punchlist.ts";
+import { defectsLabel, readRegister } from "../../../haystack/src/register.ts";
+import { render as renderStats, stats } from "../../../haystack/src/stats.ts";
+import { tidy } from "../../../haystack/src/tidy.ts";
+import { plan } from "../../../haystack/src/plan.ts";
+import { readNominations } from "../../../haystack/src/nominations.ts";
+import { sprintLift } from "../../../haystack/src/sprint.ts";
 
 export const TOPICS = ["attention", "stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health", "items"] as const;
 export type Topic = (typeof TOPICS)[number];
@@ -72,7 +72,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
     } else if (topic === "verify") {
       const v = await verify(ctx);
       // The envelope's word (NS-296): a pal can tell "could not run" from "false" without rereading anything.
-      const { digestOf } = await import("./evidence.ts");
+      const { digestOf } = await import("../../../haystack/src/evidence.ts");
       const d = digestOf(v.evidence);
       const word = d.outcome === "holds" ? "passes" : d.outcome === "unknown" ? "cannot say (a check could not run)" : "fails";
       const verdicts = v.evidence.verdicts.map((x) => ({ rule: x.rule, outcome: x.outcome, explanation: x.explanation.slice(0, 6) }));
@@ -99,8 +99,8 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
     } else if (topic === "items") {
       // Every open item with its fields worked out (facet, stream, in the sprint), so a pal that owns an area can
       // read its slice with a selector (packages/lang) without reading the register itself (NS-279).
-      const { streamOf, streamsOf } = await import("./sprint.ts");
-      const { facetOf } = await import("./health.ts");
+      const { streamOf, streamsOf } = await import("../../../haystack/src/sprint.ts");
+      const { facetOf } = await import("../../../haystack/src/health.ts");
       const which = streamOf(streamsOf(ctx.config), ctx.config.health);
       const running = sprintLift(ctx.root, ctx.config);
       // Each item's place in hs's own plan (next best first), so a pal's "first" is the plan's, not the lowest id.
@@ -137,7 +137,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
       );
     } else if (topic === "attention") {
       // What needs a person now (NS-322), decided by rules: a pal may say it in its own words, never change it.
-      const { gatherAttention, renderAttention } = await import("./attention.ts");
+      const { gatherAttention, renderAttention } = await import("../../../haystack/src/attention.ts");
       const a = await gatherAttention(ctx);
       emit(
         "attention",
@@ -149,7 +149,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
       );
     } else if (topic === "health") {
       // The meter, for the pals to read (they cannot change it): defects, features, debt.
-      const { projectHealth, renderHealth } = await import("./health.ts");
+      const { projectHealth, renderHealth } = await import("../../../haystack/src/health.ts");
       const h = await projectHealth(ctx.root, ctx.config);
       const f = h.facets;
       emit(

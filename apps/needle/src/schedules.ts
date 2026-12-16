@@ -1,7 +1,7 @@
 // Schedules are declared in the Needlefile (reviewable authority); the store
 // only remembers when each last ran. `needle tick` and `needle serve` run what is due.
 
-import type { ScheduleConfig } from "../../../packages/protocol/src/index.ts";
+import type { ScheduleConfig } from "./config.ts";
 import { runCapability, runTask, steer, type Coordinator, type JobOptions } from "./coordinator.ts";
 import { isDue, nextAfter, parseCron } from "./cron.ts";
 import type { Job } from "./store.ts";

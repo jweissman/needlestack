@@ -14,7 +14,7 @@ async function guruRun(call: Call): Promise<number | undefined> {
   if (!o.flags.has("sketch")) return console.log(renderPaths(paths)), 0;
   const { projectHealth } = await import("../../health.ts");
   const { plan } = await import("../../plan.ts");
-  const { readNominations } = await import("../../intake.ts");
+  const { readNominations } = await import("../../nominations.ts");
   const S = await import("../../sprint.ts");
   const { items: _, ...health } = await projectHealth(ctx.root, ctx.config);
   const sp = S.currentSprint(ctx.root, ctx.config);

@@ -32,7 +32,7 @@ function unknownCommand(word: string, what = "command"): string {
 }
 
 /** The commands that left hs with needle (docs/decisions/2026-12-16-agent-commands-leave-hs.md): their code now lives under apps/needle/src/from-hs. */
-const MOVED = new Set(["listen", "wake", "steward", "work", "agent", "agents", "warden", "evolve", "cold", "serve"]);
+const MOVED = new Set(["listen", "wake", "steward", "work", "agent", "agents", "warden", "evolve", "cold", "serve", "publish", "nominations", "intake"]);
 
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
 async function help(words: string[], root: string): Promise<{ text: string; code: number }> {

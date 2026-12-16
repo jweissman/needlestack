@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { NeedleConfig } from "../../../packages/protocol/src/index.ts";
+import type { NeedleConfig } from "./config.ts";
 import type { Coordinator } from "./coordinator.ts";
 import { fresh, refreshGitHub } from "./github.ts";
 import { orient, render } from "./orient.ts";

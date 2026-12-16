@@ -2,7 +2,8 @@
 // decisions are coordinator policy and must hold whatever the pilot says.
 
 import { describe, expect, test } from "bun:test";
-import type { CapabilityAd, NeedleConfig, Receipt } from "../../../packages/protocol/src/index.ts";
+import type { CapabilityAd, Receipt } from "../../../packages/protocol/src/index.ts";
+import type { NeedleConfig } from "./config.ts";
 import { plan, type PlanItem } from "../../haystack/src/plan.ts";
 import { clearAttempts, runCapability, runTask, type Coordinator } from "./coordinator.ts";
 import { DeterministicPilot, score, type Decision, type Pilot } from "./pilots.ts";

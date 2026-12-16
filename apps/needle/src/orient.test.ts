@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { NeedleConfig, Receipt } from "../../../packages/protocol/src/index.ts";
+import type { Receipt } from "../../../packages/protocol/src/index.ts";
+import type { NeedleConfig } from "./config.ts";
 import type { Coordinator } from "./coordinator.ts";
 import { orient } from "./orient.ts";
 import { Store } from "./store.ts";

@@ -33,7 +33,7 @@ describe("journeys", () => {
     expect(guru.stdout).toMatch(/▶ OR-3 +P1 +person/);
     // The tutor: every widget but the sprint and the pals is in use, and it teaches the sprint next.
     const tutor = await f.hs("tutor");
-    expect(tutor.stdout).toContain("uses 9 of 11");
+    expect(tutor.stdout).toContain("uses 9 of 10");
     expect(tutor.stdout).toContain("▸ sprint");
   });
 

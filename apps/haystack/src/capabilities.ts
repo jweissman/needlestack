@@ -14,7 +14,6 @@ export const INTRINSICS = {
   lint: "Check that every downstream tool can read the register and the atlas",
   atlas: "The feature map: aspects, sections and capabilities with the register rolled up onto them",
   punchlist: "Open defects in work order: P0s first, then severity × impact",
-  publish: "Put stats, punchlist, verify and atlas on the local postbox shelf for pals and other readers",
   recon: "A portrait of the repository: areas, tests, churn hotspots, largest files, markers, agent authorship",
   stats: "What is happening: register counts and flow, initiatives, blockers, next best, last known gates",
   "register-add": "Add an item to the register (Markdown is edited in place)",
@@ -76,7 +75,6 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
   if (name === "pins") return { run: { description: "Run the atlas pins' tests and record the results first", values: ["true", "false"] } };
   if (name === "gate") return { name: { description: "The gate to run", values: ["verify", ...Object.keys(config.gate ?? {}).filter((g) => g !== "verify")] } };
   if (name === "punchlist") return { kind: { description: "Only this kind (default: the configured defect kinds)" } };
-  if (name === "publish") return { topics: { description: "Comma-separated: stats, punchlist, verify, atlas (default all)" } };
   if (name === "recon") return { days: { description: "Window for churn and authorship, in days (default 30)" } };
   if (name === "stats") return { days: { description: "Window for flow and activity, in days (default 7)" } };
   if (name === "land") return { change: { description: "The change to land, e.g. pr:184 or a branch name" } };

@@ -10,7 +10,7 @@ import { START } from "./texts.ts";
 import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
-const OLD = "profile support capabilities explain run ratchets land lane register publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
+const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
 
 test("one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)", () => {
   for (const c of COMMANDS.all) {
@@ -204,13 +204,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
   expect(places[0]!).toBeGreaterThan(start);
   expect(places[0]!).toBeLessThan(help.indexOf("core — "));
   expect(help).toContain("hs help frozen");
-  for (const n of ["intake", "publish"]) {
-    expect(COMMANDS.find(n)!.hidden).toBe(true);
-    expect(help).not.toContain(`\n  ${n} `);
-  }
-  expect(cli(process.cwd(), "help", "frozen").stdout.toString()).toContain("intake");
-  expect(cli(process.cwd(), "help", "intake").stdout.toString()).toStartWith("hs intake — ");
-  expect(cli(process.cwd(), "intake", "--help").stdout.toString()).toStartWith("hs intake — ");
+  for (const n of ["intake", "publish", "nominations"]) expect(cli(process.cwd(), n).exitCode).toBe(2);
   // The commands that left with needle say where they went, and exit 2 (decisions/2026-12-16-agent-commands-leave-hs.md).
   const moved = cli(process.cwd(), "work");
   expect(moved.exitCode).toBe(2);

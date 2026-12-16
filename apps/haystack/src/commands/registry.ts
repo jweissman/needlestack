@@ -196,7 +196,7 @@ export function readsOnly(c: Command, argv: string[]): boolean {
 export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "landing", "sprint", "mission"];
 
 /** The frozen commands: hidden from help, still run by name (docs/decisions/2026-12-09-haystack-alone.md). */
-export const FROZEN = ["intake", "publish", "nominations"];
+export const FROZEN: string[] = [];
 
 /** The porcelain that exists in this registry, in order. */
 export function porcelain(r: Registry): Command[] {
@@ -227,7 +227,7 @@ export function helpAll(r: Registry, aliases: Record<string, string> = {}): stri
     out.push("");
   }
   out.push("Frozen commands still run by name (docs/decisions/2026-12-09-haystack-alone.md); hs help frozen lists them.", "");
-  out.push("Mutations are dry runs unless --apply is given. Direct runs leave receipts for", "Space Needle when .needle/ exists or HAYSTACK_TELEMETRY is set.");
+  out.push("Mutations are dry runs unless --apply is given.");
   return out.join("\n");
 }
 

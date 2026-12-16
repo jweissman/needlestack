@@ -1,20 +1,20 @@
 // hs wake (NS-295: one file per command, NS-382: the directory is the registry).
 
 import { join } from "node:path";
-import { runCapability } from "../../../../haystack/src/commands/kit.ts";
+import { publishNow } from "./publish.ts";
 import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function wakeRun(call: Call): Promise<number | undefined> {
-  const { o, json } = call;
+  const { json } = call;
   const ctx = await call.context();
   // The haystack wakes itself: it takes what the pals asked for (when [pals] intake says it may), then puts its
   // sheets on the shelf, so the backlog they read next shows their nominations. (Due tasks join here: NS-166.)
   if (ctx.config.pals?.intake?.length) {
-    const { intake, renderIntake } = await import("../../../../haystack/src/intake.ts");
+    const { intake, renderIntake } = await import("../intake.ts");
     const r = await intake(ctx.root, ctx.config, { apply: true });
     if (r.read && !json) console.log(renderIntake(r, true));
   }
-  return runCapability(ctx, "publish", o);
+  return publishNow(call);
 }
 
 export const command: Command = {

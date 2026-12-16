@@ -11,7 +11,6 @@ import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
-import { report } from "../telemetry.ts";
 
 export interface Options {
   values: Map<string, string[]>;
@@ -147,7 +146,7 @@ export function trailerOf(r: Receipt): string {
   return `at ${r.revision} on ${r.runner}${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}${Number.isFinite(secs) ? ` · ${secs.toFixed(1)}s` : ""}`;
 }
 
-export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = [], verbose = false) {
+export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false) {
   const verdicts = verdictsOf(r);
   const bad = verdicts.filter((v) => v.outcome !== "holds");
   const failures = failuresOf(bad);
@@ -181,7 +180,6 @@ export function printReceipt(r: Receipt, spooled?: string, held: RunEvent[] = []
     if (next.length) console.log(`  next: ${next.join("  ·  ")}`);
   }
   // The local spool is needle's intake, written quietly; only a live endpoint's delivery is worth a line.
-  if (spooled && /^https?:/.test(spooled)) console.log(`  receipt → ${spooled}`);
   console.log(trailerOf(r));
 }
 
@@ -206,9 +204,8 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   const receipt = await execute(ctx, terminalWords({ run, capability: name, inputs: inputs(o), args, origin: "direct" }), (e) =>
     json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : printEvent(e),
   ).finally(() => clearTimeout(timer));
-  const spooled = await report(ctx.root, receipt);
   if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
-  else printReceipt(receipt, spooled, held, verbose);
+  else printReceipt(receipt, held, verbose);
   return exitOfStatus(receipt.status);
 }
 

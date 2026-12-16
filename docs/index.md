@@ -68,7 +68,7 @@ where they say so.
 | [2026-12-03: apps, packages and streams](decisions/2026-12-03-layout-and-streams.md) | Apps never import apps (a boundary in `hs verify`); work streams; sprints from `hs sprint plan` |
 | [2026-12-03: each tool alone](decisions/2026-12-03-each-tool-alone.md) | Haystack knows, needle acts, pals talk; federation is read-only in hs; debt is a facet |
 | [2026-12-03: the steward](decisions/2026-12-03-the-steward.md) | Haystack's agent with a pal's face (frozen as a face; hs keeps its named-command core) |
-| [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Nominations (`READY: ID`) and `hs intake` (frozen with pals) |
+| [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Nominations (`READY: ID`) and `hs intake` (moved with needle: `bun apps/needle/src/from-hs/cli.ts intake`) |
 | [2026-12-02: what runs where](decisions/2026-12-02-local-models.md) | Embeddings shortlist, local model, frontier review; measured |
 | [2026-12-02: retro and sprints](decisions/2026-12-02-retro-and-sprints.md) | A smaller toolset, steering paused, three sprints |
 | [2026-12-01: lanes and landing](decisions/2026-12-01-landing.md) | Trunk-based, rebase-ff by default, lanes latch onto existing worktrees (NS-24) |

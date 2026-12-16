@@ -19,7 +19,7 @@ import { judgeVerify, type RunContext } from "./execute.ts";
 import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
-import { readNominations } from "./intake.ts";
+import { readNominations } from "./nominations.ts";
 import { currentSprint, progress, sprintDir, tally, viewOf, whereOf } from "./sprint.ts";
 import { expandSources, type Item } from "./register.ts";
 import { setPure } from "./state.ts";
