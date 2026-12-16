@@ -179,6 +179,11 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
             return None;
         }
     }
+    // NS-620: register, sprint and atlas decorate items with their streams and epics, and the TypeScript hs stops with an
+    // error on a selector it rejects; hsr never guesses what it says (lint reports a bad selector itself and is judged apart).
+    if rest.first().is_some_and(|word| word != "lint") && !selectors_readable(&config) {
+        return None;
+    }
     // A repository with providers is answered from their accepted results (NS-595), only while those are fresh; the
     // TypeScript hs judges a stale, missing or failed one.
     if config["provider"]
@@ -200,6 +205,18 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         ]
         .concat(),
     )
+}
+
+/// Whether every stream's and epic's `where` is a selector hsr reads (as one rejected here is the TypeScript's to word).
+fn selectors_readable(config: &serde_json::Value) -> bool {
+    ["stream", "epic"].iter().all(|table| {
+        config[*table].as_object().is_none_or(|entries| {
+            entries.values().all(|entry| match entry.get("where") {
+                None => *table == "epic",
+                Some(src) => src.as_str().is_some_and(|src| crate::select::selector(src, true).is_ok()),
+            })
+        })
+    })
 }
 
 /// Hands the command to the TypeScript hs; returns its exit code (on Unix this process becomes it).
@@ -248,6 +265,27 @@ mod tests {
         )
         .unwrap();
         assert!(native(&args(&dir)).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // NS-620: a stream or an epic whose selector hsr rejects is the TypeScript's to word, for every command but lint.
+    #[test]
+    fn a_selector_that_does_not_parse_is_handed_over() {
+        let dir = std::env::temp_dir().join(format!("hsr-ns620-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let args = |root: &std::path::Path, command: &str| {
+            let mut all = vec!["--root".to_owned(), root.to_str().unwrap().to_owned()];
+            all.extend(command.split(' ').map(str::to_owned));
+            all
+        };
+        let base = "[register]\nsources = [\"BUGS.md\"]\n";
+        fs::write(dir.join(".haystack"), format!("{base}[stream.s]\nwhere = \"pri <=> P1 or\"\n")).unwrap();
+        assert!(native(&args(&dir, "register --json")).is_none());
+        assert!(native(&args(&dir, "atlas --json")).is_none());
+        fs::write(dir.join(".haystack"), format!("{base}[epic.e]\nwhere = \"kind = = defect\"\n")).unwrap();
+        assert!(native(&args(&dir, "sprint")).is_none());
+        fs::write(dir.join(".haystack"), format!("{base}[epic.e]\nwhere = \"kind = defect\"\n")).unwrap();
+        assert!(native(&args(&dir, "register --json")).is_some());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

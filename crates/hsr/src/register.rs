@@ -38,6 +38,9 @@ pub struct Item {
     pub needs: Vec<String>,
     pub tags: Vec<String>,
     pub line: usize,
+    /// The capability an atlas derives for an item (the TypeScript sets it after the item's own keys, so it prints last).
+    #[serde(rename = "capability", skip_serializing_if = "Option::is_none")]
+    pub inferred: Option<String>,
 }
 
 pub struct Facts {
@@ -254,6 +257,7 @@ impl Reader {
             needs: Vec::new(),
             tags: Vec::new(),
             line,
+            inferred: None,
         };
         let mut raw_state = "";
         let mut kind = "defect";

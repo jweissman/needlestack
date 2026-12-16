@@ -56,19 +56,10 @@ const SHAPES: Record<string, Record<string, string>> = {
   },
 };
 
-// Reproduced 2026-12-16 at f3bb211; the rest already match and must keep matching.
-const DIFFERS_TODAY = new Set([
-  "atlas --json|a minimal repository with no [atlas] source",
-  "register|an [epic] whose selector is invalid", "register --json|an [epic] whose selector is invalid", "atlas --json|an [epic] whose selector is invalid",
-  "register|a [stream] whose selector is invalid", "sprint|a [stream] whose selector is invalid",
-  "register --json|a [stream] whose selector is invalid", "atlas --json|a [stream] whose selector is invalid",
-]);
-
 describe.skipIf(!built)("every native command is hs's answer or a hand-over (NS-620)", () => {
   for (const [shape, files] of Object.entries(SHAPES)) {
     for (const args of NATIVE) {
-      const it = DIFFERS_TODAY.has(`${args.join(" ")}|${shape}`) ? test.failing : test;
-      it(`hs ${args.join(" ")} on ${shape}`, () => {
+      test(`hs ${args.join(" ")} on ${shape}`, () => {
         const r = compare(repo(files), args);
         if (r.handedOver) return;
         expect(r.native.out).toBe(r.ts.out);

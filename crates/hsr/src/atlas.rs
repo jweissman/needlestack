@@ -865,7 +865,7 @@ pub fn write_view(
     let (view, placement) = project_items(atlas, items, aliases, manifests);
     for (item, inferred) in items.iter_mut().zip(view.inferred) {
         if inferred {
-            item.capability = Some(item.id.clone());
+            item.inferred = Some(item.id.clone());
         }
     }
     write(&FullView {

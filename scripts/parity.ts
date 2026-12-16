@@ -377,8 +377,6 @@ export async function porcelain(native: string): Promise<{ name: string; command
     for (const [name, root] of roots) {
       const ids = (parse(go([...HS, "--root", root, "register", "--json"], root).out).items ?? []).map((i: { id: string }) => i.id);
       for (const command of [...NATIVE, ...LISTS, ...shows(ids)]) {
-        // The lint shapes are minimal repositories that prove lint alone (other commands differ there for unrelated reasons).
-        if (name.startsWith("lint ") && command.join(" ") !== "lint --json") continue;
         const a = go([...HS, "--root", root, ...command], root);
         const b = go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
         const diffs = differences(parse(a.out), parse(b.out));
