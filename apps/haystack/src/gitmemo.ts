@@ -174,11 +174,11 @@ export async function prefetch(root: string, jobs: Record<string, { args: string
 /** The `git status` job for `prefetch`; `statusZ` finds it. */
 export const statusJob = { "statusZ": { args: ["status", "--porcelain=v1", "-z", "--untracked-files=all"], parse: (o: string) => (counted("git status"), o) } };
 
-const BRANCH_ARGS = (trunk: string) => ["for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})`, "refs/heads"];
+const BRANCH_ARGS = (trunk: string) => ["for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})\t%(upstream:short)\t%(upstream:track,nobracket)`, "refs/heads"];
 const parseBranchRows = (out: string) =>
   out.split("\n").filter(Boolean).map((l) => {
-    const [name = "", sha = "", ab = ""] = l.split("\t");
-    return { name, sha, ahead: Number(ab.split(" ")[0]) };
+    const [name = "", sha = "", ab = "", upstream = "", track = ""] = l.split("\t");
+    return { name, sha, ahead: Number(ab.split(" ")[0]), upstream, pushable: Number(/ahead (\d+)/.exec(track)?.[1] ?? 0) };
   });
 /** The branch-rows job for `prefetch`; `branchRows` finds it. */
 export const branchJob = (trunk: string) => ({ [`branchRows\0${trunk}`]: { args: BRANCH_ARGS(trunk), parse: parseBranchRows } });
@@ -197,7 +197,7 @@ export function statusZ(root: string, fresh = false): string | null {
  * NS-596: every local branch with its tip and how far it is ahead of `trunk`, oldest tip first (refname breaks ties), in
  * one process; null when git cannot say. A report that wants lanes and unlanded branches asks once, not twice.
  */
-export function branchRows(root: string, trunk: string): { name: string; sha: string; ahead: number }[] | null {
+export function branchRows(root: string, trunk: string): { name: string; sha: string; ahead: number; upstream: string; /** NS-617: commits the upstream lacks. */ pushable: number }[] | null {
   return memoized(root, `branchRows\0${trunk}`, () => {
     const r = Bun.spawnSync(["git", ...BRANCH_ARGS(trunk)], { cwd: root, stdout: "pipe", stderr: "ignore" });
     return r.exitCode === 0 ? parseBranchRows(r.stdout.toString()) : null;

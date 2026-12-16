@@ -58,7 +58,8 @@ describe("hs land", () => {
 
   test("NS-408: a fast-forward that fails after the gate passed is not a success and names the batch head", async () => {
     const ctx = repo();
-    // The gate itself moves trunk, so the batch head is no longer a descendant when the fast-forward runs.
+    // The gate itself moves trunk, every time it runs: the batch head is no longer a descendant when the fast-forward runs, and so
+    // is the regated one's (NS-604: gated again once, a second move is a stop).
     ctx.config = { ...CONFIG, support: { test: { command: `git -C ${ctx.root} commit --quiet --allow-empty -m moved`, permissions: ["repository:read"] } } };
     const a = await newLane(ctx.root, "NS-1");
     commit(a.path, "b.txt");
@@ -67,7 +68,7 @@ describe("hs land", () => {
     expect(l.gate?.passed).toBe(true);
     expect(l.failure).toBeTruthy();
     expect(renderLanding(l)).toContain(`batch head ${l.head}`);
-    expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("moved\na.txt");
+    expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("moved\nmoved\na.txt");
     expect(sh(ctx.root, "rev-parse", `refs/haystack/${l.id}`)).toBe(l.head);
   });
 

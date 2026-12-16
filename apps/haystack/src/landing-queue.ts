@@ -290,15 +290,12 @@ export async function unlandedBranches(root: string, trunk: string): Promise<{ b
 }
 
 /**
- * NS-617: trunk's commits its upstream lacks, with the upstream's name ("origin/main"), from one `git for-each-ref` on the one ref
+ * NS-617: trunk's commits its upstream lacks, with the upstream's name ("origin/main"), from the one `git for-each-ref` the branch listing already makes
  * (the counts come from the refs already fetched: no network). Undefined when trunk has no upstream, is not ahead, or git cannot say.
  */
 export function trunkAhead(root: string, trunk: string): { ahead: number; upstream: string } | undefined {
-  const r = Bun.spawnSync(["git", "for-each-ref", "--format=%(upstream:short)\t%(upstream:track,nobracket)", `refs/heads/${trunk}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  if (r.exitCode !== 0) return undefined;
-  const [upstream = "", track = ""] = r.stdout.toString().trim().split("\t");
-  const ahead = Number(/ahead (\d+)/.exec(track)?.[1] ?? 0);
-  return upstream && ahead > 0 ? { ahead, upstream } : undefined;
+  const row = branchRows(root, trunk)?.find((r) => r.name === trunk);
+  return row?.upstream && row.pushable > 0 ? { ahead: row.pushable, upstream: row.upstream } : undefined;
 }
 
 /** NS-602: the one step for branches nothing owns: one branch keeps its dry run; two or more are the README's batch (at most 5 named). */
