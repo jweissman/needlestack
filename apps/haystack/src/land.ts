@@ -60,6 +60,12 @@ export interface Landing {
   closed: string[];
   /** Register items the candidate closes: staged in the judged head, not yet on trunk unless status is landed (NS-397, NS-422). */
   proposed: string[];
+  /**
+   * NS-604: trunk moved while the batch was gated. `kept`: the moved commits touched nothing the gate reads, so the gated batch was rebased onto
+   * the new trunk and landed without gating again (`gated` is the head the gate judged); `regated`: they might have, so the batch was stacked
+   * and gated again on the new trunk (this landing's gate is that second one).
+   */
+  rebased?: { how: "kept" | "regated"; from: string; onto: string; gated?: string; moved: string[] };
   /** The revision the gate judged. It equals head: what is published is what was judged (NS-397). */
   judged?: string;
   /** Ids a stacked commit subject led with that the register does not have (NS-419): ignored, and said. Also "ID stays open: no commit leads with it" for a lane's --item no subject led with (NS-526). */
@@ -116,6 +122,8 @@ export interface LandOptions {
   acceptConfig?: boolean;
   /** Test seam (NS-459): the directory taken as the running hs's own source. Defaults to this module's app directory. */
   ownSource?: string;
+  /** NS-604: set on the one regate after trunk moved during a gate; a second move is then a stop. */
+  regated?: { from: string; onto: string; moved: string[] };
 }
 
 const git = (cwd: string, ...args: string[]) => gitStrict(cwd, ...args).trim();
@@ -144,6 +152,24 @@ export function ownSourceChanged(root: string, from: string, head: string, appDi
   }
   if (!rel || rel.startsWith("..") || resolve(rel) === rel) return [];
   return git(root, "diff", "--name-only", from, head, "--", rel, "packages/protocol/src").split("\n").filter(Boolean);
+}
+
+/**
+ * NS-604: whether every path trunk moved is outside what the landing gate could read, so the gated batch may be rebased onto the new
+ * trunk without gating again. Conservative: a path is inert only if it is not the batch's, not .haystack, not a register source, and
+ * (every requirement is a support task that declares cache_inputs, and none of those match it, or it is the intake notes file and
+ * no requirement's cache_inputs match it). Any builtin or undeclared requirement reads the whole tree as far as this can tell.
+ */
+export function movedInert(config: RunContext["config"], moved: string[], batch: string[], root: string): boolean {
+  const reqs = landGate(config).gate.requires;
+  const tasks = reqs.map((r) => (r.startsWith("repo:") ? config.support?.[r.slice(5).split(/\s/)[0]!] : undefined));
+  const covered = tasks.every((t) => !!t?.cache_inputs?.length);
+  const globs = tasks.flatMap((t) => (t?.cache_inputs?.length ? [t.cache_inputs] : []));
+  const reads = (f: string) => globs.some((g) => g.some((x) => !x.startsWith("!") && new Bun.Glob(x).match(f)) && !g.some((x) => x.startsWith("!") && new Bun.Glob(x.slice(1)).match(f)));
+  const sources = new Set(expandSources(root, config.register?.sources ?? []));
+  const notes = (config.register as { intake?: string } | undefined)?.intake ?? "docs/notes.md";
+  const taken = new Set(batch);
+  return moved.length > 0 && moved.every((f) => !taken.has(f) && f !== ".haystack" && !sources.has(f) && !reads(f) && (covered || f === notes));
 }
 
 /** The trunk to land on: --into, else [land] trunk, else main, else the current branch. */
@@ -516,12 +542,42 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
 
   let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
   let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
+  let landedFrom = from;
+  let rebased: Landing["rebased"];
+  if (status === "landed") {
+    // NS-604: trunk moved during the gate. Moved commits that touch nothing the gate reads: rebase the gated batch onto them and land it, said.
+    // Anything else: gate once more on the new base. A conflict, or a second move, is a stop (the fast-forward below fails as it always did).
+    const now = git(root, "rev-parse", `refs/heads/${trunk}`);
+    if (now !== from) {
+      const moved = git(root, "diff", "--name-only", from, now).split("\n").filter(Boolean);
+      const batchFiles = git(root, "diff", "--name-only", from, head).split("\n").filter(Boolean);
+      const wt2 = join(dir, "integration", `${id}-rebase`);
+      let onto: string | undefined;
+      if (!opts.regated && ok(root, "merge-base", "--is-ancestor", from, now) && movedInert(config, moved, batchFiles, root)) {
+        git(root, "worktree", "add", "--quiet", "--detach", wt2, head);
+        try {
+          if (ok(wt2, "rebase", "--quiet", "--rebase-merges", "--onto", now, from)) onto = git(wt2, "rev-parse", "HEAD");
+          else ok(wt2, "rebase", "--abort");
+        } finally {
+          git(root, "worktree", "remove", "--force", wt2);
+          rmSync(wt2, { recursive: true, force: true });
+        }
+      }
+      if (onto) {
+        rebased = { how: "kept", from, onto: now, gated: head, moved };
+        [landedFrom, head] = [now, onto];
+      } else if (!opts.regated && ok(root, "merge-base", "--is-ancestor", from, now)) {
+        const again = await land(ctx, names, { ...opts, regated: { from, onto: now, moved } });
+        return { ...again, gateRuns: again.gateRuns + gateRuns, rebased: { how: "regated", from, onto: now, moved } };
+      }
+    }
+  }
   if (status === "landed") {
     // Fast-forward the trunk; compare-and-swap so a trunk that moved meanwhile is never clobbered.
     const current = ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "";
     try {
       if (current === trunk) git(root, "merge", "--ff-only", "--quiet", head);
-      else git(root, "update-ref", `refs/heads/${trunk}`, head, from);
+      else git(root, "update-ref", `refs/heads/${trunk}`, head, landedFrom);
     } catch (e) {
       // NS-408: the batch passed its gate but did not land: say so, name the head (kept under a ref), and mark nothing landed.
       status = "ff-failed";
@@ -565,7 +621,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -680,6 +736,13 @@ export function renderLanding(l: Landing): string {
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
+  if (l.rebased) {
+    const r = l.rebased;
+    const files = `${r.moved.slice(0, 5).join(", ")}${r.moved.length > 5 ? `, … ${r.moved.length - 5} more` : ""}`;
+    lines.push(r.how === "kept"
+      ? `  ${l.trunk} moved during the gate (${r.from.slice(0, 8)} → ${r.onto.slice(0, 8)}: ${files}); none of it is read by the gate, so the gated batch (${r.gated?.slice(0, 8)}) was rebased onto it and landed without gating again`
+      : `  ${l.trunk} moved during the gate (${r.from.slice(0, 8)} → ${r.onto.slice(0, 8)}: ${files}); the batch was stacked on the new trunk and gated again`);
+  }
   if (l.config) {
     const c = l.config;
     if (c.diff) lines.push(`  .haystack changed by this batch: the gate that ran is the integration head's`);
