@@ -166,7 +166,9 @@ async function recordedTargets(ctx: RunContext, row: MissionRow, targets: string
     }
     const v = applicable.flatMap((e) => e.verdicts).find((x) => x.rule.trim() === t.trim());
     if (v) return { requirement: t, outcome: v.outcome, detail: v.explanation };
-    return { requirement: t, outcome: "unknown", detail: [notObserved(`\`${t}\``, "hs verify")] };
+    // The command that records it: the measure's own, a task's own, else the gate that holds the rest.
+    const refresh = /^measure:\s*(\S+)/.exec(t.trim()) ? `hs measure ${/^measure:\s*(\S+)/.exec(t.trim())![1]}` : t.trim().startsWith("repo:") ? `hs run ${t.trim()}` : "hs verify";
+    return { requirement: t, outcome: "unknown", detail: [notObserved(`\`${t}\``, refresh)] };
   });
 }
 
