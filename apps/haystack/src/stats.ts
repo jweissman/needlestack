@@ -18,7 +18,7 @@ import { readNominations } from "./intake.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
-import { gitDirOf } from "./gitmemo.ts";
+import { branchRows, gitDirOf, memoized } from "./gitmemo.ts";
 import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
 import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 
@@ -141,12 +141,9 @@ async function lanesOf(ctx: RunContext, stateOf: (id: string) => string | undefi
     const lanes = await readLanes(ctx.root);
     if (!lanes.length) return none;
     const trunk = ctx.config.land?.trunk ?? "main";
-    const refs = git(ctx.root, "for-each-ref", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})`, "refs/heads");
-    if (refs === null) return none;
-    const by = new Map(refs.split("\n").filter(Boolean).map((l) => {
-      const [name, sha, ab] = l.split("\t") as [string, string, string];
-      return [name, { sha, ahead: Number(ab.split(" ")[0]) }] as const;
-    }));
+    const rows = branchRows(ctx.root, trunk);
+    if (rows === null) return none;
+    const by = new Map(rows.map((r) => [r.name, { sha: r.sha, ahead: r.ahead }] as const));
     const in_flight: Stats["lanes"]["in_flight"] = [];
     for (const l of lanes) {
       if (!existsSync(l.path) || (l.item && stateOf(l.item) === "closed")) continue;
@@ -237,6 +234,16 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const now = opts.now ?? new Date();
   const windowDays = opts.windowDays ?? 7;
   const since = new Date(now.getTime() - windowDays * DAY).toISOString();
+  // The newest eight, and how many commits the window holds: rev-list counts without rendering them (NS-596: 43 ms for the one log, 28 for these two).
+  const fmt = "--format=%h%x09%cI%x09%s";
+  const log = (git(ctx.root, "log", "-n8", fmt) ?? "").split("\n").filter(Boolean);
+  const inWindowCount = Number(git(ctx.root, "rev-list", "--count", `--since=${since}`, "HEAD") ?? 0);
+  const commits = log.map((l) => {
+    const [sha, at, subject] = l.split("\t") as [string, string, string];
+    return { sha, at, subject };
+  });
+  // NS-596: the log's newest commit is HEAD, abbreviated as `rev-parse --short` would: seed headOf, so it asks no second process.
+  if (commits[0]) memoized(ctx.root, "head", () => commits[0]!.sha);
   const { items, faults, partial } = await readRegister(ctx.root, ctx.config.register);
   const work = items.filter((i) => i.kind !== "initiative");
   const eff = effectiveOf(items);
@@ -339,15 +346,6 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     (r as { values?: number[] }).values = s.map((x) => x.value);
   }
 
-  // One process answers both questions: every commit in the window (counted), and the newest eight (a second one only when the window holds fewer).
-  const fmt = "--format=%h%x09%cI%x09%s";
-  const inWindowLog = (git(ctx.root, "log", `--since=${since}`, fmt) ?? "").split("\n").filter(Boolean);
-  const log = inWindowLog.length >= 8 ? inWindowLog.slice(0, 8) : (git(ctx.root, "log", "-n8", fmt) ?? "").split("\n").filter(Boolean);
-  const commits = log.map((l) => {
-    const [sha, at, subject] = l.split("\t") as [string, string, string];
-    return { sha, at, subject };
-  });
-
   const accepted = ctx.config.provider ? (await import("./facts.ts")).acceptedSnapshot(ctx.root) : undefined;
   const snapshot = accepted && {
     revision: accepted.revision,
@@ -368,7 +366,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       branch: branchOf(ctx.root),
       head,
       dirty: statusPorcelain(ctx.root).split("\n").filter(Boolean).length,
-      commits_in_window: inWindowLog.length,
+      commits_in_window: inWindowCount,
     },
     register: {
       sources: ctx.config.register?.sources ?? [],

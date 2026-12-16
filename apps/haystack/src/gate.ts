@@ -7,7 +7,8 @@ import { envelope, outcomeOf, outcomeRow, type Cause, type Envelope, type Observ
 import { readRegister, type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
+import { commonDirOf } from "./gitmemo.ts";
 
 import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerShape, requirementProblem, type Declared } from "./requirements.ts";
 export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
@@ -196,14 +197,9 @@ export function gateProgress(gate: string): ((req: string) => (r: { passed: bool
 /** Where this clone times its support tasks: the shared git dir's haystack/durations.json, so a linked worktree (a landing's) reads what the main one recorded. */
 function timesPath(root: string): string | undefined {
   if (isPure()) return undefined;
-  try {
-    const r = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], { cwd: root, stderr: "ignore" });
-    if (r.exitCode !== 0) return undefined;
-    const dir = r.stdout.toString().trim();
-    return join(isAbsolute(dir) ? dir : join(root, dir), "haystack", "durations.json");
-  } catch {
-    return undefined;
-  }
+  // NS-596: read from .git's files (gitmemo), not a `git rev-parse` process; the same directory git names.
+  const common = commonDirOf(root);
+  return common ? join(common, "haystack", "durations.json") : undefined;
 }
 
 const TIMES = "gate:";

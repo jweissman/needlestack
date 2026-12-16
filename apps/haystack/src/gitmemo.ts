@@ -10,6 +10,14 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
+const isFile = (p: string): boolean => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
 const dirs = new Map<string, { git: string; common: string }>();
 
 function fromFiles(root: string): { git: string; common: string } | undefined {
@@ -82,6 +90,38 @@ export function statusZ(root: string, fresh = false): string | null {
     return r.exitCode === 0 ? r.stdout.toString() : null;
   };
   return fresh ? read() : memoized(root, "statusZ", read);
+}
+
+/**
+ * NS-596: every local branch with its tip and how far it is ahead of `trunk`, oldest tip first (refname breaks ties), in
+ * one process; null when git cannot say. A report that wants lanes and unlanded branches asks once, not twice.
+ */
+export function branchRows(root: string, trunk: string): { name: string; sha: string; ahead: number }[] | null {
+  return memoized(root, `branchRows\0${trunk}`, () => {
+    const r = Bun.spawnSync(["git", "for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})`, "refs/heads"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    if (r.exitCode !== 0) return null;
+    return r.stdout.toString().split("\n").filter(Boolean).map((l) => {
+      const [name = "", sha = "", ab = ""] = l.split("\t");
+      return { name, sha, ahead: Number(ab.split(" ")[0]) };
+    });
+  });
+}
+
+/**
+ * NS-596: whether `ref` (refs/heads/main) exists, read from git's files (a loose ref, packed-refs) with no process;
+ * undefined when the layout cannot say, and the caller asks git.
+ */
+export function refExistsFromFiles(root: string, ref: string): boolean | undefined {
+  const dirs = dirsOf(root);
+  if (!dirs) return undefined;
+  try {
+    for (const dir of [dirs.git, dirs.common]) if (isFile(join(dir, ref))) return true;
+    const packed = join(dirs.common, "packed-refs");
+    if (!existsSync(packed)) return false;
+    return readFileSync(packed, "utf8").split("\n").some((line) => line.endsWith(` ${ref}`));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether a memoScope is open: a caller that can answer from what it has already asked may. */

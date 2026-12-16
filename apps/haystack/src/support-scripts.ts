@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { builtinWords } from "./aliases.ts";
+import { memoized } from "./gitmemo.ts";
 import type { HaystackConfig, SupportTask } from "../../../packages/protocol/src/index.ts";
 
 export const SUPPORT_DIR = "script";
@@ -29,6 +30,11 @@ const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 /** Scan the support directory's tracked executables (direct children). Not a git repository, or no directory: none. */
 export function discoverScripts(root: string, dir: string): Scripts {
+  // NS-596: a report's scope asks git once; several configs of one run read the same tracked scripts.
+  return memoized(root, `scripts\0${dir}`, () => scanScripts(root, dir));
+}
+
+function scanScripts(root: string, dir: string): Scripts {
   const out: Scripts = { dir, tasks: {}, undescribed: [] };
   const ls = Bun.spawnSync(["git", "ls-files", "-s", "--", `${dir}/`], { cwd: root, stderr: "ignore" });
   if (ls.exitCode !== 0) return out;

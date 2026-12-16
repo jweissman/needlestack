@@ -12,6 +12,7 @@ import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { commonDir, readLanes, trunkOf } from "./lanes.ts";
 import { isPure } from "./state.ts";
+import { branchRows } from "./gitmemo.ts";
 
 export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red", "unpublished", "retired"] as const;
 export type QueueState = (typeof STATES)[number];
@@ -279,16 +280,12 @@ export function queueLine(q: Queue): string | undefined {
  * --dry-run` could show. One `git for-each-ref`, oldest first, ties by name (the order a batch stacks in, and the same everywhere); nothing per branch. Empty when git cannot say.
  */
 export async function unlandedBranches(root: string, trunk: string): Promise<{ branch: string; ahead: number }[]> {
-  const r = Bun.spawnSync(["git", "for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(ahead-behind:${trunk})`, "refs/heads"], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  if (r.exitCode !== 0) return [];
+  const rows = branchRows(root, trunk);
+  if (!rows) return [];
   const taken = new Set((await readLanes(root)).map((l) => l.branch));
   for (const i of readQueue(root).items) if (i.state !== "landed" && i.state !== "retired") for (const x of i.refs) taken.add(x.name);
   const out: { branch: string; ahead: number }[] = [];
-  for (const line of r.stdout.toString().split("\n")) {
-    const [branch, ab] = line.split("\t");
-    const ahead = Number(ab?.split(" ")[0]);
-    if (branch && branch !== trunk && ahead > 0 && !taken.has(branch)) out.push({ branch, ahead });
-  }
+  for (const { name: branch, ahead } of rows) if (branch && branch !== trunk && ahead > 0 && !taken.has(branch)) out.push({ branch, ahead });
   return out;
 }
 

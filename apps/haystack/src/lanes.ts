@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, refExistsFromFiles } from "./gitmemo.ts";
 import { releaseLeases } from "./leases.ts";
 
 export type LaneKind = "clone" | "worktree" | "adopted";
@@ -131,7 +131,8 @@ export const laneBranch = (id: string) => `lane/${id.toLowerCase()}`;
 /** The trunk lanes branch from: the configured one, else main, else the current HEAD. */
 export function trunkOf(root: string, trunk?: string): string {
   if (trunk) return trunk;
-  return tryGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/main") ? "main" : "HEAD";
+  const known = refExistsFromFiles(root, "refs/heads/main");
+  return (known ?? !!tryGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/main")) ? "main" : "HEAD";
 }
 
 /** Repository size in bytes: packed and loose objects plus the tracked tree at HEAD. */
