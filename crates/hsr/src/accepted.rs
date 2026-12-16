@@ -108,16 +108,44 @@ fn manifest_of(saved: &Value, head: &str) -> Value {
 }
 
 /// measure.ts inputsKey: "COUNT:" and 24 hex of sha256 over the command and each input file's path and content hash.
+/// The content hash is the one the TypeScript hs memoized (inputs-files.json) for a file whose stat is as it was then;
+/// a file with no matching entry gives None, so the command is handed over (hs refreshes the memo) and no content is read.
 fn inputs_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String> {
     let files = input_files(root, inputs)?;
+    let memo: Value = serde_json::from_slice(
+        &fs::read(
+            crate::state::directory(root)
+                .ok()?
+                .join("inputs-files.json"),
+        )
+        .ok()?,
+    )
+    .ok()?;
     let mut hasher = Sha256::new();
     hasher.update(command.as_bytes());
     for path in &files {
-        let sum = crate::snapshot::hex(&Sha256::digest(fs::read(root.join(path)).ok()?));
-        hasher.update(format!("\0{path}\0{}", &sum[..32]).as_bytes());
+        let known = memo.get(path)?.as_array()?;
+        if known.first()?.as_str()? != stat_string(&root.join(path))? {
+            return None;
+        }
+        hasher.update(format!("\0{path}\0{}", known.get(1)?.as_str()?).as_bytes());
     }
     let digest = crate::snapshot::hex(&hasher.finalize());
     Some(format!("{}:{}", files.len(), &digest[..24]))
+}
+
+/// measure.ts's per-file stat key: size, mtime in milliseconds as JavaScript prints it, inode.
+#[cfg(unix)]
+fn stat_string(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let stat = fs::metadata(path).ok()?;
+    let mtime = stat.mtime() as f64 * 1e3 + stat.mtime_nsec() as f64 / 1e6;
+    Some(format!("{}\0{}\0{}", stat.size(), mtime, stat.ino()))
+}
+
+#[cfg(not(unix))]
+fn stat_string(_: &Path) -> Option<String> {
+    None
 }
 
 /// The files a set of input globs matches, sorted as JavaScript sorts strings (measure.ts inputFiles): Bun.Glob with dot
@@ -246,7 +274,22 @@ mod tests {
             "no accepted result yet: hand over"
         );
         let short = git(&dir, &["rev-parse", "--short", "HEAD"]).unwrap();
+        // No memo of the inputs' stats: handed over, not hashed.
+        assert!(inputs_key(&dir, "x", &["spec/**"]).is_none());
+        let memoize = |text: &str| {
+            let path = dir.join("spec/a.mag");
+            let sum = crate::snapshot::hex(&Sha256::digest(text.as_bytes()));
+            let memo = json!({"spec/a.mag":[stat_string(&path).unwrap(), &sum[..32]]});
+            let at = crate::state::directory(&dir).unwrap();
+            fs::create_dir_all(&at).unwrap();
+            fs::write(at.join("inputs-files.json"), memo.to_string()).unwrap();
+        };
+        memoize("one");
+        // Matching memos answer without reading the file's contents.
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir.join("spec/a.mag"), fs::Permissions::from_mode(0o000)).unwrap();
         let key = inputs_key(&dir, &format!("bun provide.ts#{short}"), &["spec/**"]).unwrap();
+        fs::set_permissions(dir.join("spec/a.mag"), fs::Permissions::from_mode(0o644)).unwrap();
         let saved = json!({"provider":"specs","revision":short,"at":"2026-12-16T10:00:00.000Z","input":format!("provider:specs@{key}"),
             "pins":[],"faults":[],"proofs":{},"items":[{"id":"S-1","what":"one","state":"open"}]});
         let providers = crate::state::directory(&dir).unwrap().join("providers");
