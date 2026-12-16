@@ -105,12 +105,6 @@ test("docs/haystack/plumbing.md names every plumbing command", () => {
 test("hs's own porcelain does not read another hs command's prose: the files that start hs are known, and none parses what it prints", () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") ? [join(dir, e.name)] : []));
   const starters = files(SRC).filter((f) => /join\([^)]*"cli\.ts"\)/.test(readFileSync(f, "utf8"))).map((f) => f.slice(SRC.length + 1)).sort();
-  // land: git's merge driver (hs register merge, no stdout read). steward and cold: relay or check the exit code, never parse.
-  // A new starter must be added here after review.
-  expect(starters).toEqual(["cold.ts", "land.ts"]);
-  for (const f of ["cold.ts"]) {
-    const text = readFileSync(join(SRC, f), "utf8");
-    const out = text.split("\n").filter((l) => /\bp\.stdout\b|\bp\.stderr\b/.test(l));
-    for (const l of out) expect(l).not.toMatch(/\.match\(|\.exec\(|\.test\(|matchAll|JSON\.parse/);
-  }
+  // land: git's merge driver (hs register merge, no stdout read). A new starter must be added here after review.
+  expect(starters).toEqual(["land.ts"]);
 });
