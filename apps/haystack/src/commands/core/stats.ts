@@ -1,5 +1,6 @@
 import { MOVES } from "../moves.ts";
 import { one } from "../kit.ts";
+import { observed } from "../../observation.ts";
 import type { RunContext } from "../../execute.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -24,7 +25,8 @@ async function compute(ctx: RunContext, days: number | undefined): Promise<Compu
 
 async function statsRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
-  const ctx = await call.context();
+  // A read: it observes and never collects (NS-605, observation.ts).
+  const ctx = observed(await call.context());
   const days = one(o, "days") ? Number(one(o, "days")) : undefined;
   // A repeat with nothing changed reads one file and starts no process; the key is made without git (stats-cache.ts).
   const { statsKey, readStatsCache, writeStatsCache } = await import("../../stats-cache.ts");

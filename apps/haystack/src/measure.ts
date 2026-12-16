@@ -202,6 +202,13 @@ export interface CacheOptions {
   peek?: boolean;
 }
 
+/** The cached result for this command and these inputs, if one is kept; never computes one (a read's observation, NS-605). */
+export async function recordedResult<T>(opts: CacheOptions, id: string, command: Command, inputs: string[] | undefined): Promise<T | undefined> {
+  if (!inputs?.length) return undefined;
+  const key = `${id}@${await inputsKey(opts.root, commandText(command), inputs)}`;
+  return loadCache(opts.root)[key]?.result as T | undefined;
+}
+
 /** Runs `compute` unless a result for the same command and inputs is cached. */
 export async function cached<T>(
   opts: CacheOptions,

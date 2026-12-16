@@ -13,7 +13,8 @@ import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
-import { cached, keepPass, passFor, readings, recordReading, series, type PassRecord } from "./measure.ts";
+import { collector, notObserved, observing, type Policy } from "./observation.ts";
+import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord } from "./measure.ts";
 import { isDefect, isWork, readRegister } from "./register.ts";
 import { gitText } from "./git.ts";
 
@@ -26,6 +27,8 @@ export interface RunContext {
   fresh?: boolean;
   /** false: judge only. A requirement that needs a command is unknown, naming it, and the command is not run (NS-395). Default: run. */
   run?: boolean;
+  /** The observation policy (observation.ts): a read observes, a command documented to collect says so. Default: collect. */
+  policy?: Policy;
   /** The support tasks this gate run has already run, by name (NS-450): a task runs once however many requirements read it. Set by runGate. */
   tasks?: Map<string, Promise<TaskRun>>;
 }
@@ -64,6 +67,8 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
   const globs = task.cache_inputs?.length ? task.cache_inputs : undefined;
   const go = async (useCache: boolean): Promise<TaskRun> => {
     const pass = globs ? await passFor(ctx.root, name, task.command, globs, toolVersion().version) : undefined;
+    // A cached pass at an unchanged digest is an observation a read may use; starting the task is not.
+    if (observing(ctx) && !(useCache && pass?.hit && !(needOutput && pass.hit.output === undefined))) collector(ctx, `support task ${name}`, () => undefined);
     if (useCache && pass?.hit && !ctx.fresh && !(needOutput && pass.hit.output === undefined)) {
       // NS-372: a reused pass leaves a receipt too, so `hs support NAME --last` can say the command did not run.
       const at = new Date().toISOString();
@@ -342,7 +347,7 @@ const named = <T>(entries: Record<string, T> | undefined, only?: string) =>
 
 /** The command's facts snapshot (facts.ts): providers run once, through the same shell as every check. */
 export function factsOf(ctx: RunContext, fresh = false): Promise<Facts> {
-  return hydrate(ctx, (command, timeout) => shell(command, ctx.root, {}, undefined, undefined, timeout), !!ctx.fresh || fresh);
+  return hydrate(ctx, (command, timeout) => collector(ctx, `the provider command ${command}`, () => shell(command, ctx.root, {}, undefined, undefined, timeout)), !!ctx.fresh || fresh);
 }
 
 /** lint over the command's snapshot: a provider's items are this command's, so lint never waits on pins (NS-315). */
@@ -352,11 +357,28 @@ export async function lintFacts(ctx: RunContext) {
   return facts?.providers.length ? lint(ctx.root, ctx.config, facts.provided, facts.atlas) : lint(ctx.root, ctx.config);
 }
 
+/** A command pin judged without running it: the cached result for these inputs, or a run recorded at this revision; else unknown. */
+async function recordedPin(ctx: RunContext, name: string, pin: NonNullable<HaystackConfig["pin"]>[string]): Promise<PinResult> {
+  const base = { name, description: pin.description, sources: [commandText(pin.command), ...(pin.inputs ?? [])], proof: "runner" as const };
+  const kept = await recordedResult<{ holds: boolean; detail: string[]; error?: string }>(ctx, `pin:${name}`, pin.command, pin.inputs);
+  if (kept && !kept.error) return { ...base, holds: kept.holds, detail: kept.detail, cached: true };
+  const last = readings(ctx.root, { kind: "pin", name }).filter((r) => typeof r.holds === "boolean").at(-1);
+  if (last && last.revision === ctx.revision) return { ...base, holds: last.holds!, detail: [`recorded ${since(last.at)} at this revision, not run now (this command only reads)`], cached: true };
+  const refresh = pinNext({ name });
+  return { ...base, holds: false, detail: [], error: last ? `not observed here: its last run was at ${last.revision.slice(0, 9)}, not this revision; \`${refresh}\` observes it` : notObserved(`pin ${name}`, refresh) };
+}
+
 export async function checkPins(ctx: RunContext, only?: string, run = false): Promise<PinResult[]> {
   const out: PinResult[] = [];
+  if (run && observing(ctx)) collector(ctx, "the atlas pins' tests", () => undefined);
   for (const [name, pin] of named(ctx.config.pin, only)) {
+    // A read judges a command pin by its recorded run (observation.ts); with none that applies it is unknown, naming `hs pin NAME --run`.
+    if (observing(ctx)) {
+      out.push(await recordedPin(ctx, name, pin));
+      continue;
+    }
     const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
-      const r = await shell(pin.command, ctx.root, {}, undefined, undefined, pin.timeout);
+      const r = await collector(ctx, `pin ${name}`, () => shell(pin.command, ctx.root, {}, undefined, undefined, pin.timeout));
       const error = endedBy(r);
       return { holds: r.exitCode === 0 && !r.timedOut, detail: r.exitCode === 0 ? r.tail.slice(-5) : why(r, 5), ...(error ? { error } : {}) };
     });
@@ -400,8 +422,16 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
   const out: MeasureResult[] = [];
   for (const [name, measure] of named(ctx.config.measure, only)) {
     const history = series(readings(ctx.root, { kind: "measure", name })).filter((s) => s.revision !== ctx.revision);
+    // A read uses the cached or recorded reading that applies to this revision; with none it says so, and names `hs measure NAME`.
+    if (observing(ctx)) {
+      const kept = await recordedResult<{ value?: number }>(ctx, `measure:${name}`, measure.command, measure.inputs);
+      const last = readings(ctx.root, { kind: "measure", name }).filter((r) => typeof r.value === "number" && r.revision === ctx.revision).at(-1);
+      const value = kept?.value ?? last?.value;
+      out.push({ name, unit: measure.unit, description: measure.description, ...(value !== undefined ? { value, cached: true } : { error: notObserved(`measure ${name} at this revision`, `hs measure ${name}`) }), previous: history.at(-1)?.value });
+      continue;
+    }
     const { result, cached: hit } = await cached(ctx, `measure:${name}`, measure.command, measure.inputs, async () => {
-      const r = await shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout);
+      const r = await collector(ctx, `measure ${name}`, () => shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout));
       if (r.timedOut) return { error: r.timedOut };
       const value = lastNumber(r.stdout);
       return value === undefined ? { error: why(r, 2).join(" ") || "command printed no number" } : { value };
@@ -530,8 +560,9 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
         continue;
       }
       let today: string | undefined;
-      if (ratchet.command) {
-        const r = await shell(ratchet.command, ctx.root, {}, undefined, undefined, ratchet.timeout);
+      // A read holds the file's own numbers and does not run the command that reads today's.
+      if (ratchet.command && !observing(ctx)) {
+        const r = await collector(ctx, `ratchet ${name}'s command`, () => shell(ratchet.command!, ctx.root, {}, undefined, undefined, ratchet.timeout));
         if (r.timedOut || r.exitCode !== 0) {
           out.push({ ...base, status: "error", detail: endedBy(r) ?? why(r, 2).join(" ") });
           continue;
@@ -544,7 +575,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       continue;
     }
     // A command that only reads runs nothing: it judges what was last recorded (NS-482).
-    if (ctx.run === false && (ratchet.from || ratchet.command)) {
+    if (observing(ctx) && (ratchet.from || ratchet.command)) {
       out.push(await recordedRatchet(ctx, name, ratchet, base));
       continue;
     }
@@ -558,7 +589,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
     }
     const command = ratchet.command;
     const { result, cached: hit } = await cached(ctx, `ratchet:${name}`, command, ratchet.inputs, async () => {
-      const r = await shell(command, ctx.root, {}, undefined, undefined, ratchet.timeout);
+      const r = await collector(ctx, `ratchet ${name}`, () => shell(command, ctx.root, {}, undefined, undefined, ratchet.timeout));
       if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
       if (r.exitCode !== 0 && reading === undefined) return { error: why(r, 3).join("\n") };
@@ -867,8 +898,17 @@ export async function boundariesVerdict(ctx: RunContext, rule: string, at: strin
 
 /** The one line for IDs the identity census (NS-391) does not hold yet; nothing when no census is set or nothing is new. */
 export async function censusNotice(ctx: RunContext): Promise<string | undefined> {
-  if (!ctx.config.register?.census) return undefined;
-  return (await lintFacts(ctx)).warnings.find((w) => w.rule === "census-new")?.message;
+  const path = ctx.config.register?.census;
+  if (!path) return undefined;
+  // From the identity sets, not from a lint (NS-605): the register's IDs and the atlas's, judged against the census file.
+  // The snapshot is the command's own (a read's never starts a provider), so this runs nothing.
+  const facts = await factsOf(ctx);
+  const source = ctx.config.atlas?.source;
+  const atlasFile = source && !source.startsWith("provider:") ? source : undefined;
+  const { allCapabilities } = await import("./atlas.ts");
+  const { judgeIdentities } = await import("./identities.ts");
+  const now = { items: facts.register.items.map((i) => i.id), capabilities: atlasFile ? [...allCapabilities(facts.atlas).keys()] : [], pins: atlasFile ? atlasPins(facts.atlas).map((p) => p.pin.id) : [] };
+  return judgeIdentities(ctx.root, path, now, {}).warnings[0];
 }
 
 /** What a project watch reads beside the verdict: open P0/P1 items, and IDs a provider added that its census lacks. */

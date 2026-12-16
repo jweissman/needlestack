@@ -118,8 +118,10 @@ describe("the adoption candidate, from a fresh clone", () => {
     writeFileSync(state(clone, "providers/specs.json"), "{ not json");
     for (const name of ["cache.json", "checks.json"]) if (existsSync(state(clone, name))) writeFileSync(state(clone, name), "garbage");
     const lint = (await hs(clone, "lint", "--json")).json();
-    expect(lint.errors).toEqual([]);
+    // NS-605: lint is a read and no longer reruns the provider; a corrupt result is an error, never an empty source, until verify refreshes it.
+    expect(lint.errors.map((e: { rule: string; where: string }) => `${e.rule} ${e.where}`)).toEqual(["missing-source provider:specs"]);
     expect((await hs(clone, "verify")).code).toBe(0);
+    expect((await hs(clone, "lint", "--json")).json().errors).toEqual([]);
     expect(snapshot().providers[0].items).toBe(4);
     expect((await hs(clone, "register", "--json")).json().items.filter((i: { source: string }) => i.source === "provider:specs")).toHaveLength(4);
   });

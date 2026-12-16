@@ -8,6 +8,7 @@ import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { observing } from "./observation.ts";
 import { commonDirOf } from "./gitmemo.ts";
 
 import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerShape, requirementProblem, type Declared } from "./requirements.ts";
@@ -124,7 +125,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const [r] = await takeMeasures(ctx, name);
     const m0 = ctx.config.measure[name]!;
     const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [commandText(m0.command), ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
-    if (r?.value === undefined) return { passed: false, detail: [`${name} could not be measured (${r?.error})`], outcome: "unknown", observations: [seen], causes: ["broke"], next: [`hs measure ${name}`] };
+    if (r?.value === undefined) return { passed: false, detail: [`${name} could not be measured (${r?.error})`], outcome: "unknown", observations: [seen], causes: [observing(ctx) ? "never run" : "broke"], next: [`hs measure ${name}`] };
     const passed = OPS[op]!(r.value, Number(bound));
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
   }
@@ -149,7 +150,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
   if (head === "repo") {
     if (!ctx.config.support?.[arg]) return misconfigured(requirementProblem(req, { ...EMPTY, support: Object.keys(ctx.config.support ?? {}) })!);
     // A judge-only run (run: false) observes nothing by running and reads no recorded observation: unknown, naming the command that would observe it, never dropped (NS-395).
-    if (ctx.run === false) return { passed: false, detail: [`not observed: this run only judges, it does not run commands, and finds no recorded observation; \`hs run ${req}\` (${ctx.config.support[arg]!.command}) would observe it`], outcome: "unknown", causes: ["never run"], next: [`hs run ${req}`] };
+    if (observing(ctx)) return { passed: false, detail: [`not observed: this run only judges, it does not run commands, and finds no recorded observation; \`hs run ${req}\` (${ctx.config.support[arg]!.command}) would observe it`], outcome: "unknown", causes: ["never run"], next: [`hs run ${req}`] };
     // NS-441: a task that declares cache_inputs reuses a passing result at the same digest, never under --fresh.
     // NS-450: one run per task per gate, whoever asks first (a ratchet that reads its output shares it).
     const task = ctx.config.support[arg]!;

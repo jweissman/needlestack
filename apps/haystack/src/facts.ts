@@ -1,3 +1,4 @@
+import { observing } from "./observation.ts";
 import { inputsKey } from "./measure.ts";
 // One facts snapshot per command (NS-315, Kyrie's N1). Before any requirement is judged, a command hydrates:
 //
@@ -43,6 +44,9 @@ export interface FactsContext {
   fresh?: boolean;
   /** Never start a provider: reuse kept results or report none (the kernel's reads, NS-343). */
   reuseOnly?: boolean;
+  /** The observation policy (observation.ts): a read never starts a provider, whoever built the context. */
+  policy?: "collect" | "observe";
+  run?: boolean;
 }
 
 const memo = new WeakMap<FactsContext, Map<boolean, Promise<Facts>>>();
@@ -62,7 +66,7 @@ export function hydrate(ctx: FactsContext, run: ProviderRun["run"], fresh = !!ct
 }
 
 async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean): Promise<Facts> {
-  if (ctx.reuseOnly) {
+  if (ctx.reuseOnly || observing(ctx)) {
     const saved = new Map(lastProvided(ctx.root, ctx.config).map((result) => [result.provider, result]));
     const providers = await Promise.all(providersOf(ctx.config).map(async ([name, config]): Promise<ProviderResult> => {
       const prior = saved.get(name);

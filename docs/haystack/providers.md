@@ -49,7 +49,13 @@ set` (and needle, and MCP) file changes your way.
   judged against it. No requirement has to run before another, and requirements
   in any order give the same verdict. Health and `hs stats` read the last kept
   result (`<git-dir>/haystack/providers/NAME.json`, so a linked worktree keeps
-  its own) and never run a provider.
+  its own) and never run a provider. So does `hs lint` over a provider's register
+  and every other read: a read carries the *observe* policy (`observation.ts`), which uses an
+  accepted result for the current inputs or reports none, and refuses to start a
+  provider, pin, measure, ratchet or support task at the point it would be started
+  (NS-605). The census notice is computed from identity sets, without running anything.
+  Commands documented to collect (`verify`, `land`, `ratchets --update`, `measure`,
+  `support`, the gates) carry the *collect* policy.
 - **Configured means required** (NS-316). A `provider:NAME` source that names
   no declared provider, or whose provider gave no items in this command, is a
   lint error: never an empty register.

@@ -1,8 +1,10 @@
+import { observed } from "../../observation.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function lintRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
-  const ctx = await call.context();
+  // A read: lint over a provider's register judges the last accepted result and never starts the provider (NS-605).
+  const ctx = observed(await call.context());
   const { renderLint } = await import("../../lint.ts");
   const { lintFacts } = await import("../../execute.ts");
   const r = await lintFacts(ctx);

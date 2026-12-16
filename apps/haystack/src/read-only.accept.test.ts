@@ -38,18 +38,10 @@ function fixture(kind: Kind): string {
 // The everyday reads: what people, agents and the MCP read grant run to see where things stand.
 const READS: string[][] = [[], ["stats"], ["stats", "--json"], ["stats", "all"], ["next"], ["punchlist"], ["register"], ["register", "--json"], ["atlas"], ["lint"], ["sprint"], ["mission"]];
 
-// Reproduced 2026-12-16 at d7dcce5: these runs leave the marker. The rest already pass and must stay passing.
-const RUNS_TODAY = new Set([
-  "provider:", "provider:stats", "provider:stats --json", "provider:stats all", "provider:lint",
-  "pin:", "pin:stats", "pin:stats --json", "pin:stats all", "pin:mission",
-  "measure:", "measure:stats", "measure:stats --json", "measure:stats all", "measure:mission",
-]);
-
 describe("a read never runs a declared collector (NS-605)", () => {
   for (const kind of ["provider", "pin", "measure"] as const) {
     for (const args of READS) {
-      const it = RUNS_TODAY.has(`${kind}:${args.join(" ")}`) ? test.failing : test;
-      it(`hs ${args.join(" ") || "(bare)"} runs no ${kind} command`, () => {
+      test(`hs ${args.join(" ") || "(bare)"} runs no ${kind} command`, () => {
         const root = fixture(kind);
         run(root, ["bun", CLI, "--root", root, ...args]);
         expect(existsSync(join(root, `${kind}.marker`))).toBe(false);
@@ -59,7 +51,7 @@ describe("a read never runs a declared collector (NS-605)", () => {
 });
 
 describe("the read still says what it could not observe (NS-605)", () => {
-  test.failing("stats --json reports a mission target it did not run as unknown, with the command that refreshes it", () => {
+  test("stats --json reports a mission target it did not run as unknown, with the command that refreshes it", () => {
     const root = fixture("measure");
     const r = run(root, ["bun", CLI, "--root", root, "stats", "--json"]);
     expect(r.exitCode).toBe(0);

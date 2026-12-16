@@ -2,6 +2,7 @@
 // streams; it reads evidence (gates, the register and its history) and writes only the mission register and briefs.
 
 import { one } from "../kit.ts";
+import { collecting, observed } from "../../observation.ts";
 import { readRegister } from "../../register.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -9,7 +10,8 @@ const out = (call: Call, value: unknown, text: string) => console.log(call.json 
 
 async function missionRun(call: Call): Promise<number | undefined> {
   const { o, action } = call;
-  const ctx = await call.context();
+  // Reads observe (NS-605); `advance` runs the gate for real and says so.
+  const ctx = call.action === "advance" ? collecting(await call.context()) : observed(await call.context());
   const M = await import("../../missions.ts");
   const R = await import("../../mission-register.ts");
   const configured = R.missionsOf(ctx.config);

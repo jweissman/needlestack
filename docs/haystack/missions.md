@@ -69,7 +69,10 @@ in the same language as `hs register --where` (and `[stream.*] where`); the work
 unless `hs gate mission` holds. `--force` overrides, needs `--reason`, and the reason is recorded in the new brief's
 front matter (`forced: {reason, from}`) and shown by `hs mission`. A missing or doubled active mission is an error
 that says so. The kernel has a read op, `mission` ([kernel](kernel.md)): the same JSON as `hs mission --json`, with
-targets judged and never run (`hs mission` also judges without running commands; `hs gate mission` runs them).
+targets judged and never run (`hs mission` also judges without running commands; `hs gate mission` runs them). A
+read uses a recorded observation (a cached or same-revision pin run or measure reading, a recorded ratchet reading),
+inspects statically, or reports a target `unknown` and names the command that refreshes it (`hs measure NAME`,
+`hs pin NAME --run`, `hs ratchet NAME --run`, `hs verify`). It never runs a declared command (NS-605).
 
 ## Status and ETA
 
