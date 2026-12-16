@@ -9,7 +9,6 @@ import type { LintIssue } from "./lint.ts";
 import { parseRegister } from "./register.ts";
 
 export const MISSION_STATES = ["planned", "active", "done", "dropped"] as const;
-export type MissionState = (typeof MISSION_STATES)[number];
 export const MISSION_COLUMNS = ["id", "name", "state", "started", "target", "brief"] as const;
 export const DEFAULT_PHASES = ["alpha", "beta", "gamma"];
 const ID = /^m(\d+)-([a-z][a-z0-9]*)-r(\d+)$/;

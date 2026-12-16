@@ -14,8 +14,6 @@ export type Permission =
 export const EFFECTS = ["repo:read", "worktree:write", "history:write", "remote:read", "remote:write", "external:write", "delegate"] as const;
 export type Effect = (typeof EFFECTS)[number];
 
-/** A permission nobody has proven: no agent, MCP, steward or warden grant reaches it, only a person at the terminal (NS-359). */
-export const UNKNOWN_PERMISSION = "unknown";
 
 /**
  * NS-299: a command is an argv array (spawned directly, no shell) or a string. A string with no shell syntax is split on

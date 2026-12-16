@@ -127,4 +127,3 @@ export function epicsReport(items: Item[], epics: Epic[], membership: (i: Item) 
 export const uncoveredText = (ids: string[]): string | undefined =>
   ids.length ? `${ids.length} item${ids.length === 1 ? " is" : "s are"} in no epic (${ids.slice(0, 5).join(", ")}${ids.length > 5 ? ", …" : ""}); hs epics lists them` : undefined;
 
-export const EPIC_STATES = STATES;

@@ -2,10 +2,9 @@
 // register item or check. Moved from cli.ts unchanged; the commands themselves are in ./registry.ts and its groups.
 
 import type { Change } from "../adapters.ts";
-import { basename } from "node:path";
 import { userInfo } from "node:os";
 import { withScripts } from "../support-scripts.ts";
-import { commandText, commandWay, normalizeHaystackConfig, readHaystackConfig, readNeedleConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
+import { commandText, commandWay, normalizeHaystackConfig, readHaystackConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
 import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
@@ -565,14 +564,6 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
   if (kind === "pin") console.log(`  proof     ${proofLine({ proof: last ? "runner" : undefined }, ctx.revision, last)}`);
   console.log(`  last      ${reading}${last ? ` at ${last.revision} ${last.at.slice(0, 16).replace("T", " ")}` : ""}${s.length > 1 ? `  ${sparkline(s.map((x) => x.value))}` : ""}`);
   return 0;
-}
-
-export async function projectId(root: string): Promise<string> {
-  try {
-    return (await readNeedleConfig(root)).repository.id;
-  } catch {
-    return basename(root);
-  }
 }
 
 export const EXPLAIN_SCHEMA = 1;

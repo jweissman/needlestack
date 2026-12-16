@@ -234,7 +234,8 @@ requires = [
   # S-10's first item: back under 27,701. 30,341 after the perf cycle the owner asked for before v0.3.2 (NS-548, NS-550),
   # raised again with the owner the same day; NS-549's target is unchanged. 30,489 at the S-10 close (landing shown to
   # Kyrie: NS-557, NS-565..568), raised with the owner the same day; S-11 starts with NS-549.
-  "measure:source_lines <= 30489",
+  # NS-549: 28,802 after moving the agent commands to apps/needle (decision 2026-12-16); the target is still 27,701.
+  "measure:source_lines <= 28900",
   "repo:test",
   "repo:check",
 ]

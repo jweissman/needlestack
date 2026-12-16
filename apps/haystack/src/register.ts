@@ -10,8 +10,6 @@ import { Glob } from "bun";
 import { selector } from "../../../packages/lang/src/select.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 
-export const DEFAULT_STATES = ["open", "active", "held", "closed"];
-
 /**
  * Words repositories already use for the four states. A register keeps its own words ("fixed (2026-11-20)",
  * "wontfix", "in progress"); Haystack reads them as one of the four and shows them as written. `[register] states`
@@ -617,13 +615,6 @@ export function itemLine(i: Item): string {
 }
 
 // ---- Mutations: return a patch; apply only when asked. ----
-
-export interface Patch {
-  path: string;
-  before: string;
-  after: string;
-  description: string;
-}
 
 function escapeCell(value: string): string {
   return value.replaceAll("|", "\\|");

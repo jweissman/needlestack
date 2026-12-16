@@ -1,7 +1,8 @@
 // hs listen (NS-295: one file per command, NS-382: the directory is the registry).
 
 import { listen } from "../listen.ts";
-import { one, projectId } from "../../../../haystack/src/commands/kit.ts";
+import { one } from "../../../../haystack/src/commands/kit.ts";
+import { projectId } from "../project.ts";
 import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function listenRun(call: Call): Promise<number | undefined> {
