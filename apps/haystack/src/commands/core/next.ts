@@ -80,7 +80,10 @@ async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOp
   const { trunkOf } = await import("../../lanes.ts");
   const lq = await import("../../landing-queue.ts");
   const step = lq.shipBranches(await lq.unlandedBranches(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk)));
-  return step && { intent: "ship", ...step };
+  if (step) return { intent: "ship", ...step };
+  // NS-617: trunk is ahead of its upstream and nothing is left to land: the step is the push.
+  const up = lq.trunkAhead(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk));
+  return up ? { intent: "ship", command: "git push", why: `${trunkOf(ctx.root, ctx.config.land?.trunk)} is ${up.ahead} ahead of ${up.upstream}` } : undefined;
 }
 
 /** plan: the adopter's own plan (NS-531): the slice's live defects, then the queues' open entries, then recent ids. */

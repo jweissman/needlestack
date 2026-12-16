@@ -81,7 +81,7 @@ export interface Stats {
   /** The identity census's one line, when IDs are not in it yet (NS-404). */
   census?: string;
   /** Lanes with commits ahead of trunk, not landed and whose item is not closed (NS-522): work in flight. */
-  lanes: { in_flight: { id: string; item?: string; ahead: number }[]; /** Branches ahead of trunk that no lane or queue entry owns (NS-589): hs land BRANCH --dry-run. */ unlanded?: { branch: string; ahead: number }[] };
+  lanes: { in_flight: { id: string; item?: string; ahead: number }[]; /** Branches ahead of trunk that no lane or queue entry owns (NS-589): hs land BRANCH --dry-run. */ unlanded?: { branch: string; ahead: number }[]; /** Trunk's commits its upstream lacks (NS-617): git push. */ unpushed?: { trunk: string; ahead: number; upstream: string } };
   /** What the landing queue holds, as counts and the entries that need a person (NS-522). */
   queue: { landing: number; queued: number; blocked: string[] };
   /** The landing queue in a line ("2 queued · 1 held"), present only when something waits or the log has a fault (NS-362). */
@@ -435,9 +435,11 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       const l = await lanesOf(ctx, (id) => (eff.get(id) ? stateOf(byId.get(id)!) : undefined));
       try {
         const { trunkOf } = await import("./lanes.ts");
-        const { unlandedBranches } = await import("./landing-queue.ts");
-        const unlanded = await unlandedBranches(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk));
-        return unlanded.length ? { ...l, unlanded } : l;
+        const { unlandedBranches, trunkAhead } = await import("./landing-queue.ts");
+        const trunk = trunkOf(ctx.root, ctx.config.land?.trunk);
+        const unlanded = await unlandedBranches(ctx.root, trunk);
+        const up = trunkAhead(ctx.root, trunk);
+        return { ...l, ...(unlanded.length ? { unlanded } : {}), ...(up ? { unpushed: { trunk, ...up } } : {}) };
       } catch {
         return l;
       }
@@ -512,6 +514,8 @@ const markOf = (g: Stats["gates"][number]) => (g.inputs_changed ? "?" : g.status
  */
 export function summary(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): string {
   const out: string[] = [`${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`, `  ${headline(s)}`];
+  const up = s.lanes.unpushed;
+  if (up) out.push(`  ${up.trunk} is ${up.ahead} ahead of ${up.upstream}: git push`);
   if (extra.ready)
     out.push(extra.ready.total ? `  ready    ${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `  ready    ${extra.ready.what}: no targets declared yet`);
   const r = s.register;
