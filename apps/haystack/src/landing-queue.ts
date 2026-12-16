@@ -276,10 +276,10 @@ export function queueLine(q: Queue): string | undefined {
 
 /**
  * NS-589: local branches with commits not on trunk that no lane owns and no live queue entry names: what `hs land BRANCH
- * --dry-run` could show. One `git for-each-ref`, newest first; nothing per branch. Empty when git cannot say.
+ * --dry-run` could show. One `git for-each-ref`, oldest first, ties by name (the order a batch stacks in, and the same everywhere); nothing per branch. Empty when git cannot say.
  */
 export async function unlandedBranches(root: string, trunk: string): Promise<{ branch: string; ahead: number }[]> {
-  const r = Bun.spawnSync(["git", "for-each-ref", "--sort=-committerdate", `--format=%(refname:short)\t%(ahead-behind:${trunk})`, "refs/heads"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  const r = Bun.spawnSync(["git", "for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(ahead-behind:${trunk})`, "refs/heads"], { cwd: root, stdout: "pipe", stderr: "ignore" });
   if (r.exitCode !== 0) return [];
   const taken = new Set((await readLanes(root)).map((l) => l.branch));
   for (const i of readQueue(root).items) if (i.state !== "landed" && i.state !== "retired") for (const x of i.refs) taken.add(x.name);
