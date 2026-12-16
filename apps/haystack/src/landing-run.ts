@@ -146,6 +146,20 @@ function destination(root: string, trunk: string) {
   return { remote, ref, endpoint, url };
 }
 
+/** Why trunk has no single upstream to publish to, with the fix; undefined when it has one (NS-600). */
+function noDestination(root: string, trunk: string): string | undefined {
+  if (destination(root, trunk)) return;
+  const remote = gitOutput(root, "config", "--get", `branch.${trunk}.remote`);
+  const remotes = (gitOutput(root, "remote") ?? "").split("\n").filter(Boolean);
+  if (!remote) {
+    const r = remotes.includes("origin") ? "origin" : remotes[0];
+    return r
+      ? `needs ${trunk} to track a remote branch, and it tracks none: git branch --set-upstream-to=${r}/${trunk} ${trunk} (or push once with git push -u ${r} ${trunk})`
+      : `needs a remote to push to, and this repository has none: git remote add origin URL, then git push -u origin ${trunk}`;
+  }
+  return `needs ${trunk}'s upstream (${remote}) to be a branch with one push URL: check git config branch.${trunk}.merge and git remote get-url --push --all ${remote}`;
+}
+
 function publish(root: string, trunk: string, saved: Publication): { sha: string } | { failed: string } {
   const upstream = destination(root, trunk);
   if (!upstream || upstream.remote !== saved.remote || upstream.ref !== saved.ref || upstream.endpoint !== saved.endpoint)
@@ -404,6 +418,16 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           continue;
         }
         const mend = item.tags.includes("mend");
+        // NS-600: publishing needs one upstream to push to; say so before anything lands, never after (a landing that cannot publish is stuck).
+        const unreachable = publishing ? noDestination(root, item.trunk) : undefined;
+        if (unreachable) {
+          report.status = "stopped";
+          report.code = 1;
+          report.stopped = `${item.id} not started: [land] publish = "push" ${unreachable}; it stays queued, nothing landed`;
+          report.steps.push({ id: item.id, outcome: "skipped", why: report.stopped });
+          say(report.stopped);
+          return;
+        }
         // A dry run reads git only: it does not run the status task, which is a command.
         // NS-558: trunk's head may still have CI running; wait for it (bounded), and follow trunk if it moves meanwhile.
         let ci: { state: "green" | "red" | "unknown" | "timeout"; why: string; sha: string } | undefined;

@@ -204,3 +204,37 @@ describe("[land] publish and tidy (NS-490)", () => {
     expect(r.err).toContain("not a step hs knows");
   });
 });
+
+describe("publish needs an upstream before anything lands (NS-600)", () => {
+  test("a trunk pushed without -u: the run refuses up front with the fix, lands nothing, and the entry stays queued", async () => {
+    const { root, bare, lane, run } = repo('publish = "push"');
+    sh(root, "branch", "--unset-upstream", "main");
+    const before = sh(root, "rev-parse", "main");
+    await lane("NS-1");
+    expect(hs(root, "landing", "enqueue", "NS-1", "--apply").code).toBe(0);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out + r.err).toContain("git branch --set-upstream-to=origin/main main");
+    expect(r.out + r.err).toContain("nothing landed");
+    expect(sh(root, "rev-parse", "main")).toBe(before);
+    expect(sh(bare, "rev-parse", "main")).toBe(before);
+    expect(readQueue(root).items.at(-1)!.state).toBe("queued");
+    // The fix it names works: the same entry then lands and publishes.
+    sh(root, "branch", "--set-upstream-to=origin/main", "main");
+    const again = run();
+    expect(again.code).toBe(0);
+    expect(sh(bare, "rev-parse", "main")).toBe(sh(root, "rev-parse", "main"));
+    expect(readQueue(root).items.at(-1)!.state).toBe("landed");
+  });
+
+  test("a repository with no remote at all says to add one", async () => {
+    const { root, lane, run } = repo('publish = "push"');
+    sh(root, "branch", "--unset-upstream", "main");
+    sh(root, "remote", "remove", "origin");
+    await lane("NS-1");
+    hs(root, "landing", "enqueue", "NS-1", "--apply");
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out + r.err).toContain("git remote add origin URL");
+  });
+});

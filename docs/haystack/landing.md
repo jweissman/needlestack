@@ -173,6 +173,8 @@ tidy          = true               # after landing (and publishing), remove the 
   upstream ref on restart. If the ref already names the judged SHA, the queue records publication without repeating
   the push. A publishing entry with missing evidence stops for inspection.
 - **Publish and tidy (NS-490, NS-578).** `publish = "push"` pushes the saved SHA to the configured upstream branch.
+  Trunk must track one (`git push -u origin main` once, or `git branch --set-upstream-to=origin/main main`): without
+  it, the run refuses each entry before gating, names that fix, and lands nothing (NS-600).
   The remote must still name the base the gate used. A changed base, unavailable upstream, or rejected push leaves
   the entry `unpublished`. After fixing a transient failure, `hs landing resume ID --apply` retries the saved SHA.
   A changed base requires a fresh judgment before publishing. A task declared through `queue_support` owns its own
