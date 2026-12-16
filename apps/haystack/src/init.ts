@@ -356,7 +356,8 @@ export async function discover(root: string): Promise<Discovery> {
   const pkg = Bun.file(join(root, "package.json"));
   if (await pkg.exists()) {
     scripts = ((await pkg.json()) as { scripts?: Record<string, string> }).scripts ?? {};
-    manager ??= "npm";
+    // NS-603: with no lockfile, a script that starts with `bun ` says which runner the repository uses.
+    manager ??= Object.values(scripts).some((v) => /^\s*bun\s/.test(String(v))) ? "bun" : "npm";
   }
   const listed = await filesOf(root);
   const testFiles = (await count(root, "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}", 100_000, listed)).length;

@@ -62,6 +62,16 @@ describe("hs init", () => {
     );
   });
 
+  test("NS-603: no lockfile, a bun script means bun; a lockfile or plain scripts keep their runner", async () => {
+    await repo({ "package.json": JSON.stringify({ scripts: { test: "bun test" } }) }, async (root) => {
+      const d = await discover(root);
+      expect(d.manager).toBe("bun");
+      expect(propose(d)).toContain('command = "bun run test"');
+    });
+    await repo({ "package.json": JSON.stringify({ scripts: { test: "jest" } }) }, async (root) => expect((await discover(root)).manager).toBe("npm"));
+    await repo({ "package.json": JSON.stringify({ scripts: { test: "bun test" } }), "pnpm-lock.yaml": "" }, async (root) => expect((await discover(root)).manager).toBe("pnpm"));
+  });
+
   test("test files without a test script become bun test; empty repo gets a hint", async () => {
     await repo({ "bun.lock": "", "x.test.ts": "" }, async (root) => {
       expect(propose(await discover(root))).toContain('[support.test]\ndescription = "Run the 1 test files with bun test"\ncommand = "bun test"');
