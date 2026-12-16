@@ -177,7 +177,8 @@ describe("a bisect says what it is gating, and a cheap failure spares the slow s
     // gate runs: whole batch (cheap fails), [ok1,bad] (fails), [ok1] (passes), [ok1,ok2] (passes) = 4. Slow may run
     // only in the two passing ones, never in the failing ones.
     expect(gateRuns).toBeGreaterThanOrEqual(3);
-    expect(r.count("slow")).toBeLessThanOrEqual(2);
+    // NS-601: trunk is gated alone once before the bisect and its slow suite passes: one more slow run.
+    expect(r.count("slow")).toBeLessThanOrEqual(3);
     expect(r.count("slow")).toBeLessThan(gateRuns);
     expect(r.count("cheap")).toBe(gateRuns);
   }, 120_000);

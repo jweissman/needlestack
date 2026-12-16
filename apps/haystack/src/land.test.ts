@@ -130,7 +130,7 @@ describe("hs land", () => {
     const alone = await land(ctx, ["bad"]);
     expect(alone.status).toBe("gate-failed");
     expect(alone.changes[0]?.status).toBe("culprit");
-    expect(alone.gateRuns).toBe(1);
+    expect(alone.gateRuns).toBe(2); // NS-601: trunk alone, then the batch is the one lane (judged first)
     expect(sh(ctx.root, "rev-parse", "main")).toBe(l.head);
   });
 
@@ -371,6 +371,7 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
       gate: { land: { requires: ["repo:test"] } },
     };
     const ctx = repo(config);
+    commit(ctx.root, "t.test.ts", `import { test } from "bun:test";\ntest("trunk is fine", () => {});\n`); // NS-601: trunk must pass its own gate, or the batch is not to blame
     const lane = await newLane(ctx.root, "NS-8");
     const passing = Array.from({ length: 30 }, (_, i) => `test("fine ${i}", () => {});`).join("\n");
     commit(lane.path, "t.test.ts", `import { test, expect } from "bun:test";\ntest("the broken one", () => { expect(1 + 1).toBe(3); });\n${passing}\n`);
