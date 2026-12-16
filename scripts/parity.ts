@@ -6,7 +6,7 @@
 // A kernel command is run with `--root PATH` after its own words. Only the snapshot stamp and hello's tool may differ.
 // Exit 0 when every answer matches, 1 when any differs.
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { synthetic } from "./scale.ts";
@@ -151,9 +151,38 @@ export async function suite(a: string, b: string): Promise<{ name: string; match
  * hs's on every repository shape. The native front door reads this list; nothing else is answered natively.
  */
 export const NATIVE: string[][] = [
+  ["register"],
+  ["sprint"],
   ["register", "--json"],
   ["atlas", "--json"],
   ["lint", "--json"],
+];
+
+/**
+ * The register list's filters (NS-350): `register [--state V] [--kind V] [--pri V] [--capability V]`, human text, each flag at
+ * most once. The front door answers these natively (front.rs LIST_FLAGS); every other flag is handed over, and the last
+ * cases here are such hand-overs, so a flag it should not take shows as a difference. Each runs on every repository shape.
+ */
+export const LISTS: string[][] = [
+  ["register", "--state", "open"],
+  ["register", "--state", "closed"],
+  ["register", "--kind", "defect"],
+  ["register", "--pri", "P1"],
+  ["register", "--pri", "p0"],
+  ["register", "--state", "open", "--kind", "defect", "--pri", "P1"],
+  ["register", "--capability", "c3"],
+  ["register", "--capability", "no-such-capability"],
+  ["register", "--state", "open", "--state", "closed"],
+  ["register", "--state=open"],
+  ["register", "--state"],
+  ["register", "--where", "state = open"],
+  ["register", "--grep", "the"],
+  ["register", "--by", "state"],
+  ["register", "--fields", "id,pri"],
+  ["register", "show", "NS-1"],
+  ["sprint", "--json"],
+  ["sprint", "plan"],
+  ["sprints"],
 ];
 
 /**
@@ -213,8 +242,32 @@ export function censusShapes(): [string, string][] {
   return out;
 }
 
+/**
+ * Sprint boards (NS-350): orchard with streams declared and a running sprint that has every kind of line a board counts
+ * (open, delivered, held, held under a held initiative, closed as won't-fix, an id the register lacks, a wide stream name),
+ * one whose dates are past, one closed, and one with no streams declared.
+ */
+export function sprintShapes(): [string, string][] {
+  const env = { ...process.env, HAYSTACK_TELEMETRY: undefined };
+  const sh = (root: string, argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env });
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const make = (start: string, end: string, closed = false, streams = true) => {
+    const root = adopted("orchard");
+    const register = join(root, "docs/register.md");
+    writeFileSync(register, readFileSync(register, "utf8").replace("| OR-10 | Adding zero fruit was silently allowed | defect | closed |", "| OR-10 | Adding zero fruit was silently allowed | defect | wontfix |"));
+    if (streams) writeFileSync(join(root, ".haystack"), `${readFileSync(join(root, ".haystack"), "utf8")}\n[stream.work]\nabout = "the work"\nwhere = "state = open"\n`);
+    mkdirSync(join(root, "docs/sprints"), { recursive: true });
+    const file = [`# Sprint S-1: ${start} → ${end}`, "", "## work — the work", "", "- [ ] **OR-2** P1 requirement: one", "- [x] **OR-9** P1 requirement: two", "- [ ] **OR-8** held", "- [ ] **OR-10** wontfix", "- [ ] **OR-99** not in the register", "", "## 🍎stand", "", "- [ ] **OR-5** a defect", "- [ ] **OR-6** another", "", "## Review", "", "- [ ] **OR-3** not a stream", ""].join("\n");
+    writeFileSync(join(root, "docs/sprints/S-1.md"), closed ? `${file}\n_Closed on ${end}_\n` : file);
+    sh(root, ["git", "add", "-A"]);
+    sh(root, ["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "sprint"]);
+    return root;
+  };
+  return [["sprint running", make(day(-3), day(3))], ["sprint past", make(day(-30), day(-16))], ["sprint closed", make(day(-3), day(3), true)], ["sprint no streams", make(day(-3), day(3), false, false)]];
+}
+
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
-  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ["needlestack", REPO]];
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ["needlestack", REPO]];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
   const go = (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
@@ -231,7 +284,7 @@ export async function porcelain(native: string): Promise<{ name: string; command
   const out = [];
   try {
     for (const [name, root] of roots)
-      for (const command of NATIVE) {
+      for (const command of [...NATIVE, ...LISTS]) {
         const a = go([...HS, "--root", root, ...command], root);
         const b = go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
         const diffs = differences(parse(a.out), parse(b.out));

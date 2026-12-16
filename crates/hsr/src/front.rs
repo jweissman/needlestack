@@ -10,10 +10,46 @@ use std::{
 
 /// Commands answered natively: keep equal to NATIVE in scripts/parity.ts (a test holds them together).
 pub const NATIVE: &[&[&str]] = &[
+    &["register"],
+    &["sprint"],
     &["register", "--json"],
     &["atlas", "--json"],
     &["lint", "--json"],
 ];
+
+/// The register list's filters (`--state V`, each at most once, `--kind`, `--pri`, `--capability`): keep equal to LISTS in
+/// scripts/parity.ts, which proves them. Any other word (`--where`, `--grep`, `--by`, `--fields`, `=` forms) is handed over.
+pub const LIST_FLAGS: &[&str] = &["--state", "--kind", "--pri", "--capability"];
+
+/// The filters of `register [FLAG VALUE]...`, or None when the words are anything else.
+pub fn list_filters(words: &[String]) -> Option<Vec<(&'static str, String)>> {
+    let mut out: Vec<(&'static str, String)> = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        let flag = *LIST_FLAGS.iter().find(|f| **f == words[at])?;
+        let value = words.get(at + 1)?;
+        if value.is_empty() || value.starts_with('-') || out.iter().any(|(f, _)| *f == flag) {
+            return None;
+        }
+        out.push((flag, value.clone()));
+        at += 2;
+    }
+    Some(out)
+}
+
+/// A repository whose register sources are all present files or patterns or providers: a missing one is partial data the
+/// TypeScript hs words (NS-421), so a human read is handed over.
+fn sources_present(root: &Path, config: &serde_json::Value) -> bool {
+    config["register"]["sources"]
+        .as_array()
+        .is_some_and(|sources| {
+            sources.iter().filter_map(serde_json::Value::as_str).all(|source| {
+                source.starts_with("provider:")
+                    || source.contains(['*', '?', '[', '{'])
+                    || root.join(source).is_file()
+            })
+        })
+}
 
 /// The accepted provider results a native answer is made from (set by `native` when the repository has providers).
 static ACCEPTED: std::sync::OnceLock<crate::providers::Manifests> = std::sync::OnceLock::new();
@@ -111,13 +147,31 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
             Err(_) => return None,
         },
     };
-    if !NATIVE
-        .iter()
-        .any(|command| command.len() == rest.len() && command.iter().zip(rest).all(|(a, b)| a == b))
+    let listing = rest.first().is_some_and(|word| word == "register")
+        && rest.len() > 1
+        && !rest.iter().any(|word| word == "--json")
+        && list_filters(&rest[1..]).is_some();
+    if !listing
+        && !NATIVE.iter().any(|command| {
+            command.len() == rest.len() && command.iter().zip(rest).all(|(a, b)| a == b)
+        })
     {
         return None;
     }
     let config = crate::snapshot::config(&root).ok()?;
+    // Human porcelain (NS-350): a terminal's width cuts lines, a missing source is worded by the TypeScript hs, and a
+    // repository with a provider waits for NS-606 (docs/decisions/2026-12-16-reads-are-observations.md).
+    if rest.first().is_some_and(|word| word == "register" || word == "sprint")
+        && !rest.iter().any(|word| word == "--json")
+    {
+        use std::io::IsTerminal;
+        if std::io::stdout().is_terminal()
+            || config["provider"].as_object().is_some_and(|table| !table.is_empty())
+            || !sources_present(&root, &config)
+        {
+            return None;
+        }
+    }
     // A repository with providers is answered from their accepted results (NS-595), only while those are fresh; the
     // TypeScript hs judges a stale, missing or failed one.
     if config["provider"]

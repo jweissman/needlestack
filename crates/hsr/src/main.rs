@@ -64,6 +64,7 @@ fn run() -> Result<u8> {
     let valid = matches!(
         words.as_slice(),
         ["register"]
+            | ["sprint"]
             | ["register", "show", _]
             | ["atlas"]
             | ["lint"]
@@ -75,7 +76,12 @@ fn run() -> Result<u8> {
     if words.first() == Some(&"stats") {
         return Err("stats is not native: it reads register history, which only hs (the TypeScript hs, with its history cache) answers; run `hs stats`".into());
     }
-    if !valid {
+    let filters = if words.first() == Some(&"register") {
+        front::list_filters(&args[1..])
+    } else {
+        None
+    };
+    if !valid && filters.is_none() {
         return Err("invalid arguments; see hsr --help".into());
     }
     let mut root = start.as_path();
@@ -147,26 +153,88 @@ fn run() -> Result<u8> {
             write_json(item)?;
             return Ok(read_exit(ok));
         }
-        ["register"] => {
+        ["register", ..] => {
+            let filters = filters.unwrap_or_default();
+            let wanted = |flag: &str| {
+                filters
+                    .iter()
+                    .find(|(f, _)| *f == flag)
+                    .map(|(_, value)| value.as_str())
+            };
+            let (state, kind, pri, capability) = (
+                wanted("--state"),
+                wanted("--kind"),
+                wanted("--pri"),
+                wanted("--capability"),
+            );
+            let picked: Vec<&register::Item> = facts
+                .items
+                .iter()
+                .filter(|i| {
+                    state.is_none_or(|s| i.state == s)
+                        && kind.is_none_or(|k| i.kind == k)
+                        && pri.is_none_or(|p| i.pri.to_lowercase() == p.to_lowercase())
+                        && capability.is_none_or(|c| i.capability.as_deref() == Some(c))
+                })
+                .collect();
             if !json_output {
-                for item in &facts.items {
-                    println!("{}  {}  {}", item.id, item.state, item.what);
+                // `hs register` as the TypeScript hs prints it (itemLine, kit.ts): columns padded in UTF-16 units.
+                let pad = |text: &str, width: usize| {
+                    let units = text.encode_utf16().count();
+                    format!("{text}{}", " ".repeat(width.saturating_sub(units)))
+                };
+                let mut out = String::new();
+                for item in &picked {
+                    let line = [
+                        pad(&item.id, 8),
+                        pad(&item.pri, 3),
+                        pad(&item.kind, 11),
+                        pad(item.said.as_deref().unwrap_or(&item.state), 7),
+                        pad(item.capability.as_deref().unwrap_or(""), 14),
+                        item.what.clone(),
+                    ]
+                    .join(" ");
+                    out.push_str(line.trim_end());
+                    out.push('\n');
                 }
-                for fault in &facts.faults {
-                    eprintln!("{fault}");
+                let faults = if facts.faults.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {} faults (hs verify)", facts.faults.len())
+                };
+                out.push_str(&format!("{} items{faults}\n", picked.len()));
+                use std::io::Write;
+                let mut stdout = std::io::stdout().lock();
+                if let Err(error) = stdout.write_all(out.as_bytes()).and_then(|()| stdout.flush())
+                    && error.kind() != std::io::ErrorKind::BrokenPipe
+                {
+                    return Err(error.into());
                 }
                 return Ok(read_exit(ok));
             }
             #[derive(serde::Serialize)]
             struct RegisterOutput<'a> {
-                items: &'a [register::Item],
+                items: &'a [&'a register::Item],
                 faults: &'a [String],
             }
             write_json(&RegisterOutput {
-                items: &facts.items,
+                items: &picked,
                 faults: &facts.faults,
             })?;
             return Ok(read_exit(ok));
+        }
+        ["sprint"] => {
+            let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
+            let board = sprint::board(root, &config, today, &facts.items)
+                .ok_or("sprint: this repository's sprint directory is not read natively")?;
+            use std::io::Write;
+            let mut stdout = std::io::stdout().lock();
+            if let Err(error) = stdout.write_all(board.as_bytes()).and_then(|()| stdout.flush())
+                && error.kind() != std::io::ErrorKind::BrokenPipe
+            {
+                return Err(error.into());
+            }
+            return Ok(0);
         }
         _ => {
             let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);

@@ -91,3 +91,85 @@ pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -
     });
     json!({"sprint":sprint})
 }
+
+/// `hs sprint` as the TypeScript hs prints it (commands/workflow/_sprint.ts, NS-350): the board of the running sprint,
+/// or the sentence that says there is none, or that no [stream.*] is declared. None when a word here would not be
+/// printed exactly as hs prints it (a sprint directory spelled in a way `join` would normalise).
+pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Option<String> {
+    let dir = directory(config);
+    if dir.starts_with("./") || dir.contains("//") || dir.contains("..") || dir.contains('\\') {
+        return None;
+    }
+    if !config["stream"]
+        .as_object()
+        .is_some_and(|streams| !streams.is_empty())
+    {
+        return Some("no sprints yet: add [stream.NAME] where = \"capability in (…)\" to .haystack\n".to_owned());
+    }
+    let Some(sprint) = running(root, config, today) else {
+        return Some("no sprint running: hs sprint plan shows one, --apply starts it\n".to_owned());
+    };
+    let by_id: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item)).collect();
+    let held = |id: &str| {
+        by_id.get(id).is_some_and(|item| {
+            item.state != "closed"
+                && (item.state == "held"
+                    || (item.kind != "initiative"
+                        && item
+                            .initiative
+                            .as_deref()
+                            .and_then(|parent| by_id.get(parent))
+                            .is_some_and(|parent| parent.state == "held")))
+        })
+    };
+    // isDelivered and closedNotDelivered (register.ts): closed with no disposition, or a delivered one.
+    let delivered = |item: &Item| {
+        item.state == "closed" && item.disposition.as_deref().is_none_or(|d| d.is_empty() || d == "delivered")
+    };
+    let mut out = format!(
+        "SPRINT {}  {} → {}  ({})\n",
+        sprint.id,
+        sprint.start,
+        sprint.end,
+        sprint.path
+    );
+    let mut held_ids = Vec::new();
+    for (stream, ids) in &sprint.streams {
+        let (held_here, planned): (Vec<_>, Vec<_>) = ids.iter().partition(|id| held(id));
+        held_ids.extend(held_here);
+        let done = planned
+            .iter()
+            .filter(|id| by_id.get(id.as_str()).is_some_and(|item| delivered(item)))
+            .count();
+        let open: Vec<_> = planned
+            .iter()
+            .filter(|id| {
+                by_id
+                    .get(id.as_str())
+                    .is_none_or(|item| !delivered(item) && item.state != "closed")
+            })
+            .map(|id| id.as_str())
+            .collect();
+        let score = if planned.is_empty() {
+            0.0
+        } else {
+            100.0 * done as f64 / planned.len() as f64
+        };
+        let full = ((score / 100.0) * 10.0).round() as usize;
+        out.push_str(&format!(
+            "  {}{} {}{} {}/{}  {}\n",
+            stream,
+            " ".repeat(14usize.saturating_sub(stream.encode_utf16().count())),
+            "█".repeat(full),
+            "░".repeat(10 - full),
+            done,
+            planned.len(),
+            open.join(" ")
+        ));
+    }
+    if !held_ids.is_empty() {
+        let held_ids: Vec<_> = held_ids.iter().map(|id| id.as_str()).collect();
+        out.push_str(&format!("  held: {} (held on purpose; not counted)\n", held_ids.join(" ")));
+    }
+    Some(out)
+}
