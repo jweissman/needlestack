@@ -206,7 +206,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
   }
   const help = cli(process.cwd(), "help").stdout.toString();
   const at = (w: string) => help.indexOf(`\n  ${w.padEnd(10)}`);
-  const order = ["init", "verify", "register", "atlas", "lane", "land", "sprint", "mission"].filter((n) => COMMANDS.find(n));
+  const order = ["init", "verify", "register", "atlas", "lane", "land", "landing", "sprint", "mission"].filter((n) => COMMANDS.find(n));
   const places = order.map(at);
   expect(places.every((p) => p > 0)).toBe(true);
   expect([...places].sort((a, b) => a - b)).toEqual(places);

@@ -499,7 +499,8 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
 ```
 hs init — what hs found here: one register, your tasks, CI (--apply keeps it)
 
-  hs init [--apply] [--register PATH] [--all-support] [--json]
+  hs init [--apply] [--register PATH] [--all-support] [--wire-test] [--json]
+                     --wire-test also puts hs verify first in your own check script (package.json); without it that line is only proposed
 
   group     core
   mode      plan: reads; writes only with --apply

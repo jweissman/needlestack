@@ -193,7 +193,7 @@ export function readsOnly(c: Command, argv: string[]): boolean {
 }
 
 /** The commands a newcomer starts with, in this order (docs/design/2026-12-11-command-audit.md §1). A name the registry lacks is skipped. */
-export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "sprint", "mission"];
+export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "landing", "sprint", "mission"];
 
 /** The frozen commands: hidden from help, still run by name (docs/decisions/2026-12-09-haystack-alone.md). */
 export const FROZEN = ["agent", "agents", "work", "warden", "cold", "evolve", "listen", "steward", "intake", "wake", "publish", "nominations"];

@@ -82,7 +82,7 @@ hs --version
 cd your-repo
 hs                    # where things stand; works before any configuration
 hs init               # what hs found: your register, your scripts, your CI. Writes nothing.
-hs init --apply       # keep the proposed .haystack and put hs verify in your checks
+hs init --apply       # keep the proposed .haystack (with a landing gate), add a "haystack" script and CI; your own scripts are left alone
 hs verify             # run it on every push
 ```
 

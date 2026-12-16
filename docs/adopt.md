@@ -77,9 +77,10 @@ hs init --apply    # writes .haystack (never over one), and wires hs into what y
 ```
 
 The wiring is the integration in one step:
-- **package.json** gains `"haystack": "hs verify"`, and your fast check (the
+- **package.json** gains `"haystack": "hs verify"`. Your own fast check (the
   first of `check:fast`, `check`, `verify`, `ci`, `test:ci`, `precommit`,
-  `test`) becomes `hs verify && …`;
+  `test`) is left as you wrote it: `hs init` prints the `hs verify && …` line it
+  proposes, and `hs init --apply --wire-test` writes it if you want it;
 - **CI** gets `.github/workflows/haystack.yml`, unless a workflow already runs
   `hs verify`. On each pull request it installs hs
   (`bun install --global github:jweissman/needlestack`), runs `hs verify`, and

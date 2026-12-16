@@ -38,7 +38,13 @@ test("a quarantined spec's proofs do not hold, and say why; validate picks the p
 test("hs init wires hs verify into what the repository already runs: a script, first in the fast check, and CI", async () => {
   put("package.json", JSON.stringify({ name: "x", scripts: { test: "bun test", check: "tsc && bun test" } }, null, 2));
   put("test/x.test.ts", "");
-  const w = await wiring(root, await discover(root));
+  // NS-592: by default the repository's own script is left alone and the change is only proposed.
+  const plain = await wiring(root, await discover(root));
+  const kept = JSON.parse(plain.packageJson!.next) as { scripts: Record<string, string> };
+  expect(kept.scripts.haystack).toBe("hs verify");
+  expect(kept.scripts.check).toBe("tsc && bun test");
+  expect(plain.proposed?.join("\n")).toContain('"check": hs verify && tsc && bun test');
+  const w = await wiring(root, await discover(root), { wireTest: true });
   const pkg = JSON.parse(w.packageJson!.next) as { scripts: Record<string, string> };
   expect(pkg.scripts.haystack).toBe("hs verify");
   expect(pkg.scripts.check).toBe("hs verify && tsc && bun test");

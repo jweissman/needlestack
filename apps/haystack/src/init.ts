@@ -681,6 +681,8 @@ export const defaultWorkflow = () => workflow("hs", pinnable());
 export interface Wiring {
   /** package.json with a haystack script, and hs verify first in the fast check. */
   packageJson?: { path: string; next: string; says: string[] };
+  /** NS-592: the change to the repository's own check script, proposed and not made unless asked (--wire-test). */
+  proposed?: string[];
   /** A CI workflow that runs hs verify, when no workflow does yet. */
   workflow?: { path: string; text: string };
   /** A Makefile or justfile with a haystack target, first in its check target (NS-291). */
@@ -724,7 +726,7 @@ export function wireTasks(text: string, kind: "make" | "just"): { next: string; 
  * How to wire Haystack into what the repository already runs (the gists' integration: one script, first in the fast
  * check): a `haystack` script, `hs verify &&` in front of the check script, and a CI step. Nothing that is there already.
  */
-export async function wiring(root: string, d: Discovery): Promise<Wiring> {
+export async function wiring(root: string, d: Discovery, opts: { wireTest?: boolean } = {}): Promise<Wiring> {
   const out: Wiring = {};
   const pkg = Bun.file(join(root, "package.json"));
   if (await pkg.exists()) {
@@ -739,8 +741,11 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
       says.push(`add "${name}": "hs verify"`);
       const check = CHECKS.find((n) => scripts[n]);
       if (check) {
-        scripts[check] = `hs verify && ${scripts[check]}`;
-        says.push(`put hs verify first in "${check}": hs verify && …`);
+        // The user's own script is theirs: hs proposes this line and writes it only when asked (NS-592; issue #10).
+        if (opts.wireTest) {
+          scripts[check] = `hs verify && ${scripts[check]}`;
+          says.push(`put hs verify first in "${check}": hs verify && …`);
+        } else (out.proposed ??= []).push(`package.json "${check}": hs verify && ${scripts[check]}   (left as it is; hs init --apply --wire-test writes it, or run hs verify yourself)`);
       }
     }
     if (says.length) {
@@ -765,7 +770,7 @@ export async function wiring(root: string, d: Discovery): Promise<Wiring> {
   return out;
 }
 
-export async function init(root: string, apply: boolean, only: string[] = [], all = false, json = false): Promise<number> {
+export async function init(root: string, apply: boolean, only: string[] = [], all = false, json = false, wireTest = false): Promise<number> {
   const d = await discover(root);
   if (only.length) choose(d, only);
   const text = propose(d, all);
@@ -774,7 +779,7 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     console.log(JSON.stringify({ support: { proposed, found_not_proposed: found.map((f) => ({ name: f.name, from: f.from })) }, haystack: text }, null, 2));
     return 0;
   }
-  const wire = await wiring(root, d);
+  const wire = await wiring(root, d, { wireTest });
   const target = Bun.file(join(root, ".haystack"));
   const exists = await target.exists();
   if (apply && d.controlPlane && !only.length) {
@@ -785,8 +790,9 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   }
   if (!apply) {
     console.log(text);
-    if (wire.packageJson || wire.workflow || wire.tasks) {
+    if (wire.packageJson || wire.workflow || wire.tasks || wire.proposed) {
       console.log("# Wire it into what this repository already runs:");
+      for (const s of wire.proposed ?? []) console.log(`#   proposed, not written: ${s}`);
       for (const s of wire.packageJson?.says ?? []) console.log(`#   package.json: ${s}`);
       for (const s of wire.tasks?.says ?? []) console.log(`#   ${wire.tasks!.path}: ${s}`);
       if (wire.workflow) console.log(`#   ${wire.workflow.path}: on each pull request, install hs, run hs verify, comment touched pins and ratchet deltas`);
@@ -803,6 +809,7 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     await Bun.write(join(root, wire.packageJson.path), wire.packageJson.next);
     console.log(`package.json: ${wire.packageJson.says.join("; ")}`);
   }
+  for (const s of wire.proposed ?? []) console.log(`proposed, not written: ${s}`);
   if (wire.tasks) {
     await Bun.write(join(root, wire.tasks.path), wire.tasks.next);
     console.log(`${wire.tasks.path}: ${wire.tasks.says.join("; ")}`);
