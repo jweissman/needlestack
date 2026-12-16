@@ -149,6 +149,23 @@ it is `ready`, `trial-ready` or `blocked`, and why; the gate is `ready` only whe
 is never `ready` from this evidence, and an external queue (`[landing.external]`) keeps it `blocked`: hs observes that
 queue and lands nothing through it.
 
+The observation window is bound to exact identities (NS-582). Each `hs shadow --adoption` records the hs version, the
+provider's and the native oracle's digests, the census file's digest and the `.haystack` digest, beside the revision.
+The report compares every observation in the window with the latest one and says which it keeps and which it drops:
+
+- a new revision never drops an observation: that is what the window counts;
+- another hs minor version drops it (0.3.3 and 0.3.9 keep each other; 0.3.x and 0.4.x do not): a minor release may
+  change what verify judges;
+- another provider or another native oracle drops it: the evidence was about something else;
+- another `.haystack` drops it, unless the provider or oracle change already explains it (the reason names the
+  digests);
+- the census is recorded but not compared: identities grow with revisions, and `identities` reports those changes;
+- an observation written before NS-582 has no identity: it is kept, reported as "identity not recorded", and still
+  compared on hs version and `.haystack`.
+
+`hs shadow report --gate-readiness` prints the counts per reason and one line per dropped observation (`--json`: `window`,
+additive), the "N of 5 revisions observed" blocker names the drop, and provider and census integrity says it too.
+
 Run it as an informational CI job first. Make it required after several main
 revisions hold it.
 

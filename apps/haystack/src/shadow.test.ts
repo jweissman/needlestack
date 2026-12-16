@@ -100,3 +100,60 @@ test("an observed external queue never makes active landing trial-ready; queue_s
   expect(active({ land: { queue_support: "queue" } }).status).toBe("trial-ready");
   expect(active({}).status).toBe("blocked");
 });
+
+// NS-582, issue #11 req 6: the window is bound to exact identities; every keep and drop has its why.
+test("the window keeps or drops each observation by identity, and says why (NS-582)", async () => {
+  const { gateReadiness, renderReadiness, responsibilitiesOf, windowCompat } = await import("./shadow.ts");
+  const ident = (o: Partial<NonNullable<ShadowObservation["adoption"]>["identity"]> = {}) => ({ version: "0.3.3", provider: "p1", oracle: "o1", census: "c1", config: "k1", ...o });
+  const adopt = (day: number, revision: string, over: { tool?: string; config?: string; identity?: ReturnType<typeof ident> | null } = {}): ShadowObservation => ({
+    ...obs(day, revision, []),
+    adoption: {
+      tool: over.tool ?? "0.3.3@abc", config: over.config ?? "k1", hs: { fails: false, families: [], ms: 1 }, oracle: { fails: false, exit: 0, ms: 1 },
+      provider: { holds: true, failed: [], nondeterministic: false, timedOut: false }, accepted: true,
+      ...(over.identity === null ? {} : { identity: over.identity ?? ident() }),
+    },
+  });
+  const all = [
+    adopt(1, "r1", { tool: "0.2.9@x", identity: ident({ version: "0.2.9" }) }), // another minor
+    adopt(2, "r2", { identity: ident({ oracle: "o0" }) }), // another oracle
+    adopt(3, "r3", { identity: ident({ provider: "p0", config: "k0" }), config: "k0" }), // provider (config follows it)
+    adopt(4, "r4", { config: "k0", identity: ident({ config: "k0" }) }), // config alone
+    adopt(5, "r5", { tool: "0.3.1@y" }), // same minor, other patch: kept
+    adopt(6, "r6", { identity: null }), // before identities were recorded: kept, said so
+    adopt(7, "r7"),
+  ];
+  const { kept, compat } = windowCompat(all);
+  expect(kept.map((o) => o.revision)).toEqual(["r5", "r6", "r7"]);
+  expect(compat.keptWithoutIdentity).toBe(1);
+  expect(compat.droppedObservations.map((d) => [d.revision, d.why.length])).toEqual([["r1", 1], ["r2", 1], ["r3", 1], ["r4", 1]]);
+  expect(compat.droppedObservations[0]!.why[0]).toMatch(/^hs 0\.2\.9 → 0\.3\.3: a different minor/);
+  expect(compat.droppedObservations[3]!.why[0]).toMatch(/^\.haystack k0 → k1/);
+  expect(compat.reasons).toEqual([{ reason: "hs version", count: 1 }, { reason: "native oracle", count: 1 }, { reason: "provider", count: 1 }, { reason: "config", count: 1 }]);
+  // A new revision alone never drops anything.
+  expect(windowCompat([adopt(1, "a"), adopt(2, "b")]).compat.dropped).toBe(0);
+
+  const r = gateReadiness(all, [], { now: new Date(at(8)) });
+  expect(r.observed).toEqual(["r5", "r6", "r7"]);
+  expect(r.window!.dropped).toBe(4);
+  expect(r.blockers[0]).toBe("3 of 5 revisions observed (4 earlier observations dropped: hs version, native oracle, provider, config changed)");
+  const text = renderReadiness(r, responsibilitiesOf(r));
+  expect(text).toContain("window identity      3 observations kept, 4 dropped");
+  expect(text).toContain("1 observation kept, identity not recorded");
+  expect(text).toContain("dropped for provider: 1 observation");
+  expect(responsibilitiesOf(r).find((x) => x.id === "provider-integrity")!.reasons.join("\n")).toMatch(/4 earlier observations left out of the window/);
+  // The plain report carries it too.
+  expect(shadowReport(all, new Date(at(8))).window!.dropped).toBe(4);
+});
+
+test("hs shadow --adoption records the exact identities it was made under (NS-582)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-ident-"));
+  roots.push(dir);
+  const run = (...args: string[]) => Bun.spawnSync(["bun", HS, "--root", dir, ...args], { cwd: dir, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
+  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "x"], { cwd: dir });
+  writeFileSync(join(dir, "p.sh"), `echo '{"schema":1,"items":[]}'\n`);
+  writeFileSync(join(dir, ".haystack"), `[provider.p]\ncommand = ["sh", "p.sh"]\n\n[adopt]\nprovider = "p"\noracle = "true"\n`);
+  const r = run("shadow", "--adoption", "--json");
+  const o = JSON.parse(r.stdout.toString());
+  expect(o.adoption.identity).toMatchObject({ version: expect.any(String), provider: expect.stringMatching(/^[0-9a-f]{12}$/), oracle: expect.stringMatching(/^[0-9a-f]{12}$/), census: "none", config: o.adoption.config });
+});

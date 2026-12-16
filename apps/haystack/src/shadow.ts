@@ -55,6 +55,81 @@ export interface AdoptionObservation {
   accepted: boolean;
   /** The accepted identity sets: counts and digests. */
   ids?: { items: number; pins: number; capabilities: number; sets: string };
+  /**
+   * NS-582: the exact identities this observation was made under, as short digests ("none" when absent). The revision
+   * is the observation's own; the hs version is also in `tool`, the whole .haystack digest in `config`. Absent on
+   * observations written before NS-582: the window reports those as kept, identity not recorded.
+   */
+  identity?: { version: string; provider: string; oracle: string; census: string; config: string };
+}
+
+/** NS-582: how the window's observations stand against the latest one; every drop has its one-line why. */
+export interface WindowCompat {
+  rule: string;
+  /** What the others were compared with: the latest observation. */
+  against: string;
+  kept: number;
+  /** Of the kept: observations written before identities were recorded. */
+  keptWithoutIdentity: number;
+  dropped: number;
+  reasons: { reason: string; count: number }[];
+  droppedObservations: { at: string; revision: string; why: string[] }[];
+}
+
+export const WINDOW_RULE =
+  "an observation stays in the window while it was made under the same provider, native oracle and .haystack as the latest, and an hs of the same major.minor; a new revision never drops one; the census is recorded, not compared (identities grow with revisions: identity changes are reported)";
+
+const digest = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 12);
+const minor = (tool: string) => {
+  const v = tool.split("@")[0]!;
+  const m = /^(\d+)\.(\d+)/.exec(v);
+  return m ? `${m[1]}.${m[2]}` : v;
+};
+
+/** The exact identities of an observation: recorded ones, with hs version and config read from the older fields. */
+function identityOf(a: AdoptionObservation) {
+  return { version: minor(a.tool), full: a.tool.split("@")[0]!, config: a.config, provider: a.identity?.provider, oracle: a.identity?.oracle, recorded: !!a.identity };
+}
+
+/** Splits adoption observations (oldest first) into those the latest one's identities keep and those it drops. */
+export function windowCompat(obs: ShadowObservation[]): { kept: ShadowObservation[]; compat: WindowCompat } {
+  const latest = obs.at(-1);
+  const keptObs: ShadowObservation[] = [];
+  const droppedObservations: WindowCompat["droppedObservations"] = [];
+  let keptWithoutIdentity = 0;
+  if (latest) {
+    const cur = identityOf(latest.adoption!);
+    for (const o of obs) {
+      const id = identityOf(o.adoption!);
+      const why: string[] = [];
+      if (id.version !== cur.version) why.push(`hs ${id.full} → ${cur.full}: a different minor version may judge differently`);
+      if (id.oracle && cur.oracle && id.oracle !== cur.oracle) why.push(`native oracle ${id.oracle} → ${cur.oracle}: the other side of the comparison changed`);
+      if (id.provider && cur.provider && id.provider !== cur.provider) why.push(`provider ${id.provider} → ${cur.provider}: it may give other identities`);
+      // The whole-file digest also moves with the provider and oracle; name it only when they do not explain it.
+      if (id.config !== cur.config && !why.some((w) => /^(provider|native oracle)/.test(w))) why.push(`.haystack ${id.config} → ${cur.config}: its settings changed`);
+      if (why.length) droppedObservations.push({ at: o.at, revision: o.revision, why });
+      else (keptObs.push(o), id.recorded || keptWithoutIdentity++);
+    }
+  }
+  const count = new Map<string, number>();
+  for (const d of droppedObservations) for (const w of new Set(d.why.map((x) => (/^hs /.test(x) ? "hs version" : /^native/.test(x) ? "native oracle" : /^provider/.test(x) ? "provider" : "config")))) count.set(w, (count.get(w) ?? 0) + 1);
+  const t = latest?.adoption?.tool;
+  return {
+    kept: keptObs,
+    compat: { rule: WINDOW_RULE, against: latest ? `${latest.revision.slice(0, 7)} (hs ${t})` : "no observation", kept: keptObs.length, keptWithoutIdentity, dropped: droppedObservations.length, reasons: [...count].map(([reason, count]) => ({ reason, count })), droppedObservations },
+  };
+}
+
+/** The window's compatibility as lines; empty when there is nothing to say. */
+export function renderCompat(c: WindowCompat): string[] {
+  if (!c.kept && !c.dropped) return [];
+  const n = (k: number) => `${k} observation${k === 1 ? "" : "s"}`;
+  const out = [`  window identity      ${n(c.kept)} kept, ${c.dropped} dropped, against ${c.against}`];
+  if (c.keptWithoutIdentity) out.push(`                       ${n(c.keptWithoutIdentity)} kept, identity not recorded (written before NS-582: provider and oracle not compared)`);
+  for (const r of c.reasons) out.push(`                       dropped for ${r.reason}: ${n(r.count)}`);
+  for (const d of c.droppedObservations.slice(0, 8)) out.push(`                       - ${d.revision.slice(0, 7)} ${d.at.slice(0, 16)}: ${d.why.join("; ")}`);
+  if (c.droppedObservations.length > 8) out.push(`                       - and ${c.droppedObservations.length - 8} more (--json lists all)`);
+  return out;
 }
 
 export interface ShadowReport {
@@ -77,6 +152,8 @@ export interface ShadowReport {
   checks: { name: string; median: number; passed: number; runs: number }[];
   /** The smallest first gate, and why each piece is in or out. */
   gate: { requires: string[]; why: string[] };
+  /** NS-582: for adoption observations in the window, which the latest identities keep and which they drop. */
+  window?: WindowCompat;
 }
 
 export const shadowPath = (root: string) => localState(root, "shadow.ndjson");
@@ -135,7 +212,9 @@ export function shadowReport(all: ShadowObservation[], now = new Date(), days = 
   const runs = new Map<string, CheckTime[]>();
   for (const o of obs) for (const c of o.checks) (runs.get(c.name) ?? runs.set(c.name, []).get(c.name)!).push(c);
   const checks = [...runs.entries()].map(([name, rs]) => ({ name, median: Math.round(median(rs.map((r) => r.seconds)) * 10) / 10, passed: rs.filter((r) => r.passed).length, runs: rs.length })).sort((a, b) => a.name.localeCompare(b.name));
-  return { ...base, since: obs[0]!.at, read: latest.read, recurring, once, fresh, drifted, unread: latest.unread, checks, gate: firstGate(latest, checks) };
+  const adoptionObs = obs.filter((o) => o.adoption);
+  const compat = adoptionObs.length ? windowCompat(adoptionObs).compat : undefined;
+  return { ...base, since: obs[0]!.at, read: latest.read, recurring, once, fresh, drifted, unread: latest.unread, checks, gate: firstGate(latest, checks), ...(compat ? { window: compat } : {}) };
 }
 
 /** The repository's own checks, broadest first: a first gate takes one, since a check usually runs the others. */
@@ -200,6 +279,7 @@ export function renderShadow(r: ShadowReport): string {
   list(`Claims that drifted while watching (${r.drifted.length})`, r.drifted.map((f) => `~ ${f.where}: ${f.says}`));
   list(`Could not read (${r.unread.length})`, r.unread);
   list("Checks, timed", r.checks.map((c) => `${c.passed === c.runs ? "✓" : "✗"} ${c.name}: ${c.median}s median, passed ${c.passed} of ${c.runs}${c.median > COSTLY_SECONDS ? " (costly)" : ""}`));
+  if (r.window) out.push("", "Adoption observations, by identity", ...renderCompat(r.window));
   out.push("", `Useful against noisy: ${r.recurring.length} recurring, ${r.once.length} once.`);
   out.push("", `The smallest first gate: ${r.gate.requires.length ? r.gate.requires.join(" + ") : "nothing yet"}`, ...r.gate.why.map((w) => `  - ${w}`));
   out.push("", "hs shadow report --apply writes it as .haystack; nothing else changes.");
@@ -258,9 +338,13 @@ export async function observeAdoption(ctx: import("./execute.ts").RunContext): P
   const accepted = v.exit === 0 && !!snap && ctx.revision.startsWith(snap.revision.replace(/\+dirty$/, ""));
   const p = snap?.providers.find((x) => x.name === name);
   const t = toolVersion();
+  const censusFile = name ? ctx.config.provider?.[name]?.census : undefined;
+  const censusText = censusFile && existsSync(`${ctx.root}/${censusFile}`) ? readFileSync(`${ctx.root}/${censusFile}`, "utf8") : undefined;
+  const configText = await Bun.file(`${ctx.root}/.haystack`).text();
   return {
     tool: `${t.version}@${t.revision}`,
-    config: new Bun.CryptoHasher("sha256").update(await Bun.file(`${ctx.root}/.haystack`).text()).digest("hex").slice(0, 12),
+    config: digest(configText),
+    identity: { version: t.version, provider: digest(JSON.stringify(ctx.config.provider?.[name!] ?? null)), oracle: ctx.config.adopt?.oracle ? digest(ctx.config.adopt.oracle) : "none", census: censusText === undefined ? "none" : digest(censusText), config: digest(configText) },
     hs: { fails: v.exit !== 0, families, ms: v.ms },
     ...(oracle ? { oracle: { fails: oracle.exit !== 0, exit: oracle.exit, ms: oracle.ms } } : {}),
     provider: {
@@ -291,6 +375,8 @@ export interface Readiness {
   tools: string[];
   configs: number;
   cases: { case: string; agreed: boolean; seen: boolean; latest?: string }[];
+  /** NS-582: which observations the window kept and which it dropped, and why. */
+  window?: WindowCompat;
   /** NS-534: what the latest parity run in the window ran of the required cases; absent when there was no run. */
   completeness?: Completeness;
   blockers: string[];
@@ -305,7 +391,8 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const days = opts.days ?? 14;
   const need = opts.need ?? 5;
   const from = (opts.now ?? new Date()).getTime() - days * 86_400_000;
-  const obs = all.filter((o) => o.adoption && Date.parse(o.at) >= from).sort((a, b) => a.at.localeCompare(b.at));
+  const inWindow = all.filter((o) => o.adoption && Date.parse(o.at) >= from).sort((a, b) => a.at.localeCompare(b.at));
+  const { kept: obs, compat } = windowCompat(inWindow);
   const byRevision = new Map<string, ShadowObservation>();
   for (const o of obs) byRevision.set(o.revision, o); // the latest observation of each revision
   const observed = [...byRevision.keys()];
@@ -335,8 +422,8 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
     }
     if (ids) prev = ids;
   }
-  const tools = [...new Set(obs.map((o) => o.adoption!.tool))];
-  const configs = new Set(obs.map((o) => o.adoption!.config)).size;
+  const tools = [...new Set(inWindow.map((o) => o.adoption!.tool))];
+  const configs = new Set(inWindow.map((o) => o.adoption!.config)).size;
   const runs = parity.filter((r) => Date.parse(r.at) >= from);
   const cases = CASES.map((name) => {
     const seen = runs.flatMap((r) => r.cases.filter((c) => c.case === name));
@@ -346,7 +433,7 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
   const latestRun = runs.at(-1);
   const completeness = latestRun ? (latestRun.completeness ?? completenessOf(latestRun.cases)) : undefined;
   const blockers: string[] = [];
-  if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed`);
+  if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed${compat.dropped ? ` (${compat.dropped} earlier observation${compat.dropped === 1 ? "" : "s"} dropped: ${compat.reasons.map((r) => r.reason).join(", ")} changed)` : ""}`);
   const unexplained = disagreements.filter((d) => !d.explained).length;
   if (unexplained) blockers.push(`${unexplained} unexplained parity disagreement${unexplained === 1 ? "" : "s"} with the native gate (${falseFailures} false failure${falseFailures === 1 ? "" : "s"}, ${falsePasses} false pass${falsePasses === 1 ? "" : "es"}): explain each in [adopt] explained, or fix it`);
   if (nondeterministic.length) blockers.push(`the provider was nondeterministic at ${nondeterministic.length} revision${nondeterministic.length === 1 ? "" : "s"}`);
@@ -362,7 +449,7 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
     if (disagreeing.length) blockers.push(`acceptance not agreeing in the latest run: ${disagreeing.join(", ")}`);
   }
   const disposition = blockers.length ? `not ready: ${blockers[0]}${blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ""}` : `no known blocker: ${observed.length} revisions agree with the native gate and every acceptance case agreed; promotion is a person's decision (hs adopt promote)`;
-  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), blockers, disposition };
+  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), ...(compat.kept || compat.dropped ? { window: compat } : {}), blockers, disposition };
 }
 
 /** NS-581: readiness is not one verdict: what hs is trusted with is several responsibilities, each at its own stage. */
@@ -386,6 +473,7 @@ export function responsibilitiesOf(r: Readiness, config: { support?: Record<stri
   if (r.providerFailures.length) integrity.push(`the provider failed its check at ${n(r.providerFailures.length, "revision")}`);
   if (r.nondeterministic.length) integrity.push(`the provider was nondeterministic at ${n(r.nondeterministic.length, "revision")}`);
   if (r.rejected.length) integrity.push(`hs passed without accepting a snapshot at ${n(r.rejected.length, "revision")}`);
+  const windowNote = r.window?.dropped ? [`${r.window.dropped} earlier observation${r.window.dropped === 1 ? "" : "s"} left out of the window (${r.window.reasons.map((x) => `${x.reason}: ${x.count}`).join(", ")}): hs shadow report --gate-readiness lists each with its why`] : [];
   const trial = (reasons: string[], hold: string) => ({ status: (window ? "ready" : "trial-ready") as Responsibility["status"], reasons: [hold, ...reasons, ...(window ? [] : [`${seen}: usable now, trusted when the window is complete`])] });
   const read = r.observed.length
     ? r.providerFailures.length || r.nondeterministic.length
@@ -395,7 +483,7 @@ export function responsibilitiesOf(r: Readiness, config: { support?: Record<stri
   const prov = r.observed.length
     ? integrity.length
       ? { status: "blocked" as const, reasons: integrity }
-      : trial([r.identityChanges.length ? `identities changed at ${n(r.identityChanges.length, "revision")}: ${r.identityChanges.map((c) => c.what).join("; ")}` : "no identity changed between observed revisions"], "the provider is deterministic and its snapshots were accepted at every observed revision")
+      : trial([...windowNote, r.identityChanges.length ? `identities changed at ${n(r.identityChanges.length, "revision")}: ${r.identityChanges.map((c) => c.what).join("; ")}` : "no identity changed between observed revisions"], "the provider is deterministic and its snapshots were accepted at every observed revision")
     : { status: "blocked" as const, reasons: ["no revision observed yet: hs shadow --adoption observes one"] };
   const gate = r.blockers.length
     ? r.blockers.map((b) => (b.startsWith("parity incomplete:") && r.completeness ? `parity incomplete: ${r.completeness.run}/${r.completeness.required} cases run; not run: ${r.completeness.not_run.join(", ")}` : b))
@@ -450,6 +538,7 @@ export function renderReadiness(r: Readiness, rs?: Responsibility[]): string {
   out.push(`  snapshots            ${r.rejected.length} passed without acceptance`);
   out.push(`  identities           ${r.identityChanges.length ? r.identityChanges.map((c) => `${c.revision.slice(0, 7)}: ${c.what}`).join("; ") : "no change"}`);
   out.push(`  hs and config        ${r.tools.length} hs version${r.tools.length === 1 ? "" : "s"} (${r.tools.join(", ")}), ${r.configs} .haystack version${r.configs === 1 ? "" : "s"}`);
+  if (r.window) out.push(...renderCompat(r.window));
   out.push("", "  acceptance cases (latest parity run):");
   for (const c of r.cases) out.push(`    ${!c.seen ? "?" : c.agreed ? "✓" : "✗"} ${c.case.padEnd(20)} ${c.latest ?? "never observed"}`);
   out.push("", `${r.blockers.length ? "✗" : "✓"} ${r.disposition}`);
