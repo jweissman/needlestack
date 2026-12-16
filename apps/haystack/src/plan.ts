@@ -83,11 +83,18 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
     for (const n of unmet(t)) dependents.set(n, (dependents.get(n) ?? new Set()).add(t.id));
   }
   const unblocks = (id: string): string[] => {
+    // Depth-first, preorder, with an explicit stack: a long needs chain must not overflow the call stack.
     const out = new Set<string>();
-    const walk = (x: string) => {
-      for (const d of dependents.get(x) ?? []) if (!out.has(d)) out.add(d), walk(d);
-    };
-    walk(id);
+    const stack: Iterator<string>[] = [(dependents.get(id) ?? []).values()];
+    while (stack.length) {
+      const n = stack[stack.length - 1]!.next();
+      if (n.done) stack.pop();
+      else if (!out.has(n.value)) {
+        out.add(n.value);
+        const more = dependents.get(n.value);
+        if (more) stack.push(more.values());
+      }
+    }
     return [...out];
   };
 
@@ -161,8 +168,21 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
   }
   next.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id, undefined, { numeric: true }));
 
+  // Group once by initiative, not once per initiative per list.
+  const group = <T>(rows: T[], of: (r: T) => string | undefined): Map<string, T[]> => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) {
+      const k = of(r);
+      if (k !== undefined) (m.get(k) ?? m.set(k, []).get(k)!).push(r);
+    }
+    return m;
+  };
+  const membersOf = group(tasks, (t) => t.initiative);
+  const progressOf = group(inProgress, (p) => p.item.initiative);
+  const readyOf = group(next, (c) => c.item.initiative);
+  const blockedOf = group(blocked, (b) => b.item.initiative);
   const views: InitiativeView[] = initiatives.map((ini) => {
-    const members = tasks.filter((t) => t.initiative === ini.id);
+    const members = membersOf.get(ini.id) ?? [];
     return {
       id: ini.id,
       what: ini.what,
@@ -170,9 +190,9 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
       pri: ini.pri,
       closed: members.filter(isClosed).length,
       total: members.length,
-      inProgress: inProgress.filter((p) => p.item.initiative === ini.id).map((p) => p.item.id),
-      ready: next.filter((c) => c.item.initiative === ini.id).map((c) => c.item.id),
-      blocked: blocked.filter((b) => b.item.initiative === ini.id).map((b) => ({ id: b.item.id, on: b.on })),
+      inProgress: (progressOf.get(ini.id) ?? []).map((p) => p.item.id),
+      ready: (readyOf.get(ini.id) ?? []).map((c) => c.item.id),
+      blocked: (blockedOf.get(ini.id) ?? []).map((b) => ({ id: b.item.id, on: b.on })),
       waitingOn: ini.needs.filter((n) => !isClosed(byId.get(n))),
     };
   });

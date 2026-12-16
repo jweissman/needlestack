@@ -75,3 +75,43 @@ describe("plan", () => {
     expect(brief(ITEMS, "B", "Likely files: src/b.ts (work).")).toContain("F [closed] F work.\nLikely files: src/b.ts (work).\nContext:");
   });
 });
+
+describe("plan at scale (NS-610)", () => {
+  const chain = (n: number) => Array.from({ length: n }, (_, i) => item(`T-${i}`, { owner: "agent", needs: i ? [`T-${i - 1}`] : [] }));
+
+  test("a 30,000-item needs chain completes, and its head unblocks every other item", () => {
+    const p = plan(chain(30000));
+    expect(p.next.map((n) => n.item.id)).toEqual(["T-0"]);
+    expect(p.next[0]!.unblocks.length).toBe(29999);
+    expect(p.next[0]!.unblocks.slice(0, 3)).toEqual(["T-1", "T-2", "T-3"]);
+    expect(p.blocked.length).toBe(29999);
+  });
+
+  test("a shared tail is counted once per ready item", () => {
+    const items = [item("A"), item("B"), item("S", { needs: ["A", "B"] }), ...Array.from({ length: 2000 }, (_, i) => item(`X${i}`, { needs: [i ? `X${i - 1}` : "S"] }))];
+    const p = plan(items);
+    expect(p.next.map((n) => [n.item.id, n.unblocks.length])).toEqual([["A", 2001], ["B", 2001]]);
+  });
+
+  test("a diamond keeps distinct descendant counts and preorder", () => {
+    const p = plan([item("R"), item("L", { needs: ["R"] }), item("M", { needs: ["R"] }), item("J", { needs: ["L", "M"] })]);
+    expect(p.next[0]!.unblocks).toEqual(["L", "J", "M"]);
+    expect(p.next[0]!.reasons).toContain("unblocks 3: L J M");
+  });
+
+  test("many initiatives each list only their own members", () => {
+    const items: PlanItem[] = [];
+    for (let k = 0; k < 500; k++) {
+      items.push(item(`I-${k}`, { kind: "initiative" }));
+      for (let j = 0; j < 20; j++) items.push(item(`T-${k}-${j}`, { initiative: `I-${k}`, owner: "agent", state: j === 0 ? "closed" : "open" }));
+    }
+    const p = plan(items);
+    expect(p.initiatives.length).toBe(500);
+    for (const v of p.initiatives) {
+      expect(v.total).toBe(20);
+      expect(v.closed).toBe(1);
+      expect(v.ready.length).toBe(19);
+    }
+    expect(p.initiatives.find((v) => v.id === "I-7")!.ready[0]).toBe("T-7-1");
+  });
+});
