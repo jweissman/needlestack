@@ -23,7 +23,10 @@ const base = {
 test("the opening sentence says what is in flight, what is blocked and what is next", () => {
   expect(headline(base)).toBe("no lanes in flight; nothing blocked; next: NS-9");
   const busy = { ...base, lanes: { in_flight: [{ id: "a", ahead: 1 }, { id: "b", ahead: 2 }] }, queue: { landing: 1, queued: 2, blocked: ["Q-1"] }, next: [] } as unknown as Stats;
-  expect(headline(busy)).toBe("2 lanes in flight, 1 landing, 2 queued; 1 blocked (Q-1); nothing ready to start");
+  expect(headline(busy)).toBe("2 lanes in flight, 1 landing, 2 queued; 1 blocked (Q-1); next: resume or retire Q-1 (hs next)");
+  const idle = { ...busy, queue: { landing: 0, queued: 0, blocked: [] } };
+  expect(headline({ ...idle, lanes: { in_flight: [], unlanded: [{ branch: "feat-x", ahead: 1 }] } } as unknown as Stats)).toBe("no lanes in flight; nothing blocked; next: hs land feat-x --dry-run");
+  expect(headline({ ...idle, lanes: { in_flight: [] } } as unknown as Stats)).toContain("nothing ready to start");
 });
 
 test("the summary: the sentence first, unowned work on the work line, proof in plain words", () => {

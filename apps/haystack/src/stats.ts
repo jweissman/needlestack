@@ -80,7 +80,7 @@ export interface Stats {
   /** The identity census's one line, when IDs are not in it yet (NS-404). */
   census?: string;
   /** Lanes with commits ahead of trunk, not landed and whose item is not closed (NS-522): work in flight. */
-  lanes: { in_flight: { id: string; item?: string; ahead: number }[] };
+  lanes: { in_flight: { id: string; item?: string; ahead: number }[]; /** Branches ahead of trunk that no lane or queue entry owns (NS-589): hs land BRANCH --dry-run. */ unlanded?: { branch: string; ahead: number }[] };
   /** What the landing queue holds, as counts and the entries that need a person (NS-522). */
   queue: { landing: number; queued: number; blocked: string[] };
   /** The landing queue in a line ("2 queued · 1 held"), present only when something waits or the log has a fault (NS-362). */
@@ -419,7 +419,17 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       const open = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged);
       return { untriaged: open.length, oldest: open[0]?.at ?? null };
     })(),
-    lanes: await lanesOf(ctx, (id) => (eff.get(id) ? stateOf(byId.get(id)!) : undefined)),
+    lanes: await (async () => {
+      const l = await lanesOf(ctx, (id) => (eff.get(id) ? stateOf(byId.get(id)!) : undefined));
+      try {
+        const { trunkOf } = await import("./lanes.ts");
+        const { unlandedBranches } = await import("./landing-queue.ts");
+        const unlanded = await unlandedBranches(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk));
+        return unlanded.length ? { ...l, unlanded } : l;
+      } catch {
+        return l;
+      }
+    })(),
     queue: queueOf(ctx.root),
     ...landingOf(ctx.root),
     ...(await (async () => {
@@ -460,7 +470,10 @@ export function headline(s: Stats): string {
   const flight = lanes ? `${lanes} lane${lanes === 1 ? "" : "s"} in flight` : "no lanes in flight";
   const landing = [q.landing && `${q.landing} landing`, q.queued && `${q.queued} queued`].filter(Boolean).join(", ");
   const blocked = q.blocked.length ? `${q.blocked.length} blocked (${q.blocked.slice(0, 2).join(", ")}${q.blocked.length > 2 ? ", …" : ""})` : "nothing blocked";
-  const next = s.next[0] ? `next: ${s.next[0].id}` : "nothing ready to start";
+  // NS-589: landing work is work: a failed entry, or a branch ahead of trunk, is the next step when the register offers none.
+  const stuck = q.blocked[0];
+  const branch = s.lanes.unlanded?.[0]?.branch;
+  const next = s.next[0] ? `next: ${s.next[0].id}` : stuck ? `next: resume or retire ${stuck} (hs next)` : branch ? `next: hs land ${branch} --dry-run` : "nothing ready to start";
   return `${[flight, landing].filter(Boolean).join(", ")}; ${blocked}; ${next}`;
 }
 

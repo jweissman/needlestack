@@ -273,3 +273,21 @@ export function queueLine(q: Queue): string | undefined {
   if (q.faults.length) parts.push(`${q.faults.length} fault${q.faults.length === 1 ? "" : "s"}`);
   return parts.length ? parts.join(" · ") : undefined;
 }
+
+/**
+ * NS-589: local branches with commits not on trunk that no lane owns and no live queue entry names: what `hs land BRANCH
+ * --dry-run` could show. One `git for-each-ref`, newest first; nothing per branch. Empty when git cannot say.
+ */
+export async function unlandedBranches(root: string, trunk: string): Promise<{ branch: string; ahead: number }[]> {
+  const r = Bun.spawnSync(["git", "for-each-ref", "--sort=-committerdate", `--format=%(refname:short)\t%(ahead-behind:${trunk})`, "refs/heads"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  if (r.exitCode !== 0) return [];
+  const taken = new Set((await readLanes(root)).map((l) => l.branch));
+  for (const i of readQueue(root).items) if (i.state !== "landed" && i.state !== "retired") for (const x of i.refs) taken.add(x.name);
+  const out: { branch: string; ahead: number }[] = [];
+  for (const line of r.stdout.toString().split("\n")) {
+    const [branch, ab] = line.split("\t");
+    const ahead = Number(ab?.split(" ")[0]);
+    if (branch && branch !== trunk && ahead > 0 && !taken.has(branch)) out.push({ branch, ahead });
+  }
+  return out;
+}

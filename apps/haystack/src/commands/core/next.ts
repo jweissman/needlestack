@@ -53,6 +53,10 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
     const at = String(e.revision).slice(0, 7) === String(ctx.revision).slice(0, 7) ? "at this revision" : `at ${String(e.revision).slice(0, 12)}`;
     return { intent: "fix", command: `hs ${e.capability === "gate" ? "gate" : e.capability}`, why: `${e.capability} failed ${ago(e.finished_at)} ${at}${first ? `: ${cut(first)}` : ""}` };
   }
+  // NS-589: a landing entry waiting on a person (failed, remote-red, unpublished) is work, not history.
+  const { liveItems, readQueue, failureHeadline } = await import("../../landing-queue.ts");
+  const stuck = liveItems(readQueue(ctx.root)).find((i) => ["failed", "remote-red", "unpublished"].includes(i.state));
+  if (stuck) return { intent: "fix", command: "hs landing queue", why: `${stuck.id} ${stuck.state}${stuck.why ? `: ${cut(failureHeadline(stuck.why), 48)}` : ""}; fix it, then hs landing resume ${stuck.id} --apply, or hs landing retire ${stuck.id} --reason R --apply` };
   const sprint = (await import("../../sprint.ts")).currentSprint(ctx.root, ctx.config);
   if (sprint) {
     const ids = new Set(sprint.streams.flatMap((s) => s.ids));
@@ -71,6 +75,10 @@ async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOp
   if (lane) return { intent: "ship", command: `hs land ${lane.id} --dry-run`, why: `lane ${lane.id} has ${lane.ahead} commit${lane.ahead === 1 ? "" : "s"} not on trunk: see what landing would do` };
   const q = (await import("../../landing-queue.ts")).readQueue(ctx.root).items.filter((i) => i.state === "queued");
   if (q.length) return { intent: "ship", command: "hs landing run --apply", why: `${q.length} queued to land` };
+  // NS-589: a local branch ahead of trunk that nothing owns: see what landing would do (one for-each-ref, no per-branch git).
+  const { trunkOf } = await import("../../lanes.ts");
+  const b = (await (await import("../../landing-queue.ts")).unlandedBranches(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk)))[0];
+  if (b) return { intent: "ship", command: `hs land ${b.branch} --dry-run`, why: `branch ${b.branch} has ${b.ahead} commit${b.ahead === 1 ? "" : "s"} not on trunk: see what landing would do` };
   return undefined;
 }
 

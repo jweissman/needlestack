@@ -108,3 +108,38 @@ test("a failing gate says which failure, where and how long ago; a later pass su
   writeFileSync(join(dir, "receipts.ndjson"), `${JSON.stringify(gate)}\n${JSON.stringify(pass)}\n`);
   expect(options().find((o) => o.intent === "fix")).toBeUndefined();
 });
+
+test("NS-589: a branch ahead of trunk gives hs land BRANCH --dry-run, and bare hs says so instead of 'nothing ready to start'", () => {
+  git(root, "checkout", "-q", "-b", "feat-x");
+  write("x.txt", "x");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "x");
+  git(root, "checkout", "-q", "main");
+  const o = options();
+  expect(o).toHaveLength(1);
+  expect(o[0]).toMatchObject({ intent: "ship", command: "hs land feat-x --dry-run" });
+  expect(hs().out).toContain("next: hs land feat-x --dry-run");
+  expect(hs().out).not.toContain("nothing ready to start");
+});
+
+test("NS-589: a failed landing entry is a fix that names resume and retire; a retired one is not", () => {
+  git(root, "checkout", "-q", "-b", "feat-x");
+  write("x.txt", "x");
+  git(root, "add", "-A");
+  git(root, "commit", "-qm", "x");
+  git(root, "checkout", "-q", "main");
+  expect(hs("landing", "enqueue", "feat-x", "--apply").code).toBe(0);
+  const id = (JSON.parse(hs("landing", "queue", "--json").out) as { items: { id: string }[] }).items[0]!.id;
+  const file = join(root, ".git", "haystack", "landing-queue.ndjson");
+  const t = (from: string, to: string, reason?: string) => `${JSON.stringify({ kind: "transition", id, at: new Date().toISOString(), by: "t", from, to, ...(reason ? { reason } : {}) })}\n`;
+  writeFileSync(file, readFileSync(file, "utf8") + t("queued", "gating") + t("gating", "failed", "gate broke"));
+  const o = options();
+  expect(o[0]).toMatchObject({ intent: "fix", command: "hs landing queue" });
+  expect(o[0]!.why).toContain(`hs landing resume ${id} --apply`);
+  expect(o[0]!.why).toContain(`hs landing retire ${id}`);
+  expect(o.length).toBeLessThanOrEqual(4);
+  expect(new Set(o.map((x) => x.intent)).size).toBe(o.length);
+  expect(hs().out).toContain(`resume or retire ${id}`);
+  expect(hs("landing", "retire", id, "--reason", "dropped", "--apply").code).toBe(0);
+  expect(options().some((x) => x.why.includes(id))).toBe(false);
+});
