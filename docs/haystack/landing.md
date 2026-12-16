@@ -151,7 +151,9 @@ tidy          = true               # after landing (and publishing), remove the 
 - **Before each entry, trunk status.** Read from the `trunk_status` task. Red stops the queue: entries wait, nothing is
   failed, and the run says why. Only an entry tagged `mend` goes ahead on a red trunk. With no `trunk_status`
   declared, or a task that cannot answer (exit other than 0 or 1, refused, timed out), the status is *unknown*: the
-  run proceeds and says so, and never reports green it has not seen.
+  run proceeds and never reports green it has not seen. A task that cannot answer is said. An undeclared
+  `trunk_status` is not (NS-618: a setting a new adopter has no reason to know yet): it is recorded in the entry's
+  history, and `--verbose` says it, once.
 - **CI around a landing (NS-558).** With `ci_status` declared (a task, never a built-in call; for GitHub a script over
   `gh run list --commit "$1"`), the run reads CI for trunk's head before gating an entry. Still running: it waits and
   says so, checking every `ci_poll` seconds for up to `ci_timeout`; if trunk moves while it waits it reads the new head.
@@ -267,6 +269,27 @@ external queue (bun examples/landing-external/kyrie-queue.ts /var/tmp/kyrie ...)
   queued  gamma  ccc33333
   watcher: not running
 ```
+
+## Trunk moves during the gate (NS-604)
+
+The gate takes minutes; trunk can move in that time. When the batch has passed and trunk is no longer where the batch
+started, `hs land` (and so the queue's runner) no longer stops at the fast-forward:
+
+- **kept.** If every path the moved commits touched is *inert*, the gated batch is rebased onto the new trunk and
+  fast-forwarded without gating again. The landing says so and the receipt carries `rebased` (`how: "kept"`, the head
+  the gate judged, the moved paths). What is published is the rebased head.
+- **regated.** Otherwise, or when unsure, the batch is stacked on the new trunk and gated once more; the receipt says
+  `how: "regated"` and `gateRuns` counts both. Trunk moving again during that second gate is a stop.
+- **A stop loses nothing.** A real conflict, or a second move, leaves trunk as it is and the batch kept as
+  `refs/haystack/land-*`, with the same wording as before (the fast-forward failed; finish by hand).
+- **Inert is conservative.** A moved path is inert only if it is not one of the batch's files, not `.haystack`, not a
+  register source, and the land gate's requirements are all `repo:` tasks that declare `cache_inputs`, none of whose
+  globs match it. If any requirement is a built-in (lint, pins, ratchets) or a task without `cache_inputs`, only the
+  intake notes file (`docs/notes.md`) can be inert, and only if no `cache_inputs` glob matches it. So declaring
+  `cache_inputs` on the gate's tasks is what lets a docs-only commit on trunk land a batch without a second gate; a
+  repository whose test task reads everything (`["**"]`) always regates.
+- Publication is conditional on the trunk it expected: a trunk that moves again between the check and the
+  fast-forward makes the fast-forward fail rather than be overwritten.
 
 ## What is coming
 
