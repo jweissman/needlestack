@@ -1,18 +1,8 @@
 // bun run test:frozen: runs the frozen needle and pals tests, and fails when it selects none,
-// so a frozen suite cannot pass by running nothing (NS-599). Paths may be given as arguments.
+// so a frozen suite cannot pass by running nothing (NS-599). The paths come from the package.json script.
 import { existsSync, statSync } from "node:fs";
 
-const DEFAULTS = [
-  "./apps/needle",
-  "./apps/pals",
-  "./e2e/agents.e2e.test.ts",
-  "./e2e/defect.e2e.test.ts",
-  "./e2e/needle.e2e.test.ts",
-  "./e2e/sandbox-confine.test.ts",
-  "./e2e/pals.e2e.test.ts",
-];
-
-const paths = process.argv.length > 2 ? process.argv.slice(2) : DEFAULTS;
+const paths = process.argv.slice(2);
 const glob = new Bun.Glob("**/*.{test,spec}.{ts,tsx,js,jsx}");
 const files: string[] = [];
 for (const p of paths) {
