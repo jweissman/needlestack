@@ -53,3 +53,5 @@ jobs:
         run: bun scripts/parity.ts --suite --b "$PWD/target/release/hsr kernel"
       - name: porcelain parity, through the front door
         run: bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"
+      - name: a large provider repository is answered natively (NS-606)
+        run: bun test test/front-provider-scale.accept.test.ts

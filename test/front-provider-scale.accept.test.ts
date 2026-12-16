@@ -2,16 +2,22 @@
 // with an accepted verify and nothing changed since, the front door answers register --json natively: no hand-over to
 // the TypeScript hs, and the same bytes and exit code. Reproduced 2026-12-16 at d7dcce5: it handed over on every run,
 // because one input's mtime printed .9062 in Bun's stat memo and .9063 in Rust. A changed input still hands over.
-// Builds hsr with cargo --offline (no network); without cargo there is nothing to observe and the cases are skipped.
+// It needs a built hsr at least as new as crates/ (as test/parity-once.test.ts does): a tier-0 run cannot fetch crates,
+// so without one the cases are skipped; the CI parity job builds hsr and runs this file.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HS, kyrie, sh } from "./kyrie-fixture.ts";
 
 const HOME = join(import.meta.dir, "..");
 const HSR = join(HOME, "target/release/hsr");
-const cargo = Bun.which("cargo") !== null;
+/** The newest modification time under a directory (0 when it is absent). */
+function newest(dir: string): number {
+  if (!existsSync(dir)) return 0;
+  return Math.max(0, ...readdirSync(dir, { withFileTypes: true }).map((e) => (e.isDirectory() ? newest(join(dir, e.name)) : statSync(join(dir, e.name)).mtimeMs)));
+}
+const built = existsSync(HSR) && statSync(HSR).mtimeMs >= newest(join(HOME, "crates"));
 const MARK = "NS606_HANDED_OVER";
 
 let root = "";
@@ -34,10 +40,8 @@ function ts(...args: string[]) {
   return { code: p.exitCode, out: p.stdout.toString() };
 }
 
-describe.skipIf(!cargo)("the front door answers a large accepted provider repository natively (NS-606)", () => {
+describe.skipIf(!built)("the front door answers a large accepted provider repository natively (NS-606)", () => {
   beforeAll(() => {
-    const b = Bun.spawnSync(["cargo", "build", "--release", "-q", "--offline"], { cwd: HOME, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    if (b.exitCode !== 0) throw new Error(`cargo build failed: ${b.stderr.toString()}`);
     stub = join(mkdtempSync(join(tmpdir(), "ns606-stub-")), "fallback.sh");
     writeFileSync(stub, `#!/bin/sh\necho ${MARK} >&2\nexec "$NS606_BUN" "$NS606_HS" "$@"\n`);
     chmodSync(stub, 0o755);
