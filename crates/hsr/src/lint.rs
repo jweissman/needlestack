@@ -353,6 +353,9 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
             }
         });
     }
+    if let Some(source) = source {
+        pin_test_names(root, source, atlas, &mut report);
+    }
     let identities = config["register"]["census"]
         .as_str()
         .map(|path| census(root, path, &sources, source, facts, atlas, &mut report));
@@ -362,6 +365,131 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
         output["identities"] = identities;
     }
     output
+}
+
+/// The pins of an authored atlas, as the TypeScript hs's atlasPins lists them: capabilities by ID (a repeated one keeps its
+/// first position and its last value), each one's pins in order.
+fn authored_pins(atlas: &Atlas) -> Vec<&crate::checks::Pin> {
+    let mut all: Vec<(&str, &crate::atlas::Capability)> = Vec::new();
+    crate::atlas::walk_capabilities(&atlas.nodes, &mut |cap| match all
+        .iter_mut()
+        .find(|(id, _)| *id == cap.id)
+    {
+        Some(slot) => slot.1 = cap,
+        None => all.push((cap.id.as_str(), cap)),
+    });
+    all.into_iter().flat_map(|(_, cap)| cap.pins.iter()).collect()
+}
+
+static JS_FILE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\.(m?[jt]sx?|cjs|mts|cts)$").unwrap());
+
+/// Whether the TypeScript hs could word something about this proof file that lint cannot: its tests are read in a language
+/// this does not scan (pytest, Go, RSpec), or the file is held out of the suite (test/quarantine.json).
+fn pin_proofs_need_typescript(root: &Path, source: &str, atlas: &Atlas) -> bool {
+    if source.starts_with("provider:") || !root.join(source).is_file() {
+        return false;
+    }
+    let pins = authored_pins(atlas);
+    if pins.is_empty() {
+        return false;
+    }
+    if root.join("test/quarantine.json").exists() {
+        return true;
+    }
+    pins.iter().flat_map(|pin| &pin.proofs).any(|proof| {
+        let file = proof.file.as_str();
+        !JS_FILE.is_match(file)
+            && (file.ends_with(".py") || file.ends_with("_test.go") || file.ends_with("_spec.rb"))
+            && root.join(file).is_file()
+    })
+}
+
+/// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [epic.*] (epic-uncovered needs the
+/// selector language), [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door
+/// hands lint over whenever one could fire, so it never answers differently. The parity shapes (scripts/parity.ts) hold this.
+pub fn needs_typescript(root: &Path, config: &Value, atlas: &Atlas) -> bool {
+    let table = |name: &str| config[name].as_object().filter(|table| !table.is_empty());
+    let any_with = |name: &str, keys: &[&str]| {
+        table(name).is_some_and(|table| keys.iter().any(|key| table.contains_key(*key)))
+    };
+    let entries_with = |name: &str, keys: &[&str]| {
+        table(name).is_some_and(|table| {
+            table.values().any(|entry| {
+                keys.iter()
+                    .any(|key| entry.get(*key).is_some())
+            })
+        })
+    };
+    if ["epic", "missions", "support", "alias", "assess", "stream", "initiative", "gate"]
+        .iter()
+        .any(|name| table(name).is_some())
+        || any_with("land", &["publish", "queue_support", "ci_poll", "ci_timeout"])
+        || any_with("adopt", &["link", "setup"])
+        || any_with("sprint", &["retro"])
+        || any_with("landing", &["external"])
+        || entries_with("pin", &["command"])
+        || entries_with("measure", &["command"])
+        || entries_with("ratchet", &["command", "from", "pattern", "plus"])
+    {
+        return true;
+    }
+    // support-script-undescribed and support-name-collision read the support directory's tracked executables.
+    let dir = config["supportDir"].as_str().unwrap_or("script");
+    let dir = dir.trim_start_matches("./").trim_end_matches('/');
+    let dir = if dir.is_empty() { "script" } else { dir };
+    if let Ok(entries) = std::fs::read_dir(root.join(dir)) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if entries
+                .flatten()
+                .any(|entry| entry.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+            {
+                return true;
+            }
+        }
+        #[cfg(not(unix))]
+        if entries.flatten().next().is_some() {
+            return true;
+        }
+    }
+    config["atlas"]["source"]
+        .as_str()
+        .is_some_and(|source| pin_proofs_need_typescript(root, source, atlas))
+}
+
+/// NS-458: a pin whose proof names a test its file does not declare cannot hold; usually a name with ; ( ) written without
+/// backticks. Only JS and TS proof files are read here (needs_typescript hands over the rest).
+fn pin_test_names(root: &Path, source: &str, atlas: &Atlas, report: &mut Report) {
+    if source.starts_with("provider:") || !root.join(source).is_file() {
+        return;
+    }
+    let mut files = std::collections::HashMap::<&str, Option<std::collections::HashMap<String, bool>>>::new();
+    for pin in authored_pins(atlas) {
+        for proof in &pin.proofs {
+            let file = proof.file.as_str();
+            if !JS_FILE.is_match(file) {
+                continue;
+            }
+            let tests = files.entry(file).or_insert_with(|| {
+                let path = root.join(file);
+                path.is_file()
+                    .then(|| std::fs::read(&path).ok())
+                    .flatten()
+                    .map(|bytes| crate::javascript::declared(&String::from_utf8_lossy(&bytes)))
+            });
+            if tests.as_ref().is_some_and(|tests| !tests.contains_key(&proof.test)) {
+                let odd = if proof.test.contains([';', '(', ')']) {
+                    "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole"
+                } else {
+                    ""
+                };
+                report.add("warning", source, "pin-test-name", format!(
+                    "pin {}: {} declares no test named \"{}\"{odd}", pin.id, proof.file, proof.test));
+            }
+        }
+    }
 }
 
 /// NS-391: the census of identities, judged as the TypeScript hs's judgeIdentities does (apps/haystack/src/identities.ts).

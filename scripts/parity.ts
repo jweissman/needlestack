@@ -254,6 +254,55 @@ export function censusShapes(): [string, string][] {
 }
 
 /**
+ * Lint rules the native front door does not carry (NS-619): each shape triggers one rule that only the TypeScript hs
+ * judges (or, for pin-test-name, one hsr judges itself), so a front door that answers it differently, instead of
+ * handing it over, fails here. A new TypeScript lint rule needs a shape here before hsr may answer a repository that can trigger it.
+ */
+export function lintShapes(): [string, string][] {
+  const REGISTER = "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | a defect | defect | open | P1 |\n| X-2 | a feature | feature | open | P2 |\n";
+  const BASE = '[register]\nsources = ["register.md"]\n';
+  const ATLAS = '[atlas]\nsource = "atlas.md"\n';
+  const atlas = (...pins: string[]) => `# Atlas\n\n## Core\n- \`core\` Core\n${pins.map((p) => `  - pin: ${p}\n`).join("")}`;
+  const ADDS = 'import { test } from "bun:test";\ntest("adds", () => {});\n';
+  const shapes: Record<string, Record<string, string>> = {
+    "lint epic-uncovered": { ".haystack": `${BASE}[epic.defects]\nwhere = "kind = defect"\n` },
+    "lint epic-where": { ".haystack": `${BASE}[epic.bad]\nwhere = "nonsense = ("\n` },
+    "lint pin-test-name": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › adds two numbers"), "src/add.test.ts": ADDS },
+    "lint pin-test-name odd": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › `adds (two); numbers`"), "src/add.test.ts": ADDS },
+    "lint pin holds": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › adds", "skipped → src/add.test.ts › g > later", "gone → src/none.test.ts › nothing"), "src/add.test.ts": 'import { test, describe } from "bun:test";\ntest("adds", () => {});\ndescribe("g", () => { test.skip("later", () => {}); });\n' },
+    "lint pin python proof": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → tests/test_add.py › test_missing"), "tests/test_add.py": "def test_add():\n    pass\n" },
+    "lint pin quarantined": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › nothing"), "src/add.test.ts": ADDS, "test/quarantine.json": '{"src/add.test.ts": "flaky"}' },
+    "lint mission": { ".haystack": `${BASE}[missions]\nregister = "docs/missions.md"\ndir = "docs"\n`, "docs/missions.md": "| id | name | state | started | target | brief |\n| --- | --- | --- | --- | --- | --- |\n| bogus | Not An Animal | someday | 2026-12-10 | 2026-12-24 | docs/brief.md |\n", "docs/brief.md": '---\ngoal: "fixture"\n---\n' },
+    "lint support-permissions": { ".haystack": `${BASE}[support.t]\ndescription = "t"\ncommand = "true"\n` },
+    "lint command-shell-undeclared": { ".haystack": `${BASE}[measure.m]\ncommand = "echo 1 | cat"\n` },
+    "lint ratchet-from": { ".haystack": `${BASE}[ratchet.r]\npattern = "(\\\\d+)"\n` },
+    "lint land-publish": { ".haystack": `${BASE}[land]\npublish = "make it so"\n` },
+    "lint adopt-link": { ".haystack": `${BASE}[adopt]\nlink = ["/abs"]\n` },
+    "lint sprint-retro-release": { ".haystack": `${BASE}[sprint.retro]\nrelease = "maybe"\n` },
+    "lint alias": { ".haystack": `${BASE}[alias]\nzz = "no-such-command"\n` },
+    "lint assess-key": { ".haystack": `${BASE}[assess]\nbogus = 1\n` },
+    "lint gate-requirement": { ".haystack": `${BASE}[gate.ship]\nrequires = ["pin:nothing"]\n` },
+    "lint stream-where": { ".haystack": `${BASE}[stream.s]\nwhere = "nonsense = ("\n` },
+    "lint initiative": { ".haystack": `${BASE}[initiative.i]\nper_sprint = "bad"\n` },
+    "lint support-script-undescribed": { ".haystack": BASE, "script/run": "#!/bin/sh\ntrue\n" },
+  };
+  const out: [string, string][] = [];
+  for (const [name, files] of Object.entries(shapes)) {
+    const root = mkdtempSync(join(tmpdir(), "hs-lintshape-"));
+    for (const [path, text] of Object.entries({ "register.md": REGISTER, ...files })) {
+      mkdirSync(join(root, path, ".."), { recursive: true });
+      writeFileSync(join(root, path), text, { mode: path === "script/run" ? 0o755 : 0o644 });
+    }
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", ...a], { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-qm", "parity");
+    out.push([name, root]);
+  }
+  return out;
+}
+
+/**
  * Sprint boards (NS-350): orchard with streams declared and a running sprint that has every kind of line a board counts
  * (open, delivered, held, held under a held initiative, closed as won't-fix, an id the register lacks, a wide stream name),
  * one whose dates are past, one closed, and one with no streams declared.
@@ -309,7 +358,7 @@ export function showShapes(): [string, string][] {
 }
 
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
-  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ["needlestack", REPO]];
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ["needlestack", REPO]];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
   const go = (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
@@ -328,6 +377,8 @@ export async function porcelain(native: string): Promise<{ name: string; command
     for (const [name, root] of roots) {
       const ids = (parse(go([...HS, "--root", root, "register", "--json"], root).out).items ?? []).map((i: { id: string }) => i.id);
       for (const command of [...NATIVE, ...LISTS, ...shows(ids)]) {
+        // The lint shapes are minimal repositories that prove lint alone (other commands differ there for unrelated reasons).
+        if (name.startsWith("lint ") && command.join(" ") !== "lint --json") continue;
         const a = go([...HS, "--root", root, ...command], root);
         const b = go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
         const diffs = differences(parse(a.out), parse(b.out));

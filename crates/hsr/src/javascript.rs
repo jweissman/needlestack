@@ -6,6 +6,14 @@ use std::{
 };
 
 pub fn tests(source: &str) -> HashSet<String> {
+    declared(source)
+        .into_iter()
+        .filter_map(|(name, disabled)| (!disabled).then_some(name))
+        .collect()
+}
+
+/// Every test a file declares, with whether it is skipped, todo or otherwise disabled (the TypeScript hs's declaredTests).
+pub fn declared(source: &str) -> HashMap<String, bool> {
     static CALL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\b(test|it|describe)((?:\.[A-Za-z][A-Za-z0-9_]*)*)\s*\(\s*").unwrap()
     });
@@ -78,9 +86,6 @@ pub fn tests(source: &str) -> HashSet<String> {
         }
     }
     tests
-        .into_iter()
-        .filter_map(|(name, disabled)| (!disabled).then_some(name))
-        .collect()
 }
 
 fn brace_depth(source: &[u8]) -> Vec<Option<usize>> {

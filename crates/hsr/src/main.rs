@@ -277,6 +277,10 @@ fn run() -> Result<u8> {
                     return Ok(read_exit(ok));
                 }
                 "lint" => {
+                    // NS-619: rules only the TypeScript hs has: hand over where one could fire.
+                    if front::active() && lint::needs_typescript(root, &config, &atlas) {
+                        return front::hand_over(&original);
+                    }
                     let output = lint::report(root, &config, &facts, &atlas);
                     ok = output["errors"].as_array().is_some_and(Vec::is_empty)
                         && verdicts.iter().all(|v| v["verdict"] == "holds");

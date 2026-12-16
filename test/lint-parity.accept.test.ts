@@ -1,7 +1,7 @@
 // NS-619 acceptance (second agent): the front door's lint --json is the TypeScript hs's, byte for byte with its exit
 // code, or a hand-over: never a different answer. Reproduced 2026-12-16 at 769ca03: hsr omitted epic-uncovered and
 // pin-test-name. Each shape below triggers one lint rule that lives outside the register table itself.
-// Reproduced also: mission lint (hsr omits lintMissions). All three are test.failing until NS-619 lands.
+// Reproduced also: mission lint (hsr omits lintMissions). NS-619 fixed them: plain tests now.
 // Needs a built hsr at least as new as crates/ (as test/front-provider-scale.accept.test.ts); skipped without one.
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -62,7 +62,7 @@ const SHAPES: Record<string, Record<string, string>> = {
 
 describe.skipIf(!built)("the front door's lint is hs's lint or a hand-over (NS-619)", () => {
   for (const [name, files] of Object.entries(SHAPES)) {
-    test.failing(name, () => {
+    test(name, () => {
       const r = compare(repo(files));
       if (r.handedOver) return;
       expect(r.native.out).toBe(r.ts.out);
