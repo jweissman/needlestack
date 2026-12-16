@@ -73,6 +73,9 @@ description = "Passing haystack tests may not decrease"
 # the frozen apps, NS-446) covers exactly the files the old explicit command counted: 554 passes either way.
 from = "repo:test"
 pattern = '^\s*(\d+) pass'
+# NS-615: declared tests, not executed ones: a test that skips by machine (it needs a built hsr) counts on every machine,
+# so `ratchets --update` anywhere records what CI reads.
+plus = ['^\s*(\d+) skip']
 baseline = "ratchets/tests_haystack.json"
 compare = "nondecreasing"
 inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", "packages/provider/**/*", "packages/postbox/**/*", "examples/**/*", "e2e/**/*", "test/**/*", "package.json", "tsconfig.json"]

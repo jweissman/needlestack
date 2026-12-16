@@ -100,6 +100,14 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     if (r.from === undefined) add("error", where, "ratchet-from", `ratchet ${name} has a pattern but no from (the support task whose output it reads)`);
     else if (!config.support?.[r.from.replace(/^repo:/, "")]) add("error", where, "ratchet-from", `ratchet ${name} reads ${r.from}, which is not a declared support task`);
     else if (r.command || r.source) add("error", where, "ratchet-from", `ratchet ${name} has from and a ${r.command ? "command" : "source"}: it reads the task's output, or runs its own command, not both`);
+    for (const extra of r.plus ?? []) {
+      try {
+        const groups = new RegExp(`${extra}|`).exec("")!.length - 1;
+        if (groups !== 1) add("error", where, "ratchet-pattern", `ratchet ${name}: plus pattern ${extra} needs exactly one capture group (it has ${groups})`);
+      } catch (e) {
+        add("error", where, "ratchet-pattern", `ratchet ${name}: plus pattern is not a regular expression (${(e as Error).message})`);
+      }
+    }
     if (r.pattern === undefined) {
       if (r.from !== undefined) add("error", where, "ratchet-pattern", `ratchet ${name} reads ${r.from} and needs a pattern: a regular expression with one capture group for the number`);
       continue;

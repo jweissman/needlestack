@@ -175,3 +175,17 @@ test("lint: from needs a declared task and a pattern with exactly one capture gr
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("NS-615: plus adds skipped tests in, so a machine that skips reads what one that runs reads", async () => {
+  const extra = String.raw`plus = ['^\s*(\d+) skip']`;
+  const ran = await fixture({ print: "echo ' 7 pass' >&2; echo ' 0 fail' >&2", extra });
+  const skipped = await fixture({ print: "echo ' 4 pass' >&2; echo ' 3 skip' >&2; echo ' 0 fail' >&2", extra });
+  try {
+    const read = (f: { root: string }) => JSON.parse(hs(f.root, "gate", "ratchet_only", "--json").out.trim().split("\n").at(-1)!).outputs.evidence.observations.find((o: { id: string }) => o.id === "ratchet:passing").value.reading;
+    expect(read(ran)).toBe(7);
+    expect(read(skipped)).toBe(7);
+  } finally {
+    await rm(ran.root, { recursive: true, force: true });
+    await rm(skipped.root, { recursive: true, force: true });
+  }
+});

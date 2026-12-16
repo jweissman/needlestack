@@ -490,7 +490,11 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
   if (r.output === undefined) return fail(`repo:${task} kept no output to read`);
   const found = [...r.output.matchAll(re)].map((m) => Number(m[1] ?? m[0])).filter((n) => Number.isFinite(n));
   if (!found.length) return fail(`repo:${task} output has no match for /${ratchet.pattern}/ with a number in its capture group`);
-  const reading = found.at(-1)!;
+  let reading = found.at(-1)!;
+  for (const extra of ratchet.plus ?? []) {
+    const more = [...r.output.matchAll(new RegExp(extra, "gm"))].map((m) => Number(m[1] ?? m[0])).filter((n) => Number.isFinite(n));
+    reading += more.at(-1) ?? 0;
+  }
   const kept = (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails?.filter((l) => /\(fail\)/.test(l));
   const failed = kept?.length ? { task: `repo:${task}`, fails: kept } : undefined;
   recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: reading, cached: !!r.hit });
@@ -859,7 +863,7 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
 export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config: HaystackConfig, revision: string, at: string, prefix = "") {
   const observations = ratchets.map((r) => {
     const c = config.ratchet?.[r.name];
-    return ratchetObservation({ ...r, sources: c ? [c.command, c.from ? `${c.from} /${c.pattern}/` : undefined, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
+    return ratchetObservation({ ...r, sources: c ? [c.command, c.from ? `${c.from} /${[c.pattern, ...(c.plus ?? [])].join("/ + /")}/` : undefined, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
   });
   const fails = ratchets.filter((r) => ratchetOutcome(r) === "fails").map((r) => prefix + ratchetReason(r)!);
   const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);

@@ -72,6 +72,7 @@ compare = "nonincreasing"
 [ratchet.tests]                  # NS-450: read a support task's output instead of running a command
 from = "repo:test"               # the task runs once per gate run, whoever asks first
 pattern = '^\s*(\d+) pass'       # one capture group; the last match is the reading
+plus = ['^\s*(\d+) skip']        # NS-615: more patterns, added in (0 when absent): declared tests, whichever machine skips
 baseline = "ratchets/tests.json"
 compare = "nondecreasing"
 ```

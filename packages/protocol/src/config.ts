@@ -158,6 +158,12 @@ export interface Ratchet {
   from?: string;
   /** With `from`: a regular expression with one capture group; the last match in the output is the reading. */
   pattern?: string;
+  /**
+   * With `from` (NS-615): more patterns, each with one capture group; the last match of each (0 when none) is added to the
+   * reading. A count of declared tests is `pattern` for passes plus `plus` for skips, so a test that skips on one machine
+   * and runs on another reads the same on both.
+   */
+  plus?: string[];
   /** A JSON file of held numbers the repository already keeps, read as it is: each number a held value (NS-209). */
   source?: string;
   /** Per-path directions for a source (`{ throughput = "nondecreasing" }`); the rest follow `compare`. */
