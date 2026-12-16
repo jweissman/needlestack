@@ -8,6 +8,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { EFFECTS, commandForm } from "../../../packages/protocol/src/index.ts";
 import { pinnable } from "./version.ts";
+import { DEFAULT_VERIFY } from "./requirements.ts";
 import { isBuiltin } from "./support-scripts.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
@@ -633,7 +634,13 @@ export function propose(d: Discovery, all = false): string {
     out.push(`# Also found, not proposed (${found.length}): ${found.map((f) => f.name).join(", ")}`, "#   add one by hand: [support.NAME] command = \"…\" (hs init --all-support proposes them all, with permissions held to what its text proves)", "");
   }
   if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
+  // NS-591: landing is where the README starts, so propose it. The gate is the default one written out (verify's checks, then the tests), so it can be edited; [land] publish is a comment until a person wants the push.
+  const testTask = tasks.some(([n]) => n === "test" && whyOf.has(n));
+  const publish = '# publish = "push"   # after a landing, push trunk to its upstream; without it a landing stays on local trunk, not pushed';
+  if (testTask && !lander)
+    out.push("# why proposed: hs land gates a change with verify's checks and your tests (what it does without this table); written out so you can edit it", "[gate.land]", `requires = [${[...DEFAULT_VERIFY.requires, "repo:test"].map(str).join(", ")}]`, "");
   if (lander) out.push(`[land]`, `support = ${str(lander)}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
+  else if (testTask) out.push("[land]", publish, "");
   if (d.baselines?.length && d.controlPlane) out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}. The control plane keeps them; a provider can give them to hs later.`, "");
   else if (d.baselines?.length) {
     // Read as they are (NS-209): each number a held value, observed until a command gives today's reading.
