@@ -9,6 +9,7 @@ async function coldRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   // Cold tests (cold.ts): a newcomer agent in a fresh copy, judged against criteria; reports in docs/cold.
   const C = await import("../../../../haystack/src/cold.ts");
+  const R = await import("../cold.ts");
   const regimes = C.regimesOf(ctx.config);
   const bar = Number(one(o, "bar") ?? 0.8);
   if (action === "add") {
@@ -40,10 +41,10 @@ async function coldRun(call: Call): Promise<number | undefined> {
     const { mindOf } = await import("../../../../haystack/src/doctor.ts");
     for (const r of pick) {
       console.error(`🧊 ${r.name}: a newcomer (${r.profile ?? "local"}) in a fresh copy of ${r.fixture ?? "this repository"}…`);
-      const { report, path } = await C.runCold(ctx, r, { mind: mindOf(ctx.config) });
+      const { report, path } = await R.runCold(ctx, r, { mind: mindOf(ctx.config) });
       if (json) console.log(JSON.stringify(report, null, 2));
       else {
-        const judged = C.judgedScore(report);
+        const judged = R.judgedScore(report);
         console.log(`\n🧊 ${r.name}  ${Math.round(C.gateScore(report) * 100)}%${judged !== undefined ? ` · judges ${Math.round(judged * 100)}% (advisory)` : ""}  in ${report.minutes} min  → ${path}`);
         for (const c of report.criteria) console.log(`  ${c.value === 1 ? "✓" : c.value === 0 ? "✗" : "~"} ${c.criterion}  ${c.why}`);
         console.log(`\n  what it did: ${report.commands.slice(0, 8).join(" · ") || "nothing"}`);

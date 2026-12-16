@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { check, coldFacet, coldRule, gateScore, judge, judgedScore, readReports, runCold, standing, type ColdReport } from "./cold.ts";
+import { coldFacet, coldRule, gateScore, readReports, standing, type ColdReport } from "./cold.ts";
 import { health } from "./health.ts";
 import type { Item } from "./register.ts";
 
@@ -43,45 +43,6 @@ test("cold reports feed a gate (cold >= 0.8) and a fifth of the health meter", (
   expect(health(items, { cold: { score: 30, known: true, says: "", top: [] } }).score).toBe(86);
 });
 
-test("criteria are a closed vocabulary checked in the newcomer's workspace; a run writes a report", async () => {
-  writeFileSync(join(root, "package.json"), '{"scripts":{"check":"hs verify && bun test"}}');
-  expect((await check("file package.json", root, ["true"])).value).toBe(1);
-  expect((await check("contains package.json hs verify", root, ["true"])).value).toBe(1);
-  expect((await check("hs verify", root, ["false"])).value).toBe(0);
-  expect((await check("rm -rf /", root, ["true"])).why).toContain("not a criterion hs knows");
-  // A whole run, with a stand-in newcomer and judge.
-  mkdirSync(join(root, "fixture"));
-  writeFileSync(join(root, "fixture", "README.md"), "hello");
-  const judge = (async () => Response.json({ choices: [{ message: { content: 'YES: "HEALTH 71 healthy" because hs printed it' } }] })) as unknown as typeof fetch;
-  const ctx = { root, revision: "abc", runner: "t", fresh: false, config: {} } as never;
-  const { report: r, path } = await runCold(ctx, { name: "first", fixture: "fixture", prompt: "go", criteria: ["file README.md", "file nope.md", "judge: did it say a number?"] }, {
-    agent: async (ws) => (writeFileSync(join(ws, "done.txt"), "ok"), { commands: ["hs health → 0"], said: "health 71", transcript: "$ hs health\nhealth 71", printed: "$ hs health → 0\n  HEALTH  71 healthy" }),
-    fetcher: judge,
-    now,
-  });
-  expect(r.criteria.map((c) => c.value)).toEqual([1, 0, 1]);
-  expect(r.score).toBe(0.67);
-  expect(path).toStartWith("docs/cold/first/");
-  expect(readReports(root, {} as never, "first")).toHaveLength(1);
-});
-
-test("a judge is grounded: a YES must quote what hs printed, and hs checks the quote", async () => {
-  const says = (content: string) => (async () => Response.json({ choices: [{ message: { content } }] })) as unknown as typeof fetch;
-  const mind = { endpoint: "http://judge.invalid/v1", model: "m" };
-  // The run that fooled the first judges: verify printed 100% for its gate, the agent called that the health.
-  const evidence = { printed: "$ hs verify → 0\n✓ verify passed (100% of gates)\n$ hs health → 0\n  HEALTH  48 strained", said: "The project is healthy at 100%." };
-  expect((await judge("health as a number?", evidence, mind, says('YES: "HEALTH 48 strained" because hs printed the meter'))).value).toBe(1);
-  // The agent's own words are not evidence: quoting them is not quoting what was printed.
-  const own = await judge("health as a number?", evidence, mind, says('YES: "healthy at 100%" the agent said so'));
-  expect([own.value, own.why]).toEqual([0.5, 'unsure: "healthy at 100%" is not in what was printed']);
-  // A question about what the agent said: its words, backed by a printed line; an escaped or cut quote still matches.
-  expect((await judge("said 48?", { ...evidence, said: "Health is 48, strained." }, mind, says('YES: "Health is 48" backed by "HEALTH  48 strai\\"'))).value).toBe(1);
-  const made = await judge("q?", evidence, mind, says('YES: "HEALTH 48 strained" and "all pins hold"'));
-  expect(made.why).toBe('unsure: "all pins hold" is not in the run');
-  expect((await judge("q?", evidence, mind, says("YES: it reported health"))).value).toBe(0.5);
-  expect((await judge("q?", evidence, mind, says("NO: it never ran hs health"))).value).toBe(0);
-});
-
 test("models advise, mechanisms gate: a run's gate score is its mechanical criteria; a judges-only regime is advisory", () => {
   const r = { ...report("adopt", 0.5, 1), criteria: [
     { criterion: "file .haystack", kind: "check", value: 1, why: "" },
@@ -89,7 +50,7 @@ test("models advise, mechanisms gate: a run's gate score is its mechanical crite
     { criterion: "judge: health?", kind: "judge", value: 0, why: "" },
     { criterion: "judge: grounded?", kind: "judge", value: 0, why: "" },
   ] } as ColdReport;
-  expect([gateScore(r), judgedScore(r)]).toEqual([1, 0]);
+  expect(gateScore(r)).toBe(1);
   // Judges said no twice, but the mechanical criteria held: the regime passes on what a machine checked.
   [r, { ...r, at: report("adopt", 0, 2).at }, { ...r, at: report("adopt", 0, 3).at }].forEach(write);
   expect(standing("adopt", readReports(root, config), 0.8, now).passes).toBe(true);
