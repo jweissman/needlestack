@@ -2,6 +2,102 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.4 (2026-12-16)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.4/install.sh | sh`
+
+### Enhancements
+
+- NS-546: Plan S-10 smaller, at most ten items, leaving room for adopter feedback; carry the rest of S-9's plan as…
+- NS-547: After v0.3.2, Kyrie's road test is the signal: answer issue #10 with the release and the measured numbers…
+- NS-558: hs landing waits on CI around a landing (NS-554, Kyrie's land.sh): wait for main's push run to be idle…
+- NS-575: Reply on issue #10 with v0.3.3: the replay first, the script map with its honest totals, the adapter's one…
+- NS-576: A test that reads fixtures fails when a fixture is not tracked by git, so an ignore rule cannot hide one…
+- NS-580: hs adopt mutations check (Kyrie issue #11, reqs 2-4): for each identity kind (item, pin, capability), in a…
+- NS-581: Readiness by responsibility, not one verdict (Kyrie issue #11 req 5): hs shadow report --gate-readiness…
+- NS-582: The shadow observation window is bound to exact identities (Kyrie issue #11 req 6): each observation records…
+- NS-586: Keep the batch landing example and add a landing-first quickstart with the minimum config, existing checks…
+- NS-588: Start the adoption walkthrough with a pinned standalone hs release and hs --version. Label Bun commands as…
+- NS-591: hs init proposes the landing setup the README leads with (reproduced 2026-12-16 on a fresh scratch repo (bun…
+
+### Fixes
+
+- NS-578: A landing can publish a commit its gate never judged, and a restart can call an unpublished landing landed…
+- NS-579: CI passes with a failing test: .github/workflows/haystack.yml runs hs verify --pure, whose default gate reads…
+- NS-583: Two different dirty edits at one HEAD share an observation identity (review §2): pins recorded as SHA+dirty…
+- NS-584: A provider response refreshed by a read overwrites the snapshot verify accepted (review §2): NS-520's…
+- NS-589: hs next and bare hs are blind to landing work on a repository new to hs (reproduced 2026-12-16 on a fresh…
+- NS-590: A landing with no [land] publish says landed while the remote is unchanged (reproduced 2026-12-16 on a fresh…
+- NS-593: A landing entry can never be retired: failed, held, remote-red and unpublished may only go back to queued, so…
+- NS-594: The first read after one new commit, or after an uncommitted register edit, rebuilds the register's history…
+
+### Friction
+
+- NS-592: hs help's 'start here' lists land but not landing, the command the README leads with (reproduced 2026-12-16…
+
+Commits since v0.3.3:
+
+- cffcaae Retro items get capabilities (lint:strict for the release); note on retro and release wording
+- 0b8ab84 S-11 retro: NS-597..NS-599 filed; NS-549 to P2, carried to S-12
+- 88c8114 NS-549 stays open at 29,064 lines (target 27,701); note on --accept-config
+- 44a6851 Land NS-549: close its register item
+- 5b1cb71 NS-549: the lobby and cron pins point at postbox again
+- b2863b7 NS-549: accept the moved code's imports of hs (63, frozen apps/needle → haystack, never back) and count 1,129 haystack tests (30 moved to test:frozen, none deleted); owner approved 2026-12-16
+- 20371a1 NS-549: keep lobby and cron in postbox (no pals → needle cycle); source_lines bound 29,100; the decision says what moved
+- 8944337 NS-549: point the atlas pins at the tests that moved
+- 9f639a8 NS-549: the cold run side no longer starts hs from hs; its test follows
+- c87d3ba NS-549: drop dead exports, move projectId with its commands, lower the source_lines bound to 28900
+- 189eaff NS-549: move cold's run side (runCold, judge, check, profileAgent) to needle with the cold command
+- 69bef33 NS-549: move the agent commands to apps/needle (decision 2026-12-16)
+- aa823cf Decide: the commands that serve needle, pals and agent-driving leave hs's catalogue, moving to apps/needle (NS-549)
+- efd8424 Ratchets after NS-594
+- 6f191c5 Correct the native-reads decision: the first read after a change is stats recomputing, not a history rebuild (NS-594); file NS-596
+- 1a31deb Land NS-594: close its register item
+- cb65fd0 NS-594: extend the history window from the cached HEAD; read blobs in chunks
+- 9d76961 Ratchets after NS-558
+- 076e7f1 Land NS-558: close its register item
+- 861f674 NS-558: a CI timeout is exit 6, keeping 5 for the reverts guard (NS-559) as in Kyrie's land.sh
+- 4bb8592 NS-558: landing queue journey expects exit 4 for a remote-red stop
+- c3bc35a NS-558: hs landing run waits on CI around a landing (ci_status, exits 3/4/5)
+- 3aa9aee S-11: add NS-594 (history rebuild after each commit)
+- 4fcc708 Ratchets after NS-582
+- 1c10b06 Decide: Rust answers the reads, Bun starts only for work that runs or writes (measurements 2026-12-16); file the history rebuild and front-door reach items, widen NS-350
+- c8ccd04 Land NS-582: close its register item
+- 9bcf962 NS-582: Bind the shadow window to exact identities: record them, keep or drop by rule, say why
+- 5ff65cf Ratchets: tests_haystack 1120 → 1144, census (NS-580, NS-581)
+- 5555fca Land NS-581 NS-580: close their register items
+- 5a37075 NS-581: An observed external queue keeps active landing blocked, naming the gaps (issue #11)
+- 7d730ff NS-580: Add hs adopt mutations check, locator declarations and the ineffective parity verdict
+- 0c707dc NS-581: Report gate readiness by responsibility, never ready while the window is incomplete
+- e96f981 NS-581 acceptance: readiness by responsibility in hs shadow report --gate-readiness (test.failing until built)
+- 528c969 NS-580 acceptance: hs adopt mutations check, locator declarations and parity from confirmed mutations (Kyrie-shaped fixture, test.failing until built)
+- 10d4b48 Notes: hs blocking on stdin when spawned; gen-commands has no script
+- 059acb1 Ratchets: tests_haystack 1106 → 1120, census +8 (NS-589..NS-593)
+- 8b1a861 Land NS-592 NS-591 NS-589 NS-593 NS-590: close their register items
+- 73ca496 NS-592: Keep the offboard journey and the init land test honest after init stops rewriting scripts
+- 61a23ad NS-592: Add landing to help's start here, and stop hs init rewriting the test script by default
+- 5fe86e3 NS-591: Propose a landing gate and a commented publish line in hs init
+- 3997af7 NS-589: Let hs next and bare hs see a failed landing entry and a branch ahead of trunk
+- 23646c8 NS-593: Add hs landing retire, a terminal state for entries that will not land
+- 0374cc1 NS-590: Say a landing without [land] publish is on local trunk only, not pushed
+- 38e5ef5 File NS-593 (a landing entry can never be retired) into S-11; notes on verify's cost and leftover gate worktrees
+- 4d4303d File NS-589..NS-592 from a cold run of the landing quickstart, and add them to S-11
+- 12ac8f9 Land NS-584: close its register item
+- 7918171 NS-584: Keep provider reads tied to accepted verification evidence
+- 2edde56 Land NS-578 NS-588 NS-586 NS-583: close their register items
+- 4e1c9ee NS-583: Bind dirty pin evidence to worktree contents
+- f28224a NS-588: Update the adoption guide pin with each release
+- 8fe89ad NS-586 and NS-588: Make landing and checks independent adoption paths
+- 96e725f NS-578: Persist and publish the judged landing candidate
+- 640ce0b Record S-11 adoption intake and sprint admissions
+- e3bd58e Land NS-579 NS-576: close their register items
+- 338b70c NS-576: Require Git-tracked landing adapter fixtures
+- 946135a NS-579: Use the reference evaluator for configured Rust verify
+- 7ac6748 NS-579: Require the test suite to pass in CI
+- 4c298bc Plan S-11 around gate integrity and Kyrie's parity (issue #11): file NS-578..NS-585 from issue #11 and the 2026-12-14 code and register review (kept here, since the items cite it); close NS-546 and NS-575, done
+- 0a0b0b2 NS-547: answered issue #10 with v0.3.3 (the replay, the script map, the adapter, the numbers)
+- dd27e55 Close S-10 (released as v0.3.3) and open S-11
+
 ## v0.3.3 (2026-12-14)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.3/install.sh | sh`
