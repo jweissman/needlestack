@@ -145,7 +145,9 @@ A mutation that runs but leaves the identity in place is reported `ineffective: 
 the declaration appears to be Z`, in the check and in `hs adopt parity`; it does not count as run.
 `hs shadow report --gate-readiness` also says, per responsibility (read-side queries, provider and census integrity,
 required quasi-static gate, support-task execution, landing-queue observation, active landing orchestration), whether
-it is `ready`, `trial-ready` or `blocked`, and why; the gate is `ready` only when no blocker remains.
+it is `ready`, `trial-ready` or `blocked`, and why; the gate is `ready` only when no blocker remains. Active landing
+is never `ready` from this evidence, and an external queue (`[landing.external]`) keeps it `blocked`: hs observes that
+queue and lands nothing through it.
 
 Run it as an informational CI job first. Make it required after several main
 revisions hold it.

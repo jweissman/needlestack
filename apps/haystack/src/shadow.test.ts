@@ -87,3 +87,16 @@ test("hs shadow changes nothing in the repository; the report proposes a .haysta
   expect(written).toContain("docs/bugs.md");
   expect(hs("verify").exitCode).toBe(0); // the first gate starts green
 });
+
+// NS-581, issue #11: a queue kept elsewhere is observed, never driven, so active landing stays blocked with Kyrie's gaps named.
+test("an observed external queue never makes active landing trial-ready; queue_support does", async () => {
+  const { responsibilitiesOf } = await import("./shadow.ts");
+  const r = { days: 14, need: 5, observed: ["a", "b"], missing: [], disagreements: [], falseFailures: 0, falsePasses: 0, nondeterministic: [], providerFailures: [], rejected: [], identityChanges: [], tools: [], configs: 1, cases: [], blockers: ["2 of 5 revisions observed"], disposition: "keep observing" };
+  const active = (config: Parameters<typeof responsibilitiesOf>[1]) => responsibilitiesOf(r, config).find((x) => x.id === "active-landing")!;
+  const external = active({ landing: { external: { command: ["bun", "q.ts"] } } });
+  expect(external.status).toBe("blocked");
+  expect(external.reasons[0]).toMatch(/observed only.*watch CI.*guard reverts/);
+  expect(responsibilitiesOf(r, { landing: { external: { command: ["bun", "q.ts"] } } }).find((x) => x.id === "landing-queue-observation")!.status).toBe("ready");
+  expect(active({ land: { queue_support: "queue" } }).status).toBe("trial-ready");
+  expect(active({}).status).toBe("blocked");
+});

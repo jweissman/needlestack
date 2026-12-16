@@ -422,10 +422,13 @@ export function responsibilitiesOf(r: Readiness, config: { support?: Record<stri
     {
       id: "active-landing",
       name: "active landing orchestration",
-      status: external || queue ? "trial-ready" : "blocked",
-      reasons: external || queue
-        ? [`${queue ? "[land] queue_support lands entries" : "[landing.external] shows a queue"}: orchestration is a separate decision from the gate and is never ready from this evidence`]
-        : ["no [landing.external] and no [land] queue_support: no landing queue or task is declared for hs to orchestrate"],
+      // An external queue is observed, never driven (issue #11): reading it gives hs no authority to land.
+      status: queue ? "trial-ready" : "blocked",
+      reasons: queue
+        ? ["[land] queue_support lands entries: orchestration is a separate decision from the gate and is never ready from this evidence"]
+        : external
+          ? ["[landing.external] is observed only: the repository's own script lands; hs does not yet watch CI around a landing, require full CI per entry, guard reverts or merge JSON sources key by key"]
+          : ["no [landing.external] and no [land] queue_support: no landing queue or task is declared for hs to orchestrate"],
     },
   ];
 }
