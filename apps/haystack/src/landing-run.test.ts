@@ -110,7 +110,7 @@ describe("hs landing run (NS-363)", () => {
     enqueue("alpha");
     enqueue("beta");
     const r = run();
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(3);
     const j = JSON.parse(r.out);
     expect(j.status).toBe("stopped");
     expect(j.stopped).toContain("trunk is red");
@@ -149,7 +149,7 @@ describe("hs landing run (NS-363)", () => {
     enqueue("alpha");
     enqueue("beta");
     const r = run();
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(4);
     expect(JSON.parse(r.out).status).toBe("stopped");
     expect(states()).toEqual({ alpha: "remote-red", beta: "queued" });
     expect(readQueue(root).items[0]!.why).toContain("reads red after this landed");

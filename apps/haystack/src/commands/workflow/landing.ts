@@ -54,6 +54,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
     if (!Number.isFinite(idle) || idle < 0) throw new Error("--idle wants a number of seconds");
     const report = await run.runQueue(ctx, trunkOf(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
     console.log(json ? JSON.stringify(report, null, 2) : run.renderRun(report));
+    if (report.code) return report.code;
     return report.status === "drained" || report.status === "idle" ? (report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;
   }
   if (action === "history") {
@@ -93,6 +94,7 @@ export const command: Command = {
     "landing run [--watch] [--idle SECONDS] [--apply] [--json]",
     "                                      the one runner for trunk, under a lease: lands queued entries in order (declared [land] queue_support, else hs land),",
     "                                      reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run",
+    "                                      [land] ci_status waits for CI on trunk before an entry and on the pushed sha after it; exit 3 trunk red before, 4 red after landing, 5 CI still running at ci_timeout",
     "                                      then [land] publish = \"push\" pushes trunk to its upstream, [land] tidy = true removes the landed lane",
     "landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue",
     "landing retire ID [ID...] --reason R [--apply]",

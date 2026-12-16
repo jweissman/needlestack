@@ -98,6 +98,10 @@ export function landPublishProblem(land: HaystackConfig["land"]): string | undef
     return `[land] publish = ${JSON.stringify(p)} is not a step hs knows; the only value is "push" (git push to the trunk's upstream). It is never a command.`;
   if (p === "push" && land?.queue_support)
     return "[land] queue_support owns publication; remove publish when using an external landing task";
+  for (const k of ["ci_poll", "ci_timeout"] as const) {
+    const v: unknown = land?.[k];
+    if (v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v >= 0)) return `[land] ${k} = ${JSON.stringify(v)} must be a number of seconds`;
+  }
   const t: unknown = land?.tidy;
   if (t !== undefined && typeof t !== "boolean") return `[land] tidy = ${JSON.stringify(t)} must be true or false`;
   return undefined;
@@ -402,6 +406,12 @@ export interface HaystackConfig {
     offload?: string;
     /** A support task `hs landing run` reads before each entry (NS-363): exit 0 is green, exit 1 red, anything else unknown. */
     trunk_status?: string;
+    /** NS-558: a support task `hs landing run` asks for CI on one sha, given the sha as "$1": exit 0 green, 1 red, 2 still running or not started, anything else unknown. */
+    ci_status?: string;
+    /** NS-558: seconds between CI checks while waiting; default 15. */
+    ci_poll?: number;
+    /** NS-558: seconds a CI wait lasts before the run stops (the entry stays resumable); default 1800. */
+    ci_timeout?: number;
     /** A support task `hs landing run` lands each entry with, given the ref names as "$@" (default: hs land). */
     queue_support?: string;
     /** NS-490: a named step `hs landing run` takes after each landing. Only "push": git push to the trunk's configured upstream. Anything else is refused. */

@@ -136,6 +136,9 @@ hs landing run --apply --watch --idle 60   # keep taking new entries; exit after
 [land]
 trunk_status  = "trunk"            # a [support.trunk] task: exit 0 green, exit 1 red, anything else unknown
 queue_support = "land-one"         # a [support.land-one] task that lands one entry, given its ref names as "$@"; default: hs land
+ci_status     = "ci"               # a [support.ci] task, given a sha as "$1": exit 0 CI green, 1 red, 2 still running, else unknown (NS-558)
+ci_poll       = 15                 # seconds between CI checks (default 15)
+ci_timeout    = 1800               # seconds a CI wait lasts before the run stops (default 1800)
 publish       = "push"             # after each landing, git push to trunk's upstream (the only value; never a command)
 tidy          = true               # after landing (and publishing), remove the landed lane, as hs lane remove --delete-branch
 ```
@@ -147,6 +150,16 @@ tidy          = true               # after landing (and publishing), remove the 
   failed, and the run says why. Only an entry tagged `mend` goes ahead on a red trunk. With no `trunk_status`
   declared, or a task that cannot answer (exit other than 0 or 1, refused, timed out), the status is *unknown*: the
   run proceeds and says so, and never reports green it has not seen.
+- **CI around a landing (NS-558).** With `ci_status` declared (a task, never a built-in call; for GitHub a script over
+  `gh run list --commit "$1"`), the run reads CI for trunk's head before gating an entry. Still running: it waits and
+  says so, checking every `ci_poll` seconds for up to `ci_timeout`; if trunk moves while it waits it reads the new head.
+  Red stops the queue (exit 3), except for a `mend` entry. After a `publish = "push"` it watches CI for the exact pushed
+  sha: green lands the entry (the lane is tidied only then), red moves it to `remote-red` and stops (exit 4), and a
+  timeout leaves it `waiting-for-ci` and stops (exit 5); running `hs landing run --apply` again resumes the watch without
+  landing or pushing twice. A remote that moved after the judgment is still the NS-578 rule above: `unpublished`, re-gate.
+  An unknown answer before the gate proceeds, saying so; after the push it is polled like a running one. Exit codes of
+  `hs landing run`: 0 drained or idle, 1 an entry failed, an unpublished entry, a refusal, 3 trunk red before landing,
+  4 red after landing or pushing (and while an entry is `remote-red`), 5 CI still running at the timeout.
 - **Each entry lands once, by a named route.** `queue_support` if declared (the repository's own procedure stays the
   executor; hs governs and records), else `hs land` (stack, gate once, fast-forward, receipt). Nothing else runs: there
   is no way to hand the run a command. Before it lands, each ref is re-resolved; one that moved since it was enqueued

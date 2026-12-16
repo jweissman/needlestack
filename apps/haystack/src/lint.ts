@@ -33,7 +33,7 @@ export interface LintResult {
 function builtinConsumes(config: HaystackConfig, name: string): boolean {
   if (name !== "land") return false;
   const l = config.land;
-  return [l?.support, l?.queue_support, l?.offload, l?.trunk_status].includes(name);
+  return [l?.support, l?.queue_support, l?.offload, l?.trunk_status, l?.ci_status].includes(name);
 }
 
 const SEVERITY = /^(S[0-3]|critical|major|minor|trivial|blocker|high|medium|low|\d+(\.\d+)?)$/i;

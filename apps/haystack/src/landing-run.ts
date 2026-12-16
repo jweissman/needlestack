@@ -11,6 +11,11 @@
 //   reads red moves the entry to remote-red and stops the run; a person resumes it once trunk is mended.
 // - Local-only landings recover from ancestry or receipts. Publishing uses the saved candidate and upstream ref,
 //   and reconciles that ref before retrying. An entry without durable publication evidence stops for inspection.
+// - CI (NS-558): with `[land] ci_status = "NAME"` (a support task given a sha: exit 0 the run for that sha is green, 1 red,
+//   2 still running or not started, anything else unknown) the run waits, bounded by `ci_timeout`, for CI on trunk's head
+//   before it gates an entry, and stops on red (3) unless the entry is a mend. With publish = "push" it then watches CI for
+//   the exact published sha: green lands the entry, red is remote-red and stops (4), and a timeout leaves the entry
+//   waiting-for-ci (5), which the next run picks up. Waits sleep through RunOptions.sleep, so tests never do.
 // Every move is an appended transition (NS-362); a dry run reads and plans and writes nothing.
 
 import { dirname } from "node:path";
@@ -36,7 +41,7 @@ export interface TrunkStatus {
 
 export interface Step {
   id: string;
-  outcome: "landed" | "already-landed" | "failed" | "remote-red" | "unpublished" | "skipped" | "would-land";
+  outcome: "landed" | "already-landed" | "waiting-for-ci" | "failed" | "remote-red" | "unpublished" | "skipped" | "would-land";
   why: string;
 }
 
@@ -46,6 +51,8 @@ export interface RunReport {
   /** drained: nothing left to run. idle: --watch saw no new entry for the window. stopped: red trunk, remote-red or unpublished entry. refused: another runner holds the lease. */
   status: "drained" | "idle" | "stopped" | "refused";
   stopped?: string;
+  /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 5 CI still running at the timeout (the entry waits, resumable). */
+  code?: number;
   steps: Step[];
   notes: string[];
 }
@@ -56,6 +63,9 @@ export interface RunOptions {
   /** --watch: how long with nothing to do before the run ends. */
   idleMs?: number;
   pollMs?: number;
+  /** How the CI waits pass time and read it; tests inject both. */
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
   say?: (line: string) => void;
 }
 
@@ -71,6 +81,26 @@ export async function trunkStatus(ctx: RunContext): Promise<TrunkStatus> {
   if (r.status === "failed" && r.exit_code === 1) return { state: "red", declared: true, why: `repo:${name} says red${detail ? `: ${detail}` : ""}` };
   return { state: "unknown", declared: true, why: `repo:${name} could not say (${r.status}${r.exit_code != null ? `, exit ${r.exit_code}` : ""})${detail ? `: ${detail}` : ""}` };
 }
+
+export interface CiStatus {
+  state: "green" | "red" | "pending" | "unknown";
+  why: string;
+}
+
+/** CI for one sha, asked of the declared `[land] ci_status` task, given the sha as "$1". */
+export async function ciStatus(ctx: RunContext, sha: string): Promise<CiStatus> {
+  const name = ctx.config.land?.ci_status;
+  if (!name) return { state: "unknown", why: "no [land] ci_status declared" };
+  const r = await execute(ctx, queueWords({ run: `run-ci-${Date.now().toString(36)}`, capability: `repo:${name}`, args: [sha], origin: "direct" }), quiet);
+  const detail = whyFailed(r.outputs);
+  if (r.status === "passed") return { state: "green", why: `repo:${name} says CI is green on ${sha.slice(0, 8)}` };
+  if (r.status === "failed" && r.exit_code === 1) return { state: "red", why: `repo:${name} says CI is red on ${sha.slice(0, 8)}${detail ? `: ${detail}` : ""}` };
+  if (r.status === "failed" && r.exit_code === 2) return { state: "pending", why: `CI on ${sha.slice(0, 8)} is still running` };
+  return { state: "unknown", why: `repo:${name} could not say for ${sha.slice(0, 8)} (${r.status}${r.exit_code != null ? `, exit ${r.exit_code}` : ""})${detail ? `: ${detail}` : ""}` };
+}
+
+/** `[land] ci_poll` and `ci_timeout`, in seconds, as milliseconds. */
+export const ciTimes = (land: RunContext["config"]["land"]) => ({ pollMs: (land?.ci_poll ?? 15) * 1000, timeoutMs: (land?.ci_timeout ?? 1800) * 1000 });
 
 const trunkSha = (root: string, trunk: string) => {
   const r = Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", `${trunk}^{commit}`], { cwd: root, stdout: "pipe", stderr: "pipe" });
@@ -199,7 +229,12 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
   if (bad) throw new Error(bad);
   const publishing = ctx.config.land?.publish === "push";
   const tidying = ctx.config.land?.tidy === true;
-  for (const k of ["trunk_status", "queue_support"] as const) {
+  const ciDeclared = !!ctx.config.land?.ci_status;
+  const watchingCi = ciDeclared && publishing;
+  const { pollMs: ciPollMs, timeoutMs: ciTimeoutMs } = ciTimes(ctx.config.land);
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const clock = opts.now ?? Date.now;
+  for (const k of ["trunk_status", "queue_support", "ci_status"] as const) {
     const n = ctx.config.land?.[k];
     if (n && !resolve(ctx.config, `repo:${n}`)) throw new Error(`[land] ${k} = "${n}" names no [support.${n}] task`);
   }
@@ -210,10 +245,49 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
     let lastWork = Date.now();
     const move = (id: string, to: Parameters<typeof transition>[2], reason: string, trunkSha?: string) => apply && transition(root, id, to, { reason, apply: true, ...(trunkSha ? { trunkSha } : {}) });
     const note = (n: string) => report.notes.includes(n) || report.notes.push(n);
-    const thenDo = [publishing && `push ${trunk} to its upstream`, tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
+    const thenDo = [publishing && `push ${trunk} to its upstream`, watchingCi && "watch CI for the pushed sha", tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
     const via = ctx.config.land?.queue_support ? `repo:${ctx.config.land.queue_support}` : "hs land";
-    /** After a landing: publish, then tidy. Returns the words for the landed transition, or why the publish failed. */
-    const finish = async (item: QueueItem, landed?: string[], publication?: Publication): Promise<{ said: string[] } | { failed: string }> => {
+    /** NS-558: poll CI for one sha until it is green or red, or `budgetMs` passes. Says once that it is waiting. */
+    const waitCi = async (sha: string, budgetMs: number, unknownWaits: boolean, label: string): Promise<{ state: "green" | "red" | "unknown" | "timeout"; why: string }> => {
+      const start = clock();
+      let told = false;
+      for (;;) {
+        const s = await ciStatus(ctx, sha);
+        if (s.state === "green" || s.state === "red" || (s.state === "unknown" && !unknownWaits)) return s as { state: "green" | "red" | "unknown"; why: string };
+        if (!told) {
+          say(`waiting for CI on ${label}@${sha.slice(0, 8)} (${s.state === "pending" ? "still running" : "no answer yet"}; checking every ${ciPollMs / 1000}s, up to ${ciTimeoutMs / 1000}s)`);
+          told = true;
+        }
+        if (clock() - start + ciPollMs > budgetMs) return { state: "timeout", why: `${s.why}; gave up after ${Math.round((clock() - start) / 1000)}s` };
+        await sleep(ciPollMs);
+      }
+    };
+    /** Walk an entry to waiting-for-ci from wherever it is (each step an allowed transition). */
+    const toWaiting = (item: QueueItem) => {
+      const state = readQueue(root).items.find((i) => i.id === item.id)?.state ?? item.state;
+      const path = ["queued", "gating", "landing", "waiting-for-ci"] as const;
+      for (const to of path.slice(path.indexOf(state as (typeof path)[number]) + 1)) move(item.id, to, to === "waiting-for-ci" ? "published; watching CI for the pushed sha" : "resumed from evidence");
+    };
+    /** After publishing: watch CI for the exact sha. Returns true when the run must stop (red, or timed out and left waiting-for-ci). */
+    const watchPublished = async (item: QueueItem, sha: string, said: string[]): Promise<boolean> => {
+      toWaiting(item);
+      const w = await waitCi(sha, ciTimeoutMs, true, item.trunk);
+      if (w.state === "green") {
+        said.push(`CI green on ${sha.slice(0, 8)}`);
+        return false;
+      }
+      const red = w.state === "red";
+      const why = red ? `pushed ${sha.slice(0, 8)} and CI is red: ${w.why}` : `waiting for CI on pushed ${sha.slice(0, 8)}: ${w.why}; run hs landing run --apply again to keep watching`;
+      if (red) move(item.id, "remote-red", why);
+      report.steps.push({ id: item.id, outcome: red ? "remote-red" : "waiting-for-ci", why });
+      say(`${item.id}  ${why}`);
+      report.status = "stopped";
+      report.code = red ? 4 : 5;
+      report.stopped = `${item.id}: ${why}${red ? `; mend trunk, then hs landing resume ${item.id} --apply` : ""}`;
+      return true;
+    };
+    /** After a landing: publish, then tidy (a CI watch holds the tidy back until CI is green). Returns the words for the landed transition, or why the publish failed. */
+    const finish = async (item: QueueItem, landed?: string[], publication?: Publication, hold = false): Promise<{ said: string[] } | { failed: string }> => {
       const said: string[] = [];
       if (publishing) {
         if (!publication) return { failed: "no saved judged candidate and destination; inspect local and remote trunk before publishing" };
@@ -221,7 +295,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         if ("failed" in p) return { failed: p.failed };
         said.push(`published ${p.sha.slice(0, 8)}`);
       }
-      if (tidying) said.push(...(await tidy(root, item, landed)));
+      if (tidying && !hold) said.push(...(await tidy(root, item, landed)));
       return { said };
     };
     const unpublish = (item: QueueItem, failed: string) => {
@@ -259,6 +333,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       const redEntry = q.items.find((i) => i.trunk === trunk && i.state === "remote-red");
       if (redEntry) {
         report.status = "stopped";
+        report.code = 4;
         report.stopped = `${redEntry.id} is remote-red (${redEntry.why ?? "no reason"}); mend trunk, then hs landing resume ${redEntry.id} --apply`;
         return;
       }
@@ -297,8 +372,12 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           if (publication && !publishing) return void unpublish(item, "restore publish = push to reconcile the saved candidate");
           if (publishing && apply) {
             await requeueLeftOut(item, publication?.leftOut ?? [], publication?.candidate);
-            const f = await finish(item, publication?.landed, publication);
+            const f = await finish(item, publication?.landed, publication, watchingCi);
             if ("failed" in f) return void unpublish(item, f.failed);
+            if (watchingCi && publication) {
+              if (await watchPublished(item, publication.candidate, f.said)) return;
+              if (tidying) f.said.push(...(await tidy(root, item, publication.landed)));
+            }
             more = f.said.length ? `; ${f.said.join("; ")}` : "";
           }
           move(item.id, "landed", `already landed: ${ev}${more}`);
@@ -326,13 +405,37 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         }
         const mend = item.tags.includes("mend");
         // A dry run reads git only: it does not run the status task, which is a command.
+        // NS-558: trunk's head may still have CI running; wait for it (bounded), and follow trunk if it moves meanwhile.
+        let ci: { state: "green" | "red" | "unknown" | "timeout"; why: string; sha: string } | undefined;
+        if (apply && ciDeclared) {
+          const began = clock();
+          for (;;) {
+            const sha = trunkSha(root, item.trunk);
+            if (!sha) break;
+            const w = await waitCi(sha, Math.max(0, ciTimeoutMs - (clock() - began)), false, item.trunk);
+            ci = { ...w, sha };
+            if (w.state === "timeout" || trunkSha(root, item.trunk) === sha) break;
+            say(`trunk ${item.trunk} moved to ${trunkSha(root, item.trunk)?.slice(0, 8)} while waiting; reading CI again`);
+          }
+        }
+        if (ci?.state === "timeout") {
+          report.status = "stopped";
+          report.code = 5;
+          report.stopped = `${item.id} not started: CI on trunk ${item.trunk}@${ci.sha.slice(0, 8)} did not finish (${ci.why}); it stays queued, run again later`;
+          return;
+        }
         const before: TrunkStatus | undefined = apply ? await trunkStatus(ctx) : undefined;
+        if (ci?.state === "red" && !mend) {
+          waitingOnRed = true;
+          note(`${item.id}: waits, CI on trunk is red (${ci.why})`);
+          continue;
+        }
         if (before?.state === "red" && !mend) {
           waitingOnRed = true;
           note(`${item.id}: waits, trunk is red (${before.why})`);
           continue;
         }
-        const noted = !apply ? (ctx.config.land?.trunk_status ? `trunk status is read from repo:${ctx.config.land.trunk_status} before it runs` : "trunk status unknown (no [land] trunk_status declared)") : !before!.declared ? "trunk status unknown (no [land] trunk_status declared)" : before!.state === "unknown" ? `trunk status unknown: ${before!.why}` : before!.state === "red" ? `trunk is red; ${item.id} is a mend` : "";
+        const noted = !apply ? (ctx.config.land?.trunk_status ? `trunk status is read from repo:${ctx.config.land.trunk_status} before it runs` : "trunk status unknown (no [land] trunk_status declared)") : !before!.declared ? "trunk status unknown (no [land] trunk_status declared)" : before!.state === "unknown" ? `trunk status unknown: ${before!.why}` : before!.state === "red" || ci?.state === "red" ? `trunk is red; ${item.id} is a mend` : ci?.state === "unknown" ? `CI status unknown: ${ci.why}` : "";
         if (!apply) {
           report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}; ${noted}${thenDo ? `; then ${thenDo}` : ""}` });
           say(`${item.id}  would land via ${via}`);
@@ -363,7 +466,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         const out = done.leftOut ?? [];
         const requeued = await requeueLeftOut(item, out, l?.judged);
         // The entry waits for CI while the status is read (a status task may block until CI answers), so a crash then leaves it waiting-for-ci.
-        if (ctx.config.land?.trunk_status) move(item.id, "waiting-for-ci", "landed; reading trunk status");
+        if (ctx.config.land?.trunk_status || watchingCi) move(item.id, "waiting-for-ci", "landed; reading trunk status");
         const after = await trunkStatus(ctx);
         if (after.state === "red" && before!.state !== "red") {
           const why = `trunk reads red after this landed: ${after.why}`;
@@ -371,6 +474,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           report.steps.push({ id: item.id, outcome: "remote-red", why });
           say(`${item.id}  ${why}`);
           report.status = "stopped";
+          report.code = 4;
           report.stopped = `${item.id}: ${why}; mend trunk, then hs landing resume ${item.id} --apply`;
           return;
         }
@@ -382,10 +486,14 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         const tail = [local, status].filter(Boolean).join("; ");
         const why0 = ["landed" + (local ? ` ${local}` : ""), status].filter(Boolean).join("; ");
         const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}${tail ? `; ${tail}` : ""}` : why0;
-        const f = await finish(item, out.length ? done.landed : undefined, saved);
+        const f = await finish(item, out.length ? done.landed : undefined, saved, watchingCi);
         if ("failed" in f) {
           unpublish(item, f.failed);
           return;
+        }
+        if (watchingCi && saved) {
+          if (await watchPublished(item, saved.candidate, f.said)) return;
+          if (tidying) f.said.push(...(await tidy(root, item, out.length ? done.landed : undefined)));
         }
         const full = [why, ...f.said].join("; ");
         move(item.id, "landed", full);
@@ -402,6 +510,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           continue;
         }
         report.status = "stopped";
+        report.code = 3;
         report.stopped = "trunk is red; only entries tagged mend proceed";
         return;
       }
