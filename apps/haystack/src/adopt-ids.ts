@@ -5,7 +5,7 @@
 // numbers, never edits a source, and never writes the census.
 
 import { existsSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { mkdirSync } from "node:fs";
 import type { Unidentified } from "../../../packages/provider/src/index.ts";
 import { unidentifiedFault } from "../../../packages/provider/src/index.ts";

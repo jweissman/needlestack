@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { readCensus, type Census } from "./providers.ts";
 import { lostAt } from "./lost.ts";
+import { gitText } from "./git.ts";
 
 export interface Identities {
   items: string[];
@@ -19,8 +20,7 @@ const MOST = 12;
 /** The last commit that touched `text` in `file`, for a fault that must say where an ID was last seen. */
 function lastSeen(root: string, file: string | undefined, text: string): string {
   if (!file) return "";
-  const r = Bun.spawnSync(["git", "log", "-1", "--format=%h", "-S", text, "--", file], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  const sha = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+  const sha = gitText(root, "log", "-1", "--format=%h", "-S", text, "--", file);
   return sha ? ` (last touched at ${sha})` : "";
 }
 

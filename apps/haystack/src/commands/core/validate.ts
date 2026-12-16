@@ -1,7 +1,4 @@
-// hs validate (NS-295: one file per command, NS-382: the directory is the registry).
-
 import { readRegister } from "../../register.ts";
-import { one, check } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function validateRun(call: Call): Promise<number | undefined> {

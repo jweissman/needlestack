@@ -14,7 +14,8 @@ import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { cached, keepPass, passFor, readings, recordReading, series, type PassRecord } from "./measure.ts";
-import { isDefect, isWork, readRegister, select } from "./register.ts";
+import { isDefect, isWork, readRegister } from "./register.ts";
+import { gitText } from "./git.ts";
 
 export interface RunContext {
   root: string;
@@ -139,17 +140,14 @@ export function revisionNow(root: string): string {
 
 /** HEAD, abbreviated; null outside a repository or before the first commit. Asked once per memoScope (NS-521). */
 export function headOf(root: string): string | null {
-  return memoized(root, "head", () => {
-    const r = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stderr: "ignore" });
-    return r.exitCode === 0 ? r.stdout.toString().trim() : null;
-  });
+  return memoized(root, "head", () => gitText(root, "rev-parse", "--short", "HEAD") ?? null);
 }
 
 /** `git status --porcelain`, trimmed. Asked once per memoScope (NS-521). */
 export function statusPorcelain(root: string): string {
   // Inside a report's scope the one `status -z` answers this too (the same paths, one process).
   if (inScope()) return statusLines(statusZ(root) ?? "").join("\n");
-  return Bun.spawnSync(["git", "status", "--porcelain"], { cwd: root, stderr: "ignore" }).stdout.toString().trim();
+  return gitText(root, "status", "--porcelain") ?? "";
 }
 
 export interface ShellResult {

@@ -5,9 +5,10 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { commonDirOf, refExistsFromFiles } from "./gitmemo.ts";
 import { releaseLeases } from "./leases.ts";
+import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 
 export type LaneKind = "clone" | "worktree" | "adopted";
 
@@ -63,7 +64,7 @@ export const CLONE_UNDER_MB = 10;
  * lane is found by its path in lanes.json.
  */
 export async function laneHere(root: string): Promise<string | undefined> {
-  const own = Bun.spawnSync(["git", "config", "--get", "haystack.lane"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
+  const own = (gitText(root, "config", "--get", "haystack.lane") ?? "");
   if (own) return own;
   const real = (p: string) => {
     try {
@@ -75,19 +76,8 @@ export async function laneHere(root: string): Promise<string | undefined> {
   return (await readLanes(root)).find((l) => real(l.path) === real(root))?.id;
 }
 
-function git(cwd: string, ...args: string[]): string {
-  const r = Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
-  if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
-  return r.stdout.toString();
-}
-
-function tryGit(cwd: string, ...args: string[]): string | undefined {
-  try {
-    return git(cwd, ...args);
-  } catch {
-    return undefined;
-  }
-}
+const git = gitStrict;
+const tryGit = gitRaw;
 
 /** The shared .git directory, the same from the main checkout and every worktree. */
 export function commonDir(root: string): string {
@@ -168,7 +158,7 @@ export function worktrees(root: string): Worktree[] {
   return all.slice(1);
 }
 
-const ok = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
+const ok = gitOk;
 
 const count = (cwd: string, range: string) => Number(tryGit(cwd, "rev-list", "--count", range)?.trim() ?? NaN);
 

@@ -21,6 +21,7 @@ import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
 import { branchRows, gitDirOf, memoized } from "./gitmemo.ts";
 import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
 import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
+import { gitText } from "./git.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
 export interface NotRun {
@@ -109,10 +110,7 @@ function count<T>(xs: T[], key: (x: T) => string): Record<string, number> {
   return Object.fromEntries(Object.entries(out).sort((a, b) => b[1] - a[1]));
 }
 
-function git(root: string, ...args: string[]): string | null {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore" });
-  return r.exitCode === 0 ? r.stdout.toString().trim() : null;
-}
+const git = (root: string, ...args: string[]) => gitText(root, ...args) ?? null;
 
 /** The checked-out branch, read from HEAD (no process); null when HEAD is detached. */
 function branchOf(root: string): string | null {
@@ -150,8 +148,7 @@ async function lanesOf(ctx: RunContext, stateOf: (id: string) => string | undefi
       let sha: string | undefined;
       let ahead: number;
       if (l.kind === "clone") {
-        const r = Bun.spawnSync(["git", "rev-list", "--count", `${l.base}..HEAD`], { cwd: l.path, stdout: "pipe", stderr: "ignore" });
-        ahead = Number(r.stdout.toString().trim());
+        ahead = Number(git(l.path, "rev-list", "--count", `${l.base}..HEAD`) ?? 0);
       } else {
         const b = by.get(l.branch);
         sha = b?.sha;

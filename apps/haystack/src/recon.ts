@@ -1,6 +1,8 @@
 // Recon: a cheap, deterministic portrait of the repository from git and the
 // tracked tree. No model involved; every number says what it counted.
 
+import { gitRaw } from "./git.ts";
+
 export interface Recon {
   window_days: number;
   files: { tracked: number; by_area: { area: string; files: number; tests: number }[]; by_extension: Record<string, number> };
@@ -14,10 +16,7 @@ export interface Recon {
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|tests|__tests__)\//;
 const SOURCE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/;
 
-function git(root: string, ...args: string[]): string {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore", maxBuffer: 64 * 1024 * 1024 });
-  return r.exitCode === 0 ? r.stdout.toString() : "";
-}
+const git = (root: string, ...args: string[]) => gitRaw(root, ...args) ?? "";
 
 export async function recon(root: string, windowDays = 30): Promise<Recon> {
   const tracked = git(root, "ls-files").split("\n").filter(Boolean);

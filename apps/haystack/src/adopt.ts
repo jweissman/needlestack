@@ -14,6 +14,7 @@ import { MISSING_DEPENDENCY, missingPath, missingPathHint, prepareWorktree, tail
 import { localState } from "./ledger.ts";
 import { isPure } from "./state.ts";
 import { pinnable, toolVersion } from "./version.ts";
+import { gitOk, gitRaw, gitText } from "./git.ts";
 
 /** The hs running now, to run again as a child: a compiled hs is its own executable (its entry is embedded). */
 export function selfArgv(): string[] {
@@ -483,8 +484,6 @@ export function completenessOf(cases: ParityCase[]): Completeness {
 /** The one list of cases a parity run must run: shadow readiness reads it too. */
 export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"] as const;
 
-const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
-
 type Declared = { file: string; line: number };
 type Kind = "item" | "pin" | "capability";
 interface Manifest {
@@ -576,7 +575,7 @@ function resolveDeclared(cwd: string, d: DeclaredSpec): { decl: Declaration } | 
 function candidatesFor(cwd: string, id: string, inputs: string[] | undefined, exclude: Set<string>, command: string): Declaration[] {
   const files = new Set<string>();
   if (inputs?.length) for (const g of inputs) for (const f of new Bun.Glob(g).scanSync({ cwd, onlyFiles: true })) files.add(f);
-  else for (const f of git(cwd, "ls-files").stdout.toString().split("\n").filter(Boolean)) files.add(f);
+  else for (const f of (gitRaw(cwd, "ls-files") ?? "").split("\n").filter(Boolean)) files.add(f);
   const script = new Set(command.split(/\s+/).filter((t) => existsSync(join(cwd, t))));
   const re = named(id);
   const found: { d: Declaration; score: number }[] = [];
@@ -602,7 +601,7 @@ function candidatesFor(cwd: string, id: string, inputs: string[] | undefined, ex
 
 /** What a mutation changed in the worktree, from git: the lines it deleted, as `file:3` or `file:3-4`, and their text. */
 function changedLines(cwd: string): { where: string; deleted: { path: string; line: number; text: string }[] } {
-  const diff = git(cwd, "diff", "-U0", "--no-color").stdout.toString();
+  const diff = (gitRaw(cwd, "diff", "-U0", "--no-color") ?? "");
   const spans: string[] = [];
   const deleted: { path: string; line: number; text: string }[] = [];
   let path = "";
@@ -644,14 +643,14 @@ export function mutationHint(cwd: string, kind: Kind, d: Declaration): string {
 
 /** What one worktree needs before any case: added at HEAD, [adopt] link and setup, and a census made when the repository has none yet. */
 function bootstrap(root: string, config: HaystackConfig, census: string | undefined, wt: string, hs: (...a: string[]) => unknown, t0: number): { ok: boolean; problem?: string[]; setupMs: number; censusMs: number; restore: () => void } {
-  const added = git(root, "worktree", "add", "--detach", "-q", wt, "HEAD");
+  const added = Bun.spawnSync(["git", "worktree", "add", "--detach", "-q", wt, "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" });
   if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
   const prepared = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
   const setupMs = Math.round(performance.now() - t0);
   let censusMs = 0;
   // The census, and the linked paths: a symlink is untracked unless .gitignore matches it as a file, and git clean would remove it.
   const keep = [...(census ? [census] : []), ...(config.adopt?.link ?? []).map((l) => l.replace(/\/+$/, ""))].flatMap((e) => ["-e", e]);
-  const restore = () => void (git(wt, "checkout", "--", "."), git(wt, "clean", "-fdq", ...keep));
+  const restore = () => void (gitOk(wt, "checkout", "--", "."), gitOk(wt, "clean", "-fdq", ...keep));
   if (!prepared.ok) return { ok: false, problem: prepared.problem!, setupMs, censusMs, restore };
   // A census not yet committed is made here, in the worktree: the harness needs one; the repository's is untouched.
   if (census && !existsSync(join(wt, census))) {
@@ -693,7 +692,7 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
   const provider = name ? config.provider?.[name] : undefined;
   if (!name || !provider?.command) throw new Error("no provider to compare: hs adopt provider --command CMD, or [adopt] provider = NAME");
   const oracle = config.adopt?.oracle;
-  const revision = git(root, "rev-parse", "HEAD").stdout.toString().trim();
+  const revision = (gitText(root, "rev-parse", "HEAD") ?? "");
   const wt = mkdtempSync(join(tmpdir(), "hs-adopt-parity-"));
   const cases: ParityCase[] = [];
   const t0 = performance.now();
@@ -734,7 +733,7 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
     setupMs = boot.setupMs;
     censusMs = boot.censusMs;
     if (!boot.ok) return finishRun([{ side: "worktree setup", what: "the worktree could not be prepared", lines: boot.problem! }]);
-    const wtState = git(wt, "rev-parse", "--absolute-git-dir").stdout.toString().trim();
+    const wtState = (gitText(wt, "rev-parse", "--absolute-git-dir") ?? "");
     const restore = boot.restore;
     const base = prov(wt, provider.command);
     const gates = (removed: string[]) => ({
@@ -840,7 +839,7 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
     cases.push({ case: "linked worktree", kind: "state", removed: [], verdict: unchanged.verdict, why: `every case ran in a linked worktree; unchanged there: ${unchanged.why}` });
     cases.push({ ...judge({ case: "recovery", kind: "source", removed: [], ...gates([]) }, false), case: "recovery" });
   } finally {
-    git(root, "worktree", "remove", "--force", wt);
+    gitOk(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
   }
   return finishRun();
@@ -890,7 +889,7 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
   const provider = name ? config.provider?.[name] : undefined;
   if (!name || !provider?.command) throw new Error("no provider to mutate: hs adopt provider --command CMD, or [adopt] provider = NAME");
   const oracle = config.adopt?.oracle;
-  const revision = git(root, "rev-parse", "HEAD").stdout.toString().trim();
+  const revision = (gitText(root, "rev-parse", "HEAD") ?? "");
   const wt = mkdtempSync(join(tmpdir(), "hs-adopt-mutations-"));
   const t0 = performance.now();
   const times = { provider: [] as number[], hs: 0, oracle: 0 };
@@ -1014,7 +1013,7 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
     }
     return report();
   } finally {
-    git(root, "worktree", "remove", "--force", wt);
+    gitOk(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
   }
 }

@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join, posix } from "node:path";
 import { GROUPS, booleanFlags, manPage, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { context, options } from "./commands/kit.ts";
+import { gitText } from "./git.ts";
 
 const REPO = "https://github.com/jweissman/needlestack";
 
@@ -119,7 +120,7 @@ export function commandPage(c: Command): string {
   return `<h1>hs ${esc(c.name)}</h1><p>${esc(c.summary)}</p><pre><code>${esc(manPage(c))}</code></pre><p><a href="index.html">All commands</a></p>`;
 }
 
-const gitHead = (root: string) => Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || "unknown";
+const gitHead = (root: string) => gitText(root, "rev-parse", "--short", "HEAD") || "unknown";
 
 /** Every static page of the site, by path: the documents, the command index and one page per listed command. */
 /** The registry comes from the caller (Call.commands), so this module need not import the index that lists it. */

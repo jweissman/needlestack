@@ -9,6 +9,7 @@ import { allCapabilities, type Atlas } from "./atlas.ts";
 import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, verdictWords, type Envelope } from "./evidence.ts";
 import { pinNext } from "./execute.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { gitRaw } from "./git.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
 export const MARKER = "<!-- haystack:ci -->";
@@ -32,10 +33,7 @@ export interface CiReport {
   unclaimed?: string[];
 }
 
-function git(root: string, ...args: string[]): string | undefined {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore" });
-  return r.exitCode === 0 ? r.stdout.toString() : undefined;
-}
+const git = gitRaw;
 
 /** The merge base of REF and HEAD, so the report covers only this branch's work. */
 export function mergeBase(root: string, ref: string): string {

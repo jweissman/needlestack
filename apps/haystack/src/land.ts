@@ -17,6 +17,7 @@ import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
 import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
+import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 
 const trunkGates = new Map<string, GateResult>();
 
@@ -116,14 +117,8 @@ export interface LandOptions {
   ownSource?: string;
 }
 
-function git(cwd: string, ...args: string[]): string {
-  const r = Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
-  if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr.toString().trim()}`);
-  return r.stdout.toString().trim();
-}
-
-const okGit = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
-const ok = okGit;
+const git = (cwd: string, ...args: string[]) => gitStrict(cwd, ...args).trim();
+const ok = gitOk;
 
 /** A lane id (or its register item), else a local branch; a clone lane's commits are fetched home first. */
 export async function findChange(root: string, name: string): Promise<Change | undefined> {
@@ -200,10 +195,7 @@ export function configChange(trunk: RunContext["config"], head: RunContext["conf
 }
 
 /** A file's text at a revision, or undefined when it is not there. */
-const showAt = (cwd: string, rev: string, path: string): string | undefined => {
-  const r = Bun.spawnSync(["git", "show", `${rev}:${path}`], { cwd, stdout: "pipe", stderr: "pipe" });
-  return r.exitCode === 0 ? r.stdout.toString() : undefined;
-};
+const showAt = (cwd: string, rev: string, path: string): string | undefined => gitRaw(cwd, "show", `${rev}:${path}`);
 
 /**
  * NS-403: the baselines (a ratchet's, a boundary's, the register census) a batch loosens between trunk (`from`) and the batch head: a ratchet's number moved
@@ -252,7 +244,7 @@ export function baselineLoosening(cwd: string, from: string, head: string, confi
   return out;
 }
 
-const whoAmI = (root: string) => Bun.spawnSync(["git", "config", "user.name"], { cwd: root, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim() || process.env.USER || "unknown";
+const whoAmI = (root: string) => gitText(root, "config", "user.name") || process.env.USER || "unknown";
 
 const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
@@ -272,12 +264,11 @@ export function registerDriver(root: string, config: RunContext["config"], dir: 
 
 /** Put one change on top of the integration head; leaves the worktree clean either way. */
 function stack(wt: string, change: Change, base: string, strategy: Strategy, driver: string[] = []): Pick<ChangeResult, "status" | "detail"> {
-  const ok = (cwd: string, ...args: string[]) => okGit(cwd, ...driver, ...args);
+  const ok = (cwd: string, ...args: string[]) => gitOk(cwd, ...driver, ...args);
   const range = `${base}..${change.branch}`;
   if (strategy === "rebase-ff") {
     // NS-494: commits whose patch is already on the stack (a lane rebased onto another lane carries its commits) are skipped, as git rebase does, by patch-id.
-    const cherry = Bun.spawnSync(["git", "cherry", "HEAD", change.branch, base], { cwd: wt, stdout: "pipe", stderr: "pipe" });
-    const fresh = cherry.exitCode === 0 ? cherry.stdout.toString().split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2)) : undefined;
+    const fresh = gitRaw(wt, "cherry", "HEAD", change.branch, base)?.split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2));
     if (fresh && !fresh.length) return { status: "stacked" };
     if (ok(wt, "cherry-pick", "--allow-empty", ...(fresh ?? [range]))) return { status: "stacked" };
     ok(wt, "cherry-pick", "--abort");
@@ -317,7 +308,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const landedTips = new Map((await readLanes(root)).flatMap((l) => (l.landed ? [[l.id, l.landed.tip] as const] : [])));
   const baseOf = (c: Change): string => {
     const tip = c.lane ? landedTips.get(c.lane) : undefined;
-    return tip && okGit(root, "merge-base", "--is-ancestor", tip, c.branch) ? tip : git(root, "merge-base", from, c.branch);
+    return tip && gitOk(root, "merge-base", "--is-ancestor", tip, c.branch) ? tip : git(root, "merge-base", from, c.branch);
   };
 
   const id = `land-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -424,7 +415,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     const judge = async (h: string, failFast = false): Promise<{ gate: GateResult; change?: ConfigChange }> => {
       let cfg = config;
       let found: ConfigChange | undefined;
-      if (!okGit(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
+      if (!gitOk(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
         cfg = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt) : ({} as typeof config);
         found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"));
       }
@@ -497,7 +488,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     // old hs not understanding the new config. Branch code is never run from here: say so and print the command that judges it with the batch's own hs.
     if (gate && !gate.passed && batchHead !== from) {
       const files = ownSourceChanged(root, from, batchHead, opts.ownSource);
-      if (files.length && !okGit(wt, "diff", "--quiet", from, batchHead, "--", ".haystack")) {
+      if (files.length && !gitOk(wt, "diff", "--quiet", from, batchHead, "--", ".haystack")) {
         const lanes = await readLanes(root);
         const lane = changes.length === 1 ? lanes.find((l) => l.id === changes[0]!.lane) : undefined;
         selfJudged = { files: files.slice(0, 5), command: `bun ${lane ? lane.path : "<the batch's checkout>"}/bin/hs land ${changes.map((c) => c.name).join(" ")}` };
@@ -553,8 +544,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     for (const c of changes) {
       const lane = lanes.find((l) => l.id === c.lane);
       if (!lane || !existsSync(lane.path)) continue;
-      const r = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: lane.path, stdout: "pipe", stderr: "pipe" });
-      const files = r.exitCode === 0 ? r.stdout.toString().split("\n").filter(Boolean).map((l) => l.slice(3)) : [];
+      const files = (gitRaw(lane.path, "status", "--porcelain", "--untracked-files=all") ?? "").split("\n").filter(Boolean).map((l) => l.slice(3));
       if (files.length) uncommitted.push({ name: c.name, files });
     }
   }

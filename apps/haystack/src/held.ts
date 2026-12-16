@@ -44,8 +44,7 @@ export function leaves(value: unknown, path = ""): { path: string; value: number
 
 /** When the source last changed in git (a day), or undefined outside git. */
 export function freshness(root: string, source: string): string | undefined {
-  const r = Bun.spawnSync(["git", "log", "-1", "--format=%cs", "--", source], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  return r.exitCode === 0 ? r.stdout.toString().trim() || undefined : undefined;
+  return gitText(root, "log", "-1", "--format=%cs", "--", source) || undefined;
 }
 
 /** Judges a reading with slack: within `slack` of the baseline the wrong way still holds. */
@@ -82,3 +81,4 @@ export function heldResults(name: string, h: HeldSource, baselineText: string, t
     return { ...r, reading, status: judgeWithSlack(compare, reading, value, h.slack) };
   });
 }
+import { gitText } from "./git.ts";

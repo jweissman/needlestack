@@ -1,6 +1,4 @@
-// hs pins (NS-295: one file per command, NS-382: the directory is the registry).
-
-import { RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
+import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function pinsRun(call: Call): Promise<number | undefined> {

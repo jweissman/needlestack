@@ -1,5 +1,3 @@
-// hs doctor (NS-295: one file per command, NS-382: the directory is the registry).
-
 import { basename } from "node:path";
 import type { Call, Command } from "../registry.ts";
 

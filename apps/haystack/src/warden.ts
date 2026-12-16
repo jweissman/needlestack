@@ -24,7 +24,7 @@ import { listLanes, type LaneView } from "./lanes.ts";
 import { plan } from "./plan.ts";
 import { readNominations } from "./intake.ts";
 import { readRegister, type Item } from "./register.ts";
-import { currentSprint, readSprints, sprintLift, streamOf, streamsOf } from "./sprint.ts";
+import { sprintLift, streamOf, streamsOf } from "./sprint.ts";
 import { localState } from "./ledger.ts";
 
 export interface Burnable {

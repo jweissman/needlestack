@@ -1,6 +1,4 @@
-// hs gate (NS-295: one file per command, NS-382: the directory is the registry).
-
-import { one, RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
+import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function gateRun(call: Call): Promise<number | undefined> {

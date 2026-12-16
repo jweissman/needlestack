@@ -12,6 +12,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./state.ts";
+import { gitRaw } from "./git.ts";
 
 /** The files that exist only for Haystack: removing hs removes them. The register and the atlas are plain Markdown and stay. */
 export function haystackFiles(root: string, config: HaystackConfig): string[] {
@@ -40,7 +41,7 @@ export interface Upkeep {
 /** The upkeep measures over the last `days` of history and of this clone's receipts. */
 export function upkeep(root: string, config: HaystackConfig, days = 90, now = new Date()): Upkeep {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
-  const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString();
+  const git = (...a: string[]) => gitRaw(root, ...a) ?? "";
   const atlas = config.atlas?.source;
   const own = new Set([...haystackFiles(root, config), ".haystack", ".github/workflows/haystack.yml"]);
   const log = git("log", `--since=${since}`, "--no-merges", "--format=\u0001%h %s", "--name-only");
@@ -151,7 +152,7 @@ export function offboardPlan(root: string, config: HaystackConfig): Offboard {
         return rest ? { name, next: rest } : { name };
       });
   } catch {}
-  const tracked = Bun.spawnSync(["git", "ls-files"], { cwd: root, stdout: "pipe", stderr: "ignore" }).stdout.toString().split("\n").filter(Boolean);
+  const tracked = (gitRaw(root, "ls-files") ?? "").split("\n").filter(Boolean);
   const edit: Offboard["edit"] = [];
   for (const f of tracked) {
     if (files.includes(f) || f === "package.json" || !/(^|\/)(Makefile|makefile|GNUmakefile|justfile|Justfile|Taskfile\.ya?ml)$|^\.github\/workflows\/.+\.ya?ml$|\.(sh|toml|cfg)$|^\.pre-commit-config\.yaml$/.test(f)) continue;

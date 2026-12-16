@@ -1,10 +1,10 @@
 // Gates: a named list of requirements over checks, register rules and support
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
-import { commandText, type Gate } from "../../../packages/protocol/src/index.ts";
-import { boundariesVerdict, checkPins, lintObservation, execute, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
-import { envelope, outcomeOf, outcomeRow, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
-import { readRegister, type Item } from "./register.ts";
+import { commandText } from "../../../packages/protocol/src/index.ts";
+import { boundariesVerdict, checkPins, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
+import { envelope, outcomeOf, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
+import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

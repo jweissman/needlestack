@@ -1,6 +1,3 @@
-// hs sprint (NS-295: one file per command, NS-382: the directory is the registry).
-
-import { one } from "../kit.ts";
 import { sprintRun } from "./_sprint.ts";
 import type { Command } from "../registry.ts";
 

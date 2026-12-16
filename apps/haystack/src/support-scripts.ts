@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { builtinWords } from "./aliases.ts";
 import { memoized } from "./gitmemo.ts";
 import type { HaystackConfig, SupportTask } from "../../../packages/protocol/src/index.ts";
+import { gitRaw } from "./git.ts";
 
 export const SUPPORT_DIR = "script";
 const HEAD_LINES = 5;
@@ -36,9 +37,9 @@ export function discoverScripts(root: string, dir: string): Scripts {
 
 function scanScripts(root: string, dir: string): Scripts {
   const out: Scripts = { dir, tasks: {}, undescribed: [] };
-  const ls = Bun.spawnSync(["git", "ls-files", "-s", "--", `${dir}/`], { cwd: root, stderr: "ignore" });
-  if (ls.exitCode !== 0) return out;
-  for (const line of ls.stdout.toString().split("\n")) {
+  const ls = gitRaw(root, "ls-files", "-s", "--", `${dir}/`);
+  if (ls === undefined) return out;
+  for (const line of ls.split("\n")) {
     const m = /^(\d+) \S+ \d+\t(.+)$/.exec(line);
     if (!m || m[1] !== "100755") continue;
     const path = m[2]!;

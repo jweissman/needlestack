@@ -12,7 +12,7 @@ import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins, checkAtlasPins } from "./pins.ts";
 import { gateProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
-import { DEFAULT_KINDS, within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
+import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 
 export interface LintIssue {
   level: "error" | "warning";

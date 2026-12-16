@@ -1,6 +1,4 @@
-// hs adopt (NS-295: one file per command, NS-382: the directory is the registry).
-
-import { one, check } from "../kit.ts";
+import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function adoptRun(call: Call): Promise<number | undefined> {

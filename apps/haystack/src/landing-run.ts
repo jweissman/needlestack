@@ -30,6 +30,7 @@ import { landingHistory } from "./landing-history.ts";
 import { age, enqueue, readQueue, resolveRef, superseded, transition, type Publication, type QueueItem } from "./landing-queue.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
+import { gitOk, gitText } from "./git.ts";
 
 export type TrunkState = "green" | "red" | "unknown";
 export interface TrunkStatus {
@@ -102,12 +103,9 @@ export async function ciStatus(ctx: RunContext, sha: string): Promise<CiStatus> 
 /** `[land] ci_poll` and `ci_timeout`, in seconds, as milliseconds. */
 export const ciTimes = (land: RunContext["config"]["land"]) => ({ pollMs: (land?.ci_poll ?? 15) * 1000, timeoutMs: (land?.ci_timeout ?? 1800) * 1000 });
 
-const trunkSha = (root: string, trunk: string) => {
-  const r = Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", `${trunk}^{commit}`], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
-};
-const isAncestor = (root: string, sha: string, ref: string) => Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, ref], { cwd: root, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
-const refExists = (root: string, ref: string) => Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", ref], { cwd: root, stdout: "pipe", stderr: "pipe" }).exitCode === 0;
+const trunkSha = (root: string, trunk: string) => gitText(root, "rev-parse", "--verify", "--quiet", `${trunk}^{commit}`);
+const isAncestor = (root: string, sha: string, ref: string) => gitOk(root, "merge-base", "--is-ancestor", sha, ref);
+const refExists = (root: string, ref: string) => gitOk(root, "rev-parse", "--verify", "--quiet", ref);
 
 /** Why an entry's commits are already on trunk, if they are: each is an ancestor of trunk (here or its remote), or was stacked by a landed hs land. */
 export async function evidenceOf(root: string, item: QueueItem): Promise<string | undefined> {
@@ -132,10 +130,7 @@ function holder(root: string, trunk: string): string {
   }
 }
 
-function gitOutput(root: string, ...args: string[]): string | undefined {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
-}
+const gitOutput = gitText;
 
 function destination(root: string, trunk: string) {
   const remote = gitOutput(root, "config", "--get", `branch.${trunk}.remote`);

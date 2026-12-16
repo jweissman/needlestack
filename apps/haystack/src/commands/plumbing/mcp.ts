@@ -1,5 +1,3 @@
-// hs mcp (NS-295: one file per command, NS-382: the directory is the registry).
-
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 

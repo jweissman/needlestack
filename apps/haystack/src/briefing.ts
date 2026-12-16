@@ -17,6 +17,7 @@
 //   7. quiet           nothing to do
 
 import { age, readQueue, type Queue } from "./landing-queue.ts";
+import { gitText } from "./git.ts";
 
 export interface TrunkSignal {
   state: "green" | "red" | "unknown";
@@ -215,10 +216,7 @@ export async function gatherBriefing(ctx: import("./execute.ts").RunContext, inp
   // Lanes: landed, open, or refused at the current tip by the newest landing that took it.
   const views = (await listLanes(root).catch(() => [])).filter((l) => l.claimed && !l.missing);
   const receipts = (await landingHistory(root, new Date(0)).catch(() => [])).filter((l) => l.status !== "dry-run" && l.status !== "nothing-to-land");
-  const tipOf = (path: string) => {
-    const r = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: path, stdout: "pipe", stderr: "ignore" });
-    return r.exitCode === 0 ? r.stdout.toString().trim() : "";
-  };
+  const tipOf = (path: string) => gitText(path, "rev-parse", "HEAD") ?? "";
   const lanes: LaneSignal[] = views
     .filter((l) => !(l.landed && !l.ahead))
     .map((l) => {

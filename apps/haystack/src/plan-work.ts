@@ -12,6 +12,7 @@ import { allCapabilities, type Atlas } from "./atlas.ts";
 import { checkAtlasPins } from "./pins.ts";
 import { nextId, planAdd, type Item } from "./register.ts";
 import { overlap, words } from "./tidy.ts";
+import { gitRaw } from "./git.ts";
 
 export const PLAN_SCHEMA = 1;
 const COVERS = 0.75;
@@ -158,10 +159,7 @@ export interface Commit {
   subject: string;
 }
 
-const git = (root: string, args: string[]) => {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  return r.exitCode === 0 ? r.stdout.toString() : "";
-};
+const git = (root: string, args: string[]) => gitRaw(root, ...args) ?? "";
 
 /** The files of a capability: what its pins name as proof, and tracked files named for it. */
 export function capabilityFiles(root: string, atlas: Atlas, ids: string[]): string[] {

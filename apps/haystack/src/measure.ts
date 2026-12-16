@@ -8,7 +8,7 @@
 
 import { commonDirOf } from "./gitmemo.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { stat } from "node:fs/promises";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type Command } from "../../../packages/protocol/src/index.ts";

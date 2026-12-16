@@ -1,6 +1,3 @@
-// hs lint (NS-295: one file per command, NS-382: the directory is the registry).
-
-import { register, check } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function lintRun(call: Call): Promise<number | undefined> {

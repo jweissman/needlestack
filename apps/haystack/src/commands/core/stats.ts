@@ -1,7 +1,5 @@
-// hs stats (NS-295: one file per command, NS-382: the directory is the registry).
-
 import { MOVES } from "../moves.ts";
-import { one, register } from "../kit.ts";
+import { one } from "../kit.ts";
 import type { RunContext } from "../../execute.ts";
 import type { Call, Command } from "../registry.ts";
 

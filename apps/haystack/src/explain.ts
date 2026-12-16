@@ -7,7 +7,6 @@ import { allCapabilities, placer, type Atlas } from "./atlas.ts";
 import { readings } from "./measure.ts";
 import { checkAtlasPins, runName } from "./pins.ts";
 import { effectiveOf } from "./effective.ts";
-import { baseFields } from "./epics.ts";
 import { plan } from "./plan.ts";
 import { punchlist } from "./punchlist.ts";
 import { aliasOf, DEFECT_KINDS, parseRegister, stateWords, STATE_WORDS, type Item } from "./register.ts";

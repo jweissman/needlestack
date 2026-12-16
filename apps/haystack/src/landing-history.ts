@@ -4,6 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { closedOf, leftOut, proposedOf, type Landing } from "./land.ts";
 import { commonDir } from "./lanes.ts";
+import { gitRaw, gitText } from "./git.ts";
 
 /** The receipts newer than `since` (a Date), newest first. A receipt that cannot be read is skipped. */
 export async function landingHistory(root: string, since: Date): Promise<Landing[]> {
@@ -32,12 +33,12 @@ export interface Recovered {
  * git directory and do not travel with a clone; the closure commits do. Newest first.
  */
 export function recoveredClosures(root: string, since: Date, local: Landing[]): Recovered[] {
-  const r = Bun.spawnSync(["git", "log", "--first-parent", `--since=${since.toISOString()}`, "--extended-regexp", "--grep=^Land .*: close (its|their) register item", "--format=%H%x09%cI%x09%s"], { cwd: root, stderr: "ignore" });
-  if (r.exitCode !== 0) return [];
+  const log = gitRaw(root, "log", "--first-parent", `--since=${since.toISOString()}`, "--extended-regexp", "--grep=^Land .*: close (its|their) register item", "--format=%H%x09%cI%x09%s");
+  if (log === undefined) return [];
   const known = new Set(local.filter((l) => l.status === "landed").flatMap((l) => [...closedOf(l), ...l.changes.map((c) => c.tip ?? "")]));
   const heads = new Set(local.map((l) => l.head));
   const out: Recovered[] = [];
-  for (const line of r.stdout.toString().split("\n").filter(Boolean)) {
+  for (const line of log.split("\n").filter(Boolean)) {
     const [sha, at, subject] = line.split("\t") as [string, string, string];
     const m = /^Land (.+?): close (?:its|their) register items?$/.exec(subject);
     // git's --since is whole seconds: a closure in the same second as `since` passes it, so the window is applied here.
@@ -50,9 +51,9 @@ export function recoveredClosures(root: string, since: Date, local: Landing[]): 
 
 /** The committer time of a ref, for `--since REF`. */
 export function refTime(root: string, ref: string): Date {
-  const r = Bun.spawnSync(["git", "log", "-1", "--format=%cI", ref], { cwd: root, stderr: "pipe" });
-  if (r.exitCode !== 0) throw new Error(`--since ${ref}: not a ref in this repository`);
-  return new Date(r.stdout.toString().trim());
+  const at = gitText(root, "log", "-1", "--format=%cI", ref);
+  if (at === undefined) throw new Error(`--since ${ref}: not a ref in this repository`);
+  return new Date(at);
 }
 
 const two = (n: number) => String(n).padStart(2, "0");

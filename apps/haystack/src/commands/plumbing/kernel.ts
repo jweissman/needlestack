@@ -1,6 +1,4 @@
-// hs kernel (NS-295: one file per command, NS-382: the directory is the registry).
-
-import { one, context } from "../kit.ts";
+import { context } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function kernelRun(call: Call): Promise<number | undefined> {

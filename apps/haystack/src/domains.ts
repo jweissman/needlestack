@@ -8,6 +8,7 @@ import { join, normalize } from "node:path";
 import { checkBoundary, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { facetOf } from "./facets.ts";
 import type { Item } from "./register.ts";
+import { gitRaw } from "./git.ts";
 
 export const RISK_FORMULA = "risk = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10";
 /** score >= RISK_AT is `risk`; score >= WATCH_AT is `watch`; below, `ok`. */
@@ -120,9 +121,9 @@ async function filesByModule(root: string, b: BoundaryConfig): Promise<Map<strin
 /** Commits in the last CHURN_DAYS touching each module's files: one `git log`. */
 export function churnByModule(root: string, b: BoundaryConfig, days = CHURN_DAYS): Map<string, number> {
   const churn = new Map<string, number>(Object.keys(b.modules).map((m) => [m, 0]));
-  const r = Bun.spawnSync(["git", "log", `--since=${days}.days`, "--name-only", "--no-renames", "--format=%x00"], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  if (r.exitCode !== 0) return churn;
-  for (const commit of r.stdout.toString().split("\0")) {
+  const log = gitRaw(root, "log", `--since=${days}.days`, "--name-only", "--no-renames", "--format=%x00");
+  if (log === undefined) return churn;
+  for (const commit of log.split("\0")) {
     const mods = new Set(commit.split("\n").map((f) => f.trim()).filter(Boolean).map((f) => moduleOf(f, b.modules)).filter((m): m is string => !!m));
     for (const m of mods) churn.set(m, churn.get(m)! + 1);
   }

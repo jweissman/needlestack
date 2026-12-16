@@ -12,7 +12,7 @@
 // data: nothing in them is run or followed.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Postbox, type Post } from "../../../packages/postbox/src/postbox.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir } from "./ledger.ts";

@@ -12,7 +12,7 @@
 
 import { gitDirOf } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 
 export type StateClass = "authority" | "evidence" | "cache" | "history" | "personal" | "projection";
 

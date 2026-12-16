@@ -13,6 +13,7 @@ import { latest, read as readLedger } from "./ledger.ts";
 import { readNotes } from "./notes.ts";
 import { isDelivered, readRegister, type Item } from "./register.ts";
 import { cycle, streamsOf, type Sprint } from "./sprint.ts";
+import { gitRaw } from "./git.ts";
 
 export const DEFAULT_QUESTIONS = [
   "What went well?",
@@ -182,10 +183,7 @@ export function howCameIn(i: Item, added: Map<string, string>): string[] {
   return how;
 }
 
-const git = (root: string, ...args: string[]) => {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  return r.exitCode === 0 ? r.stdout.toString() : undefined;
-};
+const git = gitRaw;
 
 const sectionsOf = (text: string) => new Set([...text.matchAll(/^\[([A-Za-z0-9_-]+)[\].]/gm)].map((m) => m[1]!));
 

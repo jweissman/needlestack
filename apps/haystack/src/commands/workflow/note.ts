@@ -1,5 +1,3 @@
-// hs note (NS-295: one file per command, NS-382: the directory is the registry).
-
 import { userInfo } from "node:os";
 import { readRegister } from "../../register.ts";
 import { one, warnNearby } from "../kit.ts";

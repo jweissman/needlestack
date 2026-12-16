@@ -12,6 +12,7 @@ import { commandText, type AssessConfig } from "../../../packages/protocol/src/i
 import type { Atlas } from "./atlas.ts";
 import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
+import { gitText } from "./git.ts";
 
 export interface Promise_ {
   id: string;
@@ -233,7 +234,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
     base = mergeBase(ctx.root, opts.base ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
   } catch {
     // No remote to compare with: the uncommitted change.
-    base = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: ctx.root }).stdout.toString().trim() || "HEAD";
+    base = gitText(ctx.root, "rev-parse", "HEAD") || "HEAD";
   }
   const changed = changedFiles(ctx.root, base);
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
