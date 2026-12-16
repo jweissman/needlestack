@@ -188,7 +188,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: provider errors surface instead of a partial snapshot → apps/needle/src/github.test.ts › GitHub observer surfaces provider errors instead of recording a partial snapshot
 - `sessions` Who is working now — agent jobs, MCP and hs sessions
   - pin: an agent can be followed across its work by any part of its name → e2e/agents.e2e.test.ts › agents have names > follow an agent across its work, by any part of its name
-  - pin: telemetry posted to Space Needle over HTTP shows up in orientation → e2e/needle.e2e.test.ts › needle serve > telemetry posted over HTTP shows up in orientation
+  - pin: Haystack telemetry over HTTP shows up in orientation → e2e/needle.e2e.test.ts › needle serve > telemetry posted over HTTP shows up in orientation
 
 ### B. Coordination
 - `plan` Initiatives, next best, steering
