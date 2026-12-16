@@ -31,3 +31,12 @@ imports them too and moving them would create a pals-to-needle cycle.
 
 Anyone running these commands from hs today loses them until needle thaws. They are held work, so no adopter is
 affected. Moving them is a large diff. It lands alone, with the whole suite and `bun run test:frozen` green.
+
+## Addendum, same day: what hs sends to the frozen products leaves too
+
+At the S-13 close the code measured 29,625 lines, against a release bound of 29,200 and a target of 27,701. The bound had been raised at every close. What hs still does only for pals and needle moves out to apps/needle/src/from-hs, as the agent commands did:
+- `hs publish`, which writes reports to the postbox shelf for pals and widgets;
+- `hs nominations`, together with the part of intake that reads pals' nominations;
+- the telemetry that posts receipts to Space Needle.
+
+`hs tutor` stays, because it teaches adopters. The release bound comes back down to what the cut reaches, and it is not raised again without the owner (NS-549).
