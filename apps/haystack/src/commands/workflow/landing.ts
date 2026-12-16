@@ -53,7 +53,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
     const { trunkOf } = await import("../../lanes.ts");
     const idle = Number(one(o, "idle") ?? 30);
     if (!Number.isFinite(idle) || idle < 0) throw new Error("--idle wants a number of seconds");
-    const report = await run.runQueue(ctx, trunkOf(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
+    const report = await run.runQueue(ctx, trunkOf(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), verbose: o.flags.has("verbose"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
     console.log(json ? JSON.stringify(report, null, 2) : run.renderRun(report));
     if (report.code) return report.code;
     return report.status === "drained" || report.status === "idle" ? (report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;

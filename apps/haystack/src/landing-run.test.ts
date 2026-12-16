@@ -222,11 +222,19 @@ describe("hs landing run (NS-363)", () => {
     const { root, enqueue, states } = repo({ declared: false });
     enqueue("alpha");
     const r = hs(root, "landing", "run", "--apply");
-    expect(r.out).toContain("trunk status unknown (no [land] trunk_status declared)");
+    // NS-618: an undeclared trunk_status is not said by default (and never twice); --verbose says it, once
+    expect(r.out).not.toContain("trunk_status");
     expect(r.out).not.toContain("trunk green");
     expect(states()).toEqual({ alpha: "landed" });
     expect(existsSync(join(root, "alpha.txt"))).toBe(true);
     expect(readQueue(root).items[0]!.history[0]!.reason).toContain("unknown");
+  });
+
+  test("NS-618: --verbose says an undeclared trunk_status once", () => {
+    const { root, enqueue } = repo({ declared: false });
+    enqueue("alpha");
+    const r = hs(root, "landing", "run", "--apply", "--verbose");
+    expect(r.out.split("no [land] trunk_status declared").length - 1).toBe(1);
   });
 
   test("NS-590: without [land] publish it says landed on the local trunk, not pushed, and what pushes; an undeclared trunk status is left out", () => {
@@ -280,11 +288,11 @@ describe("hs landing run (NS-363)", () => {
     expect(lines[1]).toBe(`landing ${id} (3 lanes: alpha, beta, gamma)`);
   }, 30_000);
 
-  test("NS-567: with no trunk status declared the first line says so", () => {
+  test("NS-567: with no trunk status declared the first line says so only under --verbose (NS-618)", () => {
     const { root, enqueue } = repo({ declared: false });
     enqueue("alpha");
     const id = readQueue(root).items[0]!.id;
-    const lines = hs(root, "landing", "run", "--apply").out.split("\n");
+    const lines = hs(root, "landing", "run", "--apply", "--verbose").out.split("\n");
     expect(lines[0]).toContain("trunk main@");
     expect(lines[0]).toContain("status unknown");
     expect(lines.find((l) => l.startsWith("landing "))).toBe(`landing ${id} (1 lane: alpha)`);

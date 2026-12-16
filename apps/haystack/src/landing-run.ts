@@ -69,6 +69,8 @@ export interface RunOptions {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   say?: (line: string) => void;
+  /** NS-618: also say what is merely unset (no [land] trunk_status declared). */
+  verbose?: boolean;
 }
 
 const quiet = () => {};
@@ -461,16 +463,19 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           continue;
         }
         const noted = !apply ? (ctx.config.land?.trunk_status ? `trunk status is read from repo:${ctx.config.land.trunk_status} before it runs` : "trunk status unknown (no [land] trunk_status declared)") : !before!.declared ? "trunk status unknown (no [land] trunk_status declared)" : before!.state === "unknown" ? `trunk status unknown: ${before!.why}` : before!.state === "red" || ci?.state === "red" ? `trunk is red; ${item.id} is a mend` : ci?.state === "unknown" ? `CI status unknown: ${ci.why}` : "";
+        // NS-618: an undeclared trunk_status is a setting a new adopter has no reason to know: it is recorded, and said only under --verbose.
+        const unset = noted === "trunk status unknown (no [land] trunk_status declared)";
+        const aloud = unset && !opts.verbose ? "" : noted;
         if (!apply) {
-          report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}; ${noted}${thenDo ? `; then ${thenDo}` : ""}` });
+          report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}${aloud ? `; ${aloud}` : ""}${thenDo ? `; then ${thenDo}` : ""}` });
           say(`${item.id}  would land via ${via}`);
           continue;
         }
         // NS-567: the first thing a person sees, before the gate takes its time.
         const tip = trunkSha(root, item.trunk);
-        say(`trunk ${item.trunk}${tip ? `@${tip.slice(0, 8)}` : ""}: ${before!.declared ? before!.state : "status unknown"}`);
+        if (before!.declared || opts.verbose) say(`trunk ${item.trunk}${tip ? `@${tip.slice(0, 8)}` : ""}: ${before!.declared ? before!.state : "status unknown"}`);
         say(`landing ${item.id} (${item.refs.length} lane${item.refs.length === 1 ? "" : "s"}: ${item.refs.map((r) => r.name).join(", ")})`);
-        if (noted) say(`${item.id}  ${noted}; proceeding`);
+        if (aloud) say(`${item.id}  ${aloud}; proceeding`);
         const upstream = publishing ? destination(root, item.trunk) : undefined;
         move(item.id, "gating", `run by ${ctx.runner}${noted ? `; ${noted}` : ""}`, tip);
         worked = true;
