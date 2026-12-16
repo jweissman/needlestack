@@ -167,7 +167,7 @@ test("hs init proposes NAME-script for a built-in's name, and land only with [la
     expect(out).toContain("[support.land-script]");
     expect(out).toContain("[support.test]");
     expect(out).not.toMatch(/\[support\.(lint|release|land)\]/);
-    expect(out).not.toContain("[land]");
+    expect(out).not.toContain("support = ");
   } finally {
     await done(root);
   }

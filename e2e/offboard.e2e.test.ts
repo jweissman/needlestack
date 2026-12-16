@@ -12,7 +12,7 @@ describe("leaving Haystack", () => {
   afterAll(() => f.cleanup());
 
   test("adopt, use, then offboard: plain Markdown and tests remain, and nothing calls hs (NS-306)", async () => {
-    expect((await f.hs("init", "--apply")).code).toBe(0);
+    expect((await f.hs("init", "--apply", "--wire-test")).code).toBe(0);
     await f.write("Makefile", "check:\n\ths verify\n");
     f.git("add", "-A");
     f.git("commit", "-qm", "adopt hs");
