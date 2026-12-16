@@ -77,9 +77,9 @@ async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOp
   if (q.length) return { intent: "ship", command: "hs landing run --apply", why: `${q.length} queued to land` };
   // NS-589: a local branch ahead of trunk that nothing owns: see what landing would do (one for-each-ref, no per-branch git).
   const { trunkOf } = await import("../../lanes.ts");
-  const b = (await (await import("../../landing-queue.ts")).unlandedBranches(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk)))[0];
-  if (b) return { intent: "ship", command: `hs land ${b.branch} --dry-run`, why: `branch ${b.branch} has ${b.ahead} commit${b.ahead === 1 ? "" : "s"} not on trunk: see what landing would do` };
-  return undefined;
+  const lq = await import("../../landing-queue.ts");
+  const step = lq.shipBranches(await lq.unlandedBranches(ctx.root, trunkOf(ctx.root, ctx.config.land?.trunk)));
+  return step && { intent: "ship", ...step };
 }
 
 /** plan: the adopter's own plan (NS-531): the slice's live defects, then the queues' open entries, then recent ids. */

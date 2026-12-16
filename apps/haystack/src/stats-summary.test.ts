@@ -26,6 +26,7 @@ test("the opening sentence says what is in flight, what is blocked and what is n
   expect(headline(busy)).toBe("2 lanes in flight, 1 landing, 2 queued; 1 blocked (Q-1); next: resume or retire Q-1 (hs next)");
   const idle = { ...busy, queue: { landing: 0, queued: 0, blocked: [] } };
   expect(headline({ ...idle, lanes: { in_flight: [], unlanded: [{ branch: "feat-x", ahead: 1 }] } } as unknown as Stats)).toBe("no lanes in flight; nothing blocked; next: hs land feat-x --dry-run");
+  expect(headline({ ...idle, lanes: { in_flight: [], unlanded: [{ branch: "a", ahead: 1 }, { branch: "b", ahead: 1 }] } } as unknown as Stats)).toContain("next: 2 branches ahead of trunk: hs landing enqueue a,b --batch --apply");
   expect(headline({ ...idle, lanes: { in_flight: [] } } as unknown as Stats)).toContain("nothing ready to start");
 });
 

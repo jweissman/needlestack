@@ -472,8 +472,10 @@ export function headline(s: Stats): string {
   const blocked = q.blocked.length ? `${q.blocked.length} blocked (${q.blocked.slice(0, 2).join(", ")}${q.blocked.length > 2 ? ", …" : ""})` : "nothing blocked";
   // NS-589: landing work is work: a failed entry, or a branch ahead of trunk, is the next step when the register offers none.
   const stuck = q.blocked[0];
-  const branch = s.lanes.unlanded?.[0]?.branch;
-  const next = s.next[0] ? `next: ${s.next[0].id}` : stuck ? `next: resume or retire ${stuck} (hs next)` : branch ? `next: hs land ${branch} --dry-run` : "nothing ready to start";
+  const unl = s.lanes.unlanded ?? [];
+  const batch = unl.length > 1 ? `next: ${unl.length} branches ahead of trunk: hs landing enqueue ${unl.slice(0, 5).map((b) => b.branch).join(",")}${unl.length > 5 ? ",…" : ""} --batch --apply` : undefined;
+  const branch = unl[0]?.branch;
+  const next = s.next[0] ? `next: ${s.next[0].id}` : stuck ? `next: resume or retire ${stuck} (hs next)` : batch ?? (branch ? `next: hs land ${branch} --dry-run` : "nothing ready to start");
   return `${[flight, landing].filter(Boolean).join(", ")}; ${blocked}; ${next}`;
 }
 

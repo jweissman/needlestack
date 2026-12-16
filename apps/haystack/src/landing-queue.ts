@@ -291,3 +291,13 @@ export async function unlandedBranches(root: string, trunk: string): Promise<{ b
   }
   return out;
 }
+
+/** NS-602: the one step for branches nothing owns: one branch keeps its dry run; two or more are the README's batch (at most 5 named). */
+export function shipBranches(unlanded: { branch: string; ahead: number }[]): { command: string; why: string } | undefined {
+  const [first] = unlanded;
+  if (!first) return undefined;
+  if (unlanded.length === 1) return { command: `hs land ${first.branch} --dry-run`, why: `branch ${first.branch} has ${first.ahead} commit${first.ahead === 1 ? "" : "s"} not on trunk: see what landing would do` };
+  const names = unlanded.slice(0, 5).map((b) => b.branch).join(",");
+  const more = unlanded.length > 5 ? ` and ${unlanded.length - 5} more` : "";
+  return { command: `hs landing enqueue ${names} --batch --apply`, why: `${unlanded.length} branches are ahead of trunk${more ? ` (${more.trim()} not named here)` : ""}: queue them, then hs landing run --apply` };
+}

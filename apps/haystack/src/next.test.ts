@@ -15,7 +15,7 @@ const write = (p: string, t: string) => {
 };
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
 const hs = (...args: string[]) => {
-  const p = Bun.spawnSync(["bun", CLI, ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+  const p = Bun.spawnSync(["bun", CLI, ...args], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
 const options = () => (JSON.parse(hs("next", "--json").out) as { schema: number; options: { intent: string; command: string; why: string }[] }).options;
@@ -120,6 +120,25 @@ test("NS-589: a branch ahead of trunk gives hs land BRANCH --dry-run, and bare h
   expect(o[0]).toMatchObject({ intent: "ship", command: "hs land feat-x --dry-run" });
   expect(hs().out).toContain("next: hs land feat-x --dry-run");
   expect(hs().out).not.toContain("nothing ready to start");
+});
+
+test("NS-602: two or more unowned branches offer the batch (capped at five names), one keeps its dry run", () => {
+  for (const n of ["a", "b", "c", "d", "e", "f", "g"]) {
+    git(root, "checkout", "-q", "-b", `feat-${n}`, "main");
+    write(`${n}.txt`, n);
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", n);
+  }
+  git(root, "checkout", "-q", "main");
+  const o = options();
+  expect(o).toHaveLength(1);
+  expect(o[0]!.intent).toBe("ship");
+  expect(o[0]!.command).toMatch(/^hs landing enqueue (feat-\w,){4}feat-\w --batch --apply$/);
+  expect(o[0]!.why).toContain("7 branches are ahead of trunk (and 2 more not named here)");
+  expect(o[0]!.why).toContain("hs landing run --apply");
+  expect(hs().out).toMatch(/next: 7 branches ahead of trunk: hs landing enqueue .*,… --batch --apply/);
+  for (const n of ["c", "d", "e", "f", "g"]) git(root, "branch", "-D", `feat-${n}`);
+  expect(options()[0]!.command).toMatch(/^hs landing enqueue feat-\w,feat-\w --batch --apply$/);
 });
 
 test("NS-589: a failed landing entry is a fix that names resume and retire; a retired one is not", () => {
