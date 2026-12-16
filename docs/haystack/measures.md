@@ -47,7 +47,7 @@ floor: they omit the roughly 35 ms every TypeScript command pays to start (`--st
 process's, because git and module state stay warm. They are for comparing a change with the one before it, not for quoting.
 
 **How it judges, and why it is not a ratchet.** The baseline is `ratchets/read_times.json` (second-lowest of 8 runs; hs never
-rewrites it). The measure is the worst reading divided by its baseline, and the release gate requires `measure:read_times <= 2`:
+rewrites it). The measure is the worst reading divided by its baseline, and the release gate requires `measure:read_times <= 3` (a reading of 3.67 was seen under heavy load; run a release on a quiet machine):
 tolerance is that factor, so noise does not flake it. Load here swings a run 2 to 5 times, so the script measures again anything
 above 1.5x its baseline (up to 3 rounds, each key keeps its lowest): a real regression is slow every round, load is not. Even so,
 a ratchet inside `ratchets`, and so in the land gate, failed a good landing, because land runs while other lanes' suites hold the
