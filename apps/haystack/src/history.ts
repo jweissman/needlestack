@@ -223,11 +223,8 @@ function headOf(root: string): string | undefined {
   return undefined;
 }
 
-async function windowOf(root: string, sources: string[], limit: number): Promise<Commit[] | undefined> {
-  // Which sources each commit touched, so only those are read again.
-  const proc = Bun.spawn(["git", "log", `-n${limit}`, "--format=%x1e%H%x09%cI%x09%s", "--name-only", "--", ...sources], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  const log = await new Response(proc.stdout).text();
-  if ((await proc.exited) !== 0) return undefined;
+/** Commits from `git log --format=%x1e%H%x09%cI%x09%s --name-only`, newest first as git prints them; returned oldest first. */
+function commitsOf(log: string, sources: string[]): Commit[] {
   return log
     .split("\x1e")
     .filter((c) => c.trim())
@@ -237,6 +234,35 @@ async function windowOf(root: string, sources: string[], limit: number): Promise
       return { sha, at, subject, touched: sources.filter((s) => files.includes(s)) };
     })
     .reverse();
+}
+
+async function git(root: string, args: string[]): Promise<{ ok: boolean; out: string }> {
+  const proc = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  return { ok: (await proc.exited) === 0, out };
+}
+
+async function windowOf(root: string, sources: string[], limit: number): Promise<Commit[] | undefined> {
+  // Which sources each commit touched, so only those are read again.
+  const log = await git(root, ["log", `-n${limit}`, "--format=%x1e%H%x09%cI%x09%s", "--name-only", "--", ...sources]);
+  return log.ok ? commitsOf(log.out, sources) : undefined;
+}
+
+/**
+ * NS-594: the window after HEAD moved, from the one cached, asking git only for the commits since (a path-limited log of
+ * the whole window costs 60 to 140 ms on a 200-commit window; the new commits cost a few). Exact only when the cached
+ * HEAD is an ancestor of the new one and nothing between them is a merge, so the log's order is the chain's order;
+ * anything else (a rebase, a reset, a merge) is undefined and the caller reads the whole window again.
+ */
+async function extendWindow(root: string, sources: string[], limit: number, cache: Cache, head: string): Promise<Commit[] | undefined> {
+  const range = `${cache.head}..${head}`;
+  const [ancestor, merges, log] = await Promise.all([
+    git(root, ["merge-base", "--is-ancestor", cache.head, head]),
+    git(root, ["rev-list", "--merges", "-n1", range]),
+    git(root, ["log", "--format=%x1e%H%x09%cI%x09%s", "--name-only", range, "--", ...sources]),
+  ]);
+  if (!ancestor.ok || !merges.ok || merges.out.trim() || !log.ok) return undefined;
+  return [...cache.window, ...commitsOf(log.out, sources)].slice(-limit);
 }
 
 /** The state after replaying links: every row by id. */
@@ -258,30 +284,35 @@ export function rowOf(i: Item, cells?: Record<string, string>): Row {
   return r;
 }
 
-/** Parses commits from git, each as its changes since the one before; `from` is the state before the first. */
+/** Commits whose blobs are read at once: bounds what a long cold read holds in memory (NS-594). */
+const CHUNK = 50;
+
+/** Parses commits from git, each as its changes since the one before; `before` is the state before the first. */
 async function parseCommits(root: string, sources: string[], config: RegisterConfig, commits: Commit[], before?: { sha: string; rows: Map<string, Row> }): Promise<Link[]> {
   if (!commits.length) return [];
   // Every source at the first commit (or at the commit before, when continuing); later only what each touched.
-  const refs = [
-    ...sources.map((s) => `${before ? before.sha : commits[0]!.sha}:${s}`),
-    ...commits.flatMap((c, k) => (k === 0 && !before ? [] : c.touched).map((s) => `${c.sha}:${s}`)),
-  ];
-  const texts = await blobs(root, refs);
-  let next = 0;
   const bySource = new Map<string, ReturnType<typeof parseRegister>>();
-  for (const s of sources) bySource.set(s, parseRegister(texts[next++] ?? "", s));
+  const start = await blobs(root, sources.map((s) => `${before ? before.sha : commits[0]!.sha}:${s}`));
+  sources.forEach((s, k) => bySource.set(s, parseRegister(start[k] ?? "", s)));
   let prior = before?.rows ?? new Map<string, Row>();
   const links: Link[] = [];
-  for (const [k, c] of commits.entries()) {
-    if (k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
-    const parsed = sources.flatMap((s) => bySource.get(s) ?? []);
-    const cells = new Map(parsed.map((r) => [`${r.source}:${r.line}`, r.cells] as const));
-    const now = new Map(normalize(parsed, config).items.map((i) => [i.id, rowOf(i, cells.get(`${i.source}:${i.line}`))] as const));
-    const changed = [...now.values()].filter((r) => !prior.has(r.id) || !same(prior.get(r.id)!, r));
-    links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
-    prior = now;
+  for (let from = 0; from < commits.length; from += CHUNK) {
+    const chunk = commits.slice(from, from + CHUNK);
+    // The first commit of a fresh read is the state the sources were just read at.
+    const refs = chunk.flatMap((c, k) => (from + k === 0 && !before ? [] : c.touched).map((s) => `${c.sha}:${s}`));
+    const texts = await blobs(root, refs);
+    let next = 0;
+    for (const [k, c] of chunk.entries()) {
+      if (from + k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
+      const parsed = sources.flatMap((s) => bySource.get(s) ?? []);
+      const cells = new Map(parsed.map((r) => [`${r.source}:${r.line}`, r.cells] as const));
+      const now = new Map(normalize(parsed, config).items.map((i) => [i.id, rowOf(i, cells.get(`${i.source}:${i.line}`))] as const));
+      const changed = [...now.values()].filter((r) => !prior.has(r.id) || !same(prior.get(r.id)!, r));
+      links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
+      prior = now;
+    }
     // Let a phase timer speak on a long history.
-    if (k % 20 === 19) await Bun.sleep(0);
+    await Bun.sleep(0);
   }
   return links;
 }
@@ -294,7 +325,8 @@ async function readVersions(root: string, config: RegisterConfig, limit: number)
   const cache = readCache(root, key);
   const head = headOf(root);
   // HEAD has not moved: the window is the one read last time, and git is not asked.
-  const window = cache && head && cache.head === head && cache.limit === limit ? cache.window : await windowOf(root, sources, limit);
+  const reusable = cache && head && cache.limit === limit;
+  const window = reusable ? (cache.head === head ? cache.window : (await extendWindow(root, sources, limit, cache, head)) ?? (await windowOf(root, sources, limit))) : await windowOf(root, sources, limit);
   if (!window) return [];
 
   // The cached chain holds the window when it holds its first commit and continues in step; anything else is a
