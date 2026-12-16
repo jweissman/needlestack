@@ -117,7 +117,7 @@ describe("hs landing run waits on CI (NS-558)", () => {
     expect(cli.out).toContain("remote-red");
   });
 
-  test("a timeout while watching the pushed sha is exit 5 and resumable", async () => {
+  test("a timeout while watching the pushed sha is exit 6 and resumable", async () => {
     const r = repo('publish = "push"\ntidy = true');
     await r.lane("NS-1");
     const head = sh(r.root, "rev-parse", "main");
@@ -125,7 +125,7 @@ describe("hs landing run waits on CI (NS-558)", () => {
     r.ci("green", head);
     const a = await r.run();
     expect(a.report.status).toBe("stopped");
-    expect(a.report.code).toBe(5);
+    expect(a.report.code).toBe(6);
     expect(a.report.stopped).toContain("waiting for CI on pushed");
     expect(r.state()).toEqual(["waiting-for-ci"]);
     expect(a.sleeps).toBeGreaterThan(5);
@@ -140,12 +140,12 @@ describe("hs landing run waits on CI (NS-558)", () => {
     expect(readQueue(r.root).items[0]!.why).toContain("tidied lane NS-1");
   });
 
-  test("CI still running on trunk's head at the timeout stops with exit 5 and leaves the entry queued", async () => {
+  test("CI still running on trunk's head at the timeout stops with exit 6 and leaves the entry queued", async () => {
     const r = repo();
     await r.lane("NS-1");
     r.ci("pending");
     const a = await r.run();
-    expect(a.report.code).toBe(5);
+    expect(a.report.code).toBe(6);
     expect(a.report.stopped).toContain("did not finish");
     expect(r.state()).toEqual(["queued"]);
   });

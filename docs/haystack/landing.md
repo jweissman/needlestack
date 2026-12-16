@@ -155,11 +155,11 @@ tidy          = true               # after landing (and publishing), remove the 
   says so, checking every `ci_poll` seconds for up to `ci_timeout`; if trunk moves while it waits it reads the new head.
   Red stops the queue (exit 3), except for a `mend` entry. After a `publish = "push"` it watches CI for the exact pushed
   sha: green lands the entry (the lane is tidied only then), red moves it to `remote-red` and stops (exit 4), and a
-  timeout leaves it `waiting-for-ci` and stops (exit 5); running `hs landing run --apply` again resumes the watch without
+  timeout leaves it `waiting-for-ci` and stops (exit 6); running `hs landing run --apply` again resumes the watch without
   landing or pushing twice. A remote that moved after the judgment is still the NS-578 rule above: `unpublished`, re-gate.
   An unknown answer before the gate proceeds, saying so; after the push it is polled like a running one. Exit codes of
   `hs landing run`: 0 drained or idle, 1 an entry failed, an unpublished entry, a refusal, 3 trunk red before landing,
-  4 red after landing or pushing (and while an entry is `remote-red`), 5 CI still running at the timeout.
+  4 red after landing or pushing (and while an entry is `remote-red`), 6 CI still running at the timeout (5 is kept for a reverts guard, NS-559).
 - **Each entry lands once, by a named route.** `queue_support` if declared (the repository's own procedure stays the
   executor; hs governs and records), else `hs land` (stack, gate once, fast-forward, receipt). Nothing else runs: there
   is no way to hand the run a command. Before it lands, each ref is re-resolved; one that moved since it was enqueued

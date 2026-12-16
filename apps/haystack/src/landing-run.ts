@@ -15,7 +15,7 @@
 //   2 still running or not started, anything else unknown) the run waits, bounded by `ci_timeout`, for CI on trunk's head
 //   before it gates an entry, and stops on red (3) unless the entry is a mend. With publish = "push" it then watches CI for
 //   the exact published sha: green lands the entry, red is remote-red and stops (4), and a timeout leaves the entry
-//   waiting-for-ci (5), which the next run picks up. Waits sleep through RunOptions.sleep, so tests never do.
+//   waiting-for-ci (6), which the next run picks up. Waits sleep through RunOptions.sleep, so tests never do.
 // Every move is an appended transition (NS-362); a dry run reads and plans and writes nothing.
 
 import { dirname } from "node:path";
@@ -51,7 +51,7 @@ export interface RunReport {
   /** drained: nothing left to run. idle: --watch saw no new entry for the window. stopped: red trunk, remote-red or unpublished entry. refused: another runner holds the lease. */
   status: "drained" | "idle" | "stopped" | "refused";
   stopped?: string;
-  /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 5 CI still running at the timeout (the entry waits, resumable). */
+  /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 6 CI still running at the timeout (the entry waits, resumable; 5 is kept for the reverts guard, NS-559, as in Kyrie's land.sh). */
   code?: number;
   steps: Step[];
   notes: string[];
@@ -282,7 +282,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       report.steps.push({ id: item.id, outcome: red ? "remote-red" : "waiting-for-ci", why });
       say(`${item.id}  ${why}`);
       report.status = "stopped";
-      report.code = red ? 4 : 5;
+      report.code = red ? 4 : 6;
       report.stopped = `${item.id}: ${why}${red ? `; mend trunk, then hs landing resume ${item.id} --apply` : ""}`;
       return true;
     };
@@ -420,7 +420,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         }
         if (ci?.state === "timeout") {
           report.status = "stopped";
-          report.code = 5;
+          report.code = 6;
           report.stopped = `${item.id} not started: CI on trunk ${item.trunk}@${ci.sha.slice(0, 8)} did not finish (${ci.why}); it stays queued, run again later`;
           return;
         }

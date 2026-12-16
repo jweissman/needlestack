@@ -94,7 +94,7 @@ export const command: Command = {
     "landing run [--watch] [--idle SECONDS] [--apply] [--json]",
     "                                      the one runner for trunk, under a lease: lands queued entries in order (declared [land] queue_support, else hs land),",
     "                                      reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run",
-    "                                      [land] ci_status waits for CI on trunk before an entry and on the pushed sha after it; exit 3 trunk red before, 4 red after landing, 5 CI still running at ci_timeout",
+    "                                      [land] ci_status waits for CI on trunk before an entry and on the pushed sha after it; exit 3 trunk red before, 4 red after landing, 6 CI still running at ci_timeout",
     "                                      then [land] publish = \"push\" pushes trunk to its upstream, [land] tidy = true removes the landed lane",
     "landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue",
     "landing retire ID [ID...] --reason R [--apply]",
