@@ -117,6 +117,8 @@ lists requirements as declared; fail-fast stops at the first failure in run orde
 Bisect trials are always fail-fast, whatever the gate's mode (a trial needs only pass or fail; the full gate on the
 whole batch keeps its own), and each says what it gates on stderr as it starts: `bisect: gating 2 of 3 lanes (ok1, bad)`.
 
+**A gate that fails on trunk itself (NS-601).** When a batch fails its gate, hs gates trunk alone before it bisects (once per trunk sha). If trunk fails too, no branch is to blame: nothing is bisected or left out, nothing lands, the entry stays whole and `failed` with why `the gate fails on main itself, before any branch: repo:test: <last stderr lines>`, a `next:` line says to run the failing requirement on main (`hs support test`, `hs gate land`), and `hs next` offers that fix. Fix main, then `hs landing resume ID --apply`. A failed task's reason is its last stderr lines, else its stdout's (npm prints its banner on stdout and the real error on stderr).
+
 **Proposed is not closed (NS-422).** The receipt keeps `proposed` (the closures staged in the candidate) apart from
 `closed` (applied to trunk), which is set only after trunk actually moved, so it is empty unless the status is
 `landed`. `hs landing history` and `hs register history` show a closure on a landing that did not land as

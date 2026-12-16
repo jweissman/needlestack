@@ -56,6 +56,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   // NS-589: a landing entry waiting on a person (failed, remote-red, unpublished) is work, not history.
   const { liveItems, readQueue, failureHeadline } = await import("../../landing-queue.ts");
   const stuck = liveItems(readQueue(ctx.root)).find((i) => ["failed", "remote-red", "unpublished"].includes(i.state));
+  if (stuck?.why?.startsWith("the gate fails on ")) return { intent: "fix", command: "hs gate land", why: `${stuck.id} ${stuck.state}: ${cut(stuck.why, 90)}; fix main's gate, then hs landing resume ${stuck.id} --apply` };
   if (stuck) return { intent: "fix", command: "hs landing queue", why: `${stuck.id} ${stuck.state}${stuck.why ? `: ${cut(failureHeadline(stuck.why), 48)}` : ""}; fix it, then hs landing resume ${stuck.id} --apply, or hs landing retire ${stuck.id} --reason R --apply` };
   const sprint = (await import("../../sprint.ts")).currentSprint(ctx.root, ctx.config);
   if (sprint) {

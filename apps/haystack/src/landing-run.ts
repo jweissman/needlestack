@@ -24,7 +24,7 @@ import { execute, queueWords, whyFailed } from "./execute.ts";
 import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
-import { land, findChange, leftOut, whyNothing, type Landing } from "./land.ts";
+import { land, findChange, leftOut, trunkFailure, whyNothing, type Landing } from "./land.ts";
 import { showGateProgress } from "./gate.ts";
 import { landingHistory } from "./landing-history.ts";
 import { age, enqueue, readQueue, resolveRef, superseded, transition, type Publication, type QueueItem } from "./landing-queue.ts";
@@ -200,6 +200,8 @@ export async function tidy(root: string, item: QueueItem, landed?: string[]): Pr
 /** One entry's landing, through the declared support task or hs land: why it failed, or what landed (NS-493: and which members were left out, and why). */
 interface Executed {
   failed?: string;
+  /** NS-601: what to do about a failure that is not any branch's. */
+  next?: string;
   landed?: string[];
   landing?: Landing;
   leftOut?: { name: string; why: string }[];
@@ -224,6 +226,8 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
       const out = leftOut(l);
       return { landing: l, landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
     }
+    const tf = trunkFailure(l);
+    if (tf) return { failed: tf.why.slice(0, 900), next: tf.next };
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${[...l.gate.failures.filter((f) => f.includes("(fail)")), ...l.gate.failures.filter((f) => !f.includes("(fail)"))].slice(0, 2).join(" · ")}` : "";
     const why = l.status === "nothing-to-land" ? whyNothing(l) : "";
     return { failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}${why ? `: ${why}` : ""}`.slice(0, why ? 900 : 400) };
@@ -479,6 +483,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           move(item.id, "failed", failed);
           report.steps.push({ id: item.id, outcome: "failed", why: failed });
           say(`${item.id}  failed: ${failed}`);
+          if (done.next) say(`next: ${done.next}; then hs landing resume ${item.id} --apply`);
           continue;
         }
         const l = done.landing;

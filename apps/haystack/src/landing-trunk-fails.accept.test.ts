@@ -36,12 +36,14 @@ const hs = (cwd: string, ...args: string[]) => {
 const tmp = (p: string) => realpathSync(mkdtempSync(join(tmpdir(), p)));
 
 /** The test command is environmental on trunk (`broken`) or a check that fails when bad.txt exists (branches may add it). */
-function repo(mode: "env" | "content", branches: Record<string, string>) {
+function repo(mode: "env" | "content" | "npm", branches: Record<string, string>) {
   const root = tmp("hs-ns601-");
   const bare = tmp("hs-ns601-bare-");
   sh(bare, "init", "--quiet", "--bare", "-b", "main");
   sh(root, "init", "--quiet", "-b", "main");
-  const cmd = mode === "env" ? `sh -c 'echo cannot find bun >&2; exit 127'` : `test ! -f bad.txt`;
+  // "npm": a script that prints a banner on stdout and the real error on stderr, as `npm test` does when bun is missing.
+  if (mode === "npm") writeFileSync(join(root, "fake-npm.sh"), "#!/bin/sh\necho '> test'\necho '> bun test'\necho 'sh: bun: command not found' >&2\nexit 127\n", { mode: 0o755 });
+  const cmd = mode === "npm" ? "sh fake-npm.sh" : mode === "env" ? `sh -c 'echo cannot find bun >&2; exit 127'` : `test ! -f bad.txt`;
   writeFileSync(
     join(root, ".haystack"),
     `[register]\nsources = ["register.md"]\n[gate.land]\nrequires = ["repo:test"]\n[support.test]\ncommand = "${cmd.replace(/"/g, '\\"')}"\npermissions = ["repository:read"]\n`,
@@ -78,7 +80,7 @@ describe("NS-601 acceptance: the gate fails on trunk itself", () => {
     expect(t.all).toContain("cannot find bun");
   }, 60_000);
 
-  test.failing("no bisect, exit 1, nothing lands: main and origin are unchanged", () => {
+  test("no bisect, exit 1, nothing lands: main and origin are unchanged", () => {
     const t = trunkBroken();
     expect(t.run.code).toBe(1);
     expect(t.run.all.toLowerCase()).not.toContain("bisect");
@@ -86,7 +88,7 @@ describe("NS-601 acceptance: the gate fails on trunk itself", () => {
     expect(heads(t.root, t.bare)).toEqual(t.before);
   }, 90_000);
 
-  test.failing("the message leads with 'the gate fails on main itself', shows the stderr tail and a next: line about main", () => {
+  test("the message leads with 'the gate fails on main itself', shows the stderr tail and a next: line about main", () => {
     const t = trunkBroken();
     const all = t.run.all;
     expect(all).toContain("the gate fails on main itself");
@@ -99,7 +101,7 @@ describe("NS-601 acceptance: the gate fails on trunk itself", () => {
     expect(all.indexOf("the gate fails on main itself")).toBeLessThan(all.indexOf("cannot find bun"));
   }, 90_000);
 
-  test.failing("neither branch is blamed or left out; the entry stays whole and failed with the trunk reason", () => {
+  test("neither branch is blamed or left out; the entry stays whole and failed with the trunk reason", () => {
     const t = trunkBroken();
     const all = t.run.all;
     expect(all).not.toContain("LEFT OUT");
@@ -114,13 +116,24 @@ describe("NS-601 acceptance: the gate fails on trunk itself", () => {
     expect(text).not.toMatch(/good-[ac][^]*(culprit|fails the gate|breaks)/);
   }, 90_000);
 
-  test.failing("hs next afterwards offers a fix about trunk's gate, not about a branch", () => {
+  test("hs next afterwards offers a fix about trunk's gate, not about a branch", () => {
     const t = trunkBroken();
     const n = hs(t.root, "next");
     expect(n.all).toContain("main");
     expect(n.all.toLowerCase()).toMatch(/gate/);
     expect(n.all.toLowerCase()).toMatch(/fails on main|main's gate|gate on main/);
     expect(n.all).not.toMatch(/(fix|rebase|drop|re-?queue)[^\n]*good-[ac]/i);
+  }, 90_000);
+
+  test("npm-like task: the banner is on stdout, the real error on stderr; the failure line shows the error", () => {
+    const r = repo("npm", { "good-a": "a.txt", "good-c": "c.txt" });
+    expect(hs(r.root, "landing", "enqueue", "good-a,good-c", "--batch", "--apply").code).toBe(0);
+    const run = hs(r.root, "landing", "run", "--apply");
+    expect(run.code).toBe(1);
+    expect(run.all).toContain("sh: bun: command not found");
+    const why = readQueue(r.root).items[0]!.why ?? "";
+    expect(why).toContain("sh: bun: command not found");
+    expect(why).not.toMatch(/repo:test: > test/);
   }, 90_000);
 
   test("control: trunk passes, one branch breaks the gate: bisect names the bad branch and the good ones land (today)", () => {

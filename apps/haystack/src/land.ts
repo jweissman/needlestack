@@ -18,6 +18,8 @@ import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
 import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
 
+const trunkGates = new Map<string, GateResult>();
+
 export type Strategy = "rebase-ff" | "squash" | "merge";
 export const STRATEGIES: Strategy[] = ["rebase-ff", "squash", "merge"];
 
@@ -66,6 +68,8 @@ export interface Landing {
   leaseWarnings?: string[];
   /** NS-557: how the integration worktree was prepared before the gate ([land] link and setup, else [adopt]'s): the progress line, its time, and on failure the step and its output tail. */
   prepare?: { line: string; ms: number; ok: boolean; problem?: string[] };
+  /** NS-601: the batch failed its gate and trunk alone fails it too: no bisect ran, no branch is blamed. */
+  trunkGate?: GateResult;
   /** Set when status is ff-failed: why trunk did not move (NS-408). */
   failure?: string;
   /** Present when the batch changes .haystack (NS-388): what it did to the landing gate, and who accepted a loosening. */
@@ -328,6 +332,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const trunkConfig = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt).catch(() => config) : config;
   const results: ChangeResult[] = [];
   let gate: GateResult | undefined;
+  let trunkGate: GateResult | undefined;
   let gateRuns = 0;
   let head = from;
   let change: ConfigChange | undefined;
@@ -446,7 +451,20 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       gateRuns++;
       ({ gate, change } = await judge(head));
     }
-    if (gate && !gate.passed) {
+    // NS-601: before blaming a branch, gate trunk alone (once per trunk sha per process). A trunk that fails its own gate makes every batch fail it.
+    if (gate && !gate.passed && head !== from) {
+      const key = `${commonDir(root)}@${from}`;
+      let t = trunkGates.get(key);
+      if (!t) {
+        git(wt, "reset", "--hard", "--quiet", from);
+        console.error(`gating ${trunk}@${from.slice(0, 8)} alone, before looking for a branch to blame`);
+        gateRuns++;
+        t = (await judge(from, true)).gate;
+        trunkGates.set(key, t);
+      }
+      if (!t.passed) trunkGate = t;
+    }
+    if (gate && !gate.passed && !trunkGate) {
       // Bisect: `good` only grows on a passing gate, so what lands is exactly what was last gated.
       const good: ChangeResult[] = [];
       const stacked = results.filter((c) => c.status === "stacked");
@@ -555,7 +573,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from, head, ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -623,6 +641,20 @@ export function failureDigest(failures: string[]): { lines: string[]; first: str
   return { lines, first: fails[0]!.f };
 }
 
+/** NS-601: the batch fails the gate because trunk does: what to say first, and what to do about it. Undefined when a branch is the cause. */
+export function trunkFailure(l: Pick<Landing, "trunk" | "trunkGate">): { why: string; next: string } | undefined {
+  const g = l.trunkGate;
+  if (!g || g.passed) return undefined;
+  const req = g.requirements.find((r) => !r.passed && !r.notRun) ?? g.requirements.find((r) => !r.passed);
+  const lines = (req?.detail ?? []).map((d) => d.trim()).filter(Boolean).slice(-3).join(" · ").slice(0, 300);
+  const name = req?.requirement.trim() ?? `gate ${g.name}`;
+  const task = name.startsWith("repo:") ? name.slice(5) : undefined;
+  return {
+    why: `the gate fails on ${l.trunk} itself, before any branch: ${name}${lines ? `: ${lines}` : ""}`,
+    next: `fix the gate on ${l.trunk}: run ${task ? `hs support ${task}` : `hs gate ${g.name}`} on ${l.trunk} (hs gate ${g.name} runs it all)`,
+  };
+}
+
 /** The failed gate's verdicts as claims and reasons (anatomy.ts), the one render verify, gate, pins and ratchets share. */
 const gateFailures = (l: Landing) => (l.gate && !l.gate.passed ? failuresOf(l.gate.evidence.verdicts.filter((v) => v.outcome !== "holds")) : []);
 
@@ -648,7 +680,7 @@ export function renderLanding(l: Landing): string {
   const verdict = {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})${leftOut(l).length ? `; LEFT OUT: ${leftOut(l).map((o) => o.name).join(", ")}` : ""}`,
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
-    "gate-failed": `${gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
+    "gate-failed": `${trunkFailure(l) ? `✗ ${trunkFailure(l)!.why}` : gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}${trunkFailure(l) ? `\nnext: ${trunkFailure(l)!.next}` : ""}`,
     "setup-failed": `✗ setup failed before the gate ran (${l.prepare?.line ?? "[land] setup"}); ${l.trunk} stays at ${l.from.slice(0, 8)}${l.prepare?.problem?.length ? `\n${l.prepare.problem.map((p) => `  ${p}`).join("\n")}` : ""}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
     "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lease list; renumber the item, or release that lease)`,

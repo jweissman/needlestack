@@ -162,8 +162,10 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
     if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [commandText(task.command)], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };
     // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
-    const { tail = [], fails = [] } = r.outputs as { tail?: string[]; fails?: string[] };
-    return { passed: false, detail: [...fails, ...tail.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };
+    // NS-601: the last stderr lines say why (npm prints its banner on stdout and the real error on stderr); stdout's tail only when stderr said nothing.
+    const { tail = [], fails = [], stderr = [] } = r.outputs as { tail?: string[]; fails?: string[]; stderr?: string[] };
+    const said = (stderr.some((l) => l.trim()) ? stderr : tail).filter((l) => l.trim());
+    return { passed: false, detail: [...fails, ...said.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };
   }
   return misconfigured(requirementProblem(req, EMPTY) ?? `unknown requirement "${req}"`);
 }
