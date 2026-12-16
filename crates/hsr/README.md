@@ -3,8 +3,11 @@
 hsr is hs in Rust. It answers the kernel contract ([docs/haystack/kernel.md](../../docs/haystack/kernel.md)) and,
 installed as `hs`, it is the **native front door**:
 
-- **Answered natively:** a few commands whose output is proven byte for byte equal to the TypeScript hs's:
-  `register --json`, `atlas --json` and `lint --json` (`NATIVE` in [src/front.rs](src/front.rs)).
+- **Answered natively:** the commands whose output is proven byte for byte equal to the TypeScript hs's, listed in
+  [native.json](native.json) (the one list the front door and `scripts/parity.ts` both read): `register --json`,
+  `atlas --json`, `lint --json`, `register` with its filters, `sprint`, and `register show ID...` (ids only: the
+  short explanation, in [src/show.rs](src/show.rs); `--why`, `--verbose` and `--json` are handed over, and so is any
+  item whose pins do not hold or whose selectors hsr cannot evaluate exactly).
 - **Handed over:** every other command goes to the TypeScript hs, unchanged: the same arguments, environment and
   exit code.
 - **Repositories with providers** are always handed over. hs's views read accepted provider results, which hsr does
@@ -19,8 +22,8 @@ bun scripts/parity.ts --suite --b "$PWD/target/release/hsr kernel"   # kernel pa
 bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"          # the native commands, through the front door
 ```
 
-CI runs all four (`.github/workflows/haystack.yml`, job `hsr`). A command joins `NATIVE` only when it matches on
-every repository shape in the suite; a test keeps the Rust and TypeScript lists equal.
+CI runs all four (`.github/workflows/haystack.yml`, job `hsr`). A command joins native.json only when it matches on
+every repository shape in the suite.
 
 **Measured on this machine:**
 - native register, atlas and lint answer in 5–9 ms, against 31–48 ms for the TypeScript hs;

@@ -54,7 +54,7 @@ pub struct Table {
     pub end: usize,
 }
 
-fn split_row(line: &str) -> Vec<&str> {
+pub(crate) fn split_row(line: &str) -> Vec<&str> {
     let line = line.trim().strip_prefix('|').unwrap_or(line.trim());
     let line = line
         .strip_suffix('|')
@@ -73,7 +73,7 @@ fn split_row(line: &str) -> Vec<&str> {
     cells
 }
 
-fn decode_cell(cell: &str) -> Cow<'_, str> {
+pub(crate) fn decode_cell(cell: &str) -> Cow<'_, str> {
     if cell.contains(r"\|") {
         Cow::Owned(cell.replace(r"\|", "|"))
     } else {
@@ -655,7 +655,7 @@ fn read_source(reader: &mut Reader, path: &Path, source: &str) {
     }
 }
 
-enum TableEvent<'a> {
+pub(crate) enum TableEvent<'a> {
     Header {
         line: usize,
         header: &'a [String],
@@ -668,7 +668,7 @@ enum TableEvent<'a> {
     },
 }
 
-fn scan_tables(text: &str, mut read: impl FnMut(TableEvent<'_>)) {
+pub(crate) fn scan_tables(text: &str, mut read: impl FnMut(TableEvent<'_>)) {
     let mut lines = text.lines().enumerate().peekable();
     let mut section = "";
     let mut header = Vec::new();

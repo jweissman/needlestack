@@ -10,8 +10,11 @@ mod kernel;
 mod lint;
 mod paths;
 mod process;
+mod plan;
 mod providers;
 mod register;
+mod select;
+mod show;
 mod snapshot;
 mod sprint;
 mod state;
@@ -38,6 +41,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
 
 fn run() -> Result<u8> {
     let mut args: Vec<_> = env::args().skip(1).collect();
+    let original = args.clone();
     if front::active() {
         match front::native(&args) {
             Some(explicit) => args = explicit,
@@ -61,7 +65,9 @@ fn run() -> Result<u8> {
     let json_output = args.iter().any(|arg| arg == "--json");
     args.retain(|arg| arg != "--json");
     let words: Vec<_> = args.iter().map(String::as_str).collect();
-    let valid = matches!(
+    let showing = front::active() && matches!(words.as_slice(), ["register", "show", _, ..]);
+    let valid = showing
+        || matches!(
         words.as_slice(),
         ["register"]
             | ["sprint"]
@@ -144,6 +150,25 @@ fn run() -> Result<u8> {
     facts.faults.extend(provider_faults);
     let mut ok = facts.faults.is_empty();
     let output = match words.as_slice() {
+        ["register", "show", ids @ ..] if showing => {
+            // `hs register show ID...` as the TypeScript hs prints it (show.rs); what it cannot say exactly is handed over.
+            let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);
+            let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
+            let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+            let Some(shown) = show::run(root, &config, &facts, &atlas, &ids, today) else {
+                return front::hand_over(&original);
+            };
+            use std::io::Write;
+            let (mut stdout, mut stderr) = (std::io::stdout().lock(), std::io::stderr().lock());
+            for (stream, text) in [(&mut stdout as &mut dyn Write, &shown.out), (&mut stderr as &mut dyn Write, &shown.err)] {
+                if let Err(error) = stream.write_all(text.as_bytes()).and_then(|()| stream.flush())
+                    && error.kind() != std::io::ErrorKind::BrokenPipe
+                {
+                    return Err(error.into());
+                }
+            }
+            return Ok(shown.code);
+        }
         ["register", "show", id] => {
             let item = facts
                 .items

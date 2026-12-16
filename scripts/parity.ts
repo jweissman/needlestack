@@ -9,6 +9,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import spec from "../crates/hsr/native.json";
 import { synthetic } from "./scale.ts";
 
 /** Requests covering every op, paging, bounds, errors and depths. */
@@ -150,13 +151,23 @@ export async function suite(a: string, b: string): Promise<{ name: string; match
  * Commands a native hs may answer itself (NS-345, NS-346): their --json output and exit code must equal the TypeScript
  * hs's on every repository shape. The native front door reads this list; nothing else is answered natively.
  */
-export const NATIVE: string[][] = [
-  ["register"],
-  ["sprint"],
-  ["register", "--json"],
-  ["atlas", "--json"],
-  ["lint", "--json"],
-];
+export const NATIVE: string[][] = spec.commands;
+
+/**
+ * `register show ID...` (NS-613): the front door answers ids only, as the TypeScript prints them (a missing id on stderr and exit 1).
+ * Cases per repository shape: every id in one call, one id, several with a missing one among them, and the flags it hands over.
+ */
+export function shows(ids: string[]): string[][] {
+  const some = ids.slice(0, 3);
+  return [
+    ["register", "show", ...ids],
+    ["register", "show", ids[0] ?? "NS-1"],
+    ["register", "show", "NO-SUCH-1", ...some, "NO-SUCH-2"],
+    ["register", "show", "NO-SUCH-1"],
+    ["register", "show", ids[0] ?? "NS-1", "--why"],
+    ["register", "show", ids[0] ?? "NS-1", "--json"],
+  ];
+}
 
 /**
  * The register list's filters (NS-350): `register [--state V] [--kind V] [--pri V] [--capability V]`, human text, each flag at
@@ -266,13 +277,44 @@ export function sprintShapes(): [string, string][] {
   return [["sprint running", make(day(-3), day(3))], ["sprint past", make(day(-30), day(-16))], ["sprint closed", make(day(-3), day(3), true)], ["sprint no streams", make(day(-3), day(3), false, false)]];
 }
 
+/**
+ * `register show` (NS-613): orchard with what its explanation reads: states in the repository's own words and dated, an
+ * epic, a mission with a scope, a pin that names an item, a test that cites one, recorded pin runs (passing), and a broken
+ * pin (the front door hands that one over). Each shape is a repository the front door answers or hands over without a different word.
+ */
+export function showShapes(): [string, string][] {
+  const env = { ...process.env, HAYSTACK_TELEMETRY: undefined };
+  const sh = (root: string, argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env });
+  const make = (broken: boolean) => {
+    const root = adopted("orchard");
+    const edit = (file: string, f: (text: string) => string) => writeFileSync(join(root, file), f(readFileSync(join(root, file), "utf8")));
+    edit(".haystack", (t) => t.replace('states = ["open", "active", "held", "closed"]', 'states = { open = ["open", "todo"], closed = ["closed", "landed"] }') + '\n[epic.ux]\nabout = "how it feels"\nwhere = "tag = ux"\n\n[epic.price]\nwhere = "capability = price"\n\n[epic.rest]\nwhere = "not tag = ux and not capability = price"\n\n[punchlist]\nkinds = ["defect", "debt"]\n\n[missions]\nregister = "docs/missions.md"\ndir = "docs/missions"\n');
+    edit("docs/register.md", (t) =>
+      t
+        .replace("| OR-9 | Count apples and pears in one basket | requirement | closed |", "| OR-9 | Count apples and pears in one basket | requirement | landed |")
+        .replace("| OR-6 | Receipt columns drift when a count has four digits | defect | open |", "| OR-6 | Receipt columns drift when a count has four digits | defect | todo (2026-12-01) |")
+        .replace("| OR-10 | Adding zero fruit was silently allowed | defect | closed |", "| OR-10 | Adding zero fruit was silently allowed | defect | closed: duplicate of OR-5 |"),
+    );
+    edit("docs/atlas.md", (t) => t.replace("→ test/basket.test.ts › adding nothing is refused", `→ ${broken ? "test/nope.test.ts › adding nothing" : "test/basket.test.ts › adding nothing is refused (OR-10)"}`));
+    edit("test/basket.test.ts", (t) => `// OR-6 is covered below, and OR-60 is not OR-6\n${t}`);
+    mkdirSync(join(root, "docs/missions/1/alpha/r1"), { recursive: true });
+    writeFileSync(join(root, "docs/missions.md"), "# Missions\n\n| id | name | state | started | target | brief |\n|---|---|---|---|---|---|\n| m1-alpha-r1 | keen-otter | active | 2026-12-01 | 2026-12-20 | |\n");
+    writeFileSync(join(root, "docs/missions/1/alpha/r1/brief.md"), '---\ngoal: "ship it"\ntargets:\n  - "lint"\nscope: "capability in (receipt, store) or stream = quality"\n---\n\n# m1\n');
+    sh(root, ["git", "add", "-A"]);
+    sh(root, ["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "show"]);
+    if (!broken) sh(root, [...HS, "--root", root, "pins", "--run"]);
+    return root;
+  };
+  return [["show pins run", make(false)], ["show broken pin", make(true)]];
+}
+
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
-  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ["needlestack", REPO]];
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ["needlestack", REPO]];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
   const go = (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
     const r = Bun.spawnSync(argv, { cwd: root, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
-    return { ms: performance.now() - t, code: r.exitCode, out: r.stdout.toString() };
+    return { ms: performance.now() - t, code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
   };
   const parse = (text: string) => {
     try {
@@ -283,15 +325,18 @@ export async function porcelain(native: string): Promise<{ name: string; command
   };
   const out = [];
   try {
-    for (const [name, root] of roots)
-      for (const command of [...NATIVE, ...LISTS]) {
+    for (const [name, root] of roots) {
+      const ids = (parse(go([...HS, "--root", root, "register", "--json"], root).out).items ?? []).map((i: { id: string }) => i.id);
+      for (const command of [...NATIVE, ...LISTS, ...shows(ids)]) {
         const a = go([...HS, "--root", root, ...command], root);
         const b = go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
         const diffs = differences(parse(a.out), parse(b.out));
         if (!diffs.length && a.out !== b.out) diffs.push(`the same values, printed differently (${a.out.length} ≠ ${b.out.length} bytes)`);
         if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
-        out.push({ name, command: command.join(" "), ms: [a.ms, b.ms] as [number, number], diffs });
+        if (command[1] === "show" && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
+        out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
       }
+    }
     return out;
   } finally {
     for (const [n, r] of roots) if (n !== "needlestack") rmSync(r, { recursive: true, force: true });

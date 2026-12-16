@@ -16,7 +16,7 @@ const REPO = join(import.meta.dir, "..");
 const HS = [process.execPath, join(REPO, "apps/haystack/src/cli.ts")];
 export const MARK = "NS616_HANDED_OVER";
 
-/** What the front door answers itself: the NATIVE commands and the list filters it takes (the first eight LISTS; the rest are hand-overs). */
+/** What the front door answers itself: the NATIVE commands and the list filters it takes (the first eight LISTS; the rest are hand-overs); `register show` cases are added per fixture (ids). */
 export const ANSWERED: string[][] = [...NATIVE, ...LISTS.slice(0, 8)];
 
 export const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
@@ -82,9 +82,13 @@ export function fixtures(): Shape[] {
   sh([...HS, "--root", census, "ratchets", "--update", "--apply"]);
   sh(["git", "add", "-A"]);
   sh(["git", "-c", "user.name=speed", "-c", "user.email=speed@example.invalid", "commit", "-qm", "census"]);
+  // NS-613: register show, one id and five, on ids the register has.
+  const listed = Bun.spawnSync([...HS, "--root", census, "register", "--json"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+  const ids: string[] = (JSON.parse(listed.stdout.toString()) as { items: { id: string }[] }).items.map((i) => i.id);
+  const shows = [["register", "show", ids[0]!], ["register", "show", ...ids.slice(0, 5)]];
   return [
     { name: "kyrie 3000x7000", root: kyrie, commands: NATIVE.filter((c) => c.includes("--json")) }, // human text waits for NS-606: a provider repository hands it over by design,
-    { name: "census 3000", root: census, commands: ANSWERED },
+    { name: "census 3000", root: census, commands: [...ANSWERED, ...shows] },
   ];
 }
 

@@ -8,25 +8,26 @@ use std::{
     process::Command,
 };
 
-/// Commands answered natively: keep equal to NATIVE in scripts/parity.ts (a test holds them together).
-pub const NATIVE: &[&[&str]] = &[
-    &["register"],
-    &["sprint"],
-    &["register", "--json"],
-    &["atlas", "--json"],
-    &["lint", "--json"],
-];
+/// What the front door answers, from one file that scripts/parity.ts reads too (crates/hsr/native.json): the exact
+/// commands (`commands`) and the register list's filters (`filters`: each at most once; any other word, `--where`,
+/// `--grep`, `--by`, `--fields` or an `=` form, is handed over). `register show ID...` (ids only) is answered by show.rs.
+#[derive(serde::Deserialize)]
+struct Spec<'a> {
+    #[serde(borrow)]
+    commands: Vec<Vec<&'a str>>,
+    #[serde(borrow)]
+    filters: Vec<&'a str>,
+}
 
-/// The register list's filters (`--state V`, each at most once, `--kind`, `--pri`, `--capability`): keep equal to LISTS in
-/// scripts/parity.ts, which proves them. Any other word (`--where`, `--grep`, `--by`, `--fields`, `=` forms) is handed over.
-pub const LIST_FLAGS: &[&str] = &["--state", "--kind", "--pri", "--capability"];
+static SPEC: std::sync::LazyLock<Spec<'static>> =
+    std::sync::LazyLock::new(|| serde_json::from_str(include_str!("../native.json")).expect("native.json"));
 
 /// The filters of `register [FLAG VALUE]...`, or None when the words are anything else.
 pub fn list_filters(words: &[String]) -> Option<Vec<(&'static str, String)>> {
     let mut out: Vec<(&'static str, String)> = Vec::new();
     let mut at = 0;
     while at < words.len() {
-        let flag = *LIST_FLAGS.iter().find(|f| **f == words[at])?;
+        let flag = *SPEC.filters.iter().find(|f| **f == words[at])?;
         let value = words.get(at + 1)?;
         if value.is_empty() || value.starts_with('-') || out.iter().any(|(f, _)| *f == flag) {
             return None;
@@ -151,8 +152,14 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         && rest.len() > 1
         && !rest.iter().any(|word| word == "--json")
         && list_filters(&rest[1..]).is_some();
+    // `register show ID...` (NS-613): ids only; a flag (--why, --verbose, --json) is the TypeScript's.
+    let showing = rest.len() >= 3
+        && rest[0] == "register"
+        && rest[1] == "show"
+        && rest[2..].iter().all(|id| !id.is_empty() && !id.starts_with('-'));
     if !listing
-        && !NATIVE.iter().any(|command| {
+        && !showing
+        && !SPEC.commands.iter().any(|command| {
             command.len() == rest.len() && command.iter().zip(rest).all(|(a, b)| a == b)
         })
     {
@@ -165,7 +172,7 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         && !rest.iter().any(|word| word == "--json")
     {
         use std::io::IsTerminal;
-        if std::io::stdout().is_terminal()
+        if (std::io::stdout().is_terminal() && !showing)
             || config["provider"].as_object().is_some_and(|table| !table.is_empty())
             || !sources_present(&root, &config)
         {

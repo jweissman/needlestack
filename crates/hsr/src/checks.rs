@@ -40,8 +40,8 @@ pub struct Pin {
 
 #[derive(serde::Serialize)]
 pub struct Proof {
-    file: String,
-    test: String,
+    pub file: String,
+    pub test: String,
 }
 
 pub fn parse_pin(text: &str, named: Option<&str>, capability: &str, line: usize) -> Result<Pin> {
@@ -231,6 +231,12 @@ impl Scanner {
         }
         Ok(tests)
     }
+}
+
+/// The enabled tests a proof file declares, read as `hs verify` reads them (hs register show's proof lines use it).
+pub fn enabled_tests(root: &Path, file: &str) -> std::result::Result<HashSet<String>, String> {
+    static SCANNER: std::sync::LazyLock<Scanner> = std::sync::LazyLock::new(Scanner::new);
+    SCANNER.scan(root, file)
 }
 
 fn check_pin<'a>(

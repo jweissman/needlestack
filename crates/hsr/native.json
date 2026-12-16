@@ -1,0 +1,10 @@
+{
+  "commands": [
+    ["register"],
+    ["sprint"],
+    ["register", "--json"],
+    ["atlas", "--json"],
+    ["lint", "--json"]
+  ],
+  "filters": ["--state", "--kind", "--pri", "--capability"]
+}

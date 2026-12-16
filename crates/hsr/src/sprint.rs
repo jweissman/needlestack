@@ -8,15 +8,15 @@ pub fn directory(config: &Value) -> &str {
     config["sprint"]["dir"].as_str().unwrap_or("docs/sprints")
 }
 
-struct Sprint {
-    id: String,
+pub struct Sprint {
+    pub id: String,
     path: String,
     start: String,
     end: String,
-    streams: Vec<(String, Vec<String>)>,
+    pub streams: Vec<(String, Vec<String>)>,
 }
 
-fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
+pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^S-\d+\.md$").unwrap());
     static HEAD: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?m)^# Sprint (S-\d+)\b.*?(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})").unwrap()
@@ -95,6 +95,12 @@ pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -
 /// `hs sprint` as the TypeScript hs prints it (commands/workflow/_sprint.ts, NS-350): the board of the running sprint,
 /// or the sentence that says there is none, or that no [stream.*] is declared. None when a word here would not be
 /// printed exactly as hs prints it (a sprint directory spelled in a way `join` would normalise).
+/// A sprint directory spelled so that the TypeScript hs's `join` would not read it as written.
+pub fn plain_directory(config: &Value) -> bool {
+    let dir = directory(config);
+    !(dir.starts_with("./") || dir.contains("//") || dir.contains("..") || dir.contains('\\'))
+}
+
 pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Option<String> {
     let dir = directory(config);
     if dir.starts_with("./") || dir.contains("//") || dir.contains("..") || dir.contains('\\') {
