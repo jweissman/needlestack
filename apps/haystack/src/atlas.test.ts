@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { areaOf, atlasView, deriveAtlas, loadAtlas, parseAtlas, projectAtlas, renderAtlas } from "./atlas.ts";
+import { areaOf, atlasView, withProvided, deriveAtlas, loadAtlas, parseAtlas, projectAtlas, renderAtlas } from "./atlas.ts";
 import { normalize, parseRegister } from "./register.ts";
 import { punchlist } from "./punchlist.ts";
 import type { Item } from "./register.ts";
@@ -190,4 +190,19 @@ test("generated labels never repeat: a 27th section is AA, not a second A (NS-32
   expect(labelFor(3, 26)).toBe("aa");
   const labels = Array.from({ length: 800 }, (_, i) => labelFor(1, i));
   expect(new Set(labels).size).toBe(800);
+});
+
+describe("withProvided at scale (NS-611)", () => {
+  test("10,000 pins on one capability publish in order, without copying per append", () => {
+    const atlas = { source: "x", roots: [{ label: "a", path: "a", title: "a", depth: 0, children: [], capabilities: [{ id: "c", title: "c" }, { id: "d", title: "d" }] }] } as any;
+    const pins = Array.from({ length: 10000 }, (_, i) => ({ name: `p${i}`, capability: "c", claim: `claim ${i}` }));
+    const t = performance.now();
+    const out = withProvided(atlas, pins);
+    expect(performance.now() - t).toBeLessThan(1000);
+    const [c, d] = out.roots[0]!.capabilities as any[];
+    expect(c.provided.length).toBe(10000);
+    expect(c.provided[0]).toEqual({ id: "p0", claim: "claim 0", proofs: [] });
+    expect(c.provided[9999].id).toBe("p9999");
+    expect(d.provided).toBeUndefined();
+  });
 });
