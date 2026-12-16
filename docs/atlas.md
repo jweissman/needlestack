@@ -49,7 +49,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a linked worktree sees the same landing queue → apps/haystack/src/landing-queue.test.ts › the landing queue (NS-362) > a linked worktree sees the same queue
   - pin: landing needs granted write authority → e2e/needle.e2e.test.ts › authority > landing needs granted write authority, through needle run or a pilot
   - pin: the repository's own landing procedure runs with its inputs → e2e/needle.e2e.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
-  - pin: a lane that hs land took onto trunk shows +0 landed and the warden does not propose it again → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > two lanes landed with rebase-ff show +0 landed, and the warden proposes neither
+  - pin: a lane that hs land took onto trunk shows +0 landed and the warden does not propose it again → apps/needle/src/from-hs/warden.test.ts › the warden proposes landing the lanes that carry work, and stops once they have landed or while none is ahead
   - pin: a culprit, a deferred lane, a dry run and a failed gate leave a lane un-landed → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > a culprit from a bisected batch, a dry run and a deferred lane stay un-landed
   - pin: a lane that removes a requirement from .haystack is refused without --accept-config, its removal and diff shown, and lands with it, the acceptance in the receipt → apps/haystack/src/land.test.ts › `hs land, a lane that changes the gate (NS-388) > a lane that removes a requirement is refused without --accept-config, shown with its diff, and lands with it, recorded in the receipt`
   - pin: a lane that adds a requirement lands without the flag and the new requirement ran; a lane that leaves .haystack alone carries no config note → apps/haystack/src/land.test.ts › `hs land, a lane that changes the gate (NS-388) > a lane that adds a requirement lands without the flag, and the new requirement ran; a lane that leaves .haystack alone carries no config note`
@@ -143,11 +143,11 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hs init wires hs verify first into the fast check and CI → apps/haystack/src/integration.test.ts › `hs init wires hs verify into what the repository already runs: a script, first in the fast check, and CI`
 
 - `cold` Cold tests: would a newcomer get anywhere? A fifth of health, and a gate (docs/haystack/cold.md)
-  - pin: a judge is grounded: a YES must quote what hs printed → apps/haystack/src/cold.test.ts › a judge is grounded: a YES must quote what hs printed, and hs checks the quote
+  - pin: a judge is grounded: a YES must quote what hs printed → apps/needle/src/from-hs/cold.test.ts › a judge is grounded: a YES must quote what hs printed, and hs checks the quote
   - pin: models advise, mechanisms gate → apps/haystack/src/cold.test.ts › models advise, mechanisms gate: a run's gate score is its mechanical criteria; a judges-only regime is advisory
   - pin: a regime passes when two of its last three runs reach the bar and all three are current → apps/haystack/src/cold.test.ts › a regime passes when two of its last three runs reach the bar and all three are current
   - pin: cold reports feed a gate and a fifth of the health meter → apps/haystack/src/cold.test.ts › `cold reports feed a gate (cold >= 0.8) and a fifth of the health meter`
-  - pin: criteria are a closed vocabulary, and a run writes a report → apps/haystack/src/cold.test.ts › `criteria are a closed vocabulary checked in the newcomer's workspace; a run writes a report`
+  - pin: criteria are a closed vocabulary, and a run writes a report → apps/needle/src/from-hs/cold.test.ts › `criteria are a closed vocabulary checked in the newcomer's workspace; a run writes a report`
 
 ### G. Ceremonies and the people in the tool
 - `ceremonies` The board, the sprint cycle, and three people in the tool: the doctor (health manager), the guru (project lead) and the tutor
@@ -210,7 +210,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`
   - pin: haystack note writes raw intake outside the register → e2e/needle.e2e.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
   - pin: every hs command is one entry in one registry, and help is generated from it → apps/haystack/src/commands/registry.test.ts › `one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)`; apps/haystack/src/commands/registry.test.ts › `help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)`
-  - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/haystack/src/commands/registry.test.ts › `the steward and the warden name only commands the registry holds, and the read grant reaches only what reads (NS-295)`
+  - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/needle/src/from-hs/steward.test.ts › the steward names only commands the registry holds, and the read grant reaches only what reads
   - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
   - pin: the registry is the directory: every command is one file under commands/<group>/, a generated index imports them all (so the compiled binary has them), and one new file is all a command takes → apps/haystack/src/commands/registry.test.ts › `the registry is the directory: every file under commands/<group>/ is registered, and nothing else is (NS-382)`; apps/haystack/src/commands/registry.test.ts › `one new file is all a command takes: it is generated into the index, and appears in the registry and in help (NS-382)`
   - pin: a command that reads the register starts no git process → apps/haystack/src/startup.test.ts › `a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)`
@@ -288,7 +288,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: news falls back and says why → apps/pals/src/tui.test.ts › when NPR refuses pals, the BBC feed is asked instead; when every source fails, the reason is said, not guessed
   - pin: pals can only post → apps/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
   - pin: tick wakes pals whose cron has come round, once → apps/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
-  - pin: missed is lost: occurrences slept through are not replayed → packages/postbox/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
+  - pin: missed is lost: occurrences slept through are not replayed → apps/needle/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
   - pin: pals wake themselves, huddle, and the voice decides about news → apps/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
   - pin: with nothing new, pals chat about the day's headlines and nobody is notified → apps/pals/src/tui.test.ts › nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified
   - pin: a pal's suggestion goes to the outbox as words only → apps/pals/src/tui.test.ts › `a pal can leave a suggestion in the outbox for the repository's agents; it is only words`
