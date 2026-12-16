@@ -227,14 +227,31 @@ export async function nextWork(ctx: RunContext, items: Item[], now = new Date())
   return p.next.filter((c) => !queued.has(c.item.id)).slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons }));
 }
 
+/** The git processes a stats report needs, started together and kept for the readers that ask (NS-609). */
+export async function gitFacts(ctx: RunContext, opts: { windowDays?: number; now: Date }): Promise<void> {
+  const { prefetch, statusJob, branchJob } = await import("./gitmemo.ts");
+  const { trunkOf } = await import("./lanes.ts");
+  const since = new Date(opts.now.getTime() - (opts.windowDays ?? 7) * DAY).toISOString();
+  const fmt = "--format=%h%x09%cI%x09%s";
+  const trim = (o: string) => o.trim();
+  await prefetch(ctx.root, {
+    ...statusJob,
+    [`log\0${fmt}`]: { args: ["log", "-n8", fmt], parse: trim },
+    [`count\0${since}`]: { args: ["rev-list", "--count", `--since=${since}`, "HEAD"], parse: trim },
+    ...branchJob(ctx.config.land?.trunk ?? "main"),
+    ...branchJob(trunkOf(ctx.root, ctx.config.land?.trunk)),
+  });
+}
+
 export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: Date } = {}): Promise<Stats> {
   const now = opts.now ?? new Date();
   const windowDays = opts.windowDays ?? 7;
   const since = new Date(now.getTime() - windowDays * DAY).toISOString();
   // The newest eight, and how many commits the window holds: rev-list counts without rendering them (NS-596: 43 ms for the one log, 28 for these two).
   const fmt = "--format=%h%x09%cI%x09%s";
-  const log = (git(ctx.root, "log", "-n8", fmt) ?? "").split("\n").filter(Boolean);
-  const inWindowCount = Number(git(ctx.root, "rev-list", "--count", `--since=${since}`, "HEAD") ?? 0);
+  // Asked once, with the status and the branches, by `gitFacts` (NS-609); one process each when nothing asked first.
+  const log = (memoized(ctx.root, `log\0${fmt}`, () => git(ctx.root, "log", "-n8", fmt)) ?? "").split("\n").filter(Boolean);
+  const inWindowCount = Number(memoized(ctx.root, `count\0${since}`, () => git(ctx.root, "rev-list", "--count", `--since=${since}`, "HEAD")) ?? 0);
   const commits = log.map((l) => {
     const [sha, at, subject] = l.split("\t") as [string, string, string];
     return { sha, at, subject };

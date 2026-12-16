@@ -14,16 +14,18 @@ interface Computed {
 }
 
 async function compute(ctx: RunContext, days: number | undefined): Promise<Computed> {
-  const { stats } = await import("../../stats.ts");
+  const { stats, gitFacts } = await import("../../stats.ts");
   const S = await import("../../sprint.ts");
-  const s = await stats(ctx, { windowDays: days });
+  const now = new Date();
+  await gitFacts(ctx, { windowDays: days, now });
+  const s = await stats(ctx, { windowDays: days, now });
   // NS-434: when missions are configured, the mission leads. A read: it keeps no evidence and runs no gate (NS-521).
   const mission = await (await import("../../news.ts")).missionHead(ctx, undefined, { keep: false });
   const sp = S.currentSprint(ctx.root, ctx.config);
   return { stats: s, mission, sprint: sp ? { id: sp.id, start: sp.start, end: sp.end } : null };
 }
 
-async function statsRun(call: Call): Promise<number | undefined> {
+async function statsReport(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   // A read: it observes and never collects (NS-605, observation.ts).
   const ctx = observed(await call.context());
@@ -67,8 +69,15 @@ async function statsRun(call: Call): Promise<number | undefined> {
       return 2;
     }
   }
-  if (process.env.HS_READS) console.error(JSON.stringify((await import("../../gitmemo.ts")).reads));
+  // HAYSTACK_COUNT_READS=1: how many times each kind of read really happened, one JSON line on stderr (the test that holds the count down reads it, NS-609).
+  if (process.env.HAYSTACK_COUNT_READS) console.error(JSON.stringify((await import("../../gitmemo.ts")).reads));
   return 0;
+}
+
+async function statsRun(call: Call): Promise<number | undefined> {
+  // One snapshot per report (NS-609): stats, its JSON health and the mission headline read the register, the atlas, the readings and the ledger once.
+  const { snapshotScope, memoScope } = await import("../../gitmemo.ts");
+  return snapshotScope(() => memoScope(() => statsReport(call)));
 }
 
 export const command: Command = {

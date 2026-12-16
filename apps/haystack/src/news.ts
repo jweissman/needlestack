@@ -25,7 +25,7 @@ export async function missionHead(ctx: RunContext, items?: Item[], o: { keep?: b
   try {
     const M = await import("./missions.ts");
     const all = items ?? (await (await import("./register.ts")).readRegister(ctx.root, ctx.config.register)).items;
-    return (await M.missionReport({ ...ctx, run: false } as RunContext, all, o)).mission;
+    return (await M.missionReport({ ...ctx, run: false } as RunContext, all, { ...o, recorded: true })).mission;
   } catch {
     return null;
   }

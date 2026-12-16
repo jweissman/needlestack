@@ -6,7 +6,7 @@
 // and the contents of those files: unchanged inputs, unchanged answer. A check
 // without inputs always runs — Haystack will not guess what it depends on.
 
-import { counted } from "./gitmemo.ts";
+import { counted, forget, snap } from "./gitmemo.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -295,28 +295,44 @@ export function recordReading(root: string, r: Reading) {
   try {
     mkdirSync(d, { recursive: true });
     appendFileSync(join(d, "readings.ndjson"), `${JSON.stringify(r)}\n`);
+    forget(root, "readings");
   } catch {
     // history is a convenience; it never fails a check
   }
 }
 
+/** The whole log, parsed once per request: the rows in order, and an index by kind and by kind and name (NS-609). */
+function loadReadings(root: string): { all: Reading[]; by: Map<string, Reading[]> } {
+  return snap(root, "readings", () => {
+    counted("readings");
+    const d = dir(root);
+    const all: Reading[] =
+      !d || !existsSync(join(d, "readings.ndjson"))
+        ? []
+        : readFileSync(join(d, "readings.ndjson"), "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .flatMap((l) => {
+              try {
+                const r = JSON.parse(l) as Reading | (Omit<Reading, "kind"> & { kind: "metric" });
+                // Readings recorded before the rename keep their history as measures.
+                return [r.kind === "metric" ? { ...r, kind: "measure" as const } : r];
+              } catch {
+                return [];
+              }
+            });
+    const by = new Map<string, Reading[]>();
+    for (const r of all) for (const k of [`${r.kind}`, `${r.kind}\0${r.name}`]) (by.get(k) ?? by.set(k, []).get(k)!).push(r);
+    return { all, by };
+  });
+}
+
 export function readings(root: string, filter?: { kind?: CheckKind; name?: string }): Reading[] {
-  counted("readings");
-  const d = dir(root);
-  if (!d || !existsSync(join(d, "readings.ndjson"))) return [];
-  return readFileSync(join(d, "readings.ndjson"), "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .flatMap((l) => {
-      try {
-        const r = JSON.parse(l) as Reading | (Omit<Reading, "kind"> & { kind: "metric" });
-        // Readings recorded before the rename keep their history as measures.
-        return [r.kind === "metric" ? { ...r, kind: "measure" as const } : r];
-      } catch {
-        return [];
-      }
-    })
-    .filter((r) => (!filter?.kind || r.kind === filter.kind) && (!filter?.name || r.name === filter.name));
+  const { all, by } = loadReadings(root);
+  if (!filter?.kind && !filter?.name) return [...all];
+  // A name alone (no kind) is rare; it filters the whole log.
+  if (!filter.kind) return all.filter((r) => r.name === filter.name);
+  return [...(by.get(filter.name ? `${filter.kind}\0${filter.name}` : filter.kind) ?? [])];
 }
 
 /** One value per revision (the latest), oldest first: a trend that cached re-reads do not flatten. */

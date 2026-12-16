@@ -1,4 +1,4 @@
-import { counted } from "./gitmemo.ts";
+import { counted, forget, idOf, snap } from "./gitmemo.ts";
 import { observing } from "./observation.ts";
 import { inputsKey } from "./measure.ts";
 // One facts snapshot per command (NS-315, Kyrie's N1). Before any requirement is judged, a command hydrates:
@@ -184,6 +184,11 @@ const providedPins = (results: ProviderResult[]) => results.flatMap((r) => r.pin
  * their capabilities and pins, and a word when those are older than HEAD or the last attempt failed.
  */
 export async function readAtlas(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
+  // The atlas is read and parsed once per request and register read (NS-609), so what is made from it can be shared too.
+  return snap(root, `atlas\0${idOf(config)}\0${items.length}\0${items.map((i) => `${i.id}:${i.state}`).join(",")}`, () => readAtlasNow(root, config, items));
+}
+
+async function readAtlasNow(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
   counted("atlas");
   await freshenProvided(root, config);
   const results = lastProvided(root, config);
@@ -216,6 +221,7 @@ export function keepEvidence(root: string, name: string, e: Envelope): void {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(`${path}.next`, JSON.stringify({ ...e, inputs: worktreeDigest(root) }));
     renameSync(`${path}.next`, path);
+    forget(root, "evidence");
   } catch {
     // evidence kept for views is a convenience; it never fails a gate
   }
@@ -223,6 +229,10 @@ export function keepEvidence(root: string, name: string, e: Envelope): void {
 
 /** The last envelope kept under NAME, if it reads. */
 export function keptEvidence(root: string, name: string): Envelope | undefined {
+  return snap(root, `evidence\0${name}`, () => keptEvidenceNow(root, name));
+}
+
+function keptEvidenceNow(root: string, name: string): Envelope | undefined {
   counted("kept evidence");
   const path = evidencePath(root, name);
   if (!existsSync(path)) return undefined;

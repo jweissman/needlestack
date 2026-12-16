@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
 import { runGate } from "./gate.ts";
+import { notObserved } from "./observation.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import {
@@ -139,8 +140,38 @@ export function judge(eta: MissionView["eta"], target: string | undefined, now: 
   return { status: "at risk", why: `the ETA range ${by(eta.min)} to ${by(eta.max)} straddles the target ${target}` };
 }
 
+/** A target a read can judge from the register alone, with nothing recorded: a register rule. */
+const staticTarget = (req: string): boolean => req.trim().startsWith("register:");
+
+/**
+ * The headline's targets (NS-609, reads are observations): a register rule is judged from the rows in hand; every other
+ * target is the verdict a recorded gate left for it at this revision and these inputs (the last verify, or the mission gate),
+ * or unknown, naming the command that records one. No boundary, pin, lint or measure runs to print a headline.
+ */
+async function recordedTargets(ctx: RunContext, row: MissionRow, targets: string[]): Promise<TargetView[]> {
+  const { keptEvidence } = await import("./facts.ts");
+  const { revisionNow } = await import("./execute.ts");
+  const { worktreeDigest, inputsChanged } = await import("./worktree.ts");
+  const revision = revisionNow(ctx.root);
+  const applicable = ["verify", "gate:mission"]
+    .map((n) => keptEvidence(ctx.root, n))
+    .filter((e): e is NonNullable<typeof e> => !!e && e.revision === revision && (!revision.endsWith("+dirty") || (e.inputs !== undefined && !inputsChanged(e.inputs, worktreeDigest(ctx.root)))))
+    .sort((a, b) => b.created.localeCompare(a.created));
+  const live = targets.filter(staticTarget);
+  const judged = live.length ? (await runGate({ ...withMissionGate(ctx, row.id, live), run: false }, "mission", { keep: false })).requirements : [];
+  return targets.map((t): TargetView => {
+    if (staticTarget(t)) {
+      const r = judged.find((x) => x.requirement === t)!;
+      return { requirement: r.requirement, outcome: r.outcome ?? (r.passed ? "holds" : "fails"), detail: r.detail };
+    }
+    const v = applicable.flatMap((e) => e.verdicts).find((x) => x.rule.trim() === t.trim());
+    if (v) return { requirement: t, outcome: v.outcome, detail: v.explanation };
+    return { requirement: t, outcome: "unknown", detail: [notObserved(`\`${t}\``, "hs verify")] };
+  });
+}
+
 /** One mission as it stands: its brief, its targets judged by the gate machinery, scope, velocity, ETA and status. */
-export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean } = {}): Promise<MissionView> {
+export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean; /** The headline of another report: targets come from recorded verdicts (NS-609). */ recorded?: boolean } = {}): Promise<MissionView> {
   const m = requireMissions(ctx);
   const now = o.now ?? new Date();
   const { path, brief } = await readBrief(ctx.root, m, row);
@@ -148,7 +179,8 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
   if (!id) throw new Error(`${row.id} is not a mission id (m<N>-<phase>-r<k>)`);
 
   let targets: TargetView[] = [];
-  if (brief.targets.length) {
+  if (brief.targets.length && o.recorded) targets = await recordedTargets(ctx, row, brief.targets);
+  else if (brief.targets.length) {
     const g = await runGate({ ...withMissionGate(ctx, row.id, brief.targets), run: o.run ?? false }, "mission", { keep: o.keep });
     targets = g.requirements.map((r) => ({ requirement: r.requirement, outcome: r.outcome ?? (r.passed ? "holds" : "fails"), detail: r.detail }));
   }
@@ -202,7 +234,7 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
 }
 
 /** `hs mission` and the kernel's `mission` op: the active mission, or null. */
-export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean } = {}): Promise<MissionReport> {
+export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean; recorded?: boolean } = {}): Promise<MissionReport> {
   const m = requireMissions(ctx);
   const { rows } = await readMissionRegister(ctx.root, m);
   const active = rows.filter((r) => r.state === "active");

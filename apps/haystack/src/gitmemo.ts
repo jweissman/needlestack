@@ -79,6 +79,47 @@ export async function memoScope<T>(f: () => Promise<T>): Promise<T> {
 export const reads: Record<string, number> = {};
 export const counted = (what: string): void => void (reads[what] = (reads[what] ?? 0) + 1);
 
+let snapshot: Map<string, unknown> | undefined;
+
+/**
+ * One request's view of what a report reads (NS-609): the register, the readings log, the receipt ledger, the atlas and its
+ * pin declarations, kept evidence and history, each read once and shared by whatever asks next. Only a read opens it; a
+ * command that writes never does, and the writers here (a reading, a receipt) forget what they change.
+ */
+export async function snapshotScope<T>(f: () => Promise<T>): Promise<T> {
+  // HAYSTACK_NO_SNAPSHOT=1 reads everything again at each asker, as before: the baseline a test compares output with, and a timing's "before".
+  if (process.env.HAYSTACK_NO_SNAPSHOT) return f();
+  const outer = snapshot;
+  snapshot ??= new Map();
+  try {
+    return await f();
+  } finally {
+    snapshot = outer;
+  }
+}
+
+/** `f()`, kept under `key` for this root while a snapshotScope is open; otherwise just `f()`. */
+export function snap<T>(root: string, key: string, f: () => T): T {
+  if (!snapshot) return f();
+  const k = `${root}\0${key}`;
+  if (!snapshot.has(k)) snapshot.set(k, f());
+  return snapshot.get(k) as T;
+}
+
+/** Drops what the snapshot kept under keys starting with `prefix`: a writer says what it changed. */
+export function forget(root: string, prefix: string): void {
+  if (!snapshot) return;
+  for (const k of [...snapshot.keys()]) if (k.startsWith(`${root}\0${prefix}`)) snapshot.delete(k);
+}
+
+const ids = new WeakMap<object, number>();
+let lastId = 0;
+/** A number for an object, stable while it lives: a key for what was made from it. */
+export const idOf = (o: object): number => {
+  if (!ids.has(o)) ids.set(o, ++lastId);
+  return ids.get(o)!;
+};
+
 let depsOpen: Set<string> | undefined;
 
 /** Runs `f` and says which files it declared it read (dependOn): what a kept report must be checked against (NS-607). */
@@ -107,6 +148,41 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
   return scope.get(k) as T;
 }
 
+/**
+ * NS-609: the git answers a report needs, asked together. Each job is a git process started at once, its output kept
+ * under the memo key its reader asks (`memoized(root, key, …)`), so the readers find it and start nothing. A process
+ * that fails leaves null, the answer its reader gives for "git cannot say". Outside a memoScope it does nothing.
+ */
+export async function prefetch(root: string, jobs: Record<string, { args: string[]; parse: (stdout: string) => unknown }>): Promise<void> {
+  const mine = scope;
+  if (!mine || process.env.HAYSTACK_NO_SNAPSHOT) return;
+  await Promise.all(
+    Object.entries(jobs).map(async ([key, { args, parse }]) => {
+      const k = `${root}\0${key}`;
+      if (mine.has(k)) return;
+      try {
+        const p = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+        const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
+        if (!mine.has(k)) mine.set(k, code === 0 ? parse(out) : null);
+      } catch {
+        // the reader asks git itself
+      }
+    }),
+  );
+}
+
+/** The `git status` job for `prefetch`; `statusZ` finds it. */
+export const statusJob = { "statusZ": { args: ["status", "--porcelain=v1", "-z", "--untracked-files=all"], parse: (o: string) => (counted("git status"), o) } };
+
+const BRANCH_ARGS = (trunk: string) => ["for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})`, "refs/heads"];
+const parseBranchRows = (out: string) =>
+  out.split("\n").filter(Boolean).map((l) => {
+    const [name = "", sha = "", ab = ""] = l.split("\t");
+    return { name, sha, ahead: Number(ab.split(" ")[0]) };
+  });
+/** The branch-rows job for `prefetch`; `branchRows` finds it. */
+export const branchJob = (trunk: string) => ({ [`branchRows\0${trunk}`]: { args: BRANCH_ARGS(trunk), parse: parseBranchRows } });
+
 /** `git status --porcelain=v1 -z --untracked-files=all`, raw; null when git cannot say. */
 export function statusZ(root: string, fresh = false): string | null {
   const read = () => {
@@ -123,12 +199,8 @@ export function statusZ(root: string, fresh = false): string | null {
  */
 export function branchRows(root: string, trunk: string): { name: string; sha: string; ahead: number }[] | null {
   return memoized(root, `branchRows\0${trunk}`, () => {
-    const r = Bun.spawnSync(["git", "for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})`, "refs/heads"], { cwd: root, stdout: "pipe", stderr: "ignore" });
-    if (r.exitCode !== 0) return null;
-    return r.stdout.toString().split("\n").filter(Boolean).map((l) => {
-      const [name = "", sha = "", ab = ""] = l.split("\t");
-      return { name, sha, ahead: Number(ab.split(" ")[0]) };
-    });
+    const r = Bun.spawnSync(["git", ...BRANCH_ARGS(trunk)], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    return r.exitCode === 0 ? parseBranchRows(r.stdout.toString()) : null;
   });
 }
 

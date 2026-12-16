@@ -5,7 +5,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { counted, dependOn } from "./gitmemo.ts";
+import { counted, dependOn, idOf, snap } from "./gitmemo.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { dirtyProofInputs } from "./worktree.ts";
 import { readings, recordReading, type Reading } from "./measure.ts";
@@ -190,8 +190,23 @@ export function pinReadingMatches(reading: Reading, revision: string, inputs?: s
  * and dirty inputs it was recorded at (NS-394, NS-583).
  */
 export async function checkAtlasPins(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
+  // One walk of the declarations per request and atlas (NS-609); each asker gets its own list.
+  const done = await snap(root, `pin declarations\0${idOf(atlas)}\0${revision}\0${quarantineFile ?? ""}`, () => checkAtlasPinsNow(root, atlas, revision, quarantineFile));
+  return [...done];
+}
+
+/** The tests a proof file declares, read once per request (NS-609). undefined: no such file; null: a language hs cannot read. */
+function declarationsOf(root: string, file: string): Promise<Map<string, { disabled: boolean }> | null | undefined> {
+  return snap(root, `declarations\0${file}`, async () => {
+    counted("pin declarations");
+    dependOn(join(root, file));
+    const f = Bun.file(join(root, file));
+    return (await f.exists()) ? (declaredTestsIn(file, await f.text()) ?? null) : undefined;
+  });
+}
+
+async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
-  counted("pin declarations");
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
   const last = new Map<string, boolean>();
@@ -208,9 +223,7 @@ export async function checkAtlasPins(root: string, atlas: Atlas, revision: strin
     const detail: string[] = [];
     for (const proof of pin.proofs) {
       if (!files.has(proof.file)) {
-        dependOn(join(root, proof.file));
-        const f = Bun.file(join(root, proof.file));
-        files.set(proof.file, (await f.exists()) ? (declaredTestsIn(proof.file, await f.text()) ?? null) : undefined);
+        files.set(proof.file, await declarationsOf(root, proof.file));
       }
       const tests = files.get(proof.file);
       const t = tests?.get(proof.test);

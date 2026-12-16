@@ -6,7 +6,7 @@
 // `id` column is part of the register. Column names are matched loosely so a
 // repository can keep its own words (status/state, title/what, priority/pri).
 
-import { counted } from "./gitmemo.ts";
+import { counted, snap } from "./gitmemo.ts";
 import { Glob } from "bun";
 import { selector } from "../../../packages/lang/src/select.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
@@ -558,6 +558,13 @@ export type Provided = Record<
  * without it, the provider's last saved result.
  */
 export async function readRegister(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
+  // One read per request (NS-609): the rows are read and parsed once, and each asker gets its own lists over the same items.
+  if (provided) return readRegisterNow(root, config, provided);
+  const f = await snap(root, `register\0${JSON.stringify(config)}`, () => readRegisterNow(root, config));
+  return { ...f, items: [...f.items], faults: [...f.faults], partial: [...f.partial] };
+}
+
+async function readRegisterNow(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   counted("register");
   const rows: RegisterRow[] = [];
   const unread: string[] = [];
