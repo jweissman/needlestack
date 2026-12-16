@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseAtlas } from "./atlas.ts";
+import { parseAtlas } from "../../../haystack/src/atlas.ts";
 import { keywords, pointers, renderPointers } from "./pointers.ts";
 
 const ATLAS = parseAtlas(

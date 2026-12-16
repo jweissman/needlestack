@@ -1,14 +1,14 @@
 // hs cold (NS-295: one file per command, NS-382: the directory is the registry).
 
 import { join } from "node:path";
-import { one, need } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one, need } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function coldRun(call: Call): Promise<number | undefined> {
   const { o, json, action, name } = call;
   const ctx = await call.context();
   // Cold tests (cold.ts): a newcomer agent in a fresh copy, judged against criteria; reports in docs/cold.
-  const C = await import("../../cold.ts");
+  const C = await import("../../../../haystack/src/cold.ts");
   const regimes = C.regimesOf(ctx.config);
   const bar = Number(one(o, "bar") ?? 0.8);
   if (action === "add") {
@@ -37,7 +37,7 @@ async function coldRun(call: Call): Promise<number | undefined> {
   if (action === "run") {
     const pick = o.flags.has("all") ? regimes : regimes.filter((r) => r.name === name);
     if (!pick.length) throw new Error(name ? `no cold regime ${name} (hs cold)` : "hs cold run NAME, or --all");
-    const { mindOf } = await import("../../doctor.ts");
+    const { mindOf } = await import("../../../../haystack/src/doctor.ts");
     for (const r of pick) {
       console.error(`🧊 ${r.name}: a newcomer (${r.profile ?? "local"}) in a fresh copy of ${r.fixture ?? "this repository"}…`);
       const { report, path } = await C.runCold(ctx, r, { mind: mindOf(ctx.config) });

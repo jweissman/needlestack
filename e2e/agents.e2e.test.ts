@@ -7,7 +7,7 @@ import { cleanEnv, fixture, startServe, type Fixture } from "./harness.ts";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const NEEDLE = join(REPO, "apps/needle/src/cli.ts");
-const HS = join(REPO, "apps/haystack/src/cli.ts");
+const FROM_HS = join(REPO, "apps/needle/src/from-hs/cli.ts");
 
 // Reads the brief on stdin, writes NOTES.md, prints a summary line.
 const FAKE_AGENT = `const brief = await Bun.stdin.text(); const goal = brief.split("\\n").find((l) => l.startsWith("Goal: ")); await Bun.write("NOTES.md", goal + "\\n"); console.log("wrote NOTES.md");`;
@@ -60,7 +60,7 @@ describe("agent jobs", () => {
   });
 
   test("a listening actor runs it in a copy, gates it, and returns a patch; the repository is untouched", async () => {
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], {
+    const listen = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], {
       env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox },
       stderr: "pipe",
     });
@@ -89,7 +89,7 @@ describe("agent jobs", () => {
   test("a queued job can be cancelled before any runner claims it", async () => {
     await f.needle("dispatch", "--agent", "fake", "never mind");
     expect((await f.needle("cancel", "2")).code).toBe(0);
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), POSTBOX_HOME: f.postbox } });
+    const listen = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), POSTBOX_HOME: f.postbox } });
     await listen.exited;
     expect((await f.needle("job", "2", "--json")).json().job.status).toBe("cancelled");
   });
@@ -168,7 +168,7 @@ describe("steering toward the plan", () => {
   let f: Fixture;
   let serve: Awaited<ReturnType<typeof startServe>>;
   const listenOnce = async () => {
-    const p = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+    const p = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
     expect(await p.exited).toBe(0);
   };
 
@@ -233,7 +233,7 @@ describe("steering toward the plan", () => {
 });
 
 test("agents never inherit the runner token", async () => {
-  const { agentEnv } = await import("../apps/haystack/src/actor.ts");
+  const { agentEnv } = await import("../apps/needle/src/from-hs/actor.ts");
   process.env.NEEDLE_TOKEN = "secret";
   try {
     expect(agentEnv(1).NEEDLE_TOKEN).toBeUndefined();
@@ -279,7 +279,7 @@ describe("agents have names", () => {
       stdout: "pipe",
       env: { ...cleanEnv(), NO_COLOR: "1" },
     });
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+    const listen = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
     expect(await listen.exited).toBe(0);
     const followed = await new Response(tail.stdout).text();
     expect(followed).toContain(`following ${agent.emoji} ${agent.name}`);
@@ -320,7 +320,7 @@ test("while an agent works, the lobby says who is running what, for what, and it
     const serve = await startServe(f);
     try {
       await f.needle("dispatch", "--agent", "fake", "NS-1: look around the lobby");
-      const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+      const listen = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
       expect(await listen.exited).toBe(0);
       const patch = (await f.needle("patch", "1", "--json")).json().patch as string;
       const seen = patch.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
@@ -350,7 +350,7 @@ test("an agent's friction notes are filed straight away under its name, and kept
     const serve = await startServe(f);
     try {
       await f.needle("dispatch", "--agent", "fake", "do the work");
-      const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+      const listen = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
       expect(await listen.exited).toBe(0);
       const { patch, files } = (await f.needle("patch", "1", "--json")).json();
       expect(files).toBe(1);

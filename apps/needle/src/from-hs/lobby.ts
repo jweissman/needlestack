@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import type { Postbox } from "./postbox.ts";
+import type { Postbox } from "../../../../packages/postbox/src/postbox.ts";
 
 export type PresenceKind = "service" | "worker" | "agent" | "puppet" | "pal" | "person";
 

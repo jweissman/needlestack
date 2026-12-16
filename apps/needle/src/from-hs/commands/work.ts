@@ -1,12 +1,12 @@
 // hs work (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { one } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function workRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
-  const { work, renderWork } = await import("../../work.ts");
+  const { work, renderWork } = await import("../work.ts");
   const num = (k: string) => (one(o, k) === undefined ? undefined : Number(one(o, k)));
   const w = await work(ctx, { item: action, profile: one(o, "profile"), attempts: num("attempts"), budget: num("budget") }, {
     emit: (e) => console.error(`${e.kind} ${e.message ?? ""}`),

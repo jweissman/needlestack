@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentProfile, HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
-import { readLanes } from "./lanes.ts";
+import type { AgentProfile, HaystackConfig } from "../../../../packages/protocol/src/index.ts";
+import type { RunContext } from "../../../haystack/src/execute.ts";
+import { readLanes } from "../../../haystack/src/lanes.ts";
 import { work, workBrief } from "./work.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {

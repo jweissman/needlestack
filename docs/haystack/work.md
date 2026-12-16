@@ -108,7 +108,7 @@ sentence away from it.
 
 ## The fire warden
 
-> **Frozen.** `hs warden` still runs by name, but it is hidden from help and no gate counts it while hs comes first ([decision](../decisions/2026-12-09-haystack-alone.md)). For what to do next, use `hs next`.
+> **Moved.** `warden`, `work`, `agent`, `agents`, `steward`, `evolve` and `listen` left hs with needle ([decision](../decisions/2026-12-16-agent-commands-leave-hs.md)); the code is in `apps/needle/src/from-hs`, run with `bun apps/needle/src/from-hs/cli.ts warden`. For what to do next, use `hs next`.
 
 `hs warden` is one round of keeping the work moving. It says, in order, what to
 do next:

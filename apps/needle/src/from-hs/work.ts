@@ -6,16 +6,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentRun, recordTrial, spentToday, type ActorIO } from "./actor.ts";
-import { execute, whyFailed, type RunContext } from "./execute.ts";
-import { land } from "./land.ts";
-import { newLane, readLanes, removeLane } from "./lanes.ts";
-import { addNote, readNotes } from "./notes.ts";
-import { brief, plan } from "./plan.ts";
-import { readNominations } from "./intake.ts";
-import { sprintLift } from "./sprint.ts";
+import { execute, whyFailed, type RunContext } from "../../../haystack/src/execute.ts";
+import { land } from "../../../haystack/src/land.ts";
+import { newLane, readLanes, removeLane } from "../../../haystack/src/lanes.ts";
+import { addNote, readNotes } from "../../../haystack/src/notes.ts";
+import { brief, plan } from "../../../haystack/src/plan.ts";
+import { readNominations } from "../../../haystack/src/intake.ts";
+import { sprintLift } from "../../../haystack/src/sprint.ts";
 import { gatherPointers, renderPointers } from "./pointers.ts";
 import { goalWith } from "./genes.ts";
-import { readRegister } from "./register.ts";
+import { readRegister } from "../../../haystack/src/register.ts";
 
 export interface WorkOptions {
   /** Work on this item instead of the next best one. */
@@ -90,7 +90,7 @@ export function designDocs(root: string, id: string, dirs = ["docs/design", "doc
  */
 export async function palSuggestions(limit = 5): Promise<string[]> {
   try {
-    const { Postbox } = await import("../../../packages/postbox/src/postbox.ts");
+    const { Postbox } = await import("../../../../packages/postbox/src/postbox.ts");
     const week = new Date(Date.now() - 7 * 86_400_000).toISOString();
     return new Postbox().posts({ board: "outbox", to: "haystack", since: week, limit }).map((p) => `${p.from.emoji ?? ""} ${p.from.name}: ${p.body.slice(0, 240)}`.trim());
   } catch {

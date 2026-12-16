@@ -19,14 +19,14 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import type { AgentProfile, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
-import { execute, whyFailed, type RunContext } from "./execute.ts";
-import { readLanes, type Lane } from "./lanes.ts";
-import { localState, record } from "./ledger.ts";
-import { notesPath } from "./notes.ts";
-import { readRegister } from "./register.ts";
+import type { AgentProfile, Receipt, RunEvent } from "../../../../packages/protocol/src/index.ts";
+import { execute, whyFailed, type RunContext } from "../../../haystack/src/execute.ts";
+import { readLanes, type Lane } from "../../../haystack/src/lanes.ts";
+import { localState, record } from "../../../haystack/src/ledger.ts";
+import { notesPath } from "../../../haystack/src/notes.ts";
+import { readRegister } from "../../../haystack/src/register.ts";
 
-const NEEDLE_CLI = new URL("../../../apps/needle/src/cli.ts", import.meta.url).pathname;
+const NEEDLE_CLI = new URL("../cli.ts", import.meta.url).pathname;
 const SKIP = new Set(["node_modules", ".needle", ".git"]);
 const PATCH_LIMIT = 512 * 1024;
 

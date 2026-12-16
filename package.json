@@ -21,7 +21,7 @@
     "pals": "bun bin/pals",
     "test:pals:local": "PALS_LIVE_LOCAL=1 bun test e2e/pals.live",
     "test:pals:frontier": "PALS_LIVE_FRONTIER=1 bun test e2e/pals.live",
-    "test:frozen": "bun test ./apps/needle ./apps/pals ./e2e/agents.e2e.test.ts ./e2e/defect.e2e.test.ts ./e2e/needle.e2e.test.ts ./e2e/sandbox-confine.test.ts ./e2e/pals.e2e.test.ts"
+    "test:frozen": "bun test --config=bunfig.frozen.toml ./apps/needle ./apps/pals ./e2e/agents.e2e.test.ts ./e2e/defect.e2e.test.ts ./e2e/needle.e2e.test.ts ./e2e/sandbox-confine.test.ts ./e2e/pals.e2e.test.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5"

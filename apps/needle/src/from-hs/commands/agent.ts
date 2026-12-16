@@ -1,13 +1,13 @@
 // hs agent (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { one, need } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one, need } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function agentRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
   if (action !== "run") return undefined;
-  const { agentRun } = await import("../../actor.ts");
+  const { agentRun } = await import("../actor.ts");
   const r = await agentRun(ctx, { lane: need(o, "lane"), profile: one(o, "profile"), goal: one(o, "goal") }, {
     emit: (e) => console.error(`${e.kind} ${e.message ?? ""}`),
     cancelled: () => false,

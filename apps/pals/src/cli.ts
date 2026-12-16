@@ -8,7 +8,7 @@ import { face } from "./look.ts";
 import { ANIMALS, gap, paint, type Named } from "../../../packages/postbox/src/names.ts";
 import { discover, doctor } from "./local.ts";
 import { createPals, type Outlet, type Pal } from "./pals.ts";
-import { describeLobby, enterLobby, lobby } from "../../../packages/postbox/src/lobby.ts";
+import { describeLobby, enterLobby, lobby } from "../../needle/src/from-hs/lobby.ts";
 import { home, type Post } from "../../../packages/postbox/src/postbox.ts";
 import { newsTrouble } from "./idle.ts";
 

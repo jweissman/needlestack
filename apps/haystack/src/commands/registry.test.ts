@@ -4,14 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS_DIR, commandFiles, render } from "../../../../scripts/gen-commands.ts";
 import { OPS } from "../kernel.ts";
-import { COMMANDS as STEWARD } from "../steward.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { START } from "./texts.ts";
 import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
-const OLD = "profile support capabilities explain run ratchets land lane register wake publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric agents agent work cold baselines validate burnzone warden steward evolve listen gate mcp kernel serve init verify".split(" ");
+const OLD = "profile support capabilities explain run ratchets land lane register publish note notes handoffs lint atlas intake nominations tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
 
 test("one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)", () => {
   for (const c of COMMANDS.all) {
@@ -45,19 +44,10 @@ test("help is generated from the registry: hs help all lists every listed comman
   expect((await Bun.file("apps/haystack/src/cli.ts").text()).split("\n").length).toBeLessThan(300);
 });
 
-test("the steward and the warden name only commands the registry holds, and the read grant reaches only what reads (NS-295)", async () => {
-  for (const s of STEWARD) {
-    const c = COMMANDS.find(s.argv[0]!);
-    expect(c).toBeDefined();
-    if (s.grant === "read") expect(readsOnly(c!, s.argv)).toBe(true);
-  }
+test("the read grant reaches only what reads (NS-295)", () => {
   expect(readsOnly(COMMANDS.find("sprint")!, ["sprint"])).toBe(true);
   expect(readsOnly(COMMANDS.find("sprint")!, ["sprint", "plan", "--apply"])).toBe(false);
   expect(readsOnly(COMMANDS.find("note")!, ["note", "-m", "x"])).toBe(false);
-  const warden = await Bun.file("apps/haystack/src/warden.ts").text();
-  const words = [...warden.matchAll(/argv: \["([a-z]+)"/g)].map((m) => m[1]!);
-  expect(words.length).toBeGreaterThan(3);
-  for (const w of words) expect(COMMANDS.find(w)).toBeDefined();
 });
 
 test("each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)", () => {
@@ -214,13 +204,17 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
   expect(places[0]!).toBeGreaterThan(start);
   expect(places[0]!).toBeLessThan(help.indexOf("core — "));
   expect(help).toContain("hs help frozen");
-  for (const n of ["work", "warden", "cold", "evolve", "listen", "steward", "intake", "wake", "publish", "nominations", "agent", "agents"]) {
+  for (const n of ["intake", "publish"]) {
     expect(COMMANDS.find(n)!.hidden).toBe(true);
     expect(help).not.toContain(`\n  ${n} `);
   }
-  expect(cli(process.cwd(), "help", "frozen").stdout.toString()).toContain("warden");
-  expect(cli(process.cwd(), "help", "work").stdout.toString()).toStartWith("hs work — ");
-  expect(cli(process.cwd(), "work", "--help").stdout.toString()).toStartWith("hs work — ");
+  expect(cli(process.cwd(), "help", "frozen").stdout.toString()).toContain("intake");
+  expect(cli(process.cwd(), "help", "intake").stdout.toString()).toStartWith("hs intake — ");
+  expect(cli(process.cwd(), "intake", "--help").stdout.toString()).toStartWith("hs intake — ");
+  // The commands that left with needle say where they went, and exit 2 (decisions/2026-12-16-agent-commands-leave-hs.md).
+  const moved = cli(process.cwd(), "work");
+  expect(moved.exitCode).toBe(2);
+  expect(moved.stderr.toString()).toContain("moved with needle");
 });
 
 // NS-327: the synonyms live in one table, applied once at dispatch; help teaches only the long forms.

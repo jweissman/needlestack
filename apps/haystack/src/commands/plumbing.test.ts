@@ -44,7 +44,7 @@ test("the registry declares plumbing: a schema number and exits for each, and a 
   expect(plumbingFaults([{ ...base, usage: ["newone"], plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])[0]).toContain("does not show --json");
   expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])).toEqual([]);
   // The group's other commands speak a wire protocol or have no --json: they carry no contract.
-  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["capabilities", "kernel", "mcp", "profile", "serve"]);
+  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["capabilities", "kernel", "mcp", "profile"]);
   // The one that advertises --json and has no number yet is named, with why; it cannot grow unnoticed.
   expect(Object.keys(AWAITING_SCHEMA)).toEqual(["capabilities"]);
   expect(hs("capabilities", "--json").out.trimStart()).toStartWith("[");
@@ -106,9 +106,9 @@ test("hs's own porcelain does not read another hs command's prose: the files tha
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") ? [join(dir, e.name)] : []));
   const starters = files(SRC).filter((f) => /join\([^)]*"cli\.ts"\)/.test(readFileSync(f, "utf8"))).map((f) => f.slice(SRC.length + 1)).sort();
   // land: git's merge driver (hs register merge, no stdout read). steward and cold: relay or check the exit code, never parse.
-  // warden and the steward command pass the child's output through. A new starter must be added here after review.
-  expect(starters).toEqual(["cold.ts", "commands/agents/steward.ts", "commands/agents/warden.ts", "land.ts"]);
-  for (const f of ["cold.ts", "steward.ts"]) {
+  // A new starter must be added here after review.
+  expect(starters).toEqual(["cold.ts", "land.ts"]);
+  for (const f of ["cold.ts"]) {
     const text = readFileSync(join(SRC, f), "utf8");
     const out = text.split("\n").filter((l) => /\bp\.stdout\b|\bp\.stderr\b/.test(l));
     for (const l of out) expect(l).not.toMatch(/\.match\(|\.exec\(|\.test\(|matchAll|JSON\.parse/);

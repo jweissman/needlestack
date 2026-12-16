@@ -4,7 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { NeedleConfig } from "../../../packages/protocol/src/index.ts";
-import { bindSource, sourceIdentity } from "../../../packages/protocol/src/source.ts";
+import { bindSource, sourceIdentity } from "./from-hs/source.ts";
 import type { Coordinator } from "./coordinator.ts";
 import { serve } from "./server.ts";
 import { Store } from "./store.ts";

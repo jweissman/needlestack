@@ -1,13 +1,13 @@
 // hs listen (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { listen } from "../../listen.ts";
-import { one, projectId } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { listen } from "../listen.ts";
+import { one, projectId } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function listenRun(call: Call): Promise<number | undefined> {
   const { o, root } = call;
   const ctx = await call.context();
-  const { enterLobby } = await import("../../../../../packages/postbox/src/lobby.ts");
+  const { enterLobby } = await import("../lobby.ts");
   const { Postbox } = await import("../../../../../packages/postbox/src/postbox.ts");
   const tokenFile = Bun.file(`${root}/.needle/token`);
   const token = process.env.NEEDLE_TOKEN ?? ((await tokenFile.exists()) ? (await tokenFile.text()).trim() : "");

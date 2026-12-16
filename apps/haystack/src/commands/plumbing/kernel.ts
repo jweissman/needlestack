@@ -29,6 +29,6 @@ export const command: Command = {
   usage: ["kernel [OP ['{\"arg\": …}']]            the plumbing contract: NDJSON queries over stdio (hello summary items item atlas", "                                      pins providers verify) against a warm snapshot; with OP, one answer (docs/haystack/kernel.md)"],
   reads: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify"],
   examples: ["kernel summary", "kernel items '{\"state\":\"open\"}'"],
-  see: ["mcp", "serve", "capabilities"],
+  see: ["mcp", "capabilities"],
   run: kernelRun,
 };

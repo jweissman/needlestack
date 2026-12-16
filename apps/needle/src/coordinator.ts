@@ -6,7 +6,7 @@ import { readHaystackConfig, type NeedleConfig, type Receipt, type RunEvent } fr
 import { makePilot, type Pilot, type Turn } from "./pilots.ts";
 import { connectStdio, type Runner } from "./runner-client.ts";
 import { brief, plan, type PlanItem } from "./plan.ts";
-import { gatherPointers, renderPointers } from "../../haystack/src/pointers.ts";
+import { gatherPointers, renderPointers } from "./from-hs/pointers.ts";
 import { facetOf, type Facet } from "../../haystack/src/health.ts";
 import { readNominations } from "../../haystack/src/intake.ts";
 import type { Job, JobKind, Store } from "./store.ts";

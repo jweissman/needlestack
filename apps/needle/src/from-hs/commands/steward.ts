@@ -1,23 +1,23 @@
 // hs steward (NS-295: one file per command, NS-382: the directory is the registry).
 
 import { join } from "node:path";
-import { readRegister } from "../../register.ts";
+import { readRegister } from "../../../../haystack/src/register.ts";
 import { self } from "../../../../../packages/protocol/src/build.ts";
-import { one } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function stewardRun(call: Call): Promise<number | undefined> {
   const { o, action } = call;
   const ctx = await call.context();
   // Haystack's own agent wearing a pal's face (steward.ts): it answers @steward in the rooms by running Haystack's
   // named commands under [steward] grant, and speaks for the household in a daily digest.
-  const St = await import("../../steward.ts");
+  const St = await import("../steward.ts");
   const { Postbox } = await import("../../../../../packages/postbox/src/postbox.ts");
-  const { mindOf } = await import("../../doctor.ts");
+  const { mindOf } = await import("../../../../haystack/src/doctor.ts");
   const box = new Postbox();
   if (action === "digest") {
-    const { projectHealth, healthLine } = await import("../../health.ts");
-    const S = await import("../../sprint.ts");
+    const { projectHealth, healthLine } = await import("../../../../haystack/src/health.ts");
+    const S = await import("../../../../haystack/src/sprint.ts");
     const { items: _, ...h } = await projectHealth(ctx.root, ctx.config);
     const sp = S.currentSprint(ctx.root, ctx.config);
     const facts = await readRegister(ctx.root, ctx.config.register);
@@ -31,7 +31,7 @@ async function stewardRun(call: Call): Promise<number | undefined> {
     } else console.log("\n(dry run: --apply posts it in the lounge, and to Slack when configured)");
     return 0;
   }
-  const hs = self(join(import.meta.dir, "..", "..", "cli.ts"));
+  const hs = self(join(import.meta.dir, "..", "..", "..", "..", "haystack", "src", "cli.ts"));
   const mind = o.flags.has("no-mind") ? undefined : mindOf(ctx.config);
   const round = async () => {
     const r = await St.steward(ctx, { box, hs, mind });

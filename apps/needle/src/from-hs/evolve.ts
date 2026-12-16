@@ -13,11 +13,11 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { agentRun, type ActorIO } from "./actor.ts";
-import type { RunContext } from "./execute.ts";
-import { newLane, readLanes, removeLane } from "./lanes.ts";
+import type { RunContext } from "../../../haystack/src/execute.ts";
+import { newLane, readLanes, removeLane } from "../../../haystack/src/lanes.ts";
 import { workBrief } from "./work.ts";
 import { GENES, goalWith } from "./genes.ts";
-import { localState } from "./ledger.ts";
+import { localState } from "../../../haystack/src/ledger.ts";
 
 export { GENES, goalWith };
 

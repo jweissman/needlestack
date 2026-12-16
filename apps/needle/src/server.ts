@@ -16,7 +16,7 @@ import { GRANTS, mcpSession, type Grant } from "./mcp.ts";
 import { orient } from "./orient.ts";
 import { tick } from "./schedules.ts";
 import { sweepStalls } from "./stalls.ts";
-import { bindSource } from "../../../packages/protocol/src/source.ts";
+import { bindSource } from "./from-hs/source.ts";
 import type { Hello, Receipt, RunEvent } from "../../../packages/protocol/src/index.ts";
 import type { Job, JobKind } from "./store.ts";
 
@@ -32,7 +32,7 @@ export interface ServeOptions {
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
-const HS_CLI = new URL("../../../apps/haystack/src/cli.ts", import.meta.url).pathname;
+const FROM_HS_CLI = new URL("./from-hs/cli.ts", import.meta.url).pathname;
 
 export async function runnerToken(root: string): Promise<string> {
   const path = `${root}/.needle/token`;
@@ -384,7 +384,7 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
 
   if (opts.actor) {
     // The local actor: a Haystack listener started beside the tower, phoning home like any remote runner would.
-    const actor = Bun.spawn([process.execPath, HS_CLI, "--root", c.root, "listen", "--needle", server.url.href], {
+    const actor = Bun.spawn([process.execPath, FROM_HS_CLI, "--root", c.root, "listen", "--needle", server.url.href], {
       env: { ...process.env, NEEDLE_TOKEN: token },
       stdout: "inherit",
       stderr: "inherit",

@@ -2,12 +2,12 @@
 // jobs. Outbound only — it never opens a port — and it only ever starts agent
 // profiles this repository declares.
 
-import { PROTOCOL_VERSION, type Hello, type Receipt, type RunEvent } from "../../../packages/protocol/src/index.ts";
+import { PROTOCOL_VERSION, type Hello, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { type ActorIO, agentRun } from "./actor.ts";
-import { advertise, catalog } from "./capabilities.ts";
-import type { RunContext } from "./execute.ts";
+import { advertise, catalog } from "../../../haystack/src/capabilities.ts";
+import type { RunContext } from "../../../haystack/src/execute.ts";
 
-/** What listen tells the lobby (packages/postbox/src/lobby.ts); injected so tests and other hosts choose. */
+/** What listen tells the lobby (lobby.ts); injected so tests and other hosts choose. */
 export type EnterLobby = (p: {
   id?: string; kind: "worker" | "agent"; name: string; emoji?: string; what: string; intent: string;
   pid?: number; parent?: string; detail?: Record<string, string | number>;
@@ -65,7 +65,7 @@ export async function listen(ctx: RunContext, opts: ListenOptions): Promise<numb
   process.on("SIGINT", () => (stop = true));
   // The code this listener started with (NS-312): it takes no job once the source moves on, so an agent's work is
   // never judged by a mix of old and new modules. needle serve --actor restarts it; alone, start it again.
-  const { bindSource } = await import("../../../packages/protocol/src/source.ts");
+  const { bindSource } = await import("./source.ts");
   const source = bindSource(opts.source);
   while (!stop) {
     const moved = source.changed();

@@ -2,11 +2,11 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentProfile } from "../../../packages/protocol/src/index.ts";
+import type { AgentProfile } from "../../../../packages/protocol/src/index.ts";
 import { agentRun, brief, missingWork, repeatNudge, repeatWatch, runAgent, unbackedClaims } from "./actor.ts";
-import type { RunContext } from "./execute.ts";
-import { newLane } from "./lanes.ts";
-import { read as readLedger } from "./ledger.ts";
+import type { RunContext } from "../../../haystack/src/execute.ts";
+import { newLane } from "../../../haystack/src/lanes.ts";
+import { read as readLedger } from "../../../haystack/src/ledger.ts";
 
 // A fake Claude Code: states session s1; resumed (s1 in argv) it writes code, then, resumed again, a test.
 const FAKE = `const fs = require("fs");

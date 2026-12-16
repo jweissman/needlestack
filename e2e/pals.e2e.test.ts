@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cleanEnv, fixture, startServe, type Fixture } from "./harness.ts";
 
 const PALS = new URL("../bin/pals", import.meta.url).pathname;
-const HS = new URL("../apps/haystack/src/cli.ts", import.meta.url).pathname;
+const FROM_HS = new URL("../apps/needle/src/from-hs/cli.ts", import.meta.url).pathname;
 
 function pals(f: Fixture, ...args: string[]) {
   const r = Bun.spawnSync([process.execPath, PALS, ...args], { env: { ...cleanEnv(), POSTBOX_HOME: f.postbox, NO_COLOR: "1" } });
@@ -62,7 +62,7 @@ describe("needle writes to your inbox", () => {
   test("when an agent's patch is ready, the agent says so in the person's inbox", async () => {
     const job = (await f.needle("dispatch", "--agent", "fake", "--json", "write the notes")).json();
     const agent = (await f.needle("job", String(job.id), "--json")).json().agent;
-    const listen = Bun.spawn([process.execPath, HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
+    const listen = Bun.spawn([process.execPath, FROM_HS, "--root", f.root, "listen", "--needle", serve.url, "--once"], { stderr: "pipe", env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox } });
     expect(await listen.exited).toBe(0);
     const inbox = JSON.parse(pals(f, "inbox", "--json").stdout) as { from: { name: string; emoji: string; kind: string }; subject: string; body: string; to: string }[];
     expect(inbox).toHaveLength(1);

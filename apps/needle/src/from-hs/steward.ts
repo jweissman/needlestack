@@ -16,9 +16,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Postbox, type Post } from "../../../packages/postbox/src/postbox.ts";
-import type { RunContext } from "./execute.ts";
-import { localState } from "./ledger.ts";
+import { Postbox, type Post } from "../../../../packages/postbox/src/postbox.ts";
+import type { RunContext } from "../../../haystack/src/execute.ts";
+import { localState } from "../../../haystack/src/ledger.ts";
 
 export const STEWARD = { name: "steward", emoji: "🧭", display: "Steward" };
 
@@ -113,8 +113,8 @@ export async function act(ctx: RunContext, r: Routed, hs: string[]): Promise<{ r
   if (!r.command) return { ran: false, text: `${r.none ?? "I didn't follow"}. I can: ${COMMANDS.map((c) => c.name).join(", ")}.` };
   const argv = [...r.command.argv, ...(r.command.takes ? [r.text ?? ""] : [])];
   // Only what the registry holds (NS-295); under the read grant, only what reads.
-  const { COMMANDS: REGISTRY } = await import("./commands/index.ts");
-  const { readsOnly } = await import("./commands/registry.ts");
+  const { COMMANDS: REGISTRY } = await import("../../../haystack/src/commands/index.ts");
+  const { readsOnly } = await import("../../../haystack/src/commands/registry.ts");
   const known = REGISTRY.find(argv[0] ?? "");
   if (!known) return { ran: false, argv, text: `hs has no command ${argv[0]}; I only run hs's own commands.` };
   if (r.command.grant === "read" && !readsOnly(known, argv)) return { ran: false, argv, text: `hs ${known.name} can write (${known.mode}), so the read grant does not reach it.` };

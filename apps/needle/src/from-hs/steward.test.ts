@@ -2,9 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import { Postbox } from "../../../../packages/postbox/src/postbox.ts";
 import { score, variants } from "./evolve.ts";
 import { GENES, goalWith } from "./genes.ts";
+import { COMMANDS as HS } from "../../../haystack/src/commands/index.ts";
+import { readsOnly } from "../../../haystack/src/commands/registry.ts";
 import { act, COMMANDS, digest, route, steward } from "./steward.ts";
 
 let root: string;
@@ -65,4 +67,13 @@ test("evolve: variants are the parent and its mutations; a worktree scores by th
   expect(good.score).toBe(100);
   expect(wrong.score).toBeLessThan(good.score);
   expect(score({ gates: [], files: 0, lines: 0, testTouched: false }).score).toBe(0);
+});
+
+// The steward names only commands hs's registry holds, and its read grant reaches only what reads (NS-295).
+test("the steward names only commands the registry holds, and the read grant reaches only what reads", () => {
+  for (const s of COMMANDS) {
+    const c = HS.find(s.argv[0]!);
+    expect(c).toBeDefined();
+    if (s.grant === "read") expect(readsOnly(c!, s.argv)).toBe(true);
+  }
 });

@@ -2,14 +2,6 @@
 // Do not edit. Add a command by adding its file and running the generator; commands/registry.test.ts fails when this is stale.
 
 import type { Command } from "./registry.ts";
-import { command as agents_agent } from "./agents/agent.ts";
-import { command as agents_agents } from "./agents/agents.ts";
-import { command as agents_cold } from "./agents/cold.ts";
-import { command as agents_evolve } from "./agents/evolve.ts";
-import { command as agents_listen } from "./agents/listen.ts";
-import { command as agents_steward } from "./agents/steward.ts";
-import { command as agents_warden } from "./agents/warden.ts";
-import { command as agents_work } from "./agents/work.ts";
 import { command as core_adopt } from "./core/adopt.ts";
 import { command as core_assess } from "./core/assess.ts";
 import { command as core_atlas } from "./core/atlas.ts";
@@ -53,7 +45,6 @@ import { command as plumbing_kernel } from "./plumbing/kernel.ts";
 import { command as plumbing_mcp } from "./plumbing/mcp.ts";
 import { command as plumbing_profile } from "./plumbing/profile.ts";
 import { command as plumbing_run } from "./plumbing/run.ts";
-import { command as plumbing_serve } from "./plumbing/serve.ts";
 import { command as plumbing_state } from "./plumbing/state.ts";
 import { command as plumbing_support } from "./plumbing/support.ts";
 import { command as workflow_attention } from "./workflow/attention.ts";
@@ -79,6 +70,5 @@ import { command as workflow_punchlist } from "./workflow/punchlist.ts";
 import { command as workflow_sprint } from "./workflow/sprint.ts";
 import { command as workflow_streams } from "./workflow/streams.ts";
 import { command as workflow_tidy } from "./workflow/tidy.ts";
-import { command as workflow_wake } from "./workflow/wake.ts";
 
-export const ALL: Command[] = [agents_agent, agents_agents, agents_cold, agents_evolve, agents_listen, agents_steward, agents_warden, agents_work, core_adopt, core_assess, core_atlas, core_baselines, core_boundaries, core_ci, core_domains, core_gate, core_init, core_lint, core_measure, core_metric, core_next, core_offboard, core_pin, core_pins, core_provider, core_ratchet, core_ratchets, core_register, core_release, core_repo, core_shadow, core_site, core_stats, core_trend, core_upkeep, core_validate, core_verify, people_doctor, people_fleet, people_guru, people_handoffs, people_health, people_ideas, people_recon, people_tutor, plumbing_capabilities, plumbing_explain, plumbing_kernel, plumbing_mcp, plumbing_profile, plumbing_run, plumbing_serve, plumbing_state, plumbing_support, workflow_attention, workflow_burnzone, workflow_decide, workflow_decisions, workflow_epics, workflow_initiatives, workflow_intake, workflow_kanban, workflow_land, workflow_landing, workflow_lane, workflow_lease, workflow_mission, workflow_news, workflow_nominations, workflow_note, workflow_notes, workflow_plan, workflow_publish, workflow_punchlist, workflow_sprint, workflow_streams, workflow_tidy, workflow_wake];
+export const ALL: Command[] = [core_adopt, core_assess, core_atlas, core_baselines, core_boundaries, core_ci, core_domains, core_gate, core_init, core_lint, core_measure, core_metric, core_next, core_offboard, core_pin, core_pins, core_provider, core_ratchet, core_ratchets, core_register, core_release, core_repo, core_shadow, core_site, core_stats, core_trend, core_upkeep, core_validate, core_verify, people_doctor, people_fleet, people_guru, people_handoffs, people_health, people_ideas, people_recon, people_tutor, plumbing_capabilities, plumbing_explain, plumbing_kernel, plumbing_mcp, plumbing_profile, plumbing_run, plumbing_state, plumbing_support, workflow_attention, workflow_burnzone, workflow_decide, workflow_decisions, workflow_epics, workflow_initiatives, workflow_intake, workflow_kanban, workflow_land, workflow_landing, workflow_lane, workflow_lease, workflow_mission, workflow_news, workflow_nominations, workflow_note, workflow_notes, workflow_plan, workflow_publish, workflow_punchlist, workflow_sprint, workflow_streams, workflow_tidy];

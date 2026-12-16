@@ -3,7 +3,7 @@
 // its atlas capability and the repository's source text in, pointers out.
 // `gatherPointers` is the thin impure edge that reads the repository.
 
-import { allCapabilities, loadAtlas, type Atlas } from "./atlas.ts";
+import { allCapabilities, loadAtlas, type Atlas } from "../../../haystack/src/atlas.ts";
 
 export interface SourceFile {
   path: string;

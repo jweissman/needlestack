@@ -11,10 +11,10 @@
 //   const reply = await pals.talk(frog.name, "hello", { name: "joe" });
 
 export { ADJECTIVES, ANIMALS, displayWidth, gap, matches, mintName, nameWithAnimal, padTo, paint, who, type Named } from "../../../packages/postbox/src/names.ts";
-export { isDue, matches as cronMatches, nextAfter, parseCron } from "../../../packages/postbox/src/cron.ts";
+export { isDue, matches as cronMatches, nextAfter, parseCron } from "../../needle/src/cron.ts";
 export { Postbox, SPEC, type Author, type Post, type ShelfDoc } from "../../../packages/postbox/src/postbox.ts";
 export { candidates, discover, doctor, pickModel, probe, type Doctor, type Probe } from "./local.ts";
 export { createPals, type Defaults, type Delivery, type Outlet, type OutletFn, type Pal, type Pals, type PalsOptions, type Voice } from "./pals.ts";
 export type { Said, Wake, World } from "./voices.ts";
-export { describeLobby, enterLobby, lobby, HEARTBEAT_MS, STALE_MS, type Entered, type Presence, type PresenceKind } from "../../../packages/postbox/src/lobby.ts";
+export { describeLobby, enterLobby, lobby, HEARTBEAT_MS, STALE_MS, type Entered, type Presence, type PresenceKind } from "../../needle/src/from-hs/lobby.ts";
 export { localGuard } from "./web.ts";

@@ -26,7 +26,7 @@
 //     - active-landing is never "ready" for a repository with no [landing.external] and no landing queue; it is
 //       "blocked" there, and a reason names what is missing.
 import { describe, expect, test } from "bun:test";
-import { COMMAND_MUTATIONS, hs, json, kyrie, sh } from "./kyrie-fixture.ts";
+import { COMMAND_MUTATIONS, hs, json, kyrie, sh } from "../../../test/kyrie-fixture.ts";
 
 const IDS = ["read-side-queries", "provider-integrity", "quasi-static-gate", "support-task-execution", "landing-queue-observation", "active-landing"];
 const NAMES = ["read-side queries", "provider and census integrity", "required quasi-static gate", "support-task execution", "landing-queue observation", "active landing orchestration"];

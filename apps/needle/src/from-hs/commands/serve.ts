@@ -1,8 +1,8 @@
 // hs serve (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { serveStdio } from "../../serve.ts";
-import { projectId } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { serveStdio } from "../serve.ts";
+import { projectId } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function serveRun(call: Call): Promise<number | undefined> {
   const { o, root } = call;

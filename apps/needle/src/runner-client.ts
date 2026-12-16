@@ -11,13 +11,16 @@ import {
   type RunnerConfig,
 } from "../../../packages/protocol/src/index.ts";
 
-const HS_CLI = new URL("../../../apps/haystack/src/cli.ts", import.meta.url).pathname;
+import { MOVED } from "./from-hs/commands.ts";
 
-/** `hs ...` resolves to this monorepo's Haystack; anything else is taken as given. */
+const HS_CLI = new URL("../../../apps/haystack/src/cli.ts", import.meta.url).pathname;
+const FROM_HS_CLI = new URL("./from-hs/cli.ts", import.meta.url).pathname;
+
+/** `hs ...` resolves to this monorepo's Haystack (or to from-hs, for a command that left it); anything else is taken as given. */
 export function runnerArgv(root: string, config: RunnerConfig | undefined): string[] {
   const command = config?.command ?? "hs serve --stdio";
   const words = command.split(/\s+/).filter(Boolean);
-  if (words[0] === "hs") return [process.execPath, HS_CLI, "--root", root, ...words.slice(1)];
+  if (words[0] === "hs") return [process.execPath, MOVED.some((c) => c.name === words[1]) ? FROM_HS_CLI : HS_CLI, "--root", root, ...words.slice(1)];
   return words;
 }
 

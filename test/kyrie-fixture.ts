@@ -11,8 +11,8 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const HS = join(import.meta.dir, "..", "..", "..", "bin", "hs");
-const PROVIDER_LIB = join(import.meta.dir, "../../../packages/provider/src/index.ts");
+export const HS = join(import.meta.dir, "..", "bin", "hs");
+const PROVIDER_LIB = join(import.meta.dir, "../packages/provider/src/index.ts");
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";

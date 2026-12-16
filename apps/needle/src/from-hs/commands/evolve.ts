@@ -1,13 +1,13 @@
 // hs evolve (NS-295: one file per command, NS-382: the directory is the registry).
 
-import { one } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function evolveRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
   // An evolutionary cycle for the brief (evolve.ts): N variants on one item, each in its own lane, scored.
-  const E = await import("../../evolve.ts");
+  const E = await import("../evolve.ts");
   if (!action || action === "history") {
     const rows = E.readEvolution(ctx.root);
     if (json) return console.log(JSON.stringify(rows, null, 2)), 0;

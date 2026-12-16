@@ -139,7 +139,7 @@ describe("journeys", () => {
       safeGit(path, "add", "-A");
       safeGit(path, "commit", "-qm", id);
     }
-    const r = JSON.parse((await f.hs("warden", "--json")).stdout) as { base: string; steps: { argv: string[] }[] };
+    const r = JSON.parse((await f.fromHs("warden", "--json")).stdout) as { base: string; steps: { argv: string[] }[] };
     expect(r.base).toBe("green");
     const lands = r.steps.filter((s) => s.argv[0] === "land").map((s) => s.argv[1]);
     expect(lands).toEqual(["OR-5", "OR-6"]);

@@ -158,11 +158,11 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
 
 - `steward` 🧭 Haystack's agent with a pal's face (docs/decisions/2026-12-03-the-steward.md)
-  - pin: the steward routes a request only to Haystack's named commands → apps/haystack/src/steward.test.ts › the steward routes a request to one of Haystack's named commands, never anything else
-  - pin: the steward runs only what it is granted → apps/haystack/src/steward.test.ts › `the steward runs only what it is granted; anything else it describes for a person`
-  - pin: the steward answers where it was asked, once, and speaks for the household → apps/haystack/src/steward.test.ts › the steward answers @steward in the room where it was asked, once, and speaks for the household
+  - pin: the steward routes a request only to Haystack's named commands → apps/needle/src/from-hs/steward.test.ts › the steward routes a request to one of Haystack's named commands, never anything else
+  - pin: the steward runs only what it is granted → apps/needle/src/from-hs/steward.test.ts › `the steward runs only what it is granted; anything else it describes for a person`
+  - pin: the steward answers where it was asked, once, and speaks for the household → apps/needle/src/from-hs/steward.test.ts › the steward answers @steward in the room where it was asked, once, and speaks for the household
 - `evolve` An evolutionary cycle for the agent brief: variants of genes on one item, judged
-  - pin: variants are the parent and its mutations, scored by judge, gates, a test and a small diff → apps/haystack/src/steward.test.ts › `evolve: variants are the parent and its mutations; a worktree scores by the judge, gates, a test and a small diff`
+  - pin: variants are the parent and its mutations, scored by judge, gates, a test and a small diff → apps/needle/src/from-hs/steward.test.ts › `evolve: variants are the parent and its mutations; a worktree scores by the judge, gates, a test and a small diff`
 
 ## II. Needle — the project front door
 
@@ -177,7 +177,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the page runs support tasks with read authority only → e2e/needle.e2e.test.ts › needle serve > the page can run a support task, with read authority only
   - pin: a server whose code changed stops judging and restarts → apps/needle/src/stale.test.ts › `a server whose source changed refuses writes and schedule ticks, and asks once to be restarted (NS-312)`
   - pin: source identity follows tracked code only → apps/needle/src/stale.test.ts › `source identity moves when a tracked source file changes, not otherwise (NS-312)`
-  - pin: a listener whose code changed takes no job → apps/haystack/src/listen.test.ts › `a listener whose source changed stops before claiming a job (NS-312)`
+  - pin: a listener whose code changed takes no job → apps/needle/src/from-hs/listen.test.ts › `a listener whose source changed stops before claiming a job (NS-312)`
   - pin: a stalled job is stopped and handed to a person → apps/needle/src/stalls.test.ts › `a stalled job is stopped and handed to a person; its runner is told to stop, and a late receipt does not undo it (NS-175)`
 - `report` Reports and briefs over a window
   - pin: hs stats reports the register, its flow and last gates without needle → e2e/needle.e2e.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
@@ -230,20 +230,20 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a person applies the patch → e2e/agents.e2e.test.ts › agent jobs > a person applies the patch
   - pin: applying closes the item, commits and unblocks → e2e/agents.e2e.test.ts › steering toward the plan > applying closes the item, commits, and unblocks what needed it
   - pin: every job is done by a named agent → e2e/agents.e2e.test.ts › agents have names > every job is done by a named agent, shown with its face
-  - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → apps/haystack/src/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
-  - pin: the day's cap stops the ladder before it starts, counting only today → apps/haystack/src/work.test.ts › `hs work (NS-133) > the day's cap stops work before it starts; yesterday's spend does not count`
+  - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → apps/needle/src/from-hs/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
+  - pin: the day's cap stops the ladder before it starts, counting only today → apps/needle/src/from-hs/work.test.ts › `hs work (NS-133) > the day's cap stops work before it starts; yesterday's spend does not count`
   - pin: a gate or check can't hang on a child that outlives it → apps/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
   - pin: every repository command has a timeout that kills its whole pipeline → apps/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
   - pin: Ctrl-C reaches the command haystack is running → apps/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
-  - pin: a failed gate says why, in its own words, in the attempt, the receipt and the next brief → apps/haystack/src/work.test.ts › hs work (NS-133) > a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped
+  - pin: a failed gate says why, in its own words, in the attempt, the receipt and the next brief → apps/needle/src/from-hs/work.test.ts › hs work (NS-133) > a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped
   - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
   - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
-  - pin: a red base stops the ladder before any agent runs or spends → apps/haystack/src/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
-  - pin: for review the ladder stops at a patch and tears its lane down → apps/haystack/src/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
-  - pin: an agent that claims edits its diff does not show does not land → apps/haystack/src/work.test.ts › `an agent that claims edits its diff does not show does not land; the next rung is told which (NS-105)`
-  - pin: a summary's claimed edits are checked against the diff → apps/haystack/src/actor.test.ts › `continue-nudge (NS-104) > claiming an edit is not making it: files a summary says it edited that the diff does not show (NS-105)`
-  - pin: three identical failing calls in a row are noticed → apps/haystack/src/actor.test.ts › `an agent repeating a failing call (NS-254) > three identical failures in a row are noticed; anything else resets the count`
-  - pin: a looping agent is stopped and resumed with the failure's words → apps/haystack/src/actor.test.ts › `an agent repeating a failing call (NS-254) > the harness stops the loop and resumes the agent with the failure's own words; without a resume it says why it stopped`
+  - pin: a red base stops the ladder before any agent runs or spends → apps/needle/src/from-hs/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
+  - pin: for review the ladder stops at a patch and tears its lane down → apps/needle/src/from-hs/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
+  - pin: an agent that claims edits its diff does not show does not land → apps/needle/src/from-hs/work.test.ts › `an agent that claims edits its diff does not show does not land; the next rung is told which (NS-105)`
+  - pin: a summary's claimed edits are checked against the diff → apps/needle/src/from-hs/actor.test.ts › `continue-nudge (NS-104) > claiming an edit is not making it: files a summary says it edited that the diff does not show (NS-105)`
+  - pin: three identical failing calls in a row are noticed → apps/needle/src/from-hs/actor.test.ts › `an agent repeating a failing call (NS-254) > three identical failures in a row are noticed; anything else resets the count`
+  - pin: a looping agent is stopped and resumed with the failure's words → apps/needle/src/from-hs/actor.test.ts › `an agent repeating a failing call (NS-254) > the harness stops the loop and resumes the agent with the failure's own words; without a resume it says why it stopped`
   - pin: an agent job that changed nothing or claims unmade edits is a person's, not done → apps/needle/src/server.test.ts › `an agent job that changed nothing, or claims edits not in its diff, gave up: a person's, not done (NS-105)`
   - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
   - pin: a lane recorded through a symlinked path is listed once → apps/haystack/src/lanes.test.ts › `a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)`
@@ -332,10 +332,10 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the shelf keeps the latest document per publisher/topic → apps/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox
 - `lobby` What is running on this machine, what it runs and why: services, workers, agent sessions, puppeted pals
-  - pin: a process enters with who, what and why, and leaves → packages/postbox/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
-  - pin: dead or silent processes drop out → packages/postbox/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
+  - pin: a process enters with who, what and why, and leaves → apps/needle/src/from-hs/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
+  - pin: dead or silent processes drop out → apps/needle/src/from-hs/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
   - pin: an agent session is in the lobby while it works, with its job's intent → e2e/agents.e2e.test.ts › while an agent works, the lobby says who is running what, for what, and it leaves when done
-  - pin: a pal answers who is up from the lobby, never leaking a token → packages/postbox/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
+  - pin: a pal answers who is up from the lobby, never leaking a token → apps/needle/src/from-hs/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
 
 ## IV. Journeys — what a person does with hs over a morning (examples/orchard)
 

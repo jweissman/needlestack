@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { lobby } from "../../../packages/postbox/src/lobby.ts";
+import { lobby } from "../../needle/src/from-hs/lobby.ts";
 import type { Pal, Pals } from "./pals.ts";
 import type { Post } from "../../../packages/postbox/src/postbox.ts";
 

@@ -8,10 +8,10 @@ import {
   type CoordinatorMessage,
   type Hello,
   type RunnerMessage,
-} from "../../../packages/protocol/src/index.ts";
-import { advertise, catalog } from "./capabilities.ts";
-import { execute, type RunContext } from "./execute.ts";
-import { loadHandlers } from "./handlers.ts";
+} from "../../../../packages/protocol/src/index.ts";
+import { advertise, catalog } from "../../../haystack/src/capabilities.ts";
+import { execute, type RunContext } from "../../../haystack/src/execute.ts";
+import { loadHandlers } from "../../../haystack/src/handlers.ts";
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();

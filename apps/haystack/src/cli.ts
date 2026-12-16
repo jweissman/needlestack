@@ -31,6 +31,9 @@ function unknownCommand(word: string, what = "command"): string {
   return `hs: no ${what} "${word}"${near.length ? ` (did you mean hs ${near.join(", hs ")}?)` : ""}; hs help lists every command`;
 }
 
+/** The commands that left hs with needle (docs/decisions/2026-12-16-agent-commands-leave-hs.md): their code now lives under apps/needle/src/from-hs. */
+const MOVED = new Set(["listen", "wake", "steward", "work", "agent", "agents", "warden", "evolve", "cold", "serve"]);
+
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
 async function help(words: string[], root: string): Promise<{ text: string; code: number }> {
   const [first, second] = words;
@@ -112,6 +115,10 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (process.stderr.isTTY && !call.json) console.error(`\x1b[2mhs ${command.name}: ${((performance.now() - started) / 1000).toFixed(2)}s\x1b[0m`);
     if (code !== undefined) return code;
     console.error(`hs: that is not a use of ${command.name}\n\n${manPage(command)}`);
+    return 2;
+  }
+  if (MOVED.has(subject)) {
+    console.error(`hs: ${subject} moved with needle (docs/decisions/2026-12-16-agent-commands-leave-hs.md); its code is now apps/needle/src/from-hs (run it: bun apps/needle/src/from-hs/cli.ts ${subject})`);
     return 2;
   }
   const c = await call.context();

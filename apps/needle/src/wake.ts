@@ -14,7 +14,7 @@ import { steer } from "./coordinator.ts";
 
 const REPO = new URL("../../..", import.meta.url).pathname;
 const NEEDLE_CLI = join(REPO, "apps/needle/src/cli.ts");
-const HS_CLI = join(REPO, "apps/haystack/src/cli.ts");
+const FROM_HS_CLI = join(REPO, "apps/needle/src/from-hs/cli.ts");
 
 export interface WakeStep {
   step: "services" | "sheets" | "huddle" | "news" | "work";
@@ -43,7 +43,7 @@ export async function wakeUp(c: Coordinator, opts: WakeOptions = {}): Promise<Wa
   };
   const busy = opts.busy ?? (() => () => {});
   const { createPals } = await import("../../pals/src/pals.ts");
-  const { lobby } = await import("../../../packages/postbox/src/lobby.ts");
+  const { lobby } = await import("./from-hs/lobby.ts");
   const pals = createPals();
 
   // 1. Services.
@@ -62,7 +62,7 @@ export async function wakeUp(c: Coordinator, opts: WakeOptions = {}): Promise<Wa
   }
 
   // 2. The haystack wakes itself: its sheets go on the shelf (and, later, its tasks due now: missed is lost).
-  const pub = Bun.spawnSync([process.execPath, HS_CLI, "--root", c.root, "wake"], { stdout: "pipe", stderr: "pipe" });
+  const pub = Bun.spawnSync([process.execPath, FROM_HS_CLI, "--root", c.root, "wake"], { stdout: "pipe", stderr: "pipe" });
   // One line per sheet: "stats: 88 open of 162 …".
   const published = pub.stdout.toString().split("\n").map((l) => /•\s*published (\w+): (.*)/.exec(l)).filter((m) => !!m).map((m) => `${m![1]}: ${m![2]}`);
   await push({ step: "sheets", ok: pub.exitCode === 0, lines: pub.exitCode === 0 ? published : [pub.stderr.toString().trim().split("\n").at(-1) ?? "hs wake failed"] });

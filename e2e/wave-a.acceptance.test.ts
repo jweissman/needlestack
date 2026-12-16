@@ -95,15 +95,15 @@ describe("NS-487: the porcelain is obvious", () => {
     expect(stats).toBeGreaterThan(prev);
   });
 
-  test("hs help does not list the frozen work or warden commands", async () => {
+  test("hs help does not list the frozen intake or publish commands", async () => {
     const r = await hs(root, "help");
-    expect(r.out).not.toMatch(/^\s+work\s/m);
-    expect(r.out).not.toMatch(/^\s+warden\s/m);
-    expect(r.out).not.toMatch(/^\s+hs (work|warden)\b/m);
+    expect(r.out).not.toMatch(/^\s+intake\s/m);
+    expect(r.out).not.toMatch(/^\s+publish\s/m);
+    expect(r.out).not.toMatch(/^\s+hs (intake|publish)\b/m);
   });
 
   test("frozen commands are hidden yet still answer by name", async () => {
-    for (const name of ["work", "warden"]) {
+    for (const name of ["intake", "publish"]) {
       const a = await hs(root, name, "--help");
       expect(a.code, `hs ${name} --help`).toBe(0);
       expect(a.out).toContain(`hs ${name}`);
@@ -128,7 +128,7 @@ describe("NS-488: every bare command does something", () => {
     });
   }
 
-  for (const cmd of ["agents", "profile"]) {
+  for (const cmd of ["profile"]) {
     test(`bare hs ${cmd} says what it is`, async () => {
       const r = await hs(root, cmd);
       expect(r.all).not.toContain("not a use of");

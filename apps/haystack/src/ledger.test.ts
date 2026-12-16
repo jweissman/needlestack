@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { evolutionLog } from "./evolve.ts";
+import { evolutionLog } from "../../needle/src/from-hs/evolve.ts";
 import { haystackDir, localState, read, record } from "./ledger.ts";
-import { recordTrial, spentToday } from "./work.ts";
+import { recordTrial, spentToday } from "../../needle/src/from-hs/work.ts";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
 
 // N0 of the Kyrie closure plan (PR #2): a linked worktree's .git is a pointer file, so every per-clone store resolves

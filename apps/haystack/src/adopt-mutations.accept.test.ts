@@ -38,7 +38,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { COMMAND_MUTATIONS, DECLARED_MUTATIONS, IDS, PROOF_ONLY_PIN_MUTATION, hs, json, kyrie, read, sh, snapshot } from "./kyrie-fixture.ts";
+import { COMMAND_MUTATIONS, DECLARED_MUTATIONS, IDS, PROOF_ONLY_PIN_MUTATION, hs, json, kyrie, read, sh, snapshot } from "../../../test/kyrie-fixture.ts";
 
 const KINDS = ["item", "pin", "capability"] as const;
 const check = (root: string, ...more: string[]) => hs(root, "adopt", "mutations", "check", "--json", ...more);

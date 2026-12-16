@@ -7,7 +7,6 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { land } from "./land.ts";
 import { listLanes, newLane, renderLanes } from "./lanes.ts";
-import { round } from "./warden.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";
@@ -45,15 +44,12 @@ function repo(config: HaystackConfig = CONFIG): RunContext {
 const view = async (ctx: RunContext, id: string) => (await listLanes(ctx.root)).find((l) => l.id === id)!;
 
 describe("landed lanes (NS-258)", () => {
-  test("two lanes landed with rebase-ff show +0 landed, and the warden proposes neither", async () => {
+  test("two lanes landed with rebase-ff show +0 landed", async () => {
     const ctx = repo();
     const a = await newLane(ctx.root, "L-1");
     const b = await newLane(ctx.root, "L-2", { cloneUnderMb: 0 });
     commit(a.path, "b.txt");
     commit(b.path, "c.txt");
-    const before = await round(ctx);
-    expect(before.steps.filter((s) => s.argv[0] === "land").map((s) => s.argv[1])).toEqual(["L-1", "L-2"]);
-
     const l = await land(ctx, ["L-1", "L-2"]);
     expect(l.status).toBe("landed");
     for (const id of ["L-1", "L-2"]) {
@@ -62,7 +58,6 @@ describe("landed lanes (NS-258)", () => {
       expect(v.landed).toMatchObject({ landing: l.id, trunk: "main", sha: l.head });
     }
     expect(renderLanes(await listLanes(ctx.root))).toContain("+0 -2 landed");
-    expect((await round(ctx)).steps.filter((s) => s.argv[0] === "land")).toEqual([]);
   });
 
   test("a squash or merge landing marks the lane landed too", async () => {
@@ -107,7 +102,6 @@ describe("landed lanes (NS-258)", () => {
 
     commit(a.path, "more.txt");
     expect((await view(ctx, "L-1")).ahead).toBe(1);
-    expect((await round(ctx)).steps.filter((s) => s.argv[0] === "land").map((s) => s.argv[1])).toEqual(["L-1"]);
 
     // Landing the new commit lands only it, and the lane is done again.
     expect((await land(ctx, ["L-1"])).status).toBe("landed");

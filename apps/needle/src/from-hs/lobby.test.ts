@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPals } from "../../../apps/pals/src/pals.ts";
+import { createPals } from "../../../pals/src/pals.ts";
 import { describeLobby, enterLobby, lobby, STALE_MS } from "./lobby.ts";
-import { Postbox } from "./postbox.ts";
+import { Postbox } from "../../../../packages/postbox/src/postbox.ts";
 
 let dir: string;
 let box: Postbox;
@@ -114,7 +114,7 @@ describe("pals know the machine (read-only)", () => {
 });
 
 test("only questions about what is running bring the machine into a pal's view", async () => {
-  const { asksWho } = await import("../../../apps/pals/src/voices.ts");
+  const { asksWho } = await import("../../../pals/src/voices.ts");
   for (const t of ["who's up right now?", "how many are running?", "what's running?", "is anyone working?", "who is around"]) expect(asksWho(t)).toBe(true);
   for (const t of ["what are you up to today?", "Hey guys", "how are you?", "what's up?"]) expect(asksWho(t)).toBe(false);
 });

@@ -116,10 +116,3 @@ export function supportOverview(ctx: RunContext): void {
   if (!tasks.length) return say(["no support tasks declared: [support.NAME] command = \"…\" in .haystack, or an executable script/NAME with a '# hs: …' line, gives the repository a task of its own"]);
   say([...tasks.map(([n, t]) => `${n.padEnd(16)} ${t.description ?? ""}${t.script ? `  (from ${t.script})` : ""}`.trimEnd()), "hs NAME runs one; hs support NAME --last shows its last receipt"]);
 }
-
-/** hs agents: the declared profiles, or how to declare one. */
-export function agentsOverview(ctx: RunContext): void {
-  const list = Object.entries(ctx.config.agent ?? {});
-  if (!list.length) return say(["no agent profiles declared: [agent.NAME] command = [\"…\"] in .haystack declares one"]);
-  say(list.map(([n, p]) => `${n.padEnd(10)} ${p.command[0]!.padEnd(8)} gates: ${(p.gates ?? []).join(", ") || "none"} · ${p.description ?? ""}`));
-}

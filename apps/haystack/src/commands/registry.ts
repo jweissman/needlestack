@@ -196,7 +196,7 @@ export function readsOnly(c: Command, argv: string[]): boolean {
 export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "landing", "sprint", "mission"];
 
 /** The frozen commands: hidden from help, still run by name (docs/decisions/2026-12-09-haystack-alone.md). */
-export const FROZEN = ["agent", "agents", "work", "warden", "cold", "evolve", "listen", "steward", "intake", "wake", "publish", "nominations"];
+export const FROZEN = ["intake", "publish", "nominations"];
 
 /** The porcelain that exists in this registry, in order. */
 export function porcelain(r: Registry): Command[] {

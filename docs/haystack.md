@@ -17,7 +17,6 @@ hs pins
 hs ratchets
 hs land feature/parser
 hs land lane-a lane-b
-hs serve
 ```
 
 Extension capabilities are always namespaced:
@@ -135,7 +134,7 @@ and reports interference, unmet preconditions, and results.
 
 ## Runner mode
 
-`hs serve` exposes advertised capabilities through the runner protocol. A
+`serve` (moved with needle: `bun apps/needle/src/from-hs/cli.ts serve --stdio`) exposes advertised capabilities through the runner protocol. A
 runner reports its project, revision/workspace, capabilities, constraints, and
 current occupancy. It can accept authenticated jobs or poll a coordinator.
 

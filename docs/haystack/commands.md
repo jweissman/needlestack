@@ -65,7 +65,6 @@ where things stand, for a person: health, doctor, tutor, recon, the fleet
 for programs: the kernel, the runner, MCP, capabilities by name
 
 - [`hs kernel`](#hs-kernel): the plumbing contract: NDJSON queries over stdio against a warm snapshot
-- [`hs serve`](#hs-serve): runner mode (NDJSON runner protocol)
 - [`hs mcp`](#hs-mcp): an MCP server over stdio: read, order and run the project
 - [`hs capabilities`](#hs-capabilities): what this repository can do
 - [`hs explain`](#hs-explain): which definition of a capability wins, and why
@@ -944,23 +943,7 @@ hs kernel — the plumbing contract: NDJSON queries over stdio against a warm sn
 
   examples  hs kernel summary
             hs kernel items '{"state":"open"}'
-  see also  hs mcp, hs serve, hs capabilities
-  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
-```
-
-### hs serve
-
-```
-hs serve — runner mode (NDJSON runner protocol)
-
-  hs serve --stdio                         runner mode (NDJSON runner protocol)
-
-  group     plumbing
-  mode      serve: answers requests until stopped
-  needs     no kernel operation yet
-
-  examples  hs serve --stdio
-  see also  hs kernel, hs run
+  see also  hs mcp, hs capabilities
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

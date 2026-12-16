@@ -9,6 +9,7 @@ const REPO = new URL("..", import.meta.url).pathname;
 const EXAMPLES = join(REPO, "examples");
 const NEEDLE = join(REPO, "apps/needle/src/cli.ts");
 export const HS = join(REPO, "apps/haystack/src/cli.ts");
+const FROM_HS = join(REPO, "apps/needle/src/from-hs/cli.ts");
 
 export interface Result {
   code: number;
@@ -21,6 +22,8 @@ export interface Fixture {
   root: string;
   needle(...args: string[]): Promise<Result>;
   hs(...args: string[]): Promise<Result>;
+  /** A command that left hs with needle (apps/needle/src/from-hs). */
+  fromHs(...args: string[]): Promise<Result>;
   write(path: string, text: string): Promise<void>;
   read(path: string): Promise<string>;
   git(...args: string[]): string;
@@ -64,6 +67,7 @@ export function fixture(env: Record<string, string | undefined> = {}, example = 
     root,
     needle: (...args) => run([process.execPath, NEEDLE, "--root", root, ...args], root, base),
     hs: (...args) => run([process.execPath, HS, "--root", root, ...args], root, base),
+    fromHs: (...args) => run([process.execPath, FROM_HS, "--root", root, ...args], root, base),
     write: async (path, text) => void (await Bun.write(join(root, path), text)),
     read: (path) => Bun.file(join(root, path)).text(),
     git,

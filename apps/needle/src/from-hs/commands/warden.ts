@@ -2,19 +2,19 @@
 
 import { self } from "../../../../../packages/protocol/src/build.ts";
 import { join } from "node:path";
-import { one } from "../kit.ts";
-import type { Call, Command } from "../registry.ts";
+import { one } from "../../../../haystack/src/commands/kit.ts";
+import type { Call, Command } from "../../../../haystack/src/commands/registry.ts";
 
 async function wardenRun(call: Call): Promise<number | undefined> {
   const { o, root, json } = call;
   const ctx = await call.context();
   // The fire warden (warden.ts): one round of what to do next; --apply runs the first safe steps with hs itself.
-  const W = await import("../../warden.ts");
+  const W = await import("../warden.ts");
   const r = await W.round(ctx, { per: one(o, "per") ? Number(one(o, "per")) : undefined, profile: one(o, "profile") });
   if (json) console.log(JSON.stringify(r, null, 2));
   else console.log(W.renderRound(r));
   if (!o.flags.has("apply")) return 0;
-  const hs = [...self(join(import.meta.dir, "..", "..", "cli.ts")), "--root", ctx.root];
+  const hs = [...self(join(import.meta.dir, "..", "..", "..", "..", "haystack", "src", "cli.ts")), "--root", ctx.root];
   let n = 0;
   for (const s of r.steps.filter((x) => x.auto).slice(0, Number(one(o, "max") ?? 1))) {
     if (!call.commands.find(s.argv[0] ?? "")) return console.log(`  stopped: hs has no command ${s.argv[0]}`), 1;
