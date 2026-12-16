@@ -37,6 +37,15 @@ async function landingRun(call: Call): Promise<number | undefined> {
     console.log(json ? JSON.stringify({ transition: t, applied: apply }, null, 2) : `${apply ? "" : "would "}${action} ${t.id}: ${t.from} → ${t.to}${t.reason ? ` (${t.reason})` : ""}${note(action)}`);
     return 0;
   }
+  if (action === "retire" && name) {
+    const reason = need(o, "reason");
+    // Every id given is checked before any is written: a refusal leaves the log as it was.
+    const ids = [...new Set(o.words.slice(2).flatMap((w) => w.split(",")).filter(Boolean))];
+    const ts = ids.map((id) => q.transition(root, id, "retired", { reason }));
+    if (apply) for (const id of ids) q.transition(root, id, "retired", { reason, apply });
+    console.log(json ? JSON.stringify({ transitions: ts, applied: apply }, null, 2) : `${ts.map((t) => `${apply ? "" : "would "}retire ${t.id}: ${t.from} → ${t.to} (${t.reason})`).join("\n")}${note("retire")}`);
+    return 0;
+  }
   if (action === "run") {
     const ctx = await call.context();
     const run = await import("../../landing-run.ts");
@@ -71,7 +80,7 @@ export const command: Command = {
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["batch", "all", "watch", "accept-config"],
-  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, run, history",
+  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history",
   usage: [
     "landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
     "                                      with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)",
@@ -86,10 +95,12 @@ export const command: Command = {
     "                                      reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run",
     "                                      then [land] publish = \"push\" pushes trunk to its upstream, [land] tidy = true removes the landed lane",
     "landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue",
+    "landing retire ID [ID...] --reason R [--apply]",
+    "                                      give up a queued, held, failed, remote-red or unpublished entry for good: it leaves the view (--all shows it), the log keeps it",
   ],
   beyond: ["git"],
   examples: ["landing queue", "landing history --days 3", "landing run"],
   see: ["land", "lane", "gate"],
-  antonym: "landing hold / landing resume (keep an entry out of the run, put it back)",
+  antonym: "landing hold / landing resume (keep an entry out of the run, put it back); retire has none: it is for good",
   run: landingRun,
 };

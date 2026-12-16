@@ -47,7 +47,7 @@ moving work: notes and triage, the plan, sprints, the board, lanes and landing
 - [`hs lane`](#hs-lane): working copies for work in flight: list, add, adopt, remove
 - [`hs lease`](#hs-lease): item-id ranges for lanes: parallel lanes never allocate the same id
 - [`hs land`](#hs-land): stack lanes on trunk, gate the batch once, fast-forward, receipt
-- [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, hold, resume, run, history
+- [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history
 
 ## people
 
@@ -787,7 +787,7 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 ### hs landing
 
 ```
-hs landing — the queue of changes waiting to land: queue, enqueue, hold, resume, run, history
+hs landing — the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history
 
   hs landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason
                                            with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)
@@ -802,6 +802,8 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
                                            reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run
                                            then [land] publish = "push" pushes trunk to its upstream, [land] tidy = true removes the landed lane
   hs landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue
+  hs landing retire ID [ID...] --reason R [--apply]
+                                           give up a queued, held, failed, remote-red or unpublished entry for good: it leaves the view (--all shows it), the log keeps it
 
   group     workflow
   mode      plan: reads; writes only with --apply
@@ -811,7 +813,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
             hs landing history --days 3
             hs landing run
   see also  hs land, hs lane, hs gate
-  antonym   landing hold / landing resume (keep an entry out of the run, put it back)
+  antonym   landing hold / landing resume (keep an entry out of the run, put it back); retire has none: it is for good
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

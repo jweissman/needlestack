@@ -13,21 +13,23 @@ import { dirname, join } from "node:path";
 import { commonDir, readLanes, trunkOf } from "./lanes.ts";
 import { isPure } from "./state.ts";
 
-export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red", "unpublished"] as const;
+export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red", "unpublished", "retired"] as const;
 export type QueueState = (typeof STATES)[number];
 
 /** Where an entry may go next. Held is a pause from any state before landing; remote-red stops the queue until a person acts. */
 export const NEXT: Record<QueueState, QueueState[]> = {
-  queued: ["held", "gating", "failed"],
-  held: ["queued"],
+  queued: ["held", "gating", "failed", "retired"],
+  held: ["queued", "retired"],
   gating: ["landing", "failed", "held", "queued", "landed", "unpublished"],
   landing: ["waiting-for-ci", "landed", "failed", "unpublished"],
   "waiting-for-ci": ["landed", "remote-red", "failed", "unpublished"],
   landed: [],
-  failed: ["queued"],
-  "remote-red": ["queued"],
+  failed: ["queued", "retired"],
+  "remote-red": ["queued", "retired"],
   /** NS-490: on trunk, but the [land] publish step failed; a person resolves, then resumes (which retries only the publish). */
-  unpublished: ["queued"],
+  unpublished: ["queued", "retired"],
+  /** NS-593: a person gave this entry up, with a reason. Terminal; the log keeps it (retiring is never a delete). */
+  retired: [],
 };
 
 export interface QueueRef {
@@ -207,6 +209,7 @@ export function transition(root: string, id: string, to: QueueState, opts: { rea
   if (!item) throw new Error(`no queue entry ${id}`);
   if (!NEXT[item.state].includes(to)) throw new Error(`${id} is ${item.state}; it cannot go to ${to}`);
   if (to === "held" && !opts.reason?.trim()) throw new Error(`holding ${id} needs a reason (--reason R): a held entry says why it waits`);
+  if (to === "retired" && !opts.reason?.trim()) throw new Error(`retiring ${id} needs a reason (--reason R): a retired entry says why it was given up`);
   const t: Transition = { kind: "transition", id, at: (opts.now ?? new Date()).toISOString(), by: submitter(), from: item.state, to, ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.trunkSha ? { trunkSha: opts.trunkSha } : {}), ...(opts.publication ? { publication: opts.publication } : {}) };
   if (opts.apply) append(root, t);
   return t;
@@ -230,7 +233,7 @@ export function failureHeadline(why: string): string {
 /** The ordered view: enqueue order, one block per entry. Landed entries are counted, shown with --all. */
 export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
-  const shown = q.items.filter((i) => opts.all || i.state !== "landed");
+  const shown = q.items.filter((i) => opts.all || (i.state !== "landed" && i.state !== "retired"));
   const out: string[] = [];
   if (!q.items.length) out.push("landing queue is empty (hs landing enqueue REF --apply)");
   shown.forEach((i, n) => {
@@ -240,10 +243,10 @@ export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}):
     const order = i.reason && (failed ? i.reason.replace(/^(left out of Q-\w+):.*$/s, "$1") : i.reason);
     const why = [i.why && `${i.state}: ${failed ? failureHeadline(i.why) : i.why}`, order && `order: ${order}`, i.acceptConfig && `config accepted: ${i.acceptConfig.reason}`].filter(Boolean);
     if (why.length) out.push(`      ${why.join(" · ")}`);
-    if (failed) out.push(`      next: fix it, then hs landing resume ${i.id} --apply; or enqueue the lane again (a newer entry replaces this one)`);
+    if (failed) out.push(`      next: fix it, then hs landing resume ${i.id} --apply; or hs landing retire ${i.id} --reason R --apply to give it up; or enqueue the lane again (a newer entry replaces this one)`);
   });
   const hidden = q.items.length - shown.length;
-  if (hidden) out.push(`(${hidden} landed hidden; --all shows them)`);
+  if (hidden) out.push(`(${hidden} landed or retired hidden; --all shows them)`);
   for (const f of q.faults) out.push(`✗ fault  ${f}`);
   return out.join("\n");
 }
@@ -260,7 +263,7 @@ export function superseded(q: Queue, item: QueueItem): boolean {
 }
 
 /** The entries that still say something: every one but a failure a later entry superseded. */
-export const liveItems = (q: Queue): QueueItem[] => q.items.filter((i) => i.state !== "failed" || !superseded(q, i));
+export const liveItems = (q: Queue): QueueItem[] => q.items.filter((i) => i.state !== "retired" && (i.state !== "failed" || !superseded(q, i)));
 
 /** "2 queued · 1 held", for hs stats; undefined when nothing is waiting or faulty. A superseded failure is not counted (NS-523). */
 export function queueLine(q: Queue): string | undefined {

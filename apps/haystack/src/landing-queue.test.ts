@@ -183,6 +183,39 @@ describe("the landing queue (NS-362)", () => {
   });
 });
 
+describe("NS-593: retire", () => {
+  test("a held, failed or queued entry retires with a reason; the log keeps it; gating and landed refuse; --all shows it", () => {
+    const { root } = repo();
+    for (const b of ["alpha", "beta", "gamma"]) hs(root, "landing", "enqueue", b, "--apply");
+    const [a, b, g] = readQueue(root).items;
+    hs(root, "landing", "hold", b!.id, "--reason", "wait", "--apply");
+    transition(root, g!.id, "gating", { apply: true });
+    const before = readFileSync(queueFile(root), "utf8");
+    expect(hs(root, "landing", "retire", a!.id, "--apply").err).toContain("--reason");
+    expect(hs(root, "landing", "retire", a!.id, g!.id, "--reason", "x", "--apply").code).not.toBe(0); // one refusal: none applied
+    expect(readFileSync(queueFile(root), "utf8")).toBe(before);
+    const dry = hs(root, "landing", "retire", a!.id, b!.id, "--reason", "superseded");
+    expect(dry.out).toContain(`would retire ${a!.id}: queued → retired`);
+    expect(readFileSync(queueFile(root), "utf8")).toBe(before);
+    expect(hs(root, "landing", "retire", a!.id, b!.id, "--reason", "superseded", "--apply").code).toBe(0);
+    const q = readQueue(root);
+    expect(q.items.map((i) => i.state)).toEqual(["retired", "retired", "gating"]);
+    expect(q.items[1]!.history.map((t) => `${t.from}>${t.to}`)).toEqual(["queued>held", "held>retired"]);
+    expect(readFileSync(queueFile(root), "utf8").startsWith(before)).toBe(true); // append-only
+    const view = hs(root, "landing", "queue");
+    expect(view.out).not.toContain(a!.id);
+    expect(view.out).toContain("2 landed or retired hidden");
+    expect(hs(root, "landing", "queue", "--all").out).toContain("retired: superseded");
+    expect(() => transition(root, a!.id, "queued", {})).toThrow(/cannot go/); // terminal
+    expect(hs(root, "stats").out).not.toContain("retired");
+  }, 30_000);
+
+  test("a failed entry's next: line offers retire", () => {
+    const i: QueueItem = { kind: "entry", id: "Q-ad0eb8", at: "2026-12-14T17:00:00Z", by: "t", refs: [{ name: "x", sha: "f".repeat(40), kind: "lane" }], batch: false, trunk: "main", tags: [], state: "failed", since: "2026-12-14T17:00:30Z", why: "boom", history: [] };
+    expect(renderQueue({ items: [i], faults: [] })).toContain("hs landing retire Q-ad0eb8 --reason R --apply");
+  });
+});
+
 describe("NS-565: a failed entry's headline", () => {
   const failed = (why: string, extra: Partial<QueueItem> = {}): QueueItem => ({ kind: "entry", id: "Q-ad0eb8", at: "2026-12-14T17:00:00Z", by: "t", refs: [{ name: "rules-arith", sha: "f".repeat(40), kind: "lane" }], batch: false, trunk: "main", tags: [], state: "failed", since: "2026-12-14T17:00:30Z", why, history: [], ...extra });
   const view = (i: QueueItem) => renderQueue({ items: [i], faults: [] }, { now: new Date("2026-12-14T17:01:00Z") });

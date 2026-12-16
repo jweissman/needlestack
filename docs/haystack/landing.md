@@ -13,6 +13,7 @@ hs landing enqueue beta,gamma --batch --reason "gamma needs beta" --apply
 hs landing queue                    # in order: id, state, refs at exact SHAs, tags, age, reason
 hs landing hold Q-3f9a1c --reason "waiting on review" --apply
 hs landing resume Q-3f9a1c --apply
+hs landing retire Q-3f9a1c --reason "superseded by #42" --apply   # give an entry up for good
 ```
 
 - **Entries.** Each has a stable id, the time, who enqueued it, its refs, the trunk, its tags and a reason. A ref is
@@ -20,8 +21,12 @@ hs landing resume Q-3f9a1c --apply
   queue shows the SHA, so a branch that moves later is not what the entry means. Several refs with `--batch` are one
   ordered entry, stacked and gated together; without it each ref is its own entry. Tags are declared with `--tag`,
   never inferred from a name.
-- **States.** queued, held, gating, landing, waiting-for-ci, landed, failed, remote-red. Today only queued and held
-  are reached by enqueue, hold and resume; `hs landing run` (below) moves entries through the rest.
+- **States.** queued, held, gating, landing, waiting-for-ci, landed, failed, remote-red, unpublished, retired. Enqueue,
+  hold, resume and retire reach queued, held and retired; `hs landing run` (below) moves entries through the rest.
+  **Retire (NS-593)** gives an entry up for good: `hs landing retire ID [ID …] --reason R [--apply]` moves a queued,
+  held, failed, remote-red or unpublished entry to `retired`, which is terminal and refused for gating, landing,
+  waiting-for-ci and landed ones. A retired entry is hidden like a landed one (`--all` shows it) and no longer counts as
+  waiting or blocked. It is never a delete: the transition is appended with its reason and the entry stays in the log.
   The transitions each state allows are in `landing-queue.ts` (`NEXT`).
 - **The log.** `<git common dir>/haystack/landing-queue.ndjson`, appended, never rewritten, so the main checkout and
   every linked worktree see one queue. An entry's state is what replaying its transitions (`at`, `by`, `from`, `to`,
@@ -29,7 +34,7 @@ hs landing resume Q-3f9a1c --apply
   before it, is reported as a fault by `hs landing queue` (exit 1), `--json`, the MCP tool and `hs stats`; it is
   never dropped quietly, and a transition that does not follow is not applied.
 - **Order** is enqueue order. `--reason` records why an entry sits where it does.
-- **Read only where it should be.** `queue` reads. `enqueue`, `hold` and `resume` are dry runs unless `--apply`, and
+- **Read only where it should be.** `queue` reads. `enqueue`, `hold`, `resume` and `retire` are dry runs unless `--apply`, and
   `hs steward`'s read grant reaches only the reads. The MCP server has a `landing_queue` read tool and no way to
   enqueue. `hs stats` adds one line (`landing  2 queued · 1 held`) only when something waits. Enqueueing, running
   and landing are separate grants.

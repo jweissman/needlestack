@@ -96,8 +96,8 @@ export function trunkLine(t: TrunkSignal, now: Date): string {
 /** The briefing from its signals: pure. */
 export function briefing(s: BriefingSignals): Briefing {
   const counts: Record<string, number> = {};
-  for (const i of s.queue.items) if (i.state !== "landed") counts[i.state] = (counts[i.state] ?? 0) + 1;
-  const live = s.queue.items.filter((i) => i.state !== "landed");
+  for (const i of s.queue.items) if (i.state !== "landed" && i.state !== "retired") counts[i.state] = (counts[i.state] ?? 0) + 1;
+  const live = s.queue.items.filter((i) => i.state !== "landed" && i.state !== "retired");
   const first = live[0];
   const lease = s.lease?.alive ? s.lease : undefined;
   const view: Briefing = {
