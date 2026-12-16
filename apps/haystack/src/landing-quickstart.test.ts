@@ -55,8 +55,8 @@ test("a newcomer's first hour: init proposes the landing setup, land works at on
   sh(root, "commit", "--quiet", "-m", "hs init");
 
   // NS-589: before anything is queued, next and bare hs offer the branches ahead of trunk.
-  expect(hs(root, "next").out).toMatch(/ship\s+hs land \S+ --dry-run/);
-  expect(hs(root).out).toMatch(/next: hs land \S+ --dry-run/);
+  expect(hs(root, "next").out).toMatch(/ship\s+hs landing enqueue \S+,\S+,\S+ --batch --apply/); // NS-602: three unowned branches offer the batch
+  expect(hs(root).out).toMatch(/next: 3 branches ahead of trunk: hs landing enqueue \S+ --batch --apply/);
   // NS-591: with nothing else written, land works.
   const dry = hs(root, "land", "good-a", "--dry-run");
   expect(dry.code).toBe(0);
