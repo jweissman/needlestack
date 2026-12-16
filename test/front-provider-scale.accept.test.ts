@@ -5,10 +5,10 @@
 // It needs a built hsr at least as new as crates/ (as test/parity-once.test.ts does): a tier-0 run cannot fetch crates,
 // so without one the cases are skipped; the CI parity job builds hsr and runs this file.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HS, kyrie, sh } from "./kyrie-fixture.ts";
+import { grownKyrie, HS } from "./kyrie-fixture.ts";
 
 const HOME = join(import.meta.dir, "..");
 const HSR = join(HOME, "target/release/hsr");
@@ -45,17 +45,7 @@ describe.skipIf(!built)("the front door answers a large accepted provider reposi
     stub = join(mkdtempSync(join(tmpdir(), "ns606-stub-")), "fallback.sh");
     writeFileSync(stub, `#!/bin/sh\necho ${MARK} >&2\nexec "$NS606_BUN" "$NS606_HS" "$@"\n`);
     chmodSync(stub, 0o755);
-    root = kyrie();
-    for (let i = 0; i < 7000; i++) {
-      const d = join(root, "doc", "fixtures", `bucket${Math.floor(i / 20)}`);
-      if (i % 20 === 0) mkdirSync(d, { recursive: true });
-      writeFileSync(join(d, `input${i}.txt`), `fixture ${i}\n`);
-    }
-    appendFileSync(join(root, "doc/register.md"), Array.from({ length: 2997 }, (_, i) => `| OR-${i + 4} | item number ${i} | open |\n`).join(""));
-    sh(root, "add", "-A");
-    sh(root, "commit", "--quiet", "-m", "grown");
-    const v = ts("verify");
-    if (v.code !== 0) throw new Error(`verify failed: ${v.out}`);
+    root = grownKyrie();
   }, 300_000);
 
   afterAll(() => {

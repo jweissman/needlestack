@@ -7,7 +7,7 @@
 //   capabilities  a JSON map, one per line          doc/feature-map.json
 // The provider reads all three; it never reads the proof file, so deleting a proof line leaves every identity in place.
 // The native oracle (scripts/native.ts) fails, naming the id, when an identity is missing from its declaring source.
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -90,6 +90,25 @@ export function kyrie(config = ""): string {
   hs(root, "ratchets", "--update");
   sh(root, "add", "-A");
   sh(root, "commit", "--quiet", "-m", "census");
+  return root;
+}
+
+/**
+ * The largest adopter's shape (NS-606): Kyrie's repository grown to `items` register rows and `inputs` provider input files,
+ * committed and verified, so a native front door has an accepted snapshot to answer from.
+ */
+export function grownKyrie(items = 3000, inputs = 7000): string {
+  const root = kyrie();
+  for (let i = 0; i < inputs; i++) {
+    const d = join(root, "doc", "fixtures", `bucket${Math.floor(i / 20)}`);
+    if (i % 20 === 0) mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, `input${i}.txt`), `fixture ${i}\n`);
+  }
+  appendFileSync(join(root, "doc/register.md"), Array.from({ length: items - 3 }, (_, i) => `| OR-${i + 4} | item number ${i} | open |\n`).join(""));
+  sh(root, "add", "-A");
+  sh(root, "commit", "--quiet", "-m", "grown");
+  const v = Bun.spawnSync([process.execPath, HS, "--root", root, "verify"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+  if (v.exitCode !== 0) throw new Error(`verify failed: ${v.stdout}${v.stderr}`);
   return root;
 }
 

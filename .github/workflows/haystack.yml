@@ -55,3 +55,5 @@ jobs:
         run: bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"
       - name: a large provider repository is answered natively (NS-606)
         run: bun test test/front-provider-scale.accept.test.ts
+      - name: native is not slower than its hand-over, on the largest adopter's shape (NS-616)
+        run: bun scripts/speed.ts "$PWD/target/release/hsr"
