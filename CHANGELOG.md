@@ -2,6 +2,22 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.5 (2026-12-16)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.5/install.sh | sh`
+
+### Fixes
+
+- NS-600: With [land] publish = "push" and a trunk that tracks no remote branch (a new repository pushed without -u)…
+
+Commits since v0.3.4:
+
+- 2c25fef Ratchets after NS-600
+- 434783a File NS-601..NS-603 from the cold trial of the released v0.3.4
+- b79a662 Land NS-600: close its register item
+- a56fb66 NS-600: publish = push with no upstream refuses before anything lands, and names the fix
+- 7458e6b File NS-600 (P0 #hotfix): publish with no upstream lands locally and blocks the queue
+
 ## v0.3.4 (2026-12-16)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.4/install.sh | sh`
