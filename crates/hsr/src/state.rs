@@ -4,12 +4,30 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
+    sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 
+static DIRECTORIES: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
+
+/// <git-dir>/haystack. One git call per root and process: whoever learns the git dir first (see `remember`) saves the rest.
 pub fn directory(root: &Path) -> Result<PathBuf> {
+    if let Ok(known) = DIRECTORIES.lock()
+        && let Some((_, found)) = known.iter().find(|(at, _)| at == root)
+    {
+        return Ok(found.clone());
+    }
     let git_dir = git(root, &["rev-parse", "--git-dir"])?;
-    Ok(root.join(git_dir).join("haystack"))
+    let found = root.join(git_dir).join("haystack");
+    remember(root, &found);
+    Ok(found)
+}
+
+pub fn remember(root: &Path, directory: &Path) {
+    if let Ok(mut known) = DIRECTORIES.lock() {
+        known.retain(|(at, _)| at != root);
+        known.push((root.to_path_buf(), directory.to_path_buf()));
+    }
 }
 
 pub fn load(root: &Path, digest: &str) -> Value {

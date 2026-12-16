@@ -106,7 +106,8 @@ fn run() -> Result<u8> {
         .as_object()
         .is_some_and(|table| !table.is_empty())
     {
-        git(root, &["rev-parse", "HEAD"]).unwrap_or_default()
+        accepted::known_head(root)
+            .unwrap_or_else(|| git(root, &["rev-parse", "HEAD"]).unwrap_or_default())
     } else {
         String::new()
     };

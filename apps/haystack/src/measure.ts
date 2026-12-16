@@ -30,6 +30,12 @@ function dir(root: string): string | undefined {
   return haystackDir(root);
 }
 
+/**
+ * The per-file memo's version. A file's identity there is "size NUL mtime NUL inode" with the mtime in whole integer
+ * nanoseconds (stat's bigint mtimeNs), the text the Rust hsr (crates/hsr/src/accepted.rs) prints too; never a float.
+ */
+const FILE_MEMO_VERSION = 2;
+
 /** sha256 over the command and every matched input file's path and content hash. */
 export async function inputsKey(root: string, command: string, inputs: string[]): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -42,28 +48,30 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   // haystack dir: per set of inputs, the stat fingerprint of the whole set and the key it gave; per file, its stat and
   // content hash, read only when the set changed, so one edited file costs one file's read. NS-550: the stat numbers go
   // into one typed array hashed once (not a string per file), with the list's own hash: ~25 ms for 7,297 files.
-  const nums = new Float64Array(sorted.length * 3);
+  const nums = new BigInt64Array(sorted.length * 3);
   // Concurrently: on Kyrie's 7,297 files ~6 ms, against ~13 ms one at a time.
   await Promise.all(
     sorted.map((path, i) =>
-      stat(join(root, path)).then(
+      stat(join(root, path), { bigint: true }).then(
         (st) => {
           nums[i * 3] = st.size;
-          nums[i * 3 + 1] = st.mtimeMs;
+          nums[i * 3 + 1] = st.mtimeNs;
           nums[i * 3 + 2] = st.ino;
         },
         () => {
-          nums[i * 3] = -1;
+          nums[i * 3] = -1n;
         },
       ),
     ),
   );
   const fingerprint = new Bun.CryptoHasher("sha256").update(listHash).update(new Uint8Array(nums.buffer)).digest("hex").slice(0, 32);
-  const sets = readMemo<Record<string, { stat: string; key: string }>>(root, "inputs-sets.json");
+  const sets = readSets<{ stat: string; key: string }>(root, "inputs-sets.json");
   const hit = sets[setKey];
   if (hit?.stat === fingerprint) return hit.key;
-  const known = readMemo<Record<string, [string, string]>>(root, "inputs-files.json");
-  const stats = sorted.map((_, i) => (nums[i * 3] === -1 ? "gone" : `${nums[i * 3]}\0${nums[i * 3 + 1]}\0${nums[i * 3 + 2]}`));
+  // NS-606: the file memo is versioned ({version, files}); one of another version is no memo, so every file is read again.
+  const memo = readMemo<{ version?: number; files?: Record<string, [string, string]> }>(root, "inputs-files.json");
+  const known = memo.version === FILE_MEMO_VERSION && memo.files ? memo.files : {};
+  const stats = sorted.map((_, i) => (nums[i * 3] === -1n ? "gone" : `${nums[i * 3]}\0${nums[i * 3 + 1]}\0${nums[i * 3 + 2]}`));
   for (const [i, path] of sorted.entries()) {
     const was = known[path];
     let sum = was && was[0] === stats[i] ? was[1] : undefined;
@@ -74,8 +82,8 @@ export async function inputsKey(root: string, command: string, inputs: string[])
     hasher.update(`\0${path}\0${sum}`);
   }
   const key = `${files.size}:${hasher.digest("hex").slice(0, 24)}`;
-  writeMemo(root, "inputs-files.json", () => known);
-  writeMemo(root, "inputs-sets.json", (m: Record<string, { stat: string; key: string }>) => ({ ...m, [setKey]: { stat: fingerprint, key } }));
+  writeMemo(root, "inputs-files.json", () => ({ version: FILE_MEMO_VERSION, files: known }));
+  writeSets<{ stat: string; key: string }>(root, "inputs-sets.json", (m) => ({ ...m, [setKey]: { stat: fingerprint, key } }));
   return key;
 }
 
@@ -86,14 +94,14 @@ export async function inputsKey(root: string, command: string, inputs: string[])
  * deeper. A file added, removed or renamed changes its directory's mtime, and the list is globbed again.
  */
 async function inputFiles(root: string, inputs: string[], setKey: string): Promise<{ files: string[]; listHash: string }> {
-  type Listed = { dirs: [string, number][]; files: string[]; hash: string };
-  const memo = readMemo<Record<string, Listed>>(root, "inputs-lists.json");
+  type Listed = { dirs: [string, string][]; files: string[]; hash: string };
+  const memo = readSets<Listed>(root, "inputs-lists.json");
   const was = memo[setKey];
   const mtime = (d: string) => {
     try {
-      return statSync(join(root, d)).mtimeMs;
+      return statSync(join(root, d), { bigint: true }).mtimeNs.toString();
     } catch {
-      return -1;
+      return "-1";
     }
   };
   if (was && was.dirs.every(([d, m]) => mtime(d) === m)) return { files: was.files, listHash: was.hash };
@@ -111,12 +119,21 @@ async function inputFiles(root: string, inputs: string[], setKey: string): Promi
     dirs.add(base);
     if (wild >= 0 && (wild < segments.length - 1 || pattern.includes("**")))
       for await (const d of new Bun.Glob(base === "." ? "**" : `${base}/**`).scan({ cwd: root, dot: true, onlyFiles: false }))
-        if (kept(d) && mtime(d) >= 0 && statSync(join(root, d)).isDirectory()) dirs.add(d);
+        if (kept(d) && mtime(d) !== "-1" && statSync(join(root, d)).isDirectory()) dirs.add(d);
   }
   const sorted = [...files].sort();
   const hash = new Bun.CryptoHasher("sha256").update(sorted.join("\0")).digest("hex").slice(0, 32);
-  writeMemo(root, "inputs-lists.json", (m: Record<string, Listed>) => ({ ...m, [setKey]: { dirs: [...dirs].sort().map((d) => [d, mtime(d)] as [string, number]), files: sorted, hash } }));
+  writeSets<Listed>(root, "inputs-lists.json", (m) => ({ ...m, [setKey]: { dirs: [...dirs].sort().map((d) => [d, mtime(d)] as [string, string]), files: sorted, hash } }));
   return { files: sorted, listHash: hash };
+}
+
+/** NS-606: the per-set memos are {version, sets}; one of another version reads as empty, so it is rebuilt. */
+function readSets<T>(root: string, name: string): Record<string, T> {
+  const memo = readMemo<{ version?: number; sets?: Record<string, T> }>(root, name);
+  return memo.version === FILE_MEMO_VERSION && memo.sets ? memo.sets : {};
+}
+function writeSets<T>(root: string, name: string, change: (current: Record<string, T>) => Record<string, T>) {
+  writeMemo<{ version?: number; sets?: Record<string, T> }>(root, name, (raw) => ({ version: FILE_MEMO_VERSION, sets: change(raw.version === FILE_MEMO_VERSION && raw.sets ? raw.sets : {}) }));
 }
 
 function readMemo<T extends object>(root: string, name: string): T {

@@ -58,7 +58,7 @@ describe.skipIf(!cargo)("the front door answers a large accepted provider reposi
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  test.failing("register --json is answered natively on every one of five runs", () => {
+  test("register --json is answered natively on every one of five runs", () => {
     for (let i = 0; i < 5; i++) expect(front("register", "--json").handedOver).toBe(false);
   }, 60_000);
 

@@ -30,6 +30,18 @@ fn commands(config: &Value) -> Option<Vec<(&String, &Value)>> {
     Some(found)
 }
 
+static HEAD: std::sync::Mutex<Vec<(std::path::PathBuf, String)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The HEAD `read` already learned for this root, if it ran: the front door asks git once.
+pub fn known_head(root: &Path) -> Option<String> {
+    HEAD.lock()
+        .ok()?
+        .iter()
+        .find(|(at, _)| at == root)
+        .map(|(_, head)| head.clone())
+}
+
 /// The accepted manifests of every provider, or None when any one is missing, faulty or stale.
 pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     let providers = commands(config)?;
@@ -37,9 +49,17 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     if providers.is_empty() {
         return Some(manifests);
     }
-    let head = git(root, &["rev-parse", "HEAD"]).ok()?;
-    let short = git(root, &["rev-parse", "--short", "HEAD"]).ok()?;
-    let directory = crate::state::directory(root).ok()?.join("providers");
+    // One git call for the git dir, HEAD and its short name; the same answer serves the rest of this process.
+    let both = git(root, &["rev-parse", "--git-dir", "HEAD", "--short", "HEAD"]).ok()?;
+    let mut lines = both.lines();
+    let state = root.join(lines.next()?).join("haystack");
+    let head = lines.next()?.to_owned();
+    let short = lines.next()?.to_owned();
+    crate::state::remember(root, &state);
+    HEAD.lock().ok()?.push((root.to_path_buf(), head.clone()));
+    let directory = state.join("providers");
+    // Everything that needs no git and no walk decides first: each saved result, then the file memo's version.
+    let mut all = Vec::new();
     for (name, provider) in providers {
         let saved: Value =
             serde_json::from_slice(&fs::read(directory.join(format!("{name}.json"))).ok()?).ok()?;
@@ -56,6 +76,9 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
         {
             return None;
         }
+        all.push((name, provider, saved));
+    }
+    for (name, provider, saved) in all {
         let inputs: Vec<&str> = crate::snapshot::strings(&provider["inputs"]).collect();
         if inputs.is_empty() {
             let dirty = !git(root, &["--no-optional-locks", "status", "--porcelain"])
@@ -107,11 +130,90 @@ fn manifest_of(saved: &Value, head: &str) -> Value {
     Value::Object(manifest)
 }
 
-/// measure.ts inputsKey: "COUNT:" and 24 hex of sha256 over the command and each input file's path and content hash.
-/// The content hash is the one the TypeScript hs memoized (inputs-files.json) for a file whose stat is as it was then;
-/// a file with no matching entry gives None, so the command is handed over (hs refreshes the memo) and no content is read.
-fn inputs_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String> {
-    let files = input_files(root, inputs)?;
+/// The per-set memos the TypeScript hs keeps (inputs-sets.json, inputs-lists.json): {"version":2,"sets":{setKey:{..}}}.
+fn set_memo(root: &Path, name: &str) -> Option<Map<String, Value>> {
+    let memo: Value =
+        serde_json::from_slice(&fs::read(crate::state::directory(root).ok()?.join(name)).ok()?)
+            .ok()?;
+    if memo["version"].as_u64()? != MEMO_VERSION {
+        return None;
+    }
+    match memo {
+        Value::Object(mut object) => match object.remove("sets")? {
+            Value::Object(sets) => Some(sets),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The key of a set of inputs without walking its tree or reading a file's memo: measure.ts keeps the sorted list of
+/// files with each directory's mtime (nanoseconds), and a fingerprint of the files' integer identities. Directories as
+/// they were, and a fingerprint as it was, give the key it gave. None says only "not decided here".
+fn remembered_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String> {
+    let mut hasher = Sha256::new();
+    hasher.update(command.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(inputs.join("\0").as_bytes());
+    let set = crate::snapshot::hex(&hasher.finalize())[..24].to_owned();
+    let sets = set_memo(root, "inputs-sets.json")?;
+    let kept = sets.get(&set)?;
+    let lists = set_memo(root, "inputs-lists.json")?;
+    let listed = lists.get(&set)?;
+    for entry in listed["dirs"].as_array()? {
+        let entry = entry.as_array()?;
+        if directory_mtime(&root.join(entry.first()?.as_str()?)) != entry.get(1)?.as_str()? {
+            return None;
+        }
+    }
+    let mut fingerprint = Sha256::new();
+    fingerprint.update(listed["hash"].as_str()?.as_bytes());
+    for path in listed["files"].as_array()? {
+        let (size, nanos, inode) = file_stat(&root.join(path.as_str()?)).unwrap_or((-1, 0, 0));
+        for number in [size, nanos, inode] {
+            fingerprint.update(number.to_le_bytes());
+        }
+    }
+    let digest = crate::snapshot::hex(&fingerprint.finalize());
+    if kept["stat"].as_str()? != &digest[..32] {
+        return None;
+    }
+    Some(kept["key"].as_str()?.to_owned())
+}
+
+#[cfg(unix)]
+fn directory_mtime(path: &Path) -> String {
+    file_stat(path).map_or("-1".into(), |(_, nanos, _)| nanos.to_string())
+}
+
+#[cfg(not(unix))]
+fn directory_mtime(_: &Path) -> String {
+    "-1".into()
+}
+
+/// size, mtime in integer nanoseconds, inode: what measure.ts reads with stat's bigint.
+#[cfg(unix)]
+fn file_stat(path: &Path) -> Option<(i64, i64, i64)> {
+    use std::os::unix::fs::MetadataExt;
+    let stat = fs::metadata(path).ok()?;
+    let nanos = i128::from(stat.mtime()) * 1_000_000_000 + i128::from(stat.mtime_nsec());
+    Some((
+        stat.size() as i64,
+        i64::try_from(nanos).ok()?,
+        stat.ino() as i64,
+    ))
+}
+
+#[cfg(not(unix))]
+fn file_stat(_: &Path) -> Option<(i64, i64, i64)> {
+    None
+}
+
+/// The per-file memo the TypeScript hs keeps (inputs-files.json): {"version":2,"files":{path:[identity,hash]}}. A memo
+/// of another version, or none, is no memo: every file would be unknown, so the command is handed over.
+const MEMO_VERSION: u64 = 2;
+
+fn file_memo(root: &Path) -> Option<Map<String, Value>> {
     let memo: Value = serde_json::from_slice(
         &fs::read(
             crate::state::directory(root)
@@ -121,11 +223,32 @@ fn inputs_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String> {
         .ok()?,
     )
     .ok()?;
+    if memo["version"].as_u64()? != MEMO_VERSION {
+        return None;
+    }
+    match memo {
+        Value::Object(mut object) => match object.remove("files")? {
+            Value::Object(files) => Some(files),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// measure.ts inputsKey: "COUNT:" and 24 hex of sha256 over the command and each input file's path and content hash.
+/// The content hash is the one the TypeScript hs memoized for a file whose identity is as it was then; a file with no
+/// matching entry gives None, so the command is handed over (hs refreshes the memo) and no content is read.
+fn inputs_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String> {
+    if let Some(key) = remembered_key(root, command, inputs) {
+        return Some(key);
+    }
+    let memo = file_memo(root)?;
+    let files = input_files(root, inputs)?;
     let mut hasher = Sha256::new();
     hasher.update(command.as_bytes());
     for path in &files {
         let known = memo.get(path)?.as_array()?;
-        if known.first()?.as_str()? != stat_string(&root.join(path))? {
+        if known.first()?.as_str()? != identity(&root.join(path))? {
             return None;
         }
         hasher.update(format!("\0{path}\0{}", known.get(1)?.as_str()?).as_bytes());
@@ -134,18 +257,28 @@ fn inputs_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String> {
     Some(format!("{}:{}", files.len(), &digest[..24]))
 }
 
-/// measure.ts's per-file stat key: size, mtime in milliseconds as JavaScript prints it, inode.
+/// A file's identity, as measure.ts writes it: size, mtime in whole nanoseconds since the epoch, inode, joined by NUL.
+/// All integers, so the two languages print the same text; no float is ever compared.
 #[cfg(unix)]
-fn stat_string(path: &Path) -> Option<String> {
+fn identity(path: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let stat = fs::metadata(path).ok()?;
-    let mtime = stat.mtime() as f64 * 1e3 + stat.mtime_nsec() as f64 / 1e6;
-    Some(format!("{}\0{}\0{}", stat.size(), mtime, stat.ino()))
+    Some(identity_of(
+        stat.size(),
+        stat.mtime(),
+        stat.mtime_nsec(),
+        stat.ino(),
+    ))
 }
 
 #[cfg(not(unix))]
-fn stat_string(_: &Path) -> Option<String> {
+fn identity(_: &Path) -> Option<String> {
     None
+}
+
+fn identity_of(size: u64, seconds: i64, nanoseconds: i64, inode: u64) -> String {
+    let nanos = i128::from(seconds) * 1_000_000_000 + i128::from(nanoseconds);
+    format!("{size}\0{nanos}\0{inode}")
 }
 
 /// The files a set of input globs matches, sorted as JavaScript sorts strings (measure.ts inputFiles): Bun.Glob with dot
@@ -275,11 +408,12 @@ mod tests {
         );
         let short = git(&dir, &["rev-parse", "--short", "HEAD"]).unwrap();
         // No memo of the inputs' stats: handed over, not hashed.
-        assert!(inputs_key(&dir, "x", &["spec/**"]).is_none());
+        assert!(file_memo(&dir).is_none());
         let memoize = |text: &str| {
             let path = dir.join("spec/a.mag");
             let sum = crate::snapshot::hex(&Sha256::digest(text.as_bytes()));
-            let memo = json!({"spec/a.mag":[stat_string(&path).unwrap(), &sum[..32]]});
+            let memo =
+                json!({"version":2,"files":{"spec/a.mag":[identity(&path).unwrap(), &sum[..32]]}});
             let at = crate::state::directory(&dir).unwrap();
             fs::create_dir_all(&at).unwrap();
             fs::write(at.join("inputs-files.json"), memo.to_string()).unwrap();
@@ -314,6 +448,23 @@ mod tests {
             read(&dir, &config).is_none(),
             "an input changed: stale, handed over"
         );
+        fs::write(dir.join("spec/a.mag"), "one").unwrap();
+        memoize("one");
+        assert!(
+            read(&dir, &config).is_some(),
+            "restored and re-memoized: fresh again"
+        );
+        let at = crate::state::directory(&dir)
+            .unwrap()
+            .join("inputs-files.json");
+        let old = fs::read_to_string(&at)
+            .unwrap()
+            .replace("\"version\":2", "\"version\":1");
+        fs::write(&at, old).unwrap();
+        assert!(
+            read(&dir, &config).is_none(),
+            "a memo of another version is no memo"
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -343,6 +494,71 @@ mod tests {
         assert_eq!(
             got(&["{spec,src}/**", "missing/**"]),
             ["spec/a.mag", "spec/deep/b.mag", "src/z.ts"]
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    // NS-606: the identity is integers only, nanoseconds in full, never a float's rounding.
+    #[test]
+    fn identity_is_integer_nanoseconds() {
+        assert_eq!(
+            identity_of(12, 1_765_900_000, 906_251_234, 99),
+            "12\01765900000906251234\099"
+        );
+        assert_ne!(
+            identity_of(1, 5, 906_200_000, 1),
+            identity_of(1, 5, 906_300_000, 1)
+        );
+        assert_eq!(identity_of(0, 0, 0, 0), "0\00\00");
+    }
+
+    // NS-606: the remembered key needs the set's memos as the TypeScript hs writes them, and gives way to any change.
+    #[test]
+    fn a_remembered_key_is_given_only_while_directories_and_files_are_as_they_were() {
+        let dir = std::env::temp_dir().join(format!("hsr-ns606-remembered-{}", std::process::id()));
+        fs::create_dir_all(dir.join("spec")).unwrap();
+        run(&dir, &["init", "-q"]);
+        fs::write(dir.join("spec/a.mag"), "one").unwrap();
+        let (command, inputs) = ("cmd#abc", ["spec/**"]);
+        let mut set = Sha256::new();
+        set.update(format!("{command}\0{}", inputs.join("\0")).as_bytes());
+        let set = crate::snapshot::hex(&set.finalize())[..24].to_owned();
+        let fingerprint = |list: &str| {
+            let mut hasher = Sha256::new();
+            hasher.update(list.as_bytes());
+            let (size, nanos, inode) = file_stat(&dir.join("spec/a.mag")).unwrap();
+            for number in [size, nanos, inode] {
+                hasher.update(number.to_le_bytes());
+            }
+            crate::snapshot::hex(&hasher.finalize())[..32].to_owned()
+        };
+        let at = crate::state::directory(&dir).unwrap();
+        fs::create_dir_all(&at).unwrap();
+        let write = |version: u64| {
+            let (_, nanos, _) = file_stat(&dir.join("spec")).unwrap();
+            fs::write(at.join("inputs-lists.json"), json!({"version":version,"sets":{&set:{"dirs":[["spec", nanos.to_string()]],"files":["spec/a.mag"],"hash":"h"}}}).to_string()).unwrap();
+            fs::write(
+                at.join("inputs-sets.json"),
+                json!({"version":version,"sets":{&set:{"stat":fingerprint("h"),"key":"1:k"}}})
+                    .to_string(),
+            )
+            .unwrap();
+        };
+        write(2);
+        assert_eq!(
+            remembered_key(&dir, command, &inputs).as_deref(),
+            Some("1:k")
+        );
+        write(1);
+        assert!(
+            remembered_key(&dir, command, &inputs).is_none(),
+            "another version is no memo"
+        );
+        write(2);
+        fs::write(dir.join("spec/a.mag"), "longer").unwrap();
+        assert!(
+            remembered_key(&dir, command, &inputs).is_none(),
+            "a changed file gives way"
         );
         fs::remove_dir_all(dir).unwrap();
     }
