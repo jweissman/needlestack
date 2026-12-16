@@ -15,6 +15,41 @@ pub const NATIVE: &[&[&str]] = &[
     &["lint", "--json"],
 ];
 
+/// The accepted provider results a native answer is made from (set by `native` when the repository has providers).
+static ACCEPTED: std::sync::OnceLock<crate::providers::Manifests> = std::sync::OnceLock::new();
+
+pub fn accepted() -> Option<&'static crate::providers::Manifests> {
+    ACCEPTED.get()
+}
+
+fn census_readable(
+    root: &Path,
+    config: &serde_json::Value,
+    census: &serde_json::Value,
+) -> Option<()> {
+    let file = root.join(census.as_str()?);
+    if let Some(source) = config["atlas"]["source"]
+        .as_str()
+        .filter(|source| !source.starts_with("provider:"))
+        && !root.join(source).exists()
+    {
+        return None;
+    }
+    if !file.exists() {
+        return Some(());
+    }
+    let held: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let lists = ["items", "capabilities", "pins", "ratchets"]
+        .iter()
+        .all(|key| match held.get(key) {
+            None => true,
+            Some(list) => list
+                .as_array()
+                .is_some_and(|ids| ids.iter().all(serde_json::Value::is_string)),
+        });
+    (held.is_object() && lists).then_some(())
+}
+
 /// The TypeScript hs to hand a command to: $HS_FALLBACK, else `hs-ts` beside this binary (a release archive).
 pub fn fallback() -> Option<PathBuf> {
     if let Some(path) = env::var_os("HS_FALLBACK").filter(|p| !p.is_empty()) {
@@ -66,8 +101,8 @@ fn discover(start: &Path) -> PathBuf {
 }
 
 /// The arguments to answer natively, with the root made explicit by hs's rule; None to hand the command over.
-/// Answered only in a repository where the answer is proven: a .haystack that declares no provider. hs's views read
-/// accepted provider results, which hsr does not share yet, so a repository with providers is always handed over.
+/// Answered only where the answer is proven equal: a repository with providers when each one's accepted result is fresh
+/// (accepted.rs; stale, missing or failed is handed over), and with a census it reads exactly as hs does.
 pub fn native(args: &[String]) -> Option<Vec<String>> {
     let (root, rest) = match args {
         [flag, path, rest @ ..] if flag == "--root" => (PathBuf::from(path), rest),
@@ -83,20 +118,19 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         return None;
     }
     let config = crate::snapshot::config(&root).ok()?;
-    if !config
-        .get("provider")
-        .and_then(|p| p.as_object())
-        .is_none_or(|table| table.is_empty())
+    // A repository with providers is answered from their accepted results (NS-595), only while those are fresh; the
+    // TypeScript hs judges a stale, missing or failed one.
+    if config["provider"]
+        .as_object()
+        .is_some_and(|table| !table.is_empty())
     {
-        return None;
+        let manifests = crate::accepted::read(&root, &config)?;
+        ACCEPTED.set(manifests).ok()?;
     }
-    // The identity census ([register] census, NS-391) is judged by hs's lint and hsr does not compute it yet: hand over.
-    if config
-        .get("register")
-        .and_then(|r| r.get("census"))
-        .is_some()
-    {
-        return None;
+    // The identity census ([register] census, NS-391) is judged by lint (hsr computes it, NS-595); hand over a census
+    // this does not read exactly as the TypeScript hs does: not a path, unreadable, not lists of IDs, or an atlas missing.
+    if let Some(census) = config["register"].get("census") {
+        census_readable(&root, &config, census)?;
     }
     Some(
         [
@@ -132,10 +166,10 @@ mod tests {
     use super::native;
     use std::fs;
 
-    // NS-520: hsr answers natively only where no provider is declared. A provider's snapshot can be stale against its
-    // inputs, and the check that says so (and re-runs it) lives in the TypeScript hs, so hsr hands every such repository over.
+    // NS-520, NS-595: a provider's snapshot can be stale against its inputs; hsr answers from it only while it is fresh
+    // (accepted.rs), and hands over otherwise, as it does here where no snapshot was ever accepted.
     #[test]
-    fn a_repository_with_a_provider_is_handed_over_never_answered_from_a_snapshot() {
+    fn a_repository_with_a_provider_and_no_accepted_snapshot_is_handed_over() {
         let dir = std::env::temp_dir().join(format!("hsr-ns520-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let args = |root: &std::path::Path| {

@@ -1,3 +1,4 @@
+mod accepted;
 mod atlas;
 mod boundaries;
 mod checks;
@@ -116,7 +117,17 @@ fn run() -> Result<u8> {
         write_json(&json!({"verdicts":verdicts}))?;
         return Ok(u8::from(!ok));
     }
-    let (manifests, verdicts) = providers::load(root, &config, &revision);
+    // The front door answers from the accepted results (NS-595); hsr itself runs the providers.
+    let (manifests, verdicts) = match front::accepted() {
+        Some(manifests) => {
+            let verdicts = manifests
+                .keys()
+                .map(|name| checks::verdict(&format!("provider:{name}"), "holds", String::new()))
+                .collect();
+            (manifests.clone(), verdicts)
+        }
+        None => providers::load(root, &config, &revision),
+    };
     let mut facts = register::load(root, &config["register"], &manifests);
     let provider_faults: Vec<_> = verdicts
         .iter()
@@ -133,7 +144,7 @@ fn run() -> Result<u8> {
                 .find(|item| item.id == *id)
                 .ok_or_else(|| format!("no item {id}"))?;
             write_json(item)?;
-            return Ok(u8::from(!ok));
+            return Ok(read_exit(ok));
         }
         ["register"] => {
             if !json_output {
@@ -143,7 +154,7 @@ fn run() -> Result<u8> {
                 for fault in &facts.faults {
                     eprintln!("{fault}");
                 }
-                return Ok(u8::from(!ok));
+                return Ok(read_exit(ok));
             }
             #[derive(serde::Serialize)]
             struct RegisterOutput<'a> {
@@ -154,7 +165,7 @@ fn run() -> Result<u8> {
                 items: &facts.items,
                 faults: &facts.faults,
             })?;
-            return Ok(u8::from(!ok));
+            return Ok(read_exit(ok));
         }
         _ => {
             let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);
@@ -169,7 +180,7 @@ fn run() -> Result<u8> {
                         &manifests,
                         |view| write_json(view),
                     )?;
-                    return Ok(u8::from(!ok));
+                    return Ok(read_exit(ok));
                 }
                 "lint" => {
                     let output = lint::report(root, &config, &facts, &atlas);
@@ -183,6 +194,12 @@ fn run() -> Result<u8> {
     };
     write_json(&output)?;
     Ok(u8::from(!ok))
+}
+
+/// The exit code of a register or atlas read. The TypeScript hs exits 0 whatever faults it prints (verify and lint judge
+/// them), so the front door does too; hsr itself exits 1 on a fault.
+fn read_exit(ok: bool) -> u8 {
+    u8::from(!ok && !front::active())
 }
 
 /// A command's JSON, byte for byte as the TypeScript hs prints it: JSON.stringify(value, null, 2) and a newline. A reader

@@ -881,3 +881,13 @@ pub fn write_view(
         unmapped: view.unmapped.iter().map(|&index| &items[index]).collect(),
     })
 }
+
+/// Every capability in the order the TypeScript hs's allCapabilities visits them: a node's own, then its children's.
+pub fn walk_capabilities<'a>(nodes: &'a [Node], visit: &mut impl FnMut(&'a Capability)) {
+    for node in nodes {
+        for cap in &node.capabilities {
+            visit(cap);
+        }
+        walk_capabilities(&node.children, visit);
+    }
+}

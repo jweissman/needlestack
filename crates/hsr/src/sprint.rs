@@ -2,12 +2,7 @@ use crate::register::Item;
 use chrono::NaiveDate;
 use regex::Regex;
 use serde_json::{Value, json};
-use std::{
-    collections::HashMap,
-    fs,
-    path::Path,
-    sync::LazyLock,
-};
+use std::{collections::HashMap, fs, path::Path, sync::LazyLock};
 
 pub fn directory(config: &Value) -> &str {
     config["sprint"]["dir"].as_str().unwrap_or("docs/sprints")

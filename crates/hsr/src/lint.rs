@@ -353,8 +353,170 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
             }
         });
     }
-    json!({"errors":report.errors,"warnings":report.warnings,
-        "checked":{"sources":sources,"tables":facts.tables.len(),"rows":facts.rows,"atlas":source}})
+    let identities = config["register"]["census"]
+        .as_str()
+        .map(|path| census(root, path, &sources, source, facts, atlas, &mut report));
+    let mut output = json!({"errors":report.errors,"warnings":report.warnings,
+        "checked":{"sources":sources,"tables":facts.tables.len(),"rows":facts.rows,"atlas":source}});
+    if let Some(identities) = identities {
+        output["identities"] = identities;
+    }
+    output
+}
+
+/// NS-391: the census of identities, judged as the TypeScript hs's judgeIdentities does (apps/haystack/src/identities.ts).
+/// Returns the IDs written now, which lint reports beside its findings.
+fn census(
+    root: &Path,
+    path: &str,
+    sources: &[&str],
+    source: Option<&str>,
+    facts: &Facts,
+    atlas: &Atlas,
+    report: &mut Report,
+) -> Value {
+    let atlas_file = source.filter(|source| !source.starts_with("provider:"));
+    let (mut capabilities, mut pins) = (Vec::<&str>::new(), Vec::<&str>::new());
+    if atlas_file.is_some() {
+        // JavaScript's Map: a repeated key keeps its first position and its last value.
+        let mut all: Vec<(&str, &crate::atlas::Capability)> = Vec::new();
+        crate::atlas::walk_capabilities(&atlas.nodes, &mut |cap| match all
+            .iter_mut()
+            .find(|(id, _)| *id == cap.id)
+        {
+            Some(slot) => slot.1 = cap,
+            None => all.push((cap.id.as_str(), cap)),
+        });
+        capabilities = all.iter().map(|(id, _)| *id).collect();
+        pins = all
+            .iter()
+            .flat_map(|(_, cap)| cap.pins.iter().map(|pin| pin.id.as_str()))
+            .collect();
+    }
+    let items: Vec<&str> = facts.items.iter().map(|item| item.id.as_str()).collect();
+    let unread = report.errors.iter().any(|issue| {
+        matches!(
+            issue["rule"].as_str(),
+            Some("missing-source" | "missing-atlas" | "no-tables")
+        )
+    }) || atlas_file.is_some_and(|file| !root.join(file).exists());
+    let (errors, warnings) = judge_identities(
+        root,
+        path,
+        [&items, &capabilities, &pins],
+        [
+            Some(sources.join(", ")),
+            atlas_file.map(str::to_owned),
+            atlas_file.map(str::to_owned),
+        ],
+    );
+    if !unread {
+        for message in &errors {
+            report.add("error", path, "census", message.as_str());
+        }
+    } else if !errors.is_empty() {
+        report.add(
+            "error",
+            path,
+            "census",
+            "not judged: a source could not be read (see above)",
+        );
+    }
+    for message in warnings {
+        report.add("warning", path, "census-new", message);
+    }
+    json!({"items":items,"capabilities":capabilities,"pins":pins})
+}
+
+fn judge_identities(
+    root: &Path,
+    path: &str,
+    now: [&[&str]; 3],
+    where_: [Option<String>; 3],
+) -> (Vec<String>, Vec<String>) {
+    const MOST: usize = 12;
+    const KINDS: [&str; 3] = ["items", "capabilities", "pins"];
+    let (mut errors, mut warnings) = (Vec::new(), Vec::new());
+    let file = root.join(path);
+    let held: Value = if file.exists() {
+        match std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+        {
+            Some(value) => value,
+            // Front::native hands such a repository over before it gets here.
+            None => return (vec![format!("census {path} cannot be read")], warnings),
+        }
+    } else {
+        let lost = (|| {
+            let sha = crate::git(
+                root,
+                &["log", "-1", "--diff-filter=AM", "--format=%h", "--", path],
+            )
+            .ok()?;
+            (!sha.is_empty()).then_some(sha)
+        })();
+        match lost {
+            Some(sha) => errors.push(format!("census {path} was committed (last at {sha}) and is gone; restore it (git checkout {sha} -- {path}); a census is never read as empty")),
+            None => warnings.push(format!("no census here yet; hs ratchets --update writes {path}: commit it")),
+        }
+        return (errors, warnings);
+    };
+    let mut added = 0;
+    let mut counts = [0; 3];
+    for (k, kind) in KINDS.iter().enumerate() {
+        let have: std::collections::HashSet<&str> = now[k].iter().copied().collect();
+        let held: Vec<&str> = strings(&held[*kind]).collect();
+        let gone: Vec<&str> = held
+            .iter()
+            .copied()
+            .filter(|id| !have.contains(id))
+            .collect();
+        if !gone.is_empty() {
+            let shown: Vec<String> = gone
+                .iter()
+                .take(MOST)
+                .map(|id| {
+                    let seen = match (&where_[k], *kind) {
+                        (Some(file), "items" | "capabilities") => last_seen(root, file, id),
+                        _ => String::new(),
+                    };
+                    format!("{id}{seen}")
+                })
+                .collect();
+            let more = if gone.len() > MOST {
+                format!(" and {} more", gone.len() - MOST)
+            } else {
+                String::new()
+            };
+            let it = if gone.len() == 1 { "it" } else { "them" };
+            errors.push(format!(
+                "{} {kind} in {path} are missing from {}: {}{more}; restore {it}, or retire {it} by removing {it} from {path} in the same change",
+                gone.len(),
+                where_[k].as_deref().unwrap_or("the sources"),
+                shown.join(", ")
+            ));
+        }
+        let held_set: std::collections::HashSet<&str> = held.iter().copied().collect();
+        counts[k] = now[k].iter().filter(|id| !held_set.contains(*id)).count();
+        added += counts[k];
+    }
+    if added > 0 {
+        warnings.push(format!(
+            "{added} new ID{} not in {path} yet ({} items, {} capabilities, {} pins); hs ratchets --update records them",
+            if added == 1 { " is" } else { "s are" },
+            counts[0], counts[1], counts[2]
+        ));
+    }
+    (errors, warnings)
+}
+
+/// The last commit that touched `text` in `file`, for a fault that must say where an ID was last seen.
+fn last_seen(root: &Path, file: &str, text: &str) -> String {
+    match crate::git(root, &["log", "-1", "--format=%h", "-S", text, "--", file]) {
+        Ok(sha) if !sha.is_empty() => format!(" (last touched at {sha})"),
+        _ => String::new(),
+    }
 }
 
 fn add_fault(report: &mut Report, fault: &str, rule: &str, fallback: &str) {

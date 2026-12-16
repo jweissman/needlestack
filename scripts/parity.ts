@@ -160,8 +160,61 @@ export const NATIVE: string[][] = [
  * Porcelain parity: each native command run by the TypeScript hs and by the native front door (HS_FALLBACK set, so it
  * hands over what it does not answer, as an install does), on every repository shape. Bytes and exit codes must agree.
  */
+/**
+ * The repository shapes the native front door must answer or hand over without a different word (NS-595): a provider with
+ * an accepted snapshot (fresh), with a snapshot its inputs have outgrown (stale: handed over), and identity censuses
+ * (NS-391): a held census, one that lost an ID, one not yet written, and one that was committed and is gone.
+ */
+export function censusShapes(): [string, string][] {
+  const env = { ...process.env, HAYSTACK_TELEMETRY: undefined };
+  const sh = (root: string, argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env });
+  const commit = (root: string) => (sh(root, ["git", "add", "-A"]), sh(root, ["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "parity"]));
+  const hs = (root: string, ...args: string[]) => sh(root, [...HS, "--root", root, ...args]);
+  const out: [string, string][] = [];
+  const verified = adopted("magpie");
+  hs(verified, "verify");
+  out.push(["magpie verified", verified]);
+  const stale = adopted("magpie");
+  hs(stale, "verify");
+  writeFileSync(join(stale, "spec/travel.mag"), `${readFileSync(join(stale, "spec/travel.mag"), "utf8")}\n`);
+  out.push(["magpie stale", stale]);
+  const withCensus = () => {
+    const root = adopted("orchard");
+    const config = readFileSync(join(root, ".haystack"), "utf8");
+    writeFileSync(join(root, ".haystack"), config.replace("[register]\n", '[register]\ncensus = "ratchets/identities.json"\n'));
+    return root;
+  };
+  const register = (root: string) => join(root, "docs/register.md");
+  const held = withCensus();
+  hs(held, "ratchets", "--update", "--apply");
+  commit(held);
+  out.push(["census held", held]);
+  const gone = withCensus();
+  hs(gone, "ratchets", "--update", "--apply");
+  commit(gone);
+  const rows = readFileSync(register(gone), "utf8").split("\n");
+  const at = rows.findIndex((l) => /^\|\s*[A-Z]+-\d+/.test(l));
+  writeFileSync(register(gone), rows.filter((_, k) => k !== at).join("\n"));
+  commit(gone);
+  out.push(["census lost an id", gone]);
+  const grew = withCensus();
+  hs(grew, "ratchets", "--update", "--apply");
+  commit(grew);
+  hs(grew, "register", "add", "--id", "OR-900", "--what", "a new item the census has not met", "--apply");
+  out.push(["census grew", grew]);
+  const unwritten = withCensus();
+  out.push(["census unwritten", unwritten]);
+  const missing = withCensus();
+  hs(missing, "ratchets", "--update", "--apply");
+  commit(missing);
+  sh(missing, ["git", "rm", "-q", "ratchets/identities.json"]);
+  commit(missing);
+  out.push(["census deleted", missing]);
+  return out;
+}
+
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
-  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ["needlestack", REPO]];
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ["needlestack", REPO]];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
   const go = (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
