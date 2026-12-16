@@ -229,6 +229,16 @@ describe("hs landing run (NS-363)", () => {
     expect(readQueue(root).items[0]!.history[0]!.reason).toContain("unknown");
   });
 
+  test("NS-590: without [land] publish it says landed on the local trunk, not pushed, and what pushes; an undeclared trunk status is left out", () => {
+    const { root, enqueue } = repo({ declared: false });
+    enqueue("alpha");
+    const r = hs(root, "landing", "run", "--apply");
+    const line = r.out.split("\n").find((l) => /\blanded\b/.test(l) && l.includes("not pushed"))!;
+    expect(line).toContain('landed on local main only, not pushed ([land] publish = "push" pushes)');
+    expect(line).not.toContain("trunk status not declared");
+    expect(readQueue(root).items[0]!.history.at(-1)!.reason).not.toContain("not declared");
+  }, 30_000);
+
   test("NS-493: a batch whose member does not stack is not plainly landed: the run, the queue and history name who landed and who was left out, and the left-out lane is re-queued as its own entry", () => {
     const { root, enqueue, states } = repo({ declared: false });
     sh(root, "checkout", "--quiet", "-b", "clash", "main");

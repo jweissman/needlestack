@@ -376,8 +376,12 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         }
         // NS-493: a batch that landed without every member did not land plainly: say who landed and who did not, and keep the left-out lanes queued as an entry of their own.
         const outWords = out.length ? `${done.landed?.join(", ") || "none"} landed; LEFT OUT ${out.map((o) => `${o.name} (${o.why})`).join(", ")}` : "";
-        const why0 = after.state === "green" ? "landed; trunk green" : after.declared ? `landed; trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "landed; trunk status not declared";
-        const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}; ${why0.replace(/^landed; /, "")}` : why0;
+        // NS-590: without [land] publish, landed means on the local trunk only: say so, and what pushes. An undeclared trunk status is left out (the line before the run already says it).
+        const local = publishing ? "" : `on local ${item.trunk} only, not pushed ([land] publish = "push" pushes)`;
+        const status = after.state === "green" ? "trunk green" : after.declared ? `trunk ${after.state}${before!.state === "red" ? " (still, after a mend)" : ""}: ${after.why}` : "";
+        const tail = [local, status].filter(Boolean).join("; ");
+        const why0 = ["landed" + (local ? ` ${local}` : ""), status].filter(Boolean).join("; ");
+        const why = out.length ? `PARTLY landed: ${outWords}; ${requeued}${tail ? `; ${tail}` : ""}` : why0;
         const f = await finish(item, out.length ? done.landed : undefined, saved);
         if ("failed" in f) {
           unpublish(item, f.failed);
