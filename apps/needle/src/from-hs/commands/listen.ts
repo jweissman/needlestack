@@ -8,7 +8,7 @@ import type { Call, Command } from "../../../../haystack/src/commands/registry.t
 async function listenRun(call: Call): Promise<number | undefined> {
   const { o, root } = call;
   const ctx = await call.context();
-  const { enterLobby } = await import("../lobby.ts");
+  const { enterLobby } = await import("../../../../../packages/postbox/src/lobby.ts");
   const { Postbox } = await import("../../../../../packages/postbox/src/postbox.ts");
   const tokenFile = Bun.file(`${root}/.needle/token`);
   const token = process.env.NEEDLE_TOKEN ?? ((await tokenFile.exists()) ? (await tokenFile.text()).trim() : "");

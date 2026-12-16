@@ -5,9 +5,11 @@
 
 ## Decision
 
-These commands leave `hs`: `listen`, `wake`, `nominations`, `steward`, `work`, `agent`, `agents`, `warden`, `evolve`,
-`cold` and `serve` (the runner protocol). Their modules (actor, work, steward, evolve, listen, pointers, genes, serve,
-and postbox's lobby) move into `apps/needle`, beside the frozen tools they serve.
+These commands leave `hs`: `listen`, `wake`, `steward`, `work`, `agent`, `agents`, `warden`, `evolve`,
+`cold` and `serve` (the runner protocol). Their modules (actor, work, steward, evolve, listen, pointers, genes, serve, and cold's run side) move into
+`apps/needle/src/from-hs`, beside the frozen tools they serve. `bun apps/needle/src/from-hs/cli.ts COMMAND` runs them.
+`nominations` stays, because `hs sprint nominations` runs it. Postbox's lobby and cron stay in postbox, because pals
+imports them too and moving them would create a pals-to-needle cycle.
 
 - **Kept, not deleted**, as the freeze requires: the code still typechecks under `bun check`, and its tests run with
   `bun run test:frozen`. Thawing needle brings them back with it.

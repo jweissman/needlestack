@@ -16,9 +16,9 @@ import { COMMON_POWERS, OWN_POWERS, POWER_FACES, Spaces, splitPowers, Todos } fr
 import { THEMES } from "./themes.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isDue, parseCron } from "../../needle/src/cron.ts";
+import { isDue, parseCron } from "../../../packages/postbox/src/cron.ts";
 import { mintName, nameWithAnimal, type Named } from "../../../packages/postbox/src/names.ts";
-import { describeLobby, lobby } from "../../needle/src/from-hs/lobby.ts";
+import { describeLobby, lobby } from "../../../packages/postbox/src/lobby.ts";
 import { Postbox, type Post } from "../../../packages/postbox/src/postbox.ts";
 import { asksProject, wantsSheets, asksNews, claude, digest, jokes, model, type ClaudeClient, type Said, type Wake, type World } from "./voices.ts";
 

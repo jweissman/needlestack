@@ -43,7 +43,7 @@ export async function wakeUp(c: Coordinator, opts: WakeOptions = {}): Promise<Wa
   };
   const busy = opts.busy ?? (() => () => {});
   const { createPals } = await import("../../pals/src/pals.ts");
-  const { lobby } = await import("./from-hs/lobby.ts");
+  const { lobby } = await import("../../../packages/postbox/src/lobby.ts");
   const pals = createPals();
 
   // 1. Services.
