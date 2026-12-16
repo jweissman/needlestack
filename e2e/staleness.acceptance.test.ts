@@ -103,7 +103,7 @@ describe("register reads and provider inputs (NS-520)", () => {
 
     test("NS-584: a failed verify and subsequent reads cannot promote provider data", async () => {
       const config = join(root, ".haystack");
-      const accepted = join(root, ".git/haystack/providers/bugs.json");
+      const accepted = join(root, ".git/haystack/providers/accepted.json");
       const before = readFileSync(accepted, "utf8");
       writeFileSync(config, CONFIG + '\n[support.block]\ncommand = "false"\n[gate.verify]\nrequires = ["pins", "repo:block"]\n');
       try {

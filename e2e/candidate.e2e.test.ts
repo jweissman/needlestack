@@ -115,7 +115,7 @@ describe("the adoption candidate, from a fresh clone", () => {
   });
 
   test("a corrupt cache or accepted result is never read as an empty source", async () => {
-    writeFileSync(state(clone, "providers/specs.json"), "{ not json");
+    writeFileSync(state(clone, "providers/accepted.json"), "{ not json");
     for (const name of ["cache.json", "checks.json"]) if (existsSync(state(clone, name))) writeFileSync(state(clone, name), "garbage");
     const lint = (await hs(clone, "lint", "--json")).json();
     // NS-605: lint is a read and no longer reruns the provider; a corrupt result is an error, never an empty source, until verify refreshes it.
