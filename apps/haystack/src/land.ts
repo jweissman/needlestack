@@ -6,6 +6,7 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/.
 
+import { entering } from "./observation.ts";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
@@ -287,6 +288,7 @@ function stack(wt: string, change: Change, base: string, strategy: Strategy, dri
 }
 
 export async function land(ctx: RunContext, names: string[], opts: LandOptions = {}): Promise<Landing> {
+  ctx = entering(ctx); // a landing runs its gate (NS-614)
   const { root, config } = ctx;
   const strategy = (opts.strategy ?? config.land?.strategy ?? "rebase-ff") as Strategy;
   if (!STRATEGIES.includes(strategy)) throw new Error(`unknown strategy "${strategy}" (${STRATEGIES.join(", ")})`);

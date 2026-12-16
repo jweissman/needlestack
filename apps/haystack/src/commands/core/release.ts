@@ -1,3 +1,4 @@
+import { collecting } from "../../observation.ts";
 // hs release (NS-499): the ceremony. What the next release holds, its preconditions, and --apply to dispatch release.yml.
 
 import { join } from "node:path";
@@ -17,7 +18,7 @@ async function releaseRun(call: Call): Promise<number | undefined> {
     console.error(`hs release: no such word "${call.action}": hs release, hs release status, hs release --apply`);
     return 2;
   }
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   const cli = join(import.meta.dir, "../../cli.ts");
   const p = await R.plan(ctx.root, ctx.config, {
     version: one(o, "version"),

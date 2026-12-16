@@ -1,3 +1,4 @@
+import { collecting } from "./observation.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +25,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const config = (ratchet: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   ({ register: { sources: ["register.md"] }, pin: { truth: { command: "true", description: "always" } }, ratchet, ...extra }) as unknown as HaystackConfig;
-const ctx = (c: HaystackConfig): RunContext => ({ root, runner: "test", revision: "abc1234", config: c });
+const ctx = (c: HaystackConfig): RunContext => collecting<RunContext>({ root, runner: "test", revision: "abc1234", config: c });
 
 test("verify: a ratchet that cannot run is unknown, one that regressed fails, and the failures are the verdicts' own words", async () => {
   const broken = await verify(ctx(config({ broken: { command: "exit 3", compare: "nonincreasing", baseline: "low.json" } })));

@@ -8,6 +8,7 @@ import { acceptedFlags, type Call, type Command, type Registry } from "./command
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
 import type { RunContext } from "./execute.ts";
+import { sealed } from "./observation.ts";
 
 /** Flags no tool takes: they write (--apply, --update, --adopt, --force), run checks or commands (--run, --gate), or call a model. */
 const NEVER = new Set(["root", "input", "apply", "run", "update", "adopt", "gate", "force", "sketch", "model", "watch", "fresh", "pure", "help", "version", "json", "verbose", "dry-run", "accept-config"]);
@@ -78,7 +79,7 @@ async function capture(commands: Registry, c: Command, o: Options, ctx: RunConte
     process.stdout.write = ((s: string | Uint8Array) => (lines.push(typeof s === "string" ? s.replace(/\n$/, "") : new TextDecoder().decode(s)), true)) as typeof process.stdout.write;
     try {
       const [subject, action, name] = [c.name, o.words[1], o.words[2]];
-      const call: Call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => ctx };
+      const call: Call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => sealed(ctx) };
       const code = await c.run(call);
       return { code, out: lines.join("\n") };
     } finally {

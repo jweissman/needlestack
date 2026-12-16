@@ -1,3 +1,4 @@
+import { collecting } from "../../observation.ts";
 import { context, one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -6,7 +7,7 @@ async function landRun(call: Call): Promise<number | undefined> {
   (await import("../../gate.ts")).showGateProgress();
   const { o, json } = call;
   let { root, action } = call;
-  let ctx = await call.context();
+  let ctx = collecting(await call.context());
   // NS-451: an isolated clone lane has a .git of its own; the prediction reads the main checkout, where trunk and the lanes' state live.
   if (o.flags.has("dry-run")) {
     const parent = (await import("../../leases.ts")).leaseRoot(root);

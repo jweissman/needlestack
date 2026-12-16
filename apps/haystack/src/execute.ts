@@ -13,7 +13,7 @@ import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
-import { collector, notObserved, observing, type Policy } from "./observation.ts";
+import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
 import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord } from "./measure.ts";
 import { isDefect, isWork, readRegister } from "./register.ts";
 import { gitText } from "./git.ts";
@@ -666,6 +666,7 @@ export function drifted(ratchets: RatchetResult[]): string[] {
 
 /** Writes improved or missing baselines. Never loosens one. */
 export async function tightenRatchets(ctx: RunContext, only?: string, adopt = false): Promise<string[]> {
+  ctx = entering(ctx);
   const changed: string[] = [];
   // A provider's census only grows here (NS-316): new IDs are added; one that disappeared stays, and keeps failing,
   // until a person removes it from the file.
@@ -932,6 +933,7 @@ export async function watchList(ctx: RunContext): Promise<Pick<Verification, "at
 
 /** Gold: one verdict citing its silver facts. Nothing here is written back. */
 export async function verify(ctx: RunContext): Promise<Verification> {
+  ctx = entering(ctx);
   // Sequential: checks share the cache file and may share the machine. One snapshot first: every dimension reads it.
   const facts = await factsOf(ctx);
   const at = new Date().toISOString();
@@ -1044,7 +1046,9 @@ export function handle(name: string, handler: Handler): void {
 
 /** Runs a capability and leaves its receipt in the local ledger (see ledger.ts). */
 export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?: AbortSignal): Promise<Receipt> {
-  const receipt = await executeOnce(ctx, req, emit, signal);
+  // Running a capability is collecting (NS-614): the one place a request becomes a run says so, unless the caller
+  // handed a context that explicitly observes (a read grant's tools, judge-only runs).
+  const receipt = await executeOnce(entering(ctx), req, emit, signal);
   record(ctx.root, receipt);
   return receipt;
 }

@@ -1,10 +1,11 @@
+import { collecting } from "../../observation.ts";
 import { tightenRatchets } from "../../execute.ts";
 import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function ratchetsRun(call: Call): Promise<number | undefined> {
   const { o } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   if (o.flags.has("update")) {
     const changed = await tightenRatchets(ctx);
     console.log(changed.length ? changed.join("\n") : "no baseline improved");

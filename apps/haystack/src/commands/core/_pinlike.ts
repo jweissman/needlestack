@@ -1,3 +1,4 @@
+import { collecting } from "../../observation.ts";
 // Shared by more than one hs command; a file whose name starts with _ is not itself a command.
 
 import { grepOf, one, check } from "../kit.ts";
@@ -5,7 +6,7 @@ import type { Call } from "../registry.ts";
 
 export async function pinlikeRun(call: Call): Promise<number | undefined> {
   const { o, subject, action, name } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   const kind = subject === "metric" ? "measure" : (subject as "pin" | "ratchet");
   if (action === "add" && name) return check(ctx, kind, name, o, "define");
   if (action === "remove" && name) return check(ctx, kind, name, o, "remove");

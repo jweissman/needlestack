@@ -1,9 +1,10 @@
+import { collecting } from "../../observation.ts";
 import { one, RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function measureRun(call: Call): Promise<number | undefined> {
   const { o, json, action, name } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   if (action === "add" && name) return check(ctx, "measure", name, o, "define");
   if (action === "remove" && name) return check(ctx, "measure", name, o, "remove");
   if (action) {

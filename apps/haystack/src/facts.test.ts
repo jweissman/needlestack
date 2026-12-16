@@ -1,3 +1,4 @@
+import { collecting } from "./observation.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,8 @@ const config = (): HaystackConfig =>
     provider: { specs: { command: "sh provide.sh" } },
     gate: { lintFirst: { requires: ["lint", "pins"] }, pinsFirst: { requires: ["pins", "lint"] } },
   }) as unknown as HaystackConfig;
-const context = (): RunContext => ({ root, config: config(), runner: "test", revision });
+// A bare context observes (NS-614); these tests exercise the collecting path, so the fixture says so.
+const context = (): RunContext => collecting<RunContext>({ root, config: config(), runner: "test", revision });
 const runs = () => (existsSync(join(root, "runs.log")) ? readFileSync(join(root, "runs.log"), "utf8").trim().split("\n").length : 0);
 
 test("a cold gate reads a provider's items in lint without pins running first, and the provider runs once", async () => {

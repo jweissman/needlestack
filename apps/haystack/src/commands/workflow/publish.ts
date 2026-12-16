@@ -1,9 +1,10 @@
+import { collecting } from "../../observation.ts";
 import { one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function publishRun(call: Call): Promise<number | undefined> {
   const { o } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   if (one(o, "topics")) o.values.set("input", [`topics=${one(o, "topics")}`]);
   const mission = await (await import("../../news.ts")).missionHead(ctx);
   return runCapability(ctx, "publish", o, [], mission);

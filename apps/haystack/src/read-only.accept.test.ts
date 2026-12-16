@@ -5,6 +5,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { context } from "./commands/kit.ts";
+import { COMMANDS } from "./commands/index.ts";
+import { mcpSession } from "./mcp.ts";
 
 const CLI = join(import.meta.dir, "..", "..", "..", "bin", "hs");
 const env = { ...process.env, HAYSTACK_TELEMETRY: "off", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
@@ -59,4 +62,19 @@ describe("the read still says what it could not observe (NS-605)", () => {
     expect(target?.outcome).toBe("unknown");
     expect(JSON.stringify(target)).toContain("hs measure");
   }, 30_000);
+});
+
+// NS-614: the MCP read grant reaches the same code as the terminal's reads, through a context it was handed. A context
+// that says nothing about its policy observes, so a tool that reads cannot start a collector.
+describe("the MCP read grant runs no declared collector (NS-614)", () => {
+  for (const kind of ["provider", "pin", "measure"] as const) {
+    for (const tool of ["stats", "mission", "lint", "next", "punchlist", "atlas", "pins", "ratchets"]) {
+      test(`the ${tool} tool runs no ${kind} command`, async () => {
+        const root = fixture(kind);
+        const handle = mcpSession(await context(root), { grants: ["read"], version: "test", commands: COMMANDS });
+        await handle({ id: 1, method: "tools/call", params: { name: tool, arguments: {} } });
+        expect(existsSync(join(root, `${kind}.marker`))).toBe(false);
+      }, 30_000);
+    }
+  }
 });

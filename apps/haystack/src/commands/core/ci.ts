@@ -1,10 +1,11 @@
+import { collecting } from "../../observation.ts";
 import { readRegister } from "../../register.ts";
 import { one, patchFile } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function ciRun(call: Call): Promise<number | undefined> {
   const { o, root, json, name } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   const ci = await import("../../ci.ts");
   if (o.flags.has("workflow")) {
     const hs = (await Bun.file(`${root}/bin/hs`).exists()) ? "bun bin/hs" : "bunx hs";

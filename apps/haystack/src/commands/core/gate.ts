@@ -1,9 +1,10 @@
+import { collecting } from "../../observation.ts";
 import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
 async function gateRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   const name = o.words[1];
   // `mission` is the active mission's targets as an ad-hoc gate (NS-433), unless [gate.mission] is declared.
   if (name === "mission" && ctx.config.missions && !ctx.config.gate?.mission) {

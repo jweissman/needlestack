@@ -8,7 +8,7 @@ import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { observing } from "./observation.ts";
+import { entering, observing } from "./observation.ts";
 import { commonDirOf } from "./gitmemo.ts";
 
 import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerShape, requirementProblem, type Declared } from "./requirements.ts";
@@ -233,6 +233,7 @@ export function runOrder(reqs: string[], times: Record<string, number>, tie = 10
 
 /** Runs each requirement (sequential: checks share the cache file and the machine) in `runOrder`; the result lists them as declared. `failFast` overrides the gate's mode (a bisect trial needs only pass or fail). */
 export async function runGate(ctx: RunContext, name: string, opts: { failFast?: boolean; /** False for a read that must leave nothing behind: the envelope is not kept (NS-521). */ keep?: boolean } = {}): Promise<GateResult> {
+  ctx = entering(ctx);
   const gate = gates(ctx.config)[name];
   if (!gate) throw new Error(`no gate named ${name} (gates: ${Object.keys(gates(ctx.config)).join(", ")})`);
   // A fresh memo for this run (NS-450): support tasks run once in it, and never leak into a later gate.

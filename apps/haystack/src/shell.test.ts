@@ -1,3 +1,5 @@
+import type { RunContext } from "./execute.ts";
+import { collecting } from "./observation.ts";
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +35,7 @@ test("a ratchet that times out is an error, not a reading of what it printed so 
     fresh: true,
     config: { ratchet: { slow: { command: "echo 7; sleep 30", timeout: 0.5 } } },
   };
-  const [r] = await measureRatchets(ctx);
+  const [r] = await measureRatchets(collecting<RunContext>(ctx));
   expect(r?.status).toBe("error");
   expect(r?.detail).toBe("timed out after 0.5s");
 });

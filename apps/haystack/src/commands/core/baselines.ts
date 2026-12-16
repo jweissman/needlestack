@@ -1,9 +1,10 @@
+import { collecting } from "../../observation.ts";
 import { join } from "node:path";
 import type { Call, Command } from "../registry.ts";
 
 async function baselinesRun(call: Call): Promise<number | undefined> {
   const { json } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   // Held numbers the repository already checks in (the gists: every JSON baseline, ratchet and census file is
   // bronze evidence), read whether or not hs gates on them; each says whether a [ratchet.*] names it.
   const { discover } = await import("../../init.ts");

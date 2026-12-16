@@ -1,3 +1,4 @@
+import { collecting } from "../../observation.ts";
 // hs landing (NS-362): the durable queue of changes waiting to land. `hs land` is the one-shot; this is the line.
 
 import { grepOf, matches, need, one } from "../kit.ts";
@@ -47,7 +48,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (action === "run") {
-    const ctx = await call.context();
+    const ctx = collecting(await call.context());
     const run = await import("../../landing-run.ts");
     const { trunkOf } = await import("../../lanes.ts");
     const idle = Number(one(o, "idle") ?? 30);

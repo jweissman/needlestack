@@ -1,8 +1,9 @@
+import { collecting } from "../../observation.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function boundariesRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   // The architecture as a check (boundaries.ts): which imports cross a line, and which files knot together.
   const { checkBoundary, mermaidBoundary, renderBoundary, updateBaseline } = await import("../../boundaries.ts");
   const all = Object.entries(ctx.config.boundary ?? {}).filter(([n]) => !action || n === action);

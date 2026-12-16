@@ -18,6 +18,7 @@
 //   waiting-for-ci (6), which the next run picks up. Waits sleep through RunOptions.sleep, so tests never do.
 // Every move is an appended transition (NS-362); a dry run reads and plans and writes nothing.
 
+import { entering } from "./observation.ts";
 import { dirname } from "node:path";
 import type { RunContext } from "./execute.ts";
 import { execute, queueWords, whyFailed } from "./execute.ts";
@@ -233,6 +234,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
 
 /** Works the queue under the trunk's lease. */
 export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions = {}): Promise<RunReport> {
+  ctx = entering(ctx); // a landing runs its gate (NS-614)
   // The gate says what it runs as it runs it (NS-518): an air-traffic controller is never silent for long.
   showGateProgress();
   const { root } = ctx;

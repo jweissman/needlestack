@@ -1,3 +1,4 @@
+import { collecting } from "../../observation.ts";
 import { read as readLedger, type LedgerEntry } from "../../ledger.ts";
 import { explain, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -41,7 +42,7 @@ export const SUPPORT_SCHEMA = 1;
 
 async function supportRun(call: Call): Promise<number | undefined> {
   const { action, name } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   if (!action) {
     (await import("../_bare.ts")).supportOverview(ctx);
     return 0;

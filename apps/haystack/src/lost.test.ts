@@ -1,3 +1,4 @@
+import { collecting } from "./observation.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +24,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const ctx = (): RunContext => ({
+// A bare context observes (NS-614); these tests exercise the collecting path, so the fixture says so.
+const ctx = (): RunContext => collecting<RunContext>({
   root,
   runner: "test",
   revision: "r",

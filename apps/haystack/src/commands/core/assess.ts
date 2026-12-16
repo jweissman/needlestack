@@ -1,9 +1,10 @@
+import { collecting } from "../../observation.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function assessRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
-  const ctx = await call.context();
+  const ctx = collecting(await call.context());
   // NS-321: four questions about a change, in plain words; --run runs only the proofs that matter.
   const { gather, renderAssessment } = await import("../../assess.ts");
   const a = await gather(ctx, { base: one(o, "base"), run: o.flags.has("run") });
