@@ -159,7 +159,7 @@ test("the landing queue journey: enqueue, hold, land, a gate failure, a gated ba
   expect((await hs("landing", "resume", idBatch, "--apply")).code).toBe(0);
   const res = await hs("landing", "run", "--apply", "--json");
   r = res.json();
-  expect(res.code).toBe(1);
+  expect(res.code).toBe(4);
   expect(r.status).toBe("stopped");
   expect(r.steps.map((s) => s.outcome)).toEqual(["failed", "remote-red"]);
   expect(await states()).toEqual({ alpha: "landed", bad: "failed", "b1+b2": "remote-red" });
