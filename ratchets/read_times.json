@@ -1,0 +1,22 @@
+{
+  "orchard": {
+    "bare": 2,
+    "next": 15.1,
+    "stats": 2,
+    "register-open": 2,
+    "register-show": 2,
+    "landing": 2,
+    "stats~miss": 49.7,
+    "next~miss": 14.9
+  },
+  "kyrie": {
+    "bare": 2,
+    "next": 21.6,
+    "stats": 2,
+    "register-open": 6.4,
+    "register-show": 20.3,
+    "landing": 2,
+    "stats~miss": 58.4,
+    "next~miss": 23.5
+  }
+}

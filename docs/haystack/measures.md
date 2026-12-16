@@ -24,6 +24,40 @@ no command reads (observed, not judged). Only a hold exits 0; fails and unknown 
 `--json` readings and receipts keep their old fields and add `verdict`; a receipt whose
 ratchet could not be measured is `unknown`, not `failed`.
 
+## Read times: a measure the release gate bounds (NS-597)
+
+`[measure.read_times]` keeps the everyday reads from getting slower unseen: bare `hs`, `next`, `stats`,
+`register --state open`, `register show ID`, `landing`, and the cache-miss reads `stats~miss` and `next~miss` (run with
+`HAYSTACK_FRESH=1`: the first read after a commit or a register edit, the number S-12 is meant to move). Each is timed on two
+repositories: a copy of `examples/orchard`, and the NS-580 fixture (`test/kyrie-fixture.ts`, provider-backed like Kyrie's)
+grown to 600 register items, so the front door would hand every read to TypeScript. The scale script's synthetic
+repositories are not provider-backed and cost seconds to build; the Kyrie fixture is deterministic and quick.
+
+```sh
+bun scripts/timing.ts --table    # every reading in ms; no flag prints the JSON the baseline has; --startup adds process start-up apart
+bun scripts/timing.ts --worst    # the one number the measure keeps: the slowest read as a multiple of its baseline
+```
+
+**How it is timed.** In this process: the registry's own `run(call)`, output swallowed, so neither Bun's start-up nor hs's
+module load is in the number, and load moves it less than a wall-clock spawn does. A warm-up run, then 7 timed runs (5 for
+the miss reads, 0.1 to 0.4 s each); the reading is the **lower quartile**, since a pause from another lane lengthens runs and
+never shortens one. A reading is never below 2 ms (a cache hit is 0.1 to 1 ms, timer noise). The numbers are an in-process
+floor: they omit the roughly 35 ms every TypeScript command pays to start (`--startup` prints it apart: `bun -e 0`, and
+`hs --version`, as the floor of 7 spawns, which Rust removes), and the in-process miss reads are cheaper than a cold
+process's, because git and module state stay warm. They are for comparing a change with the one before it, not for quoting.
+
+**How it judges, and why it is not a ratchet.** The baseline is `ratchets/read_times.json` (second-lowest of 8 runs; hs never
+rewrites it). The measure is the worst reading divided by its baseline, and the release gate requires `measure:read_times <= 2`:
+tolerance is that factor, so noise does not flake it. Load here swings a run 2 to 5 times, so the script measures again anything
+above 1.5x its baseline (up to 3 rounds, each key keeps its lowest): a real regression is slow every round, load is not. Even so,
+a ratchet inside `ratchets`, and so in the land gate, failed a good landing, because land runs while other lanes' suites hold the
+machine for minutes (8 of 16 reads at 3 to 4x, after the second round). So it is a measure, cached by its inputs, plotted by `hs stats`
+and trended by `hs ratchet read_times --trend`, and judged where the machine is quiet: the release gate. A ratchet's
+tolerance (`slack`, for a held-numbers ratchet) would express it, but not a way to keep it out of `ratchets`; that is the
+smallest change if land should hold it too (a gate-level opt-out, or a retry that waits for a quiet machine). To tighten the
+baseline after a real gain, run `bun scripts/timing.ts` on a quiet machine a few times and take each key's second-lowest.
+About 3 s on a quiet machine, 10 to 25 s loaded; the measure re-runs only when code changes.
+
 ## Gates: one policy, the same everywhere
 
 A gate is a named list of requirements, each one a check, a register rule or a
