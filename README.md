@@ -64,13 +64,13 @@ curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/ins
 Or pinned to a release, as CI should be:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.5/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.6/install.sh | sh
 ```
 
 Or from source with Bun, pinned to a tag or a commit, never a branch:
 
 ```sh
-bun install --global github:jweissman/needlestack#v0.3.5
+bun install --global github:jweissman/needlestack#v0.3.6
 hs --version
 ```
 

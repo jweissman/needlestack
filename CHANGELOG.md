@@ -2,6 +2,73 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.6 (2026-12-16)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.6/install.sh | sh`
+
+### Enhancements
+
+- NS-350: Native porcelain reads: hsr answers stats, next, register filters and show, then sprint, landing and lane…
+- NS-595: The front door answers repositories with a provider or an identity census: today it hands every such…
+- NS-597: A per-command time ratchet: the everyday reads (bare hs, next, stats, register, landing) are timed in-process…
+- NS-599: test:frozen fails when it selects no test files, so a frozen suite cannot pass by running nothing #retro
+- NS-602: hs next and bare hs offer one branch's dry run when several branches are ahead of trunk (reproduced…
+
+### Fixes
+
+- NS-596: The first hs stats after any commit or register edit costs 0.37 s on a quiet machine and 0.6-1.2 s under load…
+- NS-601: When the land gate fails on trunk itself (the test task cannot run in the gate's environment: npm test with…
+- NS-603: hs init proposes command = npm test for a package.json whose test script is bun test and which has no…
+- NS-605: A read runs declared commands: hs stats --json executes a provider command (via the register census), a…
+- NS-606: The NS-595 native provider route is slower than the TypeScript hs it replaces and never answers on a large…
+
+Commits since v0.3.5:
+
+- 0100ddd Ratchet tests_haystack back to 1195: ratchets --update counted the three hsr-dependent tests again (NS-615)
+- 1abfa7e Release bound source_lines 29100 → 29200 (NS-605 added 117 lines of safety fix after NS-549's cut); census +2
+- a6efa8a S-12 retro; file NS-615, NS-616 (#retro)
+- 2da437b Ratchets after NS-605 (tests 1195: the local 1198 counts three hsr-dependent tests CI's verify job skips); file NS-614 (observe by default); lane friction note
+- 567f2a6 Land NS-605: close its register item
+- 5088309 NS-605: reads observe, never collect: an observation policy enforced where declared commands start
+- 5de5e1b NS-605 acceptance: no everyday read runs a declared provider, pin or measure; an unobserved target reads unknown
+- 16a342a Note: tests ratchet counts machine-conditional tests
+- 5849560 Ratchet tests_haystack 1159 → 1156 by hand: the three NS-606 front-door tests need a built hsr
+- 7beb4ce NS-606 test: use a built hsr newer than crates/ instead of cargo --offline (CI's verify job has no crates); the parity job, which builds hsr, runs it
+- b3cdd7b Ratchets after NS-549, NS-606, NS-350; reopen NS-549 (target not met); file NS-613 (native reads, second slice)
+- 44c5fe7 Land NS-606 NS-350: close their register items
+- 97a0225 NS-350: hsr answers register (list with filters) and sprint (the board) natively, with parity cases
+- f4196a0 NS-606: file identity is integer nanoseconds in a versioned memo; hsr asks git once and skips the walk when the set's memo holds
+- 3393f5f NS-606 acceptance: a 3,000-row, 7,000-input accepted provider repository is answered natively, same bytes; a changed input hands over
+- 8d379f8 Land NS-549: close its register item
+- adf3f79 NS-549: one git module for hs's process wrappers; drop unused imports and the per-command header boilerplate
+- d7dcce5 File the architecture review's findings (NS-605..NS-612); NS-605, NS-606 join S-12 as P1s; decision: reads are observations
+- d570ed5 Land NS-595: close its register item
+- d182296 NS-595: input freshness reads the TypeScript hs's stat memos, never file contents
+- 08edb2f NS-595: hsr answers provider and census repositories natively
+- 1671f98 Ratchets after NS-596, NS-599; file NS-604 (land gives up when trunk moved by disjoint commits)
+- bf89a69 Land NS-596: close its register item
+- 1d2ecfe NS-596: a stats cache miss starts 5 git processes, not 17
+- 55e2c5b Note: stats cache key moves on every run in a lane
+- 640215b Land NS-599: close its register item
+- f86c5f7 NS-599: keep the frozen paths in the package.json script (gates.test.ts reads them)
+- 0c0cf84 NS-599: test:frozen fails when it selects no test files, and prints how many it ran
+- 12c62a9 Ratchets after NS-597, NS-601
+- 81278e4 Land NS-601: close its register item
+- 385ac34 NS-601: tests learn that trunk is gated alone first (one more run; trunk fixture must pass)
+- 6efa8de NS-601: gate trunk alone before bisecting; a trunk that fails its own gate blames no branch
+- df3b534 NS-601 acceptance: the gate failing on trunk itself blames no branch
+- d3379b8 Land NS-597: close its register item
+- 80104d9 NS-597: the release gate bounds read_times at 3x, not 2x: 3.67 was read under ordinary load
+- 4572670 Add a read-time measure the release gate bounds for the everyday reads (NS-597)
+- 3691c09 Ratchets after NS-602, NS-603
+- 844a301 Land NS-602 NS-603: close their register items
+- 3ba6d0b NS-602: branches ahead of trunk are listed oldest first, ties by name, the same in next and the headline
+- 5ad9f09 NS-602: the quickstart test expects the batch offer
+- 60adc28 NS-602: next and bare hs offer the batch when two or more branches are unlanded
+- 0ccce42 NS-603: init prefers bun when no lockfile and a script starts with bun
+- 5a11b02 Note: hs support run NAME is rejected though people guess it
+- 76e59df Close S-11 (v0.3.5) and plan S-12 by hand: the first hour obvious, every read fast, lean
+
 ## v0.3.5 (2026-12-16)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.5/install.sh | sh`
