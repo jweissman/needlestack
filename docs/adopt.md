@@ -398,6 +398,22 @@ Each step leaves the native gate in charge until the evidence says otherwise
    missing_capability = "bun -e '…remove one capability from doc/feature-map.json…'"
    ```
 
+   or, as a place rather than a command (NS-580), a file with a 1-based `line` or a
+   `locator`, the first line of that file holding the text:
+
+   ```toml
+   [adopt.mutations.missing_pin]
+   declared = { file = "doc/features/travel.feature", locator = "@PIN-2" }
+   ```
+
+   `hs adopt mutations check` finds these for you, in a throwaway worktree: it
+   tries the lines of the provider's `inputs` that name a sample identity (at
+   most 6 per kind, never a file that only proves a pin), confirms the provider
+   stops emitting it and that hs verify and the native gate both fail, and
+   prints the tables to keep. A mutation that leaves the identity in place is
+   `ineffective: removed X, provider still emits Y; the declaration appears to
+   be Z`, in the check and in parity, and counts as not run.
+
    **Agreement is not completeness.** The JSON report carries
    `completeness: { required, run, not_run }` (every case above is required) and
    `agreement` (no executed case disagrees). `established` is true only when the
@@ -439,7 +455,13 @@ Each step leaves the native gate in charge until the evidence says otherwise
    score: "not ready: …" with each blocker, or "no known blocker: …". It
    needs `[adopt] revisions` (default 5) observed revisions in the window, a
    recent parity run where every case agrees, no provider failures, and no
-   unexplained disagreement. A disagreement you understand is explained by
+   unexplained disagreement. The report also reads by responsibility (NS-581,
+   `responsibilities` in `--json`): read-side queries, provider and census
+   integrity, the required quasi-static gate, support-task execution,
+   landing-queue observation and active landing orchestration are each `ready`,
+   `trial-ready` or `blocked`, with reasons. The gate is never `ready` while a
+   blocker remains, including an incomplete window; the exit code is the gate's.
+   A disagreement you understand is explained by
    revision, and stays in the report:
 
    ```toml

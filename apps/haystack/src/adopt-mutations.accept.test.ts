@@ -92,7 +92,7 @@ describe("NS-580 acceptance: hs adopt mutations check", () => {
   const before = snapshot(root);
   const result = check(root);
 
-  test.failing("1. finds each declaration in its authoritative source, not the proof file; the identity goes; both gates fail; it counts", () => {
+  test("1. finds each declaration in its authoritative source, not the proof file; the identity goes; both gates fail; it counts", () => {
     expect(result.code, result.all).toBe(0);
     const report = json(result.out);
     expect(report.schema).toBe(1);
@@ -117,7 +117,7 @@ describe("NS-580 acceptance: hs adopt mutations check", () => {
     expect(IDS.pins).toContain(entry(report, "pin").id);
   });
 
-  test.failing("2. the checkout is byte for byte unchanged: same HEAD, clean status, no leftover worktree", () => {
+  test("2. the checkout is byte for byte unchanged: same HEAD, clean status, no leftover worktree", () => {
     expect(result.code, result.all).toBe(0); // the check ran, so the comparison means something
     expect(snapshot(root)).toEqual(before);
     expect(before.status).toBe("");
@@ -125,7 +125,7 @@ describe("NS-580 acceptance: hs adopt mutations check", () => {
     expect(sh(root, "worktree", "list").split("\n")).toHaveLength(1);
   });
 
-  test.failing("text output names kind, sample id, declaration path:line, and prints the [adopt.mutations] hint to keep it", () => {
+  test("text output names kind, sample id, declaration path:line, and prints the [adopt.mutations] hint to keep it", () => {
     const text = hs(root, "adopt", "mutations", "check");
     expect(text.code, text.all).toBe(0);
     for (const kind of KINDS) expect(text.out).toContain(kind);
@@ -137,7 +137,7 @@ describe("NS-580 acceptance: hs adopt mutations check", () => {
     expect(text.out).not.toContain("test/travel.test.ts:"); // the proof is never offered as a declaration
   });
 
-  test.failing("6. --json shape is the stated contract, field by field", () => {
+  test("6. --json shape is the stated contract, field by field", () => {
     expect(result.code, result.all).toBe(0);
     const report = json(result.out);
     expect(Object.keys(report).sort()).toEqual(expect.arrayContaining(["mutations", "oracle", "provider", "schema"]));
@@ -159,7 +159,7 @@ describe("NS-580 acceptance: hs adopt mutations check", () => {
 });
 
 describe("NS-580 acceptance: an ineffective mutation is named, not 'not run'", () => {
-  test.failing("3. only the proof removed: ineffective, the provider still emits the pin, and the apparent declaration is named", () => {
+  test("3. only the proof removed: ineffective, the provider still emits the pin, and the apparent declaration is named", () => {
     const root = kyrie(PROOF_ONLY_PIN_MUTATION);
     const before = snapshot(root);
     const r = check(root);
@@ -180,7 +180,7 @@ describe("NS-580 acceptance: an ineffective mutation is named, not 'not run'", (
     expect(snapshot(root)).toEqual(before);
   }, 120_000);
 
-  test.failing("3b. parity reports the same: verdict ineffective with the provider-still-emits wording, never 'no way to remove' or the bare 'still gives every identity'", () => {
+  test("3b. parity reports the same: verdict ineffective with the provider-still-emits wording, never 'no way to remove' or the bare 'still gives every identity'", () => {
     // no configuration: parity's default mutation deletes the proof line, as it did for Kyrie
     const root = kyrie();
     const p = hs(root, "adopt", "parity", "--json");
@@ -193,7 +193,7 @@ describe("NS-580 acceptance: an ineffective mutation is named, not 'not run'", (
 });
 
 describe("NS-580 acceptance: a declaration may be a locator", () => {
-  test.failing("4. [adopt.mutations.missing_pin] declared = { file, locator = \"@PIN-2\" } is honoured, and the check reports it as configured", () => {
+  test("4. [adopt.mutations.missing_pin] declared = { file, locator = \"@PIN-2\" } is honoured, and the check reports it as configured", () => {
     const root = kyrie(DECLARED_MUTATIONS);
     const before = snapshot(root);
     const r = check(root);
@@ -210,7 +210,7 @@ describe("NS-580 acceptance: a declaration may be a locator", () => {
     expect(snapshot(root)).toEqual(before);
   }, 120_000);
 
-  test.failing("4b. a locator that matches no line is said so, and does not count", () => {
+  test("4b. a locator that matches no line is said so, and does not count", () => {
     const root = kyrie(DECLARED_MUTATIONS.replace("@PIN-2", "@PIN-404"));
     const r = check(root);
     expect(r.code).toBe(1);
@@ -222,7 +222,7 @@ describe("NS-580 acceptance: a declaration may be a locator", () => {
 });
 
 describe("NS-580 acceptance: parity uses confirmed mutations", () => {
-  test.failing("5. with the three declared mutations, parity runs 12 of 12, agrees, and is established; the case says what changed", () => {
+  test("5. with the three declared mutations, parity runs 12 of 12, agrees, and is established; the case says what changed", () => {
     const root = kyrie(DECLARED_MUTATIONS);
     const p = hs(root, "adopt", "parity", "--json");
     const report = JSON.parse(p.out);
@@ -249,7 +249,7 @@ describe("NS-580 acceptance: parity uses confirmed mutations", () => {
     expect(hs(root, "adopt", "parity").out).toContain("not run");
   }, 120_000);
 
-  test.failing("5c. the hint the check prints, written to .haystack, confirms the mutations: parity then runs 12 of 12", () => {
+  test("5c. the hint the check prints, written to .haystack, confirms the mutations: parity then runs 12 of 12", () => {
     const root = kyrie();
     const r = hs(root, "adopt", "mutations", "check");
     expect(r.code, r.all).toBe(0);

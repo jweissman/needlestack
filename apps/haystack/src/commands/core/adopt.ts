@@ -41,6 +41,19 @@ async function adoptRun(call: Call): Promise<number | undefined> {
     console.log(json ? JSON.stringify(r, null, 2) : A.renderParity(r));
     return r.disagreements || r.established === false ? 1 : 0;
   }
+  if (action === "mutations") {
+    // NS-580: a sample identity of each kind removed where it is declared, in a throwaway worktree; never the checkout.
+    if (call.name !== "check") return console.error("hs adopt mutations check [--json]: for each kind, find where a sample identity is declared and confirm removing it fails both gates"), 1;
+    const done = (await import("../../announce.ts")).announce(ctx.root, "adopt mutations check", "adopt mutations check creates a throwaway git worktree, removes one declaration of each kind in it, and runs the provider, hs verify and the native gate");
+    try {
+      const r = await A.adoptMutationsCheck(ctx.root, ctx.config).finally(done);
+      console.log(json ? JSON.stringify(r, null, 2) : A.renderMutations(r));
+      return r.confirmed ? 0 : 1;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 1;
+    }
+  }
   if (action === "promote") {
     // NS-357: refused until readiness holds; never touches a census.
     const sh = await import("../../shadow.ts");
@@ -78,6 +91,8 @@ export const command: Command = {
     "adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)",
     "adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain",
     "adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree",
+    "adopt mutations check [--json]       for each identity kind, where a sample is declared (the provider's inputs, proofs excluded), removed in a",
+    "                                      throwaway worktree: the provider stops emitting it, hs verify and the native gate fail; prints the [adopt.mutations] to keep",
     "adopt promote [--keep-oracle] [--apply]   once readiness holds, the change that makes hs verify the first gate",
   ],
   beyond: ["check runs", "git worktree", "files"],

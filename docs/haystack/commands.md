@@ -527,6 +527,8 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
   hs adopt shadow [...]                   what shadow did (same flags as before: --run, --adoption, --gate-readiness)
   hs adopt offboard [--apply] [--json]     what to remove so plain Markdown and tests remain
   hs adopt parity [--json]                 hs verify and the native gate over the same mutations, in a throwaway worktree
+  hs adopt mutations check [--json]       for each identity kind, where a sample is declared (the provider's inputs, proofs excluded), removed in a
+                                           throwaway worktree: the provider stops emitting it, hs verify and the native gate fail; prints the [adopt.mutations] to keep
   hs adopt promote [--keep-oracle] [--apply]   once readiness holds, the change that makes hs verify the first gate
 
   group     core

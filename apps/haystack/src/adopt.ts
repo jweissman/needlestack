@@ -427,11 +427,12 @@ export interface ParityCase {
   oracle?: Disposition;
   /**
    * agree; stricter (a mutation meant to be caught: hs fails and the native gate passes, so hs catches what native misses; not a blocker);
-   * disagree (exit differs, or a gate does not name what vanished); not run (and why); not judged (NS-476: the
+   * disagree (exit differs, or a gate does not name what vanished); not run (and why); ineffective (NS-580: the mutation ran
+   * and the provider still gives every identity: it says what was removed and where the declaration appears to be); not judged (NS-476: the
    * unchanged case did not pass on both sides, so nothing can be told from a mutation); baseline fails (the unchanged
    * case itself, when it does not pass on both sides).
    */
-  verdict: "agree" | "stricter" | "disagree" | "not run" | "not judged" | "baseline fails";
+  verdict: "agree" | "stricter" | "disagree" | "not run" | "ineffective" | "not judged" | "baseline fails";
   why: string;
 }
 
@@ -451,7 +452,7 @@ export interface ParityRun {
   established?: boolean;
   /**
    * NS-534: how much of the matrix ran. `required` is every case hs adopt parity names; `run` those with a verdict (not
-   * "not run", "not judged" or "baseline fails"); `not_run` the rest, in case order. Absent in earlier runs.
+   * "not run", "ineffective", "not judged" or "baseline fails"); `not_run` the rest, in case order. Absent in earlier runs.
    */
   completeness?: Completeness;
   /** NS-534: true when no executed case disagrees. Agreement is not parity: established also needs completeness. */
@@ -471,7 +472,7 @@ export interface Completeness {
   not_run: string[];
 }
 
-const UNRUN: ParityCase["verdict"][] = ["not run", "not judged", "baseline fails"];
+const UNRUN: ParityCase["verdict"][] = ["not run", "ineffective", "not judged", "baseline fails"];
 
 /** NS-534: what ran of the required cases (the one list, CASES), from the cases as recorded. */
 export function completenessOf(cases: ParityCase[]): Completeness {
@@ -485,8 +486,14 @@ export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin"
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
 
 type Declared = { file: string; line: number };
+type Kind = "item" | "pin" | "capability";
+interface Manifest {
+  items?: { id: string; file?: string; line?: number; declared?: Declared }[];
+  pins?: { id: string; declared?: Declared; proofs?: { file: string; test: string }[] }[];
+  capabilities?: { id: string; declared?: Declared }[];
+}
 
-function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: { items?: { id: string; file?: string; line?: number; declared?: Declared }[]; pins?: { id: string; declared?: Declared; proofs?: { file: string; test: string }[] }[]; capabilities?: { id: string; declared?: Declared }[] } } {
+function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: Manifest } {
   const t = performance.now();
   const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
   const base = { exit: r.exitCode ?? 1, ms: Math.round(performance.now() - t), stderr: r.stderr.toString() };
@@ -528,8 +535,136 @@ function deleteLine(cwd: string, file: string, line: number): boolean {
   return true;
 }
 
+// ── NS-580: where an identity is declared, and mutations the repository can keep ────────────────────────────────
+
+/** Where one identity is authoritatively declared: 1-based line and that line's text. */
+export interface Declaration {
+  path: string;
+  line: number;
+  text: string;
+  /** found: hs tried candidate lines; configured: the repository's [adopt.mutations.missing_KIND] declared. */
+  source: "found" | "configured";
+}
+
+/** Candidate lines tried per kind by `hs adopt mutations check`: the best-ranked few, each one provider run. */
+export const MAX_TRIES = 6;
+const MAX_FILE_BYTES = 1_000_000;
+
+const kindIds = (m: Manifest | undefined, kind: Kind): string[] => (kind === "item" ? m?.items : kind === "pin" ? m?.pins : m?.capabilities)?.map((x) => x.id) ?? [];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const named = (id: string) => new RegExp(`(?<![\\w-])${escapeRe(id)}(?![\\w-])`);
+const lineCount = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
+
+type DeclaredSpec = { file: string; line?: number; locator?: string };
+const specOf = (config: HaystackConfig, kind: Kind) => config.adopt?.mutations?.[`missing_${kind}`];
+
+/** A configured declaration, found in the worktree: its line, or the first line holding its locator. */
+function resolveDeclared(cwd: string, d: DeclaredSpec): { decl: Declaration } | { why: string } {
+  const path = join(cwd, d.file);
+  if (!existsSync(path)) return { why: `${d.file} does not exist` };
+  if (d.locator === undefined && d.line === undefined) return { why: `declared names ${d.file} but neither a line nor a locator` };
+  const lines = readFileSync(path, "utf8").split("\n");
+  const at = d.locator !== undefined ? lines.findIndex((l) => l.includes(d.locator!)) + 1 : (d.line ?? 0);
+  if (at < 1 || at > lines.length) return { why: d.locator !== undefined ? `no line of ${d.file} contains ${JSON.stringify(d.locator)}` : `${d.file} has no line ${d.line} (${lineCount(lines.length)})` };
+  return { decl: { path: d.file, line: at, text: lines[at - 1]!, source: "configured" } };
+}
+
+/**
+ * The lines of the provider's declared inputs that name `id`, best first. A proof file only cites an identity, so
+ * it is never a candidate; a comment, a late mention and the provider's own script rank lower.
+ */
+function candidatesFor(cwd: string, id: string, inputs: string[] | undefined, exclude: Set<string>, command: string): Declaration[] {
+  const files = new Set<string>();
+  if (inputs?.length) for (const g of inputs) for (const f of new Bun.Glob(g).scanSync({ cwd, onlyFiles: true })) files.add(f);
+  else for (const f of git(cwd, "ls-files").stdout.toString().split("\n").filter(Boolean)) files.add(f);
+  const script = new Set(command.split(/\s+/).filter((t) => existsSync(join(cwd, t))));
+  const re = named(id);
+  const found: { d: Declaration; score: number }[] = [];
+  for (const f of [...files].sort()) {
+    if (exclude.has(f) || f.startsWith("node_modules/") || f.startsWith(".git/")) continue;
+    let text: string;
+    try {
+      const buf = readFileSync(join(cwd, f));
+      if (buf.length > MAX_FILE_BYTES || buf.includes(0)) continue;
+      text = buf.toString("utf8");
+    } catch {
+      continue;
+    }
+    text.split("\n").forEach((l, i) => {
+      if (!re.test(l)) return;
+      const t = l.trim();
+      const score = l.indexOf(t) + t.indexOf(id) + (/^(#|\/\/|\*|\/\*|--|<!--)/.test(t) ? 1000 : 0) + (script.has(f) ? 2000 : 0) + t.length / 1000;
+      found.push({ d: { path: f, line: i + 1, text: l, source: "found" }, score });
+    });
+  }
+  return found.sort((a, b) => a.score - b.score).map((x) => x.d);
+}
+
+/** What a mutation changed in the worktree, from git: the lines it deleted, as `file:3` or `file:3-4`, and their text. */
+function changedLines(cwd: string): { where: string; deleted: { path: string; line: number; text: string }[] } {
+  const diff = git(cwd, "diff", "-U0", "--no-color").stdout.toString();
+  const spans: string[] = [];
+  const deleted: { path: string; line: number; text: string }[] = [];
+  let path = "";
+  let old = 0;
+  for (const l of diff.split("\n")) {
+    const f = /^--- a\/(.*)$/.exec(l);
+    if (f) path = f[1]!;
+    const h = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/.exec(l);
+    if (h) {
+      old = Number(h[1]);
+      const n = h[2] === undefined ? 1 : Number(h[2]);
+      spans.push(n ? `${path}:${old}${n > 1 ? `-${old + n - 1}` : ""}` : path);
+      continue;
+    }
+    if (l.startsWith("-") && !l.startsWith("---") && path) deleted.push({ path, line: old++, text: l.slice(1) });
+  }
+  return { where: [...new Set(spans)].join(", ") || "nothing", deleted };
+}
+
+/** The ineffective verdict's words (NS-580), once the worktree is clean again so line numbers mean the checkout's. */
+function ineffectiveWhy(cwd: string, kind: Kind, base: ReturnType<typeof provided>, inputs: string[] | undefined, command: string, mutation: ReturnType<typeof changedLines>): { why: string; id: string; apparent?: Declaration } {
+  const ids = kindIds(base.manifest, kind);
+  const text = mutation.deleted.map((d) => d.text).join("\n");
+  const id = ids.find((i) => named(i).test(text)) ?? ids[0] ?? "(none)";
+  const proofs = new Set((base.manifest?.pins ?? []).flatMap((p) => (p.proofs ?? []).map((x) => x.file)));
+  const apparent = ids.length ? candidatesFor(cwd, id, inputs, proofs, command)[0] : undefined;
+  const clause = apparent ? `the declaration appears to be ${apparent.path}:${apparent.line}` : "no line of the provider's inputs outside its proofs names it";
+  return { why: `ineffective: removed ${mutation.where}, provider still emits ${id}; ${clause}`, id, ...(apparent ? { apparent } : {}) };
+}
+
+/** The [adopt.mutations.missing_KIND] text that keeps a confirmed mutation: a locator when the text is first found on that line, else the line. */
+export function mutationHint(cwd: string, kind: Kind, d: Declaration): string {
+  const lines = readFileSync(join(cwd, d.path), "utf8").split("\n");
+  const t = d.text.trim();
+  const unique = t !== "" && lines.findIndex((l) => l.includes(t)) === d.line - 1;
+  const str = (x: string) => (x.includes("'") ? JSON.stringify(x) : `'${x}'`);
+  return `[adopt.mutations.missing_${kind}]\ndeclared = { file = ${JSON.stringify(d.path)}, ${unique ? `locator = ${str(t)}` : `line = ${d.line}`} }`;
+}
+
+/** What one worktree needs before any case: added at HEAD, [adopt] link and setup, and a census made when the repository has none yet. */
+function bootstrap(root: string, config: HaystackConfig, census: string | undefined, wt: string, hs: (...a: string[]) => unknown, t0: number): { ok: boolean; problem?: string[]; setupMs: number; censusMs: number; restore: () => void } {
+  const added = git(root, "worktree", "add", "--detach", "-q", wt, "HEAD");
+  if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
+  const prepared = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
+  const setupMs = Math.round(performance.now() - t0);
+  let censusMs = 0;
+  // The census, and the linked paths: a symlink is untracked unless .gitignore matches it as a file, and git clean would remove it.
+  const keep = [...(census ? [census] : []), ...(config.adopt?.link ?? []).map((l) => l.replace(/\/+$/, ""))].flatMap((e) => ["-e", e]);
+  const restore = () => void (git(wt, "checkout", "--", "."), git(wt, "clean", "-fdq", ...keep));
+  if (!prepared.ok) return { ok: false, problem: prepared.problem!, setupMs, censusMs, restore };
+  // A census not yet committed is made here, in the worktree: the harness needs one; the repository's is untouched.
+  if (census && !existsSync(join(wt, census))) {
+    const tc = performance.now();
+    hs("verify");
+    hs("ratchets", "--update");
+    censusMs = Math.round(performance.now() - tc);
+  }
+  return { ok: true, setupMs, censusMs, restore };
+}
+
 /** The default mutation for a kind, from what the provider says about where its identities are written. */
-function defaultMutation(cwd: string, kind: "item" | "pin" | "capability", m: ReturnType<typeof provided>["manifest"]): string | undefined {
+function defaultMutation(cwd: string, kind: Kind, m: Manifest | undefined): string | undefined {
   // NS-535: where the identity is declared, when the provider says; else today's fallbacks.
   const list: { id: string; declared?: Declared }[] = kind === "item" ? (m?.items ?? []) : kind === "pin" ? (m?.pins ?? []) : (m?.capabilities ?? []);
   for (const x of list) if (x.declared && deleteLine(cwd, x.declared.file, x.declared.line)) return `deleted ${x.declared.file}:${x.declared.line}, where the ${kind} is declared (${kind} ${x.id})`;
@@ -595,22 +730,12 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
     return out;
   };
   try {
-    const added = git(root, "worktree", "add", "--detach", "-q", wt, "HEAD");
-    if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
-    const prepared = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
-    setupMs = Math.round(performance.now() - t0);
-    if (!prepared.ok) return finishRun([{ side: "worktree setup", what: "the worktree could not be prepared", lines: prepared.problem! }]);
+    const boot = bootstrap(root, config, census, wt, hs, t0);
+    setupMs = boot.setupMs;
+    censusMs = boot.censusMs;
+    if (!boot.ok) return finishRun([{ side: "worktree setup", what: "the worktree could not be prepared", lines: boot.problem! }]);
     const wtState = git(wt, "rev-parse", "--absolute-git-dir").stdout.toString().trim();
-    // A census not yet committed is made here, in the worktree: the harness needs one; the repository's is untouched.
-    if (census && !existsSync(join(wt, census))) {
-      const tc = performance.now();
-      hs("verify");
-      hs("ratchets", "--update");
-      censusMs = Math.round(performance.now() - tc);
-    }
-    // The census, and the linked paths: a symlink is untracked unless .gitignore matches it as a file, and git clean would remove it.
-    const keep = [...(census ? [census] : []), ...(config.adopt?.link ?? []).map((l) => l.replace(/\/+$/, ""))].flatMap((e) => ["-e", e]);
-    const restore = () => (git(wt, "checkout", "--", "."), git(wt, "clean", "-fdq", ...keep));
+    const restore = boot.restore;
     const base = prov(wt, provider.command);
     const gates = (removed: string[]) => ({
       hs: disposition(hs("verify", "--json"), removed, true),
@@ -654,24 +779,35 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
     // A missing item, pin and capability: the repository's own declared edit, or hs's default from file and line.
     for (const kind of ["item", "pin", "capability"] as const) {
       const label = `missing ${kind}`;
-      const declared = config.adopt?.mutations?.[`missing_${kind}`];
+      const spec = specOf(config, kind);
       let how: string | undefined;
-      if (declared) {
-        const r = run(["sh", "-c", declared], wt);
-        how = r.exit === 0 ? declared : undefined;
+      let failed: string | undefined;
+      if (typeof spec === "string") {
+        const r = run(["sh", "-c", spec], wt);
+        how = r.exit === 0 ? spec : undefined;
+        failed = `the mutation failed: ${spec}`;
+      } else if (spec?.declared) {
+        // NS-580: a declaration, not a command: one line of one file, by number or by the text it holds.
+        const d = resolveDeclared(wt, spec.declared);
+        if ("decl" in d && deleteLine(wt, d.decl.path, d.decl.line)) how = `deleted ${d.decl.path}:${d.decl.line}, where the ${kind} is declared${spec.declared.locator !== undefined ? ` (the first line with ${JSON.stringify(spec.declared.locator)})` : ""}: ${d.decl.text.trim()}`;
+        else failed = `the declared mutation could not be applied: ${"why" in d ? d.why : "the line could not be removed"}`;
       } else how = defaultMutation(wt, kind, base.manifest);
       if (!how) {
-        cases.push({ case: label, kind: "source", removed: [], verdict: "not run", why: declared ? `the mutation failed: ${declared}` : `no way to remove a ${kind}: add [adopt.mutations] missing_${kind} = "…" (a command run in a throwaway worktree)` });
+        cases.push({ case: label, kind: "source", removed: [], verdict: "not run", why: failed ?? `no way to remove a ${kind}: hs adopt mutations check finds one, or add [adopt.mutations] missing_${kind} = "…" (a command run in a throwaway worktree)` });
         restore();
         continue;
       }
       const after = prov(wt, provider.command);
       const removed = [...base.ids].filter((id) => !after.ids.has(id)).sort();
-      if (!removed.length) cases.push({ case: label, kind: "source", removed, verdict: "not run", why: `${how}: the provider still gives every identity` });
-      else {
-        const judged = judge({ case: label, kind: "source", removed, ...gates(removed) }, true);
-        cases.push({ ...judged, why: `${judged.why}; mutation: ${how}` }); // NS-535: say which line went, so the mutation can be read
+      if (!removed.length) {
+        // NS-580: the mutation ran and changed nothing the provider says: not "not run", and where the declaration appears to be.
+        const changed = changedLines(wt);
+        restore();
+        cases.push({ case: label, kind: "source", removed, verdict: "ineffective", why: `${ineffectiveWhy(wt, kind, base, provider.inputs, provider.command, changed).why} (mutation: ${how})` });
+        continue;
       }
+      const judged = judge({ case: label, kind: "source", removed, ...gates(removed) }, true);
+      cases.push({ ...judged, why: `${judged.why}; mutation: ${how}` }); // NS-535: say which line went, so the mutation can be read
       restore();
     }
 
@@ -708,6 +844,196 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
     rmSync(wt, { recursive: true, force: true });
   }
   return finishRun();
+}
+
+// ── NS-580: hs adopt mutations check ─────────────────────────────────────────────────────────────────────────────
+
+export interface MutationEntry {
+  kind: Kind;
+  id: string;
+  declaration: Declaration | null;
+  mutation: string;
+  gone: boolean;
+  hs_failed: boolean;
+  oracle_failed: boolean;
+  /** Both hs verify and the native gate failed. */
+  gates_failed: boolean;
+  /** gone && gates_failed: it counts toward establishing parity. */
+  counts: boolean;
+  status: "effective" | "ineffective" | "not run";
+  why: string;
+  apparent_declaration?: { path: string; line: number; text: string };
+  /** The [adopt.mutations.missing_KIND] text that keeps this mutation (empty when there is none to keep). */
+  hint: string;
+}
+
+export interface MutationsReport {
+  schema: 1;
+  provider: string;
+  oracle?: string;
+  revision: string;
+  mutations: MutationEntry[];
+  /** True when every kind counts. */
+  confirmed: boolean;
+  timings: { setup_ms: number; census_ms: number; provider_ms: number; provider_runs: number; hs_ms: number; oracle_ms: number; total_ms: number };
+}
+
+/**
+ * NS-580: for each identity kind, in a throwaway worktree and never the checkout, remove where a sample identity is
+ * authoritatively declared, confirm the provider stops emitting it, and run hs verify and the native gate. The
+ * declaration is the repository's own ([adopt.mutations.missing_KIND] as a command or `declared`), else found by
+ * trying the best MAX_TRIES candidate lines of the provider's declared inputs that name the sample, proof files excluded.
+ * Each try costs one provider run; hs verify and the native gate run once per kind, on the mutation that worked.
+ */
+export async function adoptMutationsCheck(root: string, config: HaystackConfig, opts: { self?: string[] } = {}): Promise<MutationsReport> {
+  const name = config.adopt?.provider ?? Object.keys(config.provider ?? {}).find((n) => config.provider![n]!.command);
+  const provider = name ? config.provider?.[name] : undefined;
+  if (!name || !provider?.command) throw new Error("no provider to mutate: hs adopt provider --command CMD, or [adopt] provider = NAME");
+  const oracle = config.adopt?.oracle;
+  const revision = git(root, "rev-parse", "HEAD").stdout.toString().trim();
+  const wt = mkdtempSync(join(tmpdir(), "hs-adopt-mutations-"));
+  const t0 = performance.now();
+  const times = { provider: [] as number[], hs: 0, oracle: 0 };
+  const hs = (...a: string[]) => run([...(opts.self ?? selfArgv()), "--root", wt, ...a], wt);
+  const prov = () => {
+    const r = provided(wt, provider.command!);
+    times.provider.push(r.ms);
+    return r;
+  };
+  const entries: MutationEntry[] = [];
+  let setupMs = 0;
+  let censusMs = 0;
+  const report = (): MutationsReport => ({
+    schema: 1,
+    provider: name,
+    ...(oracle ? { oracle } : {}),
+    revision,
+    mutations: entries,
+    confirmed: entries.length === 3 && entries.every((e) => e.counts),
+    timings: { setup_ms: setupMs, census_ms: censusMs, provider_ms: times.provider.reduce((a, b) => a + b, 0), provider_runs: times.provider.length, hs_ms: times.hs, oracle_ms: times.oracle, total_ms: Math.round(performance.now() - t0) },
+  });
+  const notRun = (kind: Kind, id: string, why: string): MutationEntry => ({ kind, id, declaration: null, mutation: "none", gone: false, hs_failed: false, oracle_failed: false, gates_failed: false, counts: false, status: "not run", why, hint: "" });
+  try {
+    const boot = bootstrap(root, config, provider.census, wt, hs, t0);
+    setupMs = boot.setupMs;
+    censusMs = boot.censusMs;
+    const restore = boot.restore;
+    const base = boot.ok ? prov() : undefined;
+    const sampleOf = (kind: Kind) => kindIds(base?.manifest, kind)[0] ?? "(none)";
+    const stop = !boot.ok ? `the worktree could not be prepared: ${boot.problem!.join(" ")}` : !base?.manifest || base.exit !== 0 ? `the provider does not run in a clean worktree (exit ${base?.exit}); hs adopt parity says why` : undefined;
+    if (stop) {
+      for (const kind of ["item", "pin", "capability"] as const) entries.push(notRun(kind, sampleOf(kind), stop));
+      return report();
+    }
+    const gates = () => {
+      const h = hs("verify", "--json");
+      const o = oracle ? run(["sh", "-c", oracle], wt) : undefined;
+      times.hs += h.ms;
+      times.oracle += o?.ms ?? 0;
+      return { hs: h.exit !== 0, oracle: o ? o.exit !== 0 : false };
+    };
+    // The unchanged tree must pass both gates, or a failure after a mutation shows nothing.
+    const clean = gates();
+    if (clean.hs || clean.oracle) {
+      for (const kind of ["item", "pin", "capability"] as const) entries.push(notRun(kind, sampleOf(kind), `the unchanged tree does not pass ${clean.hs && clean.oracle ? "hs verify or the native gate" : clean.hs ? "hs verify" : "the native gate"}: hs adopt parity says why`));
+      return report();
+    }
+    const proofs = new Set((base!.manifest!.pins ?? []).flatMap((p) => (p.proofs ?? []).map((x) => x.file)));
+    for (const kind of ["item", "pin", "capability"] as const) {
+      const spec = specOf(config, kind);
+      const idsNow = kindIds(base!.manifest, kind);
+      /** The mutation was applied: did the provider stop emitting the sample, and do both gates fail? */
+      const judge = (id: string, decl: Declaration | null, mutation: string, after: ReturnType<typeof prov>): MutationEntry | undefined => {
+        const removed = [...base!.ids].filter((x) => !after.ids.has(x));
+        const gone = after.exit === 0 && !!after.manifest && !after.ids.has(id);
+        if (!gone) return undefined;
+        const g = gates();
+        const gates_failed = g.hs && g.oracle;
+        const hint = decl ? mutationHint(root, kind, decl) : "";
+        const says = `the provider no longer emits ${removed.filter((x) => idsNow.includes(x)).join(", ") || id}; hs verify ${g.hs ? "fails" : "passes"}, ${oracle ? `the native gate ${g.oracle ? "fails" : "passes"}` : "no [adopt] oracle to run"}`;
+        return { kind, id, declaration: decl, mutation, gone, hs_failed: g.hs, oracle_failed: g.oracle, gates_failed, counts: gates_failed, status: "effective", why: gates_failed ? `${says}: counts toward establishment` : `${says}: does not count (both gates must fail)`, hint };
+      };
+      if (typeof spec === "string" || spec?.declared) {
+        let mutation: string;
+        let decl: Declaration | null = null;
+        if (typeof spec === "string") {
+          const r = run(["sh", "-c", spec], wt);
+          if (r.exit !== 0) {
+            entries.push(notRun(kind, sampleOf(kind), `the mutation failed: ${spec}`));
+            restore();
+            continue;
+          }
+          const c = changedLines(wt);
+          mutation = `ran [adopt.mutations] missing_${kind}: removed ${c.where}`;
+          const d = c.deleted[0];
+          if (d) decl = { path: d.path, line: d.line, text: d.text, source: "configured" };
+        } else {
+          const d = resolveDeclared(wt, spec.declared!);
+          if (!("decl" in d)) {
+            entries.push(notRun(kind, sampleOf(kind), `the declared mutation could not be applied: ${d.why}`));
+            continue;
+          }
+          deleteLine(wt, d.decl.path, d.decl.line);
+          decl = d.decl;
+          mutation = `deleted ${d.decl.path}:${d.decl.line}: ${d.decl.text.trim()}`;
+        }
+        const changed = changedLines(wt);
+        const after = prov();
+        const text = changed.deleted.map((x) => x.text).join("\n") || decl?.text || "";
+        const goneIds = idsNow.filter((x) => !after.ids.has(x));
+        const id = goneIds.find((x) => named(x).test(text)) ?? goneIds[0] ?? idsNow.find((x) => named(x).test(text)) ?? sampleOf(kind);
+        const done = judge(id, typeof spec === "string" ? null : decl, mutation, after);
+        if (typeof spec === "string" && done && decl) done.declaration = decl;
+        if (done) {
+          restore();
+          entries.push(done);
+          continue;
+        }
+        restore();
+        if (after.exit !== 0 || !after.manifest) {
+          entries.push(notRun(kind, id, `${mutation}: the provider failed after it (exit ${after.exit})`));
+          continue;
+        }
+        const inf = ineffectiveWhy(wt, kind, base!, provider.inputs, provider.command, changed);
+        entries.push({ ...notRun(kind, inf.id, inf.why), status: "ineffective", mutation, hint: inf.apparent ? mutationHint(wt, kind, inf.apparent) : "", ...(inf.apparent ? { apparent_declaration: { path: inf.apparent.path, line: inf.apparent.line, text: inf.apparent.text } } : {}) });
+        continue;
+      }
+      // Nothing declared: look. The sample is the first identity of the kind; its candidate lines, best first.
+      const id = sampleOf(kind);
+      const all = idsNow.length ? candidatesFor(wt, id, provider.inputs, proofs, provider.command) : [];
+      const tries = all.slice(0, MAX_TRIES);
+      let found: MutationEntry | undefined;
+      for (const decl of tries) {
+        deleteLine(wt, decl.path, decl.line);
+        const after = prov();
+        found = judge(id, decl, `deleted ${decl.path}:${decl.line}: ${decl.text.trim()}`, after);
+        restore();
+        if (found) break;
+      }
+      entries.push(found ?? notRun(kind, id, !idsNow.length ? `the provider gives no ${kind}` : !all.length ? `no line of the provider's inputs outside its proofs names ${id}: declare it in [adopt.mutations.missing_${kind}]` : `${tries.length} of ${all.length} candidate line${all.length === 1 ? "" : "s"} naming ${id} tried (${tries.map((d) => `${d.path}:${d.line}`).join(", ")}); the provider still emits it after each: declare the line in [adopt.mutations.missing_${kind}]`));
+    }
+    return report();
+  } finally {
+    git(root, "worktree", "remove", "--force", wt);
+    rmSync(wt, { recursive: true, force: true });
+  }
+}
+
+export function renderMutations(r: MutationsReport): string {
+  const out = [`ADOPT MUTATIONS  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
+  for (const m of r.mutations) {
+    const mark = m.counts ? "✓" : m.status === "ineffective" ? "?" : "✗";
+    out.push(`${mark} ${m.kind.padEnd(11)} ${m.id.padEnd(10)} ${m.status === "effective" ? (m.counts ? "effective" : "effective, does not count") : m.status}`);
+    if (m.declaration) out.push(`    declared at   ${m.declaration.path}:${m.declaration.line} (${m.declaration.source})  ${m.declaration.text.trim()}`);
+    if (m.status !== "not run" || m.mutation !== "none") out.push(`    mutation      ${m.mutation}`);
+    out.push(`    ${m.status === "effective" ? "result       " : "why          "} ${m.why}`);
+  }
+  const t = r.timings;
+  out.push("", `  time: ${secs(t.total_ms)} in all: setup ${secs(t.setup_ms)}${t.census_ms ? ` (census ${secs(t.census_ms)})` : ""}  ·  provider (${t.provider_runs} run${t.provider_runs === 1 ? "" : "s"}) ${secs(t.provider_ms)}  ·  hs verify ${secs(t.hs_ms)}${r.oracle ? `  ·  native gate ${secs(t.oracle_ms)}` : ""}`);
+  const keep = r.mutations.filter((m) => m.counts && m.hint);
+  if (keep.length) out.push("", `${keep.length} of 3 kinds confirmed. Add ${keep.length === 3 ? "these" : "the confirmed ones"} to .haystack and hs adopt parity runs missing ${keep.map((m) => m.kind).join(", ")} from them:`, "", keep.map((m) => m.hint).join("\n\n"));
+  else out.push("", "No kind is confirmed yet: none counts toward establishing parity.");
+  return out.join("\n");
 }
 
 /** NS-476: what to do about a baseline that fails. */
@@ -755,7 +1081,7 @@ export function timingLines(r: ParityRun): string[] {
 }
 
 export function renderParity(r: ParityRun): string {
-  const mark = { agree: "✓", stricter: "+", disagree: "✗", "not run": "?", "not judged": "-", "baseline fails": "✗" } as const;
+  const mark = { agree: "✓", stricter: "+", disagree: "✗", "not run": "?", ineffective: "?", "not judged": "-", "baseline fails": "✗" } as const;
   const out = [`ADOPT PARITY  ${r.provider}${r.oracle ? ` against ${r.oracle}` : ""}  at ${r.revision.slice(0, 7)}`, ""];
   // NS-534: completeness leads when the matrix did not all run (a failing baseline says its own, below).
   const comp = r.completeness ?? completenessOf(r.cases);
@@ -773,7 +1099,7 @@ export function renderParity(r: ParityRun): string {
     out.push("", "Next:", ...(r.baseline?.next ?? []).map((n) => `  - ${n}`));
     return out.join("\n");
   }
-  const notRun = r.cases.filter((c) => c.verdict === "not run");
+  const notRun = r.cases.filter((c) => c.verdict === "not run" || c.verdict === "ineffective");
   const stricter = r.cases.filter((c) => c.verdict === "stricter");
   const ran = r.cases.length - notRun.length;
   const unrun = notRun.some((c) => c.why.includes("[adopt.mutations]")) ? " (no [adopt.mutations])" : notRun.some((c) => c.why.startsWith("no oracle")) ? " (no [adopt] oracle)" : "";

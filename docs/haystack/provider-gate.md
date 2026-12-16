@@ -128,6 +128,25 @@ in a fresh worktree:
 - an invalidating edit;
 - parity with your native verifier (judged only when the unchanged case passes on both sides; a throwaway worktree needs `[adopt] link = ["node_modules"]` or `setup`, see [adopt.md](../adopt.md)).
 
+Parity needs one confirmed mutation per kind (item, pin, capability), or its three cases are not run and
+parity is not established. `hs adopt mutations check` finds them: in a throwaway worktree, never your checkout, it
+removes a sample identity of each kind where it is declared, confirms the provider stops emitting it, runs
+`hs verify` and your native gate, and prints the `[adopt.mutations.missing_KIND]` tables that keep each confirmed one.
+Where it looks: lines of the provider's declared `inputs` that name the sample, best first (a bare tag or table row
+before a comment, the provider's own script last), never a file that only proves a pin; it tries at most 6 lines per
+kind, one provider run each. A declaration is a command, or a place:
+
+```toml
+[adopt.mutations.missing_pin]
+declared = { file = "doc/features/travel.feature", locator = "@PIN-2" }   # the first line holding the text; or line = 7
+```
+
+A mutation that runs but leaves the identity in place is reported `ineffective: removed X, provider still emits Y;
+the declaration appears to be Z`, in the check and in `hs adopt parity`; it does not count as run.
+`hs shadow report --gate-readiness` also says, per responsibility (read-side queries, provider and census integrity,
+required quasi-static gate, support-task execution, landing-queue observation, active landing orchestration), whether
+it is `ready`, `trial-ready` or `blocked`, and why; the gate is `ready` only when no blocker remains.
+
 Run it as an informational CI job first. Make it required after several main
 revisions hold it.
 
