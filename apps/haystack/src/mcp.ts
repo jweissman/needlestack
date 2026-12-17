@@ -1,7 +1,6 @@
 // haystack mcp: Haystack as an MCP server over stdio, so an agent harness
 // (Claude Code, Codex, ...) can read the register, see the work in order and
-// run the repository's capabilities without a Space Needle. The same small
-// surface as needle's MCP, minus orchestration. What a client may do is fixed
+// run the repository's capabilities without a coordinator. What a client may do is fixed
 // when the server starts (--grant), not negotiated by the client.
 //
 // Grants:

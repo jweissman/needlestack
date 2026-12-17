@@ -11,7 +11,7 @@ import { GLOBAL_BOOLEAN, type Options } from "./kit.ts";
 export const GROUPS = {
   core: "the evidence: the register, the atlas and its pins, ratchets, measures, gates, boundaries",
   workflow: "moving work: notes and triage, the plan, sprints, the board, lanes and landing",
-  people: "where things stand, for a person: health, doctor, tutor, recon, the fleet",
+  people: "where things stand, for a person: health, doctor, tutor, recon",
   agents: "agents at work: profiles, work, cold tests, the warden and the steward",
   plumbing: "for programs: the kernel, the runner, MCP, capabilities by name",
 } as const;

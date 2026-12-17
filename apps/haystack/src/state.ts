@@ -47,8 +47,6 @@ export const STORES: Store[] = [
   { path: "lanes", class: "personal", version: 1, what: "lane working copies" },
   { path: "integration", class: "personal", version: 1, what: "throwaway copies where landings are checked" },
   { path: "steward.json", class: "personal", version: 1, what: "the steward's cursor" },
-  { path: "intake.json", class: "personal", version: 1, what: "how far intake has read the pals' outbox" },
-  { path: "nominations.ndjson", class: "personal", version: 1, what: "what the pals nominated" },
   { path: "judges", class: "personal", version: 1, what: "the warden's judges" },
   { path: "shadow.ndjson", class: "history", version: 1, what: "shadow observations of a repository not yet adopted" },
 ];

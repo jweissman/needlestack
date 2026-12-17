@@ -1,14 +1,6 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { addToFleet, fleetNext, fleetOf, fleetView, readFleetFile, removeFromFleet, renderFleet } from "./fleet.ts";
+import { expect, test } from "bun:test";
 import { facetOf, health, renderHealth } from "./health.ts";
 import type { Item } from "./register.ts";
-
-let dir: string;
-beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "hs-health-"))));
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const item = (id: string, kind: string, state: string, pri = "P2", tags: string[] = []): Item => ({ id, what: id, kind, state, pri, needs: [], tags, owner: "agent" }) as unknown as Item;
 
@@ -42,33 +34,6 @@ test("health: open defects by priority, features delivered and proven, debt with
   const noFeatures = health([item("B-1", "defect", "closed")]);
   expect(noFeatures.facets.features.known).toBe(false);
   expect(noFeatures.score).toBe(100);
-});
-
-function repo(name: string, rows: string[]) {
-  const root = join(dir, name);
-  mkdirSync(join(root, "docs"), { recursive: true });
-  writeFileSync(join(root, ".haystack"), `[register]\nsources = ["docs/register.md"]\n`);
-  writeFileSync(join(root, "docs/register.md"), `# Register\n\n| id | what | kind | state | pri | owner |\n| --- | --- | --- | --- | --- | --- |\n${rows.join("\n")}\n`);
-  return root;
-}
-
-test("the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file", async () => {
-  const a = repo("alpha", ["| AL-1 | the parser loses comments | defect | open | P1 | agent |", "| AL-2 | export to csv | requirement | open | P2 | agent |"]);
-  const b = repo("beta", ["| BE-1 | crash on empty input | defect | open | P0 | human |", "| BE-2 | old config loader | debt | open | P3 | agent |"]);
-  const file = join(dir, "fleet.toml");
-  addToFleet(b, undefined, file);
-  expect(readFleetFile(file)).toEqual([{ name: "beta", path: b }]);
-  const entries = fleetOf(a, { fleet: { projects: [] } }, file);
-  expect(entries.map((e) => e.name)).toEqual(["alpha", "beta"]);
-  const view = await fleetView([...entries, { name: "gone", path: join(dir, "gone") }]);
-  expect(view.map((p) => [p.name, p.ok])).toEqual([["alpha", true], ["beta", true], ["gone", false]]);
-  expect(fleetNext(view).map((n) => n.id)[0]).toBe("BE-1");
-  // A focus keeps one facet across the fleet.
-  const debt = await fleetView(entries, { focus: "debt" });
-  expect(fleetNext(debt).map((n) => n.id)).toEqual(["BE-2"]);
-  expect(renderFleet(view)).toContain("gone");
-  expect(removeFromFleet("beta", file)).toBe(true);
-  expect(readFleetFile(file)).toEqual([]);
 });
 
 test("roles are read from what the register says: observations, candidates, commitments; only committed work is promised (NS-302)", async () => {

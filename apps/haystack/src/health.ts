@@ -9,8 +9,7 @@
 // requirement → features; debt → debt) or, for registers that tag rather than kind, a hashtag (#bug, #feature,
 // #debt). A repository may say otherwise in .haystack: [health] defects = [...], features = [...], debt = [...].
 //
-// The meter is read-only and cheap (no tests are run): `hs health`, a line in `hs stats`, a sheet on the shelf
-// for the pals (`publish`, now in apps/needle/src/from-hs), and a column in `hs fleet`.
+// The meter is read-only and cheap (no tests are run): `hs health`, a line in `hs stats`.
 
 import { closedNotDelivered, isDelivered, type Item } from "./register.ts";
 import { FACETS, commitsAnything, committed, facetOf, type Commitments, type Facet, type HealthConfig } from "./facets.ts";
@@ -153,7 +152,7 @@ export function renderHealth(h: Health, name?: string): string {
   return out.join("\n");
 }
 
-/** One line, for stats and the fleet. */
+/** One line, for stats. */
 export const healthLine = (h: Health) =>
   h.word === "unknown"
     ? "no register to read yet"

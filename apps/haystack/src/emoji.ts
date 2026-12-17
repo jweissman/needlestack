@@ -46,7 +46,6 @@ const VOCABULARY: [RegExp, string][] = [
   [/\b(economy|resources|inventory)\b/, "🪙"],
   [/\b(postbox|friends?|mascots?)\b/, "🐾"],
   [/\b(haystack|appliance)\b/, "🧰"],
-  [/\b(needle|tower)\b/, "🪡"],
 ];
 
 const PICTOGRAPH = /^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)\s*|\s*(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)$/u;

@@ -10,7 +10,7 @@ import { START } from "./texts.ts";
 import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
-const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
+const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
 
 test("one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)", () => {
   for (const c of COMMANDS.all) {
@@ -211,10 +211,6 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
   expect(places[0]!).toBeLessThan(help.indexOf("core — "));
   expect(help).toContain("hs help frozen");
   for (const n of ["intake", "publish", "nominations"]) expect(cli(process.cwd(), n).exitCode).toBe(2);
-  // The commands that left with needle say where they went, and exit 2 (decisions/2026-12-16-agent-commands-leave-hs.md).
-  const moved = cli(process.cwd(), "work");
-  expect(moved.exitCode).toBe(2);
-  expect(moved.stderr.toString()).toContain("moved with needle");
 });
 
 // NS-327: the synonyms live in one table, applied once at dispatch; help teaches only the long forms.

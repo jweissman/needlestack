@@ -10,7 +10,6 @@ hs stats            # where things stand; the first line is the health meter
 hs health           # defects, features, debt: 0–100 each, and why
 hs punchlist --why  # open defects in work order
 hs verify           # the cheap first gate: register, pins, ratchets
-hs fleet            # your other repositories side by side, read-only
 hs kanban           # the register as a board (--by owner|initiative|stream, --sprint)
 hs sprint plan      # a sprint per work stream, by severity × prevalence; hs sprint cycle closes it
 hs doctor           # the health manager: checks on hs and the project; ask it "what first?"
@@ -25,8 +24,7 @@ hs tutor            # the next widget worth adopting here
   hashtags), the atlas (feature map with pins), `.haystack` (optional), and git.
 - **Writes:**
   - its register, dry run until `--apply`;
-  - a ledger of readings in `.git/haystack`;
-  - sheets on the pals' shelf (`hs publish`, moved with needle: `bun apps/needle/src/from-hs/cli.ts publish`).
+  - a ledger of readings in `.git/haystack`.
 - **Never:** acts in another repository, or runs anything a repository didn't
   name. Support tasks are named; there is no "run any command".
 

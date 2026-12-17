@@ -57,13 +57,13 @@ export async function recon(root: string, windowDays = 30): Promise<Recon> {
     if (t + f) markerCounts.push({ path: p, count: t + f });
   }
 
-  // Authorship: commits whose message records a needle job were written by an agent.
+  // Authorship: commits whose message records an agent were written by an agent.
   const log = git(root, "log", `--since=${windowDays}.days`, "--format=%H%x1f%B%x1e");
   const commits = log.split("\x1e").map((c) => c.trim()).filter(Boolean);
   const agents: Record<string, number> = {};
   let agent = 0;
   for (const c of commits) {
-    const m = /needle job \d+ · agent (\S+)/.exec(c) ?? /Written by agent:(\S+)/.exec(c);
+    const m = /Written by agent:(\S+)/.exec(c);
     if (m) {
       agent++;
       agents[m[1]!] = (agents[m[1]!] ?? 0) + 1;

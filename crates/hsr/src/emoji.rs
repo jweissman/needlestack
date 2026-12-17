@@ -78,7 +78,6 @@ const VOCABULARY: &[(&str, &str)] = &[
     (r"\b(economy|resources|inventory)\b", "🪙"),
     (r"\b(postbox|friends?|mascots?)\b", "🐾"),
     (r"\b(haystack|appliance)\b", "🧰"),
-    (r"\b(needle|tower)\b", "🪡"),
 ];
 
 pub fn suggest(title: &str) -> Option<&'static str> {

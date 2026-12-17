@@ -51,12 +51,11 @@ moving work: notes and triage, the plan, sprints, the board, lanes and landing
 
 ## people
 
-where things stand, for a person: health, doctor, tutor, recon, the fleet
+where things stand, for a person: health, doctor, tutor, recon
 
 - [`hs tutor`](#hs-tutor): which widgets this repository uses, and the next to adopt
 - [`hs guru`](#hs-guru): critical paths through the register (--sketch asks a frontier model: experimental)
 - [`hs recon`](#hs-recon): a repository portrait: areas, tests, hotspots, largest, authorship
-- [`hs fleet`](#hs-fleet): several repositories side by side: health and next work
 - [`hs handoffs`](#hs-handoffs): times a person stepped in on an agent's work, per agent and task kind
 - [`hs ideas`](#hs-ideas): the ideas: register, pin, ratchet, boundary, measure, gate, task
 
@@ -873,28 +872,6 @@ hs recon — a repository portrait: areas, tests, hotspots, largest, authorship
   examples  hs recon
             hs recon --days 90
   see also  hs repo, hs domains, hs stats
-  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
-```
-
-### hs fleet
-
-```
-hs fleet — several repositories side by side: health and next work
-
-  hs fleet [--focus F] [--json]            several repositories side by side, read-only: health and next work
-  hs fleet next [--focus defects|features|debt] [--limit N] [--json]
-                                           the next work across the fleet, best first
-  hs fleet add PATH [--name N] | fleet remove NAME
-                                           your own list (~/.haystack/fleet.toml); [fleet] projects in .haystack too
-
-  group     people
-  mode      write: changes files at once, without a dry run
-  needs     no kernel operation yet · beyond the kernel: other repositories
-
-  examples  hs fleet
-            hs fleet next --limit 5
-  see also  hs stats, hs next
-  antonym   fleet remove NAME (drops a repository from the list fleet add kept)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

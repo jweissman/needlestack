@@ -74,85 +74,6 @@ baseline = "ratchets/tests_haystack.json"
 compare = "nondecreasing"
 inputs = ["apps/haystack/**/*", "packages/protocol/**/*", "packages/lang/**/*", "packages/provider/**/*", "packages/postbox/**/*", "examples/**/*", "e2e/**/*", "test/**/*", "package.json", "tsconfig.json"]
 
-# Coding agents a listening actor (`hs listen`, or `needle serve --actor`) may
-# start for `needle dispatch`. argv only; the goal arrives on stdin. Today each
-# runs in a disposable copy (or a lane, for hs work) and returns a patch; gates
-# run on that copy. Leased workstations replace both (docs/design/2026-12-01-workstations.md).
-
-[agent.claude]
-description = "Claude Code, headless, in its OS sandbox; tools allowlisted; needle over MCP (read + message)"
-# Bash runs in Claude Code's OS sandbox (NS-129): writes stay in the copy and
-# there is no unsandboxed escape hatch; local binding lets e2e tests serve.
-command = [
-  "claude", "-p", "--output-format", "stream-json", "--verbose",
-  "--setting-sources", "project,local",
-  "--settings", '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":false,"allowUnsandboxedCommands":false,"network":{"allowLocalBinding":true}}}',
-  "--permission-mode", "acceptEdits",
-  "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),Bash(bun bin/haystack verify),Bash(bun bin/hs verify),Bash(bun bin/haystack gate:*),Bash(bun bin/hs gate:*),mcp__needle",
-  "--disallowedTools", "WebFetch,WebSearch",
-  "--mcp-config", "{mcp_config}", "--strict-mcp-config",
-  "--max-budget-usd", "2",
-]
-# A continue-nudge resumes the session when the agent stops with no diff or no test (NS-104).
-resume = [
-  "claude", "-p", "--resume", "{session}", "--output-format", "stream-json", "--verbose",
-  "--setting-sources", "project,local",
-  "--settings", '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":false,"allowUnsandboxedCommands":false,"network":{"allowLocalBinding":true}}}',
-  "--permission-mode", "acceptEdits",
-  "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(bun test:*),Bash(bun check:*),Bash(bun run:*),mcp__needle",
-  "--disallowedTools", "WebFetch,WebSearch",
-  "--mcp-config", "{mcp_config}", "--strict-mcp-config",
-  "--max-budget-usd", "1",
-]
-format = "claude-stream-json"
-gates = ["repo:check", "repo:test", "verify"]
-timeout = 900
-permissions = ["workspace:write", "network:anthropic"]
-grant = ["read", "message"]
-
-[agent.codex]
-description = "Codex exec in its workspace-write OS sandbox; needle over MCP (read + message)"
-command = [
-  "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
-  "-c", "mcp_servers.needle.url={mcp_url}",
-  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
-  "-",
-]
-# Not --ephemeral, so the session can be resumed with a continue-nudge (NS-104).
-resume = [
-  "codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
-  "-c", "mcp_servers.needle.url={mcp_url}",
-  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
-  "resume", "{session}", "-",
-]
-format = "codex-json"
-gates = ["repo:check", "repo:test", "verify"]
-timeout = 900
-permissions = ["workspace:write", "network:openai"]
-grant = ["read", "message"]
-
-[agent.local]
-description = "Codex exec on gpt-oss-20b through LM Studio: a local coding agent, nothing leaves the machine"
-command = [
-  "codex", "exec", "--json", "--oss", "--local-provider", "lmstudio", "-m", "openai/gpt-oss-20b",
-  "--sandbox", "workspace-write", "--skip-git-repo-check",
-  "-c", "mcp_servers.needle.url={mcp_url}",
-  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
-  "-",
-]
-resume = [
-  "codex", "exec", "--json", "--oss", "--local-provider", "lmstudio", "-m", "openai/gpt-oss-20b",
-  "--sandbox", "workspace-write", "--skip-git-repo-check",
-  "-c", "mcp_servers.needle.url={mcp_url}",
-  "-c", "mcp_servers.needle.bearer_token_env_var=\"NEEDLE_MCP_TOKEN\"",
-  "resume", "{session}", "-",
-]
-format = "codex-json"
-gates = ["repo:check", "repo:test", "verify"]
-timeout = 1800
-permissions = ["workspace:write", "network:local"]
-grant = ["read", "message"]
-
 [measure.source_lines]
 description = "Lines of TypeScript that ship: apps/ and packages/ without tests"
 command = "find apps packages -name '*.ts' ! -name '*.test.ts' | xargs cat | wc -l"
@@ -236,29 +157,13 @@ requires = [
   # safety fix) added 117. Raised to 29,200 rather than trim a safety fix for a release; NS-549 stays open at 27,701.
   # 29,044 after S-13's move of publish, intake, nominations and Space Needle telemetry to apps/needle (decision addendum
   # 2026-12-16): the bound comes back down and is not raised again without the owner.
-  "measure:source_lines <= 29100",
+  # NS-642: 28,846 after the hs lines that served only needle left with it (fleet, nominations, the redirects, config types); the bound follows.
+  "measure:source_lines <= 28900",
   # NS-597: no everyday read more than three times its baseline (ratchets/read_times.json): 3.67 was read under ordinary load, so 2 would fail releases on noise; a real regression is larger. Here and not in land: land runs under other lanes' load.
   "measure:read_times <= 3",
   "repo:test",
   "repo:check",
 ]
-
-# Who works an item, cheapest first. The local model (codex on gpt-oss-20b) tries
-# first; Claude gets the lane, and the story so far, only when local is stuck:
-# no changes, failing gates, or a landing that fails. Every attempt is recorded
-# as a trial in .git/haystack/trials.ndjson (NS-98, NS-107).
-[work]
-ladder = ["local", "claude"]
-attempts = 2
-budget_usd = 5
-# Across every hs work run in a local day; past it, work waits for a person (decision 2026-12-01).
-daily_usd = 5
-
-[pals]
-# What Haystack takes from the pals' outbox on hs wake (docs/decisions/2026-12-02-pals-propose.md):
-# nominations that lift the plan, and notes for triage. [] takes nothing.
-intake = ["ready", "note", "lookalike"]
-
 
 # The architecture as a check (hs boundaries): apps are products that stand alone; they share only packages.
 # Known crossings are in the baseline and may only go down; a new one fails verify.

@@ -201,30 +201,6 @@ export interface RegisterConfig {
   census?: string;
 }
 
-/**
- * A coding agent Haystack may start for a queued agent job. The command is an
- * argv (never a shell string); the job's goal reaches the agent on stdin as
- * data. Placeholders: {workspace}, {mcp_config}, {mcp_url}, {job}. The job's
- * MCP token is in the agent's environment as NEEDLE_MCP_TOKEN.
- */
-export interface AgentProfile {
-  description?: string;
-  command: string[];
-  format?: "claude-stream-json" | "codex-json" | "text";
-  /** Capabilities run in the workspace after the agent finishes; the patch is only offered with their receipts. */
-  gates?: string[];
-  timeout?: number;
-  permissions?: Permission[];
-  /** What the agent's needle MCP server may do (default: read,message). */
-  grant?: string[];
-  /**
-   * argv that resumes the agent's session ({session} plus the command's placeholders); the nudge arrives on stdin.
-   * When the agent stops with no diff or no test, the actor resumes it with what is missing, up to `nudges` times (default 2).
-   */
-  resume?: string[];
-  nudges?: number;
-}
-
 export interface AtlasConfig {
   /** A Markdown feature map: ## aspects, ### sections, deeper headings, and `- \`capability\` title` lines. */
   source?: string;
@@ -327,17 +303,6 @@ export interface AssessConfig {
 
 export interface HaystackConfig {
   repository?: { profile?: string };
-  /** hs work: who tries an item, in order. Cheap first; the next rung only when the one before is stuck. */
-  work?: {
-    /** Agent profiles, cheapest first, e.g. ["local", "claude"]. */
-    ladder?: string[];
-    /** Attempts per rung, the first included (default 2). */
-    attempts?: number;
-    /** Measured agent cost in USD past which work waits for a person (default 5). */
-    budget_usd?: number;
-    /** Measured agent cost per local day across hs work runs; past it, work waits for a person (default 5). */
-    daily_usd?: number;
-  };
   register?: RegisterConfig;
   /** Missions: ids `m<N>-<phase>-r<k>`, exactly one active, a brief per revision, `hs mission` and `hs gate mission`. */
   missions?: MissionsConfig;
@@ -434,16 +399,8 @@ export interface HaystackConfig {
   };
   /** NS-541: a queue kept elsewhere that `hs landing` shows beside its own. Read only; nothing hs does writes to it. */
   landing?: { external?: { command?: Command; shell?: boolean; /** seconds; default 30 */ timeout?: number } };
-  agent?: Record<string, AgentProfile>;
-  /**
-   * What Haystack takes from the pals' outbox (hs intake): "ready" (a nomination that lifts an item in the plan),
-   * "note" (a raw note for triage), "lookalike" (a note about two items). Default: all three; [] takes nothing.
-   */
-  pals?: { intake?: string[] };
   /** Which register kinds count toward each facet of `hs health` (defaults: defect/friction, feature/requirement, debt). */
   health?: { defects?: string[]; features?: string[]; debt?: string[] };
-  /** Other repositories this one keeps an eye on, read-only (`hs fleet`); paths relative to this root. */
-  fleet?: { projects?: string[] };
   /** Module boundaries: which parts may import which, and cycles; a ratchet over the set of violations (hs boundaries). */
   boundary?: Record<string, { modules: Record<string, string | string[]>; allow?: Record<string, string[]>; files?: string[]; ignore?: string[]; types?: boolean; baseline?: string; language?: string; roots?: string[];
     /** Which register capabilities belong to which module, for placing an item that cites no file (hs domains): `{ haystack = ["register", "atlas"] }`. */
@@ -452,7 +409,7 @@ export interface HaystackConfig {
 
 export async function parseToml<T>(root: string, name: string): Promise<T> {
   const file = Bun.file(`${root}/${name}`);
-  if (!(await file.exists())) throw new Error(`no ${name} in ${root}; run '${name === ".haystack" ? "hs init" : "needle init"}' to create one`);
+  if (!(await file.exists())) throw new Error(`no ${name} in ${root}; run 'hs init' to create one`);
   return Bun.TOML.parse(await file.text()) as T;
 }
 
