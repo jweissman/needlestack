@@ -14,6 +14,8 @@ server) and pals (companions) are **frozen** in this repository until hs integra
 - [Product](product.md) and [core concepts](core-concepts.md): the proposition and the small shared vocabulary (older; the ontology wins where they differ).
 - [Local-first operation](local-first.md): the product invariant. hs needs no server.
 
+- [Operating needlestack](operating.md): how a sprint is run here, from plan to release and cold trial.
+
 ## 2. Adopting hs
 
 - [Adopting hs in a repository you already have](adopt.md): read in its own words. The quickest way to see what the tools are for.
