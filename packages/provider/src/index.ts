@@ -9,7 +9,7 @@
 // It imports nothing from hs, so a provider pinned to one release keeps working with the next.
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, normalize } from "node:path";
 
 export const SCHEMA = 1 as const;
 
@@ -214,7 +214,13 @@ export function declaredFault(what: string, declared: unknown, root?: string): s
  * NS-629: what is wrong with an identity's `declaration`, in plain words, or undefined. With `root`, the path must exist
  * there and the locator be found in it, or the line be in range: a declaration hs cannot apply is a finding, not a crash.
  */
-export function declarationFault(what: string, declaration: unknown, root?: string): string | undefined {
+/** A repository-relative path that stays inside the repository: not absolute, no leading `..` once normalized. */
+export function insideRepository(path: string): boolean {
+  const n = normalize(path);
+  return !isAbsolute(path) && n !== ".." && !n.startsWith("../") && !n.startsWith("..\\");
+}
+
+export function declarationFault(what: string, declaration: unknown, root?: string, files: Map<string, string[] | null> = new Map()): string | undefined {
   if (declaration === undefined) return undefined;
   const d = declaration as { path?: unknown; locator?: unknown; line?: unknown; json?: unknown } | null;
   const shape = `${what}: declaration needs a path and a locator or a 1-based line, like { "path": "doc/map.json", "locator": "\"id\": \"x\"", "json": true }`;
@@ -223,16 +229,21 @@ export function declarationFault(what: string, declaration: unknown, root?: stri
   if (d.locator !== undefined && (typeof d.locator !== "string" || !d.locator)) return shape;
   if (d.line !== undefined && (!Number.isInteger(d.line) || (d.line as number) < 1)) return shape;
   if (d.json !== undefined && typeof d.json !== "boolean") return `${what}: declaration json must be true or false`;
+  // A mutation edits the declared file in a throwaway worktree: a path that leaves the repository would edit something else.
+  if (!insideRepository(d.path)) return `${what}: declaration path ${d.path} must be relative to the repository root and stay inside it`;
   if (!root) return undefined;
   const file = join(root, d.path);
   if (!existsSync(file)) return `${what}: declaration names ${d.path}, which does not exist in the repository`;
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return `${what}: declaration names ${d.path}, which cannot be read as a file`;
+  // One read per file, not per identity: a register of thousands of rows declares them all in one large file.
+  if (!files.has(file)) {
+    try {
+      files.set(file, readFileSync(file, "utf8").split("\n"));
+    } catch {
+      files.set(file, null);
+    }
   }
-  const lines = text.split("\n");
+  const lines = files.get(file);
+  if (!lines) return `${what}: declaration names ${d.path}, which cannot be read as a file`;
   if (typeof d.locator === "string") return lines.some((l) => l.includes(d.locator as string)) ? undefined : `${what}: declaration locator ${JSON.stringify(d.locator)} is not found in ${d.path}`;
   return (d.line as number) > lines.length ? `${what}: declaration line ${d.line} is past the end of ${d.path} (${lines.length} lines)` : undefined;
 }
@@ -244,6 +255,7 @@ export function declarationFault(what: string, declaration: unknown, root?: stri
 export function validate(value: unknown, opts: { revision?: string; root?: string } = {}): Fault[] {
   const faults: Fault[] = [];
   const fault = (rule: string, message: string, id?: string) => faults.push({ rule, message, ...(id ? { id } : {}) });
+  const files = new Map<string, string[] | null>();
   if (Array.isArray(value)) return [{ rule: "json", message: bareArrayMessage(value.length) }];
   if (!value || typeof value !== "object") return [{ rule: "json", message: "the manifest is not a JSON object" }];
   const m = value as Record<string, unknown>;
@@ -291,7 +303,7 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     if (caps && item?.capability && !caps.has(item.capability)) fault("references", `item ${item.id}: capability ${item.capability} is not in the capabilities list`, item.id);
     const bad = declaredFault(`item ${item?.id}`, item?.declared, opts.root);
     if (bad) fault("declared", bad, item?.id);
-    const badDeclaration = declarationFault(`item ${item?.id}`, item?.declaration, opts.root);
+    const badDeclaration = declarationFault(`item ${item?.id}`, item?.declaration, opts.root, files);
     if (badDeclaration) fault("declared", badDeclaration, item?.id);
   }
   for (const pin of Array.isArray(m.pins) ? (m.pins as Pin[]) : []) {
@@ -299,7 +311,7 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     else if (caps && !caps.has(pin.capability)) fault("references", `pin ${pin.id}: capability ${pin.capability} is not in the capabilities list`, pin.id);
     const bad = declaredFault(`pin ${pin?.id}`, pin?.declared, opts.root);
     if (bad) fault("declared", bad, pin?.id);
-    const badDeclaration = declarationFault(`pin ${pin?.id}`, pin?.declaration, opts.root);
+    const badDeclaration = declarationFault(`pin ${pin?.id}`, pin?.declaration, opts.root, files);
     if (badDeclaration) fault("declared", badDeclaration, pin?.id);
     if (typeof pin?.holds !== "boolean") fault("proofs", `pin ${pin?.id ?? "?"}: holds is not true or false`, pin?.id);
     if (!Array.isArray(pin?.proofs) || !pin.proofs.length) fault("proofs", `pin ${pin?.id ?? "?"} names no proof`, pin?.id);
@@ -310,7 +322,7 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
   for (const cap of Array.isArray(m.capabilities) ? (m.capabilities as Capability[]) : []) {
     const bad = declaredFault(`capability ${cap?.id}`, cap?.declared, opts.root);
     if (bad) fault("declared", bad, cap?.id);
-    const badDeclaration = declarationFault(`capability ${cap?.id}`, cap?.declaration, opts.root);
+    const badDeclaration = declarationFault(`capability ${cap?.id}`, cap?.declaration, opts.root, files);
     if (badDeclaration) fault("declared", badDeclaration, cap?.id);
   }
   if (m.ratchets !== undefined && !Array.isArray(m.ratchets)) fault("ratchets", "ratchets is not a list");

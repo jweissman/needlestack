@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import { workflow } from "./init.ts";
 import { MISSING_DEPENDENCY, missingPath, missingPathHint, prepareWorktree, tail } from "./providercheck.ts";
+import { insideRepository } from "../../../packages/provider/src/index.ts";
 import { localState } from "./ledger.ts";
 import { isPure } from "./state.ts";
 import { pinnable, toolVersion } from "./version.ts";
@@ -664,6 +665,7 @@ function givenSpec(m: Manifest | undefined, kind: Kind, id?: string): DeclaredSp
 
 /** A declaration, found in the worktree: its line, or the first line holding its locator. */
 function resolveDeclared(cwd: string, d: DeclaredSpec, source: "configured" | "provider" = "configured"): { decl: Declaration } | { why: string } {
+  if (!insideRepository(d.file)) return { why: `declared names ${d.file}, which is not a path inside the repository` };
   const path = join(cwd, d.file);
   if (!existsSync(path)) return { why: `${d.file} does not exist` };
   if (d.locator === undefined && d.line === undefined) return { why: `declared names ${d.file} but neither a line nor a locator` };

@@ -125,3 +125,20 @@ describe("NS-629: a bad declaration is a finding, not a crash", () => {
     expect(faults.some((f) => f.rule === "declared" && f.id === "c")).toBe(true);
   });
 });
+
+describe("NS-629: a declaration stays inside the repository and is read once per file", () => {
+  test("a path that leaves the repository, or is absolute, is a finding", () => {
+    expect(declarationFault("pin P", { path: "../outside.md", line: 1 })).toContain("stay inside it");
+    expect(declarationFault("pin P", { path: "doc/../../outside.md", line: 1 })).toContain("stay inside it");
+    expect(declarationFault("pin P", { path: "/etc/hosts", line: 1 })).toContain("stay inside it");
+    expect(declarationFault("pin P", { path: "doc/../doc/a.md", line: 1 })).toBeUndefined();
+  });
+
+  test("validate reads a file declared by many identities once", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-decl-once-")));
+    writeFileSync(join(root, "register.md"), Array.from({ length: 2000 }, (_, i) => `| OR-${i} | row |`).join("\n"));
+    const files = new Map<string, string[] | null>();
+    for (let i = 0; i < 2000; i++) expect(declarationFault(`item OR-${i}`, { path: "register.md", locator: `| OR-${i} |` }, root, files)).toBeUndefined();
+    expect(files.size).toBe(1);
+  });
+});
