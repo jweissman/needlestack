@@ -8,8 +8,10 @@
 //
 // It prints { "slice"?: { name, members: [id], gate?: { pri: ["P0","P1"], kinds: ["defect"] } },
 //             "queues"?: [{ name, limit?, entries: [{ id, owner?, accept? }] }], "recent"?: [id] }.
-// hs reads it and ranks (after whatever is already urgent): the slice's live defects, then the queues' open entries,
-// first queue first, then the recent ids. Every pick says which rule chose it. Nothing here writes the register.
+// hs reads it and ranks (after whatever is already urgent): the slice's live defects, then any other urgent defect (NS-571:
+// P0, or a blank row, lying act, softlock or lost state), then the queues' open entries, first queue first, each queue's
+// blockers by the open rows they unblock, then rows filed from recent asks, then the recent ids. Every pick says which
+// rule chose it. Nothing here writes the register.
 
 import { commandText, type Command, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { headOf, shell } from "./execute.ts";
@@ -99,6 +101,8 @@ export async function readPlan(ctx: { root: string; config: HaystackConfig }): P
 }
 
 const live = (i: Item | undefined): i is Item => !!i && (i.state === "open" || i.state === "active");
+const URGENT = /blank row|lying act|softlock|lost state/i;
+const ASK = /asks\/(\d{4}-\d\d-\d\d)-[\w.-]+\.md/;
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The ranked picks of a plan over the register: slice defects, then queue entries, then recent ids. */
@@ -116,14 +120,21 @@ export function planPicks(view: PlanView, items: Item[]): PlanPick[] {
     const word = `${pri.join("/")} ${s.gate.kinds?.length === 1 ? s.gate.kinds[0] : "defect"}s`;
     for (const i of gated) out.push({ id: i.id, why: `in the slice ${s.name}: ${gated.length} live ${word}; ${i.pri} first: ${cut(i.what, 70)}` });
   }
+  const have = () => new Set(out.map((p) => p.id));
+  const urgent = items.filter((i) => live(i) && isDefect(i) && !have().has(i.id) && (/^P0$/i.test(i.pri) || URGENT.test(i.what)));
+  for (const i of urgent) out.push({ id: i.id, why: `urgent defect, displaces the queue: ${/^P0$/i.test(i.pri) ? "P0" : "a blank row, lying act, softlock or lost state"}: ${cut(i.what, 70)}` });
+  const unblocks = (id: string) => items.filter((i) => live(i) && i.needs.includes(id)).length;
   for (const q of view.queues) {
-    const open = q.entries.filter((e) => live(byId.get(e.id)));
+    const open = q.entries.filter((e) => live(byId.get(e.id))).sort((a, b) => unblocks(b.id) - unblocks(a.id));
     const full = q.limit !== undefined && open.length >= q.limit ? `; queue ${q.name} is full (${open.length}/${q.limit}): finish one before adding` : "";
     for (const e of open) {
       const said = [e.owner ? `owner ${e.owner}` : "", e.accept ? `done when ${e.accept}` : ""].filter(Boolean).join("; ");
-      out.push({ id: e.id, why: `in queue ${q.name}${said ? `: ${cut(said, 150)}` : ""}${full}` });
+      const n = unblocks(e.id);
+      out.push({ id: e.id, why: `in queue ${q.name}${n ? `, unblocks ${n} open row${n === 1 ? "" : "s"}` : ""}${said ? `: ${cut(said, 150)}` : ""}${full}` });
     }
   }
+  const asked = items.filter((i) => live(i) && !have().has(i.id) && ASK.test(i.what)).sort((a, b) => b.what.match(ASK)![1]!.localeCompare(a.what.match(ASK)![1]!));
+  for (const i of asked) out.push({ id: i.id, why: `filed from the ask of ${i.what.match(ASK)![1]}, current direction: ${cut(i.what, 70)}` });
   for (const id of view.recent) if (live(byId.get(id))) out.push({ id, why: `named by a recent ask: ${cut(byId.get(id)!.what, 70)}` });
   return out;
 }

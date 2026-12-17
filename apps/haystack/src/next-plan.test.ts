@@ -163,3 +163,30 @@ test("the Kyrie example maps planning.json to the plan, queues in file order wit
   expect(missing.exitCode).toBe(1);
   expect(missing.stderr.toString()).toContain("cannot read nope.json");
 });
+
+// NS-571: Kyrie's lead (issue #10): urgent defects displace the queue, blockers rank by rows unblocked, asks are direction.
+const row = (id: string, what: string, kind = "requirement", pri = "P2", needs: string[] = []) => ({ id, what, kind, state: "open", pri, needs }) as never;
+const view = (o: object) => parsePlan(JSON.stringify(o)) as never;
+
+test("NS-571: an urgent defect outside the slice (a P0, or a blank row) displaces a queue entry", () => {
+  const items = [row("Q-1", "queued"), row("D-1", "page shows a blank row", "defect", "P1"), row("D-2", "crash", "defect", "P0"), row("D-3", "slow", "defect", "P1")];
+  const picks = planPicks(view({ queues: [{ name: "q", entries: [{ id: "Q-1" }] }] }), items);
+  expect(picks.map((p) => p.id)).toEqual(["D-1", "D-2", "Q-1"]);
+  expect(picks[0]!.why).toContain("urgent defect, displaces the queue: a blank row");
+  expect(picks[1]!.why).toContain("displaces the queue: P0");
+});
+
+test("NS-571: a queue's blocker that unblocks the most open rows comes first, and says how many", () => {
+  const items = [row("B-1", "one"), row("B-2", "two"), row("X-1", "x", "requirement", "P2", ["B-2"]), row("X-2", "y", "requirement", "P2", ["B-2"]), row("X-3", "z", "requirement", "P2", ["B-1"])];
+  const picks = planPicks(view({ queues: [{ name: "q", entries: [{ id: "B-1" }, { id: "B-2" }] }] }), items);
+  expect(picks.map((p) => p.id)).toEqual(["B-2", "B-1"]);
+  expect(picks[0]!.why).toContain("unblocks 2 open rows");
+  expect(picks[1]!.why).toContain("unblocks 1 open row");
+});
+
+test("NS-571: rows filed from recent asks follow the queues, newest ask first", () => {
+  const items = [row("Q-1", "queued"), row("A-1", "from asks/2026-12-01-a.md"), row("A-2", "from asks/2026-12-10-b.md"), row("N-1", "no ask")];
+  const picks = planPicks(view({ queues: [{ name: "q", entries: [{ id: "Q-1" }] }] }), items);
+  expect(picks.map((p) => p.id)).toEqual(["Q-1", "A-2", "A-1"]);
+  expect(picks[1]!.why).toContain("filed from the ask of 2026-12-10, current direction");
+});
