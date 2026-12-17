@@ -159,6 +159,9 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const sources = config.register?.sources ?? [];
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 
+  for (const [kind, home] of Object.entries(config.register?.homes ?? {}))
+    if (!sources.includes(home)) add("error", ".haystack [register.homes]", "home-not-source", `homes.${kind} = "${home}" is not one of [register] sources (${sources.join(", ")}); register add would write a file no one reads`);
+
   const legal = new Set(config.register?.prefixes ?? []);
   const rows: RegisterRow[] = [];
   let tableCount = 0;

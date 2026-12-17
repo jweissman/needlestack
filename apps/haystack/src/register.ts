@@ -823,7 +823,7 @@ export async function planAdd(
   const kind = values.kind ?? "defect";
   const kinds = config.kinds ?? DEFAULT_KINDS;
   if (!kinds.includes(kind)) throw new Error(`unknown kind ${kind} (expected ${kinds.join(", ")})`);
-  const source = values.source ?? config.sources?.find((s) => !s.startsWith("provider:"));
+  const source = values.source ?? config.homes?.[kind] ?? config.sources?.find((s) => !s.startsWith("provider:"));
   if (!source) throw new Error("no register source configured in .haystack [register]");
   for (const ref of [values.initiative, ...(values.needs ?? "").split(/[\s,]+/)].filter(Boolean))
     if (!facts.items.some((i) => i.id === ref)) throw new Error(`${values.id} refers to unknown ${ref}`);

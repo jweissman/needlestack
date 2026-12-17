@@ -150,3 +150,19 @@ test("an --apply plans only under the lock: a writer that lands between a plan's
   expect(items.filter((i) => i.what.startsWith("writer")).map((i) => i.what).sort()).toEqual(["writer a", "writer b"]);
   expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
 });
+
+test("register add lands in the home kept for its kind (NS-573); the dry run names the file; lint refuses a home that is no source", async () => {
+  const kinded = "| id | what | kind | status | pri |\n|---|---|---|---|---|\n";
+  writeFileSync(join(root, "bugs.md"), `${kinded}| BUG-1 | Old | defect | open | P2 |\n`);
+  writeFileSync(join(root, "register.md"), `${kinded}| ITEM-1 | First | requirement | open | P1 |\n`);
+  const homed = { register: { sources: ["register.md", "bugs.md"], homes: { defect: "bugs.md" } } };
+  const defect = await planChange(root, homed, { op: "add", item: { what: "Crash on save", kind: "defect" } });
+  expect(defect.files.map((f) => f.path)).toEqual(["bugs.md"]);
+  expect(defect.description).toContain("bugs.md");
+  const req = await planChange(root, homed, { op: "add", item: { what: "Export", kind: "requirement" } });
+  expect(req.files.map((f) => f.path)).toEqual(["register.md"]);
+  const stray = { register: { sources: ["register.md"], homes: { defect: "elsewhere.md" } } };
+  const { lint } = await import("./lint.ts");
+  expect((await lint(root, stray)).errors.map((e) => e.rule)).toContain("home-not-source");
+  expect((await lint(root, homed)).errors.map((e) => e.rule)).not.toContain("home-not-source");
+});

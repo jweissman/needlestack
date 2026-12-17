@@ -94,6 +94,7 @@ Nothing that is already there is added again.
 | --- | --- |
 | Markdown tables with an `id` column and a status column (or any id table in a file named like a register: bugs, backlog, issues, todo…) | `[register] sources` |
 | The words your register uses for states | `states = { closed = ["fixed", "wontfix"] }`; it lists unknown words for you to place |
+| Where each kind is filed (a defect in `bugs.md`, the rest in the register) | `homes = { defect = "doc/architecture/bugs.md" }`; each home is one of `sources` (NS-573) |
 | A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""`, for the shortlist below |
 | A `land`, `ship` or `merge` command in that wrapper | `[land] support = "land"` |
 | `package.json` scripts that don't just call the wrapper, Makefile, just and rake targets, task scripts | `[support.NAME]`, for the shortlist below |

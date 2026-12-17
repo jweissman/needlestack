@@ -187,6 +187,8 @@ export interface RegisterConfig {
    */
   states?: string[] | Record<string, string[]>;
   kinds?: string[];
+  /** Where `register add` writes each kind (NS-573), `{ defect = "doc/bugs.md" }`: a file named in `sources`. Not used with an adapter. */
+  homes?: Record<string, string>;
   /** A provider whose patch command files register changes by the repository's own rules (NS-274). */
   adapter?: string;
   /** Id prefixes that may share a table (`["OR", "PG"]`): a consolidated history table is not a typo. */
