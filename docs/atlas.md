@@ -34,7 +34,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: not run is its own word wherever a gate is read: the CI tally, hs stats' GATES and attention show hold, fail, unknown and not run apart, and earlier evidence for a requirement not run now is labelled prior → apps/haystack/src/evidence.test.ts › `a fail-fast gate's receipt reads as hold, fail and not run in the CI tally, hs stats and attention; earlier evidence is labelled prior (NS-368)`
 - `ci` The CI gate — the same verify locally and in CI, with a PR comment
   - pin: verify is the default gate, run requirement by requirement → apps/haystack/src/gate.test.ts › haystack gate lists gates, runs one requirement by requirement, and verify is the default gate (NS-65)
-  - pin: verify gates on lint errors → e2e/needle.e2e.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
+  - pin: verify gates on lint errors → apps/haystack/src/hs-cli-guard.test.ts › hs lint, atlas and punchlist > lint names what would break downstream tools, and verify gates on it (NS-46)
   - pin: every view counts work items and defects-and-friction the same way → apps/haystack/src/populations.test.ts › `verify, the punchlist and the shelf count the same populations and say which (NS-148)`
   - pin: a pure verify reuses nothing and leaves nothing; all local state is declared by class → apps/haystack/src/state.test.ts › `hs verify --pure reuses nothing and leaves nothing: no local state, no spool; a plain run keeps and declares it (NS-297)`
   - pin: the PR comment shows touched pins, ratchet deltas and register items → apps/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
@@ -47,8 +47,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hold and resume change one queue entry through append-only transitions; a dry run writes nothing → apps/haystack/src/landing-queue.test.ts › the landing queue (NS-362) > hold and resume change one entry and leave the others, with append-only transitions; apps/haystack/src/landing-queue.test.ts › the landing queue (NS-362) > a dry run writes nothing, and a ref that names nothing is refused
   - pin: a hand-edited or truncated queue line is a reported fault, never dropped → apps/haystack/src/landing-queue.test.ts › the landing queue (NS-362) > a hand-edited or truncated line is a reported fault, not dropped, and the next write starts a clean line
   - pin: a linked worktree sees the same landing queue → apps/haystack/src/landing-queue.test.ts › the landing queue (NS-362) > a linked worktree sees the same queue
-  - pin: landing needs granted write authority → e2e/needle.e2e.test.ts › authority > landing needs granted write authority, through needle run or a pilot
-  - pin: the repository's own landing procedure runs with its inputs → e2e/needle.e2e.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
+  - pin: landing needs granted write authority → apps/haystack/src/hs-cli-guard.test.ts › authority > landing needs granted write authority: no MCP grant reaches repository:write, and nothing ran
+  - pin: the repository's own landing procedure runs with its inputs → apps/haystack/src/hs-cli-guard.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
   - pin: a lane that hs land took onto trunk shows +0 landed and the warden does not propose it again → apps/needle/src/from-hs/warden.test.ts › the warden proposes landing the lanes that carry work, and stops once they have landed or while none is ahead
   - pin: a culprit, a deferred lane, a dry run and a failed gate leave a lane un-landed → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > a culprit from a bisected batch, a dry run and a deferred lane stay un-landed
   - pin: a lane that removes a requirement from .haystack is refused without --accept-config, its removal and diff shown, and lands with it, the acceptance in the receipt → apps/haystack/src/land.test.ts › `hs land, a lane that changes the gate (NS-388) > a lane that removes a requirement is refused without --accept-config, shown with its diff, and lands with it, recorded in the receipt`
@@ -180,7 +180,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a listener whose code changed takes no job → apps/needle/src/from-hs/listen.test.ts › `a listener whose source changed stops before claiming a job (NS-312)`
   - pin: a stalled job is stopped and handed to a person → apps/needle/src/stalls.test.ts › `a stalled job is stopped and handed to a person; its runner is told to stop, and a late receipt does not undo it (NS-175)`
 - `report` Reports and briefs over a window
-  - pin: hs stats reports the register, its flow and last gates without needle → e2e/needle.e2e.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
+  - pin: hs stats reports the register, its flow and last gates without needle → apps/haystack/src/hs-cli-guard.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
 #### 2. Observation
 - `observe` Provider observers — GitHub PRs, checks and reviews with freshness
   - pin: GitHub PRs, checks and reviews are a sourced snapshot that goes stale → apps/needle/src/github.test.ts › GitHub observer records PRs, checks and reviews as a sourced snapshot that goes stale
@@ -204,10 +204,10 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → apps/needle/src/from-hs/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
   - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → apps/needle/src/from-hs/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
 - `cli` The needle and hs command lines
-  - pin: needle names the missing file; hs reads the repository as init would → e2e/needle.e2e.test.ts › `a repository without configuration > needle names the missing file and suggests init; hs reads the repository as init would` (NS-5)
+  - pin: needle names the missing file; hs reads the repository as init would → apps/haystack/src/hs-cli-guard.test.ts › a repository without configuration > hs reads the repository as init would (NS-5)
   - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
   - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`
-  - pin: haystack note writes raw intake outside the register → e2e/needle.e2e.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
+  - pin: haystack note writes raw intake outside the register → apps/haystack/src/hs-cli-guard.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
   - pin: every hs command is one entry in one registry, and help is generated from it → apps/haystack/src/commands/registry.test.ts › `one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)`; apps/haystack/src/commands/registry.test.ts › `help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)`
   - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/needle/src/from-hs/steward.test.ts › the steward names only commands the registry holds, and the read grant reaches only what reads
   - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
@@ -262,12 +262,12 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pilot cannot talk its way past authority → apps/needle/src/coordinator.test.ts › coordinator > a pilot cannot talk its way past authority
   - pin: agents never inherit the runner token → e2e/agents.e2e.test.ts › agents never inherit the runner token
   - pin: an ask is read-only whatever was allowed → apps/needle/src/coordinator.test.ts › coordinator > an ask is read-only whatever was allowed
-  - pin: Haystack refuses undeclared inputs → e2e/needle.e2e.test.ts › authority > Haystack refuses inputs a capability did not declare
+  - pin: Haystack refuses undeclared inputs → apps/haystack/src/register.test.ts › capabilities > undeclared inputs and values outside a declared set are refused
 
 ### C. Proof
 - `e2e` End-to-end tests over the real executables
-  - pin: hs works without Space Needle and leaves no telemetry → e2e/needle.e2e.test.ts › a fresh repository > hs works without Space Needle and leaves no telemetry when nobody listens
-  - pin: a broken pin fails verify → e2e/needle.e2e.test.ts › ratchets, pins and the register as gates > a broken pin fails verify
+  - pin: hs works without Space Needle and leaves no telemetry → apps/haystack/src/hs-cli-guard.test.ts › a fresh repository > hs works without Space Needle and leaves no telemetry when nobody listens
+  - pin: a broken pin fails verify → apps/haystack/src/hs-cli-guard.test.ts › ratchets, pins and the register as gates > a broken pin fails verify
 
 ### D. Retired (pals, 2026-12-17; code at tag pals-final)
 - `pals` Companions, rooms and voices: retired with pals (docs/decisions/2026-12-17-retire-pals.md); items kept for their history
