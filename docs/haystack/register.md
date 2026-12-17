@@ -105,6 +105,24 @@ git config merge.hs-register.driver "hs register merge %O %A %B"
 echo "docs/register.md merge=hs-register" >> .gitattributes   # one line per [register] source
 ```
 
+**JSON sources (NS-560).** The same driver reads JSON with `--json`: objects
+merge key by key, arrays whose elements all have an `id` merge by id (ours
+first, then what theirs added), one side's change to a record is taken, and a
+record both sides changed differently is a conflict (exit 1, the path named on
+stderr, ours kept). Output is 2-space JSON with a final newline. For a baseline
+file, `--ratchet lower` (or `higher`, for a bar that rises) also takes the
+stricter of two moved numbers and refuses a side that weakened one below the
+base, saying which. A weakened value one side moved alone is taken: `hs land`
+reports that as a loosening.
+
+```sh
+git config merge.hs-json.name "hs register merge --json"
+git config merge.hs-json.driver "hs register merge --json %O %A %B"
+git config merge.hs-ratchet.name "hs register merge --ratchet lower"
+git config merge.hs-ratchet.driver "hs register merge --ratchet lower %O %A %B"
+printf '%s\n' "features.json merge=hs-json" "ratchets.json merge=hs-ratchet" >> .gitattributes
+```
+
 Commit `.gitattributes` only if everyone who merges has hs installed: git
 uses its ordinary text merge in a clone where the driver is not configured,
 but a configured driver that cannot start fails the merge.

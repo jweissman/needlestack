@@ -331,9 +331,9 @@ wrapper such as `systemd-run`) are small and are not counted as lines to keep.
 | `resolve-rows.py` | 25 | Resolves conflicted register and `features.json` rows by id | `hs register merge` | The table rows. Kept: the `features.json` pairs |
 | `set-status.py` | 34 | Sets a row's status, priority or appended text by id | `hs register set ID --state S --pri P --what TEXT --reason WHY --apply` | All of it, when the register is an hs source. `--what` replaces the text; it does not append |
 | `reverts-guard.sh` | 11 | Refuses a landing that deletes a file main touched in the last three days, unless `REVERTS_OK=1` | `hs land` reverts guard (NS-559): exit 5, `[land] reverts_days`, `--allow-reverts WHY` in place of `REVERTS_OK=1` | The whole script |
-| `features-merge.ts` | 52 | Git merge driver: `features.json` merged key by key, ours on a clash | Nothing. `hs register merge` reads markdown tables, not JSON | Nothing. A gap |
-| `feature-map-merge.py` | 56 | Merges the feature map's JSON tree, taking the union of each capability's pins and words | Nothing for JSON (hs's atlas is Markdown, so its pins merge as text) | Nothing |
-| `planning-merge.py` | 32 | Three-way merge of the planning JSON by id: what theirs added or removed since the base | Nothing | Nothing |
+| `features-merge.ts` | 52 | Git merge driver: `features.json` merged key by key, ours on a clash | `hs register merge --json` (NS-560): by key or id, ours on no clash, a conflict on a clash (docs/haystack/register.md) | Nothing. Kept: the ours-wins rule on a clash, if wanted |
+| `feature-map-merge.py` | 56 | Merges the feature map's JSON tree, taking the union of each capability's pins and words | `hs register merge --json` merges a JSON tree by key and id; a union of each capability's pins and words is not done (a clash is a conflict) | The union rule |
+| `planning-merge.py` | 32 | Three-way merge of the planning JSON by id: what theirs added or removed since the base | `hs register merge --json` (arrays and objects by id, three-way) | Nothing |
 | `cache-seed.sh` | 40 | Seeds `tsc`, parse and ESLint caches into a new worktree | Nothing. `[adopt] link` and `setup` are read by `hs adopt` and `hs provider check`, not by `hs land` | Nothing |
 | `heavy.sh` | 23 | Takes one of three locks and runs the command under a 5 GB ceiling; no lock where there is no lock directory | `[machine] slots = 3` and `heavy = true` on the task (`hs support slots` shows holders); no slot under `CI=true`; a nested heavy task is not blocked | The lock. Keep the memory ceiling as a prefix in the task command (`systemd-run ...`): hs never kills anything |
 | `worktree.sh` | 41 | A worktree without `assets/` (sparse), merge drivers set per worktree, install, bootstrap, seed | `hs lane add ID --from origin/main` makes the worktree (or a clone); `hs land` sets the register driver itself | The worktree add and the register driver setting. Kept: the sparse checkout, install, bootstrap, seed |
@@ -342,8 +342,8 @@ Kyrie's ratchets file is a special case. Its merge driver (`scripts/ratchets.ts`
 the stricter value and throws on a weakened one. hs keeps each ratchet's baseline in its own file, so two lanes
 moving different ratchets do not meet. Two lanes moving the same one meet as an ordinary git conflict, which a
 person resolves; and `hs land` refuses a batch that loosens a baseline unless `--accept-config` approves it
-(`baselineLoosening` in `apps/haystack/src/land.ts`). That is an explicit conflict, as Kyrie asked, but not a merge
-driver.
+(`baselineLoosening` in `apps/haystack/src/land.ts`). For a file shaped like Kyrie's, `hs register merge --ratchet lower`
+(NS-560) is the merge driver: the stricter number wins and a weakened one is refused.
 
 Of 748 lines, 109 are covered (`queue.sh`, `set-status.py`, `heavy.sh`), 426 are partly covered and 213 have no hs
 counterpart, so about 640 lines stay until the gaps close.

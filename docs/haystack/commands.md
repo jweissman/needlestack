@@ -175,7 +175,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
                   (no --id: the next free ID)  [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
   hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
   hs register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags
-  hs register merge BASE OURS THEIRS       git merge driver: merge a register by row id into OURS; exit 1 on a row both sides changed (docs/haystack/register.md)
+  hs register merge [--json] [--ratchet lower|higher] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused) into OURS; exit 1 on a conflict (docs/haystack/register.md)
 
   group     core
   mode      plan: reads; writes only with --apply

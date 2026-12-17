@@ -135,3 +135,60 @@ export async function registerMerge(basePath: string, oursPath: string, theirsPa
   if (m.text !== ours) await Bun.write(oursPath, m.text);
   return m.conflicts.length ? 1 : 0;
 }
+
+// NS-560: the same driver for JSON sources. Objects merge key by key, arrays whose elements all have an `id` merge by id, and any
+// other value is a leaf: one side changed it, take it; both changed it differently, a conflict naming the path (ours stays).
+// Ratchet mode (a baseline file; numbers only): when both sides moved a number, the stricter wins, and a side that weakened it
+// below the base is refused. `strict` is "lower" (violations, errors) or "higher" (coverage) for what is stricter.
+type J = unknown;
+const isObj = (v: J): v is Record<string, J> => !!v && typeof v === "object" && !Array.isArray(v);
+const keyed = (v: J): v is Record<string, J>[] => Array.isArray(v) && v.every((x) => isObj(x) && x.id !== undefined);
+
+export function mergeJson(base: J, ours: J, theirs: J, strict?: "lower" | "higher"): { value: J; conflicts: string[] } {
+  const conflicts: string[] = [];
+  const same = (a: J, b: J) => JSON.stringify(a) === JSON.stringify(b);
+  const go = (b: J, o: J, t: J, path: string): J => {
+    if (same(o, t) || same(b, t)) return o;
+    if (same(b, o)) return t;
+    if (strict && typeof o === "number" && typeof t === "number") {
+      const worse = (x: number, y: number) => (strict === "lower" ? x > y : x < y);
+      if (typeof b === "number" && (worse(o, b) || worse(t, b))) {
+        conflicts.push(`${path}: ${strict} is stricter, base ${b}, ours ${o}, theirs ${t}: a weakened value is refused`);
+        return o;
+      }
+      return worse(o, t) ? t : o;
+    }
+    if (isObj(o) && isObj(t)) {
+      const bb = isObj(b) ? b : {};
+      const out: Record<string, J> = {};
+      for (const k of new Set([...Object.keys(o), ...Object.keys(t)])) {
+        const v = go(bb[k], o[k], t[k], path ? `${path}.${k}` : k);
+        if (v !== undefined) out[k] = v;
+      }
+      return out;
+    }
+    if (keyed(o) && keyed(t) && (b === undefined || keyed(b))) {
+      const ids = (a: Record<string, J>[]) => new Map<string, J>(a.map((x) => [String(x.id), x]));
+      const [bm, om, tm] = [ids(keyed(b) ? b : []), ids(o), ids(t)];
+      const out: J[] = [];
+      for (const id of new Set([...om.keys(), ...tm.keys()])) {
+        const v = go(bm.get(id), om.get(id), tm.get(id), `${path}[${id}]`);
+        if (v !== undefined) out.push(v);
+      }
+      return out;
+    }
+    conflicts.push(`${path || "(root)"}: both sides changed it`);
+    return o;
+  };
+  return { value: go(base, ours, theirs, ""), conflicts };
+}
+
+/** hs register merge --json [--ratchet lower|higher] BASE OURS THEIRS: JSON as the file had it (2 spaces, final newline). */
+export async function jsonMerge(basePath: string, oursPath: string, theirsPath: string, strict?: string): Promise<number> {
+  if (strict !== undefined && strict !== "lower" && strict !== "higher") throw new Error("--ratchet lower|higher: which direction is stricter");
+  const [b, o, t] = await Promise.all([basePath, oursPath, theirsPath].map(async (p) => JSON.parse(await Bun.file(p).text()) as J));
+  const m = mergeJson(b, o, t, strict);
+  await Bun.write(oursPath, `${JSON.stringify(m.value, null, 2)}\n`);
+  for (const c of m.conflicts) console.error(`hs register merge: ${c}`);
+  return m.conflicts.length ? 1 : 0;
+}
