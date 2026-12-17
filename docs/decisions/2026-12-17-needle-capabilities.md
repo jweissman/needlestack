@@ -89,21 +89,9 @@ none, no Kyrie issue, atlas item or adopter note asks for it.
   already lacks PR state). If you would rather wait for an adopter to ask, take neither, and the table is the same
   with two more rows in "stays in needle".
 
-## Proposed register items
+## Filed
 
-For you to file. Each is one item, one capability, with its line cost against the bound.
-
-1. **hs stats report** (kind requirement, P2, capability `report`, owner agent): `hs stats report [--days N] [--json]`
-   prints a short brief over a window: items closed and commits, ratchet and measure movement, initiatives' progress,
-   and what to watch (hotspots, stale items, faults), each with its source. Built from `stats` and `recon`; no agent,
-   cost, session or pilot fields. Needs a test that the brief equals the sum of its sources. About 80 lines against the
-   bound; lands only when `source_lines` has room (NS-549), and needle's `report` then calls it.
-2. **hs reads open pull requests** (kind requirement, P2, capability `ci`, owner agent): `hs next` and `hs ci` show
-   open PRs with their checks and reviews, from GitHub with a token in the environment, as a cached observation
-   that says where it came from and how old it is, and goes stale after ten minutes. Read only; with no token or no
-   network it says so and does nothing else. Tier-0 tests use a recorded response, never the network. Cached under
-   `<git-dir>/haystack` as cache, so `hs state` lists it. About 80 lines against the bound; needle's `observe`
-   then imports it.
-
-No item is proposed for the retire rows. Retiring wake-up, message and ingest is part of whatever you decide for
-needle itself, and filing them first would ask an agent to edit frozen code.
+- **NS-638**: hs sees open pull requests (the draft's item 2). It is reshaped so that hs next and hs ci show a
+  recorded observation and an explicit command collects it, because reads never collect
+  ([reads are observations](2026-12-16-reads-are-observations.md)). It lands after NS-635 makes room.
+- `report` is not filed (see Decision). Retiring wake-up, message and ingest waits on the decision about needle itself.
