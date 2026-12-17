@@ -2,6 +2,66 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.8 (2026-12-17)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.8/install.sh | sh`
+
+### Enhancements
+
+- NS-549: Cut shipped code below 27,701 lines (the S-8 budget; 30,192 at the S-9 close, raised once more with the owner…
+- NS-556: A queue entry can require a green full CI run on its own branch before it may gate (Kyrie's lesson 1, issue…
+- NS-559: A reverts guard in the landing gate (NS-554, Kyrie's reverts-guard.sh, exit 5, REVERTS_OK=1): refuse a…
+- NS-612: Landing throughput is unmeasured by phase: of 40 recorded transitions the median from first gating to landed…
+- NS-621: hsr's kernel verify (snapshot.rs) reuses lint::report, so it lacks every rule NS-619 made the front door hand…
+- NS-622: hs land refuses a batch that needs --accept-config before it gates, not after #retro
+- NS-623: The landing gate survives a stalled machine: a suite whose every test times out at the same instant is…
+- NS-624: Every native command answers only shapes it can prove: hsr hands over on any .haystack table or key it does…
+- NS-625: A stricter identity census counts toward parity only when declared: pin OR-1151's mutation removed the…
+- NS-627: Declaration search ranks structural forms before prose (Kyrie issue #11 retest of v0.3.7): capability access…
+- NS-628: A structured mutation for an identity declared in JSON (Kyrie issue #11 retest of v0.3.7): deleting the…
+- NS-629: A provider may emit where each identity is declared (Kyrie issue #11 reqs 1 and retest option 1): an optional…
+
+### Fixes
+
+- NS-626: hs adopt mutations check never searches an input over 1,000,000 bytes (MAX_FILE_BYTES), so on Kyrie the item…
+
+Commits since v0.3.7:
+
+- 1b98829 Census: NS-631..633
+- 992f797 S-14 retro; file NS-631 (stale frozen e2e), NS-632, NS-633 (#retro)
+- 9d612dd Ratchets after S-14 landings: census +6, tests 1261 → 1284
+- ff9d40f Land NS-549: close its register item
+- 33fbc6f NS-549: restore two string literals the import rewrite touched (a test fixture, a CLI path)
+- feeedc3 NS-549: one git wrapper: leases, the landing queue and register history use git.ts; one batch blob reader; health's spark is measure's sparkline
+- 157045f NS-549: move the postbox's lobby, cron and shelf (and their tests) into apps/pals; names.ts stays for hs's missions; needle may import pals
+- b3830fb NS-549: move test-only helpers (asChanges, plumbingFaults, plumbingGaps, defaultWorkflow) into their tests; drop an unused type and import
+- b087b6d Land NS-621: close its register item
+- 8483062 NS-621: kernel verify hands over where lint does; the selector rules (stream-where, epic-where, epic-uncovered) are judged natively, worded as the TypeScript words them, with parity shapes
+- 1d41db1 File the rest of NS-621's native lint port
+- a7343ba Decision addendum: postbox's needle/pals-only files move to apps/pals (NS-549)
+- f13df12 Land NS-629: close its register item
+- 5ce7a22 NS-629: a declaration must stay inside the repository; provider check reads each declared file once, not once per identity
+- 5cbed4a NS-629: a provider may emit where each identity is declared; mutations check and parity use it before any search
+- 385360b Land NS-624: close its register item
+- 3d11ad4 NS-624: list the keys no native answer consults (descriptions, shell, about, sprint days and scope, land tidy, named gates, boundary capabilities); a test holds this repository's own .haystack native
+- d1277df NS-624: list the tables no native answer consults (run-only and frozen-needle tables) and [land] reverts_days, so needlestack stays native
+- 422dd3f NS-624: the read list names the tables lint already judges (adopt, land, landing, alias, assess, initiative) so a repository like Kyrie's stays native
+- 66011d3 NS-624: hsr answers only the .haystack tables and keys it reads; any other is handed over
+- 3ee99c3 Land NS-612: close its register item
+- 447b05b NS-612: landing time recorded by phase (slot, candidate, each gate attempt, publish, CI), shown in hs landing queue; queue transitions validate and append under a lock
+- be918e1 Notes: test:slot hides failing names; land --dry-run silent for minutes
+- 1c17eb4 Land NS-626 NS-625 NS-627 NS-628: close their register items
+- 343be76 NS-625, NS-626, NS-627, NS-628: stricter census is declared; large inputs searched; structure ranks before prose; JSON declarations removed whole
+- 6858204 NS-625..628: acceptance tests for Kyrie's v0.3.7 retest (stricter census, large files, ranking, JSON removal)
+- bdf0050 Land NS-622 NS-623: close their register items
+- 41420cc NS-622: hs land refuses a batch that needs --accept-config before it gates; NS-623: a gate whose every test timed out is a stalled machine, retried once
+- 3ef489e Land NS-556 NS-559: close their register items
+- d91d401 NS-556, NS-559: needs-ci queue entries and the reverts guard (exit 5)
+- a180d26 File NS-625..629 from Kyrie's v0.3.7 retest (#11); decide stricter census is declared; add to S-14
+- 9d470ea Note: sprint themes with a space vanish
+- 5d8ae06 S-14: one-word theme name (gates)
+- b69764d Close S-13 (v0.3.7, 14 of 15, NS-549 carried); plan S-14 by hand: honest gates, native, adoption, lean
+
 ## v0.3.7 (2026-12-17)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.7/install.sh | sh`
