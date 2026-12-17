@@ -111,9 +111,10 @@ first, then what theirs added), one side's change to a record is taken, and a
 record both sides changed differently is a conflict (exit 1, the path named on
 stderr, ours kept). Output is 2-space JSON with a final newline. For a baseline
 file, `--ratchet lower` (or `higher`, for a bar that rises) also takes the
-stricter of two moved numbers and refuses a side that weakened one below the
-base, saying which. A weakened value one side moved alone is taken: `hs land`
-reports that as a loosening.
+stricter of two moved numbers and refuses a weakening against the base, from
+either side, one side alone included (exit 1; the path, both values and the
+side are named, and a person resolves it). Kyrie's `ratchet-merge.ts` does the
+same.
 
 ```sh
 git config merge.hs-json.name "hs register merge --json"

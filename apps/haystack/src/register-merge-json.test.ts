@@ -63,6 +63,11 @@ describe("hs register merge --json (NS-560)", () => {
       expect(m.ok).toBe(false);
       expect(m.out).toContain("a weakened value is refused");
     });
+    test("a weakening by one side alone is refused, naming the side", () => {
+      const m = merge("--ratchet lower", { x: 10, y: 5 }, { x: 10, y: 4 }, { x: 11, y: 5 });
+      expect(m.ok).toBe(false);
+      expect(m.out).toContain("theirs weakened it from 10 to 11");
+    });
     test("higher is stricter with --ratchet higher", () => {
       const m = merge("--ratchet higher", { x: 10 }, { x: 12 }, { x: 15 });
       expect(m.text).toBe(json({ x: 15 }));

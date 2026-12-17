@@ -138,8 +138,7 @@ export async function registerMerge(basePath: string, oursPath: string, theirsPa
 
 // NS-560: the same driver for JSON sources. Objects merge key by key, arrays whose elements all have an `id` merge by id, and any
 // other value is a leaf: one side changed it, take it; both changed it differently, a conflict naming the path (ours stays).
-// Ratchet mode (a baseline file; numbers only): when both sides moved a number, the stricter wins, and a side that weakened it
-// below the base is refused. `strict` is "lower" (violations, errors) or "higher" (coverage) for what is stricter.
+// Ratchet mode (a baseline file; numbers only): a side that weakened a number below the base is refused, and when both moved it the stricter wins. `strict` is "lower" (violations, errors) or "higher" (coverage) for what is stricter.
 type J = unknown;
 const isObj = (v: J): v is Record<string, J> => !!v && typeof v === "object" && !Array.isArray(v);
 const keyed = (v: J): v is Record<string, J>[] => Array.isArray(v) && v.every((x) => isObj(x) && x.id !== undefined);
@@ -148,16 +147,17 @@ export function mergeJson(base: J, ours: J, theirs: J, strict?: "lower" | "highe
   const conflicts: string[] = [];
   const same = (a: J, b: J) => JSON.stringify(a) === JSON.stringify(b);
   const go = (b: J, o: J, t: J, path: string): J => {
-    if (same(o, t) || same(b, t)) return o;
-    if (same(b, o)) return t;
-    if (strict && typeof o === "number" && typeof t === "number") {
-      const worse = (x: number, y: number) => (strict === "lower" ? x > y : x < y);
-      if (typeof b === "number" && (worse(o, b) || worse(t, b))) {
-        conflicts.push(`${path}: ${strict} is stricter, base ${b}, ours ${o}, theirs ${t}: a weakened value is refused`);
+    const worse = (x: number, y: number) => (strict === "lower" ? x > y : x < y);
+    if (strict && typeof b === "number") {
+      const side = [["ours", o], ["theirs", t]].find(([, v]) => typeof v === "number" && worse(v, b));
+      if (side) {
+        conflicts.push(`${path}: ${side[0]} weakened it from ${b} to ${side[1]} (${strict} is stricter): a weakened value is refused`);
         return o;
       }
-      return worse(o, t) ? t : o;
     }
+    if (same(o, t) || same(b, t)) return o;
+    if (same(b, o)) return t;
+    if (strict && typeof o === "number" && typeof t === "number") return worse(o, t) ? t : o;
     if (isObj(o) && isObj(t)) {
       const bb = isObj(b) ? b : {};
       const out: Record<string, J> = {};
