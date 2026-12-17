@@ -435,6 +435,10 @@ export interface ParityCase {
    */
   verdict: "agree" | "stricter" | "disagree" | "not run" | "ineffective" | "not judged" | "baseline fails";
   why: string;
+  /** NS-625: a stricter case counts only when the repository declared why (`stricter` in [adopt.mutations.missing_KIND]); absent in earlier runs (read as counted). */
+  counted?: boolean;
+  /** NS-625: the declared reason, kept when a stricter case counts. */
+  stricter?: string;
 }
 
 export interface ParityRun {
@@ -477,7 +481,7 @@ const UNRUN: ParityCase["verdict"][] = ["not run", "ineffective", "not judged", 
 
 /** NS-534: what ran of the required cases (the one list, CASES), from the cases as recorded. */
 export function completenessOf(cases: ParityCase[]): Completeness {
-  const not_run = CASES.filter((name) => { const c = cases.find((x) => x.case === name); return !c || UNRUN.includes(c.verdict); });
+  const not_run = CASES.filter((name) => { const c = cases.find((x) => x.case === name); return !c || UNRUN.includes(c.verdict) || (c.verdict === "stricter" && c.counted === false); });
   return { required: CASES.length, run: CASES.length - not_run.length, not_run: [...not_run] };
 }
 
@@ -487,7 +491,7 @@ export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin"
 type Declared = { file: string; line: number };
 type Kind = "item" | "pin" | "capability";
 interface Manifest {
-  items?: { id: string; file?: string; line?: number; declared?: Declared }[];
+  items?: { id: string; state?: string; file?: string; line?: number; declared?: Declared }[];
   pins?: { id: string; declared?: Declared; proofs?: { file: string; test: string }[] }[];
   capabilities?: { id: string; declared?: Declared }[];
 }
@@ -534,6 +538,90 @@ function deleteLine(cwd: string, file: string, line: number): boolean {
   return true;
 }
 
+/**
+ * NS-628: deletes the whole JSON object that holds `line` (an id field), with the comma that would otherwise break the file, so
+ * the file still parses. Returns the 1-based lines the object spanned, or undefined when no enclosing object can go (the root, or no object).
+ */
+function removeJsonObject(cwd: string, file: string, line: number): { from: number; to: number } | undefined {
+  const path = join(cwd, file);
+  if (!existsSync(path)) return undefined;
+  const text = readFileSync(path, "utf8");
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === "\n") starts.push(i + 1);
+  if (line < 1 || line > starts.length) return undefined;
+  const lineStart = starts[line - 1]!;
+  const lineEnd = line < starts.length ? starts[line]! : text.length;
+  const key = /"[^"]*"\s*:/.exec(text.slice(lineStart, lineEnd));
+  const at = lineStart + (key?.index ?? text.slice(lineStart, lineEnd).search(/\S/));
+  const open: { ch: string; at: number }[] = [];
+  let best: { s: number; e: number } | undefined;
+  for (let i = 0, inStr = false; i < text.length; i++) {
+    const c = text[i]!;
+    if (inStr) {
+      if (c === "\\") i++;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === "{" || c === "[") open.push({ ch: c, at: i });
+    else if (c === "}" || c === "]") {
+      const o = open.pop();
+      if (o && o.ch === "{" && o.at < at && at < i && open.length && (!best || i - o.at < best.e - best.s)) best = { s: o.at, e: i };
+    }
+  }
+  if (!best) return undefined;
+  let { s, e } = best;
+  const lineOf = (o: number) => starts.findLastIndex((x) => x <= o) + 1;
+  const from = lineOf(s);
+  const to = lineOf(e);
+  // A value of a key: the key goes with it.
+  let b = s - 1;
+  while (b >= 0 && /\s/.test(text[b]!)) b--;
+  if (text[b] === ":") {
+    b--;
+    while (b >= 0 && /\s/.test(text[b]!)) b--;
+    if (text[b] === '"') {
+      b--;
+      while (b >= 0 && !(text[b] === '"' && text[b - 1] !== "\\")) b--;
+      s = b;
+    }
+  }
+  let after = e + 1;
+  while (after < text.length && /[ \t]/.test(text[after]!)) after++;
+  let out: string;
+  if (text[after] === ",") {
+    // Not the last: it goes with its comma, and its own lines when it has them to itself.
+    let end = after + 1;
+    let begin = s;
+    while (begin > 0 && /[ \t]/.test(text[begin - 1]!)) begin--;
+    const rest = /^[ \t]*\r?\n/.exec(text.slice(end));
+    if ((begin === 0 || text[begin - 1] === "\n") && rest) (end += rest[0].length);
+    else begin = s;
+    out = text.slice(0, begin) + text.slice(end);
+  } else {
+    // The last: the comma before it goes.
+    let p = s - 1;
+    while (p >= 0 && /\s/.test(text[p]!)) p--;
+    out = text.slice(0, text[p] === "," ? p : s) + text.slice(e + 1);
+  }
+  writeFileSync(path, out);
+  return { from, to };
+}
+
+const spanOf = (file: string, from: number, to: number) => `${file}:${from === to ? from : `${from}-${to}`}`;
+
+/**
+ * Removes a declaration in the worktree: its line, or (NS-628) the whole JSON object holding it. `json` true demands the object;
+ * "auto" takes it for an id field of a .json file. Names the span removed, or undefined when nothing could go.
+ */
+function removeDeclaration(cwd: string, d: Declaration, json: boolean | "auto"): { span: string; json: boolean } | undefined {
+  const wantJson = json === true || (json === "auto" && d.path.endsWith(".json") && /^\s*\{?\s*"[^"]+"\s*:\s*"/.test(d.text));
+  if (wantJson) {
+    const r = removeJsonObject(cwd, d.path, d.line);
+    if (r) return { span: spanOf(d.path, r.from, r.to), json: true };
+    if (json === true) return undefined;
+  }
+  return deleteLine(cwd, d.path, d.line) ? { span: `${d.path}:${d.line}`, json: false } : undefined;
+}
+
 // ── NS-580: where an identity is declared, and mutations the repository can keep ────────────────────────────────
 
 /** Where one identity is authoritatively declared: 1-based line and that line's text. */
@@ -547,15 +635,19 @@ export interface Declaration {
 
 /** Candidate lines tried per kind by `hs adopt mutations check`: the best-ranked few, each one provider run. */
 export const MAX_TRIES = 6;
-const MAX_FILE_BYTES = 1_000_000;
+/** NS-626: a text input of any ordinary size is searched line by line; only a file past this is skipped (a binary file always is). */
+const MAX_FILE_BYTES = 200_000_000;
 
 const kindIds = (m: Manifest | undefined, kind: Kind): string[] => (kind === "item" ? m?.items : kind === "pin" ? m?.pins : m?.capabilities)?.map((x) => x.id) ?? [];
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const named = (id: string) => new RegExp(`(?<![\\w-])${escapeRe(id)}(?![\\w-])`);
 const lineCount = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 
-type DeclaredSpec = { file: string; line?: number; locator?: string };
+type DeclaredSpec = { file: string; line?: number; locator?: string; json?: boolean };
 const specOf = (config: HaystackConfig, kind: Kind) => config.adopt?.mutations?.[`missing_${kind}`];
+/** NS-625: the repository's reason for a stricter census of this kind, when it declared one. */
+const stricterOf = (spec: ReturnType<typeof specOf>): string | undefined => (typeof spec === "object" && typeof spec?.stricter === "string" && spec.stricter.trim() ? spec.stricter.trim() : undefined);
+const STRICTER_LINE = (kind: Kind) => `[adopt.mutations.missing_${kind}]\nstricter = "why hs holds this census and the native gate does not"`;
 
 /** A configured declaration, found in the worktree: its line, or the first line holding its locator. */
 function resolveDeclared(cwd: string, d: DeclaredSpec): { decl: Declaration } | { why: string } {
@@ -566,6 +658,12 @@ function resolveDeclared(cwd: string, d: DeclaredSpec): { decl: Declaration } | 
   const at = d.locator !== undefined ? lines.findIndex((l) => l.includes(d.locator!)) + 1 : (d.line ?? 0);
   if (at < 1 || at > lines.length) return { why: d.locator !== undefined ? `no line of ${d.file} contains ${JSON.stringify(d.locator)}` : `${d.file} has no line ${d.line} (${lineCount(lines.length)})` };
   return { decl: { path: d.file, line: at, text: lines[at - 1]!, source: "configured" } };
+}
+
+/** NS-627: a line that declares `id` by its form (not merely mentions it): `"id": "x"` / `id: x` value, a table's first cell, a bare @tag. */
+function structural(t: string, id: string): boolean {
+  const e = escapeRe(id);
+  return new RegExp(`^["']?[\\w.-]+["']?\\s*:\\s*["']${e}["'],?$`).test(t) || new RegExp(`^(-\\s*)?["']?[\\w.-]+["']?\\s*:\\s*${e}$`).test(t) || new RegExp(`^\\{?\\s*["'][\\w.-]+["']\\s*:\\s*["']${e}["']`).test(t) || new RegExp(`^\\|\\s*${e}\\s*\\|`).test(t) || new RegExp(`^@${e}\\s*$`).test(t);
 }
 
 /**
@@ -589,11 +687,15 @@ function candidatesFor(cwd: string, id: string, inputs: string[] | undefined, ex
     } catch {
       continue;
     }
+    if (!text.includes(id)) continue; // a large file with no mention costs one scan, not a line loop
     text.split("\n").forEach((l, i) => {
-      if (!re.test(l)) return;
+      if (!l.includes(id) || !re.test(l)) return;
       const t = l.trim();
-      const score = l.indexOf(t) + t.indexOf(id) + (/^(#|\/\/|\*|\/\*|--|<!--)/.test(t) ? 1000 : 0) + (script.has(f) ? 2000 : 0) + t.length / 1000;
-      found.push({ d: { path: f, line: i + 1, text: l, source: "found" }, score });
+      const comment = /^(#|\/\/|\*|\/\*|--|<!--)/.test(t);
+      const score = l.indexOf(t) + t.indexOf(id) + (comment ? 1000 : 0) + (script.has(f) ? 2000 : 0) + t.length / 1000;
+      // NS-627: structure before prose: a JSON or YAML id value, a table's first cell, a bare @tag; the provider's own script last.
+      const tier = script.has(f) ? 2 : !comment && structural(t, id) ? 0 : 1;
+      found.push({ d: { path: f, line: i + 1, text: l, source: "found" }, score: tier * 100_000 + score });
     });
   }
   return found.sort((a, b) => a.score - b.score).map((x) => x.d);
@@ -633,12 +735,13 @@ function ineffectiveWhy(cwd: string, kind: Kind, base: ReturnType<typeof provide
 }
 
 /** The [adopt.mutations.missing_KIND] text that keeps a confirmed mutation: a locator when the text is first found on that line, else the line. */
-export function mutationHint(cwd: string, kind: Kind, d: Declaration): string {
+export function mutationHint(cwd: string, kind: Kind, d: Declaration, opts: { json?: boolean; stricter?: string } = {}): string {
   const lines = readFileSync(join(cwd, d.path), "utf8").split("\n");
   const t = d.text.trim();
   const unique = t !== "" && lines.findIndex((l) => l.includes(t)) === d.line - 1;
   const str = (x: string) => (x.includes("'") ? JSON.stringify(x) : `'${x}'`);
-  return `[adopt.mutations.missing_${kind}]\ndeclared = { file = ${JSON.stringify(d.path)}, ${unique ? `locator = ${str(t)}` : `line = ${d.line}`} }`;
+  const where = unique ? `locator = ${str(t)}` : `line = ${d.line}`;
+  return `[adopt.mutations.missing_${kind}]\ndeclared = { file = ${JSON.stringify(d.path)}, ${where}${opts.json ? ", json = true" : ""} }${opts.stricter !== undefined ? `\nstricter = ${JSON.stringify(opts.stricter)}` : ""}`;
 }
 
 /** What one worktree needs before any case: added at HEAD, [adopt] link and setup, and a census made when the repository has none yet. */
@@ -788,8 +891,9 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
       } else if (spec?.declared) {
         // NS-580: a declaration, not a command: one line of one file, by number or by the text it holds.
         const d = resolveDeclared(wt, spec.declared);
-        if ("decl" in d && deleteLine(wt, d.decl.path, d.decl.line)) how = `deleted ${d.decl.path}:${d.decl.line}, where the ${kind} is declared${spec.declared.locator !== undefined ? ` (the first line with ${JSON.stringify(spec.declared.locator)})` : ""}: ${d.decl.text.trim()}`;
-        else failed = `the declared mutation could not be applied: ${"why" in d ? d.why : "the line could not be removed"}`;
+        const gone = "decl" in d ? removeDeclaration(wt, d.decl, spec.declared.json === true) : undefined;
+        if ("decl" in d && gone) how = `deleted ${gone.span}, where the ${kind} is declared${gone.json ? " (the whole JSON object holding it)" : ""}${spec.declared.locator !== undefined ? ` (the first line with ${JSON.stringify(spec.declared.locator)})` : ""}: ${d.decl.text.trim()}`;
+        else failed = `the declared mutation could not be applied: ${"why" in d ? d.why : spec.declared.json ? "no JSON object holds that line" : "the line could not be removed"}`;
       } else how = defaultMutation(wt, kind, base.manifest);
       if (!how) {
         cases.push({ case: label, kind: "source", removed: [], verdict: "not run", why: failed ?? `no way to remove a ${kind}: hs adopt mutations check finds one, or add [adopt.mutations] missing_${kind} = "…" (a command run in a throwaway worktree)` });
@@ -805,7 +909,14 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
         cases.push({ case: label, kind: "source", removed, verdict: "ineffective", why: `${ineffectiveWhy(wt, kind, base, provider.inputs, provider.command, changed).why} (mutation: ${how})` });
         continue;
       }
-      const judged = judge({ case: label, kind: "source", removed, ...gates(removed) }, true);
+      let judged = judge({ case: label, kind: "source", removed, ...gates(removed) }, true);
+      // NS-625: hs stricter than the native gate counts only when the repository declared why; it agrees with hs adopt mutations check.
+      const reason = stricterOf(spec);
+      if (judged.verdict === "stricter")
+        judged = reason
+          ? { ...judged, counted: true, stricter: reason, why: `stricter, counts (declared: ${reason}): ${judged.why}` }
+          : { ...judged, counted: false, why: `stricter, not counted: ${judged.why}; to count it, add to .haystack: ${STRICTER_LINE(kind).replace("\n", " ")}` };
+      else if (reason && judged.verdict === "agree" && judged.hs?.fails && judged.oracle?.fails) judged = { ...judged, why: `${judged.why}; the stricter line for missing ${kind} is no longer needed: the native gate fails too` };
       cases.push({ ...judged, why: `${judged.why}; mutation: ${how}` }); // NS-535: say which line went, so the mutation can be read
       restore();
     }
@@ -864,6 +975,8 @@ export interface MutationEntry {
   apparent_declaration?: { path: string; line: number; text: string };
   /** The [adopt.mutations.missing_KIND] text that keeps this mutation (empty when there is none to keep). */
   hint: string;
+  /** NS-625: hs fails and the native gate passes; it counts only with `stricter = "why"` declared. */
+  stricter?: boolean;
 }
 
 export interface MutationsReport {
@@ -918,7 +1031,8 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
     censusMs = boot.censusMs;
     const restore = boot.restore;
     const base = boot.ok ? prov() : undefined;
-    const sampleOf = (kind: Kind) => kindIds(base?.manifest, kind)[0] ?? "(none)";
+    // NS-627: an item sample is an open one when there is one: a closed row's declaration is history, not a census.
+    const sampleOf = (kind: Kind) => (kind === "item" ? base?.manifest?.items?.find((i) => i.state === "open")?.id : undefined) ?? kindIds(base?.manifest, kind)[0] ?? "(none)";
     const stop = !boot.ok ? `the worktree could not be prepared: ${boot.problem!.join(" ")}` : !base?.manifest || base.exit !== 0 ? `the provider does not run in a clean worktree (exit ${base?.exit}); hs adopt parity says why` : undefined;
     if (stop) {
       for (const kind of ["item", "pin", "capability"] as const) entries.push(notRun(kind, sampleOf(kind), stop));
@@ -942,18 +1056,26 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
       const spec = specOf(config, kind);
       const idsNow = kindIds(base!.manifest, kind);
       /** The mutation was applied: did the provider stop emitting the sample, and do both gates fail? */
-      const judge = (id: string, decl: Declaration | null, mutation: string, after: ReturnType<typeof prov>): MutationEntry | undefined => {
+      const reason = stricterOf(spec);
+      const judge = (id: string, decl: Declaration | null, mutation: string, after: ReturnType<typeof prov>, json = false): MutationEntry | undefined => {
         const removed = [...base!.ids].filter((x) => !after.ids.has(x));
         const gone = after.exit === 0 && !!after.manifest && !after.ids.has(id);
         if (!gone) return undefined;
         const g = gates();
         const gates_failed = g.hs && g.oracle;
-        const hint = decl ? mutationHint(root, kind, decl) : "";
+        // NS-625: hs fails and the native gate passes is `stricter`: it counts only when the repository declared why.
+        const stricter = !!oracle && g.hs && !g.oracle;
+        const hint = decl ? mutationHint(root, kind, decl, { json, ...(reason !== undefined ? { stricter: reason } : stricter ? { stricter: "why hs holds this census and the native gate does not" } : {}) }) : "";
         const says = `the provider no longer emits ${removed.filter((x) => idsNow.includes(x)).join(", ") || id}; hs verify ${g.hs ? "fails" : "passes"}, ${oracle ? `the native gate ${g.oracle ? "fails" : "passes"}` : "no [adopt] oracle to run"}`;
-        return { kind, id, declaration: decl, mutation, gone, hs_failed: g.hs, oracle_failed: g.oracle, gates_failed, counts: gates_failed, status: "effective", why: gates_failed ? `${says}: counts toward establishment` : `${says}: does not count (both gates must fail)`, hint };
+        const counts = gates_failed || (stricter && reason !== undefined);
+        const why = gates_failed ? `${says}: counts toward establishment${reason !== undefined ? `; the stricter line for ${kind} is no longer needed: the native gate fails too` : ""}`
+          : stricter ? (reason !== undefined ? `${says}: stricter, counts (declared: ${reason})` : `${says}: stricter, not counted: hs holds this census and the native gate does not; to count it, add the stricter line below`)
+          : `${says}: does not count (both gates must fail)`;
+        return { kind, id, declaration: decl, mutation, gone, hs_failed: g.hs, oracle_failed: g.oracle, gates_failed, counts, status: "effective", why, hint, ...(stricter ? { stricter: true } : {}) };
       };
       if (typeof spec === "string" || spec?.declared) {
         let mutation: string;
+        let json = false;
         let decl: Declaration | null = null;
         if (typeof spec === "string") {
           const r = run(["sh", "-c", spec], wt);
@@ -972,16 +1094,22 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
             entries.push(notRun(kind, sampleOf(kind), `the declared mutation could not be applied: ${d.why}`));
             continue;
           }
-          deleteLine(wt, d.decl.path, d.decl.line);
+          const gone = removeDeclaration(wt, d.decl, spec.declared!.json === true);
+          if (!gone) {
+            entries.push(notRun(kind, sampleOf(kind), `the declared mutation could not be applied: ${spec.declared!.json ? "no JSON object holds that line" : "the line could not be removed"}`));
+            restore();
+            continue;
+          }
           decl = d.decl;
-          mutation = `deleted ${d.decl.path}:${d.decl.line}: ${d.decl.text.trim()}`;
+          json = gone.json;
+          mutation = `deleted ${gone.span}${gone.json ? " (the whole JSON object holding it)" : ""}: ${d.decl.text.trim()}`;
         }
         const changed = changedLines(wt);
         const after = prov();
         const text = changed.deleted.map((x) => x.text).join("\n") || decl?.text || "";
         const goneIds = idsNow.filter((x) => !after.ids.has(x));
         const id = goneIds.find((x) => named(x).test(text)) ?? goneIds[0] ?? idsNow.find((x) => named(x).test(text)) ?? sampleOf(kind);
-        const done = judge(id, typeof spec === "string" ? null : decl, mutation, after);
+        const done = judge(id, typeof spec === "string" ? null : decl, mutation, after, json);
         if (typeof spec === "string" && done && decl) done.declaration = decl;
         if (done) {
           restore();
@@ -1003,9 +1131,9 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
       const tries = all.slice(0, MAX_TRIES);
       let found: MutationEntry | undefined;
       for (const decl of tries) {
-        deleteLine(wt, decl.path, decl.line);
+        const gone = removeDeclaration(wt, decl, "auto") ?? { span: `${decl.path}:${decl.line}`, json: false };
         const after = prov();
-        found = judge(id, decl, `deleted ${decl.path}:${decl.line}: ${decl.text.trim()}`, after);
+        found = judge(id, decl, `deleted ${gone.span}${gone.json ? " (the whole JSON object holding it)" : ""}: ${decl.text.trim()}`, after, gone.json);
         restore();
         if (found) break;
       }
@@ -1030,8 +1158,10 @@ export function renderMutations(r: MutationsReport): string {
   const t = r.timings;
   out.push("", `  time: ${secs(t.total_ms)} in all: setup ${secs(t.setup_ms)}${t.census_ms ? ` (census ${secs(t.census_ms)})` : ""}  ·  provider (${t.provider_runs} run${t.provider_runs === 1 ? "" : "s"}) ${secs(t.provider_ms)}  ·  hs verify ${secs(t.hs_ms)}${r.oracle ? `  ·  native gate ${secs(t.oracle_ms)}` : ""}`);
   const keep = r.mutations.filter((m) => m.counts && m.hint);
+  const stricter = r.mutations.filter((m) => m.stricter && !m.counts && m.hint);
   if (keep.length) out.push("", `${keep.length} of 3 kinds confirmed. Add ${keep.length === 3 ? "these" : "the confirmed ones"} to .haystack and hs adopt parity runs missing ${keep.map((m) => m.kind).join(", ")} from them:`, "", keep.map((m) => m.hint).join("\n\n"));
   else out.push("", "No kind is confirmed yet: none counts toward establishing parity.");
+  if (stricter.length) out.push("", `${stricter.map((m) => m.kind).join(", ")}: stricter, not counted. hs fails and the native gate passes, so hs holds a census the native gate does not; if that is intended, say so and it counts:`, "", stricter.map((m) => m.hint).join("\n\n"));
   return out.join("\n");
 }
 
@@ -1098,8 +1228,8 @@ export function renderParity(r: ParityRun): string {
     out.push("", "Next:", ...(r.baseline?.next ?? []).map((n) => `  - ${n}`));
     return out.join("\n");
   }
-  const notRun = r.cases.filter((c) => c.verdict === "not run" || c.verdict === "ineffective");
-  const stricter = r.cases.filter((c) => c.verdict === "stricter");
+  const notRun = r.cases.filter((c) => c.verdict === "not run" || c.verdict === "ineffective" || (c.verdict === "stricter" && c.counted === false));
+  const stricter = r.cases.filter((c) => c.verdict === "stricter" && c.counted !== false);
   const ran = r.cases.length - notRun.length;
   const unrun = notRun.some((c) => c.why.includes("[adopt.mutations]")) ? " (no [adopt.mutations])" : notRun.some((c) => c.why.startsWith("no oracle")) ? " (no [adopt] oracle)" : "";
   out.push("", ...timingLines(r), ...(r.timings ? [""] : []));

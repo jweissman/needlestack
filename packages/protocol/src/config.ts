@@ -365,7 +365,11 @@ export interface HaystackConfig {
   adopt?: {
     provider?: string;
     oracle?: string;
-    mutations?: Record<string, string | { declared?: { file: string; line?: number; locator?: string } }>;
+    /**
+     * missing_KIND: a command, or `declared` (a line, or a locator; `json = true` removes the whole JSON object holding it, NS-628) and
+     * `stricter` (NS-625): why hs holds a census the native gate does not, which is what lets such a case count.
+     */
+    mutations?: Record<string, string | { declared?: { file: string; line?: number; locator?: string; json?: boolean }; stricter?: string }>;
     /**
      * NS-476: what a throwaway worktree needs before any case runs (a fresh worktree has none of the checkout's
      * git-ignored files). `link` symlinks those paths from the main checkout (e.g. ["node_modules"]); `setup` is a

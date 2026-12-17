@@ -406,6 +406,15 @@ Each step leaves the native gate in charge until the evidence says otherwise
    declared = { file = "doc/features/travel.feature", locator = "@PIN-2" }
    ```
 
+   A JSON id field goes with its whole enclosing object (comma handled, so the file
+   still parses; the receipt names the span): `declared = { file = "doc/feature-map.json",
+   locator = '"id": "trade"', json = true }`. A mutation that fails hs verify while the
+   native gate passes is `stricter` (hs holds a census it never did); it counts only
+   with `stricter = "why"` in that table (check and parity agree), else it is
+   "stricter, not counted" and parity stays incomplete. Text inputs over 1,000,000
+   bytes are searched, and declarations by form (JSON or YAML id value, table first
+   cell, bare `@tag`) rank before prose.
+
    `hs adopt mutations check` finds these for you, in a throwaway worktree: it
    tries the lines of the provider's `inputs` that name a sample identity (at
    most 6 per kind, never a file that only proves a pin), confirms the provider

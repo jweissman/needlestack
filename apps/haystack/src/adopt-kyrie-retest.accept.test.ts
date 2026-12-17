@@ -141,7 +141,7 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
     expect(r.code).toBe(1);
   }, T);
 
-  test.failing("1. check: without the declaration the pin is 'stricter, not counted', and the line to add is printed", () => {
+  test("1. check: without the declaration the pin is 'stricter, not counted', and the line to add is printed", () => {
     const root = repo();
     const r = check(root);
     const pin = entry(json(r.out), "pin");
@@ -154,7 +154,7 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
     expect(text.out).toContain('stricter = "');
   }, T);
 
-  test.failing("2. parity: the same outcome is 'stricter, not counted', stays not run, and parity is not established (it agrees with the check)", () => {
+  test("2. parity: the same outcome is 'stricter, not counted', stays not run, and parity is not established (it agrees with the check)", () => {
     const root = repo({ config: DECLARED + PIN });
     const p = parity(root);
     const pin = caseOf(p.report, "missing pin");
@@ -167,7 +167,7 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
     expect(p.code).toBe(1);
   }, T);
 
-  test.failing("3. declared: it counts in the check (exit 0) and in parity (12 of 12, established), and the reason is kept", () => {
+  test("3. declared: it counts in the check (exit 0) and in parity (12 of 12, established), and the reason is kept", () => {
     const root = repo({ config: DECLARED + PIN + STRICTER });
     const r = check(root);
     expect(r.code, r.all).toBe(0);
@@ -183,7 +183,7 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
     expect(p.code).toBe(0);
   }, T);
 
-  test.failing("4. readiness names the census hs took over under provider and census integrity", () => {
+  test("4. readiness names the census hs took over under provider and census integrity", () => {
     const root = repo({ config: DECLARED + PIN + STRICTER });
     expect(hs(root, "shadow", "--adoption").code).toBe(0);
     parity(root);
@@ -195,7 +195,7 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
     expect(said).toContain("never did");
   }, T);
 
-  test.failing("5. a kind the native gate also counts needs no declaration: once both gates fail the stricter line is reported as unneeded", () => {
+  test("5. a kind the native gate also counts needs no declaration: once both gates fail the stricter line is reported as unneeded", () => {
     const root = repo({ pins: ["PIN-1", "PIN-2", "PIN-3"], config: DECLARED + PIN + STRICTER });
     const r = check(root);
     expect(r.code, r.all).toBe(0);
@@ -211,7 +211,7 @@ describe("NS-626 acceptance: a large input is searched, not skipped", () => {
   const register = `# Open register\n\n${filler}\n\n${OPEN3}`;
   expect(register.length).toBeGreaterThan(1_000_000);
 
-  test.failing("6. the item whose only row is past 1,000,000 bytes is found at its row and its mutation is effective", () => {
+  test("6. the item whose only row is past 1,000,000 bytes is found at its row and its mutation is effective", () => {
     const root = repo({ register });
     const r = check(root);
     const item = entry(json(r.out), "item");
@@ -233,7 +233,7 @@ describe("NS-627 acceptance: structure before prose, and an open item as the sam
   const root = repo({ register, map, extra: { "doc/about.md": `# About\n\n${prose}\n` }, capabilities: ["access", "trade"] });
   const r = check(root);
 
-  test.failing("7. the common-word capability is found at its JSON id line within the tries, and its mutation counts", () => {
+  test("7. the common-word capability is found at its JSON id line within the tries, and its mutation counts", () => {
     const cap = entry(json(r.out), "capability");
     expect(cap.id).toBe("access");
     expect(cap.declaration).toMatchObject({ path: "doc/feature-map.json", source: "found" });
@@ -242,7 +242,7 @@ describe("NS-627 acceptance: structure before prose, and an open item as the sam
     expect(cap.counts).toBe(true);
   }, T);
 
-  test.failing("8. the item sample is an open item, not the closed historical row that comes first", () => {
+  test("8. the item sample is an open item, not the closed historical row that comes first", () => {
     const item = entry(json(r.out), "item");
     expect(item.id).toBe("OR-2");
     expect(item.declaration.text).toContain("| OR-2 |");
@@ -254,7 +254,7 @@ describe("NS-628 acceptance: a capability declared in JSON is removed whole", ()
   // Strict JSON, and the provider rejects a capability with no id: deleting only the id line breaks it, and removing the last element needs the comma before it to go.
   const map = `{\n  "capabilities": [\n    {\n      "id": "travel",\n      "title": "Travel",\n      "notes": ["roads", "bridges"]\n    },\n    {\n      "id": "trade",\n      "title": "Trade"\n    },\n    {\n      "id": "ledger",\n      "title": "Ledger"\n    }\n  ]\n}\n`;
 
-  test.failing("9. check: the whole enclosing object goes, the provider still runs and drops only that capability, and the receipt names the span", () => {
+  test("9. check: the whole enclosing object goes, the provider still runs and drops only that capability, and the receipt names the span", () => {
     const root = repo({ map });
     const r = check(root);
     const cap = entry(json(r.out), "capability");
@@ -268,7 +268,7 @@ describe("NS-628 acceptance: a capability declared in JSON is removed whole", ()
     expect(cap.hint).toContain("doc/feature-map.json");
   }, T);
 
-  test.failing("10. parity from declared = { file, locator, json = true }: only that capability vanishes, the object whole, both gates agree, and the case names the span", () => {
+  test("10. parity from declared = { file, locator, json = true }: only that capability vanishes, the object whole, both gates agree, and the case names the span", () => {
     const root = repo({ map, config: `\n[adopt.mutations.missing_capability]\ndeclared = { file = "doc/feature-map.json", locator = '"id": "trade"', json = true }\n` });
     const c = caseOf(parity(root).report, "missing capability");
     expect(c.removed).toEqual(["trade"]); // the provider ran on parseable JSON and still emitted travel and ledger

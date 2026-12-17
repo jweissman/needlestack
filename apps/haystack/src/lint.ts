@@ -57,6 +57,15 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     add("error", ".haystack [adopt]", "adopt-link", 'link must be a list of paths inside the repository, relative to its root (e.g. link = ["node_modules"]): no absolute path, no ..');
   const setup: unknown = config.adopt?.setup;
   if (setup !== undefined && (typeof setup !== "string" || !setup.trim())) add("error", ".haystack [adopt]", "adopt-setup", 'setup must be one command (e.g. setup = "bun install --frozen-lockfile"), run in each throwaway worktree');
+  // NS-625 / NS-628: [adopt.mutations.missing_KIND] is a command, or a table with `declared` (a locator or line; json = true) and `stricter` (why hs holds a census the native gate does not).
+  for (const [key, spec] of Object.entries(config.adopt?.mutations ?? {})) {
+    const where = `.haystack [adopt.mutations.${key}]`;
+    if (!/^missing_(item|pin|capability)$/.test(key)) add("error", where, "adopt-mutations", "the mutation kinds are missing_item, missing_pin and missing_capability");
+    else if (typeof spec === "object" && spec) {
+      if (spec.stricter !== undefined && (typeof spec.stricter !== "string" || !spec.stricter.trim())) add("error", where, "adopt-stricter", 'stricter must say why in words (stricter = "hs holds the census of authored scenario ids; the native gate never did")');
+      if (spec.declared?.json !== undefined && typeof spec.declared.json !== "boolean") add("error", where, "adopt-json", "declared json must be true or false");
+    }
+  }
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.permissions === undefined) add("warning", `.haystack [support.${name}]`, "support-permissions", `support task ${name} declares no permissions: agents and MCP cannot run it; add permissions = [...]`);

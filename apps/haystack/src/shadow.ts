@@ -360,6 +360,8 @@ export async function observeAdoption(ctx: import("./execute.ts").RunContext): P
 
 
 export interface Readiness {
+  /** NS-625: the declared stricter censuses that counted in the latest parity run. */
+  stricter?: { case: string; why: string }[];
   days: number;
   need: number;
   observed: string[];
@@ -431,6 +433,8 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
     return { case: name, seen: seen.some((c) => c.verdict === "agree" || c.verdict === "stricter" || c.verdict === "disagree"), agreed: latest?.verdict === "agree" || latest?.verdict === "stricter", ...(latest ? { latest: `${latest.verdict}: ${latest.why}` } : {}) };
   });
   const latestRun = runs.at(-1);
+  // NS-625: the cases that counted because the repository declared hs holds a stricter census than the native gate.
+  const stricter = (latestRun?.cases ?? []).filter((c) => c.verdict === "stricter" && c.counted && c.stricter).map((c) => ({ case: c.case, why: c.stricter! }));
   const completeness = latestRun ? (latestRun.completeness ?? completenessOf(latestRun.cases)) : undefined;
   const blockers: string[] = [];
   if (observed.length < need) blockers.push(`${observed.length} of ${need} revisions observed${compat.dropped ? ` (${compat.dropped} earlier observation${compat.dropped === 1 ? "" : "s"} dropped: ${compat.reasons.map((r) => r.reason).join(", ")} changed)` : ""}`);
@@ -449,7 +453,7 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
     if (disagreeing.length) blockers.push(`acceptance not agreeing in the latest run: ${disagreeing.join(", ")}`);
   }
   const disposition = blockers.length ? `not ready: ${blockers[0]}${blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ""}` : `no known blocker: ${observed.length} revisions agree with the native gate and every acceptance case agreed; promotion is a person's decision (hs adopt promote)`;
-  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), ...(compat.kept || compat.dropped ? { window: compat } : {}), blockers, disposition };
+  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), ...(compat.kept || compat.dropped ? { window: compat } : {}), blockers, disposition, ...(stricter.length ? { stricter } : {}) };
 }
 
 /** NS-581: readiness is not one verdict: what hs is trusted with is several responsibilities, each at its own stage. */
@@ -483,7 +487,7 @@ export function responsibilitiesOf(r: Readiness, config: { support?: Record<stri
   const prov = r.observed.length
     ? integrity.length
       ? { status: "blocked" as const, reasons: integrity }
-      : trial([...windowNote, r.identityChanges.length ? `identities changed at ${n(r.identityChanges.length, "revision")}: ${r.identityChanges.map((c) => c.what).join("; ")}` : "no identity changed between observed revisions"], "the provider is deterministic and its snapshots were accepted at every observed revision")
+      : trial([...windowNote, ...(r.stricter ?? []).map((x) => `hs holds a stricter census than the native gate (declared, ${x.case}): ${x.why}`), r.identityChanges.length ? `identities changed at ${n(r.identityChanges.length, "revision")}: ${r.identityChanges.map((c) => c.what).join("; ")}` : "no identity changed between observed revisions"], "the provider is deterministic and its snapshots were accepted at every observed revision")
     : { status: "blocked" as const, reasons: ["no revision observed yet: hs shadow --adoption observes one"] };
   const gate = r.blockers.length
     ? r.blockers.map((b) => (b.startsWith("parity incomplete:") && r.completeness ? `parity incomplete: ${r.completeness.run}/${r.completeness.required} cases run; not run: ${r.completeness.not_run.join(", ")}` : b))

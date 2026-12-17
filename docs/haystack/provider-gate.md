@@ -141,6 +141,28 @@ kind, one provider run each. A declaration is a command, or a place:
 declared = { file = "doc/features/travel.feature", locator = "@PIN-2" }   # the first line holding the text; or line = 7
 ```
 
+Search is not stopped by size: a text input of any ordinary size is searched line by line (binary files are skipped).
+Lines that declare by their form rank first: a JSON or YAML id value, a markdown table's first cell, a bare `@tag`,
+before prose that merely mentions the id; an item sample is an open item when there is one.
+
+A JSON id field is removed with its whole enclosing object or array element, the comma handled, so the file still
+parses and the provider still runs; the receipt names the span (`doc/feature-map.json:12-15`). In a place declaration
+write `declared = { file = "doc/feature-map.json", locator = '"id": "trade"', json = true }`; the check finds and offers it
+for an id field of a `.json` file.
+
+A mutation that removes the identity, fails `hs verify` and leaves the native gate green is `stricter`: hs holds a census
+(say, authored scenario ids) the native gate never did. It counts only when the repository says so, in the check and in
+parity alike; otherwise it is "stricter, not counted", the case stays not run, and the line to add is printed:
+
+```toml
+[adopt.mutations.missing_pin]
+declared = { file = "doc/features/travel.feature", locator = "@PIN-2" }
+stricter = "hs holds the census of authored scenario ids; the native gate never did"
+```
+
+The readiness report names a declared census under "provider and census integrity". If the native gate later fails the
+same mutation too, the `stricter` line is reported as no longer needed.
+
 A mutation that runs but leaves the identity in place is reported `ineffective: removed X, provider still emits Y;
 the declaration appears to be Z`, in the check and in `hs adopt parity`; it does not count as run.
 `hs shadow report --gate-readiness` also says, per responsibility (read-side queries, provider and census integrity,
