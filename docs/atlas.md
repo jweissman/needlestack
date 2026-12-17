@@ -130,11 +130,10 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a sprint ranks each stream by severity × prevalence and lifts the plan while it runs → apps/haystack/src/sprint.test.ts › `streams and sprints: each stream ranked by severity × prevalence; the sprint file is read back and lifts the plan`
 
 ### E. Health and the fleet
-- `health` One meter from three facets of the register (defects, features, debt), and repositories side by side, read-only (docs/decisions/2026-12-03-each-tool-alone.md)
+- `health` One meter from three facets of the register (defects, features, debt) (docs/decisions/2026-12-03-each-tool-alone.md)
   - pin: an item's kind or hashtag puts it in one facet → apps/haystack/src/health.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
   - pin: roles are read from the register, and only committed work is promised → apps/haystack/src/health.test.ts › `roles are read from what the register says: observations, candidates, commitments; only committed work is promised (NS-302)`
   - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → apps/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
-  - pin: the fleet is read-only and a P0 anywhere comes first → apps/haystack/src/health.test.ts › `the fleet: repositories side by side, read-only; a P0 anywhere comes first; your own list is kept in a file`
 
 - `integration` Fitting into a repository the way Haystack first fit Kyrie: one script first in the fast check, evidence read where it lives
   - pin: literal it.each tables are pins too → apps/haystack/src/integration.test.ts › literal it.each tables are pins too: each row is a test named as the runner names it

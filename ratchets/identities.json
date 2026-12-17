@@ -804,7 +804,6 @@
     "haystack/without-an-authored-atlas-capability-paths-become-the-hierarchy",
     "health/an-item-s-kind-or-hashtag-puts-it-in-one-facet",
     "health/roles-are-read-from-the-register-and-only-committed-work-is-promised",
-    "health/the-fleet-is-read-only-and-a-p0-anywhere-comes-first",
     "health/the-meter-weighs-defects-by-priority-features-by-delivery-and-proof-debt-with-slipped-ratchets-nothing-to-read-is-unknown",
     "integration/a-quarantined-spec-s-proofs-do-not-hold-and-validate-picks-what-a-target-claims",
     "integration/hs-init-wires-hs-verify-first-into-the-fast-check-and-ci",
