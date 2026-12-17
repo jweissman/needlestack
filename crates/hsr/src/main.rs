@@ -126,6 +126,15 @@ fn run() -> Result<u8> {
     };
     if words[0] == "verify" {
         let snapshot = snapshot::Snapshot::read(root, config, &revision);
+        // NS-621: the lint inside verify has the rules the front door hands lint over for; the same conditions apply.
+        if front::active() && lint::needs_typescript(root, &snapshot.config, &snapshot.register, &snapshot.atlas) {
+            let mut command = front::reference(root)?;
+            command.args(&args);
+            if json_output {
+                command.arg("--json");
+            }
+            return Ok(command.status()?.code().unwrap_or(2).clamp(0, 255) as u8);
+        }
         let verdicts = snapshot.verify(root);
         let ok = verdicts.iter().all(|v| v["verdict"] == "holds");
         write_json(&json!({"verdicts":verdicts}))?;
@@ -279,7 +288,7 @@ fn run() -> Result<u8> {
                 }
                 "lint" => {
                     // NS-619: rules only the TypeScript hs has: hand over where one could fire.
-                    if front::active() && lint::needs_typescript(root, &config, &atlas) {
+                    if front::active() && lint::needs_typescript(root, &config, &facts, &atlas) {
                         return front::hand_over(&original);
                     }
                     let output = lint::report(root, &config, &facts, &atlas);

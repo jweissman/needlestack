@@ -42,14 +42,14 @@ export const REQUESTS: { op: string; args?: Record<string, unknown> }[] = [
   { op: "nope" },
 ];
 
-async function run(command: string, root: string, requests: typeof REQUESTS): Promise<unknown[]> {
+async function run(command: string, root: string, requests: typeof REQUESTS, extra: Record<string, string> = {}): Promise<unknown[]> {
   const argv = [...command.split(/\s+/).filter(Boolean)];
   // "hs" means this repository's hs, so the harness needs nothing installed.
   if (argv[0] === "hs") argv.splice(0, 1, process.execPath, join(import.meta.dir, "../apps/haystack/src/cli.ts"));
   const [bin, ...rest] = argv;
   const kernelAt = rest.indexOf("kernel");
   const args = kernelAt >= 0 ? [...rest.slice(0, kernelAt), "--root", root, ...rest.slice(kernelAt)] : [...rest, "--root", root];
-  const p = Bun.spawn([bin!, ...args], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+  const p = Bun.spawn([bin!, ...args], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined, ...extra } });
   p.stdin.write(requests.map((r, k) => JSON.stringify({ id: k + 1, ...r })).join("\n") + "\n");
   p.stdin.end();
   const out = await new Response(p.stdout).text();
@@ -283,6 +283,28 @@ export function lintShapes(): [string, string][] {
     "lint assess-key": { ".haystack": `${BASE}[assess]\nbogus = 1\n` },
     "lint gate-requirement": { ".haystack": `${BASE}[gate.ship]\nrequires = ["pin:nothing"]\n` },
     "lint stream-where": { ".haystack": `${BASE}[stream.s]\nwhere = "nonsense = ("\n` },
+    // NS-621: the selector language, judged natively: every way a selector fails to read, and epic coverage.
+    "lint selector unclosed quote": { ".haystack": `${BASE}[stream.s]\nwhere = 'what ~ "open'\n` },
+    "lint selector lone bang": { ".haystack": `${BASE}[stream.s]\nwhere = "kind ! defect"\n` },
+    "lint selector in without list": { ".haystack": `${BASE}[epic.e]\nwhere = "kind in defect"\n` },
+    "lint selector list not closed": { ".haystack": `${BASE}[epic.e]\nwhere = "kind in (defect, feature"\n` },
+    "lint selector paren not closed": { ".haystack": `${BASE}[stream.s]\nwhere = "(kind = defect"\n` },
+    "lint selector not a comparison": { ".haystack": `${BASE}[stream.s]\nwhere = "kind is defect"\n` },
+    "lint selector trailing": { ".haystack": `${BASE}[stream.s]\nwhere = "kind = defect pri"\n` },
+    "lint selector value expected": { ".haystack": `${BASE}[stream.s]\nwhere = "kind = ,"\n` },
+    "lint selector unknown field": { ".haystack": `${BASE}[epic.e]\nwhere = "colour = red or kind = defect"\n` },
+    "lint selector stream in epic": { ".haystack": `${BASE}[stream.a]\nwhere = "kind = defect"\n[epic.e]\nwhere = "stream = a"\n` },
+    "lint selector epic in stream": { ".haystack": `${BASE}[stream.s]\nwhere = "epic = e"\n` },
+    "lint selector no where": { ".haystack": `${BASE}[stream.s]\nabout = "none"\n[epic.e]\nabout = "none"\n` },
+    "lint selector empty where": { ".haystack": `${BASE}[stream.s]\nwhere = ""\n` },
+    "lint selector where not text": { ".haystack": `${BASE}[stream.s]\nwhere = 3\n` },
+    "lint selector unicode quote": { ".haystack": `${BASE}[stream.s]\nwhere = "what ~ \\"é🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎🍎"\n` },
+    "lint epic covers all": { ".haystack": `${BASE}[epic.d]\nwhere = "kind = defect"\n[epic.f]\nwhere = "kind = feature"\n` },
+    "lint epic covers pri": { ".haystack": `${BASE}[epic.urgent]\nwhere = "pri <= P1 and not state = held"\n` },
+    "lint epic words compared": { ".haystack": `${BASE}[epic.e]\nwhere = "what > apple"\n` },
+    "lint epic uncovered many": { ".haystack": `${BASE}[epic.e]\nwhere = "id = Y-1"\n`, "register.md": "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n" + [1, 2, 3, 4, 5, 6, 7].map((n) => `| Y-${n} | item ${n} | defect | open | P${n % 4} |\n`).join("") + "| I-1 | the frame | initiative | open | P1 |\n" },
+    "lint epic initiative covers": { ".haystack": `${BASE}[epic.e]\nwhere = "id = X-1"\n`, "register.md": "| id | what | kind | state | pri | initiative |\n| --- | --- | --- | --- | --- | --- |\n| X-1 | a defect | defect | open | P1 | |\n| X-2 | a feature | feature | open | P2 | I-1 |\n| X-3 | another | feature | open | P2 | |\n| I-1 | frame | initiative | open | P1 | |\n" },
+    "lint epic uncovered one": { ".haystack": `${BASE}[epic.e]\nwhere = "kind = defect"\n[stream.s]\nwhere = "state = open"\n` },
     "lint initiative": { ".haystack": `${BASE}[initiative.i]\nper_sprint = "bad"\n` },
     "lint support-script-undescribed": { ".haystack": BASE, "script/run": "#!/bin/sh\ntrue\n" },
   };
@@ -384,6 +406,14 @@ export async function porcelain(native: string): Promise<{ name: string; command
         if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
         if (command[1] === "show" && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
         out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
+      }
+      // NS-621: the kernel's verify judges lint too, so a lint shape gets the same verify answer: handed over where lint hands over.
+      if (name.startsWith("lint ")) {
+        const t = performance.now();
+        const request = [{ op: "verify", args: { tasks: false } }];
+        const a = await run("hs kernel", root, request);
+        const b = await run(`${native} kernel`, root, request, { HS_FALLBACK: join(REPO, "bin/hs") });
+        out.push({ name, command: "kernel verify", ms: [0, performance.now() - t] as [number, number], diffs: differences(comparable(a[0]), comparable(b[0])) });
       }
     }
     return out;

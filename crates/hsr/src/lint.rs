@@ -82,6 +82,7 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
                     boundary.keys().cloned().collect::<Vec<_>>().join(", ")));
         }
     }
+    selector_errors(config, &mut report);
     // Index each source's rows once, then visit just the lines in each table.
     let mut by_source = std::collections::HashMap::<&str, Vec<&Item>>::new();
     for item in &facts.items {
@@ -198,6 +199,9 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
             }
         }
         add_fault(&mut report, fault, "structure", "register");
+    }
+    if let Ok(Some(text)) = epic_uncovered(config, facts) {
+        report.add("warning", ".haystack [epic.*]", "epic-uncovered", text);
     }
     let custom = &config["register"]["states"];
     let mut states = vec!["open", "active", "held", "closed"];
@@ -405,10 +409,9 @@ fn pin_proofs_need_typescript(root: &Path, source: &str, atlas: &Atlas) -> bool 
     })
 }
 
-/// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [epic.*] (epic-uncovered needs the
-/// selector language), [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door
+/// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door
 /// hands lint over whenever one could fire, so it never answers differently. The parity shapes (scripts/parity.ts) hold this.
-pub fn needs_typescript(root: &Path, config: &Value, atlas: &Atlas) -> bool {
+pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> bool {
     let table = |name: &str| config[name].as_object().filter(|table| !table.is_empty());
     let any_with = |name: &str, keys: &[&str]| {
         table(name).is_some_and(|table| keys.iter().any(|key| table.contains_key(*key)))
@@ -421,7 +424,7 @@ pub fn needs_typescript(root: &Path, config: &Value, atlas: &Atlas) -> bool {
             })
         })
     };
-    if ["epic", "missions", "support", "alias", "assess", "stream", "initiative", "gate"]
+    if ["missions", "support", "alias", "assess", "initiative", "gate"]
         .iter()
         .any(|name| table(name).is_some())
         || any_with("land", &["publish", "queue_support", "ci_poll", "ci_timeout"])
@@ -432,6 +435,10 @@ pub fn needs_typescript(root: &Path, config: &Value, atlas: &Atlas) -> bool {
         || entries_with("measure", &["command"])
         || entries_with("ratchet", &["command", "from", "pattern", "plus"])
     {
+        return true;
+    }
+    // A selector hsr reads exactly is judged here (selector_errors, epic_uncovered); any other shape is the TypeScript's.
+    if !selectors_readable(config) || epic_uncovered(config, facts).is_err() {
         return true;
     }
     // support-script-undescribed and support-name-collision read the support directory's tracked executables.
@@ -457,6 +464,82 @@ pub fn needs_typescript(root: &Path, config: &Value, atlas: &Atlas) -> bool {
     config["atlas"]["source"]
         .as_str()
         .is_some_and(|source| pin_proofs_need_typescript(root, source, atlas))
+}
+
+/// The `where` of each entry of [stream] or [epic], when every entry is a table and every `where` is a string or absent.
+fn selectors<'a>(config: &'a Value, table: &str) -> Option<Vec<(&'a str, &'a str)>> {
+    let Some(entries) = config.get(table) else { return Some(Vec::new()) };
+    let mut out = Vec::new();
+    for (name, entry) in entries.as_object()? {
+        let entry = entry.as_object()?;
+        let src = match entry.get("where") {
+            None => "",
+            Some(src) => src.as_str()?,
+        };
+        out.push((name.as_str(), src));
+    }
+    Some(out)
+}
+
+/// Whether [stream] and [epic] are shaped so that selector_errors and epic_uncovered say what the TypeScript hs says.
+fn selectors_readable(config: &Value) -> bool {
+    let sound = |table: &str, inside: &str| {
+        selectors(config, table).is_some_and(|entries| {
+            // An error whose words cannot be reproduced exactly (not said) is the TypeScript's to word.
+            entries.iter().all(|(_, src)| crate::select::selector_in(src, Some(inside)).err().is_none_or(|error| error.said))
+        })
+    };
+    sound("stream", "stream") && sound("epic", "epic")
+}
+
+/// NS-410, NS-436: a stream's or an epic's selector must parse, name only fields items have, and not use `stream` or `epic`.
+fn selector_errors(config: &Value, report: &mut Report) {
+    for (table, rule) in [("stream", "stream-where"), ("epic", "epic-where")] {
+        for (name, src) in selectors(config, table).unwrap_or_default() {
+            if let Err(error) = crate::select::selector_in(src, Some(table)) {
+                report.add("error", &format!(".haystack [{table}.{name}]"), rule, error.why);
+            }
+        }
+    }
+}
+
+/// NS-436: once any epic is declared, work in no epic is one warning, so coverage can be driven to zero. Err where an item
+/// meets a comparison this cannot make exactly as JavaScript does; Ok(None) when no epic is declared, one selector is
+/// faulty (epic-where says so instead) or every work item is covered.
+fn epic_uncovered(config: &Value, facts: &Facts) -> Result<Option<String>, crate::select::Unsupported> {
+    let epics = selectors(config, "epic").unwrap_or_default();
+    if epics.is_empty() {
+        return Ok(None);
+    }
+    let mut picks = Vec::new();
+    for (_, src) in &epics {
+        match crate::select::selector_in(src, Some("epic")) {
+            Ok(node) => picks.push(node),
+            Err(error) if error.said => return Ok(None),
+            Err(error) => return Err(error),
+        }
+    }
+    let mut ids = Vec::new();
+    for item in facts.items.iter().filter(|item| item.kind != "initiative") {
+        let get = |field: &str| crate::select::base_field(item, &config["health"], field);
+        let mut member = item.initiative.as_deref().is_some_and(|name| !name.is_empty());
+        for pick in &picks {
+            member |= crate::select::matches(pick, &get)?;
+        }
+        if !member {
+            ids.push(item.id.as_str());
+        }
+    }
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    let n = ids.len();
+    Ok(Some(format!(
+        "{n} item{} in no epic ({}{}); hs epics lists them",
+        if n == 1 { " is" } else { "s are" },
+        ids[..n.min(5)].join(", "),
+        if n > 5 { ", …" } else { "" }
+    )))
 }
 
 /// NS-458: a pin whose proof names a test its file does not declare cannot hold; usually a name with ; ( ) written without

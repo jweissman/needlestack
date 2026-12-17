@@ -5,13 +5,33 @@
 use crate::register::Item;
 use serde_json::Value;
 
+/// A selector this cannot read exactly as the TypeScript does. When `said`, it is a fault the TypeScript words (a selector
+/// that does not parse, a field items lack) and `why` is its exact message, which lint prints (NS-621); otherwise the
+/// caller hands the command over.
 #[derive(Debug)]
-pub struct Unsupported(#[allow(dead_code)] pub String);
+pub struct Unsupported {
+    pub why: String,
+    pub said: bool,
+}
 
 type Parsed<T> = Result<T, Unsupported>;
 
 fn unsupported<T>(why: impl Into<String>) -> Parsed<T> {
-    Err(Unsupported(why.into()))
+    Err(Unsupported { why: why.into(), said: false })
+}
+
+fn said<T>(message: String) -> Parsed<T> {
+    Err(Unsupported { why: message, said: true })
+}
+
+/// JavaScript's `text.trim().slice(0, 20)`; None where this cannot be exact (a character Rust and JavaScript trim differently,
+/// or a cut inside a surrogate pair).
+fn js_head(text: &str) -> Option<String> {
+    if text.contains(['\u{85}', '\u{feff}']) {
+        return None;
+    }
+    let units: Vec<u16> = text.trim().encode_utf16().take(20).collect();
+    String::from_utf16(&units).ok()
 }
 
 pub enum Node {
@@ -31,7 +51,17 @@ pub enum Field {
 
 const MARK: char = '\u{0}';
 
+fn cannot_read<T>(rest: &[char]) -> Parsed<T> {
+    match js_head(&rest.iter().collect::<String>()) {
+        Some(head) => said(format!("selector: cannot read \"{head}\"")),
+        None => unsupported("unreadable selector"),
+    }
+}
+
 fn tokens(src: &str) -> Parsed<Vec<String>> {
+    if src.contains(['\u{85}', '\u{feff}']) {
+        return unsupported("a space only one of the two reads");
+    }
     let chars: Vec<char> = src.chars().collect();
     let mut out = Vec::new();
     let mut at = 0;
@@ -54,7 +84,7 @@ fn tokens(src: &str) -> Parsed<Vec<String>> {
             at += 1;
         } else if c == '"' {
             let Some(end) = chars[at + 1..].iter().position(|x| *x == '"') else {
-                return unsupported("unclosed quote");
+                return cannot_read(&chars[at..]);
             };
             out.push(format!("{MARK}{}", chars[at + 1..at + 1 + end].iter().collect::<String>()));
             at += end + 2;
@@ -64,7 +94,7 @@ fn tokens(src: &str) -> Parsed<Vec<String>> {
                 at += 1;
             }
             if at == start {
-                return unsupported("unreadable selector");
+                return cannot_read(&chars[at..]);
             }
             out.push(chars[start..at].iter().collect());
         }
@@ -72,12 +102,13 @@ fn tokens(src: &str) -> Parsed<Vec<String>> {
     Ok(out)
 }
 
-struct Parser {
+struct Parser<'a> {
+    src: &'a str,
     t: Vec<String>,
     k: usize,
 }
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> Option<&str> {
         self.t.get(self.k).map(String::as_str)
     }
@@ -87,12 +118,12 @@ impl Parser {
     fn next(&mut self) -> Parsed<String> {
         let token = self.t.get(self.k).cloned();
         self.k += 1;
-        token.map_or_else(|| unsupported("ends too soon"), Ok)
+        token.map_or_else(|| said(format!("selector: \"{}\" ends too soon", self.src)), Ok)
     }
     fn value(&mut self) -> Parsed<String> {
         let v = self.next()?;
         if matches!(v.as_str(), "(" | ")" | ",") {
-            return unsupported("expected a value");
+            return said(format!("selector: expected a value, found \"{v}\""));
         }
         Ok(v.strip_prefix(MARK).map(str::to_owned).unwrap_or(v))
     }
@@ -121,7 +152,7 @@ impl Parser {
             self.next()?;
             let e = self.or()?;
             if self.next()? != ")" {
-                return unsupported("a ( is not closed");
+                return said(format!("selector: a \"(\" is not closed in \"{}\"", self.src));
             }
             return Ok(e);
         }
@@ -129,7 +160,7 @@ impl Parser {
         let op = self.next()?;
         if op.to_lowercase() == "in" {
             if self.next()? != "(" {
-                return unsupported("in needs a list");
+                return said(format!("selector: \"{field} in\" needs a list: {field} in (a, b)"));
             }
             let mut values = vec![self.value()?];
             while self.peek() == Some(",") {
@@ -137,22 +168,23 @@ impl Parser {
                 values.push(self.value()?);
             }
             if self.next()? != ")" {
-                return unsupported("the list is not closed");
+                return said(format!("selector: the list after \"{field} in\" is not closed"));
             }
             return Ok(Node::In { field, values });
         }
         if !["=", "!=", "<", "<=", ">", ">=", "~"].contains(&op.as_str()) {
-            return unsupported("not a comparison");
+            return said(format!("selector: \"{op}\" is not a comparison (= != < <= > >= ~ in)"));
         }
         Ok(Node::Cmp { field, cmp: op, value: self.value()? })
     }
 }
 
 pub fn parse(src: &str) -> Parsed<Node> {
-    let mut p = Parser { t: tokens(src)?, k: 0 };
+    let mut p = Parser { src, t: tokens(src)?, k: 0 };
     let tree = p.or()?;
     if p.k < p.t.len() {
-        return unsupported("unexpected token");
+        let token = &p.t[p.k];
+        return said(format!("selector: unexpected \"{}\" in \"{src}\"", token.strip_prefix(MARK).unwrap_or(token)));
     }
     Ok(tree)
 }
@@ -179,15 +211,25 @@ fn known(inside: bool) -> Vec<&'static str> {
     .collect()
 }
 
-/// A selector over items, parsed once; a field outside the known ones is Unsupported (the TypeScript says so in words).
+/// A selector over items, parsed once; a field outside the known ones is an error the TypeScript words (register.ts itemSelector).
 /// `inside`: a stream's or an epic's own `where`, which may not read `stream` or `epic`.
 pub fn selector(src: &str, inside: bool) -> Parsed<Node> {
+    selector_in(src, inside.then_some("stream"))
+}
+
+/// As `selector`, naming what the selector sits in ("stream" or "epic") for the words of an error.
+pub fn selector_in(src: &str, inside: Option<&str>) -> Parsed<Node> {
     let tree = parse(src)?;
     let mut used = Vec::new();
     fields_of(&tree, &mut used);
-    let known = known(inside);
-    if used.iter().any(|f| !known.contains(&f.as_str())) {
-        return unsupported("unknown field");
+    let known = known(inside.is_some());
+    if let Some(bad) = used.iter().find(|f| !known.contains(&f.as_str())) {
+        return match inside {
+            Some(inside) if matches!(bad.as_str(), "stream" | "epic") => said(format!(
+                "selector: a {inside}'s where cannot use \"{bad}\" (streams and epics are what selectors pick, not what they read): \"{src}\""
+            )),
+            _ => said(format!("no field \"{bad}\"; the fields are {}", known.join(", "))),
+        };
     }
     Ok(tree)
 }
@@ -365,5 +407,33 @@ mod tests {
     fn an_ordered_comparison_of_words_is_not_guessed() {
         let tree = selector("what > apple", false).unwrap();
         assert!(matches(&tree, &|_| Field::One("zebra".to_owned())).is_err());
+    }
+
+    fn said(src: &str, inside: Option<&str>) -> String {
+        let error = selector_in(src, inside).err().unwrap();
+        assert!(error.said, "{src}: not worded");
+        error.why
+    }
+
+    // NS-621: a selector that fails is worded as packages/lang/src/select.ts and register.ts itemSelector word it.
+    #[test]
+    fn a_failing_selector_is_worded_as_the_typescript_words_it() {
+        assert_eq!(said("", None), "selector: \"\" ends too soon");
+        assert_eq!(said("kind =", None), "selector: \"kind =\" ends too soon");
+        assert_eq!(said("kind = ,", None), "selector: expected a value, found \",\"");
+        assert_eq!(said("(kind = x y", None), "selector: a \"(\" is not closed in \"(kind = x y\"");
+        assert_eq!(said("(kind = x", None), "selector: \"(kind = x\" ends too soon");
+        assert_eq!(said("kind in x", None), "selector: \"kind in\" needs a list: kind in (a, b)");
+        assert_eq!(said("kind in (a, b c", None), "selector: the list after \"kind in\" is not closed");
+        assert_eq!(said("kind is x", None), "selector: \"is\" is not a comparison (= != < <= > >= ~ in)");
+        assert_eq!(said("kind = x y", None), "selector: unexpected \"y\" in \"kind = x y\"");
+        assert_eq!(said("what ~ \"open", None), "selector: cannot read \"\"open\"");
+        assert_eq!(said("kind ! x", None), "selector: cannot read \"! x\"");
+        assert!(said("colour = red", None).starts_with("no field \"colour\"; the fields are id, what, kind"));
+        assert_eq!(
+            said("stream = a", Some("epic")),
+            "selector: a epic's where cannot use \"stream\" (streams and epics are what selectors pick, not what they read): \"stream = a\""
+        );
+        assert!(selector_in("stream = a", None).is_ok());
     }
 }

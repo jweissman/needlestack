@@ -85,6 +85,9 @@ impl Warm {
     }
 }
 
+/// The code of a refusal that is no refusal: the request is the TypeScript hs's to answer (NS-621).
+const HANDOVER: &str = "handover";
+
 struct Refused {
     code: &'static str,
     message: String,
@@ -133,37 +136,47 @@ struct Response<'a> {
 }
 
 impl Kernel<'_> {
+    /// Hands a verify to the TypeScript hs and relays its answer: a configured [gate.verify], or a repository with a
+    /// table or key whose lint rules only the TypeScript hs has (NS-621).
+    fn delegate(&self, request: &Value, output: &mut impl Write) -> Result<u8> {
+        let id = &request["id"];
+        let result = (|| -> Result<u8> {
+            let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+            let child = crate::front::reference(self.root)?
+                .args(["kernel", "verify", &args.to_string()])
+                .output()?;
+            let mut response: Value = serde_json::from_slice(&child.stdout).map_err(|error| {
+                format!(
+                    "configured verify: {error}: {}",
+                    String::from_utf8_lossy(&child.stderr)
+                )
+            })?;
+            response["id"] = id.clone();
+            send(output, &response)?;
+            Ok(child.status.code().unwrap_or(2).clamp(0, 255) as u8)
+        })();
+        match result {
+            Ok(code) => Ok(code),
+            Err(error) => {
+                send(output, &rejection(id, Refused::failed(error)))?;
+                Ok(2)
+            }
+        }
+    }
+
     fn answer(&mut self, request: &Value, output: &mut impl Write) -> Result<u8> {
         let id = &request["id"];
         if request["op"] == "verify"
             && snapshot::config(self.root)
                 .is_ok_and(|config| config["gate"].get("verify").is_some())
         {
-            let result = (|| -> Result<u8> {
-                let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
-                let child = crate::front::reference(self.root)?
-                    .args(["kernel", "verify", &args.to_string()])
-                    .output()?;
-                let mut response: Value =
-                    serde_json::from_slice(&child.stdout).map_err(|error| {
-                        format!(
-                            "configured verify: {error}: {}",
-                            String::from_utf8_lossy(&child.stderr)
-                        )
-                    })?;
-                response["id"] = id.clone();
-                send(output, &response)?;
-                Ok(child.status.code().unwrap_or(2).clamp(0, 255) as u8)
-            })();
-            return match result {
-                Ok(code) => Ok(code),
-                Err(error) => {
-                    send(output, &rejection(id, Refused::failed(error)))?;
-                    Ok(2)
-                }
-            };
+            return self.delegate(request, output);
         }
-        match self.query(request) {
+        let answered = self.query(request);
+        if matches!(&answered, Err(error) if error.code == HANDOVER) {
+            return self.delegate(request, output);
+        }
+        match answered {
             Ok((snapshot, result)) => {
                 send(
                     output,
@@ -228,6 +241,14 @@ impl Kernel<'_> {
                 {
                     ratchets.retain(|_, ratchet| !ratchet["from"].is_string());
                 }
+            }
+            if crate::front::active()
+                && crate::lint::needs_typescript(self.root, &snapshot.config, &snapshot.register, &snapshot.atlas)
+            {
+                return Err(Refused {
+                    code: HANDOVER,
+                    message: String::new(),
+                });
             }
             let checks = snapshot.verify(self.root);
             let result = verification(&snapshot, &checks, args, reused);
