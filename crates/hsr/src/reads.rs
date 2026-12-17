@@ -36,11 +36,20 @@ const READ: &[(&str, Shape)] = &[
     ("alias", Whole),
     ("assess", Whole),
     ("initiative", Whole),
-    ("land", Keys(&["publish", "queue_support", "ci_poll", "ci_timeout"])),
+    ("land", Keys(&["publish", "queue_support", "ci_poll", "ci_timeout", "reverts_days"])),
     ("landing", Keys(&["external"])),
     // [adopt] link and setup are judged the same way; provider, oracle and mutations only the `adopt` commands read.
     ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations"])),
     ("supportDir", Whole),
+    // Tables no native answer consults: only commands that run or write read them (machine: support slots;
+    // repository: profile; cold: cold trials), or the frozen needle and pals (agent, work, pals). Lint judges none
+    // of them, and hsr answered repositories that have them before this list existed, with parity holding.
+    ("machine", Whole),
+    ("repository", Whole),
+    ("cold", Whole),
+    ("agent", Whole),
+    ("work", Whole),
+    ("pals", Whole),
     (
         "boundary",
         Entries(&["language", "modules", "ignore", "files", "types", "allow", "baseline", "roots", "inputs"]),
