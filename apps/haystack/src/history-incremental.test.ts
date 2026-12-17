@@ -142,3 +142,27 @@ test("when the register's sources change in config, the cached history is not re
   await same(root, two, 200);
   await same(root, two, 200);
 }, 60_000);
+
+// NS-644: a distinct row is normalized once and reused wherever it recurs, so the rows must come out as if each
+// version were read whole: a reverted row is back as it was, and of two rows with one id the later one stands.
+test("a row that recurs across versions reads the same each time, and the later of two rows with one id wins", async () => {
+  const r = repo();
+  r.write([["NS-1", "open"], ["NS-2", "open"]]);
+  r.commit("one");
+  r.write([["NS-1", "closed"], ["NS-2", "open"]]);
+  r.commit("two");
+  r.write([["NS-1", "open"], ["NS-2", "open"], ["NS-2", "closed", "NS-2 again"]]);
+  r.commit("three");
+  const versions = await registerVersions(r.root, { sources: ["register.md"] }, 50);
+  const stateAt = (k: number, id: string) => {
+    const rows = new Map<string, string>();
+    for (const v of versions.slice(0, k + 1)) {
+      for (const g of v.gone) rows.delete(g);
+      for (const c of v.changed) rows.set(c.id, `${c.state}:${c.what}`);
+    }
+    return rows.get(id);
+  };
+  expect([stateAt(0, "NS-1"), stateAt(1, "NS-1"), stateAt(2, "NS-1")]).toEqual(["open:NS-1 work", "closed:NS-1 work", "open:NS-1 work"]);
+  expect(stateAt(2, "NS-2")).toBe("closed:NS-2 again");
+  expect(versions[2]!.open).toBe(1);
+});

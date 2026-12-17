@@ -279,7 +279,26 @@ export function rowOf(i: Item, cells?: Record<string, string>): Row {
 }
 
 /** Commits whose blobs are read at once: bounds what a long cold read holds in memory (NS-594). */
-const CHUNK = 50;
+const CHUNK = 20;
+
+/**
+ * NS-644: a register's rows by id. A row's item depends on its own cells only (the register-wide checks only add faults,
+ * which history does not keep), so each distinct row is normalized once and a version costs a lookup per row. A later
+ * row with an id replaces an earlier one, as in normalize.
+ */
+function rowsOf(parsed: ReturnType<typeof parseRegister>, config: RegisterConfig, memo: Map<string, Row | undefined>): Map<string, Row> {
+  const now = new Map<string, Row>();
+  for (const r of parsed) {
+    const key = JSON.stringify(r.cells);
+    if (!memo.has(key)) {
+      const item = normalize([r], config).items[0];
+      memo.set(key, item && rowOf(item, r.cells));
+    }
+    const row = memo.get(key);
+    if (row) now.set(row.id, row);
+  }
+  return now;
+}
 
 /** Parses commits from git, each as its changes since the one before; `before` is the state before the first. */
 async function parseCommits(root: string, sources: string[], config: RegisterConfig, commits: Commit[], before?: { sha: string; rows: Map<string, Row> }): Promise<Link[]> {
@@ -289,6 +308,7 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
   const start = await blobs(root, sources.map((s) => `${before ? before.sha : commits[0]!.sha}:${s}`));
   sources.forEach((s, k) => bySource.set(s, parseRegister(start[k] ?? "", s)));
   let prior = before?.rows ?? new Map<string, Row>();
+  const memo = new Map<string, Row | undefined>();
   const links: Link[] = [];
   for (let from = 0; from < commits.length; from += CHUNK) {
     const chunk = commits.slice(from, from + CHUNK);
@@ -299,8 +319,7 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
     for (const [k, c] of chunk.entries()) {
       if (from + k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
       const parsed = sources.flatMap((s) => bySource.get(s) ?? []);
-      const cells = new Map(parsed.map((r) => [`${r.source}:${r.line}`, r.cells] as const));
-      const now = new Map(normalize(parsed, config).items.map((i) => [i.id, rowOf(i, cells.get(`${i.source}:${i.line}`))] as const));
+      const now = rowsOf(parsed, config, memo);
       const changed = [...now.values()].filter((r) => !prior.has(r.id) || !same(prior.get(r.id)!, r));
       links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
       prior = now;
