@@ -341,7 +341,7 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
 
   hs measure [--fresh] [--json]
   hs measure NAME
-  hs measure add NAME --command C [--unit U] [--apply]
+  hs measure add NAME --command C [--unit U] [--inputs "glob,glob"] [--apply]
   hs measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it
 
   group     core

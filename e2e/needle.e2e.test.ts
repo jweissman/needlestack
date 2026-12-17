@@ -367,10 +367,12 @@ describe("hs stats", () => {
     expect(s.ratchets).toEqual([expect.objectContaining({ name: "todos", reading: 2, baseline: 2 })]);
     expect(s.recent.commits[0].subject).toBe("close WG-10");
 
-    const text = (await f.hs("stats")).stdout;
+    const summary = (await f.hs("stats")).stdout;
+    expect(summary).toMatch(/work\s+2 open/);
+    expect(summary).toContain("✓ verify");
+    const text = (await f.hs("stats", "register")).stdout;
     expect(text).toContain("REGISTER     4 work items · 2 open · 1 active · 2 closed");
-    expect(text).toContain("✓ verify");
-    expect(text).toContain("WG-10   ");
+    expect((await f.hs("stats", "recent")).stdout).toContain("WG-10");
   });
 });
 

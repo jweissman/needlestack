@@ -71,6 +71,9 @@ test("measure add defines [measure.NAME]; [metric.NAME] and metric add are accep
 
     let r = hs(root, "measure", "add", "lines", "--command", "echo 5", "--unit", "lines");
     expect(r.out).toContain("dry run: add measure lines");
+    r = hs(root, "measure", "add", "lines", "--command", "echo 5", "--inputs", "src/**/*.ts");
+    expect(r.out).toContain("dry run: add measure lines");
+    expect(r.out).not.toContain("does not take");
     expect(hs(root, "measure", "add", "lines", "--command", "echo 5", "--apply").code).toBe(0);
     expect(hs(root, "metric", "add", "files", "--command", "echo 7", "--apply").code).toBe(0);
     expect(await Bun.file(join(root, ".haystack")).text()).toContain("[measure.files]");
