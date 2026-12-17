@@ -55,6 +55,8 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const link: unknown = config.adopt?.link;
   if (link !== undefined && (!Array.isArray(link) || link.some((p) => typeof p !== "string" || !p.trim() || p.startsWith("/") || /^[A-Za-z]:/.test(p) || p.split("/").includes(".."))))
     add("error", ".haystack [adopt]", "adopt-link", 'link must be a list of paths inside the repository, relative to its root (e.g. link = ["node_modules"]): no absolute path, no ..');
+  const urgent: unknown = config.plan?.urgent;
+  if (urgent !== undefined && (!Array.isArray(urgent) || urgent.some((w) => typeof w !== "string" || !w.trim()))) add("error", ".haystack [plan]", "plan-urgent", 'urgent must be a list of non-empty phrases (e.g. urgent = ["softlock", "lost state"])');
   const setup: unknown = config.adopt?.setup;
   if (setup !== undefined && (typeof setup !== "string" || !setup.trim())) add("error", ".haystack [adopt]", "adopt-setup", 'setup must be one command (e.g. setup = "bun install --frozen-lockfile"), run in each throwaway worktree');
   // NS-625 / NS-628: [adopt.mutations.missing_KIND] is a command, or a table with `declared` (a locator or line; json = true) and `stricter` (why hs holds a census the native gate does not).

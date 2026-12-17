@@ -168,12 +168,23 @@ test("the Kyrie example maps planning.json to the plan, queues in file order wit
 const row = (id: string, what: string, kind = "requirement", pri = "P2", needs: string[] = []) => ({ id, what, kind, state: "open", pri, needs }) as never;
 const view = (o: object) => parsePlan(JSON.stringify(o)) as never;
 
-test("NS-571: an urgent defect outside the slice (a P0, or a blank row) displaces a queue entry", () => {
-  const items = [row("Q-1", "queued"), row("D-1", "page shows a blank row", "defect", "P1"), row("D-2", "crash", "defect", "P0"), row("D-3", "slow", "defect", "P1")];
+test("NS-571: with no [plan] urgent, only a live P0 defect outside the slice displaces a queue entry", () => {
+  const items = [row("Q-1", "queued"), row("D-1", "page shows a blank row", "defect", "P1"), row("D-2", "crash", "defect", "P0")];
   const picks = planPicks(view({ queues: [{ name: "q", entries: [{ id: "Q-1" }] }] }), items);
-  expect(picks.map((p) => p.id)).toEqual(["D-1", "D-2", "Q-1"]);
-  expect(picks[0]!.why).toContain("urgent defect, displaces the queue: a blank row");
-  expect(picks[1]!.why).toContain("displaces the queue: P0");
+  expect(picks.map((p) => p.id)).toEqual(["D-2", "Q-1"]);
+  expect(picks[0]!.why).toContain("displaces the queue (P0)");
+});
+
+test("NS-571: a configured phrase makes a defect urgent, matched case-insensitively and named; an unconfigured one is not", () => {
+  const items = [row("Q-1", "queued"), row("D-1", "page shows a Blank Row", "defect", "P1"), row("D-2", "a softlock", "defect", "P1")];
+  const picks = planPicks(view({ queues: [{ name: "q", entries: [{ id: "Q-1" }] }] }), items, ["blank row"]);
+  expect(picks.map((p) => p.id)).toEqual(["D-1", "Q-1"]);
+  expect(picks[0]!.why).toContain("(blank row)");
+});
+
+test("NS-571: lint rejects a [plan] urgent that is not a list of non-empty phrases", () => {
+  write(".haystack", `[register]\nsources = ["docs/register.md"]\n\n[plan]\nurgent = ["ok", " "]\n`);
+  expect(hs("lint", "--json").out).toContain("plan-urgent");
 });
 
 test("NS-571: a queue's blocker that unblocks the most open rows comes first, and says how many", () => {

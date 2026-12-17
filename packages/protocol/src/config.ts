@@ -309,6 +309,8 @@ export interface PlanConfig {
   inputs?: string[];
   /** Seconds the plan command may run. */
   timeout?: number;
+  /** NS-571: phrases that make a live defect urgent for `hs next` (matched case-insensitively in its text), beside a live P0 which always is. */
+  urgent?: string[];
 }
 
 /** [assess] (NS-370): the repository's own test lanes and recorded timings, so hs assess never proposes what policy gives to CI. */

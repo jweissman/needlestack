@@ -73,6 +73,7 @@ that prints it, and `hs next` ranks by it:
 command = "bun examples/plan/kyrie-plan.ts doc/architecture/mission-22/planning.json --kinds doc/architecture/register-kinds.json"
 inputs = ["doc/architecture/mission-22/planning.json", "doc/architecture/register-kinds.json"]   # the cache key
 timeout = 30
+urgent = ["blank row", "lying act", "softlock", "lost state"]   # optional: phrases that make a live defect urgent
 ```
 
 The command runs like a provider's: cached by its `inputs` and the commit, so an unchanged plan is not run again. It prints
@@ -86,6 +87,10 @@ rule chose it. It comes before `decide`, so a pile of open questions never outra
 is unchanged; a plan command that fails or prints something else is one line on stderr, and the rest is as before.
 [`examples/plan/kyrie-plan.ts`](../../examples/plan/kyrie-plan.ts) is a worked mapping from one adopter's planning file
 (it also orders a queue by how many rows each entry blocks, when given a `blockedBy` file).
+
+A live P0 defect anywhere in the register is urgent and is offered before the queues ("urgent defect, displaces the queue
+(P0)"); `urgent` adds phrases, matched case-insensitively in a defect's text, and the pick names the one it matched. Within
+a queue, entries that unblock the most open rows (by `needs`) come first, then rows citing `asks/YYYY-MM-DD-*.md`, newest first.
 
 ## The burnzone
 

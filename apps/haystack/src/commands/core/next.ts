@@ -87,9 +87,9 @@ async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOp
 }
 
 /** plan: the adopter's own plan (NS-531): the slice's live defects, then the queues' open entries, then recent ids. */
-async function planOf(plan: PlanView | undefined, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
+async function planOf(plan: PlanView | undefined, items: import("../../register.ts").Item[], urgent?: string[]): Promise<NextOption | undefined> {
   if (!plan) return undefined;
-  const pick = (await import("../../next-plan.ts")).planPicks(plan, items)[0];
+  const pick = (await import("../../next-plan.ts")).planPicks(plan, items, urgent)[0];
   return pick && { intent: "plan", command: `hs register show ${pick.id}`, why: pick.why };
 }
 
@@ -113,7 +113,7 @@ export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, not
   const out: NextOption[] = [];
   const { view, failed } = ctx.config.plan?.command ? await (await import("../../next-plan.ts")).readPlan(ctx) : ({} as { view?: PlanView; failed?: string });
   if (failed) notes.push(failed);
-  const tries = [() => fixOf(ctx, items), () => planOf(view, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
+  const tries = [() => fixOf(ctx, items), () => planOf(view, items, ctx.config.plan?.urgent), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
   for (const t of tries) {
     try {
       const o = await t();
