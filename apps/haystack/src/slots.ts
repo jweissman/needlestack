@@ -104,6 +104,10 @@ export interface TakeOptions {
   say?: (line: string) => void;
 }
 
+let waitedTotal = 0;
+/** NS-612: milliseconds this process has spent waiting for a machine slot so far; a caller takes the difference around what it measures. */
+export const slotWaited = () => waitedTotal;
+
 /** The lock file named by HAYSTACK_SLOT, when it still exists and its holder is alive: a descendant of a heavy run already holds a slot. */
 function inherited(): string | undefined {
   const path = process.env.HAYSTACK_SLOT;
@@ -159,6 +163,7 @@ export async function withSlot<T>(o: TakeOptions, fn: (slot: string) => Promise<
     }
     await new Promise((r) => setTimeout(r, poll));
   }
+  waitedTotal += Date.now() - began;
   if (told) say(`machine slot taken after ${span(Date.now() - began)}`);
   try {
     return await fn(mine);

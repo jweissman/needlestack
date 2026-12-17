@@ -50,7 +50,7 @@ describe("NS-374: say what a command will make and run before it starts", () => 
     const second = hs(root, "land", "one", "--dry-run", "--json");
     expect(second.err).toContain("the last run took");
     // The dry run makes a trial commit whose sha carries the clock: two runs a second apart differ there, not in substance.
-    const strip = (s: string) => JSON.parse(s, (k, v) => (["id", "at", "created", "receipt", "durationMs", "revision", "head", "judged"].includes(k) ? undefined : v));
+    const strip = (s: string) => JSON.parse(s, (k, v) => (["id", "at", "created", "receipt", "durationMs", "timing", "revision", "head", "judged"].includes(k) ? undefined : v));
     expect(strip(second.out)).toEqual(strip(first.out));
   }, 60_000);
 

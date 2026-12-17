@@ -7,11 +7,12 @@
 //
 // This module is the state and its verbs. Running the queue is NS-363, a fake remote CI is NS-364.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { commonDir, readLanes, trunkOf } from "./lanes.ts";
 import { isPure } from "./state.ts";
+import { breakStale } from "./lock.ts";
 import { branchRows } from "./gitmemo.ts";
 
 export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red", "unpublished", "retired"] as const;
@@ -74,6 +75,32 @@ export interface Publication {
   leftOut?: { name: string; why: string }[];
 }
 
+/**
+ * NS-612: where an entry's landing time went, in milliseconds, recorded on the transitions that end each phase (a transition may carry
+ * some of these; an entry's total is the merge of its transitions'). Measured, never estimated; absent when the phase did not happen.
+ */
+export interface Phases {
+  /** Waiting for the machine's heavy slot while gating. */
+  slotMs?: number;
+  /** Stacking the candidate and preparing its worktree, up to the first gate attempt. */
+  candidateMs?: number;
+  /** Each gate attempt, in order (a stalled-machine retry (NS-623) and bisect trials are attempts of their own). */
+  gateMs?: number[];
+  /** Pushing trunk to its upstream. */
+  publishMs?: number;
+  /** Waiting for CI (trunk before, the entry's own sha, the pushed sha). */
+  ciMs?: number;
+}
+
+/** The sum of two phase records; gate attempts concatenate. */
+export function mergePhases(a: Phases | undefined, b: Phases | undefined): Phases | undefined {
+  if (!a || !b) return a ?? b;
+  const out: Phases = { ...a };
+  for (const k of ["slotMs", "candidateMs", "publishMs", "ciMs"] as const) if (b[k] !== undefined) out[k] = (a[k] ?? 0) + b[k]!;
+  if (b.gateMs) out.gateMs = [...(a.gateMs ?? []), ...b.gateMs];
+  return out;
+}
+
 export interface Transition {
   kind: "transition";
   id: string;
@@ -85,6 +112,8 @@ export interface Transition {
   /** NS-566: for a failed entry, the commit trunk was at when it failed; the run gates it again only once trunk is somewhere else. */
   trunkSha?: string;
   publication?: Publication;
+  /** NS-612: the time this step took, by phase. */
+  phases?: Phases;
 }
 
 export interface QueueItem extends QueueEntry {
@@ -93,6 +122,8 @@ export interface QueueItem extends QueueEntry {
   since: string;
   why?: string;
   history: Transition[];
+  /** NS-612: every phase time recorded on its transitions, merged. */
+  phases?: Phases;
 }
 
 export interface Queue {
@@ -142,9 +173,65 @@ export function readQueue(root: string): Queue {
       item.since = v.at;
       item.why = v.reason;
       item.history.push(v as Transition);
+      if (v.phases && typeof v.phases === "object") item.phases = mergePhases(item.phases, v.phases);
     } else queue.faults.push(`${at}: neither an entry nor a transition`);
   });
   return queue;
+}
+
+const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/**
+ * NS-612: runs `fn` holding the log's lock, so reading the state, validating a transition against it and appending it happen as one
+ * step: a hold and a runner's update can no longer both act on one prior state (the second sees the first and is refused). The lock
+ * is a file created exclusively beside the log, held for a read and an append only (never across a gate or a network call), and
+ * broken as stale when its process is gone or it is over 10 s old.
+ */
+export function withQueueLock<T>(root: string, fn: () => T): T {
+  const path = `${queueFile(root)}.lock`;
+  mkdirSync(dirname(path), { recursive: true });
+  const until = Date.now() + 15_000;
+  for (;;) {
+    try {
+      const fd = openSync(path, "wx");
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      closeSync(fd);
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+    let seen = "";
+    let held: { pid?: number; at?: number } = {};
+    try {
+      seen = readFileSync(path, "utf8");
+      held = JSON.parse(seen);
+    } catch {
+      // Empty or half-written: its owner is mid-create.
+    }
+    if ((typeof held.pid === "number" && !alive(held.pid)) || (typeof held.at === "number" && Date.now() - held.at > 10_000)) {
+      if (!breakStale(path, seen)) sleepSync(5);
+      continue;
+    }
+    if (Date.now() > until) throw new Error(`could not take the landing queue lock ${path}: held by pid ${held.pid ?? "?"}; try again, or remove it if that process is gone`);
+    sleepSync(5);
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      unlinkSync(path);
+    } catch {
+      // Broken as stale already.
+    }
+  }
 }
 
 function append(root: string, ...lines: object[]): void {
@@ -207,21 +294,25 @@ export async function enqueue(root: string, names: string[], opts: EnqueueOption
   };
   const groups = opts.batch ? [refs] : refs.map((r) => [r]);
   const entries = groups.map((g): QueueEntry => ({ kind: "entry", id: fresh(), at, by, refs: g, batch: !!opts.batch && g.length > 1, trunk, tags: [...new Set(opts.tags ?? [])], ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.acceptConfig ? { acceptConfig: { reason: opts.acceptConfig.trim() } } : {}), ...(opts.needsCi ? { needsCi: true } : {}), ...(opts.allowReverts ? { allowReverts: { reason: opts.allowReverts.trim() } } : {}) }));
-  if (opts.apply) append(root, ...entries);
+  if (opts.apply) withQueueLock(root, () => append(root, ...entries));
   return { entries, applied: !!opts.apply };
 }
 
 /** Moves one entry to another state, appending the transition; refuses what the state machine does not allow. */
-export function transition(root: string, id: string, to: QueueState, opts: { reason?: string; apply?: boolean; now?: Date; trunkSha?: string; publication?: Publication }): Transition {
-  const q = readQueue(root);
-  const item = q.items.find((i) => i.id === id);
-  if (!item) throw new Error(`no queue entry ${id}`);
-  if (!NEXT[item.state].includes(to)) throw new Error(`${id} is ${item.state}; it cannot go to ${to}`);
-  if (to === "held" && !opts.reason?.trim()) throw new Error(`holding ${id} needs a reason (--reason R): a held entry says why it waits`);
-  if (to === "retired" && !opts.reason?.trim()) throw new Error(`retiring ${id} needs a reason (--reason R): a retired entry says why it was given up`);
-  const t: Transition = { kind: "transition", id, at: (opts.now ?? new Date()).toISOString(), by: submitter(), from: item.state, to, ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.trunkSha ? { trunkSha: opts.trunkSha } : {}), ...(opts.publication ? { publication: opts.publication } : {}) };
-  if (opts.apply) append(root, t);
-  return t;
+export function transition(root: string, id: string, to: QueueState, opts: { reason?: string; apply?: boolean; now?: Date; trunkSha?: string; publication?: Publication; phases?: Phases }): Transition {
+  const make = (): Transition => {
+    const q = readQueue(root);
+    const item = q.items.find((i) => i.id === id);
+    if (!item) throw new Error(`no queue entry ${id}`);
+    if (!NEXT[item.state].includes(to)) throw new Error(`${id} is ${item.state}; it cannot go to ${to}`);
+    if (to === "held" && !opts.reason?.trim()) throw new Error(`holding ${id} needs a reason (--reason R): a held entry says why it waits`);
+    if (to === "retired" && !opts.reason?.trim()) throw new Error(`retiring ${id} needs a reason (--reason R): a retired entry says why it was given up`);
+    const t: Transition = { kind: "transition", id, at: (opts.now ?? new Date()).toISOString(), by: submitter(), from: item.state, to, ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.trunkSha ? { trunkSha: opts.trunkSha } : {}), ...(opts.publication ? { publication: opts.publication } : {}), ...(opts.phases && Object.keys(opts.phases).length ? { phases: opts.phases } : {}) };
+    if (opts.apply) append(root, t);
+    return t;
+  };
+  // NS-612: applying reads, validates and appends under the log's lock; a dry run only reads.
+  return opts.apply ? withQueueLock(root, make) : make();
 }
 
 const short = (sha: string) => sha.slice(0, 8);
@@ -239,6 +330,30 @@ export function failureHeadline(why: string): string {
   return (parts.length ? parts : [why]).join(" · ");
 }
 
+const secs = (ms: number) => (ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.round((ms % 60_000) / 1000)).padStart(2, "0")}s`);
+
+/** NS-612: "slot 0.0s · prepare 12s · gate 1m38s, 1m41s · publish 2.1s · ci 40s": only the phases that happened. */
+export function phaseLine(p: Phases): string {
+  return [p.slotMs !== undefined && `slot ${secs(p.slotMs)}`, p.candidateMs !== undefined && `prepare ${secs(p.candidateMs)}`, p.gateMs?.length && `gate ${p.gateMs.map(secs).join(", ")}`, p.publishMs !== undefined && `publish ${secs(p.publishMs)}`, p.ciMs !== undefined && `ci ${secs(p.ciMs)}`].filter(Boolean).join(" · ");
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
+};
+
+/** NS-612: the median of each phase over the last `last` entries that have any (a gate's time is the entry's attempts summed). */
+export function phaseMedians(q: Queue, last = 20): { n: number; line: string } | undefined {
+  const timed = q.items.filter((i) => i.phases).slice(-last);
+  if (!timed.length) return undefined;
+  const of = (f: (p: Phases) => number | undefined) => timed.map((i) => f(i.phases!)).filter((x): x is number => x !== undefined);
+  const m = (xs: number[]) => (xs.length ? median(xs) : undefined);
+  const g = m(of((p) => (p.gateMs?.length ? p.gateMs.reduce((a, b) => a + b, 0) : undefined)));
+  const line = phaseLine({ slotMs: m(of((p) => p.slotMs)), candidateMs: m(of((p) => p.candidateMs)), gateMs: g === undefined ? undefined : [g], publishMs: m(of((p) => p.publishMs)), ciMs: m(of((p) => p.ciMs)) });
+  return { n: timed.length, line };
+}
+
 /** The ordered view: enqueue order, one block per entry. Landed entries are counted, shown with --all. */
 export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
@@ -252,10 +367,13 @@ export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}):
     const order = i.reason && (failed ? i.reason.replace(/^(left out of Q-\w+):.*$/s, "$1") : i.reason);
     const why = [i.why && `${i.state}: ${failed ? failureHeadline(i.why) : i.why}`, order && `order: ${order}`, i.acceptConfig && `config accepted: ${i.acceptConfig.reason}`].filter(Boolean);
     if (why.length) out.push(`      ${why.join(" · ")}`);
+    if (i.phases) out.push(`      time: ${phaseLine(i.phases)}`);
     if (failed) out.push(`      next: fix it, then hs landing resume ${i.id} --apply; or hs landing retire ${i.id} --reason R --apply to give it up; or enqueue the lane again (a newer entry replaces this one)`);
   });
   const hidden = q.items.length - shown.length;
   if (hidden) out.push(`(${hidden} landed or retired hidden; --all shows them)`);
+  const med = phaseMedians(q);
+  if (med) out.push(`median over ${med.n} recent entr${med.n === 1 ? "y" : "ies"}: ${med.line} (gate: attempts summed)`);
   for (const f of q.faults) out.push(`✗ fault  ${f}`);
   return out.join("\n");
 }

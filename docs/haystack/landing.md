@@ -39,6 +39,20 @@ hs landing retire Q-3f9a1c --reason "superseded by #42" --apply   # give an entr
   enqueue. `hs stats` adds one line (`landing  2 queued · 1 held`) only when something waits. Enqueueing, running
   and landing are separate grants.
 
+## Where the time goes (NS-612)
+
+Landing throughput is measured by phase before anything is optimized. Each entry `hs landing run` works records, in
+milliseconds, on the transitions that end each phase: the machine **slot wait**, the **candidate** preparation (stacking
+and the worktree's setup, up to the first gate attempt), each **gate attempt** (a stalled-machine retry and a bisect
+trial are attempts of their own), the **publish** push, and the **CI** waits. `hs landing queue` shows them under each
+entry it lists (`time: slot 0.0s · prepare 12s · gate 1m38s · publish 2.1s`) and, after the list, the median of each phase
+over the last 20 timed entries (`--all` lists landed ones; the median counts them either way; `--json` carries `phases` per
+entry). An entry's phases are the merge of its transitions'; older entries have none.
+
+**Concurrent writers.** A transition's validation and its append happen under a lock on the log
+(`landing-queue.ndjson.lock`, held for one read and one append, broken when its process is gone or after 10 s), so a hold
+and a runner's update cannot both act on one prior state: the second finds the state the first left and is refused.
+
 ## What landed (NS-416)
 
 ```sh
@@ -56,7 +70,7 @@ Read from the landing receipts, `<git common dir>/haystack/landings/*.json`, whi
 landing that was attempted (a dry run, `hs land --dry-run`, writes none: see "Predicting a landing"). Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
 stacked, the register items it closed (or, when it did not land, proposed), the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the
 committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
-(`at`); the receipt does not record how long the gate took. A receipt that cannot be read is skipped. Nothing is written.
+(`at`); the receipt's `timing` (NS-612) records the slot wait, the candidate preparation and each gate attempt, in milliseconds. A receipt that cannot be read is skipped. Nothing is written.
 
 ## Predicting a landing (NS-451)
 

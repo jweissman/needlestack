@@ -27,7 +27,7 @@ import { resolve } from "./capabilities.ts";
 import { commonDir, readLanes, removeLane } from "./lanes.ts";
 import { land, findChange, leftOut, trunkFailure, whyNothing, type Landing } from "./land.ts";
 import { landingHistory } from "./landing-history.ts";
-import { age, enqueue, readQueue, resolveRef, superseded, transition, type Publication, type QueueItem } from "./landing-queue.ts";
+import { age, enqueue, mergePhases, readQueue, resolveRef, superseded, transition, type Phases, type Publication, type QueueItem } from "./landing-queue.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { gitOk, gitText } from "./git.ts";
@@ -202,6 +202,8 @@ interface Executed {
   landed?: string[];
   landing?: Landing;
   leftOut?: { name: string; why: string }[];
+  /** NS-612: the time the landing's phases took, when it gated. */
+  phases?: Phases;
   /** NS-559: the landing was refused by the reverts guard (the run's exit code is then 5). */
   reverts?: boolean;
 }
@@ -221,16 +223,18 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   for (const n of names) if (!(await findChange(root, n))) return { failed: `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)` };
   try {
     const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig, allowReverts: item.allowReverts?.reason });
+    const phases: Phases | undefined = l.timing ? l.timing : undefined;
+    const lost = (e: Executed): Executed => (phases ? { ...e, phases } : e);
     if (l.status === "landed") {
       const out = leftOut(l);
-      return { landing: l, landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
+      return { phases, landing: l, landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
     }
-    if (l.status === "reverts-refused") return { reverts: true, failed: `hs land: refused by the reverts guard: it deletes ${l.reverts?.files.length ?? 0} file(s) ${l.trunk} touched in the last ${l.reverts?.days} days (${(l.reverts?.files ?? []).slice(0, 5).join(", ")}); a person names it: hs landing enqueue ${names.join(",")} --allow-reverts WHY --apply (exit 5)`.slice(0, 600) };
+    if (l.status === "reverts-refused") return lost({ reverts: true, failed: `hs land: refused by the reverts guard: it deletes ${l.reverts?.files.length ?? 0} file(s) ${l.trunk} touched in the last ${l.reverts?.days} days (${(l.reverts?.files ?? []).slice(0, 5).join(", ")}); a person names it: hs landing enqueue ${names.join(",")} --allow-reverts WHY --apply (exit 5)`.slice(0, 600) });
     const tf = trunkFailure(l);
-    if (tf) return { failed: tf.why.slice(0, 900), next: tf.next };
+    if (tf) return lost({ failed: tf.why.slice(0, 900), next: tf.next });
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${[...l.gate.failures.filter((f) => f.includes("(fail)")), ...l.gate.failures.filter((f) => !f.includes("(fail)"))].slice(0, 2).join(" · ")}` : "";
     const why = l.status === "nothing-to-land" ? whyNothing(l) : "";
-    return { failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}${why ? `: ${why}` : ""}`.slice(0, why ? 900 : 400) };
+    return lost({ failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}${why ? `: ${why}` : ""}`.slice(0, why ? 900 : 400) });
   } catch (e) {
     return { failed: `hs land: ${(e as Error).message}`.slice(0, 400) };
   }
@@ -260,12 +264,29 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
     const idleMs = opts.idleMs ?? 30_000;
     const pollMs = opts.pollMs ?? Math.max(5, Math.min(1000, Math.floor(idleMs / 4)));
     let lastWork = Date.now();
-    const move = (id: string, to: Parameters<typeof transition>[2], reason: string, trunkSha?: string) => apply && transition(root, id, to, { reason, apply: true, ...(trunkSha ? { trunkSha } : {}) });
+    // NS-612: phase times measured since the last transition ride on the next one (reset when an entry starts).
+    let pending: Phases | undefined;
+    const addPhase = (p: Phases) => void (pending = mergePhases(pending, p));
+    const timeIt = async <T>(phase: "publishMs" | "ciMs", fn: () => Promise<T> | T): Promise<T> => {
+      const t0 = performance.now();
+      try {
+        return await fn();
+      } finally {
+        addPhase({ [phase]: Math.round(performance.now() - t0) });
+      }
+    };
+    const take = () => {
+      const p = pending;
+      pending = undefined;
+      return p ? { phases: p } : {};
+    };
+    const move = (id: string, to: Parameters<typeof transition>[2], reason: string, trunkSha?: string) => apply && transition(root, id, to, { reason, apply: true, ...(trunkSha ? { trunkSha } : {}), ...take() });
     const note = (n: string) => report.notes.includes(n) || report.notes.push(n);
     const thenDo = [publishing && `push ${trunk} to its upstream`, watchingCi && "watch CI for the pushed sha", tidying && "tidy the lane if it is clean"].filter(Boolean).join(", ");
     const via = ctx.config.land?.queue_support ? `repo:${ctx.config.land.queue_support}` : "hs land";
     /** NS-558: poll CI for one sha until it is green or red, or `budgetMs` passes. Says once that it is waiting. */
-    const waitCi = async (sha: string, budgetMs: number, unknownWaits: boolean, label: string): Promise<{ state: "green" | "red" | "unknown" | "timeout"; why: string }> => {
+    const waitCi = (sha: string, budgetMs: number, unknownWaits: boolean, label: string) => timeIt("ciMs", () => pollCi(sha, budgetMs, unknownWaits, label));
+    const pollCi = async (sha: string, budgetMs: number, unknownWaits: boolean, label: string): Promise<{ state: "green" | "red" | "unknown" | "timeout"; why: string }> => {
       const start = clock();
       let told = false;
       for (;;) {
@@ -308,7 +329,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       const said: string[] = [];
       if (publishing) {
         if (!publication) return { failed: "no saved judged candidate and destination; inspect local and remote trunk before publishing" };
-        const p = publish(root, item.trunk, publication);
+        const p = await timeIt("publishMs", () => publish(root, item.trunk, publication));
         if ("failed" in p) return { failed: p.failed };
         said.push(`published ${p.sha.slice(0, 8)}`);
       }
@@ -378,6 +399,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       let worked = false;
       let waitingOnRed = false;
       for (const item of todo) {
+        pending = undefined;
         const publication = item.history.findLast((step) => step.publication)?.publication;
         const ev = publication ? "saved judged candidate" : await evidenceOf(root, item);
         if (ev) {
@@ -521,6 +543,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         worked = true;
         const done = await execution(ctx, item);
         const failed = done.failed;
+        if (done.phases) addPhase(done.phases);
         if (failed) {
           if (done.reverts) report.code ??= 5;
           move(item.id, "failed", failed);
@@ -534,7 +557,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           base: l.from, candidate: l.judged, receipt: l.receipt, remote: upstream.remote, ref: upstream.ref,
           endpoint: upstream.endpoint, landed: done.landed ?? [], leftOut: done.leftOut,
         } : undefined;
-        transition(root, item.id, "landing", { apply: true, reason: "gate passed", publication: saved });
+        transition(root, item.id, "landing", { apply: true, reason: "gate passed", publication: saved, ...take() });
         const out = done.leftOut ?? [];
         const requeued = await requeueLeftOut(item, out, l?.judged);
         // The entry waits for CI while the status is read (a status task may block until CI answers), so a crash then leaves it waiting-for-ci.

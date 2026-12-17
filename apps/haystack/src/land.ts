@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node
 import { join, relative, resolve } from "node:path";
 import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
 import { prepareWorktree } from "./worktree.ts";
+import { slotWaited } from "./slots.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister } from "./register.ts";
@@ -56,6 +57,8 @@ export interface Landing {
   gateRuns: number;
   /** NS-623: the gate failed with every test timing out (a stalled machine) and ran again; what the first run printed. */
   stalled?: string[];
+  /** NS-612: where the time went, in ms: waiting for the machine slot, stacking and preparing the candidate up to the first gate attempt, and each gate attempt (stall retries and bisect trials included). */
+  timing?: { slotMs: number; candidateMs: number; gateMs: number[] };
   status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
@@ -369,6 +372,10 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let trunkGate: GateResult | undefined;
   let gateRuns = 0;
   const stalls: string[] = [];
+  const gateMs: number[] = [];
+  const began = performance.now();
+  const slotBefore = slotWaited();
+  let firstGate: number | undefined;
   let head = from;
   let change: ConfigChange | undefined;
   let selfJudged: Landing["selfJudged"];
@@ -487,12 +494,21 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const { cfg, found } = await assess(h);
       const { name, gate: g } = landGate(cfg);
       const run = () => runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast });
-      let result = await run();
+      const timed = async () => {
+        const t0 = performance.now();
+        firstGate ??= t0;
+        try {
+          return await run();
+        } finally {
+          gateMs.push(Math.round(performance.now() - t0));
+        }
+      };
+      let result = await timed();
       // NS-623: a suite whose every test timed out was a stalled machine, not a verdict on the code: say so, and gate once more.
       if (!result.passed && stalledMachine(result.failures)) {
         console.error("gate: every failing test timed out together: the machine stalled, not the code; gating once more");
         stalls.push(failureDigest(result.failures).first);
-        result = await run();
+        result = await timed();
       }
       return { gate: result, change: found };
     };
@@ -612,7 +628,9 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         [landedFrom, head] = [now, onto];
       } else if (!opts.regated && ok(root, "merge-base", "--is-ancestor", from, now)) {
         const again = await land(ctx, names, { ...opts, regated: { from, onto: now, moved } });
-        return { ...again, gateRuns: again.gateRuns + gateRuns, rebased: { how: "regated", from, onto: now, moved } };
+        const mine = gateMs.length ? { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } : undefined;
+        const timing = mine ? { slotMs: mine.slotMs + (again.timing?.slotMs ?? 0), candidateMs: mine.candidateMs + (again.timing?.candidateMs ?? 0), gateMs: [...mine.gateMs, ...(again.timing?.gateMs ?? [])] } : again.timing;
+        return { ...again, ...(timing ? { timing } : {}), gateRuns: again.gateRuns + gateRuns, rebased: { how: "regated", from, onto: now, moved } };
       }
     }
   }
@@ -665,7 +683,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
