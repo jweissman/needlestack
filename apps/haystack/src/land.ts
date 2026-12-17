@@ -59,7 +59,7 @@ export interface Landing {
   stalled?: string[];
   /** NS-612: where the time went, in ms: waiting for the machine slot, stacking and preparing the candidate up to the first gate attempt, and each gate attempt (stall retries and bisect trials included). */
   timing?: { slotMs: number; candidateMs: number; gateMs: number[] };
-  status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
+  status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
   closed: string[];
@@ -95,6 +95,8 @@ export interface Landing {
   behind?: { name: string; base: string; files: string[]; commits: string[] }[];
   /** NS-559: files the batch deletes that trunk touched within `days` days; refused unless `allowed` (a person named it, with why). */
   reverts?: { files: string[]; days: number; allowed?: { reason: string } };
+  /** NS-639: a dry run that met refusals before the gate: every one, each with what clears it. The gate was not run, so it may find more. */
+  refusals?: string[];
   /** Set on a dry run: a prediction, which leaves nothing behind. */
   dryRun?: boolean;
   /** Where the receipt was written; empty for a dry run, which leaves nothing behind (NS-451). */
@@ -392,6 +394,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let change: ConfigChange | undefined;
   let selfJudged: Landing["selfJudged"];
   let reverts: Landing["reverts"];
+  const refusals: string[] = [];
   let proposed: string[] = [];
   let warnings: string[] = [];
   let prepared: Landing["prepare"];
@@ -480,12 +483,25 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     };
     // NS-622: a batch that loosens the landing gate, with no --accept-config, is refused before anything is prepared or gated: a passing gate
     // could not land it anyway, and a gate takes minutes. (A person who passes the flag gets the gate, whose verdict still counts.)
-    if (head !== from && !opts.acceptConfig) {
-      const { found } = await assess(head);
-      if (found?.loosened.length) {
-        change = found;
-        throw new RefusedEarly();
-      }
+    // NS-639: a dry run goes on to every other refusal that git or lint can judge without the gate (lost identities, the reverts guard) and lists them all.
+    if (head !== from && (!opts.acceptConfig || opts.dryRun)) {
+      const { cfg, found } = await assess(head);
+      const loose = !opts.acceptConfig && !!found?.loosened.length;
+      if (loose) change = found;
+      if (opts.dryRun) {
+        if (loose) refusals.push("the batch loosens the landing gate: --accept-config --reason R");
+        if (cfg.register?.census && landGate(cfg).gate.requires.some((r) => r === "lint" || r === "lint:strict")) {
+          const census = (await (await import("./lint.ts")).lint(wt, cfg)).errors.filter((i) => i.rule === "census" && !i.message.startsWith("not judged"));
+          for (const i of census) refusals.push(`identities lost (the gate's lint fails): ${i.message}`);
+        }
+        const days = config.land?.reverts_days ?? 3;
+        const files = revertedFiles(root, from, head, days);
+        if (files.length) {
+          reverts = { files, days, ...(opts.allowReverts?.trim() ? { allowed: { reason: opts.allowReverts.trim() } } : {}) };
+          if (!reverts.allowed) refusals.push(`the batch deletes ${files.length} file${files.length === 1 ? "" : "s"} ${trunk} touched in the last ${days} days (${files.slice(0, 5).join(", ")}${files.length > 5 ? ", …" : ""}): --allow-reverts WHY`);
+        }
+        if (refusals.length) throw new RefusedEarly();
+      } else if (loose) throw new RefusedEarly();
     }
     // NS-557: the worktree gets the dependency setup the repository declares, once, before the gate's first requirement.
     // (A bisect trial only resets tracked files, which leaves what this made in place, so it needs no second run.)
@@ -614,7 +630,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   }
 
   let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
-  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate && change?.loosened.length && !change.accepted ? "config-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
+  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate && change?.loosened.length && !change.accepted ? "config-refused" : !gate && refusals.length ? (refusals[0]!.startsWith("identities") ? "refused" : "reverts-refused") : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
   let landedFrom = from;
   let rebased: Landing["rebased"];
   if (status === "landed") {
@@ -696,7 +712,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -819,6 +835,7 @@ export function renderLanding(l: Landing): string {
     "setup-failed": `✗ setup failed before the gate ran (${l.prepare?.line ?? "[land] setup"}); ${l.trunk} stays at ${l.from.slice(0, 8)}${l.prepare?.problem?.length ? `\n${l.prepare.problem.map((p) => `  ${p}`).join("\n")}` : ""}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
     "reverts-refused": `✗ the batch deletes ${l.reverts?.files.length ?? 0} file${l.reverts?.files.length === 1 ? "" : "s"} that ${l.trunk} touched in the last ${l.reverts?.days} days (${(l.reverts?.files ?? []).slice(0, 5).join(", ")}${(l.reverts?.files.length ?? 0) > 5 ? ", …" : ""}); ${l.trunk} stays at ${l.from.slice(0, 8)} (a person names it with --allow-reverts WHY; exit 5)`,
+    refused: `✗ refused before the gate; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
     "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lease list; renumber the item, or release that lease)`,
     "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
@@ -842,6 +859,7 @@ export function renderLanding(l: Landing): string {
     if (c.loosened.length && c.diff) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
   if (l.reverts?.allowed) lines.push(`  deletes ${l.reverts.files.length} file${l.reverts.files.length === 1 ? "" : "s"} ${l.trunk} touched in the last ${l.reverts.days} days (${l.reverts.files.slice(0, 5).join(", ")}), named by a person: ${l.reverts.allowed.reason} (--allow-reverts)`);
+  if (l.refusals?.length) lines.push(`  ${l.refusals.length} refusal${l.refusals.length === 1 ? "" : "s"} a landing would meet, each cleared separately:`, ...l.refusals.map((r, i) => `    ${i + 1}. ${r}`), "    the gate (pins, ratchets, boundaries, tests, types) was not run and may find more");
   if (l.selfJudged) lines.push(`  this batch changes hs itself (${l.selfJudged.files.join(", ")}) and .haystack, and the gate ran with the trunk's hs, which may not understand it: to judge it with the batch's hs, run ${l.selfJudged.command}`);
   const attempted = proposedOf(l);
   if (l.status === "landed") {
