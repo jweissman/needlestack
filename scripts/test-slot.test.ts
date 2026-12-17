@@ -20,7 +20,9 @@ test("test:slot prints each failing test's file, name and error after the counts
   const all = out + err;
   expect(code).not.toBe(0);
   expect(all).toMatch(/1 fail/);
-  const summary = all.slice(all.lastIndexOf("1 failing test:"));
+  // The summary is the wrapper's own, on stdout; bun's report is on stderr (in CI it also lists passing tests).
+  expect(out).toContain("1 failing test:");
+  const summary = out.slice(out.lastIndexOf("1 failing test:"));
   expect(summary).toContain("(fail) the broken one  [broken.test.ts]");
   expect(summary).toContain("error: expect(received).toBe(expected)");
   expect(summary).not.toContain("fine too");
