@@ -2,6 +2,62 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.10 (2026-12-17)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.10/install.sh | sh`
+
+### Enhancements
+
+- NS-638: hs sees open pull requests: an explicit collecting command (e.g. hs ci --pulls --refresh; reads never…
+- NS-639: hs land --dry-run reports every refusal a batch would meet (config loosening, the reverts guard, lost…
+- NS-640: Any hs behaviour that only the frozen suite exercises gets a tier-0 test in apps/haystack, so freezing an app…
+- NS-641: Retire needle from this repository (owner, 2026-12-17; docs/decisions/2026-12-17-retire-needle.md): tag…
+- NS-642: Every line of hs that served only needle leaves with it (after the needle retirement…
+
+### Fixes
+
+- NS-643: A warm hs kernel misses a new register file that matches a source glob: with [register] sources =…
+- NS-644: A cold history read costs about 0.9 s and 270 MB: hs stats --json on a fresh clone of this repository took…
+- NS-646: Integration worktrees from earlier landings are never cleaned up: hs lane list shows six…
+- NS-655: The land gate's NS-525 ordering test flakes under load and blames whichever lane is landing…
+
+Commits since v0.3.9:
+
+- 90b5fd6 Release bound 29,000 (NS-642's 28,900 predated NS-638 and NS-644; still under the owner's 29,100); census records NS-656, NS-657
+- 01953ac S-16 retro recorded; actions NS-656 (land-gate flakes), NS-657 (register add prints only the id)
+- 55949d8 S-16 baselines: tests 1304 → 1328, 15 new identities, architecture crossings 104 → 0 (needle gone)
+- 6b82023 Land NS-644: close its register item
+- 54f4033 NS-644: a cold history read normalizes each distinct row once (rows memoized by cells), and reads blobs in chunks of 20
+- d3eef9a Land NS-638: close its register item
+- f71adb2 NS-638: GitHub text reaches the terminal without control characters; each GitHub call times out after 10 s
+- ee57a3c NS-638: hs ci --pulls --refresh records open pull requests; hs ci and hs next show them with age
+- 435cd2b Close needle's 63 held items as wontfix (retired with needle; 26 hs ideas stay held); atlas: plan and cli back in hs's section
+- 1fe8556 Land NS-655 NS-641 NS-642: close their register items
+- a6dfe08 NS-642: the fleet pin goes with hs fleet (atlas and identity census; docs/decisions/2026-12-17-retire-needle.md)
+- 9989c14 NS-642: remove what served only needle from hs: the moved-with-needle redirects, hs fleet, nominations.ts, the [agent]/[work]/[pals] config and its types, needle emoji and authorship regex; source_lines bound 29,100 -> 28,900
+- ffd5701 NS-641: retire needle's 49 pins from the identity census (docs/decisions/2026-12-17-retire-needle.md)
+- 5695fea NS-641: retire needle from this repository (docs/decisions/2026-12-17-retire-needle.md); tag needle-final holds it
+- fc129be NS-655: the gate-order test's slow task sleeps 3 s, so load cannot make it tie with the instant one (a 2 s margin over the 1 s tie window)
+- 4568842 Note: register add output is hard to script
+- 567b990 S-16: NS-655 (the gate-order flake), not NS-30, which a script picked up from a look-alike warning
+- b230a77 File NS-30 (gate-order flake under load); add to S-16
+- eac4087 Land NS-639: close its register item
+- 5787f37 NS-639: hs land --dry-run lists every refusal judged before the gate (config loosening, lost identities, reverts guard) in one run
+- 94e1585 Land NS-640: close its register item
+- ca51c94 NS-640: tier-0 guards in apps/haystack for hs behaviour only the frozen suites asserted; atlas pins re-pointed
+- 5a2a9b2 Land NS-646: close its register item
+- c89e8ab NS-646: landings always remove their integration worktree; hs lane prune removes orphans; integration worktrees are not lanes
+- f1691e1 File the rest of NS-644 (cold history streaming, checkpoints, RSS budget)
+- 36ef18a Land NS-643: close its register item
+- 7f5370b NS-643: a warm kernel rechecks the directories its globs expand from
+- 96f2f83 Note: gate-order timing test flakes under load
+- 92091f4 File the spike's four other views: defects by how found, defect lifetime, coverage over time, open work by component
+- 6c48e29 Decision: code insight in hs (history risk in domains and repo, a /code page in hs site, one stats line); NS-647 rescoped, NS-648 and NS-649 filed, 647 and 648 added to S-16
+- 40120c5 File: hs domains learns risk from history (from the component-risk spike)
+- fcf06c2 Note: mission velocity sees no sprints
+- 5910ab5 Retire needle (decision record, vision); S-16 planned by hand: retire, reads, landing, breadth (NS-641..646 filed)
+- d2f58d5 Close S-15 (v0.3.9, 10 of 10); S-16 drafted by hs sprint cycle, to trim by hand
+
 ## v0.3.9 (2026-12-17)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.9/install.sh | sh`
