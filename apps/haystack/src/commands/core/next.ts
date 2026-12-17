@@ -128,13 +128,16 @@ export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, not
 
 async function nextRun(call: Call): Promise<number | undefined> {
   const notes: string[] = [];
-  const options = await nextOptions(await call.context(), notes);
+  const ctx = await call.context();
+  const options = await nextOptions(ctx, notes);
+  const pulls = await import("../../pulls.ts");
   for (const n of notes) console.error(`hs: ${n}`);
-  if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options }, null, 2));
-  else if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
+  if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options, pulls: pulls.readPulls(ctx.root) ?? null }, null, 2));
   else {
-    const w = Math.max(...options.map((o) => o.command.length));
+    if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
+    const w = Math.max(0, ...options.map((o) => o.command.length));
     for (const o of options) console.log(`  ${o.intent.padEnd(7)} ${o.command.padEnd(w)}    ${o.why}`);
+    if (pulls.readPulls(ctx.root)) console.log(pulls.renderPulls(ctx.root).join("\n"));
   }
   return 0;
 }

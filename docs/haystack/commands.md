@@ -463,6 +463,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
 hs ci — the pull request comment: touched pins, ratchet deltas, items since a base
 
   hs ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
+  hs ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them
   hs ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
 
   group     core

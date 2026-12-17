@@ -5,6 +5,13 @@ import type { Call, Command } from "../registry.ts";
 
 async function ciRun(call: Call): Promise<number | undefined> {
   const { o, root, json, name } = call;
+  if (o.flags.has("pulls")) {
+    const pulls = await import("../../pulls.ts");
+    const done = o.flags.has("refresh") ? await pulls.refreshPulls(root) : undefined;
+    if (done) console.log(done.message);
+    console.log(pulls.renderPulls(root).join("\n"));
+    return done && !done.ok ? 1 : 0;
+  }
   const ctx = collecting(await call.context());
   const ci = await import("../../ci.ts");
   if (o.flags.has("workflow")) {
@@ -34,7 +41,8 @@ async function ciRun(call: Call): Promise<number | undefined> {
     items: ci.registerChanges(ci.registerAt(root, ctx.config.register ?? {}, base), items, ci.commitMessages(root, base)),
     unclaimed: (await (await import("../../assess.ts")).gather(ctx, { base })).unclaimed,
   };
-  console.log(json ? JSON.stringify(report, null, 2) : ci.renderComment(report));
+  const pulls = await import("../../pulls.ts");
+  console.log(json ? JSON.stringify({ ...report, pulls: pulls.readPulls(root) ?? null }, null, 2) : ci.renderComment(report) + (pulls.readPulls(root) ? `\n${pulls.renderPulls(root).join("\n")}\n` : ""));
   return ci.failed(report) ? 1 : 0;
 }
 
@@ -44,9 +52,9 @@ export const command: Command = {
   order: 160,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["workflow"],
+  booleans: ["workflow", "pulls", "refresh"],
   summary: "the pull request comment: touched pins, ratchet deltas, items since a base",
-  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment"],
+  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment"],
   reads: ["atlas", "items", "pins", "readings"],
   beyond: ["git diff"],
   examples: ["ci --base main", "ci --workflow"],
