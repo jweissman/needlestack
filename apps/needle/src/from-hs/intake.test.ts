@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Postbox } from "../postbox.ts";
-import { readNominations } from "./nominations.ts";
+import { readNominations } from "../../../haystack/src/nominations.ts";
 import { intake, parseProposals } from "./intake.ts";
 import { readRegister } from "../../../haystack/src/register.ts";
 

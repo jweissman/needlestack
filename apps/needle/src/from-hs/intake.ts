@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { Postbox, type Post } from "../postbox.ts";
 import type { HaystackConfig } from "../../../../packages/protocol/src/index.ts";
 import { addNote } from "../../../haystack/src/notes.ts";
-import { readNominations, stateDir, type Nomination } from "./nominations.ts";
+import { readNominations, stateDir, type Nomination } from "../../../haystack/src/nominations.ts";
 import { readRegister } from "../../../haystack/src/register.ts";
 
 export const OUTBOX = "outbox";

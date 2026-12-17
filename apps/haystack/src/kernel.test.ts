@@ -134,7 +134,7 @@ test("a warm kernel starts no process to answer: git is asked again only when HE
   rmSync(bin, { recursive: true, force: true });
 });
 
-test("the kernel serves what the porcelain read beside it: settings, the sprint, notes, readings (NS-341)", async () => {
+test("the kernel serves what the porcelain read beside it: settings, the sprint, notes, readings, nominations (NS-341)", async () => {
   writeFileSync(join(root, "docs/notes.md"), "# Notes\n\n- 2026-12-01T10:00:00Z ann: the board is slow\n- 2026-12-02T10:00:00Z bob: lint is noisy → S-3\n");
   const [sections, ratchets, missing, sprint, notes, all, readings, badKind] = await ask(
     { id: 1, op: "config" },
