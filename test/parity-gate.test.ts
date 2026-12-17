@@ -26,6 +26,7 @@ test("the parity gate builds hsr, then runs the kernel suite and porcelain again
     "build --release -q",
     "scripts/parity.ts --suite --b /r/target/release/hsr kernel",
     "scripts/parity.ts --porcelain /r/target/release/hsr",
+    "scripts/native-guard.ts /r/target/release/hsr",
   ]);
 });
 
@@ -33,9 +34,12 @@ test("the parity gate fails when one suite fails, and still runs the other", asy
   for (const bad of ["--suite", "--porcelain"]) {
     const { stub, ran, log } = io((argv) => (argv.includes(bad) ? 1 : 0));
     expect(await parityGate("/r", stub)).toBe(1);
-    expect(ran).toHaveLength(3);
+    expect(ran).toHaveLength(4);
     expect(log.at(-1)).toContain("FAILED");
   }
+  const guard = io((argv) => (argv.some((a) => a.includes("native-guard")) ? 1 : 0)); // NS-632
+  expect(await parityGate("/r", guard.stub)).toBe(1);
+  expect(guard.log.at(-1)).toContain("native reads");
 });
 
 test("a build that fails compares nothing; no cargo is unknown (distinct code), never a pass", async () => {

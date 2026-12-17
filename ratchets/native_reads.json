@@ -1,0 +1,11 @@
+{
+  "needlestack": {
+    "register --json": "native",
+    "sprint": "native",
+    "atlas --json": "native"
+  },
+  "kyrie": {
+    "register --json": "native",
+    "atlas --json": "native"
+  }
+}

@@ -73,7 +73,8 @@ Every item here passed all the gates and was still wrong:
 - **The native path.** Parity compares bytes, not which kernel answered. After a change to `crates/hsr` or to
   `.haystack`, build it (`cargo build --release`) and run it here with the fallback disabled:
   `HS_FALLBACK=/usr/bin/false target/release/hsr register --json`. Exit 0 means hsr answered natively. NS-624's first
-  version sent this repository to TypeScript for every command.
+  version sent this repository to TypeScript for every command. `bun scripts/native-guard.ts` does this for you (NS-632): it
+  runs in `repo:parity` and fails when a read that `ratchets/native_reads.json` records native is handed over.
 - **Cost per identity on a large tree.** Kyrie has about 3,500 items, a 1 MB register and 7,000 inputs. Watch for
   anything that rereads a file or runs git once per item (NS-629's first version).
 - **Paths that leave the repository.** Any path taken from configuration or provider output must stay inside the
