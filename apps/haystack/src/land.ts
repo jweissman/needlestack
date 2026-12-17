@@ -54,6 +54,8 @@ export interface Landing {
   gate?: GateResult;
   /** How many times the gate ran: 1, plus the bisect's trials. */
   gateRuns: number;
+  /** NS-623: the gate failed with every test timing out (a stalled machine) and ran again; what the first run printed. */
+  stalled?: string[];
   status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
@@ -366,6 +368,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let gate: GateResult | undefined;
   let trunkGate: GateResult | undefined;
   let gateRuns = 0;
+  const stalls: string[] = [];
   let head = from;
   let change: ConfigChange | undefined;
   let selfJudged: Landing["selfJudged"];
@@ -439,6 +442,32 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const S = await import("./sprint.ts");
       S.enforceFunnel(await S.funnel(root, config, proposed, new Date(), (await readRegister(wt, config.register)).items));
     }
+    // What the batch at `h` changes in the landing gate and its baselines, from git alone: no gate runs.
+    const assess = async (h: string): Promise<{ cfg: typeof config; found?: ConfigChange }> => {
+      let cfg = config;
+      let found: ConfigChange | undefined;
+      if (!gitOk(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
+        cfg = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt) : ({} as typeof config);
+        found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"));
+      }
+      // NS-403: a lowered bar or a dropped entry in a baseline file is a loosening too, whether or not .haystack changed.
+      const lowered = baselineLoosening(wt, from, h, trunkConfig);
+      if (lowered.length) {
+        found ??= { diff: "", removed: [], changed: [], added: [], loosened: [] };
+        found.baselines = lowered;
+        found.loosened.push(...lowered);
+      }
+      return { cfg, found };
+    };
+    // NS-622: a batch that loosens the landing gate, with no --accept-config, is refused before anything is prepared or gated: a passing gate
+    // could not land it anyway, and a gate takes minutes. (A person who passes the flag gets the gate, whose verdict still counts.)
+    if (head !== from && !opts.acceptConfig) {
+      const { found } = await assess(head);
+      if (found?.loosened.length) {
+        change = found;
+        throw new RefusedEarly();
+      }
+    }
     // NS-557: the worktree gets the dependency setup the repository declares, once, before the gate's first requirement.
     // (A bisect trial only resets tracked files, which leaves what this made in place, so it needs no second run.)
     const prep = head !== from ? { link: config.land?.link ?? (config.land?.setup ? undefined : config.adopt?.link), setup: config.land?.setup ?? (config.land?.link ? undefined : config.adopt?.setup) } : {};
@@ -455,21 +484,17 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
     const judge = async (h: string, failFast = false): Promise<{ gate: GateResult; change?: ConfigChange }> => {
-      let cfg = config;
-      let found: ConfigChange | undefined;
-      if (!gitOk(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
-        cfg = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt) : ({} as typeof config);
-        found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"));
-      }
-      // NS-403: a lowered bar or a dropped entry in a baseline file is a loosening too, whether or not .haystack changed.
-      const lowered = baselineLoosening(wt, from, h, trunkConfig);
-      if (lowered.length) {
-        found ??= { diff: "", removed: [], changed: [], added: [], loosened: [] };
-        found.baselines = lowered;
-        found.loosened.push(...lowered);
-      }
+      const { cfg, found } = await assess(h);
       const { name, gate: g } = landGate(cfg);
-      return { gate: await runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast }), change: found };
+      const run = () => runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast });
+      let result = await run();
+      // NS-623: a suite whose every test timed out was a stalled machine, not a verdict on the code: say so, and gate once more.
+      if (!result.passed && stalledMachine(result.failures)) {
+        console.error("gate: every failing test timed out together: the machine stalled, not the code; gating once more");
+        stalls.push(failureDigest(result.failures).first);
+        result = await run();
+      }
+      return { gate: result, change: found };
     };
     const trial = async (cs: ChangeResult[], total: number): Promise<{ head: string; proposed: string[]; warnings: string[]; gate?: GateResult; change?: ConfigChange }> => {
       git(wt, "reset", "--hard", "--quiet", from);
@@ -553,14 +578,14 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       }
     }
   } catch (e) {
-    if (!(e instanceof SetupFailed)) throw e;
+    if (!(e instanceof SetupFailed) && !(e instanceof RefusedEarly)) throw e;
   } finally {
     git(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
   }
 
   let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
-  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
+  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate && change?.loosened.length && !change.accepted ? "config-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
   let landedFrom = from;
   let rebased: Landing["rebased"];
   if (status === "landed") {
@@ -640,13 +665,25 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
 
 /** NS-557: thrown inside the landing's try when the worktree could not be prepared; nothing is gated, and the landing says setup failed. */
+/**
+ * NS-623: whether a failed gate's lines are a stalled machine: several tests failed and every one of them is followed by bun's timeout line (bun's "this test timed out").
+ * A single slow test, or a timeout beside a real failure, is a verdict on the code. Pure.
+ */
+export function stalledMachine(failures: string[]): boolean {
+  const at = failures.flatMap((f, i) => (/(^|: )\(fail\) /.test(f) ? [i] : []));
+  // A gate keeps only the tail of a task's output, so the last failure's timeout line may have been cut off.
+  return at.length >= 3 && at.every((i) => i === failures.length - 1 || /timed out after \d+m?s/.test(failures[i + 1]!));
+}
+
 class SetupFailed extends Error {}
+/** NS-622: thrown inside the landing's try when the batch loosens the gate and no person accepted it; nothing is gated. */
+class RefusedEarly extends Error {}
 
 const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
 
@@ -788,6 +825,7 @@ export function renderLanding(l: Landing): string {
   lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));
   for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x))).lines) lines.push(`  gate: ${f}`);
   if (l.prepare?.ok) lines.push(`  ${l.prepare.line}`);
+  if (l.stalled?.length) lines.push(`  the machine stalled: every failing test timed out together (${l.stalled[0]}), so the gate ran again`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
   else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);

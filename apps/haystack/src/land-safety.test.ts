@@ -81,6 +81,17 @@ describe("hs land, baselines (NS-403)", () => {
     expect((await land(ctx, ["NS-5"], { acceptConfig: true })).status).toBe("landed");
   });
 
+  test("NS-622: a refused batch is refused before the gate runs: no gate result, no runs", async () => {
+    const ctx = await baselineRepo();
+    await laneWith(ctx, "NS-5", "ratchets/passing.json", `{ "value": 90 }\n`);
+    const refused = await land(ctx, ["NS-5"]);
+    expect(refused.status).toBe("config-refused");
+    expect(refused.gate).toBeUndefined();
+    expect(refused.gateRuns).toBe(0);
+    expect(refused.config?.loosened.length).toBe(1);
+    expect(renderLanding(refused)).toContain("--accept-config");
+  });
+
   test("a nonincreasing ratchet baseline that rises is refused", async () => {
     const ctx = await baselineRepo();
     await laneWith(ctx, "NS-5", "ratchets/errors.json", `{ "value": 12 }\n`);

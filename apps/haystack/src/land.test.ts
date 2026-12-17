@@ -405,12 +405,12 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
     writeFileSync(join(lane.path, "bad.txt"), "x\n");
     sh(lane.path, "add", ".");
     sh(lane.path, "commit", "--quiet", "-m", "both");
-    const l = await land(ctx, ["NS-9"], { ownSource: join(ctx.root, "apps/haystack") });
+    const l = await land(ctx, ["NS-9"], { ownSource: join(ctx.root, "apps/haystack"), acceptConfig: true });
     expect(l.status).toBe("gate-failed");
     expect(l.selfJudged?.command).toBe(`bun ${lane.path}/bin/hs land NS-9`);
     expect(renderLanding(l)).toContain("this batch changes hs itself");
     // Another repository's batch (hs's source is elsewhere) is not touched.
-    const other = await land(ctx, ["NS-9"], { ownSource: mkdtempSync(join(tmpdir(), "hs-elsewhere-")) });
+    const other = await land(ctx, ["NS-9"], { acceptConfig: true, ownSource: mkdtempSync(join(tmpdir(), "hs-elsewhere-")) });
     expect(other.selfJudged).toBeUndefined();
   });
 
