@@ -13,7 +13,6 @@
 import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
 import { plan } from "./plan.ts";
-import { readNominations } from "./nominations.ts";
 import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
@@ -107,7 +106,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
       inputSchema: obj({}),
       call: async () => {
         const facts = await items();
-        const p = plan(facts.items, undefined, readNominations(ctx.root), sprintLift(ctx.root, ctx.config));
+        const p = plan(facts.items, undefined, sprintLift(ctx.root, ctx.config));
         const slim = (x: { item: { id: string; what: string } }) => ({ ...x, item: { id: x.item.id, what: x.item.what } });
         return { faults: facts.faults, initiatives: p.initiatives, next: p.next.slice(0, 8).map(slim), blocked: p.blocked.map(slim) };
       },

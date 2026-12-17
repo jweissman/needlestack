@@ -14,11 +14,10 @@ async function guruRun(call: Call): Promise<number | undefined> {
   if (!o.flags.has("sketch")) return console.log(renderPaths(paths)), 0;
   const { projectHealth } = await import("../../health.ts");
   const { plan } = await import("../../plan.ts");
-  const { readNominations } = await import("../../nominations.ts");
   const S = await import("../../sprint.ts");
   const { items: _, ...health } = await projectHealth(ctx.root, ctx.config);
   const sp = S.currentSprint(ctx.root, ctx.config);
-  const next = plan(facts.items, undefined, readNominations(ctx.root), S.sprintLift(ctx.root, ctx.config)).next.slice(0, 8).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons }));
+  const next = plan(facts.items, undefined, S.sprintLift(ctx.root, ctx.config)).next.slice(0, 8).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons }));
   console.log(renderPaths(paths));
   let text: string;
   try {

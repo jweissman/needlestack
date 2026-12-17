@@ -11,7 +11,6 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { normalizeHaystackConfig, readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, healthLine, meter, projectHealth, type Facet, type Health } from "./health.ts";
-import { readNominations } from "./nominations.ts";
 import { sprintLift } from "./sprint.ts";
 import { discover, propose } from "./init.ts";
 import { plan } from "./plan.ts";
@@ -96,7 +95,7 @@ export async function fleetView(entries: FleetEntry[], o: { focus?: Facet; per?:
         const config = await configFor(e.path);
         const h = await projectHealth(e.path, config);
         const facets = (config as { health?: Parameters<typeof facetOf>[1] }).health;
-        const p = plan(h.items, undefined, readNominations(e.path), sprintLift(e.path, config));
+        const p = plan(h.items, undefined, sprintLift(e.path, config));
         const next = p.next
           .map((c) => ({ project: e.name, path: e.path, id: c.item.id, what: c.item.what, pri: c.item.pri, facet: facetOf(c.item as Parameters<typeof facetOf>[0], facets), for: c.for, score: c.score, reasons: c.reasons }))
           .filter((n) => !o.focus || n.facet === o.focus)

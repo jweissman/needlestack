@@ -712,7 +712,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
 
   group     workflow
   mode      plan: reads; writes only with --apply
-  needs     kernel items, sprint, notes, nominations
+  needs     kernel items, sprint, notes
 
   examples  hs sprint
             hs sprint plan --size 6

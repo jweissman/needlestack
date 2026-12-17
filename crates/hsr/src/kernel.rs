@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const OPS: [&str; 14] = [
+const OPS: [&str; 13] = [
     "hello",
     "summary",
     "items",
@@ -27,7 +27,6 @@ const OPS: [&str; 14] = [
     "sprint",
     "notes",
     "readings",
-    "nominations",
     "mission",
 ];
 const MAX: usize = 500;
@@ -305,15 +304,6 @@ impl Kernel<'_> {
                 Payload::Json(notes(self.root, &snapshot.config, args).map_err(Refused::failed)?)
             }
             "readings" => Payload::Json(readings(warm, args).map_err(Refused::failed)?),
-            "nominations" => {
-                let directory = warm
-                    .state_dir()
-                    .unwrap_or_else(|| self.root.join(".haystack-state"));
-                Payload::Json(
-                    crate::intake::nominations(&directory.join("nominations.ndjson"), now())
-                        .map_err(Refused::failed)?,
-                )
-            }
             "verify" => Payload::Json(verification.unwrap()),
             // Missions (NS-433) are hs's for now: the same not_found without [missions], an honest refusal with it.
             "mission" => {

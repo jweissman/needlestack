@@ -73,7 +73,7 @@ describe("hs ci", () => {
   });
 
   test("the workflow installs the exact hs that wrote it; every receipt names its hs (NS-273)", () => {
-    expect(workflow("hs", "8dc1b1a")).toContain("bun install --global github:jweissman/needlestack#8dc1b1a   # hs, needle and pals, pinned (hs --version)");
+    expect(workflow("hs", "8dc1b1a")).toContain("bun install --global github:jweissman/needlestack#8dc1b1a   # hs and needle, pinned (hs --version)");
     expect(workflow("hs")).toContain("pin one with #REVISION (hs --version)");
     expect(pinnable({ name: "hs", version: "0.1.0", revision: "8dc1b1a" })).toBe("8dc1b1a");
     expect(pinnable({ name: "hs", version: "0.1.0", revision: "8dc1b1a+dirty" })).toBeUndefined();

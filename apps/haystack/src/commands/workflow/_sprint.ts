@@ -13,7 +13,6 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   const S = await import("../../sprint.ts");
   const { readNotes } = await import("../../notes.ts");
   const { tidy } = await import("../../tidy.ts");
-  const { readNominations } = await import("../../nominations.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const streams = S.streamsOf(ctx.config);
   if (action === "retro") return retroRun(call, ctx);
@@ -38,7 +37,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const lookalikes = new Map<string, number>();
     for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
     const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
-    const picks = S.rank(facts.items, streams, { lookalikes, notes, nominations: readNominations(ctx.root) }, ctx.config.health);
+    const picks = S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
     const only = one(o, "stream");
     const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, Number(one(o, "size") ?? 6));
     if (json) return console.log(JSON.stringify(Object.fromEntries(sprint), null, 2)), 0;
@@ -82,7 +81,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const lookalikes = new Map<string, number>();
     for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
     const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
-    const picks = S.rank(facts.items, streams, { lookalikes, notes, nominations: readNominations(ctx.root) }, ctx.config.health);
+    const picks = S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
     const c = S.cycle(closing, facts.items, picks, streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
     // NS-437: a sprint does not close while a standing delta is missed or unknown; --force --reason closes it, recorded.
     const I = await import("../../initiatives.ts");

@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { haystackDir } from "./ledger.ts";
+import { haystackDir } from "../../../haystack/src/ledger.ts";
 
 export interface Nomination {
   id: string;

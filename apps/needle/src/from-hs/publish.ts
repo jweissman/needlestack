@@ -19,7 +19,6 @@ import { defectsLabel, readRegister } from "../../../haystack/src/register.ts";
 import { render as renderStats, stats } from "../../../haystack/src/stats.ts";
 import { tidy } from "../../../haystack/src/tidy.ts";
 import { plan } from "../../../haystack/src/plan.ts";
-import { readNominations } from "../../../haystack/src/nominations.ts";
 import { sprintLift } from "../../../haystack/src/sprint.ts";
 
 export const TOPICS = ["attention", "stats", "punchlist", "verify", "atlas", "tidy", "backlog", "health", "items"] as const;
@@ -86,7 +85,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
       );
     } else if (topic === "backlog") {
       // What could be worked next, for pals reviewing the backlog: they nominate with READY: ID — why (hs intake).
-      const p = plan(facts.items, undefined, readNominations(ctx.root), sprintLift(ctx.root, ctx.config));
+      const p = plan(facts.items, undefined, sprintLift(ctx.root, ctx.config));
       const next = p.next.slice(0, 10).map((c) => ({ id: c.item.id, pri: c.item.pri, kind: c.item.kind, what: c.item.what, for: c.for, reasons: c.reasons, needs: c.item.needs }));
       emit(
         "backlog",
@@ -104,7 +103,7 @@ export async function publishReports(ctx: RunContext, project: string, topics: r
       const which = streamOf(streamsOf(ctx.config), ctx.config.health);
       const running = sprintLift(ctx.root, ctx.config);
       // Each item's place in hs's own plan (next best first), so a pal's "first" is the plan's, not the lowest id.
-      const order = plan(facts.items, undefined, readNominations(ctx.root), running).next.map((c) => c.item.id);
+      const order = plan(facts.items, undefined, running).next.map((c) => c.item.id);
       const rankOf = (id: string) => (order.includes(id) ? order.indexOf(id) + 1 : undefined);
       const open = facts.items.filter((i) => i.state !== "closed" && i.kind !== "initiative");
       const items = open.map((i) => ({

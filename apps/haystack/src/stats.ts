@@ -12,7 +12,6 @@ import { readings, series, sparkline } from "./measure.ts";
 import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
 import { readRegister, type Item } from "./register.ts";
-import { readNominations } from "./nominations.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
@@ -194,7 +193,7 @@ export async function itemsInQueue(root: string): Promise<Set<string>> {
  * reading the register's git history, the receipts, the lanes or the measures that the full stats read.
  */
 export async function nextWork(ctx: RunContext, items: Item[], now = new Date()): Promise<Stats["next"]> {
-  const p = plan(items, undefined, readNominations(ctx.root, now), sprintLift(ctx.root, ctx.config, now));
+  const p = plan(items, undefined, sprintLift(ctx.root, ctx.config, now));
   const queued = await itemsInQueue(ctx.root);
   return p.next.filter((c) => !queued.has(c.item.id)).slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons }));
 }
@@ -256,7 +255,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const median = medianOf ? medianOf.age : null;
 
   // The plan, without any job state (that is needle's).
-  const p = plan(items, undefined, readNominations(ctx.root, now), sprintLift(ctx.root, ctx.config, now));
+  const p = plan(items, undefined, sprintLift(ctx.root, ctx.config, now));
   const byId = new Map(items.map((i) => [i.id, i]));
   const candidates = new Map<string, Candidate>(p.next.map((c) => [c.item.id, c]));
   const blockerCounts = new Map<string, number>();

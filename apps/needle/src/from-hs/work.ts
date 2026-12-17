@@ -12,7 +12,6 @@ import { newLane, readLanes, removeLane } from "../../../haystack/src/lanes.ts";
 import { addNote, readNotes } from "../../../haystack/src/notes.ts";
 import { plan } from "../../../haystack/src/plan.ts";
 import { brief } from "../plan.ts";
-import { readNominations } from "../../../haystack/src/nominations.ts";
 import { sprintLift } from "../../../haystack/src/sprint.ts";
 import { gatherPointers, renderPointers } from "./pointers.ts";
 import { goalWith } from "./genes.ts";
@@ -123,7 +122,7 @@ export async function work(ctx: RunContext, opts: WorkOptions, io: ActorIO): Pro
   // 1. The next item: the plan's best agent-owned item that no lane is already working on.
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const busy = new Set(lanes.map((l) => l.item ?? l.id));
-  const id = opts.item ?? plan(items, undefined, readNominations(ctx.root), sprintLift(ctx.root, ctx.config)).next.find((c) => c.for === "agent" && !busy.has(c.item.id))?.item.id;
+  const id = opts.item ?? plan(items, undefined, sprintLift(ctx.root, ctx.config)).next.find((c) => c.for === "agent" && !busy.has(c.item.id))?.item.id;
   if (!id) return { status: "idle", attempts, cost: 0, reason: "no ready agent item" };
   // 2. Who tries it: a ladder of profiles, cheapest first ([work] ladder), or the one named.
   const profiles = Object.keys(ctx.config.agent ?? {});

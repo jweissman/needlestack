@@ -22,7 +22,6 @@ import type { RunContext } from "./execute.ts";
 import { facetOf } from "./health.ts";
 import { listLanes, type LaneView } from "./lanes.ts";
 import { plan } from "./plan.ts";
-import { readNominations } from "./nominations.ts";
 import { readRegister, type Item } from "./register.ts";
 import { sprintLift, streamOf, streamsOf } from "./sprint.ts";
 import { localState } from "./ledger.ts";
@@ -54,7 +53,7 @@ export async function burnzone(ctx: RunContext): Promise<{ in: Burnable[]; near:
   const lanes = await listLanes(ctx.root).catch(() => [] as LaneView[]);
   const worked = new Set(lanes.map((l) => l.item ?? l.id));
   const lift = sprintLift(ctx.root, ctx.config);
-  const p = plan(items, undefined, readNominations(ctx.root), lift);
+  const p = plan(items, undefined, lift);
   const pinned = await pinnedCapabilities(ctx, items);
   const which = streamOf(streamsOf(ctx.config), ctx.config.health);
   const judges = localState(ctx.root, "judges");

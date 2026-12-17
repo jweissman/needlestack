@@ -3,7 +3,7 @@ import type { Call, Command } from "../../../../haystack/src/commands/registry.t
 async function nominationsRun(call: Call): Promise<number | undefined> {
   const { json } = call;
   const ctx = await call.context();
-  const { readNominations } = await import("../../../../haystack/src/nominations.ts");
+  const { readNominations } = await import("../nominations.ts");
   const all = [...readNominations(ctx.root)];
   if (json) console.log(JSON.stringify(Object.fromEntries(all), null, 2));
   else if (!all.length) console.log("no nominations this week (pals nominate with READY: ID — why; hs intake --apply takes them)");
@@ -19,6 +19,5 @@ export const command: Command = {
   hidden: true, // moved with needle (docs/decisions/2026-12-16-agent-commands-leave-hs.md)
   summary: "items the pals think are ready this week",
   usage: ["nominations [--json]                  items the pals think are ready this week (they lift the plan; never change state)"],
-  reads: ["nominations"],
   run: nominationsRun,
 };

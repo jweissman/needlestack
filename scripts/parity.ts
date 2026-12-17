@@ -38,7 +38,6 @@ export const REQUESTS: { op: string; args?: Record<string, unknown> }[] = [
   { op: "sprint" },
   { op: "notes", args: { all: true, limit: 10 } },
   { op: "readings", args: { kind: "gauge" } },
-  { op: "nominations" },
   { op: "nope" },
 ];
 

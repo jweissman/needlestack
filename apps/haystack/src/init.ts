@@ -827,8 +827,8 @@ export function workflow(hs: string, pin?: string, manager: string | null = "bun
   const deps: Record<string, string> = { bun: "bun install --frozen-lockfile", npm: "npm ci", pnpm: "npx pnpm install --frozen-lockfile", yarn: "npx yarn install --frozen-lockfile" };
   const depStep = manager && deps[manager] ? `      - run: ${deps[manager]}\n` : "";
   const install = pin
-    ? `      - run: bun install --global github:jweissman/needlestack#${pin}   # hs, needle and pals, pinned (hs --version)\n`
-    : "      - run: bun install --global github:jweissman/needlestack   # hs, needle and pals; pin one with #REVISION (hs --version)\n";
+    ? `      - run: bun install --global github:jweissman/needlestack#${pin}   # hs and needle, pinned (hs --version)\n`
+    : "      - run: bun install --global github:jweissman/needlestack   # hs and needle; pin one with #REVISION (hs --version)\n";
   return `# Haystack: the verify gate, and a pull request comment with touched pins,
 # ratchet deltas and register items. Written by \`${hs} ci --workflow --apply\`.
 name: haystack

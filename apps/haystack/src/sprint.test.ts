@@ -63,7 +63,7 @@ test("streams and sprints: each stream ranked by severity × prevalence; the spr
   const s = currentSprint(root, config)!;
   expect(s.streams.map((x) => [x.name, x.ids])).toEqual([["architecture", ["A-2", "A-1"]], ["experience", ["E-2", "E-3"]], ["unsorted", ["U-1"]]]);
   const lift = sprintLift(root, config)!;
-  const lifted = plan(items, undefined, undefined, lift).next.find((c) => c.item.id === "E-3")!;
+  const lifted = plan(items, undefined, lift).next.find((c) => c.item.id === "E-3")!;
   expect(lifted.reasons).toContain("in sprint S-1");
   // A closed duplicate is not delivered work, and is not left open either (NS-426).
   expect(progress(s, items.map((i) => (i.id === "E-2" ? { ...i, state: "closed", disposition: "duplicate" } : i))).find((p) => p.stream === "experience")).toMatchObject({ done: 0, total: 2, open: ["E-3"] });

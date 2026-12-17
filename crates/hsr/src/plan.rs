@@ -1,6 +1,6 @@
 // What `hs register show` says about where an item lands in the plan and the punchlist (apps/haystack/src/effective.ts,
-// plan.ts, punchlist.ts): the same order, so the same "next best, 3 of 9" and "punchlist #2". Without the pals'
-// nominations and a running sprint's lift, as explain.ts reads them (`plan(items)`).
+// plan.ts, punchlist.ts): the same order, so the same "next best, 3 of 9" and "punchlist #2". Without
+// a running sprint's lift, as explain.ts reads them (`plan(items)`).
 
 use crate::register::Item;
 use std::cmp::Ordering;

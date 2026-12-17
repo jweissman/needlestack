@@ -9,7 +9,6 @@ import { connectStdio, type Runner } from "./runner-client.ts";
 import { brief, plan, type PlanItem } from "./plan.ts";
 import { gatherPointers, renderPointers } from "./from-hs/pointers.ts";
 import { facetOf, type Facet } from "../../haystack/src/health.ts";
-import { readNominations } from "../../haystack/src/nominations.ts";
 import type { Job, JobKind, Store } from "./store.ts";
 
 export const READ_ONLY = ["repository:read"];
@@ -354,7 +353,7 @@ export async function currentPlan(c: Coordinator) {
   const outputs = receipt.outputs as { items?: PlanItem[]; faults?: string[]; sprint?: { id: string; ids: string[] } };
   const items = outputs.items ?? [];
   const sprint = outputs.sprint ? { id: outputs.sprint.id, ids: new Set(outputs.sprint.ids) } : undefined;
-  return { items, faults: outputs.faults ?? [], plan: plan(items, c.store.workBySubject(), readNominations(c.root), sprint), observed_at: receipt.finished_at };
+  return { items, faults: outputs.faults ?? [], plan: plan(items, c.store.workBySubject(), sprint), observed_at: receipt.finished_at };
 }
 
 export async function dispatchItem(c: Coordinator, id: string, opts: { agent: string; origin: string }): Promise<Job> {

@@ -3,9 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Postbox } from "../postbox.ts";
-import { readNominations } from "../../../haystack/src/nominations.ts";
+import { readNominations } from "./nominations.ts";
 import { intake, parseProposals } from "./intake.ts";
-import { plan } from "../../../haystack/src/plan.ts";
 import { readRegister } from "../../../haystack/src/register.ts";
 
 let root: string;
@@ -51,12 +50,8 @@ test("hs intake takes nominations and notes within bounds, refuses the rest with
   expect(box.posts({ board: "letters", to: "merry-mouse" })[0]!.body).toContain("✗ READY K-2: K-2 is closed");
   expect((await intake(root, config, { box, apply: true })).read).toBe(0); // each post once
 
-  // A nomination lifts the item among its peers (one pal is a nudge, not a priority level) and says who and why;
-  // it never changes the item's state.
+  // A nomination is only recorded; it never changes the item's state.
   const { items } = await readRegister(root, config.register);
-  const p = plan(items, undefined, readNominations(root));
-  expect(p.next[0]!.item.id).toBe("K-1");
-  expect(p.next[0]!.reasons).toContain("nominated by 🐭 merry-mouse: small and clear");
   expect(items.find((i) => i.id === "K-1")!.state).toBe("open");
   // A repository can take nothing from the pals.
   box.post({ from: mouse, board: "outbox", to: "haystack", body: "READY: K-4 — now" });

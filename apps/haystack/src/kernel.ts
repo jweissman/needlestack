@@ -19,14 +19,13 @@ import { judgeVerify, type RunContext } from "./execute.ts";
 import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
-import { readNominations } from "./nominations.ts";
 import { currentSprint, progress, sprintDir, tally, viewOf, whereOf } from "./sprint.ts";
 import { expandSources, type Item } from "./register.ts";
 import { setPure } from "./state.ts";
 import { toolVersion } from "./version.ts";
 
 export const PROTOCOL = 1;
-export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "nominations", "mission"] as const;
+export const OPS = ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify", "config", "sprint", "notes", "readings", "mission"] as const;
 export type Op = (typeof OPS)[number];
 
 export interface Request {
@@ -283,7 +282,7 @@ export function kernel(context: () => Promise<RunContext>) {
       return { total: shown.length, untriaged: all.filter((n) => !n.triaged).length, offset, notes: shown.slice(offset, offset + limit) };
     },
 
-    // Local evidence (readings and nominations live under the git directory): read when asked, never part of the stamp.
+    // Local evidence (readings live under the git directory): read when asked, never part of the stamp.
     readings: (a, { ctx }) => {
       const name = str(a.name, "name");
       const kind = str(a.kind, "kind") as CheckKind | undefined;
@@ -295,10 +294,6 @@ export function kernel(context: () => Promise<RunContext>) {
       for (const r of all) last.set(`${r.kind}:${r.name}`, r);
       return { latest: [...last.values()].sort((x, y) => `${x.kind}:${x.name}`.localeCompare(`${y.kind}:${y.name}`)) };
     },
-
-    nominations: (_, { ctx }) => ({
-      nominations: Object.fromEntries([...readNominations(ctx.root)].map(([id, ns]) => [id, ns.map((n) => ({ by: n.by, ...(n.why ? { why: n.why } : {}), at: n.at }))])),
-    }),
 
     // The active mission as `hs mission --json` gives it (missions.ts); its targets are judged, never run.
     mission: async (_, { ctx, facts }) => {

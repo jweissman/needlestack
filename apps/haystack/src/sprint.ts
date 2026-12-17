@@ -14,9 +14,8 @@
 //   - the open items in the same capability (pressure on that area);
 //   - look-alikes (the same thing filed again);
 //   - what it unblocks;
-//   - the pals' nominations;
 //   - untriaged notes that mention it.
-//   prevalence = 1 + log2(1 + area/3 + 2·lookalikes + unblocks + nominations + notes).
+//   prevalence = 1 + log2(1 + area/3 + 2·lookalikes + unblocks + notes).
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +24,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { baseFields, epicMembership } from "./epics.ts";
 import { effectiveOf } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
-import { plan, type Candidate, type PlanNomination } from "./plan.ts";
+import { plan, type Candidate } from "./plan.ts";
 import { ITEM_FIELDS, closedNotDelivered, readRegister, isDelivered, itemSelector, type Item } from "./register.ts";
 
 export interface Stream {
@@ -137,13 +136,12 @@ export interface Pick {
 export interface SprintSignals {
   lookalikes?: Map<string, number>;
   notes?: string[];
-  nominations?: Map<string, PlanNomination[]>;
 }
 
 /** Ranks every ready item in each stream by severity × prevalence. */
 export function rank(items: Item[], streams: Stream[], s: SprintSignals = {}, health?: HealthConfig): Pick[] {
   const which = streamOf(streams, health);
-  const p = plan(items, undefined, s.nominations ?? new Map());
+  const p = plan(items);
   const openIn = new Map<string, number>();
   const eff = effectiveOf(items);
   for (const i of items) if (i.state !== "closed" && eff.get(i.id)!.state !== "held" && i.kind !== "initiative" && i.capability) openIn.set(i.capability, (openIn.get(i.capability) ?? 0) + 1);
@@ -155,15 +153,13 @@ export function rank(items: Item[], streams: Stream[], s: SprintSignals = {}, he
       const severity = (SEV[i.pri?.toUpperCase()] ?? 1.5) * (facet === "defects" ? 1.5 : 1);
       const area = i.capability ? (openIn.get(i.capability) ?? 1) - 1 : 0;
       const alike = s.lookalikes?.get(i.id) ?? 0;
-      const noms = s.nominations?.get(i.id)?.length ?? 0;
       const mentioned = notes.filter((n) => n.includes(i.id.toLowerCase())).length;
-      const prevalence = 1 + Math.log2(1 + area / 3 + 2 * alike + c.unblocks.length + noms + mentioned);
+      const prevalence = 1 + Math.log2(1 + area / 3 + 2 * alike + c.unblocks.length + mentioned);
       const why = [
         `${i.pri || "no priority"}${facet === "defects" ? " defect" : facet ? ` ${facet === "features" ? "feature" : "debt"}` : ""}`,
         area ? `${area} more open in ${i.capability}` : "",
         alike ? `${alike} look-alike${alike === 1 ? "" : "s"}` : "",
         c.unblocks.length ? `unblocks ${c.unblocks.length}` : "",
-        noms ? `nominated ×${noms}` : "",
         mentioned ? `in ${mentioned} note${mentioned === 1 ? "" : "s"}` : "",
       ].filter(Boolean);
       return { id: i.id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: c.for, severity, prevalence: Math.round(prevalence * 100) / 100, score: Math.round(severity * prevalence * 100) / 100, why };

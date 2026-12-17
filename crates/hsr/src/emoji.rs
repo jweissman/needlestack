@@ -76,7 +76,7 @@ const VOCABULARY: &[(&str, &str)] = &[
     (r"\b(admin|administration|operations|ops|support)\b", "🧰"),
     (r"\b(game|games|play|gameplay)\b", "🎮"),
     (r"\b(economy|resources|inventory)\b", "🪙"),
-    (r"\b(pals?|postbox|friends?|mascots?)\b", "🐾"),
+    (r"\b(postbox|friends?|mascots?)\b", "🐾"),
     (r"\b(haystack|appliance)\b", "🧰"),
     (r"\b(needle|tower)\b", "🪡"),
 ];
