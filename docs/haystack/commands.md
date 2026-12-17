@@ -44,7 +44,7 @@ moving work: notes and triage, the plan, sprints, the board, lanes and landing
 - [`hs decide`](#hs-decide): every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
 - [`hs decisions`](#hs-decisions): the log of rulings: docs/decisions/, newest first, with what each supersedes
 - [`hs sprint`](#hs-sprint): the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one
-- [`hs lane`](#hs-lane): working copies for work in flight: list, add, adopt, remove
+- [`hs lane`](#hs-lane): working copies for work in flight: list, add, adopt, remove, prune
 - [`hs lease`](#hs-lease): item-id ranges for lanes: parallel lanes never allocate the same id
 - [`hs land`](#hs-land): stack lanes on trunk, gate the batch once, fast-forward, receipt
 - [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history
@@ -725,13 +725,14 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
 ### hs lane
 
 ```
-hs lane — working copies for work in flight: list, add, adopt, remove
+hs lane — working copies for work in flight: list, add, adopt, remove, prune
 
   hs lane list [--grep PATTERN] [--json]                    every lane: item and its state, ahead/behind trunk, and "done" for the ones lane remove can take
   hs lane add ID [--from REF] [--item I] [--path P] [--json]   (--json: {id, kind, branch, path}, for scripts)
                                            branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.
                                            before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks
   hs lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane
+  hs lane prune                           remove integration worktrees left by landings that are no longer running
   hs lane remove ID [--delete-branch] [--force] [--discard]
                                            remove the working copy (an adopted one is only released); keeps the branch.
                                            --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway

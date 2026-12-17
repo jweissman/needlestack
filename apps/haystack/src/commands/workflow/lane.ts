@@ -32,6 +32,11 @@ async function laneRun(call: Call): Promise<number | undefined> {
     show(await lanes.adoptLane(root, name, { ...opts, item: one(o, "item"), id: one(o, "id") }));
     return 0;
   }
+  if (action === "prune") {
+    const gone = lanes.pruneIntegration(root);
+    console.log(gone.length ? `removed ${gone.length} orphaned integration worktree${gone.length === 1 ? "" : "s"}: ${gone.join(", ")}` : "no orphaned integration worktrees");
+    return 0;
+  }
   if (action === "remove" && name) {
     const l = await lanes.removeLane(root, name, { deleteBranch: o.flags.has("delete-branch"), force: o.flags.has("force"), discard: o.flags.has("discard"), trunk: opts.trunk });
     console.log(`removed lane ${l.id}${l.kind === "adopted" ? " (released; the worktree stays)" : ""}${o.flags.has("delete-branch") && l.kind !== "adopted" ? ` and branch ${l.branch}` : ""}`);
@@ -47,9 +52,9 @@ export const command: Command = {
   mode: "write",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["force", "delete-branch", "discard"],
-  summary: "working copies for work in flight: list, add, adopt, remove",
+  summary: "working copies for work in flight: list, add, adopt, remove, prune",
   usage: ["lane list [--grep PATTERN] [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane remove can take", "lane add ID [--from REF] [--item I] [--path P] [--json]   (--json: {id, kind, branch, path}, for scripts)", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
-    "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane remove ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
+    "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane prune                           remove integration worktrees left by landings that are no longer running", "lane remove ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
   beyond: ["git worktrees"],
   examples: ["lane list", "lane list --json"],
   see: ["land", "landing", "lease"],

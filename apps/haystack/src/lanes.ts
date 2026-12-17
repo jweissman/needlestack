@@ -86,6 +86,32 @@ export function commonDir(root: string): string {
   return dir;
 }
 
+/** NS-646: where landings check their batches (throwaway worktrees); never lanes. */
+export const integrationDir = (root: string) => join(commonDir(root), "haystack", "integration");
+
+/** Remove integration worktrees no live landing holds (a landing writes <id>.pid beside its worktree; <id>-rebase belongs to <id>). Returns what it removed. */
+export function pruneIntegration(root: string): string[] {
+  const dir = integrationDir(root);
+  const live = (id: string) => {
+    try {
+      process.kill(Number(readFileSync(join(dir, `${id.replace(/-rebase$/, "")}.pid`), "utf8")), 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const gone: string[] = [];
+  for (const e of existsSync(dir) ? readdirSync(dir) : []) {
+    if (e.endsWith(".pid") || live(e)) continue;
+    gitOk(root, "worktree", "remove", "--force", join(dir, e));
+    rmSync(join(dir, e), { recursive: true, force: true });
+    rmSync(join(dir, `${e}.pid`), { force: true });
+    gone.push(e);
+  }
+  gitOk(root, "worktree", "prune");
+  return gone;
+}
+
 const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");
 
 /**
@@ -177,8 +203,9 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
   };
   const known = new Set(lanes.map((l) => real(l.path)));
   const views: LaneView[] = lanes.map((l) => ({ ...l, claimed: true }));
+  const integration = real(integrationDir(root));
   for (const w of opts.claimedAhead ? [] : worktrees(root)) {
-    if (known.has(real(w.path))) continue;
+    if (known.has(real(w.path)) || real(w.path).startsWith(`${integration}/`)) continue;
     const base = tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
     views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
   }

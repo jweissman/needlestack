@@ -363,6 +363,18 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const from = git(root, "rev-parse", `refs/heads/${trunk}`);
   mkdirSync(join(dir, "integration"), { recursive: true });
   git(root, "worktree", "add", "--quiet", "--detach", wt, from);
+  // NS-646: whose worktree this is, for `hs lane prune`; removed with it, and on a signal.
+  const pid = `${wt}.pid`;
+  writeFileSync(pid, String(process.pid));
+  const tidy = () => {
+    ok(root, "worktree", "remove", "--force", wt);
+    rmSync(wt, { recursive: true, force: true });
+    rmSync(pid, { force: true });
+    ok(root, "worktree", "prune");
+  };
+  const onSignal = () => (tidy(), process.exit(130));
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
 
   const driver = registerDriver(wt, config, dir);
   // Trunk's own committed config is the baseline a batch that changes .haystack is judged against (NS-388).
@@ -596,8 +608,9 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   } catch (e) {
     if (!(e instanceof SetupFailed) && !(e instanceof RefusedEarly)) throw e;
   } finally {
-    git(root, "worktree", "remove", "--force", wt);
-    rmSync(wt, { recursive: true, force: true });
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    tidy();
   }
 
   let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
