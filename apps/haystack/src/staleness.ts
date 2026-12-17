@@ -7,7 +7,7 @@ import { haystackDir } from "./ledger.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
 import { headOf } from "./execute.ts";
 import { inputsKey } from "./measure.ts";
-import { acceptedResults, providerCommand, providersOf, setFreshener, type ProviderResult } from "./providers.ts";
+import { acceptedResults, providerCommand, providersOf, setFreshener } from "./providers.ts";
 
 /** What a read said about a provider it could not bring up to date (NS-520), for `--json` to carry. */
 export interface StaleNote {

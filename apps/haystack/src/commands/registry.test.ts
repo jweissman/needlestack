@@ -7,7 +7,7 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { START } from "./texts.ts";
-import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, plumbingGaps, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
+import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health fleet measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
@@ -51,7 +51,13 @@ test("the read grant reaches only what reads (NS-295)", () => {
 });
 
 test("each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)", () => {
-  const { onKernel, gaps } = plumbingGaps(COMMANDS);
+  const onKernel: string[] = [];
+  const gaps = new Map<string, string[]>();
+  for (const c of COMMANDS.all) {
+    if (c.hidden) continue;
+    if (c.reads?.length && !c.beyond?.length) onKernel.push(c.name);
+    for (const b of c.beyond ?? []) gaps.set(b, [...(gaps.get(b) ?? []), c.name]);
+  }
   expect(onKernel).toContain("atlas");
   expect(onKernel).toContain("notes");
   expect(gaps.get("history")).toContain("stats");

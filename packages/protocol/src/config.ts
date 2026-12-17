@@ -12,7 +12,6 @@ export type Permission =
  * (`effects = [...]`); never a copy of it. A grant covers an effect only by the mapping in capabilities.ts.
  */
 export const EFFECTS = ["repo:read", "worktree:write", "history:write", "remote:read", "remote:write", "external:write", "delegate"] as const;
-export type Effect = (typeof EFFECTS)[number];
 
 
 /**

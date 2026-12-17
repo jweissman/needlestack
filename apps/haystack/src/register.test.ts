@@ -112,7 +112,19 @@ describe("capabilities", () => {
 
 describe("register history", () => {
   test("transitions turn versions into opened, changed and closed events", async () => {
-    const { asChanges, transitions } = await import("./history.ts");
+    const { transitions } = await import("./history.ts");
+    // Whole versions as versions of what changed (state is all these rows vary in).
+    type Row = { id: string; state: string; what: string; kind: string };
+    const asChanges = (versions: { sha: string; at: string; subject: string; items: Row[] }[]) => {
+      let prior = new Map<string, Row>();
+      return versions.map((v) => {
+        const now = new Map(v.items.map((i) => [i.id, i]));
+        const changed = v.items.filter((i) => prior.get(i.id)?.state !== i.state);
+        const gone = [...prior.keys()].filter((id) => !now.has(id));
+        prior = now;
+        return { sha: v.sha, at: v.at, subject: v.subject, changed, gone, open: v.items.filter((i) => i.state !== "closed").length };
+      });
+    };
     const v = (sha: string, at: string, items: [string, string][]) => ({ sha, at, subject: sha, items: items.map(([id, state]) => ({ id, state, what: id, kind: "defect" })) });
     const { events, items } = transitions(asChanges([
       v("a", "2026-11-01", [["X", "open"]]),

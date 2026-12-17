@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAtlas } from "./atlas.ts";
-import { defaultWorkflow, discover, wiring } from "./init.ts";
+import { discover, wiring, workflow } from "./init.ts";
+import { pinnable } from "./version.ts";
 import { checkAtlasPins, declaredTests, pinsFor } from "./pins.ts";
+
+const defaultWorkflow = () => workflow("hs", pinnable());
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-integration-"))));

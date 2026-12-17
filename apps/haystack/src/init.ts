@@ -675,10 +675,6 @@ async function lockedBy(root: string): Promise<string | undefined> {
   return undefined;
 }
 
-/** The CI workflow hs init proposes: the same one hs ci --workflow writes (verify, then a PR comment). */
-/** The workflow hs init proposes. A function: pinning reads git, which no command should pay for at load (NS-331). */
-export const defaultWorkflow = () => workflow("hs", pinnable());
-
 export interface Wiring {
   /** package.json with a haystack script, and hs verify first in the fast check. */
   packageJson?: { path: string; next: string; says: string[] };

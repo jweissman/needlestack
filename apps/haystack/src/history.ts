@@ -71,18 +71,6 @@ export interface ItemHistory {
 const same = (a: Row, b: Row) => a.state === b.state && a.disposition === b.disposition && (a.reason ?? "") === (b.reason ?? "") && EDITED.every((f) => (a[f] ?? "") === (b[f] ?? ""));
 const openOf = (rows: Iterable<Row>) => [...rows].filter((r) => r.kind !== "initiative" && r.state !== "closed").length;
 
-/** Whole versions (each with every item) as versions of what changed: for callers and tests that have whole lists. */
-export function asChanges(versions: { sha: string; at: string; subject: string; items: Row[] }[]): Version[] {
-  let prior = new Map<string, Row>();
-  return versions.map((v) => {
-    const now = new Map(v.items.map((i) => [i.id, i]));
-    const changed = v.items.filter((i) => !prior.has(i.id) || !same(prior.get(i.id)!, i));
-    const gone = [...prior.keys()].filter((id) => !now.has(id));
-    prior = now;
-    return { sha: v.sha, at: v.at, subject: v.subject, changed, gone, open: openOf(v.items) };
-  });
-}
-
 /**
  * Pure: versions oldest → newest in, events and per-item history out. Work is the changes, not the whole register.
  * Rows of a boundary version are baseline: no event, and their history says they pre-existed (NS-428).

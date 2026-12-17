@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "./index.ts";
-import { AWAITING_SCHEMA, manPage, plumbingFaults, type Command } from "./registry.ts";
+import { manPage, type Command } from "./registry.ts";
 
 const CLI = join(import.meta.dir, "../cli.ts");
 const SRC = join(import.meta.dir, "..");
@@ -30,6 +30,28 @@ const hs = (...args: string[]) => {
   const p = Bun.spawnSync([process.execPath, CLI, "--root", root, ...args], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "", NO_COLOR: "1" }, stdout: "pipe", stderr: "pipe" });
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
+
+// The one command that advertises --json and has no schema number yet: a bare array cannot carry one without a wrapper (NS-335).
+const AWAITING_SCHEMA: Record<string, string> = { capabilities: "--json is a bare array" };
+
+/** What is wrong with the plumbing contracts in a list: empty when sound. */
+function plumbingFaults(list: readonly Command[]): string[] {
+  const faults: string[] = [];
+  for (const c of list) {
+    const p = c.plumbing;
+    const advertises = c.usage.some((l) => l.includes("--json"));
+    if (!p) {
+      if (c.group === "plumbing" && advertises && !AWAITING_SCHEMA[c.name]) faults.push(`${c.name}: a plumbing command with --json declares no schema number and exits (add \`plumbing\`)`);
+      continue;
+    }
+    if (!Number.isInteger(p.schema) || p.schema < 1) faults.push(`${c.name}: schema must be a whole number from 1`);
+    if (!advertises) faults.push(`${c.name}: declares a plumbing contract but its usage does not show --json`);
+    const codes = Object.entries(p.exits);
+    if (!codes.length || !(0 in p.exits)) faults.push(`${c.name}: its exits must be declared, including 0`);
+    for (const [code, what] of codes) if (!Number.isInteger(Number(code)) || !what.trim()) faults.push(`${c.name}: exit ${code} needs a whole-number code and a meaning`);
+  }
+  return faults;
+}
 
 const plumbing = COMMANDS.all.filter((c) => c.plumbing);
 
