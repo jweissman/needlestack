@@ -6,7 +6,7 @@ import { type RunnerConfig } from "./config.ts";
 
 import { MOVED } from "./from-hs/commands.ts";
 
-const HS_CLI = new URL("../../haystack/src/cli.ts", import.meta.url).pathname;
+const HS_CLI = new URL("../../../apps/haystack/src/cli.ts", import.meta.url).pathname;
 const FROM_HS_CLI = new URL("./from-hs/cli.ts", import.meta.url).pathname;
 
 /** `hs ...` resolves to this monorepo's Haystack (or to from-hs, for a command that left it); anything else is taken as given. */
