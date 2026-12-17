@@ -53,6 +53,9 @@ async function landingRun(call: Call): Promise<number | undefined> {
     const { trunkOf } = await import("../../lanes.ts");
     const idle = Number(one(o, "idle") ?? 30);
     if (!Number.isFinite(idle) || idle < 0) throw new Error("--idle wants a number of seconds");
+    // The gate says what it runs as it runs it (NS-518), in this process only: the command turns it on, not runQueue,
+    // so a library caller (a test) never leaves it on for the rest of its process.
+    (await import("../../gate.ts")).showGateProgress();
     const report = await run.runQueue(ctx, trunkOf(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), verbose: o.flags.has("verbose"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
     console.log(json ? JSON.stringify(report, null, 2) : run.renderRun(report));
     if (report.code) return report.code;
