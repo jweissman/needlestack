@@ -1,10 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { evolutionLog } from "../../needle/src/from-hs/evolve.ts";
 import { haystackDir, localState, read, record } from "./ledger.ts";
-import { recordTrial, spentToday } from "../../needle/src/from-hs/work.ts";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
 
 // N0 of the Kyrie closure plan (PR #2): a linked worktree's .git is a pointer file, so every per-clone store resolves
@@ -23,14 +21,11 @@ test("every local store in a linked worktree lives in the worktree's real git di
 
     const dir = haystackDir(worktree)!;
     expect(dir.startsWith(join(repo, ".git", "worktrees"))).toBe(true);
-    for (const p of [localState(worktree, "providers", "x.json"), localState(worktree, "judges"), evolutionLog(worktree)]) expect(p.startsWith(dir)).toBe(true);
+    for (const p of [localState(worktree, "providers", "x.json"), localState(worktree, "judges")]) expect(p.startsWith(dir)).toBe(true);
 
-    // a receipt and a trial, written and read back through the worktree
+    // a receipt, written and read back through the worktree
     record(worktree, { run: "r1", capability: { name: "verify" }, status: "passed", revision: "abc", runner: "local", finished_at: new Date().toISOString(), outputs: {} } as unknown as Receipt);
     expect(read(worktree).map((e) => e.run)).toEqual(["r1"]);
-    recordTrial(worktree, { item: "NS-1", profile: "local", rung: 0, landed: false, cost: 2 });
-    expect(spentToday(worktree)).toBe(2);
-    expect(existsSync(join(dir, "trials.ndjson"))).toBe(true);
   } finally {
     git(["worktree", "remove", "--force", worktree]);
     rmSync(repo, { recursive: true, force: true });

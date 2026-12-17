@@ -12,20 +12,14 @@
     "verify": "bun test --parallel --timeout 20000 && bun check",
     "test:slot": "bun scripts/test-slot.ts",
     "test:e2e": "bun test e2e",
-    "test:live": "NEEDLE_LIVE_PILOT=1 bun test e2e/live-pilot",
     "hs": "bun bin/hs",
-    "build:hs": "bun scripts/build-hs.ts",
-    "needle": "bun bin/needle",
-    "test:live:sandbox": "NEEDLE_LIVE_SANDBOX=1 bun test e2e/sandbox-confine",
-    "test:live-agent": "NEEDLE_LIVE_AGENT=1 bun test e2e/defect",
-    "test:frozen": "bun scripts/test-frozen.ts ./apps/needle ./e2e/agents.e2e.test.ts ./e2e/defect.e2e.test.ts ./e2e/needle.e2e.test.ts ./e2e/sandbox-confine.test.ts"
+    "build:hs": "bun scripts/build-hs.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5"
   },
   "bin": {
     "hs": "bin/hs",
-    "needle": "bin/needle",
     "haystack": "bin/haystack"
   },
   "dependencies": {

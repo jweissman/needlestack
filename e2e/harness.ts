@@ -1,5 +1,5 @@
 // End-to-end harness: a throwaway git copy of examples/widget-repo (or another example), driven only
-// through the real `needle` and `hs` CLIs as subprocesses.
+// through the real `hs` CLI as subprocesses.
 
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,9 +7,7 @@ import { join } from "node:path";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const EXAMPLES = join(REPO, "examples");
-const NEEDLE = join(REPO, "apps/needle/src/cli.ts");
 export const HS = join(REPO, "apps/haystack/src/cli.ts");
-const FROM_HS = join(REPO, "apps/needle/src/from-hs/cli.ts");
 
 export interface Result {
   code: number;
@@ -20,10 +18,7 @@ export interface Result {
 
 export interface Fixture {
   root: string;
-  needle(...args: string[]): Promise<Result>;
   hs(...args: string[]): Promise<Result>;
-  /** A command that left hs with needle (apps/needle/src/from-hs). */
-  fromHs(...args: string[]): Promise<Result>;
   write(path: string, text: string): Promise<void>;
   read(path: string): Promise<string>;
   git(...args: string[]): string;
@@ -65,9 +60,7 @@ export function fixture(env: Record<string, string | undefined> = {}, example = 
   const base = { HAYSTACK_RUNNER: "local:e2e", HAYSTACK_TELEMETRY: undefined, HAYSTACK_SESSION: undefined, NEEDLE_JOB: undefined, POSTBOX_HOME: postbox, ...env };
   return {
     root,
-    needle: (...args) => run([process.execPath, NEEDLE, "--root", root, ...args], root, base),
     hs: (...args) => run([process.execPath, HS, "--root", root, ...args], root, base),
-    fromHs: (...args) => run([process.execPath, FROM_HS, "--root", root, ...args], root, base),
     write: async (path, text) => void (await Bun.write(join(root, path), text)),
     read: (path) => Bun.file(join(root, path)).text(),
     git,
@@ -78,24 +71,6 @@ export function fixture(env: Record<string, string | undefined> = {}, example = 
       rmSync(postbox, { recursive: true, force: true });
     },
   };
-}
-
-/** Starts `needle serve` on a free port in the fixture; resolves once it is listening. */
-export async function startServe(f: Fixture, ...extra: string[]) {
-  const proc = Bun.spawn([process.execPath, NEEDLE, "--root", f.root, "serve", "--port", "0", "--no-schedules", ...extra], {
-    stdout: "pipe",
-    stderr: "inherit",
-    env: { ...cleanEnv(), HAYSTACK_RUNNER: "local:e2e", POSTBOX_HOME: f.postbox },
-  });
-  const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
-  let seen = "";
-  while (!/at (http:\S+)/.test(seen)) {
-    const { value, done } = await reader.read();
-    if (done) throw new Error(`serve exited: ${seen}`);
-    seen += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  return { proc, url: /at (http:\S+)/.exec(seen)![1]!.replace(/\/$/, "") };
 }
 
 /** Gives register item `id` an owner by adding an owner column to the table it lives in. */

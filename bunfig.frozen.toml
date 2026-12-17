@@ -1,3 +1,0 @@
-# Runs the frozen needle tests (bun run test:frozen); bunfig.toml ignores them for plain `bun test`.
-[test]
-preload = ["./test/setup.ts"]

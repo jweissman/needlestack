@@ -94,7 +94,7 @@ Every item here passed all the gates and was still wrong:
 - `hs land` refuses a dirty main: commit `docs/notes.md` first, after any `hs note`.
 - zsh does not split `$var` into words: use `${=var}` or arrays.
 - Measure speed only on a quiet machine. Other lanes' suites can double timings.
-- The frozen suites (needle) are not in `bun test`. Run `bun run test:frozen` when touching anything they import.
+- needle was retired ([decision](decisions/2026-12-17-retire-needle.md)); the `needle-final` tag holds it.
 - `hs land --dry-run` with nothing committed says "nothing to land". That means commit first, not that it passed.
 
 ## Where things are

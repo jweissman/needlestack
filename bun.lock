@@ -17,15 +17,6 @@
         "hs": "src/cli.ts",
       },
     },
-    "apps/needle": {
-      "name": "@needlestack/needle",
-    },
-    "apps/pals": {
-      "name": "@needlestack/pals",
-      "bin": {
-        "pals": "../../bin/pals",
-      },
-    },
     "packages/lang": {
       "name": "@needlestack/lang",
     },
@@ -44,10 +35,6 @@
     "@needlestack/haystack": ["@needlestack/haystack@workspace:apps/haystack"],
 
     "@needlestack/lang": ["@needlestack/lang@workspace:packages/lang"],
-
-    "@needlestack/needle": ["@needlestack/needle@workspace:apps/needle"],
-
-    "@needlestack/pals": ["@needlestack/pals@workspace:apps/pals"],
 
     "@needlestack/postbox": ["@needlestack/postbox@workspace:packages/postbox"],
 

@@ -1,6 +1,6 @@
 // NS-466: hs runs with its own configuration wherever it is called from. Bun reads bunfig.toml from the current directory,
 // so a repository whose bunfig.toml preloads a file that throws (kyrie's did not find its data) broke `hs` run inside it.
-// bin/hs, bin/haystack and bin/needle, run as programs, re-run themselves with needlestack's bunfig; the compiled binary
+// bin/hs and bin/haystack, run as programs, re-run themselves with needlestack's bunfig; the compiled binary
 // is built with bunfig autoload off. (`bun bin/hs`, bun given the file, has loaded the preload before the file is read:
 // say --root from outside, or run bin/hs itself.)
 

@@ -49,7 +49,6 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a linked worktree sees the same landing queue → apps/haystack/src/landing-queue.test.ts › the landing queue (NS-362) > a linked worktree sees the same queue
   - pin: landing needs granted write authority → apps/haystack/src/hs-cli-guard.test.ts › authority > landing needs granted write authority: no MCP grant reaches repository:write, and nothing ran
   - pin: the repository's own landing procedure runs with its inputs → apps/haystack/src/hs-cli-guard.test.ts › authority > granted, the repository's own landing procedure runs with its inputs
-  - pin: a lane that hs land took onto trunk shows +0 landed and the warden does not propose it again → apps/needle/src/from-hs/warden.test.ts › the warden proposes landing the lanes that carry work, and stops once they have landed or while none is ahead
   - pin: a culprit, a deferred lane, a dry run and a failed gate leave a lane un-landed → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > a culprit from a bisected batch, a dry run and a deferred lane stay un-landed
   - pin: a lane that removes a requirement from .haystack is refused without --accept-config, its removal and diff shown, and lands with it, the acceptance in the receipt → apps/haystack/src/land.test.ts › `hs land, a lane that changes the gate (NS-388) > a lane that removes a requirement is refused without --accept-config, shown with its diff, and lands with it, recorded in the receipt`
   - pin: a lane that adds a requirement lands without the flag and the new requirement ran; a lane that leaves .haystack alone carries no config note → apps/haystack/src/land.test.ts › `hs land, a lane that changes the gate (NS-388) > a lane that adds a requirement lands without the flag, and the new requirement ran; a lane that leaves .haystack alone carries no config note`
@@ -125,7 +124,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the kernel agrees with the porcelain → apps/haystack/src/kernel.test.ts › `the kernel agrees with the porcelain: the same counts as hs stats and hs atlas (NS-339)`
   - pin: the kernel serves settings, the sprint, notes, readings and nominations → apps/haystack/src/kernel.test.ts › `the kernel serves what the porcelain read beside it: settings, the sprint, notes, readings, nominations (NS-341)`
   - pin: leaving Haystack leaves plain Markdown and tests that still pass → e2e/offboard.e2e.test.ts › leaving Haystack > `adopt, use, then offboard: plain Markdown and tests remain, and nothing calls hs (NS-306)`
-  - pin: one feed says what needs a person, by rules, and that the rest is quiet; needle reads the same feed → apps/haystack/src/attention.test.ts › what needs a person: failing checks here, stop-the-line work, a failed provider, decisions, waiting work; the rest is watched; apps/haystack/src/attention.test.ts › a quiet repository says nothing needs you, in so many words; apps/needle/src/orient.test.ts › `NEEDS ATTENTION reads Haystack's feed when one was run, instead of every open P1 (NS-322)`
+  - pin: one feed says what needs a person, by rules, and that the rest is quiet; needle reads the same feed → apps/haystack/src/attention.test.ts › what needs a person: failing checks here, stop-the-line work, a failed provider, decisions, waiting work; the rest is watched; apps/haystack/src/attention.test.ts › a quiet repository says nothing needs you, in so many words
   - pin: a verify gate written by hand checks boundaries only by asking for them, lint says when it does not, and either verify gives needle its watch list → apps/haystack/src/gate.test.ts › a verify gate written by hand keeps boundaries only by asking, and lint says when it does not
   - pin: selectors pick items by their fields and are never run → apps/haystack/src/sprint.test.ts › `selectors: fields, priorities by urgency, lists, tags, not and brackets; a selector is parsed, never run`
   - pin: a sprint ranks each stream by severity × prevalence and lifts the plan while it runs → apps/haystack/src/sprint.test.ts › `streams and sprints: each stream ranked by severity × prevalence; the sprint file is read back and lifts the plan`
@@ -143,11 +142,9 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hs init wires hs verify first into the fast check and CI → apps/haystack/src/integration.test.ts › `hs init wires hs verify into what the repository already runs: a script, first in the fast check, and CI`
 
 - `cold` Cold tests: would a newcomer get anywhere? A fifth of health, and a gate (docs/haystack/cold.md)
-  - pin: a judge is grounded: a YES must quote what hs printed → apps/needle/src/from-hs/cold.test.ts › a judge is grounded: a YES must quote what hs printed, and hs checks the quote
   - pin: models advise, mechanisms gate → apps/haystack/src/cold.test.ts › models advise, mechanisms gate: a run's gate score is its mechanical criteria; a judges-only regime is advisory
   - pin: a regime passes when two of its last three runs reach the bar and all three are current → apps/haystack/src/cold.test.ts › a regime passes when two of its last three runs reach the bar and all three are current
   - pin: cold reports feed a gate and a fifth of the health meter → apps/haystack/src/cold.test.ts › `cold reports feed a gate (cold >= 0.8) and a fifth of the health meter`
-  - pin: criteria are a closed vocabulary, and a run writes a report → apps/needle/src/from-hs/cold.test.ts › `criteria are a closed vocabulary checked in the newcomer's workspace; a run writes a report`
 
 ### G. Ceremonies and the people in the tool
 - `ceremonies` The board, the sprint cycle, and three people in the tool: the doctor (health manager), the guru (project lead) and the tutor
@@ -158,110 +155,17 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
 
 - `steward` 🧭 Haystack's agent with a pal's face (docs/decisions/2026-12-03-the-steward.md)
-  - pin: the steward routes a request only to Haystack's named commands → apps/needle/src/from-hs/steward.test.ts › the steward routes a request to one of Haystack's named commands, never anything else
-  - pin: the steward runs only what it is granted → apps/needle/src/from-hs/steward.test.ts › `the steward runs only what it is granted; anything else it describes for a person`
-  - pin: the steward answers where it was asked, once, and speaks for the household → apps/needle/src/from-hs/steward.test.ts › the steward answers @steward in the room where it was asked, once, and speaks for the household
 - `evolve` An evolutionary cycle for the agent brief: variants of genes on one item, judged
-  - pin: variants are the parent and its mutations, scored by judge, gates, a test and a small diff → apps/needle/src/from-hs/steward.test.ts › `evolve: variants are the parent and its mutations; a worktree scores by the judge, gates, a test and a small diff`
-
-## II. Needle — the project front door
-
-### A. Orientation
-#### 1. Views
-- `orient` Orientation in the terminal
-  - pin: a fresh repository is oriented honestly → e2e/needle.e2e.test.ts › a fresh repository > orientation is honest about knowing nothing yet
-  - pin: RECENT omits MCP read-tool jobs → apps/needle/src/orient.test.ts › RECENT omits MCP read-tool run jobs and their receipts
-  - pin: a failing change surfaces at a dirty revision → e2e/needle.e2e.test.ts › the capability loop > a breaking change fails the job and surfaces in orientation at a dirty revision
-- `page` The project page served by needle serve
-  - pin: the dashboard page and its snapshot are served → e2e/needle.e2e.test.ts › needle serve > the dashboard page and its snapshot are served
-  - pin: the page runs support tasks with read authority only → e2e/needle.e2e.test.ts › needle serve > the page can run a support task, with read authority only
-  - pin: a server whose code changed stops judging and restarts → apps/needle/src/stale.test.ts › `a server whose source changed refuses writes and schedule ticks, and asks once to be restarted (NS-312)`
-  - pin: source identity follows tracked code only → apps/needle/src/stale.test.ts › `source identity moves when a tracked source file changes, not otherwise (NS-312)`
-  - pin: a listener whose code changed takes no job → apps/needle/src/from-hs/listen.test.ts › `a listener whose source changed stops before claiming a job (NS-312)`
-  - pin: a stalled job is stopped and handed to a person → apps/needle/src/stalls.test.ts › `a stalled job is stopped and handed to a person; its runner is told to stop, and a late receipt does not undo it (NS-175)`
-- `report` Reports and briefs over a window
-  - pin: hs stats reports the register, its flow and last gates without needle → apps/haystack/src/hs-cli-guard.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
-#### 2. Observation
-- `observe` Provider observers — GitHub PRs, checks and reviews with freshness
-  - pin: GitHub PRs, checks and reviews are a sourced snapshot that goes stale → apps/needle/src/github.test.ts › GitHub observer records PRs, checks and reviews as a sourced snapshot that goes stale
-  - pin: provider errors surface instead of a partial snapshot → apps/needle/src/github.test.ts › GitHub observer surfaces provider errors instead of recording a partial snapshot
-- `sessions` Who is working now — agent jobs, MCP and hs sessions
-  - pin: an agent can be followed across its work by any part of its name → e2e/agents.e2e.test.ts › agents have names > follow an agent across its work, by any part of its name
-  - pin: Haystack telemetry over HTTP shows up in orientation → e2e/needle.e2e.test.ts › needle serve > telemetry posted over HTTP shows up in orientation
-
-### B. Coordination
-- `plan` Initiatives, next best, steering
-  - pin: held items are parked: never offered, still listed → apps/haystack/src/plan.test.ts › plan > held items, and items in a held initiative, are never offered but stay listed
-  - pin: items without an owner are never offered to agents → apps/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
-  - pin: a failed agent attempt goes to a person before any retry → apps/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
-  - pin: steer holds while an item is worked or awaits review → e2e/agents.e2e.test.ts › steering toward the plan > steer dispatches one item, then holds while it works and while its patch awaits review
-  - pin: needle acts across the fleet only where a repository's posture says dispatch → apps/needle/src/fleet.test.ts › `needle acts across the fleet only where a repository's posture says dispatch; elsewhere it says what it would do`
-- `store` Durable jobs, receipts, messages and schedules
-  - pin: a task records the job, plan, run and receipt → apps/needle/src/coordinator.test.ts › coordinator > a task records the job, the pilot's plan, the run and its receipt
-  - pin: a receipt seen twice is recorded once → apps/needle/src/coordinator.test.ts › coordinator > a receipt seen twice is recorded once
-  - pin: messages attach to jobs and read as JSON → e2e/needle.e2e.test.ts › the project room > messages attach to jobs and are readable by agents as JSON
-- `intake` What the pals propose, taken within Haystack's bounds: nominations that lift the plan, notes for triage (decisions/2026-12-02-pals-propose.md)
-  - pin: the closed vocabulary is READY, NOTE and LOOKALIKE → apps/needle/src/from-hs/intake.test.ts › `the pals' closed vocabulary: READY, NOTE, LOOKALIKE (SUGGEST is a note); everything else stays words`
-  - pin: intake takes within bounds, refuses with reasons, tells each pal, reads each post once → apps/needle/src/from-hs/intake.test.ts › hs intake takes nominations and notes within bounds, refuses the rest with reasons, tells each pal, and reads each post once
-- `cli` The needle and hs command lines
-  - pin: needle names the missing file; hs reads the repository as init would → apps/haystack/src/hs-cli-guard.test.ts › a repository without configuration > hs reads the repository as init would (NS-5)
-  - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
-  - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`
-  - pin: haystack note writes raw intake outside the register → apps/haystack/src/hs-cli-guard.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
-  - pin: every hs command is one entry in one registry, and help is generated from it → apps/haystack/src/commands/registry.test.ts › `one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)`; apps/haystack/src/commands/registry.test.ts › `help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)`
-  - pin: the steward and the warden run only registry commands; the read grant reaches only what reads → apps/needle/src/from-hs/steward.test.ts › the steward names only commands the registry holds, and the read grant reaches only what reads
-  - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
-  - pin: the registry is the directory: every command is one file under commands/<group>/, a generated index imports them all (so the compiled binary has them), and one new file is all a command takes → apps/haystack/src/commands/registry.test.ts › `the registry is the directory: every file under commands/<group>/ is registered, and nothing else is (NS-382)`; apps/haystack/src/commands/registry.test.ts › `one new file is all a command takes: it is generated into the index, and appears in the registry and in help (NS-382)`
-  - pin: a command that reads the register starts no git process → apps/haystack/src/startup.test.ts › `a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)`
-  - pin: register history is changes per commit, cached, and always answers as git does → apps/haystack/src/history.test.ts › `a cached history answers as git does: after new commits, an amended one, and changed settings (NS-330)`; apps/haystack/src/history.test.ts › `the working tree is a version when its states differ, and a pure run keeps no cache (NS-330)`
-  - pin: a release names itself: a source archive says its commit, and the docs pin package.json's version → apps/haystack/src/version.test.ts › `a source archive names the commit it was cut from; a checkout leaves it to git (issue #4)`; apps/haystack/src/version.test.ts › `the release documents name the version package.json carries (issue #4)`
-  - pin: a release is one run: every pin moves, the notes are written, and what cannot be released is refused → test/release.test.ts › `versions only move forward, and IDs are read from subjects, ranges included`; test/release.test.ts › `every file that names the version to install is pinned, and a bump moves every pin and nothing else`; test/release.test.ts › `the notes say what closed and what landed since the last release, and the changelog keeps its history`; test/release.test.ts › `prepare refuses a version that is not newer, or a tag that exists, and changes nothing`; test/release.test.ts › `the release this checkout names has its notes in the changelog`
-  - pin: a kernel read never starts a provider → apps/haystack/src/kernel.test.ts › `a read never starts a provider: with no kept result, the kernel says so (NS-343)`
-  - pin: the native front door answers only what porcelain parity checks → test/native.test.ts › `the front door answers exactly the commands porcelain parity checks (NS-346)`
-  - pin: install.sh installs the native front door with the TypeScript hs beside it, checked against SHA256SUMS → test/install.test.ts › `install.sh puts the native front door first and the TypeScript hs beside it, both checked (NS-347)`; test/install.test.ts › `a release with no native hs installs the TypeScript hs as hs; a file that misses its checksum installs nothing (NS-347)`
-  - pin: a provider is checked before adoption, by identity, and the check keeps nothing → apps/haystack/src/providercheck.test.ts › `a provider written with packages/provider holds every rule, here and from a linked worktree, and nothing is kept (NS-351)`; apps/haystack/src/providercheck.test.ts › `stdout contamination, truncation and a failing process are told apart (NS-351)`; apps/haystack/src/providercheck.test.ts › `identity, summary, reference and proof faults name the identities they concern (NS-351)`; apps/haystack/src/providercheck.test.ts › `a provider whose output changes between runs, or that reads outside its checkout, fails by identity (NS-351)`
-  - pin: a provider never re-implements the protocol: one digest, sorted lists, a computed summary → packages/provider/src/index.test.ts › `manifest() sorts lists and computes the summary, so it validates and prints the same bytes from any order (NS-352)`; packages/provider/src/index.test.ts › `hs and the helpers compute one set digest (NS-352)`; packages/provider/src/index.test.ts › `validate names the rule and the identity of each fault (NS-352)`
-  - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`; apps/needle/src/dashboard-summed.test.ts › `the dashboard adds a split ratchet's parts: tests_haystack and tests_pals are the tests (NS-342)`
-  - pin: needle is frozen: bun test skips it and test:frozen runs it by path → test/gates.test.ts › `needle is frozen: bun test skips it, and test:frozen still runs it by path (NS-387)`
-
-### C. Agents
-- `agents` Dispatch, the actor, workspaces, patches and review
-  - pin: a person applies the patch → e2e/agents.e2e.test.ts › agent jobs > a person applies the patch
-  - pin: applying closes the item, commits and unblocks → e2e/agents.e2e.test.ts › steering toward the plan > applying closes the item, commits, and unblocks what needed it
-  - pin: every job is done by a named agent → e2e/agents.e2e.test.ts › agents have names > every job is done by a named agent, shown with its face
-  - pin: the ladder hands a stuck cheap agent's lane to the next rung, recording every attempt as a trial → apps/needle/src/from-hs/work.test.ts › the ladder: a cheap agent that is stuck hands the lane to the next rung, which lands it, and every attempt is a trial
-  - pin: the day's cap stops the ladder before it starts, counting only today → apps/needle/src/from-hs/work.test.ts › `hs work (NS-133) > the day's cap stops work before it starts; yesterday's spend does not count`
-  - pin: a gate or check can't hang on a child that outlives it → apps/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
-  - pin: every repository command has a timeout that kills its whole pipeline → apps/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
-  - pin: Ctrl-C reaches the command haystack is running → apps/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
-  - pin: a failed gate says why, in its own words, in the attempt, the receipt and the next brief → apps/needle/src/from-hs/work.test.ts › hs work (NS-133) > a failed gate's own words reach the attempt's reason, the receipt ledger and the next try, and later gates are skipped
-  - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
-  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
-  - pin: a red base stops the ladder before any agent runs or spends → apps/needle/src/from-hs/work.test.ts › hs work (NS-133) > a red base stops work before any agent runs: nothing spent, no lane left, a note says why
-  - pin: for review the ladder stops at a patch and tears its lane down → apps/needle/src/from-hs/work.test.ts › for review, the ladder stops at a patch: trunk does not move, and the lane and its branch are gone
-  - pin: an agent that claims edits its diff does not show does not land → apps/needle/src/from-hs/work.test.ts › `an agent that claims edits its diff does not show does not land; the next rung is told which (NS-105)`
-  - pin: a summary's claimed edits are checked against the diff → apps/needle/src/from-hs/actor.test.ts › `continue-nudge (NS-104) > claiming an edit is not making it: files a summary says it edited that the diff does not show (NS-105)`
-  - pin: three identical failing calls in a row are noticed → apps/needle/src/from-hs/actor.test.ts › `an agent repeating a failing call (NS-254) > three identical failures in a row are noticed; anything else resets the count`
-  - pin: a looping agent is stopped and resumed with the failure's words → apps/needle/src/from-hs/actor.test.ts › `an agent repeating a failing call (NS-254) > the harness stops the loop and resumes the agent with the failure's own words; without a resume it says why it stopped`
-  - pin: an agent job that changed nothing or claims unmade edits is a person's, not done → apps/needle/src/server.test.ts › `an agent job that changed nothing, or claims edits not in its diff, gave up: a person's, not done (NS-105)`
-  - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
-  - pin: a lane recorded through a symlinked path is listed once → apps/haystack/src/lanes.test.ts › `a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)`
 
 ## III. Platform
 
 ### A. Runtime
 - `runner` The runner protocol and its transports
-  - pin: a task becomes a job, a decision, an execution and a revision-bound receipt → e2e/needle.e2e.test.ts › the capability loop > a task becomes a durable job, a pilot decision, a runner execution and a revision-bound receipt
 - `repo` Repository setup — git, layout, install
   - pin: reads repository capabilities → packages/protocol/src/config.test.ts › reads repository capabilities
-  - pin: needle init writes a working configuration and never overwrites → e2e/needle.e2e.test.ts › a repository without configuration > needle init writes a working minimal configuration and never overwrites
-  - pin: needle drydock launches a disposable git copy → e2e/agents.e2e.test.ts › needle drydock launches a disposable, configured git copy
 
 ### B. Trust
 - `security` Authority, sandboxing and credentials
-  - pin: a pilot cannot talk its way past authority → apps/needle/src/coordinator.test.ts › coordinator > a pilot cannot talk its way past authority
-  - pin: agents never inherit the runner token → e2e/agents.e2e.test.ts › agents never inherit the runner token
-  - pin: an ask is read-only whatever was allowed → apps/needle/src/coordinator.test.ts › coordinator > an ask is read-only whatever was allowed
   - pin: Haystack refuses undeclared inputs → apps/haystack/src/register.test.ts › capabilities > undeclared inputs and values outside a declared set are refused
 
 ### C. Proof
@@ -274,6 +178,48 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `lobby` Who is up on this machine: moved into needle with pals's retirement; needle is frozen
 - `postbox` The shelf and inbox: hs keeps only names.ts (mission names); the rest is needle's, frozen
 
+### E. Retired (needle, 2026-12-17; code at tag needle-final)
+Retired with needle (docs/decisions/2026-12-17-retire-needle.md); the capabilities stay so the items that cite them stay mapped.
+
+- `orient` Orientation in the terminal
+- `page` The project page served by needle serve
+- `report` Reports and briefs over a window
+  - pin: hs stats reports the register, its flow and last gates without needle → apps/haystack/src/hs-cli-guard.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
+- `observe` Provider observers — GitHub PRs, checks and reviews with freshness
+- `sessions` Who is working now — agent jobs, MCP and hs sessions
+- `plan` Initiatives, next best, steering
+  - pin: held items are parked: never offered, still listed → apps/haystack/src/plan.test.ts › plan > held items, and items in a held initiative, are never offered but stay listed
+  - pin: items without an owner are never offered to agents → apps/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
+  - pin: a failed agent attempt goes to a person before any retry → apps/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
+- `store` Durable jobs, receipts, messages and schedules
+- `intake` What the pals propose, taken within Haystack's bounds: nominations that lift the plan, notes for triage (decisions/2026-12-02-pals-propose.md)
+- `cli` The needle and hs command lines
+  - pin: needle names the missing file; hs reads the repository as init would → apps/haystack/src/hs-cli-guard.test.ts › a repository without configuration > hs reads the repository as init would (NS-5)
+  - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
+  - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`
+  - pin: haystack note writes raw intake outside the register → apps/haystack/src/hs-cli-guard.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)
+  - pin: every hs command is one entry in one registry, and help is generated from it → apps/haystack/src/commands/registry.test.ts › `one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)`; apps/haystack/src/commands/registry.test.ts › `help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)`
+  - pin: each command says which kernel operations it is made of, and what it reads beyond them → apps/haystack/src/commands/registry.test.ts › `each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)`
+  - pin: the registry is the directory: every command is one file under commands/<group>/, a generated index imports them all (so the compiled binary has them), and one new file is all a command takes → apps/haystack/src/commands/registry.test.ts › `the registry is the directory: every file under commands/<group>/ is registered, and nothing else is (NS-382)`; apps/haystack/src/commands/registry.test.ts › `one new file is all a command takes: it is generated into the index, and appears in the registry and in help (NS-382)`
+  - pin: a command that reads the register starts no git process → apps/haystack/src/startup.test.ts › `a command that reads the register starts no git process: nothing asks for a revision it does not use (NS-331)`
+  - pin: register history is changes per commit, cached, and always answers as git does → apps/haystack/src/history.test.ts › `a cached history answers as git does: after new commits, an amended one, and changed settings (NS-330)`; apps/haystack/src/history.test.ts › `the working tree is a version when its states differ, and a pure run keeps no cache (NS-330)`
+  - pin: a release names itself: a source archive says its commit, and the docs pin package.json's version → apps/haystack/src/version.test.ts › `a source archive names the commit it was cut from; a checkout leaves it to git (issue #4)`; apps/haystack/src/version.test.ts › `the release documents name the version package.json carries (issue #4)`
+  - pin: a release is one run: every pin moves, the notes are written, and what cannot be released is refused → test/release.test.ts › `versions only move forward, and IDs are read from subjects, ranges included`; test/release.test.ts › `every file that names the version to install is pinned, and a bump moves every pin and nothing else`; test/release.test.ts › `the notes say what closed and what landed since the last release, and the changelog keeps its history`; test/release.test.ts › `prepare refuses a version that is not newer, or a tag that exists, and changes nothing`; test/release.test.ts › `the release this checkout names has its notes in the changelog`
+  - pin: a kernel read never starts a provider → apps/haystack/src/kernel.test.ts › `a read never starts a provider: with no kept result, the kernel says so (NS-343)`
+  - pin: the native front door answers only what porcelain parity checks → test/native.test.ts › `the front door answers exactly the commands porcelain parity checks (NS-346)`
+  - pin: install.sh installs the native front door with the TypeScript hs beside it, checked against SHA256SUMS → test/install.test.ts › `install.sh puts the native front door first and the TypeScript hs beside it, both checked (NS-347)`; test/install.test.ts › `a release with no native hs installs the TypeScript hs as hs; a file that misses its checksum installs nothing (NS-347)`
+  - pin: a provider is checked before adoption, by identity, and the check keeps nothing → apps/haystack/src/providercheck.test.ts › `a provider written with packages/provider holds every rule, here and from a linked worktree, and nothing is kept (NS-351)`; apps/haystack/src/providercheck.test.ts › `stdout contamination, truncation and a failing process are told apart (NS-351)`; apps/haystack/src/providercheck.test.ts › `identity, summary, reference and proof faults name the identities they concern (NS-351)`; apps/haystack/src/providercheck.test.ts › `a provider whose output changes between runs, or that reads outside its checkout, fails by identity (NS-351)`
+  - pin: a provider never re-implements the protocol: one digest, sorted lists, a computed summary → packages/provider/src/index.test.ts › `manifest() sorts lists and computes the summary, so it validates and prints the same bytes from any order (NS-352)`; packages/provider/src/index.test.ts › `hs and the helpers compute one set digest (NS-352)`; packages/provider/src/index.test.ts › `validate names the rule and the identity of each fault (NS-352)`
+  - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`
+- `agents` Dispatch, the actor, workspaces, patches and review
+  - pin: a gate or check can't hang on a child that outlives it → apps/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
+  - pin: every repository command has a timeout that kills its whole pipeline → apps/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
+  - pin: Ctrl-C reaches the command haystack is running → apps/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
+  - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
+  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
+  - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
+  - pin: a lane recorded through a symlinked path is listed once → apps/haystack/src/lanes.test.ts › `a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)`
+
 ## IV. Journeys — what a person does with hs over a morning (examples/orchard)
 
 ### A. Every widget, end to end
@@ -283,4 +229,3 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pin is an executable claim → e2e/journey.e2e.test.ts › journeys > a pin is an executable claim: rename the test that proves it and verify fails
   - pin: a sprint goes from plan to cycle → e2e/journey.e2e.test.ts › journeys > a sprint from plan to cycle: ranked by stream, progress from the register, frozen with a review, tagged, carried over
   - pin: one selector picks items and defines streams → e2e/journey.e2e.test.ts › journeys > selectors: one sentence picks items on the command line and defines the streams
-  - pin: the fire warden lands in priority order and keeps a lane per stream from the burnzone → e2e/journey.e2e.test.ts › journeys > the fire warden: a burnzone says what may run unattended, landings go in priority order, a lane per stream

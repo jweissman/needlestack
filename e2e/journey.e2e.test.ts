@@ -3,7 +3,6 @@
 // broad claims of the feature map (docs/atlas.md, "Journeys"), where unit tests prove the parts.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { assertUnderTmp, safeGit } from "../test/safe-git.ts";
 import { fixture, type Fixture } from "./harness.ts";
 
 let f: Fixture;
@@ -120,7 +119,7 @@ describe("journeys", () => {
     expect(bad.code).not.toBe(0);
     expect(bad.stderr).toContain("ends too soon");
   });
-  test("the fire warden: a burnzone says what may run unattended, landings go in priority order, a lane per stream", async () => {
+  test("a burnzone says what may run unattended, and grooming a file into an item moves it in", async () => {
     // As written, the P1 defect says how to tell but not where: it is near, and the burnzone says why.
     let z = await f.hs("burnzone", "--json");
     const zone = () => JSON.parse(z.stdout) as { in: { id: string }[]; near: { id: string; out: string }[] };
@@ -131,19 +130,5 @@ describe("journeys", () => {
     z = await f.hs("burnzone", "--json");
     expect(zone().in.map((b) => b.id)).toContain("OR-5");
     f.git("commit", "-qam", "groom OR-5");
-    // Two lanes carry work: the P1 lands before the P2, and each holds its stream's slot.
-    for (const id of ["OR-6", "OR-5"]) {
-      const { path } = (await f.hs("lane", "new", id, "--json")).json<{ path: string }>();
-      assertUnderTmp(path);
-      await Bun.write(`${path}/NOTES-${id}.md`, `${id}\n`);
-      safeGit(path, "add", "-A");
-      safeGit(path, "commit", "-qm", id);
-    }
-    const r = JSON.parse((await f.fromHs("warden", "--json")).stdout) as { base: string; steps: { argv: string[] }[] };
-    expect(r.base).toBe("green");
-    const lands = r.steps.filter((s) => s.argv[0] === "land").map((s) => s.argv[1]);
-    expect(lands).toEqual(["OR-5", "OR-6"]);
-    // quality has its lane, so the warden starts nothing new there.
-    expect(r.steps.some((s) => s.argv[0] === "work" && ["OR-5", "OR-6", "OR-7"].includes(s.argv[1]!))).toBe(false);
   });
 });

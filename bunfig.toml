@@ -1,12 +1,3 @@
 [test]
 preload = ["./test/setup.ts"]
-# needle is frozen (docs/decisions/2026-12-09-haystack-alone.md): bun test skips it; bun run test:frozen
-# runs it by path. packages/postbox stays for names.ts, which hs's missions use; the lobby, cron and postbox live in apps/needle.
-pathIgnorePatterns = [
-  "apps/needle/**",
-  "e2e/agents.e2e.test.ts",
-  "e2e/defect.e2e.test.ts",
-  "e2e/needle.e2e.test.ts",
-  "e2e/live-pilot.e2e.test.ts",
-  "e2e/sandbox-confine.test.ts",
-]
+# packages/postbox stays for names.ts, which hs's missions use. needle was retired (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final).

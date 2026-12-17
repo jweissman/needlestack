@@ -6,9 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { advertise, catalog } from "./capabilities.ts";
-import { runCapability } from "../../needle/src/coordinator.ts";
-import { Store } from "../../needle/src/store.ts";
+import { catalog } from "./capabilities.ts";
 import { lint } from "./lint.ts";
 import { execute, type RunContext } from "./execute.ts";
 import { classifySupport, discover, propose, wrapperArms } from "./init.ts";
@@ -120,16 +118,6 @@ test("a support task with no permissions key is unknown to MCP and the coordinat
     const refused = await rpc(ctx, "repo:bare");
     expect(refused.isError).toBe(true);
     expect(refused.content[0].text).toContain("declares its permissions in .haystack");
-    // The coordinator's check, over what the runner advertises.
-    const ad = advertise(bare);
-    const held = await runCapability(
-      { root, config: { repository: { id: "t/p" } }, store: new Store(":memory:"), connect: async () => ({ hello: { type: "hello", protocol: 1, runner: "f:1", project: "t/p", revision: "r", capabilities: [ad], slots: 1 }, async run() { throw new Error("must not run"); }, cancel() {}, async close() {} }) },
-      "repo:bare",
-      {},
-      { allow: ["unknown", "repository:write"] },
-    );
-    expect(held.status).toBe("needs-decision");
-    expect(held.summary).toContain("add permissions = [...]");
     // A person at the terminal still runs it; an explicit grant behaves as before.
     const receipt = await execute(ctx, { run: "r1", capability: "repo:bare" }, () => {});
     expect(receipt.status).toBe("passed");

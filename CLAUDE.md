@@ -116,19 +116,19 @@ For more information, read the Bun API docs in `node_modules/.bun/bun-types@*/no
 
 Needlestack builds itself. The backlog, the plan and the gates live in this repo:
 
-- `docs/register.md`: the register, the backlog. **Agents on a needle job do not edit it**; needle closes items when a patch is applied.
+- `docs/register.md`: the register, the backlog. **Agents on a lane do not edit it**; the landing closes items when a patch is applied.
 - `docs/atlas.md`: the feature map, with pins (claims → specs) under capabilities.
 - `docs/ontology.md`: what measures, ratchets, pins and gates mean. Follow it exactly.
 - `docs/vision.md` and `docs/design/`: direction. `docs/decisions/`: what was decided and why.
 - `docs/operating.md`: how a sprint is run here (plan, lanes, review, land, retro, release, cold trial).
 - When documents disagree: newest decision record > ontology > vision > accepted design > the rest ([docs/index.md#precedence](docs/index.md#precedence)).
 
-Commands (`bun bin/haystack …` or `bun bin/hs …`, and `bun bin/needle …`):
+Commands (`bun bin/haystack …` or `bun bin/hs …`):
 
 | To | Run |
 | --- | --- |
-| see where things stand | `haystack stats`, `needle` |
-| see the feature map, defects, next work | `haystack atlas --open`, `haystack punchlist --why`, `needle next` |
+| see where things stand | `haystack stats` |
+| see the feature map, defects, next work | `haystack atlas --open`, `haystack punchlist --why`, `haystack next` |
 | check your work | `bun test`, `bun check`, `haystack verify` (all three are the gates a patch must pass) |
 | run the whole suite (agents do) | `bun run test:slot`: takes the machine's one heavy slot, so lanes' suites queue instead of starving a landing's (`haystack support slots` shows who holds it; `bun test` itself is unchanged and takes no slot) |
 | write down friction you hit | `haystack note -m "…"` (raw intake; a person triages it) |
@@ -136,8 +136,7 @@ Commands (`bun bin/haystack …` or `bun bin/hs …`, and `bun bin/needle …`):
 Rules:
 
 - Make the smallest complete change, with tests. Tier-0 tests never use the network.
-- Live tests are opt-in: `test:live`.
-- needle is frozen ([docs/decisions/2026-12-09-haystack-alone.md](docs/decisions/2026-12-09-haystack-alone.md)): `bun test` skips it, no gate counts it, and its items are held. pals was retired ([docs/decisions/2026-12-17-retire-pals.md](docs/decisions/2026-12-17-retire-pals.md)); the `pals-final` tag holds it. Work on hs; `bun run test:frozen` runs needle by path if you must touch it.
+- needle and pals were retired ([needle](docs/decisions/2026-12-17-retire-needle.md), [pals](docs/decisions/2026-12-17-retire-pals.md)); the `needle-final` and `pals-final` tags hold them. Work on hs.
 - If a test fails and you suspect it was already failing, say so. Don't hide it.
 - A defect you file carries its reproduction: the command you ran and what it printed. P0 and P1 work gets its acceptance tests from a second agent ([docs/decisions/2026-12-10-retro-m1-and-nouns.md](docs/decisions/2026-12-10-retro-m1-and-nouns.md)).
 - Never add a "run any command" path to workers. Capabilities are named.
