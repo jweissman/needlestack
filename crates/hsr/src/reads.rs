@@ -19,7 +19,7 @@ use Shape::{Entries, Keys, Whole};
 const READ: &[(&str, Shape)] = &[
     ("register", Keys(&["sources", "prefixes", "states", "kinds", "intake", "census"])),
     ("atlas", Keys(&["source", "aliases", "kinds"])),
-    ("sprint", Keys(&["dir"])),
+    ("sprint", Keys(&["dir", "retro"])),
     ("stream", Entries(&["where"])),
     ("epic", Entries(&["where"])),
     ("missions", Keys(&["register", "dir"])),
@@ -32,6 +32,14 @@ const READ: &[(&str, Shape)] = &[
     ("measure", Whole),
     ("metric", Whole),
     ("support", Whole),
+    // Tables lint.rs `needs_typescript` judges (a table or key that could fire a TypeScript-only rule hands lint over):
+    ("alias", Whole),
+    ("assess", Whole),
+    ("initiative", Whole),
+    ("land", Keys(&["publish", "queue_support", "ci_poll", "ci_timeout"])),
+    ("landing", Keys(&["external"])),
+    // [adopt] link and setup are judged the same way; provider, oracle and mutations only the `adopt` commands read.
+    ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations"])),
     ("supportDir", Whole),
     (
         "boundary",
