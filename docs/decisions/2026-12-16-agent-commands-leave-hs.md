@@ -40,3 +40,13 @@ At the S-13 close the code measured 29,625 lines, against a release bound of 29,
 - the telemetry that posts receipts to Space Needle.
 
 `hs tutor` stays, because it teaches adopters. The release bound comes back down to what the cut reaches, and it is not raised again without the owner (NS-549).
+
+## Addendum, 2026-12-17: what only the frozen products import leaves packages/postbox
+
+During S-14 the code measured 29,555 lines against the bound of 29,100. A search for dead code cut 59 lines and found
+no more without changing behaviour. hs imports one file of `packages/postbox`, `names.ts` (mission names). The rest,
+`lobby.ts`, `cron.ts` and `postbox.ts` (about 460 lines), is imported only by needle and pals. So it never ships in
+hs, yet the measure counted it. Those three files move into `apps/pals`, next to the only code that uses them, and
+`names.ts` stays. Needle already depends on pals, so the move adds needle-to-pals boundary edges and no cycle. The
+owner approved accepting new edges when NS-549 moves code. The bound stays at 29,100. This is not a reformat or
+renaming to make the number fit: the code moves to the product that runs it.
