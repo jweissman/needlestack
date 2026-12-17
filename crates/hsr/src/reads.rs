@@ -19,16 +19,20 @@ use Shape::{Entries, Keys, Whole};
 const READ: &[(&str, Shape)] = &[
     ("register", Keys(&["sources", "prefixes", "states", "kinds", "intake", "census"])),
     ("atlas", Keys(&["source", "aliases", "kinds"])),
-    ("sprint", Keys(&["dir", "retro"])),
-    ("stream", Entries(&["where"])),
+    // days and scope: read only when a sprint file is written (plan --apply) or a landing is judged against it (funnel).
+    ("sprint", Keys(&["dir", "retro", "days", "scope"])),
+    // about is prose that hs sprint plan copies into the sprint file it writes; the board reads the file.
+    ("stream", Entries(&["where", "about"])),
     ("epic", Entries(&["where"])),
     ("missions", Keys(&["register", "dir"])),
     ("punchlist", Keys(&["kinds"])),
     ("health", Whole),
     ("provider", Entries(&["command", "patch", "inputs", "census"])),
-    ("gate", Keys(&["verify"])),
-    ("pin", Entries(&["command", "inputs"])),
-    ("ratchet", Entries(&["command", "from", "pattern", "baseline", "source", "compare", "directions", "slack", "inputs", "plus"])),
+    // Named gates ([gate.land], [gate.release]...) are run by verify, land and release; lint hands over on any [gate].
+    ("gate", Whole),
+    // description is prose, shell is how a run command executes: no native answer runs one.
+    ("pin", Entries(&["command", "inputs", "description", "shell"])),
+    ("ratchet", Entries(&["command", "from", "pattern", "baseline", "source", "compare", "directions", "slack", "inputs", "plus", "description", "shell"])),
     ("measure", Whole),
     ("metric", Whole),
     ("support", Whole),
@@ -36,7 +40,7 @@ const READ: &[(&str, Shape)] = &[
     ("alias", Whole),
     ("assess", Whole),
     ("initiative", Whole),
-    ("land", Keys(&["publish", "queue_support", "ci_poll", "ci_timeout", "reverts_days"])),
+    ("land", Keys(&["publish", "queue_support", "ci_poll", "ci_timeout", "reverts_days", "tidy"])),
     ("landing", Keys(&["external"])),
     // [adopt] link and setup are judged the same way; provider, oracle and mutations only the `adopt` commands read.
     ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations"])),
@@ -52,26 +56,37 @@ const READ: &[(&str, Shape)] = &[
     ("pals", Whole),
     (
         "boundary",
-        Entries(&["language", "modules", "ignore", "files", "types", "allow", "baseline", "roots", "inputs"]),
+        Entries(&["language", "modules", "ignore", "files", "types", "allow", "baseline", "roots", "inputs", "capabilities"]),
     ),
 ];
 
 /// Whether every table and key of the parsed .haystack is one hsr reads.
 pub fn all_read(config: &Value) -> bool {
-    let Some(tables) = config.as_object() else { return false };
-    tables.iter().all(|(name, value)| {
-        let Some((_, shape)) = READ.iter().find(|(read, _)| read == name) else { return false };
-        let within = |keys: &[&str], table: &Value| {
-            table.as_object().is_some_and(|table| table.keys().all(|key| keys.contains(&key.as_str())))
-        };
-        match shape {
-            Whole => true,
-            Keys(keys) => within(keys, value),
-            Entries(keys) => value
-                .as_object()
-                .is_some_and(|entries| entries.values().all(|entry| within(keys, entry))),
+    unread(config).is_empty()
+}
+
+/// The tables and keys of the parsed .haystack that are not on the list, named as `table`, `table.key` or `table.*.key`.
+pub fn unread(config: &Value) -> Vec<String> {
+    let Some(tables) = config.as_object() else { return vec!["(not a table)".to_owned()] };
+    let mut out = Vec::new();
+    let strays = |name: &str, keys: &[&str], table: &Value, out: &mut Vec<String>| match table.as_object() {
+        Some(table) => out.extend(table.keys().filter(|k| !keys.contains(&k.as_str())).map(|k| format!("{name}.{k}"))),
+        None => out.push(name.to_owned()),
+    };
+    for (name, value) in tables {
+        match READ.iter().find(|(read, _)| read == name).map(|(_, shape)| shape) {
+            None => out.push(name.clone()),
+            Some(Whole) => {}
+            Some(Keys(keys)) => strays(name, keys, value, &mut out),
+            Some(Entries(keys)) => match value.as_object() {
+                Some(entries) => entries.values().for_each(|entry| strays(&format!("{name}.*"), keys, entry, &mut out)),
+                None => out.push(name.clone()),
+            },
         }
-    })
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 #[cfg(test)]
@@ -81,6 +96,15 @@ mod tests {
 
     fn parsed(text: &str) -> serde_json::Value {
         serde_json::to_value(toml::from_str::<toml::Table>(text).unwrap()).unwrap()
+    }
+
+    // This repository's own .haystack stays native (S-12's speed work): a new key here fails this test, naming it, until it
+    // is added to READ (read by hsr, or listed as one no native answer consults) rather than silently handing over.
+    #[test]
+    fn this_repositorys_own_haystack_is_all_read() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let config = crate::snapshot::config(&root).unwrap();
+        assert_eq!(super::unread(&config), Vec::<String>::new(), "keys in .haystack hsr would hand over");
     }
 
     #[test]
