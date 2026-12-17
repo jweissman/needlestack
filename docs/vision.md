@@ -4,7 +4,7 @@ _Status: direction, level 3 in the [precedence](index.md#precedence) (below
 decision records and the ontology). Where older sections below disagree, this
 top section wins._
 
-Three tools, each useful alone, better together.
+One tool, `hs`, with a published contract that other tools may build on. (Until 2026-12-17: three tools, each useful alone, better together.)
 
 ## `hs` — register management
 
@@ -15,27 +15,15 @@ The repository's own record of what it is, what is wrong, and how to work on it.
 - **Identify and order defects**: lint, punchlist, severity × impact.
 - **Manage common support tasks**: named, explainable, runnable the same way by
   people, CI and agents; pins, ratchets and metrics with history.
-- **Start a simple remote agent** (`hs listen`) that talks to a needle instance
-  and executes the support tasks this repository defines, and nothing else.
+- **Publish a read contract**: kernel operations and versioned `--json` shapes, so other tools build on hs's
+  data instead of growing hs.
 
-## `needle` — the operator
+## `needle` — the operator (retired)
 
-_Sharpened 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md)):
-Haystack knows, needle acts, pals talk. And 2026-12-04 ([hs owns local
-work](decisions/2026-12-04-hs-owns-local-work.md)): on one machine hs does all
-of it, agents included; needle is for bouncing work beyond one machine (other
-runners, the cloud, a fleet), and on one machine it hands everything to hs._
-
-- **Agents at work:** start, name, follow and manage coding agents on register
-  items; review and apply what they produce.
-- **Across a fleet:** `needle fleet` reads every repository through Haystack.
-  `needle fleet work --focus defects|features|debt` puts agents on the most
-  urgent items, only where a repository's posture is `dispatch`.
-- **Drive local Haystack:** run support tasks on request or on a schedule.
-- **Air-traffic control:** many changes merging and batching at once, under
-  each repository's own landing procedure.
-- **Long-term intelligence:** trends, reports, initiatives, the operator's MCP
-  for an agent that does all of the above under grants.
+Retired on 2026-12-17 ([decision](decisions/2026-12-17-retire-needle.md)); the `needle-final` tag holds it. hs stays
+small: simple code over rich data. A capability hs would have to grow for (agents, fleets, schedules, dispatch,
+long-term intelligence) belongs to a separate tool that reads hs through its published contract (kernel
+operations, versioned `--json`) and acts only through hs's named capabilities.
 
 ## `pals` — small friends (retired)
 
