@@ -328,7 +328,8 @@ test("while an agent works, the lobby says who is running what, for what, and it
       expect(seen.find((l) => l.startsWith("worker "))).toContain("hs listen | running job 1 with");
       expect(seen.find((l) => l.startsWith("service "))).toContain("needle serve | orchestrating");
       // Afterwards only needle serve is still here.
-      const left = await Bun.$`${process.execPath} ${join(REPO, "apps/pals/src/cli.ts")} lobby --json`.env({ ...cleanEnv(), POSTBOX_HOME: f.postbox } as Record<string, string>).json();
+      const script = `import { lobby } from ${JSON.stringify(join(REPO, "apps/needle/src/lobby.ts"))}; import { Postbox } from ${JSON.stringify(join(REPO, "apps/needle/src/postbox.ts"))}; console.log(JSON.stringify(lobby(new Postbox())));`;
+      const left = await Bun.$`${process.execPath} -e ${script}`.env({ ...cleanEnv(), POSTBOX_HOME: f.postbox } as Record<string, string>).json();
       expect(left.map((p: { name: string }) => p.name)).toEqual(["needle serve"]);
     } finally {
       serve.proc.kill();

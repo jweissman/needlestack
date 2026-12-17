@@ -56,7 +56,7 @@ description = "Bun matches the approved version (pins/bun-version)"
 command = "bun --version | cmp - pins/bun-version"
 shell = true
 
-# Each app is gated on its own tests and types (hs gate haystack|needle|pals), so one app's failure names that
+# Each app is gated on its own tests and types (hs gate haystack|needle), so one app's failure names that
 # app and does not block work on another. hs verify still runs every ratchet: the repository's gate in CI.
 
 [ratchet.type_errors_haystack]
@@ -160,8 +160,8 @@ permissions = ["workspace:write", "network:local"]
 grant = ["read", "message"]
 
 [measure.source_lines]
-description = "Lines of TypeScript that ship: apps/ and packages/ without tests or the frozen needle and pals (docs/decisions/2026-12-09-haystack-alone.md)"
-command = "find apps packages -name '*.ts' ! -name '*.test.ts' ! -path 'apps/needle/*' ! -path 'apps/pals/*' | xargs cat | wc -l"
+description = "Lines of TypeScript that ship: apps/ and packages/ without tests or the frozen needle (docs/decisions/2026-12-09-haystack-alone.md)"
+command = "find apps packages -name '*.ts' ! -name '*.test.ts' ! -path 'apps/needle/*' | xargs cat | wc -l"
 shell = true
 unit = "lines"
 inputs = ["apps/**/*.ts", "packages/**/*.ts"]
@@ -199,12 +199,6 @@ description = "The steepest growth of an hs command per 10× register items, sta
 command = "bun scripts/scale.ts --worst"
 unit = "× per 10×"
 inputs = ["apps/haystack/src/**/*.ts", "packages/**/*.ts", "scripts/scale.ts"]
-
-[measure.library_hits]
-description = "Of fixed how-to questions from the docs, the share whose answering document a pal is given (NS-283; bun apps/pals/src/library-eval.ts --why)"
-command = "bun apps/pals/src/library-eval.ts"
-unit = "%"
-inputs = ["docs/**/*.md", "README.md", "apps/pals/src/library.ts", "apps/pals/src/library-eval.ts", "apps/pals/src/manual.ts"]
 
 [measure.handoffs]
 description = "Times a person nudged, re-briefed, corrected or rewrote an agent's work (NS-122; hs handoffs breaks it down)"
@@ -275,11 +269,10 @@ intake = ["ready", "note", "lookalike"]
 # The architecture as a check (hs boundaries): apps are products that stand alone; they share only packages.
 # Known crossings are in the baseline and may only go down; a new one fails verify.
 [boundary.architecture]
-modules = { haystack = "apps/haystack/**", needle = "apps/needle/**", pals = ["apps/pals/src/*.ts", "apps/pals/src/page/**"], postbox = "packages/postbox/**", protocol = "packages/protocol/**", lang = "packages/lang/**" }
-# pals may read with selectors (packages/lang): a selector is data, parsed and never run (NS-279).
-allow = { haystack = ["protocol", "postbox", "lang"], needle = ["protocol", "postbox", "pals", "lang"], pals = ["postbox", "lang"], postbox = [], protocol = [], lang = [] }
+modules = { haystack = "apps/haystack/**", needle = "apps/needle/**", postbox = "packages/postbox/**", protocol = "packages/protocol/**", lang = "packages/lang/**" }
+allow = { haystack = ["protocol", "postbox", "lang"], needle = ["protocol", "postbox", "lang"], postbox = [], protocol = [], lang = [] }
 # Items that cite no file are placed by capability (hs domains).
-capabilities = { haystack = ["haystack", "agents", "register", "landing", "plan", "adopt", "cli", "security", "orient", "observe", "ci", "health", "boundaries", "runner", "cold", "intake", "lobby", "store", "report", "sessions", "repo", "e2e"], pals = ["pals", "page"], postbox = ["postbox"] }
+capabilities = { haystack = ["haystack", "agents", "register", "landing", "plan", "adopt", "cli", "security", "orient", "observe", "ci", "health", "boundaries", "runner", "cold", "intake", "lobby", "store", "report", "sessions", "repo", "e2e"], postbox = ["postbox"] }
 ignore = ["**/*.test.ts"]
 baseline = "ratchets/architecture.json"
 
@@ -294,7 +287,7 @@ baseline = "ratchets/layers.json"
 
 # Work streams (hs streams, hs sprint): an item is in the first stream whose selector picks it. Debt goes to
 # architecture wherever it lives; the rest by capability (docs/atlas.md). Since 2026-12-09 the streams are the
-# workstreams that make hs ready to integrate (docs/decisions/2026-12-09-haystack-alone.md); needle and pals are held.
+# workstreams that make hs ready to integrate (docs/decisions/2026-12-09-haystack-alone.md); needle is held.
 [stream.ways]
 about = "ways of working: missions, news, epics, initiatives as sprint gates, domains and the architecture map, id leases"
 where = "tag = ways"

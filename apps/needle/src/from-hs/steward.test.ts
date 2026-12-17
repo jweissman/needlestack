@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Postbox } from "../../../pals/src/postbox.ts";
+import { Postbox } from "../postbox.ts";
 import { score, variants } from "./evolve.ts";
 import { GENES, goalWith } from "./genes.ts";
 import { COMMANDS as HS } from "../../../haystack/src/commands/index.ts";

@@ -181,7 +181,6 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a stalled job is stopped and handed to a person → apps/needle/src/stalls.test.ts › `a stalled job is stopped and handed to a person; its runner is told to stop, and a late receipt does not undo it (NS-175)`
 - `report` Reports and briefs over a window
   - pin: hs stats reports the register, its flow and last gates without needle → e2e/needle.e2e.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
-  - pin: hs publish shelves Haystack's reports in the standard envelope → e2e/pals.e2e.test.ts › the shelf and a pal that reads it > hs publish puts Haystack's reports on the shelf in the standard envelope
 #### 2. Observation
 - `observe` Provider observers — GitHub PRs, checks and reviews with freshness
   - pin: GitHub PRs, checks and reviews are a sourced snapshot that goes stale → apps/needle/src/github.test.ts › GitHub observer records PRs, checks and reviews as a sourced snapshot that goes stale
@@ -223,7 +222,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a provider is checked before adoption, by identity, and the check keeps nothing → apps/haystack/src/providercheck.test.ts › `a provider written with packages/provider holds every rule, here and from a linked worktree, and nothing is kept (NS-351)`; apps/haystack/src/providercheck.test.ts › `stdout contamination, truncation and a failing process are told apart (NS-351)`; apps/haystack/src/providercheck.test.ts › `identity, summary, reference and proof faults name the identities they concern (NS-351)`; apps/haystack/src/providercheck.test.ts › `a provider whose output changes between runs, or that reads outside its checkout, fails by identity (NS-351)`
   - pin: a provider never re-implements the protocol: one digest, sorted lists, a computed summary → packages/provider/src/index.test.ts › `manifest() sorts lists and computes the summary, so it validates and prints the same bytes from any order (NS-352)`; packages/provider/src/index.test.ts › `hs and the helpers compute one set digest (NS-352)`; packages/provider/src/index.test.ts › `validate names the rule and the identity of each fault (NS-352)`
   - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`; apps/needle/src/dashboard-summed.test.ts › `the dashboard adds a split ratchet's parts: tests_haystack and tests_pals are the tests (NS-342)`
-  - pin: needle and pals are frozen: bun test skips them and test:frozen runs them by path → test/gates.test.ts › `needle and pals are frozen: bun test skips them, and test:frozen still runs them by path (NS-387)`
+  - pin: needle is frozen: bun test skips it and test:frozen runs it by path → test/gates.test.ts › `needle is frozen: bun test skips it, and test:frozen still runs it by path (NS-387)`
 
 ### C. Agents
 - `agents` Dispatch, the actor, workspaces, patches and review
@@ -269,72 +268,6 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `e2e` End-to-end tests over the real executables
   - pin: hs works without Space Needle and leaves no telemetry → e2e/needle.e2e.test.ts › a fresh repository > hs works without Space Needle and leaves no telemetry when nobody listens
   - pin: a broken pin fails verify → e2e/needle.e2e.test.ts › ratchets, pins and the register as gates > a broken pin fails verify
-
-### D. Pals and the postbox
-- `pals` Named pals that wake, read and post — names and faces shared with needle's agents
-  - pin: pals list says where each pal thinks and when it wakes, in words → apps/pals/src/schedule.test.ts › `pals list says where each pal thinks and when it wakes, in the page's words, not a raw cron (NS-182)`
-  - pin: each animal has its own brief → apps/pals/src/schedule.test.ts › `each animal has its own brief, so no two sound alike by default (NS-182)`
-  - pin: pal code starts no process outside its declared outlets → apps/pals/src/structure.test.ts › `pal code starts no process outside its declared outlets, and evaluates no code (NS-151)`
-  - pin: a pal voice is offered no tools → apps/pals/src/structure.test.ts › `no pal code offers a model tools or functions, and a voice's request carries only model, temperature and messages (NS-151)`
-  - pin: what a pal was not given is named: ids, paths, jobs, and numbers in project talk → apps/pals/src/grounding.test.ts › `what counts as ungrounded: ids, paths, jobs and, in project talk, numbers that nothing given contains (NS-187)`
-  - pin: an ungrounded reply is asked about once, then marked unverified → apps/pals/src/grounding.test.ts › `a pal that names work it was not given is asked once; if it still does, the reply says it is unverified (NS-187)`
-  - pin: casual talk does not inherit old project talk → apps/pals/src/grounding.test.ts › `casual talk does not inherit old project talk from the room's history; a project question keeps it (NS-227)`
-  - pin: the room suggests slash commands and pals as you type → apps/pals/src/screen.test.ts › typing / or @ brings a small box of what may come next; it goes once the word is complete
-  - pin: a pal asked a question answers from the docs and the manual → apps/pals/src/library.test.ts › a question finds the passages that answer it; a question the docs do not answer finds nothing; apps/pals/src/library.test.ts › a pal asked a question is given the passages, from the projects its shelf comes from; a greeting gets none
-  - pin: fixed how-to questions find their answering document → apps/pals/src/library-eval.test.ts › `fixed how-to questions find the document that answers them; the hit rate holds its floor (NS-283)`
-  - pin: each animal looks after a part, and /report is a line per part → apps/pals/src/areas.test.ts › each animal looks after a part, as a selector; pals.toml may move it; company has none; apps/pals/src/areas.test.ts › a question about a part brings its owner in first; on the project, a pal is given its own items; apps/pals/src/areas.test.ts › /report: a card of each part from the items, then one line from each pal about its own
-  - pin: @all opens the floor: one at a time, each seeing what was said → apps/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
-  - pin: news falls back and says why → apps/pals/src/tui.test.ts › when NPR refuses pals, the BBC feed is asked instead; when every source fails, the reason is said, not guessed
-  - pin: pals can only post → apps/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
-  - pin: tick wakes pals whose cron has come round, once → apps/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
-  - pin: missed is lost: occurrences slept through are not replayed → apps/pals/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
-  - pin: pals wake themselves, huddle, and the voice decides about news → apps/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
-  - pin: with nothing new, pals chat about the day's headlines and nobody is notified → apps/pals/src/tui.test.ts › nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified
-  - pin: a pal's suggestion goes to the outbox as words only → apps/pals/src/tui.test.ts › `a pal can leave a suggestion in the outbox for the repository's agents; it is only words`
-  - pin: needle wakes a cluster, and holds off work when told → e2e/pals.e2e.test.ts › wake-up: the sheets go out, the pals huddle, the voice decides, and needle holds off when told
-  - pin: chat slash commands rename, re-colour and schedule a pal, and it still cannot act → apps/pals/src/tui.test.ts › a chat session: slash commands rename, re-colour and schedule the pal, which answers and cannot act
-  - pin: pals with no pal named is everyone at once → apps/pals/src/tui.test.ts › no pal named: everyone at once, in the shared room
-  - pin: @mentions pick who answers → apps/pals/src/tui.test.ts › @mentions pick who answers: by id, a part of it, or display name, and @all is everyone
-  - pin: the house style reaches every model pal, and no style removes the rule against making things up → apps/pals/src/tui.test.ts › the house style reaches every model pal, and the grounding rule stays whatever the style
-  - pin: a room round is one moment: everyone answers at once, nobody copies this round, an echo is dropped → apps/pals/src/pals.test.ts › talking with pals (no network) > a shared room: everyone answers the same moment, sees this round's replies only next round, and an echo is dropped
-  - pin: a reading pal knows the shelf as it stands, in a room too, and is company not an assistant → apps/pals/src/tui.test.ts › `in a room, a pal that reads the shelf knows it as it stands, with nothing marked new; a pal that reads nothing gets none`
-  - pin: the project comes up only when asked, as a synopsis, and a pal that reads nothing knows who does → apps/pals/src/tui.test.ts › the project comes up only when asked: 'gm' carries no shelf, a project question does, and a pal that reads nothing knows who does
-  - pin: the playground: pals talk about today's news for a few rounds, answering each other, nobody notified → apps/pals/src/tui.test.ts › the playground: the pals talk about today's headlines for a few rounds, answering each other, and nobody is notified
-  - pin: a pal speaks only for itself, never carrying on the room's transcript → apps/pals/src/tui.test.ts › a pal speaks only for itself: a reply that carries on the room's transcript is cut to its own words
-  - pin: each animal comes with a character (mouse, dragon, donkey, …) → apps/pals/src/tui.test.ts › each animal comes with a character: a mouse who keeps things moving, a dragon who dreams big, a donkey who critiques
-  - pin: the menagerie: colours, characters and a cached hello from each pal → apps/pals/src/tui.test.ts › `the menagerie: everyone with a colour, a character and a hello, cached until the character changes; and who could move in`
-  - pin: nobody named, one pal answers a greeting and two anything else → apps/pals/src/tui.test.ts › nobody named: one pal answers a greeting and two anything else, the one whose character fits first
-  - pin: in the playground pals answer each other's remarks, four at a time → apps/pals/src/tui.test.ts › in the playground, from round two each pal answers one remark from another pal, and four play at a time
-  - pin: a strained line (stock joke, a pun on its own animal) is asked for once more; a pal spoken to always answers → apps/pals/src/tui.test.ts › `strain: a stock joke or a pun on its own animal is asked for once more, plainly; a pal spoken to always answers`
-  - pin: answering a remark in the playground is not an echo of it → apps/pals/src/tui.test.ts › answering a remark in the playground is not an echo of it, even when it picks up its words
-  - pin: asked about the news, a pal gets today's headlines as data, and only then → apps/pals/src/tui.test.ts › asked about the news, a pal is handed today's headlines as data, and only then
-  - pin: outside tests nothing is canned → apps/pals/src/tui.test.ts › outside tests nothing is canned: no jokes voice, and a new pal needs a real model
-  - pin: every reply says where it came from, and a failing pal says why without silencing the room → apps/pals/src/tui.test.ts › every reply says where it came from, and a pal that cannot answer says why without silencing the room
-  - pin: a pal's mind is on this Mac or in the cloud → apps/pals/src/tui.test.ts › a pal's mind: on this Mac for a loopback model, in the cloud for Claude
-  - pin: a notification's link opens the page at its message → apps/pals/src/tui.test.ts › a notification's link finds its message: the page opens the view it lives in
-  - pin: needle's news comes from its voice pal, through the pal's outlets → apps/needle/src/announce.test.ts › with a voice, needle's news comes from that pal, through the pal's outlets
-  - pin: a joined emoji face (the raven) is drawn as its first picture in a terminal → apps/pals/src/look.test.ts › a face a terminal can draw: a joined emoji (the raven) is its first picture, unless asked
-  - pin: the room is set like a book → apps/pals/src/look.test.ts › the room is set like a book: a title card, names over indented words, a pal going on keeps quiet about its name
-  - pin: the news is a numbered card and a story is its opening paragraphs → apps/pals/src/look.test.ts › `the news is a numbered card; a story is its opening paragraphs without byline`
-  - pin: a pal's chosen name is one real word that is not its animal → apps/pals/src/look.test.ts › a pal's chosen name is one real word that is not its animal
-  - pin: pals review the backlog in turns and their asks go to the outbox → apps/pals/src/review.test.ts › `pals review the backlog sheet in turns, groomer first; their asks go to Haystack's outbox, nothing else`
-  - pin: an ask about an id not on the backlog is not sent → apps/pals/src/review.test.ts › `a pal's asks are split from its words; an ask about an id that is not on the backlog is not sent`
-  - pin: a second reviewer may not pick the same item, and stances are measured → apps/pals/src/review.test.ts › `a second reviewer may not pick the same item; each later turn's stance is measured (NS-223)`
-  - pin: @mentions by chosen name, id or animal, never an email → apps/pals/src/spaces.test.ts › `@mentions: by chosen name, id or animal; never an email`
-  - pin: a pal @mentioned answers at once, to a fixed depth, and nobody holds the floor → apps/pals/src/spaces.test.ts › `a pal @mentioned answers at once; replies chain to a fixed depth and nobody holds the floor`
-  - pin: powers arrange a pal's own space within limits → apps/pals/src/spaces.test.ts › `powers: a pal arranges its space with TOPIC, PIN, SOURCE and SPACE lines, within limits; the room sees its words`
-  - pin: styled lines are cut by columns, never through a wide face → apps/pals/src/screen.test.ts › `styled lines are cut by columns: escape codes kept, wide faces counted as two`
-  - pin: one view model for the terminal and the page; the frame fills the window with a framed input and every pal in the tray → apps/pals/src/screen.test.ts › `one view model: the tray says who is here and how, messages say who answered whom; the frame fills the window`
-  - pin: the to-do list and the theme are powers of one pal each → apps/pals/src/screen.test.ts › `powers of their own: only the keeper writes the to-do list; a theme needs the theme power`
-  - pin: a quiet room gives the quietest pal a turn, more often with people about → apps/pals/src/screen.test.ts › `ambient: a quiet room gives the quietest pal a turn, more often with people about; the cue is not said in the room`
-- `postbox` The local shelf and forum (RFC 0001)
-  - pin: the shelf keeps the latest document per publisher/topic → apps/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
-  - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox
-- `lobby` What is running on this machine, what it runs and why: services, workers, agent sessions, puppeted pals
-  - pin: a process enters with who, what and why, and leaves → apps/pals/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
-  - pin: dead or silent processes drop out → apps/pals/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
-  - pin: an agent session is in the lobby while it works, with its job's intent → e2e/agents.e2e.test.ts › while an agent works, the lobby says who is running what, for what, and it leaves when done
-  - pin: a pal answers who is up from the lobby, never leaking a token → apps/pals/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
 
 ## IV. Journeys — what a person does with hs over a morning (examples/orchard)
 

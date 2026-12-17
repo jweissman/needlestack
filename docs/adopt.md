@@ -234,8 +234,8 @@ None of these is needed on day one:
 snippet made from your repository. `hs ideas` explains them in one screen.
 - **needle:** a project front door with orientation, reports, schedules and
   agents working in lanes. It needs a `Needlefile`, and `hs` never does.
-- **pals:** read-only companions. Both needle and pals are frozen
-  ([decision](decisions/2026-12-09-haystack-alone.md)); you do not need them.
+- **pals:** read-only companions, retired ([decision](decisions/2026-12-17-retire-pals.md)). needle is frozen
+  ([decision](decisions/2026-12-09-haystack-alone.md)); you do not need it.
 
 ## 7. What it costs, and how to leave
 

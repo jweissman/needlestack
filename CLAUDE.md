@@ -136,8 +136,8 @@ Commands (`bun bin/haystack …` or `bun bin/hs …`, and `bun bin/needle …`):
 Rules:
 
 - Make the smallest complete change, with tests. Tier-0 tests never use the network.
-- Live tests are opt-in: `test:live`, `test:pals:local` and `test:pals:frontier`.
-- needle and pals are frozen ([docs/decisions/2026-12-09-haystack-alone.md](docs/decisions/2026-12-09-haystack-alone.md)): `bun test` skips them, no gate counts them, and their items are held. Work on hs; `bun run test:frozen` runs them by path if you must touch them.
+- Live tests are opt-in: `test:live`.
+- needle is frozen ([docs/decisions/2026-12-09-haystack-alone.md](docs/decisions/2026-12-09-haystack-alone.md)): `bun test` skips it, no gate counts it, and its items are held. pals was retired ([docs/decisions/2026-12-17-retire-pals.md](docs/decisions/2026-12-17-retire-pals.md)); the `pals-final` tag holds it. Work on hs; `bun run test:frozen` runs needle by path if you must touch it.
 - If a test fails and you suspect it was already failing, say so. Don't hide it.
 - A defect you file carries its reproduction: the command you ran and what it printed. P0 and P1 work gets its acceptance tests from a second agent ([docs/decisions/2026-12-10-retro-m1-and-nouns.md](docs/decisions/2026-12-10-retro-m1-and-nouns.md)).
-- Never add a "run any command" path to workers or pals. Capabilities are named, and pals take no actions.
+- Never add a "run any command" path to workers. Capabilities are named.

@@ -416,26 +416,17 @@ async function main(argv: string[]): Promise<number> {
       case "wake": {
         // The morning routine: services, sheets, the pals' huddle, the news, then work (apps/needle/src/wake.ts).
         const { wakeUp } = await import("./wake.ts");
-        const { ink, palColor, thinking } = await import("../../pals/src/tui.ts");
-        const { createPals } = await import("../../pals/src/pals.ts");
-        const i = ink();
-        const all = createPals().list();
-        const color = (name: string) => palColor(all.find((p) => p.name === name) ?? { name });
-        const icons: Record<string, string> = { services: "🪡", sheets: "📋", huddle: "🛋️ ", news: "📣", work: "🧰" };
-        const titles: Record<string, string> = { services: "services", sheets: "sheets on the shelf", huddle: "the huddle", news: "news", work: "work" };
-        if (!json) console.log(`${i.bold(`🌅 wake-up`)} ${i.dim(c.config.repository.id)}`);
+        const icons: Record<string, string> = { services: "🪡", sheets: "📋", work: "🧰" };
+        const titles: Record<string, string> = { services: "services", sheets: "sheets on the shelf", work: "work" };
+        if (!json) console.log(`🌅 wake-up ${c.config.repository.id}`);
         const steps = await wakeUp(c, {
           start: !o.flags.has("no-start"),
           work: !o.flags.has("no-work"),
           you: userInfo().username,
-          busy: (label) => (json ? () => {} : thinking(label, [120, 140, 220])),
           onStep: (s) => {
             if (json) return;
-            console.log(`\n${icons[s.step]} ${i.bold(titles[s.step]!)}${s.ok ? "" : i.dim("  (not ok)")}`);
-            for (const l of s.lines) {
-              const who = /^\S+ ([a-z]+-[a-z]+) › /.exec(l)?.[1];
-              console.log(`   ${who ? i.fg(color(who), l) : l}`);
-            }
+            console.log(`\n${icons[s.step]} ${titles[s.step]}${s.ok ? "" : "  (not ok)"}`);
+            for (const l of s.lines) console.log(`   ${l}`);
           },
         });
         if (json) console.log(JSON.stringify(steps, null, 2));
@@ -646,20 +637,9 @@ async function main(argv: string[]): Promise<number> {
           process.exit(0);
         };
         const server = await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules, actor, onStale: () => setTimeout(restart, 100) });
-        // The lobby: say what this process is and why, so `pals lobby` (and any pal) can tell.
-        const { enterLobby } = await import("../../pals/src/lobby.ts");
-        const { Postbox } = await import("../../pals/src/postbox.ts");
-        // With [postbox] pals, needle also hosts the pals page, so a notification always has somewhere to open.
-        if (c.config.postbox?.pals && schedules) {
-          try {
-            const { servePals } = await import("../../pals/src/serve.ts");
-            const page = servePals({ port: Number(process.env.PALS_PORT ?? 7428), you: userInfo().username });
-            console.log(`  pals: ${page.url}`);
-            enterLobby(new Postbox(), { id: `pals-page-${process.pid}`, kind: "service", name: "pals page", emoji: "🪟", what: "needle serve (pals page)", intent: "chat with your pals; where notifications open", url: page.url.toString() });
-          } catch (e) {
-            console.log(`  pals: not hosted here (${(e as Error).message.split("\n")[0]}); is pals view already running?`);
-          }
-        }
+        // The lobby: say what this process is and why, so anything that looks at the lobby can tell.
+        const { enterLobby } = await import("./lobby.ts");
+        const { Postbox } = await import("./postbox.ts");
         enterLobby(new Postbox(), {
           kind: "service", name: "needle serve", emoji: "🪡", what: "needle serve", url: server.url.href,
           intent: `orchestrating ${c.config.repository.id}: dashboard${actor ? ", agent actor" : ""}${schedules ? ", schedules" : ""}`,

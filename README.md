@@ -143,11 +143,10 @@ needlestack builds `hs` with `hs`. The backlog is [docs/register.md](docs/regist
 [docs/atlas.md](docs/atlas.md), and the current mission is in [docs/missions.md](docs/missions.md). To work on it,
 start with [CLAUDE.md](CLAUDE.md).
 
-Two companion tools live here too. They are frozen while `hs` comes first
-([decision](docs/decisions/2026-12-09-haystack-alone.md)):
-
-- [`needle`](apps/needle/README.md) puts agents to work on register items;
-- [`pals`](apps/pals/README.md) are small companions that read what the tools publish.
+One companion tool lives here too. It is frozen while `hs` comes first
+([decision](docs/decisions/2026-12-09-haystack-alone.md)): [`needle`](apps/needle/README.md) puts agents to work on
+register items. `pals`, the small companions, were retired on 2026-12-17
+([decision](docs/decisions/2026-12-17-retire-pals.md)); the `pals-final` tag holds them.
 
 ## Licence
 

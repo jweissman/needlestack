@@ -1,4 +1,4 @@
-// bun run test:frozen: runs the frozen needle and pals tests, and fails when it selects none,
+// bun run test:frozen: runs the frozen needle tests, and fails when it selects none,
 // so a frozen suite cannot pass by running nothing (NS-599). The paths come from the package.json script.
 import { existsSync, statSync } from "node:fs";
 

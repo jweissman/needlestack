@@ -191,7 +191,7 @@ promised. Initiatives frame work and have no role. `hs stats` tallies open items
 | **pilot** | A model that chooses capabilities for a needle task. It has no hands of its own. | `pilot:local` (gpt-oss-20b), `pilot:test` (deterministic) |
 | **pal** | A named character that wakes, chats and posts. It takes no actions. | 🐸 jolly-frog |
 
-Names and faces for all of these come from the `pals` naming library. A face does
+Names and faces for all of these come from the naming library in `packages/postbox` (once shared with pals). A face does
 not make something a pal.
 
 ## Authority

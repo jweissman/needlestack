@@ -16,7 +16,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Postbox, type Post } from "../../../pals/src/postbox.ts";
+import { Postbox, type Post } from "../postbox.ts";
 import type { RunContext } from "../../../haystack/src/execute.ts";
 import { localState } from "../../../haystack/src/ledger.ts";
 

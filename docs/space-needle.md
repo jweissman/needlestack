@@ -1,6 +1,6 @@
 # Space Needle
 
-> Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
+> Frozen with needle (docs/decisions/2026-12-09-haystack-alone.md).
 
 _Status: product and component sketch._
 

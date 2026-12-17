@@ -3,9 +3,10 @@
 **Haystack (`hs`) is the product.** It reads a repository's own sources of truth (the backlog, the tests, the
 baselines, git), turns the claims and constraints you choose into evidence, and gives the same facts and verdicts to
 people, CI and agents, without moving anything out of Markdown and git. needle (the project front door and its
-server) and pals (companions) are **frozen** in this repository until hs integrates with an outside repository
-([decision, 2026-12-09](decisions/2026-12-09-haystack-alone.md)); their pages are under
-[Frozen: needle and pals](#frozen-needle-and-pals) below.
+server) is **frozen** in this repository until hs integrates with an outside repository
+([decision, 2026-12-09](decisions/2026-12-09-haystack-alone.md)); pals (companions) was retired on 2026-12-17
+([decision](decisions/2026-12-17-retire-pals.md); the `pals-final` tag holds it). needle's pages are under
+[Frozen: needle](#frozen-needle-and-pals) below.
 
 ## 1. What hs is
 
@@ -62,6 +63,7 @@ where they say so.
 | Decision | What it settled |
 | --- | --- |
 | [2026-12-09: verify is one gate](decisions/2026-12-09-verify-is-one-gate.md) | **In force:** verify means the verify gate everywhere (hs, kernel, receipts, hsr); pure mode judges the same requirements from recorded observations, unknown where none |
+| [2026-12-17: retire pals](decisions/2026-12-17-retire-pals.md) | **In force:** pals is retired and tagged `pals-final`; needle keeps what it imported; hs drops what served only pals |
 | [2026-12-09: haystack alone](decisions/2026-12-09-haystack-alone.md) | **In force:** needle and pals are frozen in this repository; hs is the product until it integrates. The workstreams are `hs streams` |
 | [2026-12-07: maturity is dependable promises](decisions/2026-12-07-maturity-is-dependable-promises.md) | Six promises becoming dependable, not more of the vision implemented |
 | [2026-12-07: surfaces, registry and scale](decisions/2026-12-07-surfaces-registry-and-scale.md) | Hold needle and pals; one command registry; plumbing under porcelain; measured scale |
@@ -110,17 +112,18 @@ historical is input only.
 | [Runner protocol](runner-protocol.md) | Implemented over stdio (`hs serve --stdio`) and HTTP for agent jobs; other transports proposed |
 | [Strategic review](2026-12-03-strategic-review.md) and [project FAQ](project-faq.md) | Outside input and rationale |
 
-## Frozen: needle and pals
+## Frozen: needle
 
-> needle and pals are frozen with no new work ([decision, 2026-12-09](decisions/2026-12-09-haystack-alone.md)).
-> Their code still runs and typechecks; `bun run test:frozen` runs their tests. The pages are kept as they were.
+> needle is frozen with no new work ([decision, 2026-12-09](decisions/2026-12-09-haystack-alone.md)); pals is retired
+> ([decision, 2026-12-17](decisions/2026-12-17-retire-pals.md)). needle's code still runs and typechecks;
+> `bun run test:frozen` runs its tests. The pages are kept as they were; the pals pages below are historical (they
+> live at the `pals-final` tag where they were files).
 
 | Document | What it is |
 | --- | --- |
 | [Space Needle](space-needle.md) | Project coordination, traffic state, jobs, watches, messages, agents |
 | [`needle` CLI](needle-cli.md) | The human and agent front door |
-| [RFC 0001: the postbox](rfc/0001-postbox.md) | A local exchange for tools, agents and pals |
-| [Pals, end to end](pals/README.md) | Pals at four depths; the 1:1 portrait; a life; the menu bar; palscript |
+| [RFC 0001: the postbox](rfc/0001-postbox.md) | A local exchange for tools, agents and pals (pals retired) |
 | [Pals: use flows](design/2026-12-01-pals-flows.md) | What a person needs to see |
 | [How pals should talk](design/2026-12-04-pal-interaction.md) | Pal interaction |
 | [The keeper](design/2026-12-02-the-keeper.md) | The front desk for the household |

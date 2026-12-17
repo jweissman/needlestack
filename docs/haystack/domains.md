@@ -14,7 +14,7 @@ Each open item (state open or active; initiatives excluded) goes to a domain, by
 2. **Capability:** through an optional map on the boundary, for items that cite no code:
    ```toml
    [boundary.architecture]
-   capabilities = { haystack = ["register", "landing"], pals = ["page"] }
+   capabilities = { haystack = ["register", "landing"], needle = ["orient"] }
    ```
 3. Otherwise it is **unplaced**; the report says how many.
 

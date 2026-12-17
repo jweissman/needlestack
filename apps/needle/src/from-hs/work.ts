@@ -91,7 +91,7 @@ export function designDocs(root: string, id: string, dirs = ["docs/design", "doc
  */
 export async function palSuggestions(limit = 5): Promise<string[]> {
   try {
-    const { Postbox } = await import("../../../pals/src/postbox.ts");
+    const { Postbox } = await import("../postbox.ts");
     const week = new Date(Date.now() - 7 * 86_400_000).toISOString();
     return new Postbox().posts({ board: "outbox", to: "haystack", since: week, limit }).map((p) => `${p.from.emoji ?? ""} ${p.from.name}: ${p.body.slice(0, 240)}`.trim());
   } catch {

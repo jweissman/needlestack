@@ -1,6 +1,6 @@
 // Each app is gated on its own tests (NS-342): every test file in the repository is counted by exactly one app's
 // tests ratchet, so a new test directory is never left ungated, and none is counted twice. Since NS-387 needle and
-// pals are frozen: bunfig.toml skips their tests, and no ratchet counts them.
+// is frozen: bunfig.toml skips their tests, and no ratchet counts them.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -37,10 +37,9 @@ test("every test file is counted by exactly one app's tests ratchet (NS-342)", (
   }
 });
 
-test("needle and pals are frozen: bun test skips them, and test:frozen still runs them by path (NS-387)", () => {
+test("needle is frozen: bun test skips it, and test:frozen still runs it by path (NS-387)", () => {
   const ignored = (Bun.TOML.parse(readFileSync("bunfig.toml", "utf8")) as { test: { pathIgnorePatterns: string[] } }).test.pathIgnorePatterns;
   expect(ignored).toContain("apps/needle/**");
-  expect(ignored).toContain("apps/pals/**");
   expect(ignored.some((p) => p.startsWith("packages/postbox"))).toBe(false);
   const frozen = (JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> }).scripts["test:frozen"]!;
   for (const p of ignored.filter((p) => !p.includes("live"))) expect(frozen).toContain(`./${p.replace("/**", "")}`);

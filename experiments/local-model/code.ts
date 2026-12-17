@@ -14,11 +14,10 @@ const RESULTS = join(import.meta.dir, "results", `${MODEL.replace(/\W+/g, "-")}.
 mkdirSync(join(import.meta.dir, "results"), { recursive: true });
 
 const CANDIDATES: { file: string; fn: string; test: string }[] = [
-  { file: "packages/postbox/src/cron.ts", fn: "parseCron", test: "packages/postbox/src/cron.test.ts" },
-  { file: "packages/postbox/src/cron.ts", fn: "matches", test: "packages/postbox/src/cron.test.ts" },
-  { file: "packages/postbox/src/cron.ts", fn: "nextAfter", test: "packages/postbox/src/cron.test.ts" },
-  { file: "packages/postbox/src/cron.ts", fn: "isDue", test: "packages/postbox/src/cron.test.ts" },
-  { file: "apps/pals/src/tui.ts", fn: "mentions", test: "apps/pals/src/tui.test.ts" },
+  { file: "apps/needle/src/cron.ts", fn: "parseCron", test: "apps/needle/src/cron.test.ts" },
+  { file: "apps/needle/src/cron.ts", fn: "matches", test: "apps/needle/src/cron.test.ts" },
+  { file: "apps/needle/src/cron.ts", fn: "nextAfter", test: "apps/needle/src/cron.test.ts" },
+  { file: "apps/needle/src/cron.ts", fn: "isDue", test: "apps/needle/src/cron.test.ts" },
   { file: "apps/haystack/src/pointers.ts", fn: "keywords", test: "apps/haystack/src/pointers.test.ts" },
   { file: "apps/haystack/src/register.ts", fn: "tables", test: "apps/haystack/src/register.test.ts" },
   { file: "apps/haystack/src/register.ts", fn: "setCell", test: "apps/haystack/src/register.test.ts" },

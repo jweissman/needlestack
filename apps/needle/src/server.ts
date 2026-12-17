@@ -55,22 +55,10 @@ function guard(req: Request, port: number): Response | null {
 }
 
 /**
- * Tells the person something out of band. With `[postbox] voice = "PAL"`, a pal says it through its outlets
- * (the inbox, system notifications, Slack…); otherwise it goes to the inbox as the agent.
+ * Tells the person something out of band: it goes to the inbox as the agent.
  */
 export async function announce(c: Coordinator, a: { subject: string; body: string; ref: string; agent?: { name: string; emoji: string } }) {
-  const voice = c.config.postbox?.voice;
-  if (voice) {
-    const { createPals } = await import("../../pals/src/pals.ts");
-    const pals = createPals();
-    if (pals.find(voice)) {
-      // The pal relays; it never speaks as the agent. The agent is named in the words, not the byline.
-      const from = a.agent ? `From ${a.agent.emoji} ${a.agent.name}: ` : "";
-      await pals.say(voice, `${from}${a.body}`.trim(), { to: "you", subject: a.subject });
-      return;
-    }
-  }
-  const { post } = await import("../../pals/src/postbox.ts");
+  const { post } = await import("./postbox.ts");
   post({ from: { name: a.agent?.name ?? "needle", emoji: a.agent?.emoji, kind: "agent" }, board: "inbox", to: "you", subject: a.subject, body: a.body, refs: [a.ref] });
 }
 
@@ -126,22 +114,6 @@ export async function serve(c: Coordinator, opts: ServeOptions) {
   };
   const stallTimer = setInterval(watchStalls, opts.tickMs ?? 30_000);
   stallTimer.unref?.();
-  // Pals wake on their own schedules while needle runs its own (pals can only talk).
-  if (opts.schedules && c.config.postbox?.pals)
-    setInterval(async () => {
-      if (stale()) return;
-      try {
-        const { createPals } = await import("../../pals/src/pals.ts");
-        const household = createPals();
-        for (const d of await household.tick()) if (d.said) console.log(`pal ${d.pal}: ${d.said.body.split("\n")[0]!.slice(0, 80)}`);
-        // The lounge is not silent until spoken to: an ambient turn when it has been quiet (pals/ambient.ts).
-        const { ambient } = await import("../../pals/src/ambient.ts");
-        await ambient(household).catch(() => null);
-      } catch (e) {
-        console.error(`pals tick failed: ${(e as Error).message}`);
-      }
-    }, opts.tickMs ?? 30_000);
-
   const routes = {
     "/": page,
     "/api/orient": () => json(orient(c)),

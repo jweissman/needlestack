@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPals } from "./pals.ts";
 import { describeLobby, enterLobby, lobby, STALE_MS } from "./lobby.ts";
 import { Postbox } from "./postbox.ts";
 
@@ -65,56 +64,4 @@ describe("the lobby", () => {
     expect(lines[2]).toContain("up 5m");
     expect(describeLobby([])[0]).toContain("Nobody");
   });
-});
-
-describe("pals know the machine (read-only)", () => {
-  test("ask the frog who is up: it answers from the lobby and the bindings, never a token", async () => {
-    const pals = createPals({ postbox: box });
-    const frog = pals.adopt({ animal: "frog", voice: "jokes" });
-    pals.adopt({ animal: "owl", voice: "jokes" });
-    const token = pals.bind(frog.name, "ci");
-    const agent = enterLobby(box, { kind: "agent", name: "earnest-butterfly", emoji: "🦋", what: "agent:claude", intent: "NS-77: bin/bootstrap" });
-    enterLobby(box, { kind: "puppet", name: frog.name, emoji: "🐸", what: "pals stdio", intent: "speaking for the build", pal: frog.name, id: "puppet-test" });
-
-    const { reply } = await pals.talk(frog.name, "who's up right now?", { name: "joe" });
-    expect(reply!.body).toContain("Running here (2)");
-    expect(reply!.body).toContain("NS-77: bin/bootstrap");
-    expect(reply!.body).toContain("Pals living here (2)");
-    expect(reply!.body).toContain("bound to ci");
-    expect(reply!.body).not.toContain(token);
-
-    agent.leave();
-    const after = await pals.talk(frog.name, "how many are running?", { name: "joe" });
-    expect(after.reply!.body).toContain("Running here (1)");
-  });
-
-  test("a model pal gets the machine as data, and is told it is the truth", async () => {
-    let body: any;
-    const server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      fetch: async (req) => {
-        body = await req.json();
-        return Response.json({ choices: [{ message: { content: "Two things are running." } }] });
-      },
-    });
-    try {
-      const pals = createPals({ postbox: box });
-      const otter = pals.adopt({ animal: "otter", voice: "model", endpoint: `${server.url}v1`, model: "fake" });
-      enterLobby(box, { kind: "service", name: "pals view", what: "pals view", intent: "chat with your pals", id: "svc-test" });
-      await pals.talk(otter.name, "what's running?", { name: "joe" });
-      const data = JSON.parse(body.messages.at(-1).content);
-      expect(data.machine.join("\n")).toContain("pals view");
-      expect(body.messages[0].content).toContain("never invent processes");
-      expect(body.tools).toBeUndefined();
-    } finally {
-      server.stop(true);
-    }
-  });
-});
-
-test("only questions about what is running bring the machine into a pal's view", async () => {
-  const { asksWho } = await import("./voices.ts");
-  for (const t of ["who's up right now?", "how many are running?", "what's running?", "is anyone working?", "who is around"]) expect(asksWho(t)).toBe(true);
-  for (const t of ["what are you up to today?", "Hey guys", "how are you?", "what's up?"]) expect(asksWho(t)).toBe(false);
 });

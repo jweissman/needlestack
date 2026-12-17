@@ -37,11 +37,11 @@ runners, the cloud, a fleet), and on one machine it hands everything to hs._
 - **Long-term intelligence:** trends, reports, initiatives, the operator's MCP
   for an agent that does all of the above under grants.
 
-## `pals` — small friends
+## `pals` — small friends (retired)
 
-Named characters that wake, read, and post. They take no actions. Other tools
-use pals for names, faces and the postbox through a small API. Pals never
-reach into the tools that use them.
+Named characters that woke, read, and posted, and took no actions. Retired on 2026-12-17
+([decision](decisions/2026-12-17-retire-pals.md)); the `pals-final` tag holds them. Names and faces survive in
+`packages/postbox` for agents and missions.
 
 ## Surfaces
 

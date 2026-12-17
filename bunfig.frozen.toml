@@ -1,3 +1,3 @@
-# Runs the frozen needle and pals tests (bun run test:frozen); bunfig.toml ignores them for plain `bun test`.
+# Runs the frozen needle tests (bun run test:frozen); bunfig.toml ignores them for plain `bun test`.
 [test]
 preload = ["./test/setup.ts"]
