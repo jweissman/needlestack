@@ -771,8 +771,9 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
 ```
 hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 
-  hs land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--json]
+  hs land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config] [--allow-reverts WHY] [--json]
                                            stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt
+                                           exit 5: the batch deletes files trunk touched in the last [land] reverts_days (default 3); --allow-reverts WHY names it
   hs land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing
   hs land CHANGE                           else, with [land] support, the repository's own landing procedure
 
@@ -793,16 +794,18 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
 
   hs landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason
                                            with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)
-  hs landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--accept-config] [--apply]
+  hs landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--accept-config] [--needs-ci] [--allow-reverts WHY] [--apply]
                                            lane ids, branches or SHAs, resolved to commits now; --batch is one ordered entry
                                            --accept-config (needs --reason R) records your approval of a .haystack loosening with the entry
+                                           --needs-ci: the entry gates only once CI is green on each ref's sha ([land] ci_status); it waits with a reason, fails when red
+                                           --allow-reverts WHY names the files it deletes that trunk touched recently (the reverts guard, exit 5)
   hs landing hold ID --reason R [--apply]  keep an entry out of the run until resumed
   hs landing history [--days N | --since REF] [--json]
                                            what landed, newest first (default 7 days): status, lanes stacked, items closed, gate, head
   hs landing run [--watch] [--idle SECONDS] [--apply] [--json]
                                            the one runner for trunk, under a lease: lands queued entries in order (declared [land] queue_support, else hs land),
                                            reads [land] trunk_status first (red stops it, except entries tagged mend), resumes from evidence; --apply to run
-                                           [land] ci_status waits for CI on trunk before an entry and on the pushed sha after it; exit 3 trunk red before, 4 red after landing, 6 CI still running at ci_timeout
+                                           [land] ci_status waits for CI on trunk before an entry and on the pushed sha after it; exit 3 trunk red before, 4 red after landing, 6 CI still running at ci_timeout, 5 a landing refused by the reverts guard
                                            then [land] publish = "push" pushes trunk to its upstream, [land] tidy = true removes the landed lane
   hs landing resume ID [--apply]           put a held (or failed, remote-red or unpublished) entry back in the queue
   hs landing retire ID [ID...] --reason R [--apply]

@@ -96,7 +96,7 @@ export function landPublishProblem(land: HaystackConfig["land"]): string | undef
     return `[land] publish = ${JSON.stringify(p)} is not a step hs knows; the only value is "push" (git push to the trunk's upstream). It is never a command.`;
   if (p === "push" && land?.queue_support)
     return "[land] queue_support owns publication; remove publish when using an external landing task";
-  for (const k of ["ci_poll", "ci_timeout"] as const) {
+  for (const k of ["ci_poll", "ci_timeout", "reverts_days"] as const) {
     const v: unknown = land?.[k];
     if (v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v >= 0)) return `[land] ${k} = ${JSON.stringify(v)} must be a number of seconds`;
   }
@@ -416,6 +416,8 @@ export interface HaystackConfig {
     ci_poll?: number;
     /** NS-558: seconds a CI wait lasts before the run stops (the entry stays resumable); default 1800. */
     ci_timeout?: number;
+    /** NS-559: the reverts guard looks back this many days (default 3, as Kyrie's reverts-guard.sh; 0 turns it off): a landing that deletes a file trunk touched in that time is refused unless a person names it. */
+    reverts_days?: number;
     /** A support task `hs landing run` lands each entry with, given the ref names as "$@" (default: hs land). */
     queue_support?: string;
     /** NS-490: a named step `hs landing run` takes after each landing. Only "push": git push to the trunk's configured upstream. Anything else is refused. */

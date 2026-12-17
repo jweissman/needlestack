@@ -52,7 +52,7 @@ export interface RunReport {
   /** drained: nothing left to run. idle: --watch saw no new entry for the window. stopped: red trunk, remote-red or unpublished entry. refused: another runner holds the lease. */
   status: "drained" | "idle" | "stopped" | "refused";
   stopped?: string;
-  /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 6 CI still running at the timeout (the entry waits, resumable; 5 is kept for the reverts guard, NS-559, as in Kyrie's land.sh). */
+  /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 6 CI still running at the timeout (the entry waits, resumable; 5 a landing the reverts guard refused, NS-559, as in Kyrie's land.sh: that entry fails, the run goes on). */
   code?: number;
   steps: Step[];
   notes: string[];
@@ -202,6 +202,8 @@ interface Executed {
   landed?: string[];
   landing?: Landing;
   leftOut?: { name: string; why: string }[];
+  /** NS-559: the landing was refused by the reverts guard (the run's exit code is then 5). */
+  reverts?: boolean;
 }
 async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   const { root } = ctx;
@@ -218,11 +220,12 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   }
   for (const n of names) if (!(await findChange(root, n))) return { failed: `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)` };
   try {
-    const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig });
+    const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig, allowReverts: item.allowReverts?.reason });
     if (l.status === "landed") {
       const out = leftOut(l);
       return { landing: l, landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
     }
+    if (l.status === "reverts-refused") return { reverts: true, failed: `hs land: refused by the reverts guard: it deletes ${l.reverts?.files.length ?? 0} file(s) ${l.trunk} touched in the last ${l.reverts?.days} days (${(l.reverts?.files ?? []).slice(0, 5).join(", ")}); a person names it: hs landing enqueue ${names.join(",")} --allow-reverts WHY --apply (exit 5)`.slice(0, 600) };
     const tf = trunkFailure(l);
     if (tf) return { failed: tf.why.slice(0, 900), next: tf.next };
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${[...l.gate.failures.filter((f) => f.includes("(fail)")), ...l.gate.failures.filter((f) => !f.includes("(fail)"))].slice(0, 2).join(" · ")}` : "";
@@ -328,6 +331,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
       const entries = existing ? [existing] : (await enqueue(root, names, {
         batch: true, tags: item.tags, trunk: item.trunk, reason, apply: true,
         ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}),
+        ...(item.needsCi ? { needsCi: true } : {}), ...(item.allowReverts ? { allowReverts: item.allowReverts.reason } : {}),
       })).entries;
       const failedAt = at ? `trunk ${item.trunk}@${at.slice(0, 8)}` : item.trunk;
       for (const e of entries) {
@@ -359,7 +363,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           if (!failedAt || superseded(q, item)) continue;
           const now = await Promise.all(item.refs.map((r) => resolveRef(root, r.name).catch(() => undefined)));
           if (now.some((n, i) => n && n.sha !== item.refs[i]!.sha)) {
-            const e = await enqueue(root, item.refs.map((r) => r.name), { batch: item.batch, tags: item.tags, trunk: item.trunk, reason: `${item.refs.map((r) => r.name).join(", ")} moved since ${item.id} failed`, ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}), apply: true });
+            const e = await enqueue(root, item.refs.map((r) => r.name), { batch: item.batch, tags: item.tags, trunk: item.trunk, reason: `${item.refs.map((r) => r.name).join(", ")} moved since ${item.id} failed`, ...(item.acceptConfig ? { acceptConfig: item.acceptConfig.reason } : {}), ...(item.needsCi ? { needsCi: true } : {}), ...(item.allowReverts ? { allowReverts: item.allowReverts.reason } : {}), apply: true });
             say(`${item.id}  its lane moved since it failed; queued again as ${e.entries.map((x) => x.id).join(", ")}`);
             changed = true;
           } else if (trunkSha(root, item.trunk) !== failedAt) {
@@ -428,6 +432,45 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           say(report.stopped);
           return;
         }
+        // NS-556: an entry that needs CI gates only once each of its refs' shas has a green run of its own.
+        if (item.needsCi && !ciDeclared) {
+          const why = "needs CI, and [land] ci_status is not declared; it stays queued";
+          report.steps.push({ id: item.id, outcome: "skipped", why });
+          note(`${item.id}: waits, ${why}`);
+          continue;
+        }
+        if (item.needsCi && apply) {
+          let hold: string | undefined;
+          let redWhy: string | undefined;
+          let timedOut = false;
+          for (const r of item.refs) {
+            const w = await waitCi(r.sha, ciTimeoutMs, false, r.name);
+            if (w.state === "green") continue;
+            if (w.state === "red") redWhy = `CI is red on ${r.name}@${r.sha.slice(0, 8)}: ${w.why}`;
+            else if (w.state === "timeout") (timedOut = true), (hold = `CI on ${r.name}@${r.sha.slice(0, 8)} did not finish: ${w.why}`);
+            else hold = `CI cannot say for ${r.name}@${r.sha.slice(0, 8)}: ${w.why}`;
+            break;
+          }
+          if (redWhy) {
+            move(item.id, "failed", `needs CI: ${redWhy}`);
+            report.steps.push({ id: item.id, outcome: "failed", why: `needs CI: ${redWhy}` });
+            say(`${item.id}  failed: needs CI: ${redWhy}`);
+            worked = true;
+            continue;
+          }
+          if (hold) {
+            report.steps.push({ id: item.id, outcome: "skipped", why: `needs CI: ${hold}; it stays queued` });
+            say(`${item.id}  waits: needs CI: ${hold}`);
+            if (timedOut) {
+              report.status = "stopped";
+              report.code = 6;
+              report.stopped = `${item.id} not started: needs CI: ${hold}; it stays queued, run again later`;
+              return;
+            }
+            note(`${item.id}: waits, needs CI: ${hold}`);
+            continue;
+          }
+        }
         // A dry run reads git only: it does not run the status task, which is a command.
         // NS-558: trunk's head may still have CI running; wait for it (bounded), and follow trunk if it moves meanwhile.
         let ci: { state: "green" | "red" | "unknown" | "timeout"; why: string; sha: string } | undefined;
@@ -464,7 +507,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         const unset = noted === "trunk status unknown (no [land] trunk_status declared)";
         const aloud = unset && !opts.verbose ? "" : noted;
         if (!apply) {
-          report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}${aloud ? `; ${aloud}` : ""}${thenDo ? `; then ${thenDo}` : ""}` });
+          report.steps.push({ id: item.id, outcome: "would-land", why: `via ${via}${item.needsCi ? "; needs green CI on its own sha first (read at --apply)" : ""}${aloud ? `; ${aloud}` : ""}${thenDo ? `; then ${thenDo}` : ""}` });
           say(`${item.id}  would land via ${via}`);
           continue;
         }
@@ -479,6 +522,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         const done = await execution(ctx, item);
         const failed = done.failed;
         if (failed) {
+          if (done.reverts) report.code ??= 5;
           move(item.id, "failed", failed);
           report.steps.push({ id: item.id, outcome: "failed", why: failed });
           say(`${item.id}  failed: ${failed}`);

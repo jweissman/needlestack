@@ -54,7 +54,7 @@ export interface Landing {
   gate?: GateResult;
   /** How many times the gate ran: 1, plus the bisect's trials. */
   gateRuns: number;
-  status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
+  status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
   closed: string[];
@@ -88,6 +88,8 @@ export interface Landing {
   uncommitted?: { name: string; files: string[] }[];
   /** NS-400: lanes whose base is behind trunk changes to files the lane also changes; said, never a refusal. */
   behind?: { name: string; base: string; files: string[]; commits: string[] }[];
+  /** NS-559: files the batch deletes that trunk touched within `days` days; refused unless `allowed` (a person named it, with why). */
+  reverts?: { files: string[]; days: number; allowed?: { reason: string } };
   /** Set on a dry run: a prediction, which leaves nothing behind. */
   dryRun?: boolean;
   /** Where the receipt was written; empty for a dry run, which leaves nothing behind (NS-451). */
@@ -120,10 +122,21 @@ export interface LandOptions {
   dryRun?: boolean;
   /** A person approves what the batch's .haystack change loosens in the landing gate (NS-388). */
   acceptConfig?: boolean;
+  /** NS-559: a person names the recent trunk files this batch deletes, with why. */
+  allowReverts?: string;
   /** Test seam (NS-459): the directory taken as the running hs's own source. Defaults to this module's app directory. */
   ownSource?: string;
   /** NS-604: set on the one regate after trunk moved during a gate; a second move is then a stop. */
   regated?: { from: string; onto: string; moved: string[] };
+}
+
+/** NS-559: files `head` deletes (not renames) relative to `from` that trunk touched in the last `days` days. */
+export function revertedFiles(root: string, from: string, head: string, days: number): string[] {
+  if (!(days > 0)) return [];
+  const gone = gitStrict(root, "diff", "--name-only", "--diff-filter=D", from, head).split("\n").filter(Boolean);
+  if (!gone.length) return [];
+  const recent = new Set(gitStrict(root, "log", `--since=${days}.days.ago`, "--no-renames", "--format=", "--name-only", from).split("\n").filter(Boolean));
+  return gone.filter((f) => recent.has(f));
 }
 
 const git = (cwd: string, ...args: string[]) => gitStrict(cwd, ...args).trim();
@@ -356,6 +369,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let head = from;
   let change: ConfigChange | undefined;
   let selfJudged: Landing["selfJudged"];
+  let reverts: Landing["reverts"];
   let proposed: string[] = [];
   let warnings: string[] = [];
   let prepared: Landing["prepare"];
@@ -525,7 +539,12 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     // A lane cannot loosen its own gate: what it removed or changed lands only with a person's --accept-config.
     if (gate?.passed && change?.loosened.length && opts.acceptConfig) change.accepted = { by: whoAmI(root), at: new Date().toISOString() };
     const refused = !!(gate?.passed && change?.loosened.length && !change.accepted);
-    if (gate?.passed && !refused && !opts.dryRun) {
+    if (gate?.passed) {
+      const days = config.land?.reverts_days ?? 3;
+      const files = revertedFiles(root, from, head, days);
+      if (files.length) reverts = { files, days, ...(opts.allowReverts?.trim() ? { allowed: { reason: opts.allowReverts.trim() } } : {}) };
+    }
+    if (gate?.passed && !refused && !(reverts && !reverts.allowed) && !opts.dryRun) {
       // NS-422: an untracked file the candidate would write blocks the fast-forward; say so before anything is published.
       if (ok(root, "symbolic-ref", "--quiet", "HEAD") && git(root, "symbolic-ref", "--short", "HEAD") === trunk) {
         const untracked = new Set(git(root, "ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean));
@@ -541,7 +560,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   }
 
   let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
-  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : opts.dryRun ? "dry-run" : "landed";
+  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
   let landedFrom = from;
   let rebased: Landing["rebased"];
   if (status === "landed") {
@@ -621,7 +640,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -731,6 +750,7 @@ export function renderLanding(l: Landing): string {
     "gate-failed": `${trunkFailure(l) ? `✗ ${trunkFailure(l)!.why}` : gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}${trunkFailure(l) ? `\nnext: ${trunkFailure(l)!.next}` : ""}`,
     "setup-failed": `✗ setup failed before the gate ran (${l.prepare?.line ?? "[land] setup"}); ${l.trunk} stays at ${l.from.slice(0, 8)}${l.prepare?.problem?.length ? `\n${l.prepare.problem.map((p) => `  ${p}`).join("\n")}` : ""}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,
+    "reverts-refused": `✗ the batch deletes ${l.reverts?.files.length ?? 0} file${l.reverts?.files.length === 1 ? "" : "s"} that ${l.trunk} touched in the last ${l.reverts?.days} days (${(l.reverts?.files ?? []).slice(0, 5).join(", ")}${(l.reverts?.files.length ?? 0) > 5 ? ", …" : ""}); ${l.trunk} stays at ${l.from.slice(0, 8)} (a person names it with --allow-reverts WHY; exit 5)`,
     "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lease list; renumber the item, or release that lease)`,
     "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
@@ -753,6 +773,7 @@ export function renderLanding(l: Landing): string {
     if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)`);
     if (c.loosened.length && c.diff) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
+  if (l.reverts?.allowed) lines.push(`  deletes ${l.reverts.files.length} file${l.reverts.files.length === 1 ? "" : "s"} ${l.trunk} touched in the last ${l.reverts.days} days (${l.reverts.files.slice(0, 5).join(", ")}), named by a person: ${l.reverts.allowed.reason} (--allow-reverts)`);
   if (l.selfJudged) lines.push(`  this batch changes hs itself (${l.selfJudged.files.join(", ")}) and .haystack, and the gate ran with the trunk's hs, which may not understand it: to judge it with the batch's hs, run ${l.selfJudged.command}`);
   const attempted = proposedOf(l);
   if (l.status === "landed") {

@@ -141,6 +141,7 @@ queue_support = "land-one"         # a [support.land-one] task that lands one en
 ci_status     = "ci"               # a [support.ci] task, given a sha as "$1": exit 0 CI green, 1 red, 2 still running, else unknown (NS-558)
 ci_poll       = 15                 # seconds between CI checks (default 15)
 ci_timeout    = 1800               # seconds a CI wait lasts before the run stops (default 1800)
+reverts_days  = 3                  # the reverts guard looks back this many days (default 3; 0 turns it off) (NS-559)
 publish       = "push"             # after each landing, git push to trunk's upstream (the only value; never a command)
 tidy          = true               # after landing (and publishing), remove the landed lane, as hs lane remove --delete-branch
 ```
@@ -163,7 +164,7 @@ tidy          = true               # after landing (and publishing), remove the 
   landing or pushing twice. A remote that moved after the judgment is still the NS-578 rule above: `unpublished`, re-gate.
   An unknown answer before the gate proceeds, saying so; after the push it is polled like a running one. Exit codes of
   `hs landing run`: 0 drained or idle, 1 an entry failed, an unpublished entry, a refusal, 3 trunk red before landing,
-  4 red after landing or pushing (and while an entry is `remote-red`), 6 CI still running at the timeout (5 is kept for a reverts guard, NS-559).
+  4 red after landing or pushing (and while an entry is `remote-red`), 6 CI still running at the timeout, 5 an entry the reverts guard refused (that entry fails; the run goes on).
 - **Each entry lands once, by a named route.** `queue_support` if declared (the repository's own procedure stays the
   executor; hs governs and records), else `hs land` (stack, gate once, fast-forward, receipt). Nothing else runs: there
   is no way to hand the run a command. Before it lands, each ref is re-resolved; one that moved since it was enqueued
@@ -183,6 +184,16 @@ tidy          = true               # after landing (and publishing), remove the 
   the entry `unpublished`. After fixing a transient failure, `hs landing resume ID --apply` retries the saved SHA.
   A changed base requires a fresh judgment before publishing. A task declared through `queue_support` owns its own
   publication. `tidy = true` removes eligible landed lanes and keeps lanes with work that the batch left out.
+- **An entry can need its own green CI (NS-556).** `hs landing enqueue REF --needs-ci --apply` (needs `[land] ci_status`)
+  makes the run read CI for each of the entry's ref shas, through the same `ci_status` task, before gating it. Still
+  running: it waits (every `ci_poll`, up to `ci_timeout`; then the run stops with exit 6 and the entry stays queued). Red:
+  the entry fails with the reason. An unknown answer leaves it queued with the reason, and the run goes on to the next
+  entry. A dry run reads no CI and says the entry will need it. Lanes left out of a batch keep the flag.
+- **The reverts guard (NS-559).** A landing that deletes (not renames) a file trunk touched in the last `reverts_days`
+  days (default 3) is refused with status `reverts-refused` and the files named; `hs land` exits 5, and in a queue run
+  the entry fails with the reason and the run's exit is 5. A person names it: `hs land LANE --allow-reverts WHY`, or
+  `hs landing enqueue REF --allow-reverts WHY --apply`; the receipt records the files and the reason. The check runs on
+  the judged batch, so `hs land --dry-run` predicts it. A `queue_support` task lands outside it.
 - **A config approval travels with the entry.** `hs landing enqueue REF --accept-config --reason R --apply` records
   that a person approved the entry's `.haystack` loosening (the same approval as `hs land --accept-config`), with the
   reason (required). The run passes accept-config to `hs land` for that entry only; `hs landing queue` shows

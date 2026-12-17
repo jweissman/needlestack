@@ -57,6 +57,10 @@ export interface QueueEntry {
   reason?: string;
   /** NS-490: a person approved this entry's config loosening (hs land --accept-config), with why. Absent on older lines. */
   acceptConfig?: { reason: string };
+  /** NS-556: the entry may gate only once CI is green on each ref's sha, read through [land] ci_status. */
+  needsCi?: boolean;
+  /** NS-559: a person named the files this entry deletes that trunk touched recently (hs landing enqueue --allow-reverts), with why. */
+  allowReverts?: { reason: string };
 }
 
 export interface Publication {
@@ -177,6 +181,9 @@ export interface EnqueueOptions {
   trunk?: string;
   /** NS-490: the reason a person accepts a config loosening for these entries; refused when empty. */
   acceptConfig?: string;
+  needsCi?: boolean;
+  /** NS-559: the reason a person lets these entries delete files trunk touched recently; refused when empty. */
+  allowReverts?: string;
   apply?: boolean;
   now?: Date;
 }
@@ -185,6 +192,7 @@ export interface EnqueueOptions {
 export async function enqueue(root: string, names: string[], opts: EnqueueOptions = {}): Promise<{ entries: QueueEntry[]; applied: boolean }> {
   if (!names.length) throw new Error("usage: hs landing enqueue REF[,REF...] [--batch] [--tag T] [--reason R] [--apply]");
   if (opts.acceptConfig !== undefined && !opts.acceptConfig.trim()) throw new Error("--accept-config needs --reason R: an approval of a config change says why");
+  if (opts.allowReverts !== undefined && !opts.allowReverts.trim()) throw new Error("--allow-reverts needs a reason: naming a deletion says why");
   const refs = await Promise.all(names.map((n) => resolveRef(root, n)));
   const known = readQueue(root);
   const at = (opts.now ?? new Date()).toISOString();
@@ -198,7 +206,7 @@ export async function enqueue(root: string, names: string[], opts: EnqueueOption
     }
   };
   const groups = opts.batch ? [refs] : refs.map((r) => [r]);
-  const entries = groups.map((g): QueueEntry => ({ kind: "entry", id: fresh(), at, by, refs: g, batch: !!opts.batch && g.length > 1, trunk, tags: [...new Set(opts.tags ?? [])], ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.acceptConfig ? { acceptConfig: { reason: opts.acceptConfig.trim() } } : {}) }));
+  const entries = groups.map((g): QueueEntry => ({ kind: "entry", id: fresh(), at, by, refs: g, batch: !!opts.batch && g.length > 1, trunk, tags: [...new Set(opts.tags ?? [])], ...(opts.reason ? { reason: opts.reason } : {}), ...(opts.acceptConfig ? { acceptConfig: { reason: opts.acceptConfig.trim() } } : {}), ...(opts.needsCi ? { needsCi: true } : {}), ...(opts.allowReverts ? { allowReverts: { reason: opts.allowReverts.trim() } } : {}) }));
   if (opts.apply) append(root, ...entries);
   return { entries, applied: !!opts.apply };
 }
