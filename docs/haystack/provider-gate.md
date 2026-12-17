@@ -134,7 +134,11 @@ removes a sample identity of each kind where it is declared, confirms the provid
 `hs verify` and your native gate, and prints the `[adopt.mutations.missing_KIND]` tables that keep each confirmed one.
 Where it looks: lines of the provider's declared `inputs` that name the sample, best first (a bare tag or table row
 before a comment, the provider's own script last), never a file that only proves a pin; it tries at most 6 lines per
-kind, one provider run each. A declaration is a command, or a place:
+kind, one provider run each. A declaration is a command, or a place. A provider may also emit it (NS-629): `declaration: { path, locator?, line?, json? }` on
+an item, pin or capability, and the check and parity use it before any search, so a provider can settle discovery once, even
+for ids no input names literally; the receipt's source is `provider`. A declaration configured here wins over the provider's,
+and `hs provider check` flags a provider's that cannot be applied (the path is missing, the locator is not in it, the line is
+out of range). In the repository's own `.haystack`:
 
 ```toml
 [adopt.mutations.missing_pin]

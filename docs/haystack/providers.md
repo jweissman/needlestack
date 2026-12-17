@@ -148,6 +148,7 @@ ignored, and `hs provider check` says so):
 | `capability` | no | the ID of a capability it concerns |
 | `file`, `line` | no | where it is written; findings show `file:line` instead of an index |
 | `declared` | no | `{ "file", "line" }` (1-based): where the identity is declared, when that is not `file`/`line`; `hs adopt parity` removes this line. A file that does not exist is a provider fault |
+| `declaration` | no | `{ "path", "locator"?, "line"?, "json"? }`: where the identity is authoritatively declared, for `hs adopt mutations check` and `hs adopt parity` to remove before any search (a configured `[adopt.mutations.missing_KIND] declared` wins). `locator` is text the first holding line contains, or give a 1-based `line`; `json: true` removes the whole JSON object holding it. `hs provider check` flags a path that does not exist, a locator not found, or a line out of range. Optional, so schema stays 1 |
 | `said` | no | the state or note as the repository words it |
 | `date` | no | when it was opened, YYYY-MM-DD |
 | `section` | no | the heading or group it sits under |
@@ -158,7 +159,7 @@ ignored, and `hs provider check` says so):
 A pin is `id`, `capability`, `claim`, `holds` and `proofs` (each `file` and `test`), with `detail` for why it
 does not hold, and `declared` (`{ "file", "line" }`) when the pin is declared somewhere other than its proof (a
 feature scenario, say): `hs adopt parity`'s missing-pin case removes that line, not the proof's. A capability may
-carry `declared` too. `hs adopt provider --apply` writes a skeleton that types every field above.
+carry `declared` too. Pins and capabilities take `declaration` as items do (above). `hs adopt provider --apply` writes a skeleton that types every field above.
 
 A state hs does not know is one finding per state, not per item: `hs provider check`, `hs verify` and `hs lint`
 say how many items carry it, three example IDs, and the one line to add:

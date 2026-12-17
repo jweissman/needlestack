@@ -489,11 +489,13 @@ export function completenessOf(cases: ParityCase[]): Completeness {
 export const CASES = ["unchanged", "cold", "warm", "missing item", "missing pin", "missing capability", "provider failure", "malformed output", "truncated output", "changed input", "linked worktree", "recovery"] as const;
 
 type Declared = { file: string; line: number };
+/** NS-629: where the provider says an identity is declared (see packages/provider's Declaration). */
+type Given = { path: string; locator?: string; line?: number; json?: boolean };
 type Kind = "item" | "pin" | "capability";
 interface Manifest {
-  items?: { id: string; state?: string; file?: string; line?: number; declared?: Declared }[];
-  pins?: { id: string; declared?: Declared; proofs?: { file: string; test: string }[] }[];
-  capabilities?: { id: string; declared?: Declared }[];
+  items?: { id: string; state?: string; file?: string; line?: number; declared?: Declared; declaration?: Given }[];
+  pins?: { id: string; declared?: Declared; declaration?: Given; proofs?: { file: string; test: string }[] }[];
+  capabilities?: { id: string; declared?: Declared; declaration?: Given }[];
 }
 
 function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: Manifest } {
@@ -630,7 +632,7 @@ export interface Declaration {
   line: number;
   text: string;
   /** found: hs tried candidate lines; configured: the repository's [adopt.mutations.missing_KIND] declared. */
-  source: "found" | "configured";
+  source: "found" | "configured" | "provider";
 }
 
 /** Candidate lines tried per kind by `hs adopt mutations check`: the best-ranked few, each one provider run. */
@@ -649,15 +651,26 @@ const specOf = (config: HaystackConfig, kind: Kind) => config.adopt?.mutations?.
 const stricterOf = (spec: ReturnType<typeof specOf>): string | undefined => (typeof spec === "object" && typeof spec?.stricter === "string" && spec.stricter.trim() ? spec.stricter.trim() : undefined);
 const STRICTER_LINE = (kind: Kind) => `[adopt.mutations.missing_${kind}]\nstricter = "why hs holds this census and the native gate does not"`;
 
-/** A configured declaration, found in the worktree: its line, or the first line holding its locator. */
-function resolveDeclared(cwd: string, d: DeclaredSpec): { decl: Declaration } | { why: string } {
+/**
+ * NS-629: the declaration the provider gives for a kind, as a spec: the `id`'s own when it has one, else the first
+ * identity of the kind that has one (an open item first). The repository's configured declaration always wins over it.
+ */
+function givenSpec(m: Manifest | undefined, kind: Kind, id?: string): DeclaredSpec | undefined {
+  const list: { id: string; state?: string; declaration?: Given }[] = (kind === "item" ? m?.items : kind === "pin" ? m?.pins : m?.capabilities) ?? [];
+  const x = list.find((e) => e.id === id && e.declaration) ?? list.find((e) => e.declaration && e.state === "open") ?? list.find((e) => e.declaration);
+  const d = x?.declaration;
+  return d && typeof d.path === "string" ? { file: d.path, ...(d.locator !== undefined ? { locator: d.locator } : {}), ...(d.line !== undefined ? { line: d.line } : {}), ...(d.json ? { json: true } : {}) } : undefined;
+}
+
+/** A declaration, found in the worktree: its line, or the first line holding its locator. */
+function resolveDeclared(cwd: string, d: DeclaredSpec, source: "configured" | "provider" = "configured"): { decl: Declaration } | { why: string } {
   const path = join(cwd, d.file);
   if (!existsSync(path)) return { why: `${d.file} does not exist` };
   if (d.locator === undefined && d.line === undefined) return { why: `declared names ${d.file} but neither a line nor a locator` };
   const lines = readFileSync(path, "utf8").split("\n");
   const at = d.locator !== undefined ? lines.findIndex((l) => l.includes(d.locator!)) + 1 : (d.line ?? 0);
   if (at < 1 || at > lines.length) return { why: d.locator !== undefined ? `no line of ${d.file} contains ${JSON.stringify(d.locator)}` : `${d.file} has no line ${d.line} (${lineCount(lines.length)})` };
-  return { decl: { path: d.file, line: at, text: lines[at - 1]!, source: "configured" } };
+  return { decl: { path: d.file, line: at, text: lines[at - 1]!, source } };
 }
 
 /** NS-627: a line that declares `id` by its form (not merely mentions it): `"id": "x"` / `id: x` value, a table's first cell, a bare @tag. */
@@ -888,12 +901,14 @@ export async function adoptParity(root: string, config: HaystackConfig, opts: { 
         const r = run(["sh", "-c", spec], wt);
         how = r.exit === 0 ? spec : undefined;
         failed = `the mutation failed: ${spec}`;
-      } else if (spec?.declared) {
-        // NS-580: a declaration, not a command: one line of one file, by number or by the text it holds.
-        const d = resolveDeclared(wt, spec.declared);
-        const gone = "decl" in d ? removeDeclaration(wt, d.decl, spec.declared.json === true) : undefined;
-        if ("decl" in d && gone) how = `deleted ${gone.span}, where the ${kind} is declared${gone.json ? " (the whole JSON object holding it)" : ""}${spec.declared.locator !== undefined ? ` (the first line with ${JSON.stringify(spec.declared.locator)})` : ""}: ${d.decl.text.trim()}`;
-        else failed = `the declared mutation could not be applied: ${"why" in d ? d.why : spec.declared.json ? "no JSON object holds that line" : "the line could not be removed"}`;
+      } else if (spec?.declared || givenSpec(base.manifest, kind)) {
+        // NS-580: a declaration, not a command: one line of one file, by number or by the text it holds. NS-629: the provider's, when the repository gave none.
+        const fromProvider = !spec?.declared;
+        const given = spec?.declared ?? givenSpec(base.manifest, kind)!;
+        const d = resolveDeclared(wt, given, fromProvider ? "provider" : "configured");
+        const gone = "decl" in d ? removeDeclaration(wt, d.decl, given.json === true) : undefined;
+        if ("decl" in d && gone) how = `deleted ${gone.span}, where the ${kind} is declared${fromProvider ? " (provider)" : ""}${gone.json ? " (the whole JSON object holding it)" : ""}${given.locator !== undefined ? ` (the first line with ${JSON.stringify(given.locator)})` : ""}: ${d.decl.text.trim()}`;
+        else failed = `the declared mutation could not be applied: ${"why" in d ? d.why : given.json ? "no JSON object holds that line" : "the line could not be removed"}`;
       } else how = defaultMutation(wt, kind, base.manifest);
       if (!how) {
         cases.push({ case: label, kind: "source", removed: [], verdict: "not run", why: failed ?? `no way to remove a ${kind}: hs adopt mutations check finds one, or add [adopt.mutations] missing_${kind} = "…" (a command run in a throwaway worktree)` });
@@ -1065,7 +1080,7 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
         const gates_failed = g.hs && g.oracle;
         // NS-625: hs fails and the native gate passes is `stricter`: it counts only when the repository declared why.
         const stricter = !!oracle && g.hs && !g.oracle;
-        const hint = decl ? mutationHint(root, kind, decl, { json, ...(reason !== undefined ? { stricter: reason } : stricter ? { stricter: "why hs holds this census and the native gate does not" } : {}) }) : "";
+        const hint = decl?.source === "provider" ? (stricter && reason === undefined ? STRICTER_LINE(kind) : "") : decl ? mutationHint(root, kind, decl, { json, ...(reason !== undefined ? { stricter: reason } : stricter ? { stricter: "why hs holds this census and the native gate does not" } : {}) }) : "";
         const says = `the provider no longer emits ${removed.filter((x) => idsNow.includes(x)).join(", ") || id}; hs verify ${g.hs ? "fails" : "passes"}, ${oracle ? `the native gate ${g.oracle ? "fails" : "passes"}` : "no [adopt] oracle to run"}`;
         const counts = gates_failed || (stricter && reason !== undefined);
         const why = gates_failed ? `${says}: counts toward establishment${reason !== undefined ? `; the stricter line for ${kind} is no longer needed: the native gate fails too` : ""}`
@@ -1073,7 +1088,9 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
           : `${says}: does not count (both gates must fail)`;
         return { kind, id, declaration: decl, mutation, gone, hs_failed: g.hs, oracle_failed: g.oracle, gates_failed, counts, status: "effective", why, hint, ...(stricter ? { stricter: true } : {}) };
       };
-      if (typeof spec === "string" || spec?.declared) {
+      const given = typeof spec === "string" || spec?.declared ? undefined : givenSpec(base!.manifest, kind, sampleOf(kind));
+      const declaredSpec = typeof spec === "string" ? undefined : (spec?.declared ?? given);
+      if (typeof spec === "string" || declaredSpec) {
         let mutation: string;
         let json = false;
         let decl: Declaration | null = null;
@@ -1089,14 +1106,14 @@ export async function adoptMutationsCheck(root: string, config: HaystackConfig, 
           const d = c.deleted[0];
           if (d) decl = { path: d.path, line: d.line, text: d.text, source: "configured" };
         } else {
-          const d = resolveDeclared(wt, spec.declared!);
+          const d = resolveDeclared(wt, declaredSpec!, given ? "provider" : "configured");
           if (!("decl" in d)) {
             entries.push(notRun(kind, sampleOf(kind), `the declared mutation could not be applied: ${d.why}`));
             continue;
           }
-          const gone = removeDeclaration(wt, d.decl, spec.declared!.json === true);
+          const gone = removeDeclaration(wt, d.decl, declaredSpec!.json === true);
           if (!gone) {
-            entries.push(notRun(kind, sampleOf(kind), `the declared mutation could not be applied: ${spec.declared!.json ? "no JSON object holds that line" : "the line could not be removed"}`));
+            entries.push(notRun(kind, sampleOf(kind), `the declared mutation could not be applied: ${declaredSpec!.json ? "no JSON object holds that line" : "the line could not be removed"}`));
             restore();
             continue;
           }

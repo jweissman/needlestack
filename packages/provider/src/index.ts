@@ -8,7 +8,7 @@
 // Stability: this module changes only by adding. A field or function is never renamed or removed while schema is 1.
 // It imports nothing from hs, so a provider pinned to one release keeps working with the next.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const SCHEMA = 1 as const;
@@ -26,6 +26,18 @@ export interface Declared {
   line: number;
 }
 
+/**
+ * NS-629: where an identity is authoritatively declared, for hs adopt mutations check and parity to remove before any search.
+ * `path` is a file in the repository; name the line by `locator` (the first line holding that text) or `line` (1-based).
+ * `json: true` removes the whole JSON object holding the line, not the line alone.
+ */
+export interface Declaration {
+  path: string;
+  locator?: string;
+  line?: number;
+  json?: boolean;
+}
+
 export interface Pin {
   /** Authored and stable: never a line number, the claim's words, a file path or a test name. */
   id: string;
@@ -35,6 +47,8 @@ export interface Pin {
   proofs: Proof[];
   /** Where the pin is declared (a feature scenario, say), when that is not where its proof lives: hs adopt parity removes this line. */
   declared?: Declared;
+  /** NS-629: where the pin is authoritatively declared. */
+  declaration?: Declaration;
   /** Why it does not hold, when it does not. */
   detail?: string[];
 }
@@ -50,6 +64,8 @@ export interface Item {
   line?: number;
   /** Where the item is declared, when that differs from file and line. */
   declared?: Declared;
+  /** NS-629: where the item is authoritatively declared. */
+  declaration?: Declaration;
   said?: string;
   /** When it was opened, YYYY-MM-DD. Leave it out when unknown: missing history stays unknown. */
   date?: string;
@@ -67,6 +83,8 @@ export interface Capability {
   path?: string[];
   /** Where the capability is declared. */
   declared?: Declared;
+  /** NS-629: where the capability is authoritatively declared. */
+  declaration?: Declaration;
 }
 
 /** A numeric limit the repository holds in its own files (NS-333): gated like a .haystack ratchet, as `PROVIDER/NAME`. */
@@ -193,6 +211,33 @@ export function declaredFault(what: string, declared: unknown, root?: string): s
 }
 
 /**
+ * NS-629: what is wrong with an identity's `declaration`, in plain words, or undefined. With `root`, the path must exist
+ * there and the locator be found in it, or the line be in range: a declaration hs cannot apply is a finding, not a crash.
+ */
+export function declarationFault(what: string, declaration: unknown, root?: string): string | undefined {
+  if (declaration === undefined) return undefined;
+  const d = declaration as { path?: unknown; locator?: unknown; line?: unknown; json?: unknown } | null;
+  const shape = `${what}: declaration needs a path and a locator or a 1-based line, like { "path": "doc/map.json", "locator": "\"id\": \"x\"", "json": true }`;
+  if (!d || typeof d !== "object" || typeof d.path !== "string" || !d.path) return shape;
+  if (d.locator === undefined && d.line === undefined) return shape;
+  if (d.locator !== undefined && (typeof d.locator !== "string" || !d.locator)) return shape;
+  if (d.line !== undefined && (!Number.isInteger(d.line) || (d.line as number) < 1)) return shape;
+  if (d.json !== undefined && typeof d.json !== "boolean") return `${what}: declaration json must be true or false`;
+  if (!root) return undefined;
+  const file = join(root, d.path);
+  if (!existsSync(file)) return `${what}: declaration names ${d.path}, which does not exist in the repository`;
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return `${what}: declaration names ${d.path}, which cannot be read as a file`;
+  }
+  const lines = text.split("\n");
+  if (typeof d.locator === "string") return lines.some((l) => l.includes(d.locator as string)) ? undefined : `${what}: declaration locator ${JSON.stringify(d.locator)} is not found in ${d.path}`;
+  return (d.line as number) > lines.length ? `${what}: declaration line ${d.line} is past the end of ${d.path} (${lines.length} lines)` : undefined;
+}
+
+/**
  * Everything wrong with a manifest that can be known without the repository's atlas: schema, revision, IDs, summary,
  * capability references and proofs. hs reads a manifest by the same rules (apps/haystack/src/providers.ts).
  */
@@ -246,12 +291,16 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     if (caps && item?.capability && !caps.has(item.capability)) fault("references", `item ${item.id}: capability ${item.capability} is not in the capabilities list`, item.id);
     const bad = declaredFault(`item ${item?.id}`, item?.declared, opts.root);
     if (bad) fault("declared", bad, item?.id);
+    const badDeclaration = declarationFault(`item ${item?.id}`, item?.declaration, opts.root);
+    if (badDeclaration) fault("declared", badDeclaration, item?.id);
   }
   for (const pin of Array.isArray(m.pins) ? (m.pins as Pin[]) : []) {
     if (!pin?.capability) fault("references", `pin ${pin?.id ?? "?"} names no capability`, pin?.id);
     else if (caps && !caps.has(pin.capability)) fault("references", `pin ${pin.id}: capability ${pin.capability} is not in the capabilities list`, pin.id);
     const bad = declaredFault(`pin ${pin?.id}`, pin?.declared, opts.root);
     if (bad) fault("declared", bad, pin?.id);
+    const badDeclaration = declarationFault(`pin ${pin?.id}`, pin?.declaration, opts.root);
+    if (badDeclaration) fault("declared", badDeclaration, pin?.id);
     if (typeof pin?.holds !== "boolean") fault("proofs", `pin ${pin?.id ?? "?"}: holds is not true or false`, pin?.id);
     if (!Array.isArray(pin?.proofs) || !pin.proofs.length) fault("proofs", `pin ${pin?.id ?? "?"} names no proof`, pin?.id);
     else pin.proofs.forEach((p, k) => {
@@ -261,6 +310,8 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
   for (const cap of Array.isArray(m.capabilities) ? (m.capabilities as Capability[]) : []) {
     const bad = declaredFault(`capability ${cap?.id}`, cap?.declared, opts.root);
     if (bad) fault("declared", bad, cap?.id);
+    const badDeclaration = declarationFault(`capability ${cap?.id}`, cap?.declaration, opts.root);
+    if (badDeclaration) fault("declared", badDeclaration, cap?.id);
   }
   if (m.ratchets !== undefined && !Array.isArray(m.ratchets)) fault("ratchets", "ratchets is not a list");
   if (m.unidentified !== undefined) {
