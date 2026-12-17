@@ -353,7 +353,8 @@ export function sweepGenerations(root: string, grace = 60_000): void {
       if (!gen && !/^accepted\.json\..+\.next$/.test(entry)) continue;
       if (named.has(entry)) continue;
       try {
-        if (now - statSync(join(dir, entry)).mtimeMs >= grace) rmSync(join(dir, entry), { recursive: true, force: true });
+        // grace 0 removes at once: a just-written entry's mtime can read a fraction of a millisecond after Date.now()
+        if (grace <= 0 || now - statSync(join(dir, entry)).mtimeMs >= grace) rmSync(join(dir, entry), { recursive: true, force: true });
       } catch {}
     }
   } catch {}
