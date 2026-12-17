@@ -12,6 +12,7 @@ mod paths;
 mod process;
 mod plan;
 mod providers;
+mod reads;
 mod register;
 mod select;
 mod show;

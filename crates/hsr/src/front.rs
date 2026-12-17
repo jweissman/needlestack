@@ -166,6 +166,10 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         return None;
     }
     let config = crate::snapshot::config(&root).ok()?;
+    // NS-624: only the tables and keys hsr reads (reads.rs); a configuration surface it does not know is the TypeScript's.
+    if !crate::reads::all_read(&config) {
+        return None;
+    }
     // Human porcelain (NS-350): a terminal's width cuts lines, a missing source is worded by the TypeScript hs, and a
     // repository with a provider waits for NS-606 (docs/decisions/2026-12-16-reads-are-observations.md).
     if rest.first().is_some_and(|word| word == "register" || word == "sprint")
@@ -265,6 +269,28 @@ mod tests {
         )
         .unwrap();
         assert!(native(&args(&dir)).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // NS-624: a table or key hsr does not read is handed over, for every command.
+    #[test]
+    fn a_table_or_key_hsr_does_not_read_is_handed_over() {
+        let dir = std::env::temp_dir().join(format!("hsr-ns624-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let args = |root: &std::path::Path, command: &str| {
+            let mut all = vec!["--root".to_owned(), root.to_str().unwrap().to_owned()];
+            all.extend(command.split(' ').map(str::to_owned));
+            all
+        };
+        let base = "[register]\nsources = [\"BUGS.md\"]\n";
+        for command in ["register --json", "atlas --json", "lint --json"] {
+            fs::write(dir.join(".haystack"), base).unwrap();
+            assert!(native(&args(&dir, command)).is_some(), "{command}: known shape");
+            fs::write(dir.join(".haystack"), format!("{base}[brand_new]\nx = 1\n")).unwrap();
+            assert!(native(&args(&dir, command)).is_none(), "{command}: unknown table");
+            fs::write(dir.join(".haystack"), "[register]\nsources = [\"BUGS.md\"]\nfuture = true\n").unwrap();
+            assert!(native(&args(&dir, command)).is_none(), "{command}: unknown key");
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 
