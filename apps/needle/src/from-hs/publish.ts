@@ -9,7 +9,7 @@
 //   haystack/<project>/tidy       tidying to do: look-alike items, no owner, no capability (for the mouse)
 
 import { basename } from "node:path";
-import { publish as put } from "../../../../packages/postbox/src/postbox.ts";
+import { publish as put } from "../../../pals/src/postbox.ts";
 import { atlasView, renderAtlas } from "../../../haystack/src/atlas.ts";
 import { readAtlas } from "../../../haystack/src/facts.ts";
 import { verify, type RunContext } from "../../../haystack/src/execute.ts";

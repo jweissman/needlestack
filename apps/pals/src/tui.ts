@@ -13,7 +13,7 @@ import { areaItems, areaOf, mentionsIn, speakers, type Pal, type Pals } from "./
 import { Spaces, Todos } from "./spaces.ts";
 import { THEMES } from "./themes.ts";
 import type { RoomView } from "./view.ts";
-import type { Post } from "../../../packages/postbox/src/postbox.ts";
+import type { Post } from "./postbox.ts";
 import { newsTrouble } from "./idle.ts";
 
 export type RGB = [number, number, number];

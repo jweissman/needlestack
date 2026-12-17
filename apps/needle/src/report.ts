@@ -132,7 +132,7 @@ export function renderReport(r: Report): string {
 
 /** Puts a report on the postbox shelf as needle/<project>/report. */
 export async function publishReport(r: Report, text: string): Promise<string> {
-  const { publish } = await import("../../../packages/postbox/src/postbox.ts");
+  const { publish } = await import("../../pals/src/postbox.ts");
   const fence = "`".repeat(3);
   return publish(
     {

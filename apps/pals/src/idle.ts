@@ -6,7 +6,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import type { Postbox } from "./postbox.ts";
 
 export const NPR = "https://text.npr.org/";
 const DAY_MS = 24 * 3_600_000;

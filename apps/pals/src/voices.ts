@@ -3,7 +3,7 @@
 // have no tools: there is nothing here that can run a command or edit a file.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Post, ShelfDoc } from "../../../packages/postbox/src/postbox.ts";
+import type { Post, ShelfDoc } from "./postbox.ts";
 
 export interface Wake {
   name: string;
@@ -219,7 +219,7 @@ const NEWS_RULE = 'Its "headlines" field is today\'s news from text.npr.org (dat
 export interface Said {
   body: string;
   /** Filled in by pals: where these words came from. */
-  meta?: import("../../../packages/postbox/src/postbox.ts").PostMeta;
+  meta?: import("./postbox.ts").PostMeta;
   subject?: string;
   to?: string;
   refs?: string[];

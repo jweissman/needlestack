@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ambient } from "./ambient.ts";
 import { displayWidth } from "../../../packages/postbox/src/names.ts";
 import { createPals } from "./pals.ts";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import { Postbox } from "./postbox.ts";
 import { cut, draw, fit, suggest, tray, wrapColumns } from "./screen.ts";
 import { Spaces, Todos } from "./spaces.ts";
 import { moodOf, roomView } from "./view.ts";

@@ -12,7 +12,7 @@ async function stewardRun(call: Call): Promise<number | undefined> {
   // Haystack's own agent wearing a pal's face (steward.ts): it answers @steward in the rooms by running Haystack's
   // named commands under [steward] grant, and speaks for the household in a daily digest.
   const St = await import("../steward.ts");
-  const { Postbox } = await import("../../../../../packages/postbox/src/postbox.ts");
+  const { Postbox } = await import("../../../../pals/src/postbox.ts");
   const { mindOf } = await import("../../../../haystack/src/doctor.ts");
   const box = new Postbox();
   if (action === "digest") {

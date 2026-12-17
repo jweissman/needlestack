@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import { Postbox } from "./postbox.ts";
 import { areaItems, areaOf, createPals, ranked } from "./pals.ts";
 import { chat } from "./tui.ts";
 import type { Wake } from "./voices.ts";

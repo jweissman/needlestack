@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPals } from "../../pals/src/pals.ts";
-import { inbox } from "../../../packages/postbox/src/postbox.ts";
+import { inbox } from "../../pals/src/postbox.ts";
 import { announce } from "./server.ts";
 
 let dir: string;

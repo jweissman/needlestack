@@ -9,7 +9,7 @@
 // haystack, and `hs intake` decides what to take. A pal still never runs, edits or dispatches anything.
 
 import type { Pals } from "./pals.ts";
-import type { Post, ShelfDoc } from "../../../packages/postbox/src/postbox.ts";
+import type { Post, ShelfDoc } from "./postbox.ts";
 
 export const OUTBOX = "outbox";
 export const REVIEW_ROOM = "review";

@@ -5,7 +5,7 @@
 
 import { headlines as todays, story as storyOf, type Headline } from "./idle.ts";
 import type { Pals } from "./pals.ts";
-import type { Post } from "../../../packages/postbox/src/postbox.ts";
+import type { Post } from "./postbox.ts";
 
 export const PLAYGROUND = "playground";
 const FROM = { name: "headlines", emoji: "📰", kind: "tool" as const };

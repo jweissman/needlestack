@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPals } from "./pals.ts";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import { Postbox } from "./postbox.ts";
 import { REVIEW_TURN, review, splitAsks, stanceOf } from "./review.ts";
 
 let dir: string;

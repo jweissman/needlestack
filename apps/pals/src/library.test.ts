@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import { Postbox } from "./postbox.ts";
 import { asksSomething, consult, manual, sections } from "./library.ts";
 import { createPals } from "./pals.ts";
 import type { Wake } from "./voices.ts";

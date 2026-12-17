@@ -1,7 +1,7 @@
 // The pals manual: \`pals help\` prints it, and the library gives it to the pals, so "how do I open the page?" has
 // an answer in the room as well as in the terminal.
 
-import { home } from "../../../packages/postbox/src/postbox.ts";
+import { home } from "./postbox.ts";
 
 export const HELP = `pals — small friends that live on your machine
 

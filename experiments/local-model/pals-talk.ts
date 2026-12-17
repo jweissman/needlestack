@@ -6,7 +6,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Post } from "../../packages/postbox/src/postbox.ts";
+import type { Post } from "../../apps/pals/src/postbox.ts";
 import { model, turns, type Wake } from "../../apps/pals/src/voices.ts";
 import { ENDPOINT, MODEL } from "./lm.ts";
 import type { Tasks } from "./tasks.ts";

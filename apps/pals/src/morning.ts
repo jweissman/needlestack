@@ -6,7 +6,7 @@
 
 import { headlines, type Headline } from "./idle.ts";
 import type { Pals } from "./pals.ts";
-import type { Post } from "../../../packages/postbox/src/postbox.ts";
+import type { Post } from "./postbox.ts";
 
 export interface Morning {
   /** What each pal said in the huddle, in order. */

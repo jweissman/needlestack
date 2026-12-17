@@ -70,7 +70,7 @@ export async function announce(c: Coordinator, a: { subject: string; body: strin
       return;
     }
   }
-  const { post } = await import("../../../packages/postbox/src/postbox.ts");
+  const { post } = await import("../../pals/src/postbox.ts");
   post({ from: { name: a.agent?.name ?? "needle", emoji: a.agent?.emoji, kind: "agent" }, board: "inbox", to: "you", subject: a.subject, body: a.body, refs: [a.ref] });
 }
 

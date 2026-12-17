@@ -18,7 +18,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import type { Postbox } from "./postbox.ts";
 import { THEMES } from "./themes.ts";
 
 export interface Space {

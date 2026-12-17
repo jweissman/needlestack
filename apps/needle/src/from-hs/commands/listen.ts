@@ -8,8 +8,8 @@ import type { Call, Command } from "../../../../haystack/src/commands/registry.t
 async function listenRun(call: Call): Promise<number | undefined> {
   const { o, root } = call;
   const ctx = await call.context();
-  const { enterLobby } = await import("../../../../../packages/postbox/src/lobby.ts");
-  const { Postbox } = await import("../../../../../packages/postbox/src/postbox.ts");
+  const { enterLobby } = await import("../../../../pals/src/lobby.ts");
+  const { Postbox } = await import("../../../../pals/src/postbox.ts");
   const tokenFile = Bun.file(`${root}/.needle/token`);
   const token = process.env.NEEDLE_TOKEN ?? ((await tokenFile.exists()) ? (await tokenFile.text()).trim() : "");
   if (!token) throw new Error("no runner token: start `needle serve` first or set NEEDLE_TOKEN");

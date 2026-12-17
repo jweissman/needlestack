@@ -6,9 +6,9 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { lobby } from "../../../packages/postbox/src/lobby.ts";
+import { lobby } from "./lobby.ts";
 import type { Pal, Pals } from "./pals.ts";
-import type { Post } from "../../../packages/postbox/src/postbox.ts";
+import type { Post } from "./postbox.ts";
 
 export const AMBIENT = { withPeople: 6 * 60_000, alone: 60 * 60_000 };
 

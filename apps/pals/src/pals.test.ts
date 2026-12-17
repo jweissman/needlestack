@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nameWithAnimal } from "../../../packages/postbox/src/names.ts";
 import { adopt, loadPals, tick, wake } from "./pals.ts";
-import { inbox, post, posts, publish, shelf } from "../../../packages/postbox/src/postbox.ts";
+import { inbox, post, posts, publish, shelf } from "./postbox.ts";
 import { JOKES, jokes } from "./voices.ts";
 
 let dir: string;

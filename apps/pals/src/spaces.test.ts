@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPals, mentionsIn, MOST_TURNS } from "./pals.ts";
-import { Postbox } from "../../../packages/postbox/src/postbox.ts";
+import { Postbox } from "./postbox.ts";
 import { LIMITS, Spaces, splitPowers } from "./spaces.ts";
 import type { Wake } from "./voices.ts";
 

@@ -647,8 +647,8 @@ async function main(argv: string[]): Promise<number> {
         };
         const server = await serve(c, { port: Number(one(o, "port") ?? process.env.NEEDLE_PORT ?? 7427), schedules, actor, onStale: () => setTimeout(restart, 100) });
         // The lobby: say what this process is and why, so `pals lobby` (and any pal) can tell.
-        const { enterLobby } = await import("../../../packages/postbox/src/lobby.ts");
-        const { Postbox } = await import("../../../packages/postbox/src/postbox.ts");
+        const { enterLobby } = await import("../../pals/src/lobby.ts");
+        const { Postbox } = await import("../../pals/src/postbox.ts");
         // With [postbox] pals, needle also hosts the pals page, so a notification always has somewhere to open.
         if (c.config.postbox?.pals && schedules) {
           try {

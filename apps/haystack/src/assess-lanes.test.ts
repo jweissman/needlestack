@@ -68,7 +68,7 @@ test("hs assess in a repository with lanes: proposes only fast local specs, defe
   git("config", "user.name", "T");
   const spec = (n: string) => `import { test } from "bun:test";\ntest("${n} holds", () => {});\n`;
   write("src/a.ts", "export const a = 1;\n");
-  for (const f of ["fast", "slow", "push", "new"]) write(`test/${f}.test.ts`, `import "../src/a.ts";\n${spec(f)}`);
+  for (const f of ["fast", "slow", "push", "new"]) write(`test/${f}.test.ts`, `import "./a.ts";\n${spec(f)}`);
   write("test/timings.json", JSON.stringify({ "test/fast.test.ts": 0.5, "test/slow.test.ts": 30, "test/push.test.ts": 1 }));
   write("docs/atlas.md", ["# Atlas", "", "### A. Things", "- `a` Things", ...["fast", "slow", "push", "new"].map((f) => `  - pin: ${f} holds → test/${f}.test.ts › ${f} holds`), ""].join("\n"));
   write(".haystack", `[repository]\n[register]\nsources = ["docs/register.md"]\n[atlas]\nsource = "docs/atlas.md"\n[support.test]\ncommand = "bun test"\npermissions = ["repository:read"]\n[assess]\ntimings = "test/timings.json"\n[assess.lanes]\n"test/push*" = "ci"\n`);

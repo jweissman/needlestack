@@ -287,7 +287,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: news falls back and says why → apps/pals/src/tui.test.ts › when NPR refuses pals, the BBC feed is asked instead; when every source fails, the reason is said, not guessed
   - pin: pals can only post → apps/pals/src/pals.test.ts › pals > pals can only post: delivery never runs anything but the declared outlets
   - pin: tick wakes pals whose cron has come round, once → apps/pals/src/pals.test.ts › pals > tick wakes pals whose cron has come round, once
-  - pin: missed is lost: occurrences slept through are not replayed → packages/postbox/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
+  - pin: missed is lost: occurrences slept through are not replayed → apps/pals/src/cron.test.ts › missed is lost: only an occurrence that just came round is due, never one slept through
   - pin: pals wake themselves, huddle, and the voice decides about news → apps/pals/src/tui.test.ts › pals wake themselves: everyone huddles over their sheets, then the voice decides whether it is news
   - pin: with nothing new, pals chat about the day's headlines and nobody is notified → apps/pals/src/tui.test.ts › nothing new: the pals chat about today's headlines (fetched once a day), and nobody is notified
   - pin: a pal's suggestion goes to the outbox as words only → apps/pals/src/tui.test.ts › `a pal can leave a suggestion in the outbox for the repository's agents; it is only words`
@@ -331,10 +331,10 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the shelf keeps the latest document per publisher/topic → apps/pals/src/pals.test.ts › postbox > the shelf keeps the latest document per publisher/topic, in the standard envelope
   - pin: a ready patch is announced in the person's inbox → e2e/pals.e2e.test.ts › needle writes to your inbox > when an agent's patch is ready, the agent says so in the person's inbox
 - `lobby` What is running on this machine, what it runs and why: services, workers, agent sessions, puppeted pals
-  - pin: a process enters with who, what and why, and leaves → packages/postbox/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
-  - pin: dead or silent processes drop out → packages/postbox/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
+  - pin: a process enters with who, what and why, and leaves → apps/pals/src/lobby.test.ts › the lobby > a process enters with who, what and why, and is gone when it leaves
+  - pin: dead or silent processes drop out → apps/pals/src/lobby.test.ts › the lobby > a presence whose process died, or whose heartbeat stopped, is swept on read
   - pin: an agent session is in the lobby while it works, with its job's intent → e2e/agents.e2e.test.ts › while an agent works, the lobby says who is running what, for what, and it leaves when done
-  - pin: a pal answers who is up from the lobby, never leaking a token → packages/postbox/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
+  - pin: a pal answers who is up from the lobby, never leaking a token → apps/pals/src/lobby.test.ts › pals know the machine (read-only) > ask the frog who is up: it answers from the lobby and the bindings, never a token
 
 ## IV. Journeys — what a person does with hs over a morning (examples/orchard)
 

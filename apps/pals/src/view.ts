@@ -4,7 +4,7 @@
 // (screen.ts) and the page (page/page.ts, through /api/view) each draw this, and nothing else decides it.
 
 import type { Pal, Pals } from "./pals.ts";
-import type { Post } from "../../../packages/postbox/src/postbox.ts";
+import type { Post } from "./postbox.ts";
 import { Spaces, Todos } from "./spaces.ts";
 import { hexOf, themeOf, type RGB, type Theme } from "./themes.ts";
 import { displayName, palColor } from "./tui.ts";

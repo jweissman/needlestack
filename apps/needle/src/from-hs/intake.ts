@@ -13,7 +13,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Postbox, type Post } from "../../../../packages/postbox/src/postbox.ts";
+import { Postbox, type Post } from "../../../pals/src/postbox.ts";
 import type { HaystackConfig } from "../../../../packages/protocol/src/index.ts";
 import { addNote } from "../../../haystack/src/notes.ts";
 import { readNominations, stateDir, type Nomination } from "../../../haystack/src/nominations.ts";

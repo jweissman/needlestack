@@ -2,7 +2,7 @@
 // against cross-site requests. Built on the same API other tools use.
 
 import page from "./page/index.html";
-import { lobby } from "../../../packages/postbox/src/lobby.ts";
+import { lobby } from "./lobby.ts";
 import { displayName, palColor, toHex } from "./tui.ts";
 import { ANIMALS } from "../../../packages/postbox/src/names.ts";
 import { createPals, type Pals } from "./pals.ts";
