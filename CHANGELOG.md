@@ -2,6 +2,65 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.9 (2026-12-17)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.9/install.sh | sh`
+
+### Enhancements
+
+- NS-560: Key-by-key merge drivers for JSON register and ratchet sources (NS-554: Kyrie's features-merge.ts…
+- NS-571: hs next ranks as Kyrie's lead does (issue #10, 11 Dec), beyond NS-531's slice and queue caps: an urgent…
+- NS-573: hs register add writes to the home the adopter keeps for the kind (Kyrie, issue #10: a defect to…
+- NS-632: A landing reports which path answered each native read it timed, so a change that hands this repository to…
+- NS-633: test:slot prints the names of failing tests, not just the counts #retro
+- NS-634: Retire pals from this repository (owner, 2026-12-17; lifts docs/decisions/2026-12-09-haystack-alone.md's open…
+- NS-635: Every line of hs that served only pals leaves with it (after the pals retirement): find hs code reachable…
+- NS-636: An operating guide for needlestack, so the owner can run sprints without this session: the sprint ceremony…
+- NS-637: Map needle's capabilities against hs (owner, 2026-12-17: move some of needle's capabilities into hs): for…
+
+### Fixes
+
+- NS-631: Two frozen-suite tests fail on main and at v0.3.7 (not gated, so unseen): bun scripts/test-frozen.ts…
+
+Commits since v0.3.8:
+
+- c9411bb Census: retired capabilities pals, lobby, postbox are mapped again
+- 1aaffe6 Atlas: a Retired section for pals, lobby and postbox, so the items that cite them stay mapped (release lint:strict)
+- 904426e Operating guide: check main's CI after every push
+- 0f72168 NS-633 follow-up: read test:slot's summary from stdout alone (CI interleaves bun's stderr report after it)
+- 921a903 NS-633 follow-up: test:slot reads bun's GitHub Actions output (::group:: headings, ::error annotations); main was red in CI since aafc033
+- 565d5da S-15 retro; file NS-639, NS-640 (#retro)
+- 1f720e0 Land NS-635: close its register item
+- 052b816 NS-635: keep nominations.ts in hs (a move adds a boundary crossing) and the kernel pin's title
+- b87fc64 NS-635: remove what served only pals: plan nominations, the nominations kernel op (ts and hsr), pal emoji; nominations.ts moves to needle
+- 6b59a40 Land NS-631: close its register item
+- 30fda77 NS-631: measure add takes --inputs again; frozen hs stats test reads today's layout
+- a1f2055 Close 32 pals items as won't fix (retired with pals); notes; ratchets after S-15 landings
+- e870292 Land NS-634: close its register item
+- 03d4614 NS-634: retire pals's 3 capabilities and 63 pins from the identity census (docs/decisions/2026-12-17-retire-pals.md)
+- 3475fcd NS-634: retire pals; needle keeps postbox, cron and lobby; drop the wake-up huddle
+- fb490dc Land NS-632: close its register item
+- 32f1042 NS-632: a native guard in the parity gate fails when a read the baseline records native is handed over
+- b1215a5 Land NS-560: close its register item
+- bd01cb2 NS-560: ratchet mode refuses a weakening against the base from either side
+- 8726917 NS-560: JSON and ratchet merge drivers in hs register merge
+- aafc033 Land NS-633: close its register item
+- d94a5b0 NS-633: test:slot repeats each failing test's file, name and error at the end
+- 6246e9b Land NS-573: close its register item
+- 39940e8 NS-573: [register] homes files each kind where the adopter keeps it
+- 2733701 Land NS-571: close its register item
+- fad0c8e NS-571: urgent defects are a live P0 plus the repository's own [plan] urgent phrases
+- 6e5b5e3 NS-571: hs next ranks urgent defects over the queue, blockers by rows unblocked, and recent asks
+- 8431400 Land NS-637: close its register item
+- ee1dec5 NS-637: record what was filed (NS-638)
+- 2f5e566 NS-637: decide: observe github comes into hs; report folds into hs news if asked
+- c87aed8 NS-637: draft decision on which needle capabilities come into hs
+- 6de2ca1 File NS-638 (hs sees open pull requests, from the needle map)
+- 7af8fbc Land NS-636: close its register item
+- 4600064 NS-636: an operating guide (docs/operating.md) and the cold trial as scripts/cold-trial.sh
+- 8ebc47b Plan S-15 by hand (retire, handoff, breadth); file NS-634..637; decide to retire pals
+- 5e558a9 Close S-14 (v0.3.8, 13 of 13); S-15 drafted by hs sprint cycle (30 items, to trim by hand)
+
 ## v0.3.8 (2026-12-17)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.8/install.sh | sh`
