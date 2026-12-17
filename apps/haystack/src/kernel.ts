@@ -11,8 +11,8 @@ import { acceptedManifestPath } from "./providers.ts";
 // Rules: items are referenced by id everywhere except `items` and `item`; nothing is sent twice; answers are
 // bounded (a limit, a depth) so neither a process nor a model ever receives the whole register by accident.
 
-import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { judgeVerify, type RunContext } from "./execute.ts";
@@ -90,6 +90,31 @@ const num = (v: unknown, name: string, dflt: number): number => {
   return v;
 };
 
+/** The globs a snapshot expands: register sources, provider inputs, the sprints, mission briefs. */
+function globsOf(ctx: RunContext): string[] {
+  const mission = ctx.config.missions;
+  const inputs = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
+  return [...(ctx.config.register?.sources ?? []), ...inputs, `${sprintDir(ctx.config)}/*.md`, ...(mission ? [`${mission.dir ?? "docs/missions"}/**/brief.md`] : [])].filter((g) => /[*?[{]/.test(g));
+}
+
+/** Directories whose membership decides what a glob matches: a directory's time moves when entries come, go or are renamed (NS-643). */
+function watched(root: string, globs: string[]): string[] {
+  const dirs = new Set<string>();
+  const below = (d: string) => {
+    dirs.add(d);
+    for (const e of readdirSync(join(root, d), { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules") below(d === "." ? e.name : `${d}/${e.name}`);
+  };
+  for (const g of globs) {
+    const parts = g.split("/").slice(0, -1);
+    const fixed = parts.findIndex((p) => /[*?[{]/.test(p));
+    let base = (fixed < 0 ? parts : parts.slice(0, fixed)).join("/") || ".";
+    while (base !== "." && !statSync(join(root, base), { throwIfNoEntry: false })?.isDirectory()) base = dirname(base); // a missing directory: its nearest parent sees it appear
+    if (fixed < 0) dirs.add(base);
+    else below(base);
+  }
+  return [...dirs];
+}
+
 /** The files a snapshot reads: the configuration, the register sources, the atlas and every provider's inputs. */
 function inputsOf(ctx: RunContext): string[] {
   const globbed = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
@@ -98,7 +123,7 @@ function inputsOf(ctx: RunContext): string[] {
   const sprints = [...new Bun.Glob(`${sprintDir(ctx.config)}/*.md`).scanSync({ cwd: ctx.root, onlyFiles: true })];
   const mission = ctx.config.missions;
   const briefs = mission ? [mission.register ?? "docs/missions.md", ...new Bun.Glob(`${mission.dir ?? "docs/missions"}/**/brief.md`).scanSync({ cwd: ctx.root, onlyFiles: true })] : [];
-  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided, ...accepted];
+  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided, ...accepted, ...watched(ctx.root, globsOf(ctx))];
 }
 
 /** git's own files that move with HEAD: HEAD, the branch it names, packed refs, the index. Read, never spawned. */

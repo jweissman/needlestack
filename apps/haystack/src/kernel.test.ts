@@ -1,7 +1,8 @@
 // NS-339: the kernel contract. Any implementation (this one, hsr) must pass these over the same repositories.
 
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { synthetic } from "../../../scripts/scale.ts";
 
@@ -171,5 +172,70 @@ test("a read never starts a provider: with no kept result, the kernel says so (N
     expect(providers.result[0].faults).toEqual(["provider spy: no accepted result for current inputs"]);
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// NS-643: a new file matching a source glob changes what a warm kernel answers.
+const row = (id: string) => `| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| ${id} | one | feature | open | P2 |\n`;
+async function warmSession(dir: string, steps: (() => void)[]): Promise<number[]> {
+  const p = Bun.spawn([process.execPath, CLI, "--root", dir, "kernel"], { cwd: dir, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  const reader = p.stdout.getReader();
+  let buf = "";
+  const total = async () => {
+    p.stdin.write('{"op":"items"}\n');
+    while (!buf.includes("\n")) buf += new TextDecoder().decode((await reader.read()).value);
+    const [line, ...rest] = buf.split("\n");
+    buf = rest.join("\n");
+    return JSON.parse(line!).result.total as number;
+  };
+  const seen = [await total()];
+  for (const step of steps) {
+    step();
+    seen.push(await total());
+  }
+  p.stdin.end();
+  await p.exited;
+  return seen;
+}
+const sh = (dir: string, ...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@e.test", ...a], { cwd: dir, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+function repo(sources: string) {
+  const dir = mkdtempSync(join(tmpdir(), "ns643-"));
+  sh(dir, "init", "-q");
+  mkdirSync(join(dir, "rows"));
+  writeFileSync(join(dir, ".haystack"), `[register]\nsources=[${sources}]\n`);
+  writeFileSync(join(dir, "rows/a.md"), row("X-1"));
+  sh(dir, "add", ".");
+  sh(dir, "commit", "-qm", "f");
+  return dir;
+}
+
+test("a warm kernel sees a file created, renamed or deleted under a source glob (NS-643)", async () => {
+  const dir = repo('"rows/*.md"');
+  try {
+    const at = (f: string) => join(dir, "rows", f);
+    expect(await warmSession(dir, [() => writeFileSync(at("b.md"), row("X-2")), () => renameSync(at("b.md"), at("c.md")), () => renameSync(at("c.md"), at("c.txt")), () => rmSync(at("a.md"))])).toEqual([1, 2, 2, 1, 0]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a warm kernel sees a file appear in a directory that did not exist, and in a nested one (NS-643)", async () => {
+  const dir = repo('"later/*.md", "rows/**/*.md"');
+  try {
+    expect(await warmSession(dir, [() => (mkdirSync(join(dir, "later")), writeFileSync(join(dir, "later/n.md"), row("X-3"))), () => (mkdirSync(join(dir, "rows/deep")), writeFileSync(join(dir, "rows/deep/m.md"), row("X-4")))])).toEqual([1, 2, 3]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a warm kernel in a linked worktree sees a new file there (NS-643)", async () => {
+  const main = repo('"rows/*.md"');
+  const dir = `${main}-wt`;
+  try {
+    sh(main, "worktree", "add", "-q", dir);
+    expect(await warmSession(dir, [() => writeFileSync(join(dir, "rows/b.md"), row("X-2"))])).toEqual([1, 2]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(main, { recursive: true, force: true });
   }
 });
