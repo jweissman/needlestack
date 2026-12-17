@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./land.ts";
+import { gitRaw } from "./git.ts";
+import { blobs } from "./history.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
@@ -42,29 +44,7 @@ export interface History {
   filesMore: number;
 }
 
-function git(root: string, args: string[], input?: string): string {
-  const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", stdin: input === undefined ? undefined : Buffer.from(input) });
-  return r.exitCode === 0 || r.exitCode === 1 ? r.stdout.toString() : "";
-}
-
-/** The text of many `sha:path` objects through one git process, by key; a missing object is absent. */
-function blobs(root: string, keys: string[]): Map<string, string> {
-  const r = Bun.spawnSync(["git", "cat-file", "--batch"], { cwd: root, stdout: "pipe", stderr: "pipe", stdin: Buffer.from(`${keys.join("\n")}\n`) });
-  const buf = r.stdout;
-  const out = new Map<string, string>();
-  let at = 0;
-  for (const key of keys) {
-    const nl = buf.indexOf(10, at);
-    if (nl < 0) break;
-    const head = buf.subarray(at, nl).toString();
-    at = nl + 1;
-    if (head.endsWith(" missing")) continue;
-    const size = Number(head.split(" ")[2]);
-    out.set(key, buf.subarray(at, at + size).toString());
-    at += size + 1;
-  }
-  return out;
-}
+const git = (root: string, args: string[]): string => gitRaw(root, ...args) ?? "";
 
 const idPattern = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -159,7 +139,8 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
     return { sha: sha!, date: date!, subject: s.join("\t") };
   });
   const keys = commits.flatMap((c) => sources.map((s) => `${c.sha}:${s}`));
-  const text = blobs(root, keys);
+  const got = await blobs(root, keys);
+  const text = new Map(keys.flatMap((k, i) => (got[i] === undefined ? [] : [[k, got[i]!] as const])));
   // Oldest first; the row is looked for in each source, and the first source that has it speaks for the revision.
   const events: Change[] = [];
   let prev: Watched | undefined;

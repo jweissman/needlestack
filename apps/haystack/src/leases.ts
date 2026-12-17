@@ -5,6 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
+import { gitRaw, gitText } from "./git.ts";
 import { withLock } from "./lock.ts";
 import { mainPrefix, normalize, parseRegister, readRegister } from "./register.ts";
 
@@ -18,22 +19,16 @@ export interface Lease {
 
 export const DEFAULT_COUNT = 50;
 
-const run = (cwd: string, ...args: string[]) => {
-  const r = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  return { ok: r.exitCode === 0, out: r.stdout.toString() };
-};
-
 /**
  * The checkout whose git directory holds the leases. A lane that is an isolated clone has a .git of its own, so
  * `hs lane add` records the main checkout there (haystack.parent); everywhere else it is the checkout itself.
  */
 export function leaseRoot(root: string): string {
-  const r = run(root, "config", "--get", "haystack.parent");
-  return r.ok && r.out.trim() ? r.out.trim() : root;
+  return gitText(root, "config", "--get", "haystack.parent") || root;
 }
 
 const leaseFile = (root: string) => {
-  const common = run(leaseRoot(root), "rev-parse", "--git-common-dir").out.trim();
+  const common = gitText(leaseRoot(root), "rev-parse", "--git-common-dir") ?? "";
   return join(resolve(leaseRoot(root), common), "haystack", "id-leases.ndjson");
 };
 
@@ -67,9 +62,9 @@ export async function idsSeen(root: string, config: RegisterConfig | undefined, 
   const take = (text: string) => {
     for (const m of text.matchAll(new RegExp(`\\b${prefix}-(\\d+)\\b`, "g"))) seen.add(Number(m[1]));
   };
-  const refs = run(home, "for-each-ref", "--format=%(refname)", "refs/heads").out.split("\n").filter(Boolean);
+  const refs = (gitRaw(home, "for-each-ref", "--format=%(refname)", "refs/heads") ?? "").split("\n").filter(Boolean);
   const specs = (config?.sources ?? []).filter((s) => !s.startsWith("provider:"));
-  if (refs.length) take(run(home, "grep", "-h", "-o", "-E", `${prefix}-[0-9]+`, ...refs, ...(specs.length ? ["--", ...specs] : [])).out);
+  if (refs.length) take(gitRaw(home, "grep", "-h", "-o", "-E", `${prefix}-[0-9]+`, ...refs, ...(specs.length ? ["--", ...specs] : [])) ?? "");
   for (const i of (await readRegister(root, config).catch(() => ({ items: [] }))).items) take(i.id);
   return seen;
 }
@@ -122,10 +117,10 @@ export const inRange = (l: Lease, prefix: string, n: number) => l.prefix === pre
 export async function addedIds(root: string, config: RegisterConfig | undefined, base: string, tip: string): Promise<string[]> {
   const specs = (config?.sources ?? []).filter((s) => !s.startsWith("provider:"));
   if (!specs.length) return [];
-  const files = run(root, "diff", "--name-only", "--diff-filter=AM", base, tip, "--", ...specs).out.split("\n").filter(Boolean);
+  const files = (gitRaw(root, "diff", "--name-only", "--diff-filter=AM", base, tip, "--", ...specs) ?? "").split("\n").filter(Boolean);
   const idsAt = (rev: string, file: string) => {
-    const t = run(root, "show", `${rev}:${file}`);
-    return t.ok ? normalize(parseRegister(t.out, file), config).items.map((i) => i.id) : [];
+    const t = gitRaw(root, "show", `${rev}:${file}`);
+    return t === undefined ? [] : normalize(parseRegister(t, file), config).items.map((i) => i.id);
   };
   const added: string[] = [];
   for (const f of files) {

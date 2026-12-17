@@ -14,6 +14,7 @@
 
 import { closedNotDelivered, isDelivered, type Item } from "./register.ts";
 import { FACETS, commitsAnything, committed, facetOf, type Commitments, type Facet, type HealthConfig } from "./facets.ts";
+import { sparkline } from "./measure.ts";
 
 // Facets are read below the meter (sprints, plans), so they live in core (facets.ts, NS-308).
 export { FACETS, facetOf, type Facet, type HealthConfig };
@@ -262,13 +263,7 @@ function bar(score: number, width: number, known = true): string {
   return lit + (half ? fg(c, "▌") : "") + dim("─".repeat(Math.max(0, width - full - (half ? 1 : 0))));
 }
 
-const SPARK = "▁▂▃▄▅▆▇█";
-export function spark(values: number[]): string {
-  if (values.length < 2) return "";
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  return values.map((v) => SPARK[hi === lo ? 3 : Math.round(((v - lo) / (hi - lo)) * 7)]).join("");
-}
+export const spark = (values: number[]): string => (values.length < 2 ? "" : sparkline(values));
 
 /** The meter for a terminal: the score large and in its colour, every part labelled with what it counts. */
 export function renderHealthColor(h: Health, name?: string, o: { trend?: number[]; explain?: boolean; width?: number; now?: Date } = {}): string {

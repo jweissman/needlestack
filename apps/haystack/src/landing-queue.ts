@@ -10,6 +10,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { gitText } from "./git.ts";
 import { commonDir, readLanes, trunkOf } from "./lanes.ts";
 import { isPure } from "./state.ts";
 import { breakStale } from "./lock.ts";
@@ -243,20 +244,15 @@ function append(root: string, ...lines: object[]): void {
   appendFileSync(file, (cut ? "\n" : "") + lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
 }
 
-const tryGit = (cwd: string, ...args: string[]) => {
-  const r = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  return r.exitCode === 0 ? r.stdout.toString().trim() : undefined;
-};
-
 /** A lane id (or its register item), else a branch, tag or SHA, as the commit it names now. Nothing is fetched or written. */
 export async function resolveRef(root: string, name: string): Promise<QueueRef> {
   const lane = (await readLanes(root)).find((l) => l.id === name || l.item === name);
   if (lane) {
-    const sha = tryGit(lane.kind === "clone" ? lane.path : root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}^{commit}`);
+    const sha = gitText(lane.kind === "clone" ? lane.path : root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}^{commit}`);
     if (!sha) throw new Error(`lane ${name}: its branch ${lane.branch} names no commit`);
     return { name, sha, kind: "lane" };
   }
-  const sha = tryGit(root, "rev-parse", "--verify", "--quiet", `${name}^{commit}`);
+  const sha = gitText(root, "rev-parse", "--verify", "--quiet", `${name}^{commit}`);
   if (!sha) throw new Error(`${name} is not a lane, a branch or a commit here`);
   return { name, sha, kind: "ref" };
 }
