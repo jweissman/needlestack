@@ -269,6 +269,11 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hs works without Space Needle and leaves no telemetry → e2e/needle.e2e.test.ts › a fresh repository > hs works without Space Needle and leaves no telemetry when nobody listens
   - pin: a broken pin fails verify → e2e/needle.e2e.test.ts › ratchets, pins and the register as gates > a broken pin fails verify
 
+### D. Retired (pals, 2026-12-17; code at tag pals-final)
+- `pals` Companions, rooms and voices: retired with pals (docs/decisions/2026-12-17-retire-pals.md); items kept for their history
+- `lobby` Who is up on this machine: moved into needle with pals's retirement; needle is frozen
+- `postbox` The shelf and inbox: hs keeps only names.ts (mission names); the rest is needle's, frozen
+
 ## IV. Journeys — what a person does with hs over a morning (examples/orchard)
 
 ### A. Every widget, end to end
