@@ -82,3 +82,22 @@ test("no token: the collector says so and records nothing; a network error keeps
   expect(r.code).toBe(1);
   expect(r.out).toContain("no GITHUB_TOKEN");
 });
+
+test("NS-638: a pull request's title and author reach the terminal without control characters", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "pulls-esc-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root, stdin: "ignore" });
+  Bun.spawnSync(["git", "remote", "add", "origin", "https://github.com/acme/widgets.git"], { cwd: root, stdin: "ignore" });
+  const json = (v: unknown) => new Response(JSON.stringify(v));
+  const fake = async (url: string) =>
+    url.includes("/pulls?") ? json([{ number: 9, title: "evil\x1b[2J\x1b]0;pwned\x07title", user: { login: "m\x1b[31mallory" }, draft: false, head: { sha: "abc" } }])
+    : url.includes("/check-runs") ? json({ check_runs: [] })
+    : json([]);
+  const { refreshPulls, renderPulls } = await import("./pulls.ts");
+  expect((await refreshPulls(root, { env: { GITHUB_TOKEN: "t" }, fetch: fake as any })).ok).toBe(true);
+  const out = renderPulls(root).join("\n");
+  expect(out).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f]/);
+  expect(out).toContain("#9");
+});

@@ -12,7 +12,9 @@ const MAX_PULLS = 20;
 
 export interface Pull { number: number; title: string; author: string; draft: boolean; checks: string; reviews: string[] }
 export interface PullsObservation { source: string; observed_at: string; pulls: Pull[] }
-type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<Response>;
+type Fetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<Response>;
+/** GitHub text is untrusted: no control characters reach a terminal. */
+const plain = (s: unknown) => String(s ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
 
 const file = (root: string) => join(gitDirOf(root) ?? join(root, ".git"), "haystack", "pulls.json");
 
@@ -37,7 +39,7 @@ export async function refreshPulls(root: string, opts: { env?: Record<string, st
   if (!repo) return { ok: false, message: "origin is not a github.com remote: nothing recorded" };
   const headers = { accept: "application/vnd.github+json", "user-agent": "haystack", authorization: `Bearer ${token}` };
   const get = async (path: string) => {
-    const res = await (opts.fetch ?? fetch)(`https://api.github.com/repos/${repo}${path}`, { headers });
+    const res = await (opts.fetch ?? fetch)(`https://api.github.com/repos/${repo}${path}`, { headers, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`GitHub ${path}: ${res.status}`);
     return (await res.json()) as any;
   };
@@ -47,8 +49,8 @@ export async function refreshPulls(root: string, opts: { env?: Record<string, st
       const [runs, reviews] = await Promise.all([get(`/commits/${p.head.sha}/check-runs?per_page=100`), get(`/pulls/${p.number}/reviews?per_page=100`)]);
       const bad = (runs.check_runs as any[]).filter((c) => c.status !== "completed" || !["success", "neutral", "skipped"].includes(c.conclusion));
       const latest = new Map<string, string>();
-      for (const r of reviews as any[]) if (r.user && r.state !== "PENDING") latest.set(r.user.login, r.state);
-      return { number: p.number, title: p.title, author: p.user.login, draft: !!p.draft, checks: !runs.check_runs.length ? "no checks" : bad.length ? `${bad.length} not passing` : "checks pass", reviews: [...latest.values()] };
+      for (const r of reviews as any[]) if (r.user && r.state !== "PENDING") latest.set(r.user.login, plain(r.state));
+      return { number: p.number, title: plain(p.title), author: plain(p.user?.login), draft: !!p.draft, checks: !runs.check_runs.length ? "no checks" : bad.length ? `${bad.length} not passing` : "checks pass", reviews: [...latest.values()] };
     }));
     const snap: PullsObservation = { source: `github:${repo}`, observed_at: (opts.now ?? new Date()).toISOString(), pulls };
     mkdirSync(join(file(root), ".."), { recursive: true });
