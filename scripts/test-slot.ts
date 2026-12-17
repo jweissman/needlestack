@@ -12,7 +12,9 @@ export function summarize(output: string): string[] {
   let file = "";
   let block: string[] = [];
   for (const raw of output.split("\n")) {
-    const line = raw.replace(/^\s*│ ?/, "");
+    // Under GitHub Actions bun wraps each file in ::group::/::endgroup:: and adds ::error annotations: read past them.
+    const line = raw.replace(/^\s*│ ?/, "").replace(/^::group::/, "");
+    if (line.startsWith("::")) continue;
     const heading = /^(\S.*\.(?:test|spec)\.[cm]?[jt]sx?):\s*$/.exec(line);
     const failed = /^\(fail\) (.*?)(?: \[[\d.]+m?s\])?\s*$/.exec(line);
     if (heading) [file, block] = [heading[1]!, []];

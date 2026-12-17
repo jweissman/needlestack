@@ -40,3 +40,17 @@ test("summarize reads hs's prefixed output and lists a failure once, with a boun
   expect(lines[1]).toBe("  (fail) x  [a/b.test.ts]");
   expect(lines.length).toBe(2 + 6);
 });
+
+test("summarize reads bun's GitHub Actions output: ::group:: headings and ::error annotations", () => {
+  const ci = [
+    "::group::broken.test.ts:",
+    "(pass) fine too [0.04ms]",
+    "error: expect(received).toBe(expected)",
+    "::error title=error: expect(received).toBe(expected)::Expected: 2%0AReceived: 1%0A",
+    "(fail) the broken one [0.13ms]",
+    "::endgroup::",
+  ].join("\n");
+  const out = summarize(ci).join("\n");
+  expect(out).toContain("(fail) the broken one  [broken.test.ts]");
+  expect(out).not.toContain("::");
+});
