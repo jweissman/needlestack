@@ -1,15 +1,20 @@
 # What of needle comes into hs
 
-**DRAFT for the owner's review, 2026-12-17.** Nothing here is decided until you say so. It answers NS-637. It is
-research: no code changed, and no register item was filed. The proposed items are at the end, for you to file.
+**Decided** 2026-12-17 (NS-637). The owner asked to move some of needle's capabilities into hs. This record is the
+map that answers it, drafted by a lane agent and reviewed. The one change from the draft is that `report` does not
+come in (see Decision).
 
 Line counts are the needle source that would have to be written or moved, counted with `wc -l` on 2026-12-17, less
 what hs already shares. They are estimates, not measures. hs's release bound for shipped lines is 29,100
 (NS-549); anything brought in spends it.
 
-## Decision (proposed)
+## Decision
 
-Two capabilities come into hs, about 160 lines in all, in order of adopter value per line:
+One capability comes into hs: **`observe github`** (item 2 below, about 80 lines), once NS-635 has made room under
+the bound. **`report` does not come in as a command.** `hs news` already gives the short brief (the mission, what
+landed, what needs a decision), and a second brief command would break one-word-one-idea. If someone wants a window,
+`hs news --days N` is the place for it, filed when someone asks. The draft's case for `report` follows, kept for the
+record:
 
 1. **`report`** becomes `hs stats report [--days N]`: a short brief over a window (what shipped, how the ratchets and
    measures moved, where the plan stands, what to watch). About 80 lines. hs already holds the inputs (`stats`,
