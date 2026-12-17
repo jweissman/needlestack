@@ -26,6 +26,9 @@ itself, and whatever hs gets wrong becomes a note or an item.
    bun bin/hs lane remove NAME --delete-branch --force
    ```
 
+   Then check main's CI for the pushed commit (`gh run list --branch main --limit 1`, `gh run watch ID`). The local
+   gate does not run in CI's environment, and S-15 ran six landings on a red main before the release found it.
+
    A landing takes 5 to 8 minutes, because the gate runs the whole suite and parity. Land lanes one at a time. If a lane
    conflicts with something that landed since it started, `git rebase main` in the lane, resolve it, run its tests,
    and land it again. Removing a lane refuses while its branch holds unlanded work, so a failed landing loses nothing.
