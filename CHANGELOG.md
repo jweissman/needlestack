@@ -2,6 +2,80 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.7 (2026-12-17)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.7/install.sh | sh`
+
+### Enhancements
+
+- NS-598: At each sprint close, run the landing and register quickstarts cold on a fresh repository with the released…
+- NS-609: One read snapshot per report: stats, its --json health and the mission headline each reread the register (5…
+- NS-613: Native porcelain reads, second slice (NS-350's first slice landed 2026-12-16: register list with filters 35 →…
+- NS-614: The observation policy (NS-605) defaults to collect, so a new read that forgets observed(...) runs declared…
+- NS-615: A test that skips by machine (it needs a built hsr) never moves the tests ratchet: ratchets --update counts…
+- NS-616: Every native route gets a speed case beside its parity case: native must beat its hand-over on a fixture of…
+- NS-617: After a landing that stays on local trunk (no [land] publish), bare hs and hs next do not say trunk is ahead…
+
+### Fixes
+
+- NS-604: hs land stops at the final fast-forward when trunk moved during the gate, even when the new trunk commit…
+- NS-607: The stats report cache says a removed proof still exists: populate hs stats proof, rename the test a pin…
+- NS-608: Accepted provider results can be read across generations: the acceptance writer in facts.ts renames provider…
+- NS-610: hs plan recurses per dependency and overflows the stack on a 30,000-item needs chain, and rescans initiative…
+- NS-611: withProvided in atlas.ts copies a capability's whole pin list on every append: 10,000 provider pins on one…
+- NS-618: hs landing run prints 'trunk status unknown (no [land] trunk_status declared); proceeding' twice on every…
+- NS-619: hsr lint --json omits two warnings the TypeScript hs emits, epic-uncovered and pin-test-name, so on a…
+- NS-620: The front door answers differently from hs in two more shapes (found 2026-12-16 by the NS-619 agent running…
+
+Commits since v0.3.6:
+
+- 1bdc9e7 S-13 retro; file NS-622..NS-624 (#retro)
+- 8c49cc7 NS-518: the landing run command turns gate progress on, not runQueue, so an in-process caller (a test) never leaves it on (an order-dependent failure in gate-progress.test.ts at c424ed9)
+- 2cf6d76 Note: order-dependent NS-518 test
+- 1023adc NS-608: a sweep with grace 0 removes at once (flake at 8873dc2 in CI and locally at c424ed9)
+- c424ed9 Release bound source_lines back to 29100 after NS-549's slice (29,044); reopen NS-549; note land's late config refusal
+- 697b2a3 Land NS-549: close its register item
+- 5d08558 NS-549: accept the baselines the move needs
+- 729d9ab NS-549: keep the telemetry pin's identity; its test is renamed
+- 546bdb4 NS-549: pins for the telemetry tests that moved or went
+- 036c436 NS-549: move publish, nominations, intake and Space Needle telemetry out of hs to apps/needle/src/from-hs
+- 067f309 Land NS-620: close its register item
+- d4bffa5 NS-620: atlas --json prints a derived capability last, as hs does; a stream or epic selector hsr rejects is handed over; parity runs every native command over the lint shapes
+- c095522 NS-620 acceptance: every native command equals hs or hands over on a repository without [atlas] and on invalid epic and stream selectors
+- f3bb211 Land NS-619: close its register item
+- 458e059 NS-619: hsr lint ports pin-test-name and hands over where TypeScript-only lint rules could fire; parity shapes for each
+- 03e0b30 NS-619 acceptance: the front door's lint --json equals hs's or hands over, on an uncovered epic, a pin naming a missing test, and a malformed mission register
+- be150ea File NS-620 (P1, two more native/hs differences) and NS-621; NS-620 joins S-13
+- 8873dc2 Decision addendum: publish, nominations and Space Needle telemetry leave hs (NS-549)
+- 1e2c15b Ratchets after NS-604, NS-617, NS-618, NS-613
+- 4b5e7bb Land NS-613: close its register item
+- f261603 NS-613: hsr answers register show ID... natively; the native list is one file
+- 9a76a19 File NS-619 (P1: hsr lint omits two warnings) and add it to S-13
+- 769ca03 Land NS-604 NS-617 NS-618: close their register items
+- 33743be NS-604: document the rebase-or-regate landing when trunk moves, and the --verbose trunk-status line (NS-618)
+- 1e6bcdc NS-617: read trunk's upstream from the branch listing already made (no extra git process); NS-604: the gate that moves trunk every time still stops the regate
+- 7d112ba NS-604: rebase onto a trunk that moved during the gate; regate only when the moved paths could be read
+- ee29989 NS-617: bare hs and hs next say when trunk is ahead of its upstream (git push)
+- 672d331 NS-618: say an undeclared trunk_status only under --verbose, once
+- 544df09 Ratchets after NS-609, NS-607, NS-614, NS-608, NS-615, NS-616 (tests 1243, pass + skip: the same on every machine now)
+- 5ab8739 Land NS-608: close its register item
+- 5aed3d1 NS-608: e2e tests read the accepted manifest, not the old per-provider file
+- 0173bed NS-608: accepted provider results are generation-qualified; one manifest names the generation, published by rename
+- 68fb36a Land NS-614: close its register item
+- b2dfbd1 NS-614: observe is the default policy; the commands that run declared commands ask for collect
+- 11b781e Land NS-609 NS-607: close their register items
+- 315be5b NS-609: an unobserved headline target names its own refresh command (hs measure NAME, hs run repo:TASK), else hs verify
+- baa1194 NS-609: one read snapshot per report; the mission headline reads recorded verdicts
+- 389e324 NS-607: the stats cache is checked against the proof files the atlas names
+- 39056b7 Land NS-616 NS-615: close their register items
+- 651a586 NS-616: a speed case for every native route: scripts/speed.ts times native against its hand-over on a 3,000-row Kyrie fixture and a large census repo, in CI
+- 95531ab NS-615: tests_haystack counts declared tests: a ratchet's plus patterns add skips to passes, so every machine reads one number
+- f7b42ed Land NS-611 NS-610: close their register items
+- f0d0377 NS-611: withProvided accumulates pins per capability instead of copying on every append
+- 634617e NS-610: plan walks dependents with an explicit stack and groups initiative membership once
+- 1203a79 Close S-12 (v0.3.6, 11 of 12, NS-549 carried); plan S-13 by hand: snapshot, scale, first, lean
+- ac1b358 S-12 cold trial of v0.3.6 (NS-598 done); file NS-617, NS-618
+
 ## v0.3.6 (2026-12-16)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.6/install.sh | sh`
