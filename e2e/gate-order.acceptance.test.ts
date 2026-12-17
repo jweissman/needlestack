@@ -10,7 +10,7 @@
 //   3. The receipt (`hs gate NAME --json`, outputs.requirements) lists requirements in DECLARED order whatever order
 //      they ran in, so readers and parity are unchanged.
 //   4. Fail-fast stops at the first failing requirement in RUN order; the ones not yet run are "blocked by" it.
-// The tasks below differ by ~2 s (a sleep) against ~0 s, so they are clearly not ties.
+// The tasks below differ by ~3 s (a sleep) against ~0 s, so they are clearly not ties even when load stretches an instant task past the 1 s tie window (NS-655).
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -35,7 +35,7 @@ function git(cwd: string, ...a: string[]) {
   return r.stdout.toString().trim();
 }
 
-/** A repo whose support tasks count their runs in a directory outside it. `slow` sleeps ~2 s and passes; `cheap` is instant and fails when bad.txt exists. */
+/** A repo whose support tasks count their runs in a directory outside it. `slow` sleeps ~3 s and passes; `cheap` is instant and fails when bad.txt exists. */
 function repo(gates: string) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "ns525-")));
   dirs.push(top);
@@ -44,7 +44,7 @@ function repo(gates: string) {
   mkdirSync(root);
   mkdirSync(ctl);
   const task = (name: string, body: string) => `[support.${name}]\ncommand = ${JSON.stringify(`echo x >> ${ctl}/${name}.count; ${body}`)}\nshell = true\npermissions = ["repository:read"]\n`;
-  writeFileSync(join(root, ".haystack"), `${task("slow", "sleep 2")}\n${task("cheap", "test ! -f bad.txt")}\n${task("mid", "sleep 0.1")}\n${gates}\n`);
+  writeFileSync(join(root, ".haystack"), `${task("slow", "sleep 3")}\n${task("cheap", "test ! -f bad.txt")}\n${task("mid", "sleep 0.1")}\n${gates}\n`);
   writeFileSync(join(root, "a.txt"), "a\n");
   git(root, "init", "-q", "-b", "main");
   git(root, "add", "-A");
