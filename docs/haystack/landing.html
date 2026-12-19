@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The landing queue · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="the-landing-queue">The landing queue</h1>
+<p><code>hs land</code> lands a batch you hand it in one invocation. The landing queue is the other half: reviewed changes
+<em>waiting their turn</em>, kept durably, so what is next to land, and why, is something you can read rather than
+remember. It is not Needle's queue: that holds work waiting for an agent; this holds exact commits waiting to land.
+Its commands are <code>hs landing ...</code>, to keep the two apart.</p>
+<h2 id="what-is-there-now-ns-362">What is there now (NS-362)</h2>
+<pre><code class="language-sh">hs landing enqueue alpha --tag mend --reason &quot;repairs main&quot; --apply
+hs landing enqueue beta,gamma --batch --reason &quot;gamma needs beta&quot; --apply
+hs landing queue                    # in order: id, state, refs at exact SHAs, tags, age, reason
+hs landing hold Q-3f9a1c --reason &quot;waiting on review&quot; --apply
+hs landing resume Q-3f9a1c --apply
+hs landing retire Q-3f9a1c --reason &quot;superseded by #42&quot; --apply   # give an entry up for good
+</code></pre>
+<ul>
+<li><strong>Entries.</strong> Each has a stable id, the time, who enqueued it, its refs, the trunk, its tags and a reason. A ref is
+a lane id (or its register item), a branch, a tag or a SHA, resolved to the exact commit <em>when it is enqueued</em>; the
+queue shows the SHA, so a branch that moves later is not what the entry means. Several refs with <code>--batch</code> are one
+ordered entry, stacked and gated together; without it each ref is its own entry. Tags are declared with <code>--tag</code>,
+never inferred from a name.</li>
+<li><strong>States.</strong> queued, held, gating, landing, waiting-for-ci, landed, failed, remote-red, unpublished, retired. Enqueue,
+hold, resume and retire reach queued, held and retired; <code>hs landing run</code> (below) moves entries through the rest.
+<strong>Retire (NS-593)</strong> gives an entry up for good: <code>hs landing retire ID [ID …] --reason R [--apply]</code> moves a queued,
+held, failed, remote-red or unpublished entry to <code>retired</code>, which is terminal and refused for gating, landing,
+waiting-for-ci and landed ones. A retired entry is hidden like a landed one (<code>--all</code> shows it) and no longer counts as
+waiting or blocked. It is never a delete: the transition is appended with its reason and the entry stays in the log.
+The transitions each state allows are in <code>landing-queue.ts</code> (<code>NEXT</code>).</li>
+<li><strong>The log.</strong> <code>&lt;git common dir&gt;/haystack/landing-queue.ndjson</code>, appended, never rewritten, so the main checkout and
+every linked worktree see one queue. An entry's state is what replaying its transitions (<code>at</code>, <code>by</code>, <code>from</code>, <code>to</code>,
+<code>reason</code>) gives. A line that is cut short or edited by hand, or a transition that does not follow from the state
+before it, is reported as a fault by <code>hs landing queue</code> (exit 1), <code>--json</code>, the MCP tool and <code>hs stats</code>; it is
+never dropped quietly, and a transition that does not follow is not applied.</li>
+<li><strong>Order</strong> is enqueue order. <code>--reason</code> records why an entry sits where it does.</li>
+<li><strong>Read only where it should be.</strong> <code>queue</code> reads. <code>enqueue</code>, <code>hold</code>, <code>resume</code> and <code>retire</code> are dry runs unless <code>--apply</code>, and
+<code>hs steward</code>'s read grant reaches only the reads. The MCP server has a <code>landing_queue</code> read tool and no way to
+enqueue. <code>hs stats</code> adds one line (<code>landing  2 queued · 1 held</code>) only when something waits. Enqueueing, running
+and landing are separate grants.</li>
+</ul>
+<h2 id="where-the-time-goes-ns-612">Where the time goes (NS-612)</h2>
+<p>Landing throughput is measured by phase before anything is optimized. Each entry <code>hs landing run</code> works records, in
+milliseconds, on the transitions that end each phase: the machine <strong>slot wait</strong>, the <strong>candidate</strong> preparation (stacking
+and the worktree's setup, up to the first gate attempt), each <strong>gate attempt</strong> (a stalled-machine retry and a bisect
+trial are attempts of their own), the <strong>publish</strong> push, and the <strong>CI</strong> waits. <code>hs landing queue</code> shows them under each
+entry it lists (<code>time: slot 0.0s · prepare 12s · gate 1m38s · publish 2.1s</code>) and, after the list, the median of each phase
+over the last 20 timed entries (<code>--all</code> lists landed ones; the median counts them either way; <code>--json</code> carries <code>phases</code> per
+entry). An entry's phases are the merge of its transitions'; older entries have none.</p>
+<p><strong>Concurrent writers.</strong> A transition's validation and its append happen under a lock on the log
+(<code>landing-queue.ndjson.lock</code>, held for one read and one append, broken when its process is gone or after 10 s), so a hold
+and a runner's update cannot both act on one prior state: the second finds the state the first left and is refused.</p>
+<h2 id="what-landed-ns-416">What landed (NS-416)</h2>
+<pre><code class="language-sh">hs landing history                  # the last 7 days, newest first
+hs landing history --days 1         # what landed today
+hs landing history --since v0.4 --json
+</code></pre>
+<p>History is local to this checkout (NS-429): receipts live under <code>.git</code>, so a fresh clone has none. The output says so, and
+lists the closures it can recover from git (<code>Land ID: close its register item</code> commits with no receipt here) as
+<code>recovered from git</code>; in <code>--json</code> those rows carry <code>source: &quot;git&quot;</code> (receipted ones <code>source: &quot;local&quot;</code>). Only closures are
+recovered, not gates or stacked lanes.</p>
+<p>Read from the landing receipts, <code>&lt;git common dir&gt;/haystack/landings/*.json</code>, which <code>hs land</code> writes for every
+landing that was attempted (a dry run, <code>hs land --dry-run</code>, writes none: see &quot;Predicting a landing&quot;). Each entry gives when, the status (landed, gate-failed, dry-run, ...), the lanes or branches it
+stacked, the register items it closed (or, when it did not land, proposed), the gate's name and verdict, and the head SHA. <code>--days N</code> and <code>--since REF</code> (the
+committer time of a branch, tag or SHA) set the start; <code>--json</code> gives the same fields. The time is the landing's own
+(<code>at</code>); the receipt's <code>timing</code> (NS-612) records the slot wait, the candidate preparation and each gate attempt, in milliseconds. A receipt that cannot be read is skipped. Nothing is written.</p>
+<h2 id="predicting-a-landing-ns-451">Predicting a landing (NS-451)</h2>
+<p>Before asking to land, a lane runs the landing gate's exact checks:</p>
+<pre><code class="language-sh">hs land --dry-run          # in the lane: this lane, stacked on trunk, through the land gate
+hs land NS-9 --dry-run     # from anywhere: the named lane (or lanes, as a batch)
+</code></pre>
+<p>It is the real landing minus the last step: the same integration worktree, strategy, batch, register closures and
+gate, so a failure names the same requirement (<code>gate: ...</code>) a landing would. It moves no trunk, closes no item, changes
+no lane and writes no receipt, so <code>hs landing history</code> and <code>hs stats</code> never count it. Uncommitted changes in the
+lane are named in the output (<code>warning: lane X has uncommitted changes (...)</code>), because they do not land and the
+verdict does not include them. With no name, outside a lane, it is an error. <code>hs lane add</code> prints the reminder (just before the path, which stays the last line).</p>
+<p><strong>The integration worktree is prepared (NS-557).</strong> A fresh worktree has none of the checkout's git-ignored files
+(<code>node_modules</code> above all). <code>hs land</code> and <code>hs landing run</code> prepare it from the repository's own config, once per landing,
+after the batch is stacked and before the gate's first requirement:</p>
+<pre><code class="language-toml">[land]
+setup = &quot;bun install --frozen-lockfile&quot;  # a declared command, run once in the worktree: the safe default
+# or, faster, when no workspace package is linked and nothing in setup writes there:
+# link = [&quot;node_modules&quot;]               # dependency directories, symlinked from the main checkout
+</code></pre>
+<p><code>link</code> and <code>setup</code> mean what they mean under <code>[adopt]</code>. If <code>[land]</code> sets neither, <code>[adopt]</code>'s are used, so a repository
+that configured <code>hs adopt</code> gets the same preparation at landing; if <code>[land]</code> sets either, <code>[adopt]</code>'s are not mixed in.
+Bisect trials only reset tracked files in the same worktree, so setup does not run again for them. Progress prints
+<code>prepare: linked node_modules, setup 4.1s</code> and the receipt keeps it (<code>prepare</code>). A failing setup fails the landing as
+<code>setup-failed</code> (&quot;setup failed&quot; with the tail of its output), gates nothing, and is not blamed on a lane.</p>
+<p><code>link</code> is for dependency directories only. A workspace package that <code>node_modules</code> links to a path in the checkout
+would make the worktree run the <em>main checkout's</em> source, not the batch's, so a bad branch can pass. Workspace packages
+need <code>setup</code> (an install in the worktree) instead. When a linked directory holds a symlink that resolves into the main
+checkout's tracked tree (its top level and <code>@scope</code> directories are looked at), the progress line warns, naming one.
+Don't link a directory that <code>setup</code> writes to: a link is the main checkout's own directory, so an install in the
+worktree would rewrite the main checkout's <code>node_modules</code> with the batch's lockfile.</p>
+<h2 id="what-closes-ns-419">What closes (NS-419)</h2>
+<p><code>hs land</code> closes the register item of each landed lane, and every open item that a landed commit's subject <em>leads
+with</em>: a leading list (<code>NS-411, NS-412 and NS-413: ...</code>) or a clause after <code>; </code> (<code>NS-388: ...; NS-389: ...</code>), in the
+register's own id prefixes. An id mentioned mid-sentence is never closed; an id the register lacks is ignored and
+reported as a <code>warning:</code> line. The landing commit, the receipt's <code>closed</code> list and the <code>closed:</code> line name them all.</p>
+<p><strong>The gate judges what is published (NS-397).</strong> The closures are staged as a commit on the candidate <em>before</em> the
+gate runs, so the landing gate sees the register as it will be on trunk, and trunk moves to exactly that judged head.
+Every bisect trial stages only its own subset's closures. The receipt's <code>judged</code> is the revision the gate ran on and
+equals <code>head</code>; <code>hs land</code> aborts rather than publish a head that differs.</p>
+<p><strong>Gate order and bisect trials (NS-525).</strong> A gate runs its built-in requirements (lint, pins, ratchets, boundaries,
+register rules) first, then its <code>repo:TASK</code> requirements shortest recorded time first; a task's time is recorded in the
+clone's <code>haystack/durations.json</code> (shared by its worktrees) whenever it runs in a gate. In a collect gate times within 1 s tie and keep
+declared order (a fail-fast gate treats only 40 ms as a tie, to stop early), and a task never timed ties with everything, so a first run keeps declared order. The receipt still
+lists requirements as declared; fail-fast stops at the first failure in run order and the rest are &quot;blocked by&quot; it.
+Bisect trials are always fail-fast, whatever the gate's mode (a trial needs only pass or fail; the full gate on the
+whole batch keeps its own), and each says what it gates on stderr as it starts: <code>bisect: gating 2 of 3 lanes (ok1, bad)</code>.</p>
+<p><strong>A gate that fails on trunk itself (NS-601).</strong> When a batch fails its gate, hs gates trunk alone before it bisects (once per trunk sha). If trunk fails too, no branch is to blame: nothing is bisected or left out, nothing lands, the entry stays whole and <code>failed</code> with why <code>the gate fails on main itself, before any branch: repo:test: &lt;last stderr lines&gt;</code>, a <code>next:</code> line says to run the failing requirement on main (<code>hs support test</code>, <code>hs gate land</code>), and <code>hs next</code> offers that fix. Fix main, then <code>hs landing resume ID --apply</code>. A failed task's reason is its last stderr lines, else its stdout's (npm prints its banner on stdout and the real error on stderr).</p>
+<p><strong>Proposed is not closed (NS-422).</strong> The receipt keeps <code>proposed</code> (the closures staged in the candidate) apart from
+<code>closed</code> (applied to trunk), which is set only after trunk actually moved, so it is empty unless the status is
+<code>landed</code>. <code>hs landing history</code> and <code>hs register history</code> show a closure on a landing that did not land as
+<code>proposed</code>, never <code>closed</code>; an older receipt with a <code>closed</code> list and another status is read the same way. Before
+publishing, <code>hs land</code> also refuses when an untracked file in the main worktree is one the candidate would write (it
+would otherwise end as <code>ff-failed</code>).</p>
+<h2 id="running-the-queue-ns-363">Running the queue (NS-363)</h2>
+<pre><code class="language-sh">hs landing run                     # the plan: what would run, in order; writes nothing, runs no task
+hs landing run --apply             # land the queue, then exit
+hs landing run --apply --watch --idle 60   # keep taking new entries; exit after 60s with nothing to do
+</code></pre>
+<pre><code class="language-toml">[land]
+trunk_status  = &quot;trunk&quot;            # a [support.trunk] task: exit 0 green, exit 1 red, anything else unknown
+queue_support = &quot;land-one&quot;         # a [support.land-one] task that lands one entry, given its ref names as &quot;$@&quot;; default: hs land
+ci_status     = &quot;ci&quot;               # a [support.ci] task, given a sha as &quot;$1&quot;: exit 0 CI green, 1 red, 2 still running, else unknown (NS-558)
+ci_poll       = 15                 # seconds between CI checks (default 15)
+ci_timeout    = 1800               # seconds a CI wait lasts before the run stops (default 1800)
+reverts_days  = 3                  # the reverts guard looks back this many days (default 3; 0 turns it off) (NS-559)
+publish       = &quot;push&quot;             # after each landing, git push to trunk's upstream (the only value; never a command)
+tidy          = true               # after landing (and publishing), remove the landed lane, as hs lane remove --delete-branch
+</code></pre>
+<ul>
+<li><strong>One runner per trunk.</strong> The run holds a lease (the NS-423 lock, under the main checkout, so every worktree
+contends for the same one) for as long as it runs. A second <code>hs landing run --apply</code> is refused, naming the holder's
+pid and how long it has held it. A dead holder's lease is broken; the plan takes no lease.</li>
+<li><strong>Before each entry, trunk status.</strong> Read from the <code>trunk_status</code> task. Red stops the queue: entries wait, nothing is
+failed, and the run says why. Only an entry tagged <code>mend</code> goes ahead on a red trunk. With no <code>trunk_status</code>
+declared, or a task that cannot answer (exit other than 0 or 1, refused, timed out), the status is <em>unknown</em>: the
+run proceeds and never reports green it has not seen. A task that cannot answer is said. An undeclared
+<code>trunk_status</code> is not (NS-618: a setting a new adopter has no reason to know yet): it is recorded in the entry's
+history, and <code>--verbose</code> says it, once.</li>
+<li><strong>CI around a landing (NS-558).</strong> With <code>ci_status</code> declared (a task, never a built-in call; for GitHub a script over
+<code>gh run list --commit &quot;$1&quot;</code>), the run reads CI for trunk's head before gating an entry. Still running: it waits and
+says so, checking every <code>ci_poll</code> seconds for up to <code>ci_timeout</code>; if trunk moves while it waits it reads the new head.
+Red stops the queue (exit 3), except for a <code>mend</code> entry. After a <code>publish = &quot;push&quot;</code> it watches CI for the exact pushed
+sha: green lands the entry (the lane is tidied only then), red moves it to <code>remote-red</code> and stops (exit 4), and a
+timeout leaves it <code>waiting-for-ci</code> and stops (exit 6); running <code>hs landing run --apply</code> again resumes the watch without
+landing or pushing twice. A remote that moved after the judgment is still the NS-578 rule above: <code>unpublished</code>, re-gate.
+An unknown answer before the gate proceeds, saying so; after the push it is polled like a running one. Exit codes of
+<code>hs landing run</code>: 0 drained or idle, 1 an entry failed, an unpublished entry, a refusal, 3 trunk red before landing,
+4 red after landing or pushing (and while an entry is <code>remote-red</code>), 6 CI still running at the timeout, 5 an entry the reverts guard refused (that entry fails; the run goes on).</li>
+<li><strong>Each entry lands once, by a named route.</strong> <code>queue_support</code> if declared (the repository's own procedure stays the
+executor; hs governs and records), else <code>hs land</code> (stack, gate once, fast-forward, receipt). Nothing else runs: there
+is no way to hand the run a command. Before it lands, each ref is re-resolved; one that moved since it was enqueued
+fails the entry (&quot;enqueue it again&quot;) rather than landing something nobody reviewed.</li>
+<li><strong>Failure continues; a red landing stops.</strong> A gate or task failure moves that entry to <code>failed</code>, with the reason in
+the transition, and the run goes on to the next. After a landing the trunk status is read again: green or unknown
+lands the entry; red, where it was not red before, moves it to <code>remote-red</code> and stops the run. While any entry is
+<code>remote-red</code> no run proceeds; mend trunk, then <code>hs landing resume ID --apply</code>.</li>
+<li><strong>Resume from evidence.</strong> For local-only runs, ancestry and landing receipts show which changes are already on trunk.
+For publishing runs, the queue records the gate receipt, judged SHA, base and upstream before pushing. It checks the
+upstream ref on restart. If the ref already names the judged SHA, the queue records publication without repeating
+the push. A publishing entry with missing evidence stops for inspection.</li>
+<li><strong>Publish and tidy (NS-490, NS-578).</strong> <code>publish = &quot;push&quot;</code> pushes the saved SHA to the configured upstream branch.
+Trunk must track one (<code>git push -u origin main</code> once, or <code>git branch --set-upstream-to=origin/main main</code>): without
+it, the run refuses each entry before gating, names that fix, and lands nothing (NS-600).
+The remote must still name the base the gate used. A changed base, unavailable upstream, or rejected push leaves
+the entry <code>unpublished</code>. After fixing a transient failure, <code>hs landing resume ID --apply</code> retries the saved SHA.
+A changed base requires a fresh judgment before publishing. A task declared through <code>queue_support</code> owns its own
+publication. <code>tidy = true</code> removes eligible landed lanes and keeps lanes with work that the batch left out.</li>
+<li><strong>An entry can need its own green CI (NS-556).</strong> <code>hs landing enqueue REF --needs-ci --apply</code> (needs <code>[land] ci_status</code>)
+makes the run read CI for each of the entry's ref shas, through the same <code>ci_status</code> task, before gating it. Still
+running: it waits (every <code>ci_poll</code>, up to <code>ci_timeout</code>; then the run stops with exit 6 and the entry stays queued). Red:
+the entry fails with the reason. An unknown answer leaves it queued with the reason, and the run goes on to the next
+entry. A dry run reads no CI and says the entry will need it. Lanes left out of a batch keep the flag.</li>
+<li><strong>The reverts guard (NS-559).</strong> A landing that deletes (not renames) a file trunk touched in the last <code>reverts_days</code>
+days (default 3) is refused with status <code>reverts-refused</code> and the files named; <code>hs land</code> exits 5, and in a queue run
+the entry fails with the reason and the run's exit is 5. A person names it: <code>hs land LANE --allow-reverts WHY</code>, or
+<code>hs landing enqueue REF --allow-reverts WHY --apply</code>; the receipt records the files and the reason. The check runs on
+the judged batch, so <code>hs land --dry-run</code> predicts it. A <code>queue_support</code> task lands outside it.</li>
+<li><strong>A config approval travels with the entry.</strong> <code>hs landing enqueue REF --accept-config --reason R --apply</code> records
+that a person approved the entry's <code>.haystack</code> loosening (the same approval as <code>hs land --accept-config</code>), with the
+reason (required). The run passes accept-config to <code>hs land</code> for that entry only; <code>hs landing queue</code> shows
+<code>config accepted: R</code>. An entry without it that loosens the gate is refused as before.</li>
+<li><strong><code>--watch</code>.</strong> After the queue drains the run keeps polling for newly enqueued entries and exits (status <code>idle</code>)
+once <code>--idle</code> seconds (default 30) pass with nothing to do. A red trunk with only non-mend entries waiting stops it.</li>
+<li><strong>Output.</strong> Text lines as entries move, then a summary; <code>--json</code> gives <code>{trunk, apply, status, stopped, steps, notes}</code>. Status is drained, idle, stopped or refused; the exit is 1 when stopped, refused, or any entry failed.</li>
+</ul>
+<h2 id="an-external-queue-ns-541">An external queue (NS-541)</h2>
+<p>A repository that keeps its own landing queue can have <code>hs landing</code> show it, without changing how it lands. hs reads;
+nothing hs does writes to that queue.</p>
+<pre><code class="language-toml">[landing.external]
+command = [&quot;bun&quot;, &quot;examples/landing-external/kyrie-queue.ts&quot;, &quot;/var/tmp/kyrie&quot;]   # argv, or a string; shell = true for a pipeline
+timeout = 30                                                                      # seconds; default 30
+</code></pre>
+<p>The command prints one JSON object (a failing command, a timeout or text that is not this shape is reported as one line,
+<code>external queue: COMMAND failed: WHY</code>, and <code>hs landing</code> still shows its own queue):</p>
+<pre><code class="language-json">{ &quot;entries&quot;: [{ &quot;tag&quot;: &quot;…&quot;, &quot;sha&quot;: &quot;…&quot;, &quot;state&quot;: &quot;queued|gating|landed|failed&quot;, &quot;at&quot;: &quot;…&quot;, &quot;worktree&quot;: &quot;…&quot;, &quot;note&quot;: &quot;…&quot; }],
+  &quot;watcher&quot;: { &quot;alive&quot;: true, &quot;pid&quot;: 1234, &quot;since&quot;: &quot;…&quot; },
+  &quot;locks&quot;:   [{ &quot;path&quot;: &quot;…&quot;, &quot;holder&quot;: &quot;…&quot;, &quot;alive&quot;: false }],
+  &quot;nightly&quot;: { &quot;status&quot;: &quot;green|red|unknown&quot;, &quot;since&quot;: &quot;…&quot;, &quot;url&quot;: &quot;…&quot; },
+  &quot;main&quot;:    { &quot;status&quot;: &quot;green|red|unknown&quot; } }
+</code></pre>
+<p>Only <code>entries</code> is required; <code>tag</code>, <code>sha</code> and <code>state</code> of each entry too. Entries are in queue order. <code>hs landing</code> (and
+<code>--json</code>, under <code>external</code>) prints an &quot;external queue (COMMAND)&quot; section, led by what needs a person, in this order, each
+with one next step:</p>
+<ul>
+<li><strong>failed, not requeued or retired</strong>: a <code>failed</code> entry with no later entry for the same tag.</li>
+<li><strong>watcher not running</strong> while entries are queued or gating, naming the locks listed as held.</li>
+<li><strong>a lock whose holder is not alive</strong> (<code>alive: false</code>): safe to clear.</li>
+<li><strong>nightly red since ...; push CI green</strong>: <code>nightly</code> red while <code>main</code> is green.</li>
+<li><strong>main red</strong>: the queue stops; only mend lines land.</li>
+</ul>
+<p><code>examples/landing-external/kyrie-queue.ts DIR [--ps FILE] [--holders FILE] [--nightly FILE] [--main FILE]</code> is an adapter for
+Kyrie's <code>scripts/landing/queue.sh</code>: it reads <code>DIR/queue-*.txt</code> (<code>&lt;tag&gt; &lt;worktree&gt; &lt;sha&gt;</code> lines; <code># done</code>, <code># failed</code> and
+<code># red</code> mark a line the runner has taken), takes the watcher to be a process running <code>queue.sh</code>, reports <code>land.lock</code> only
+while a process holds it and <code>wt-gate</code> as a stale lock when the watcher is gone, and reads <code>gh run list --json conclusion,status,createdAt,url</code> output from the files <code>--nightly</code> and <code>--main</code> name (it never calls the network; save
+the output with <code>gh run list --workflow nightly.yml --limit 20 --json ... &gt; nightly.json</code> from a cron or wrapper).</p>
+<p>NS-553: the adapter also takes the queue file itself (<code>queue.sh</code> is given one by path; <code>KYRIE_QUEUE</code> works too), reads a batch
+line (<code>&lt;tag&gt; - &lt;sha&gt;,&lt;sha&gt;</code>) as one entry, and reads <code>KYRIE_LOGS/queue.log</code>: when the watcher is gone and its last line is
+&quot;main is red: stopped before ...&quot; (exit 3) or &quot;... pushed and main is red: stopped&quot; (exit 4), <code>main</code> is reported red (a
+<code>--main</code> file, if given, wins). Fixtures in Kyrie's formats are in <code>examples/landing-external/fixtures/</code>. The one line Kyrie adds:</p>
+<pre><code class="language-toml">[landing.external]
+command = [&quot;bun&quot;, &quot;examples/landing-external/kyrie-queue.ts&quot;, &quot;/var/tmp/kyrie/queue.txt&quot;]
+</code></pre>
+<p>and <code>hs landing</code> then shows the queue's entries and, first, what needs a person (failed not requeued, a dead watcher, a lock
+whose holder is gone, main red), as below.</p>
+<p>A worked example. Kyrie adds to <code>.haystack</code>:</p>
+<pre><code class="language-toml">[landing.external]
+command = [&quot;bun&quot;, &quot;examples/landing-external/kyrie-queue.ts&quot;, &quot;/var/tmp/kyrie&quot;, &quot;--nightly&quot;, &quot;/var/tmp/kyrie/nightly.json&quot;, &quot;--main&quot;, &quot;/var/tmp/kyrie/main.json&quot;]
+</code></pre>
+<p>With one landed, one failed, one queued line, the watcher dead and <code>wt-gate</code> left behind, <code>hs landing</code> prints:</p>
+<pre><code class="language-text">landing queue is empty (hs landing enqueue REF --apply)
+
+needs a person:
+  ! beta failed, not requeued or retired
+    next: look at why it failed, then requeue beta or retire it from the queue file
+  ! watcher is not running while gamma queued; locks held: /var/tmp/kyrie/wt-gate
+    next: restart the watcher; a lock listed with a dead holder is safe to clear first
+  ! lock /var/tmp/kyrie/wt-gate: its holder (queue.sh (not running)) is not alive; safe to clear
+    next: remove /var/tmp/kyrie/wt-gate, then restart the watcher
+external queue (bun examples/landing-external/kyrie-queue.ts /var/tmp/kyrie ...)
+  landed  alpha  aaa11111
+  failed  beta  bbb22222
+  queued  gamma  ccc33333
+  watcher: not running
+</code></pre>
+<h2 id="trunk-moves-during-the-gate-ns-604">Trunk moves during the gate (NS-604)</h2>
+<p>The gate takes minutes; trunk can move in that time. When the batch has passed and trunk is no longer where the batch
+started, <code>hs land</code> (and so the queue's runner) no longer stops at the fast-forward:</p>
+<ul>
+<li><strong>kept.</strong> If every path the moved commits touched is <em>inert</em>, the gated batch is rebased onto the new trunk and
+fast-forwarded without gating again. The landing says so and the receipt carries <code>rebased</code> (<code>how: &quot;kept&quot;</code>, the head
+the gate judged, the moved paths). What is published is the rebased head.</li>
+<li><strong>regated.</strong> Otherwise, or when unsure, the batch is stacked on the new trunk and gated once more; the receipt says
+<code>how: &quot;regated&quot;</code> and <code>gateRuns</code> counts both. Trunk moving again during that second gate is a stop.</li>
+<li><strong>A stop loses nothing.</strong> A real conflict, or a second move, leaves trunk as it is and the batch kept as
+<code>refs/haystack/land-*</code>, with the same wording as before (the fast-forward failed; finish by hand).</li>
+<li><strong>Inert is conservative.</strong> A moved path is inert only if it is not one of the batch's files, not <code>.haystack</code>, not a
+register source, and the land gate's requirements are all <code>repo:</code> tasks that declare <code>cache_inputs</code>, none of whose
+globs match it. If any requirement is a built-in (lint, pins, ratchets) or a task without <code>cache_inputs</code>, only the
+intake notes file (<code>docs/notes.md</code>) can be inert, and only if no <code>cache_inputs</code> glob matches it. So declaring
+<code>cache_inputs</code> on the gate's tasks is what lets a docs-only commit on trunk land a batch without a second gate; a
+repository whose test task reads everything (<code>[&quot;**&quot;]</code>) always regates.</li>
+<li>Publication is conditional on the trunk it expected: a trunk that moves again between the check and the
+fast-forward makes the fast-forward fail rather than be overwritten.</li>
+</ul>
+<h2 id="what-is-coming">What is coming</h2>
+<ul>
+<li><strong>NS-364 (done):</strong> <code>e2e/landing-queue.e2e.test.ts</code> walks the whole journey on a fixture with a bare file remote and a fake remote CI, without a network.</li>
+<li><strong>NS-380:</strong> batch suggestions, later.</li>
+</ul>
+<h2 id="the-landing-gate-includes-parity-ns-420">The landing gate includes parity (NS-420)</h2>
+<p><code>[gate.land]</code> requires <code>repo:parity</code> (<code>scripts/parity-gate.ts</code>): it builds hsr and runs the kernel suite and the porcelain comparison against it, the same two CI's <code>hsr</code> job runs, so a change that makes hs and hsr answer differently fails in the lane, not on main. It always runs (a gate has no per-path conditions; cargo's incremental build keeps it cheap when nothing changed). Without cargo the result is exit 3, unknown, never a pass.</p>
+<h2 id="heavy-tasks-take-a-machine-slot-ns-542">Heavy tasks take a machine slot (NS-542)</h2>
+<p>Several lanes running the whole suite at once starve a landing's: on 2026-12-14 four parallel suites pushed the load to 23 and a landing's suite took 4m51s instead of 90 s. A support task declared <code>heavy = true</code> first takes one of the machine's slots, wherever it is run from (a gate, <code>hs run</code>, <code>hs NAME</code>, a landing):</p>
+<pre><code class="language-toml">[machine]
+slots = 1                    # default 1; dir = &quot;…&quot; overrides where they live
+
+[support.test]
+command = &quot;bun test --parallel --timeout 20000&quot;
+heavy = true
+</code></pre>
+<ul>
+<li>A slot is an exclusive file <code>slot-K.lock</code> in <code>$HAYSTACK_SLOTS_DIR</code>, else <code>[machine] dir</code>, else <code>~/.cache/haystack/slots</code>: one directory for every checkout and lane of the user, so lanes see each other. It names its holder (pid, host, task, checkout, start).</li>
+<li>A run that must wait prints one line on stderr when the wait starts (<code>waiting for a machine slot: held by test in /…/lanes/a (pid 4242, for 2m10s)</code>), one when it gets the slot, and is quiet between. The slot is released when the task ends, however it ends: pass, failure, timeout.</li>
+<li>A heavy task's own processes may run heavy tasks without waiting on their parent: the task's environment carries <code>HAYSTACK_SLOT</code> (the held lock file), and a run that finds it names a slot still held by a live process takes none. A long wait repeats its line at most once a minute.</li>
+<li>A holder whose process is gone is cleared, with a note on stderr. hs never kills anything.</li>
+<li>In CI (<code>CI=true</code>) and with <code>--pure</code> no slot is taken, and a task served from the cache never needs one. Without <code>[machine]</code>, only heavy tasks take a slot, and then with the defaults.</li>
+<li><code>hs support slots [--json]</code> lists them: free or held, by which task in which checkout, for how long, and whether the holder is alive.</li>
+<li>An adopter with its own lock keeps it: wrap the command instead of declaring <code>heavy</code>, e.g. <code>command = &quot;scripts/machine/heavy.sh bun test&quot;</code>.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/c1f858c">c1f858c</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>
