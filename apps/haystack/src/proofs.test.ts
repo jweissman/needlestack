@@ -119,7 +119,9 @@ test("every run runs every spec, and says which a lookup would have skipped and 
 
 test("only specs that are due run, and only after ten full runs that were right: never in CI, nor for 30 days after a wrong one", async () => {
   const log = join(root, ".git", "haystack", "proofs.ndjson");
-  const was = readFileSync(log, "utf8");
+  // These runs are without CI, so what they record is of another environment than the tests around them: all of it is put back.
+  const store = join(root, ".git", "haystack", "proofs.json.gz");
+  const was = [readFileSync(log), readFileSync(store)] as const;
   const runs = (n: number, wrong: string[] = [], at = new Date().toISOString()) => Array.from({ length: n }, () => `${JSON.stringify({ at, skipped: 1, wrong })}\n`).join("");
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "CI")) as Record<string, string>;
   const due = (more: Record<string, string> = {}) => {
@@ -143,7 +145,9 @@ test("only specs that are due run, and only after ten full runs that were right:
     expect(broke.code).toBe(1);
     expect(JSON.parse(broke.out)).toMatchObject({ ran: 1, proved: ["named.test.ts"], failed: ["json.test.ts"] });
   } finally {
-    writeFileSync(log, was);
+    writeFileSync(log, was[0]);
+    writeFileSync(store, was[1]);
+    put("data/j.json", '{"a":1}');
   }
 }, 60_000);
 
