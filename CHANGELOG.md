@@ -2,6 +2,39 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.16 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.16/install.sh | sh`
+
+### Enhancements
+
+- NS-298: Cache policy per check (none, revision, inputs, ttl) with a fingerprint of hs's version, declared environment…
+- NS-371: Generated outputs are known as generated (issue #10): .haystack declares outputs and the command that…
+- NS-380: Batch suggestions for the landing queue (issue #10): propose compatible batches from touched capabilities and…
+- NS-693: hs gate land, run in a lane, also says what hs land would refuse before its gate: a defect or item the…
+- NS-694: hs verify spends its own time beside the provider, not before it: on Kyrie (2026-12-22, profile) 1.25 s after…
+- NS-698: One provider selection, with its basis: accepted, provisional, or unavailable with the fault, carried through…
+- NS-699: A gate records the order its requirements ran in, by position, and its verdicts can be judged again from that…
+
+### Fixes
+
+- NS-695: A gate's verdict cites what it judged: one register-read observation (sources, coverage, faults, the provider…
+- NS-696: Accepted rows and what is said of them are published by one rename. Reproduced 2026-12-22 at 3d332667: accept…
+- NS-697: A read of a provisional provider result says whether its inputs changed since. Reproduced 2026-12-22 at…
+
+Commits since v0.3.15:
+
+- e349538 S-21's retro, its action placed
+- ef21733 Baselines after the small21 and evidence lanes
+- dfa2fb6 Land NS-693 NS-380 NS-695 NS-696 NS-697 NS-698 NS-699 NS-694 NS-298 NS-371: close their register items
+- fa4c895 NS-695: a task's observation keeps its run id apart from what it saw
+- 421586c NS-695 NS-696 NS-697 NS-698 NS-699: a verdict cites what it judged; what a read shows says on what basis
+- 503df25 NS-694 NS-298 NS-371: a check says what it cost and why its result was reused
+- ae35c42 NS-693 NS-380: a landing reads the sprint its batch leaves; hs landing batches says which changes could land together
+- 497b984 The kernel review: provider selection, gate evidence, acceptance, freshness and replay
+- 6ede639 File the kernel review's five findings, reproduced; resequence S-21 around them
+- 3d33266 Close S-20 on v0.3.15; plan S-21: a check costs only what it must, and says where the time went
+
 ## v0.3.15 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.15/install.sh | sh`
