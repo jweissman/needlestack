@@ -12,7 +12,10 @@ import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { registerVersions, transitions, type Version } from "./history.ts";
 import { providedVersions, readTrunk, registerProviders } from "./item-history.ts";
+import { FACT_TABLES } from "./fact-tables.ts";
 import { haystackDir, isPure } from "./state.ts";
+
+export { FACT_TABLES };
 
 export const SCHEMA = 5;
 export const FILE = "facts.db";
@@ -54,8 +57,12 @@ create index item_commit_sha on item_commit (sha);
 create index number_event_sha on number_event (sha);
 create index number_event_name on number_event (name, at);
 `;
-/** The tables that hold facts, in the order hs facts lists them. */
-export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "landing_flake", "item_event", "item_commit", "number_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
+
+/** A table's columns as the schema above writes them. */
+export function columnsOf(table: string): string[] {
+  const body = new RegExp(`create table ${table} \\(([\\s\\S]*?)\\);`).exec(TABLES)?.[1] ?? "";
+  return body.split(",").map((c) => c.trim().split(/\s+/)[0]!);
+}
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : null);

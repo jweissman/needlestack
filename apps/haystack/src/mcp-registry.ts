@@ -9,6 +9,7 @@ import { acceptedFlags, type Call, type Command, type Registry } from "./command
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
 import type { RunContext } from "./execute.ts";
+import { CURRENT, FACT_TABLES } from "./fact-tables.ts";
 import { sealed } from "./observation.ts";
 
 /** Flags no tool takes: they write (--apply, --update, --adopt, --force), run checks or commands (--run, --gate), or call a model. */
@@ -28,7 +29,7 @@ const READS: Record<string, { verbs: string[]; flags?: string[] }> = {
   notes: { verbs: [""], flags: ["all"] },
   repo: { verbs: [""], flags: ["days"] },
   pins: { verbs: [""] },
-  facts: { verbs: ["", "report"], flags: [] },
+  facts: { verbs: ["", "report", ...Object.keys(CURRENT), ...FACT_TABLES], flags: ["where", "by", "fields", "order", "limit"] },
   proofs: { verbs: [""], flags: [] },
   ratchets: { verbs: [""], flags: [] },
   support: { verbs: ["", "list", "explain"], flags: [] },

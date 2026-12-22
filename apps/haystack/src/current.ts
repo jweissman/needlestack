@@ -11,25 +11,12 @@ import { readAtlas } from "./facts.ts";
 import { gitRaw } from "./git.ts";
 import { statusZ } from "./gitmemo.ts";
 import { trunkOf } from "./lanes.ts";
+import { CURRENT, type Name } from "./fact-tables.ts";
 import { collecting, observed, observing } from "./observation.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
+import { valuesOf, viewOf } from "./sprint.ts";
 
-export const CURRENT = {
-  item: "id, what, kind, state, pri, capability, initiative, owner, needs, section, source, line",
-  capability: "id, title, section, status",
-  pin: "id, capability, claim, spec, test, provider",
-  /** Which specs prove an item. how: id (the pin is the item's own) or named (the pin's claim, spec or test names it). */
-  proves: "item, pin, spec, test, how",
-  ratchet: "name, status, value, held, compare, detail",
-  /** record: whole, partial (hs cannot see all it reads) or none. */
-  spec: "file, state, why, record, ended, ms, at",
-  /** how: file, or list, when path is a GLOB pattern of names the spec looked through. */
-  reads: "spec, how, path",
-  /** Since the trunk, committed or not. how: git's letter (A added, M modified, D deleted). */
-  changed: "path, how",
-};
-type Name = keyof typeof CURRENT;
 export const namesIn = (sql: string): Name[] => (Object.keys(CURRENT) as Name[]).filter((t) => new RegExp(`(?<![.\\w])${t}\\b`, "i").test(sql));
 
 /** What a read that may not start a provider sees: each one's last accepted result, and at which revision. */
@@ -51,23 +38,25 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     const { register, atlas, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1)) }));
     notes.push(...says);
     const place = placer(atlas, config.atlas?.aliases);
-    rows.item?.push(...register.items.map((i) => [i.id, i.what, i.kind, i.state, i.pri, place(i.capability)?.cap ?? i.capability, i.initiative, i.owner, i.needs.join(" "), i.section, i.source, i.line]));
+    const view = viewOf(config);
+    const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
+    rows.item?.push(...register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what]));
     const pins: unknown[][] = [];
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
-      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([p.id, cap.id, p.claim, f.file, f.test, given]);
+      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id]);
     }
     rows.pin?.push(...pins);
     if (wanted.has("proves")) {
       const ids = new Set(register.items.map((i) => i.id));
-      for (const [id, , claim, spec, test] of pins as string[][]) {
+      for (const [, spec, test, , claim, id] of pins as string[][]) {
         const named = new Set(`${claim} ${spec} ${test}`.split(/[^\w-]+/).filter((w) => w !== id && ids.has(w)));
         if (ids.has(id!)) rows.proves.push([id, id, spec, test, "id"]);
         for (const n of named) rows.proves.push([n, id, spec, test, "named"]);
       }
     }
     if (wanted.has("spec")) {
-      const pinned = new Set(pins.map((p) => p[3] as string));
+      const pinned = new Set(pins.map((p) => p[1] as string));
       const record = recordedReads(root);
       const specs = known(root, undefined, [...pinned]).specs;
       rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, record.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));

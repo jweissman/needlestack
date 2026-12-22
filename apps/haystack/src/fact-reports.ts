@@ -28,7 +28,7 @@ export function ask(path: string, sql: string, params: Record<string, Value> = {
   if (missing.length) throw new QuestionError(`no value for ${missing.map((n) => `$${n}`).join(", ")} (give ${missing.map((n) => `${n}=VALUE`).join(" ")})`);
   const extra = Object.keys(params).filter((n) => !wanted.includes(n));
   if (extra.length) throw new QuestionError(`the question has no $${extra[0]}${wanted.length ? ` (it takes ${wanted.join(", ")})` : ""}`);
-  const db = new Database(path, { readonly: true });
+  const db = new Database(path, path === ":memory:" ? undefined : { readonly: true }); // in memory: a question of what is so now alone
   try {
     fill?.(db);
     db.run("pragma query_only = on"); // the tables beside the file could be written otherwise
@@ -183,12 +183,13 @@ and key in (select key from ci_run where path like '%' || $workflow order by at 
 
 const cell = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "string" ? v.replace(/[\x00-\x1f\x7f-\x9f]/g, " ") : String(v));
 
-/** A plain table: numbers to the right, columns as wide as they need, up to `most` rows. */
-export function table(a: Answer, most = 40): string[] {
-  if (!a.rows.length) return ["no rows"];
+/** A plain table: numbers to the right, columns as wide as they need, up to `most` rows. With `dense`, a column nothing is in is left out. */
+export function table(all: Answer, most = 40, dense = false): string[] {
+  if (!all.rows.length) return ["no rows"];
+  const a = dense ? { ...all, columns: all.columns.filter((c) => all.rows.some((r) => cell(r[c]) !== "")) } : all;
   const shown = a.rows.slice(0, most).map((r) => a.columns.map((c) => cell(r[c])));
   const right = a.columns.map((c) => a.rows.every((r) => r[c] === null || typeof r[c] === "number"));
   const width = a.columns.map((c, i) => Math.max(c.length, ...shown.map((r) => r[i]!.length)));
-  const line = (r: string[]) => `  ${r.map((v, i) => (right[i] ? v.padStart(width[i]!) : v.padEnd(width[i]!))).join("  ")}`.trimEnd();
+  const line = (r: string[]) => `  ${r.map((v, i) => (right[i] ? v.padStart(width[i]!) : i === a.columns.length - 1 ? v : v.padEnd(width[i]!))).join("  ")}`.trimEnd();
   return [line(a.columns), ...shown.map(line), ...(a.rows.length > most ? [`  … ${a.rows.length - most} more (--json has them all)`] : [])];
 }
