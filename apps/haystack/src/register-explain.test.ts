@@ -104,6 +104,8 @@ test("closing with no proof on record still closes, dry or applied, and says so 
   expect(dry.out).toContain("would close T-3 with no proof on record");
   expect(dry.out).toContain("(T-3)");
   expect(dry.out).toContain("hs validate T-3");
+  // What will not be done has nothing to prove.
+  expect(hs("register", "set", "T-3", "--state", "wontfix").out).not.toContain("no proof on record");
   const applied = hs("register", "set", "T-3", "--state", "closed", "--apply");
   expect(applied.code).toBe(0);
   expect(applied.out).toContain("closed T-3 with no proof on record");

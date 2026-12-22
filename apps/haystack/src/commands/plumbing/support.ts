@@ -84,6 +84,8 @@ async function supportRun(call: Call): Promise<number | undefined> {
   }
   // NS-328: hs support NAME [ARGS] runs the task, as hs NAME does.
   if (action && ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, call.o, call.o.words.slice(2));
+  // People and agents both guess hs support run NAME.
+  if (action === "run" && name && ctx.config.support?.[name]) return runCapability(ctx, `repo:${name}`, call.o, call.o.words.slice(3));
   return undefined;
 }
 

@@ -64,7 +64,7 @@ test("the registry is the directory: every file under commands/<group>/ is regis
   const files = commandFiles(COMMANDS_DIR);
   expect(files.length).toBeGreaterThan(50);
   // index.gen.ts is what the directory says; if this fails, run `bun scripts/gen-commands.ts`.
-  expect(await Bun.file(join(COMMANDS_DIR, "index.gen.ts")).text()).toBe(render(files));
+  expect(await Bun.file(join(COMMANDS_DIR, "index.gen.ts")).text(), "stale: run `bun run gen:commands`").toBe(render(files));
   for (const f of files) {
     const { command } = await import(join(COMMANDS_DIR, f));
     expect(f).toBe(`${command.group}/${command.name}.ts`);

@@ -47,6 +47,9 @@ test("nothing has run: it says so and gives the command", async () => {
     expect(r.out).toContain("has not run here yet");
     expect(r.out).toContain("next: hs keyed");
     expect(hs(root, "support", "nope", "--last").code).toBe(2);
+    // "support run NAME" is what people and agents guess: it is the same run.
+    expect(hs(root, "support", "run", "keyed").code).toBe(0);
+    expect(hs(root, "support", "keyed", "--last").out).toContain("repo:keyed: passed");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

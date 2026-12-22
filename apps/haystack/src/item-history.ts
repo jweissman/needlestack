@@ -103,11 +103,10 @@ async function refreshOne(root: string, config: HaystackConfig, name: string, p:
   try {
     // Each worker walks a run of neighbouring commits, so that a checkout changes few files.
     const share = Math.ceil(wanted.length / workers);
-    await Promise.all(Array.from({ length: workers }, async (_, k) => {
-      const wt = join(temp, String(k));
-      const mine = wanted.slice(k * share, (k + 1) * share);
-      if (!mine.length) return;
-      if (!(await git(root, ["worktree", "add", "--detach", "-q", wt, mine[0]!.sha])).ok) return void (problem = ["could not add a worktree"]);
+    const walks = Array.from({ length: workers }, (_, k) => ({ wt: join(temp, String(k)), mine: wanted.slice(k * share, (k + 1) * share) })).filter((w) => w.mine.length);
+    // One after another: git worktree add reads its siblings, and dies on one that is half written (NS-689).
+    for (const { wt, mine } of walks) if (!(await git(root, ["worktree", "add", "--detach", "-q", wt, mine[0]!.sha])).ok) problem = ["could not add a worktree"];
+    if (!problem) await Promise.all(walks.map(async ({ wt, mine }) => {
       const ready = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
       if (!ready.ok) return void (problem = ready.problem);
       const links = (config.adopt?.link ?? []).flatMap((l) => ["-e", l.replace(/\/+$/, "")]);

@@ -13,7 +13,8 @@
     "test:slot": "bun scripts/test-slot.ts",
     "test:e2e": "bun test e2e",
     "hs": "bun bin/hs",
-    "build:hs": "bun scripts/build-hs.ts"
+    "build:hs": "bun scripts/build-hs.ts",
+    "gen:commands": "bun scripts/gen-commands.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5"

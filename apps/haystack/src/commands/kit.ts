@@ -363,9 +363,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     // NS-377: closing an item with no passing proof on record still closes it, and says so (nothing is refused).
     const closing = new Set<string>();
     {
-      const { stateOf, stateWords } = await import("../register.ts");
+      const { dispositionWord, stateOf, stateWords } = await import("../register.ts");
+      // A won't-fix delivers nothing, so it needs no proof.
       for (const c of changes)
-        if (c.op === "set" && c.fields.state && stateOf(c.fields.state, stateWords(ctx.config.register)) === "closed" && facts.items.find((i) => i.id === c.id)?.state !== "closed") closing.add(c.id);
+        if (c.op === "set" && !dispositionWord(c.fields.state ?? "") && c.fields.state && stateOf(c.fields.state, stateWords(ctx.config.register)) === "closed" && facts.items.find((i) => i.id === c.id)?.state !== "closed") closing.add(c.id);
     }
     const proofWarning = async (id: string) => {
       if (!closing.has(id)) return;

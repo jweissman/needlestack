@@ -8,7 +8,7 @@
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import spec from "../crates/hsr/native.json";
 import { synthetic } from "./scale.ts";
 
@@ -447,7 +447,7 @@ if (import.meta.main && process.argv.includes("--porcelain")) {
   const argv = process.argv.slice(2);
   const native = argv[argv.indexOf("--porcelain") + 1];
   if (!native || native.startsWith("--")) throw new Error("usage: bun scripts/parity.ts --porcelain PATH/TO/hsr");
-  const results = await porcelain(native);
+  const results = await porcelain(resolve(native)); // each case runs in a fixture of its own
   for (const r of results)
     console.log(`${r.diffs.length ? "✗" : "✓"} ${r.name.padEnd(14)} ${r.command.padEnd(18)} ${r.ms[0].toFixed(0).padStart(5)} ms → ${r.ms[1].toFixed(0).padStart(4)} ms${r.diffs.length ? `\n    ${r.diffs.slice(0, 3).join("\n    ")}` : ""}`);
   const bad = results.filter((r) => r.diffs.length).length;
