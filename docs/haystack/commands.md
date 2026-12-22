@@ -21,7 +21,7 @@ the evidence: the register, the atlas and its pins, ratchets, measures, gates, b
 - [`hs ratchet`](#hs-ratchet): one ratchet: its definition, baseline and last reading; add, remove, run, --update
 - [`hs site`](#hs-site): the docs site: built to a directory, or served live and read-only on this machine
 - [`hs measure`](#hs-measure): pins, ratchets and measures with trends (cached by inputs)
-- [`hs facts`](#hs-facts): the warehouse: receipts, readings, landings and register history in one SQLite file
+- [`hs facts`](#hs-facts): the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file
 - [`hs validate`](#hs-validate): run the proofs the pins about an item, capability or aspect claim, and record them
 - [`hs gate`](#hs-gate): list the gates, or run one (verify is the default gate)
 - [`hs boundaries`](#hs-boundaries): module boundaries: imports crossing a line, cycles, the largest knot
@@ -361,18 +361,20 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
 ### hs facts
 
 ```
-hs facts — the warehouse: receipts, readings, landings and register history in one SQLite file
+hs facts — the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file
 
   hs facts [--json]                        what happened here, by table: rows, and the days they cover
                                            (facts.db is brought up to date from hs's logs and git first; it runs no check)
+  hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
+                                           their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)
 
   group     core
-  mode      show: reads only
-  needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history
+  mode      write: changes files at once, without a dry run
+  needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history, GitHub Actions
 
   examples  hs facts
-            hs facts --json
-  see also  hs stats, hs measure, hs landing
+            hs facts refresh github nightly.yml --runs 14
+  see also  hs stats, hs measure, hs landing, hs ci
   antonym   none: it is a copy; delete facts.db and the next hs facts rebuilds it
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```

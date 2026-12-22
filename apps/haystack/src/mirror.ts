@@ -1,0 +1,208 @@
+// GitHub mirrored as point-in-time facts (NS-659, docs/decisions/2026-12-21-a-warehouse-of-facts.md point 4). Only
+// `hs facts refresh github` calls the network. What it observes is appended under <common dir>/haystack/mirror and never
+// rewritten: GitHub deletes artifacts after some days, so these files are the source and the warehouse is built from them.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gunzipSync, gzipSync, inflateRawSync } from "node:zlib";
+import { commonDirOf } from "./gitmemo.ts";
+import { refreshPulls, repoOf } from "./pulls.ts";
+
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Whether a run's test results are here, and if not, why: a question about failures must be able to say what it cannot see. */
+export type Reports = "kept" | "none published" | "expired" | "unreadable";
+
+export interface Job { id: number; name: string; conclusion: string; started_at: string | null; completed_at: string | null; failed_steps: string[] }
+export interface Run {
+  id: number;
+  attempt: number;
+  workflow: string;
+  path: string;
+  event: string;
+  branch: string;
+  sha: string;
+  conclusion: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string;
+  observed_at: string;
+  reports: Reports;
+  jobs: Job[];
+}
+/** One spec file in one report. Its own time, not its cases' sum: a file can spend it all loading. */
+export interface TestFile { report: string; file: string; ms: number; cases: { name: string; status: "passed" | "failed" | "skipped"; ms: number }[] }
+
+/** A report bigger than this, unpacked, is not read: a zip can claim anything. */
+const MAX_REPORT = 200 * 1024 * 1024;
+const REPORTS = /junit|test-?(results|reports?)/i;
+const plain = (s: unknown) => String(s ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+
+export const mirrorDir = (root: string): string | undefined => {
+  const common = commonDirOf(root);
+  return common && join(common, "haystack", "mirror", "github");
+};
+export const testsFile = (dir: string, r: { id: number; attempt: number }) => join(dir, "tests", `${r.id}-${r.attempt}.json.gz`);
+export const readTests = (path: string): TestFile[] => JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
+
+/** The files of a zip archive, by its central directory; stored or deflated, as GitHub makes them. */
+export function unzip(zip: Buffer): { name: string; text: () => string }[] {
+  let end = zip.length - 22;
+  while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("not a zip archive");
+  let at = zip.readUInt32LE(end + 16);
+  return Array.from({ length: zip.readUInt16LE(end + 10) }, () => {
+    if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error("a damaged zip archive");
+    const [method, packed, size, n, extra, note, local] = [zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24), zip.readUInt16LE(at + 28), zip.readUInt16LE(at + 30), zip.readUInt16LE(at + 32), zip.readUInt32LE(at + 42)];
+    const name = zip.toString("utf8", at + 46, at + 46 + n);
+    at += 46 + n + extra + note;
+    const text = () => {
+      if (size > MAX_REPORT) throw new Error(`${name} is larger than hs reads`);
+      const from = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+      const data = zip.subarray(from, from + packed);
+      if (method !== 0 && method !== 8) throw new Error(`${name} is packed in a way hs does not read`);
+      return (method ? inflateRawSync(data, { maxOutputLength: MAX_REPORT }) : data).toString("utf8");
+    };
+    return { name, text };
+  });
+}
+
+const unxml = (t: string) =>
+  t.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (all, e: string) => {
+    if (e[0] !== "#") return ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" } as Record<string, string>)[e.toLowerCase()]!;
+    const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+
+/** A JUnit report by file. bun names a file's own suite by the file; elsewhere a file's time is its cases'. */
+export function junit(report: string, xml: string): TestFile[] {
+  const files = new Map<string, TestFile & { own?: number }>();
+  const of = (file: string) => files.get(file) ?? files.set(file, { report, file, ms: 0, cases: [] }).get(file)!;
+  const attrs = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1]!, unxml(m[2]!)]));
+  const ms = (t?: string) => (Number.isFinite(Number(t)) ? Number(t) * 1000 : 0);
+  for (const m of xml.matchAll(/<testsuite\s((?:[^>"]|"[^"]*")*)>|<testcase\s((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    if (m[1] !== undefined) {
+      const a = attrs(m[1]);
+      if (a.file && a.file === a.name) of(a.file).own = ms(a.time);
+      continue;
+    }
+    const a = attrs(m[2]!);
+    const body = m[3] ?? "";
+    const name = a.classname && a.classname !== a.name ? `${a.classname} > ${a.name}` : a.name ?? "";
+    of(a.file ?? a.classname ?? report).cases.push({ name: plain(name), status: /<(failure|error)\b/.test(body) ? "failed" : /<skipped\b/.test(body) ? "skipped" : "passed", ms: ms(a.time) });
+  }
+  return [...files.values()].map(({ own, ...f }) => ({ ...f, ms: own ?? f.cases.reduce((n, c) => n + c.ms, 0) }));
+}
+
+/** The runs recorded so far, the last observation of each attempt winning. */
+export function readRuns(dir: string): Map<string, Run> {
+  const path = join(dir, "runs.ndjson");
+  const out = new Map<string, Run>();
+  for (const line of existsSync(path) ? readFileSync(path, "utf8").split("\n") : []) {
+    try {
+      const r = JSON.parse(line) as Run;
+      out.set(`${r.id}-${r.attempt}`, r);
+    } catch {}
+  }
+  return out;
+}
+
+/** `f` over `list`, at most `n` at once, in order. */
+async function pool<T, R>(list: T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (next < list.length) {
+      const i = next++;
+      out[i] = await f(list[i]!);
+    }
+  }));
+  return out;
+}
+
+export interface Refresh { ok: boolean; lines: string[] }
+
+/** Collect: the newest completed runs not here yet, with their jobs and test reports, and the open pull requests. */
+export async function refreshGithub(root: string, opts: { workflow?: string; event?: string; runs?: number; env?: Record<string, string | undefined>; fetch?: Fetch; now?: Date } = {}): Promise<Refresh> {
+  const env = opts.env ?? process.env;
+  const token = env.GITHUB_TOKEN || env.GH_TOKEN;
+  const repo = repoOf(root);
+  const dir = mirrorDir(root);
+  if (!token) return { ok: false, lines: ["no GITHUB_TOKEN or GH_TOKEN in the environment: nothing recorded"] };
+  if (!repo || !dir) return { ok: false, lines: ["origin is not a github.com remote: nothing recorded"] };
+  const send = opts.fetch ?? (fetch as Fetch);
+  const headers = { accept: "application/vnd.github+json", "user-agent": "haystack", authorization: `Bearer ${token}` };
+  const call = async (path: string, wait = 20_000) => {
+    // GitHub answers an artifact with a redirect to another host; fetch drops the authorization header there itself.
+    const res = await send(`https://api.github.com/repos/${repo}${path}`, { headers, signal: AbortSignal.timeout(wait) });
+    if (!res.ok) throw new Error(`GitHub ${path.split("?")[0]}: ${res.status}`);
+    return res;
+  };
+  const get = async (path: string) => (await (await call(path)).json()) as any;
+  const paged = async (path: string, key: string, most = Infinity) => {
+    const out: any[] = [];
+    for (let page = 1; out.length < most; page++) {
+      const got = (await get(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`))[key] as any[];
+      out.push(...got);
+      if (got.length < 100) break;
+    }
+    return out.slice(0, most);
+  };
+
+  mkdirSync(join(dir, "tests"), { recursive: true });
+  const known = readRuns(dir);
+  const lines: string[] = [];
+  const failed: string[] = [];
+  try {
+    const from = opts.workflow ? `/actions/workflows/${encodeURIComponent(opts.workflow)}/runs` : "/actions/runs";
+    const listed = await paged(`${from}?status=completed${opts.event ? `&event=${encodeURIComponent(opts.event)}` : ""}`, "workflow_runs", opts.runs ?? 30);
+    const fresh = listed.filter((r) => !known.has(`${r.id}-${r.run_attempt}`));
+    const done = await pool(fresh, 4, async (r): Promise<Run | undefined> => {
+      try {
+        const [jobs, artifacts] = await Promise.all([paged(`/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs"), paged(`/actions/runs/${r.id}/artifacts`, "artifacts")]);
+        const published = artifacts.filter((a) => REPORTS.test(a.name));
+        const live = published.filter((a) => !a.expired);
+        const tests: TestFile[] = [];
+        let unreadable = 0;
+        // A report that will not come is an error and the run is asked for again; one that came and cannot be read never will be.
+        await pool(live, 4, async (a) => {
+          const zip = Buffer.from(await (await call(`/actions/artifacts/${a.id}/zip`, 60_000)).arrayBuffer());
+          try {
+            for (const f of unzip(zip)) if (f.name.endsWith(".xml")) tests.push(...junit(`${plain(a.name)}/${plain(f.name)}`, f.text()));
+          } catch {
+            unreadable++;
+          }
+        });
+        const run: Run = {
+          id: r.id, attempt: r.run_attempt, workflow: plain(r.name), path: plain(r.path), event: plain(r.event), branch: plain(r.head_branch), sha: plain(r.head_sha), conclusion: plain(r.conclusion),
+          created_at: r.created_at, started_at: r.run_started_at ?? null, completed_at: r.updated_at, observed_at: (opts.now ?? new Date()).toISOString(),
+          reports: unreadable ? "unreadable" : tests.length ? "kept" : published.length && !live.length ? "expired" : "none published",
+          jobs: jobs.map((j) => ({ id: j.id, name: plain(j.name), conclusion: plain(j.conclusion), started_at: j.started_at ?? null, completed_at: j.completed_at ?? null, failed_steps: ((j.steps ?? []) as any[]).filter((s) => s.conclusion === "failure").map((s) => plain(s.name)) })),
+        };
+        if (tests.length) {
+          const path = testsFile(dir, run);
+          writeFileSync(`${path}.${process.pid}`, gzipSync(JSON.stringify(tests)));
+          renameSync(`${path}.${process.pid}`, path);
+        }
+        // The run's line goes last: a run is recorded only once its tests are safely down.
+        appendFileSync(join(dir, "runs.ndjson"), `${JSON.stringify(run)}\n`);
+        return run;
+      } catch (e) {
+        failed.push(`run ${r.id}: ${(e as Error).message}`);
+        return undefined;
+      }
+    });
+    const kept = done.filter((r) => r !== undefined);
+    lines.push(`recorded ${kept.length} new run${kept.length === 1 ? "" : "s"} of ${listed.length} looked at from github:${repo}`);
+    for (const why of ["none published", "expired", "unreadable"] as const) {
+      const n = kept.filter((r) => r.reports === why).length;
+      if (n) lines.push(`  ${n} with test reports ${why}`);
+    }
+  } catch (e) {
+    failed.push((e as Error).message);
+  }
+  if (failed.length) lines.push(`could not record: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? `; and ${failed.length - 3} more` : ""} (the next refresh asks again)`);
+  const pulls = await refreshPulls(root, { env, fetch: send as never, now: opts.now });
+  lines.push(pulls.message);
+  return { ok: !failed.length && pulls.ok, lines };
+}

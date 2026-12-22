@@ -38,6 +38,8 @@ export const STORES: Store[] = [
   { path: "stats-cache.json", class: "cache", version: 1, what: "what hs stats computed, reused while HEAD, the refs and the files it reads are unchanged" },
   { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
   { path: "receipts-archive.ndjson", class: "history", version: 1, what: "the receipts trimmed from receipts.ndjson, which keeps only the newest" },
+  { path: "mirror", class: "history", version: 1, what: "what GitHub said of past runs, their jobs and test results (hs facts refresh github); GitHub deletes its own copy" },
+  { path: "pulls.json", class: "evidence", version: 1, what: "the open pull requests as last observed (hs ci --pulls)" },
   { path: "facts.db", class: "projection", version: 1, what: "the warehouse: the logs, landings and register history as tables (hs facts), rebuilt when missing" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },

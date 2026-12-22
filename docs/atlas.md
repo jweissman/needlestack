@@ -39,6 +39,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a pure verify reuses nothing and leaves nothing; all local state is declared by class → apps/haystack/src/state.test.ts › `hs verify --pure reuses nothing and leaves nothing: no local state, no spool; a plain run keeps and declares it (NS-297)`
   - pin: the warehouse is a projection of the logs and git, rebuilt when lost → apps/haystack/src/warehouse.test.ts › `deleted, damaged or written by another schema, it is rebuilt from its sources`
   - pin: a trimmed receipt log loses nothing the warehouse holds → apps/haystack/src/warehouse.test.ts › `a trim that moves old receipts to the archive loses none and repeats none, even seen halfway`
+  - pin: a GitHub run is recorded once, with its jobs and test results, and answered from the record → apps/haystack/src/mirror.test.ts › `a refresh records new runs with their jobs and tests, asks nothing twice, and the warehouse answers from the record`
+  - pin: an agent's tool cannot refresh the GitHub mirror → apps/haystack/src/mirror.test.ts › `hs facts refresh takes only github and a sound count, and an agent's tool cannot refresh`
   - pin: everyday reads never open the warehouse → apps/haystack/src/warehouse.test.ts › `hs facts lists every table; everyday reads never make or open the warehouse`
   - pin: the PR comment shows touched pins, ratchet deltas and register items → apps/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
   - pin: the GitHub Action gates on verify and keeps one comment per PR → apps/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)

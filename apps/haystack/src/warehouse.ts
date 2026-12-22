@@ -8,10 +8,11 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, re
 import { basename, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { commonDirOf } from "./gitmemo.ts";
+import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { haystackDir, isPure } from "./state.ts";
 
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
@@ -25,6 +26,17 @@ create table queue_event (key text primary key, source text not null, entry text
 create table landing (key text primary key, source text not null, at text, trunk text, status text, base text, head text, gate_runs integer, gate_passed integer, gate_ms real);
 create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
 create table item_event (source text not null, item text, change text, from_state text, to_state text, at text, sha text, kind text, what text, subject text);
+create table ci_run (key text primary key, source text not null, run integer, attempt integer, workflow text, path text, event text, branch text, sha text, conclusion text,
+  at text, completed_at text, observed_at text, reports text);
+create table ci_job (run text not null, source text not null, name text, conclusion text, started_at text, ms real, failed_steps text);
+create table test_file (id integer primary key, run text not null, source text not null, report text, file text, ms real, failed integer);
+create table test_case (test_file integer not null, name text, status text, ms real);
+create index ci_run_at on ci_run (path, at);
+create index ci_job_run on ci_job (run);
+create index test_file_file on test_file (file, run);
+create index test_file_run on test_file (run);
+create index test_case_file on test_case (test_file);
+create index test_case_bad on test_case (status, test_file) where status = 'failed';
 create index receipt_at on receipt (capability, at);
 create index reading_at on reading (kind, name, at);
 create index queue_entry on queue_event (entry, at);
@@ -32,7 +44,7 @@ create index landing_item on landing_change (item);
 create index item_at on item_event (item, at);
 `;
 /** The tables that hold facts, in the order hs facts lists them. */
-export const FACT_TABLES = ["receipt", "reading", "queue_event", "landing", "landing_change", "item_event"] as const;
+export const FACT_TABLES = ["receipt", "reading", "queue_event", "landing", "landing_change", "item_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -178,6 +190,34 @@ export async function warehouse(root: string, register?: HaystackConfig["registe
         keep.run(file, 0, "", now);
       }
 
+      // The mirror of CI: a run attempt is recorded once, and its test results are in a file of their own.
+      const mirror = mirrorDir(root)!;
+      const have = new Set((db.query("select key from ci_run").all() as { key: string }[]).map((r) => r.key));
+      const runRow = db.prepare("insert into ci_run values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      const jobRow = db.prepare("insert into ci_job values (?, ?, ?, ?, ?, ?, ?)");
+      const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, failed) values (?, ?, ?, ?, ?, ?)");
+      const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
+      const log = join(mirror, "runs.ndjson");
+      for (const [key, r] of readRuns(mirror)) {
+        if (have.has(key)) continue;
+        const tests = testsFile(mirror, r);
+        let results: ReturnType<typeof readTests> = [];
+        let reports: string = r.reports;
+        if (existsSync(tests)) {
+          try {
+            results = readTests(tests);
+          } catch {
+            reports = "unreadable";
+          }
+        } else if (reports === "kept") reports = "lost"; // the mirror's file was deleted
+        runRow.run(key, log, r.id, r.attempt, r.workflow, r.path, r.event, r.branch, r.sha, r.conclusion, r.created_at, r.completed_at, r.observed_at, reports);
+        for (const j of r.jobs) jobRow.run(key, log, j.name, j.conclusion, j.started_at, j.started_at && j.completed_at ? Date.parse(j.completed_at) - Date.parse(j.started_at) : null, JSON.stringify(j.failed_steps));
+        for (const t of results) {
+          const id = fileRow.run(key, tests, t.report, t.file, t.ms, t.cases.filter((c) => c.status === "failed").length).lastInsertRowid;
+          for (const c of t.cases) caseRow.run(id, c.name, c.status, c.ms);
+        }
+      }
+
       // The register's history is already cached by commit; its events are replaced whole when the last version moves.
       const committed = versions.filter((v) => /^[0-9a-f]{7,40}$/.test(v.sha));
       if (register) {
@@ -206,9 +246,17 @@ export interface TableState {
   to: string | null;
 }
 
+/** Where a table's times are, when its own rows carry none. */
+const AT: Partial<Record<(typeof FACT_TABLES)[number], string>> = {
+  landing_change: "landing_change c join landing l on l.key = c.landing",
+  ci_job: "ci_job j join ci_run r on r.key = j.run",
+  test_file: "test_file f join ci_run r on r.key = f.run",
+  test_case: "test_case c join test_file f on f.id = c.test_file join ci_run r on r.key = f.run",
+};
+
 export function tables(db: Database): TableState[] {
   return FACT_TABLES.map((table) => {
-    const from = table === "landing_change" ? "landing_change c join landing l on l.key = c.landing" : table;
+    const from = AT[table] ?? table;
     return { table, ...(db.query(`select count(*) rows, min(at) "from", max(at) "to" from ${from}`).get() as Omit<TableState, "table">) };
   });
 }
