@@ -2,6 +2,51 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.17 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.17/install.sh | sh`
+
+### Enhancements
+
+- NS-375: No 'partly' (issue #10): lint names an item whose state or words mix done and not done, and proposes closing…
+- NS-532: A GitHub issues provider as a worked example (owner, 2026-12-11): items from gh issue list, writes through an…
+- NS-587: Document register choices for teams that triage together. Show how to enable the Markdown row-ID merge…
+- NS-648: A Code page in hs site: /code live under hs site --serve and built by hs site, server-rendered HTML and…
+- NS-650: Where defects are found against where they are fixed (from the component-risk spike, 2026-12-17…
+- NS-700: hs lane remove takes a lane whose every patch is already on trunk, however it landed, without --discard #retro
+- NS-702: What hs lint says, the questions that need a ruling, design documents and id leases are tables of facts, so…
+
+### Fixes
+
+- NS-703: A landing's kernel parity check failed once and named no case: the receipt (land-mxzb3842-xcdk) kept only the…
+- NS-704: Tests that need hsr (native-truth, lint-parity, front-provider-scale: 23 tests) are skipped by every landing…
+
+### Other
+
+- NS-431: Capture quick, triage deliberate (external review): hs note returns at once with a durable receipt and…
+
+Commits since v0.3.16:
+
+- d8b18a6 S-22's retro, its action placed
+- 8c2ee39 Baselines after the teams lane
+- c283148 Land NS-704 NS-648 NS-532 NS-431: close their register items
+- d0f7ed6 NS-704: the tests that need hsr are run by the gate, and .git is no input
+- 455d9fe NS-648: a report says what it needs, and its page asks for it
+- 7648c4f NS-648: hs site shows the code's risk, how defects were found, and every report
+- 6ae7d18 NS-532 NS-431: a backlog on GitHub, and notes that become items
+- 5a3e02b Baselines after the found lane; NS-701 reopened, NS-704 filed
+- a24613d Land NS-703 NS-702 NS-701 NS-700 NS-650 NS-375 NS-587: close their register items
+- 286f9bf NS-703: a run keeps only the short id git gave it, so hs and hsr name a landing's commit alike
+- ec6a278 NS-703: a failed parity check names its cases on (fail) lines
+- 4dc96f1 NS-702: lint's findings, open questions, design documents and id leases are tables
+- 6e7cafe NS-701: hs ratchets --update reuses the pass a landing has just earned
+- e3590da NS-700 NS-650 NS-375 NS-587: how defects were found, items partly done, a team's register
+- afc7efc NS-703: the cause
+- adcb81b S-22: NS-703 added, it stopped the sprint's own landing
+- acf8324 NS-703: filed, a parity failure that named no case
+- ff82ce6 S-22: the share is a fifth
+- b78dc94 Close S-21 on v0.3.16; plan S-22: less to wait for, more to ask
+
 ## v0.3.16 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.16/install.sh | sh`
