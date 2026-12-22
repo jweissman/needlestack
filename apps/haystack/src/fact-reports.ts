@@ -86,6 +86,11 @@ select b.file, b.name test, count(distinct b.sha) commits from bad b where exist
 (select 1 from recent r join test_file f on f.run = r.key and f.file = b.file join test_case c on c.test_file = f.id where r.sha = b.sha and c.name = b.name and c.status = 'passed')
 group by b.file, b.name order by commits desc, b.file`,
   },
+  "landing-flakes": {
+    description: "tests that failed in a landing's suite here and passed alone, with the load per core they failed at",
+    sql: `select f.file, f.test, count(*) times, min(f.load) lowest_load, max(f.load) highest_load, substr(max(l.at), 1, 10) last_seen
+from landing_flake f join landing l on l.key = f.landing group by f.file, f.test order by times desc, last_seen desc`,
+  },
   "failing-gates": {
     description: "gates and support tasks here by how often they failed, with their usual time",
     params: { times: 1 },

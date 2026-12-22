@@ -6,6 +6,7 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/.
 
+import type { Excuses, Flake } from "./flakes.ts";
 import { entering } from "./observation.ts";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -57,6 +58,8 @@ export interface Landing {
   gateRuns: number;
   /** NS-623: the gate failed with every test timing out (a stalled machine) and ran again; what the first run printed. */
   stalled?: string[];
+  /** NS-656: tests that failed in the gate's suite and passed when their file ran alone. The landing did not fail for them. */
+  flakes?: Flake[];
   /** NS-612: where the time went, in ms: waiting for the machine slot, stacking and preparing the candidate up to the first gate attempt, and each gate attempt (stall retries and bisect trials included). */
   timing?: { slotMs: number; candidateMs: number; gateMs: number[] };
   status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
@@ -120,7 +123,7 @@ export interface ConfigChange {
   /** Removed and changed, and the baselines lowered: what makes this batch need --accept-config. */
   loosened: string[];
   /** Set when a person passed --accept-config. */
-  accepted?: { by: string; at: string };
+  accepted?: { by: string; at: string; reason?: string };
 }
 
 export interface LandOptions {
@@ -129,6 +132,8 @@ export interface LandOptions {
   dryRun?: boolean;
   /** A person approves what the batch's .haystack change loosens in the landing gate (NS-388). */
   acceptConfig?: boolean;
+  /** Why, kept with the acceptance. */
+  acceptReason?: string;
   /** NS-559: a person names the recent trunk files this batch deletes, with why. */
   allowReverts?: string;
   /** Test seam (NS-459): the directory taken as the running hs's own source. Defaults to this module's app directory. */
@@ -220,7 +225,8 @@ function definitions(config: RunContext["config"], req: string): Record<string, 
   if (req === "boundaries") return table(config.boundary);
   if (head === "boundary") return table(config.boundary, arg);
   if (head === "measure") return table(config.measure, arg.split(/\s/)[0]);
-  if (head === "repo") return table(config.support, arg);
+  // The task that may excuse a failure (NS-656) is part of what the gate is.
+  if (head === "repo") return { ...table(config.support, arg), ...table(config.support, config.support?.[arg]?.alone ?? arg) };
   return {};
 }
 
@@ -386,6 +392,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let trunkGate: GateResult | undefined;
   let gateRuns = 0;
   const stalls: string[] = [];
+  const flakes: Flake[] = [];
   const gateMs: number[] = [];
   const began = performance.now();
   const slotBefore = slotWaited();
@@ -521,7 +528,9 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     const judge = async (h: string, failFast = false): Promise<{ gate: GateResult; change?: ConfigChange }> => {
       const { cfg, found } = await assess(h);
       const { name, gate: g } = landGate(cfg);
-      const run = () => runGate({ ...ctx, root: wt, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast });
+      // A test file the batch itself changes is judged as it ran.
+      const excuses: Excuses = { changed: new Set(git(wt, "diff", "--name-only", from, h).split("\n")), found: flakes };
+      const run = () => runGate({ ...ctx, root: wt, excuses, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast });
       const timed = async () => {
         const t0 = performance.now();
         firstGate ??= t0;
@@ -606,7 +615,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       }
     }
     // A lane cannot loosen its own gate: what it removed or changed lands only with a person's --accept-config.
-    if (gate?.passed && change?.loosened.length && opts.acceptConfig) change.accepted = { by: whoAmI(root), at: new Date().toISOString() };
+    if (gate?.passed && change?.loosened.length && opts.acceptConfig) change.accepted = { by: whoAmI(root), at: new Date().toISOString(), ...(opts.acceptReason?.trim() ? { reason: opts.acceptReason.trim() } : {}) };
     const refused = !!(gate?.passed && change?.loosened.length && !change.accepted);
     if (gate?.passed) {
       const days = config.land?.reverts_days ?? 3;
@@ -712,7 +721,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(flakes.length ? { flakes } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -855,7 +864,7 @@ export function renderLanding(l: Landing): string {
     for (const r of c.removed) lines.push(`  removed by this batch: ${r}`);
     for (const r of c.changed) lines.push(`  changed by this batch: ${r}`);
     for (const r of c.added) lines.push(`  added by this batch: ${r}`);
-    if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)`);
+    if (c.accepted) lines.push(`  loosening accepted by ${c.accepted.by} at ${c.accepted.at} (--accept-config)${c.accepted.reason ? `: ${c.accepted.reason}` : ""}`);
     if (c.loosened.length && c.diff) lines.push(...c.diff.split("\n").slice(0, 80).map((d) => `    ${d}`));
   }
   if (l.reverts?.allowed) lines.push(`  deletes ${l.reverts.files.length} file${l.reverts.files.length === 1 ? "" : "s"} ${l.trunk} touched in the last ${l.reverts.days} days (${l.reverts.files.slice(0, 5).join(", ")}), named by a person: ${l.reverts.allowed.reason} (--allow-reverts)`);
@@ -875,6 +884,7 @@ export function renderLanding(l: Landing): string {
   for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x))).lines) lines.push(`  gate: ${f}`);
   if (l.prepare?.ok) lines.push(`  ${l.prepare.line}`);
   if (l.stalled?.length) lines.push(`  the machine stalled: every failing test timed out together (${l.stalled[0]}), so the gate ran again`);
+  for (const f of l.flakes ?? []) lines.push(`  flake: ${f.file} › ${f.test} failed in repo:${f.task} at a load of ${f.load} per core and passed alone (hs facts report landing-flakes)`);
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
   else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);

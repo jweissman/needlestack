@@ -163,6 +163,8 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
     if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [commandText(task.command)], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };
+    // NS-656: only a landing excuses, and it says which tests and at what load.
+    if (t.flakes) return { passed: true, detail: [], observations: [{ id: req, value: `${t.flakes.length} failed in the suite and passed alone: ${t.flakes.map((f) => `${f.file} › ${f.test}`).join(", ")}`, sources: [commandText(task.command), commandText(ctx.config.support[task.alone!]!.command)], revision: ctx.revision, at, execution: "ran" }], next: [`hs run ${req}`] };
     // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
     // NS-601: the last stderr lines say why (npm prints its banner on stdout and the real error on stderr); stdout's tail only when stderr said nothing.
     const { tail = [], fails = [], stderr = [] } = r.outputs as { tail?: string[]; fails?: string[]; stderr?: string[] };

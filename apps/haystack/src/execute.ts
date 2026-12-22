@@ -1,6 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
+import { type Excuses, type Flake, passAlone } from "./flakes.ts";
 import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
 import { commandForm, commandText, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent, type RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
@@ -31,6 +32,8 @@ export interface RunContext {
   policy?: Policy;
   /** The support tasks this gate run has already run, by name (NS-450): a task runs once however many requirements read it. Set by runGate. */
   tasks?: Map<string, Promise<TaskRun>>;
+  /** Set by a landing: a test file that fails a suite may pass alone, and is then a flake (flakes.ts, NS-656). */
+  excuses?: Excuses;
 }
 
 /** What one run of a support task left: its receipt (none when the cache answered) and its output, stdout and stderr together. */
@@ -44,6 +47,8 @@ export interface TaskRun {
   globs?: string[];
   /** Read from this gate run's earlier run of the same task. */
   again?: boolean;
+  /** The run failed, and every test that failed passed when its file ran alone (NS-656). */
+  flakes?: Flake[];
 }
 
 /** The lines of a pass a cache entry keeps: enough for a summary at the end. */
@@ -87,7 +92,13 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
     });
     const output = lines.join("\n");
     if (pass && receipt.status === "passed") keepPass(ctx.root, name, pass.digest, ctx.revision, lines.slice(-KEPT_LINES).join("\n").slice(-KEPT_CHARS));
-    return { receipt, output, globs };
+    let flakes: Flake[] | undefined;
+    if (receipt.status === "failed" && ctx.excuses && task.alone) {
+      const alone = async (file: string) => (await execute(ctx, gateWords({ run: `gate-${gateName}-${task.alone}-${Date.now().toString(36)}`, capability: `repo:${task.alone}`, args: [file], origin: "requested" }), () => {})).status === "passed";
+      flakes = await passAlone(ctx.root, name, output, ctx.excuses, alone);
+      if (flakes) ctx.excuses.found.push(...flakes);
+    }
+    return { receipt, output, globs, ...(flakes ? { flakes } : {}) };
   };
   const run = go(true);
   memo.set(name, run);
@@ -110,11 +121,16 @@ export interface Request {
  * NS-517: the requests that entered at a person's terminal (or from hs's own landing queue), and so may carry words.
  * A request is marked by being passed through terminalWords / queueWords, which only those two entry points call;
  * an MCP call, a job or a request built anywhere else is not in the set, and the one check in executeOnce refuses
- * its args. `origin: "direct"` is not the proof: MCP sets it too.
+ * its args. `origin: "direct"` is not the proof: MCP sets it too. (A gate's one use of words, a failed test file's own path, is marked here.)
  */
 const withWords = new WeakSet<Request>();
 /** The CLI entry point's mark: `hs <task> WORDS` passes the words as "$@". */
 export function terminalWords(req: Request): Request {
+  withWords.add(req);
+  return req;
+}
+/** The gate's mark (NS-656): the path of one existing test file, given to the task that [support.X] alone names. */
+function gateWords(req: Request): Request {
   withWords.add(req);
   return req;
 }
@@ -496,12 +512,15 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
     const more = [...r.output.matchAll(new RegExp(extra, "gm"))].map((m) => Number(m[1] ?? m[0])).filter((n) => Number.isFinite(n));
     reading += more.at(-1) ?? 0;
   }
-  const kept = (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails?.filter((l) => /\(fail\)/.test(l));
+  const baseline = await readBaseline(ctx.root, ratchet);
+  // NS-656: a test that passed alone counts as it would have: each moves the reading back by one, never past the baseline.
+  if (r.flakes && baseline !== undefined && judge(base.compare, reading, baseline) === "regressed")
+    reading = reading < baseline ? Math.min(baseline, reading + r.flakes.length) : Math.max(baseline, reading - r.flakes.length);
+  const kept = r.flakes ? undefined : (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails?.filter((l) => /\(fail\)/.test(l));
   const failed = kept?.length ? { task: `repo:${task}`, fails: kept } : undefined;
   recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: reading, cached: !!r.hit });
   const lost = ratchet.baseline ? lostAt(ctx.root, ratchet.baseline) : undefined;
   if (lost) return { ...base, reading, status: "error", detail: `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})`, lost };
-  const baseline = await readBaseline(ctx.root, ratchet);
   const existence = isExistence(base.compare, baseline) || undefined;
   return { ...base, reading, baseline, status: judge(base.compare, reading, baseline), cached: !!r.hit, existence, ...(failed ? { failed } : {}) };
 }

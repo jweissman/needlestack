@@ -28,6 +28,14 @@ heavy = true
 # leaves *.test.ts out): a stale pass that hides a failure costs more than a slow run. hs gate --fresh runs it anyway. The land
 # gate runs the suite on the integration head, whose files differ from every earlier run, so it never reuses a lane's pass.
 cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**"]
+# NS-656: a landing runs a failed test file once more by itself; if it passes, the failure is recorded as a flake and does not fail the batch.
+alone = "test_file"
+
+[support.test_file]
+description = "The test files it is given, alone: hs support test_file PATH"
+command = 'bun test --timeout 20000 "$@"'
+shell = true
+permissions = ["repository:read"]
 
 [support.check]
 description = "Typecheck the whole project"

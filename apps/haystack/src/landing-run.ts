@@ -222,7 +222,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   }
   for (const n of names) if (!(await findChange(root, n))) return { failed: `${n} is not a lane or a local branch, which hs land needs (declare [land] queue_support to land other refs)` };
   try {
-    const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig, allowReverts: item.allowReverts?.reason });
+    const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig, acceptReason: item.acceptConfig?.reason, allowReverts: item.allowReverts?.reason });
     const phases: Phases | undefined = l.timing ? l.timing : undefined;
     const lost = (e: Executed): Executed => (phases ? { ...e, phases } : e);
     if (l.status === "landed") {

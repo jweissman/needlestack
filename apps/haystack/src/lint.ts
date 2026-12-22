@@ -70,6 +70,8 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   }
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
+    if (task.alone !== undefined && !config.support?.[task.alone]) add("error", `.haystack [support.${name}]`, "support-alone", `support task ${name} runs a failed file alone with ${task.alone}, which is not a declared support task`);
+  for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.permissions === undefined) add("warning", `.haystack [support.${name}]`, "support-permissions", `support task ${name} declares no permissions: agents and MCP cannot run it; add permissions = [...]`);
   // NS-299: a command with shell syntax says so (shell = true) or becomes an argv array. Undeclared still runs through the shell for now.
   for (const [table, entries] of [["support", config.support], ["pin", config.pin], ["measure", config.measure], ["ratchet", config.ratchet]] as const)

@@ -81,6 +81,8 @@ export interface SupportTask {
   cache_inputs?: string[];
   /** NS-542: true: running the task first takes one of the machine's slots ([machine]), so heavy runs queue instead of piling on. Not in CI or with --pure. */
   heavy?: boolean;
+  /** NS-656: for a task that runs a whole test suite: the support task that runs the files it is given ("$@"). A landing gives a failed file one run alone. */
+  alone?: string;
   /** Seconds before the command's whole process group is killed (default 1200). Also on pins, measures and ratchets. */
   timeout?: number;
 }

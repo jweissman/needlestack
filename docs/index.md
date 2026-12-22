@@ -66,6 +66,7 @@ where they say so.
 | --- | --- |
 | [2026-12-09: verify is one gate](decisions/2026-12-09-verify-is-one-gate.md) | **In force:** verify means the verify gate everywhere (hs, kernel, receipts, hsr); pure mode judges the same requirements from recorded observations, unknown where none |
 | [2026-12-21: a warehouse of facts](decisions/2026-12-21-a-warehouse-of-facts.md) | **In force:** `facts.db` (SQLite) holds history and joins as a rebuildable projection; GitHub is mirrored by one collector; everyday reads stay in memory. Reopens point 5 of reads are observations |
+| [2026-12-21: a failed test gets one run alone](decisions/2026-12-21-a-failed-test-gets-one-run-alone.md) | **In force:** a landing runs each failed test file once by itself; a pass is recorded as a flake with the load. Never for a file the batch changed; never in CI. |
 | [2026-12-17: retire pals](decisions/2026-12-17-retire-pals.md) | **In force:** pals is retired and tagged `pals-final`; needle keeps what it imported; hs drops what served only pals |
 | [2026-12-09: haystack alone](decisions/2026-12-09-haystack-alone.md) | **In force:** needle and pals are frozen in this repository; hs is the product until it integrates. The workstreams are `hs streams` |
 | [2026-12-07: maturity is dependable promises](decisions/2026-12-07-maturity-is-dependable-promises.md) | Six promises becoming dependable, not more of the vision implemented |

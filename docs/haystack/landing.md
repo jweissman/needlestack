@@ -345,3 +345,27 @@ heavy = true
 - In CI (`CI=true`) and with `--pure` no slot is taken, and a task served from the cache never needs one. Without `[machine]`, only heavy tasks take a slot, and then with the defaults.
 - `hs support slots [--json]` lists them: free or held, by which task in which checkout, for how long, and whether the holder is alive.
 - An adopter with its own lock keeps it: wrap the command instead of declaring `heavy`, e.g. `command = "scripts/machine/heavy.sh bun test"`.
+
+## A test that fails under load and passes alone (NS-656)
+
+A test about time can fail in a landing's suite for nothing the batch did. The task that runs the suite may name another that runs the files it is given:
+
+```toml
+[support.test]
+command = "bun test --parallel --timeout 20000"
+alone = "test_file"
+
+[support.test_file]
+command = 'bun test --timeout 20000 "$@"'
+shell = true
+permissions = ["repository:read"]
+```
+
+When the suite fails in a landing's gate, each failed file then gets one run by itself. If they all pass, the requirement holds and every such test is recorded in the landing's receipt and printed: `flake: FILE › TEST failed in repo:test at a load of 2.4 per core and passed alone`. `hs facts report landing-flakes` counts them, with the loads they failed at, so a test that keeps doing it is seen and fixed.
+
+- The failure stands when a file fails alone, when more than three files failed, when an error happened outside any test, or when the run's output does not name every failure with its file (bun's output is what hs reads).
+- **A test file the batch changed is never excused.** A new test that only passes alone is the batch's own fault.
+- Only a landing does this. `hs verify`, `hs gate` and CI report the failure as it is.
+- A ratchet that reads the suite's output counts an excused test as passing, and never goes past its baseline by it.
+- What this can miss: a batch that makes some other file's test fail only beside the rest of the suite. It lands, with the flake in the receipt and on screen, and CI on trunk runs the whole suite without excuses.
+- Adding `alone`, or changing the task it names, is a change to the landing gate, so it needs `--accept-config`.

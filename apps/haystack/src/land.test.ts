@@ -274,13 +274,14 @@ describe("hs land, a lane that changes the gate (NS-388)", () => {
     expect(text).toContain('-requires = ["repo:test", "repo:strict"]');
     expect(text).toContain("--accept-config");
 
-    const l = await land(ctx, ["NS-9"], { acceptConfig: true });
+    const l = await land(ctx, ["NS-9"], { acceptConfig: true, acceptReason: "strict is retired" });
     expect(l.status).toBe("landed");
     expect(l.gate?.requirements.map((r) => r.requirement)).toEqual(["repo:test"]); // trunk's removed requirement was not run
     const receipt = await Bun.file(l.receipt).json();
     expect(receipt.config.removed).toEqual(["repo:strict"]);
     expect(receipt.config.accepted.by).toBeTruthy();
     expect(receipt.config.accepted.at).toBeTruthy();
+    expect(receipt.config.accepted.reason).toBe("strict is retired");
     expect(sh(ctx.root, "rev-parse", "main")).not.toBe(before);
   });
 

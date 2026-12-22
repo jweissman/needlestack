@@ -13,7 +13,7 @@ import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { haystackDir, isPure } from "./state.ts";
 
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
@@ -27,6 +27,7 @@ create table invocation (key text primary key, source text not null, at text, co
 create table queue_event (key text primary key, source text not null, entry text, kind text, at text, by text, from_state text, to_state text, reason text);
 create table landing (key text primary key, source text not null, at text, trunk text, status text, base text, head text, gate_runs integer, gate_passed integer, gate_ms real);
 create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
+create table landing_flake (landing text not null, source text not null, task text, file text, test text, load real);
 create table item_event (source text not null, item text, change text, from_state text, to_state text, at text, sha text, kind text, what text, subject text);
 create table ci_run (key text primary key, source text not null, run integer, attempt integer, workflow text, path text, event text, branch text, sha text, conclusion text,
   at text, completed_at text, observed_at text, reports text);
@@ -47,7 +48,7 @@ create index landing_item on landing_change (item);
 create index item_at on item_event (item, at);
 `;
 /** The tables that hold facts, in the order hs facts lists them. */
-export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "item_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
+export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "landing_flake", "item_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -179,6 +180,7 @@ export async function warehouse(root: string, register?: HaystackConfig["registe
 
       const landings = join(shared, "landings");
       const landing = db.prepare("insert or replace into landing values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      const flake = db.prepare("insert into landing_flake values (?, ?, ?, ?, ?, ?)");
       const change = db.prepare("insert into landing_change values (?, ?, ?, ?, ?, ?, ?)");
       for (const name of existsSync(landings) ? readdirSync(landings) : []) {
         const file = join(landings, name);
@@ -193,6 +195,7 @@ export async function warehouse(root: string, register?: HaystackConfig["registe
         const ms = Array.isArray(l.timing?.gateMs) ? l.timing.gateMs.reduce((n: number, x: number) => n + x, 0) : null;
         landing.run(id, file, str(l.at), str(l.trunk), str(l.status), str(l.from), str(l.head), num(l.gateRuns), bit(l.gate?.passed), ms);
         for (const c of Array.isArray(l.changes) ? l.changes : []) change.run(id, file, str(c.name), str(c.item), str(c.branch), num(c.commits), str(c.status));
+        for (const f of Array.isArray(l.flakes) ? l.flakes : []) flake.run(id, file, str(f.task), str(f.file), str(f.test), num(f.load));
         keep.run(file, 0, "", now);
       }
 
@@ -256,6 +259,7 @@ export interface TableState {
 /** Where a table's times are, when its own rows carry none. */
 const AT: Partial<Record<(typeof FACT_TABLES)[number], string>> = {
   landing_change: "landing_change c join landing l on l.key = c.landing",
+  landing_flake: "landing_flake f join landing l on l.key = f.landing",
   ci_job: "ci_job j join ci_run r on r.key = j.run",
   test_file: "test_file f join ci_run r on r.key = f.run",
   test_case: "test_case c join test_file f on f.id = c.test_file join ci_run r on r.key = f.run",
