@@ -5,7 +5,7 @@ import type { Call, Command } from "../registry.ts";
 const SHOWN = 15;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
-  const { known, predictions, run } = await import("../../proofs.ts");
+  const { known, notEarned, predictions, run } = await import("../../proofs.ts");
   const ctx = await call.context();
   const { atlasPins } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");
@@ -16,26 +16,34 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   // A path as typed from the root, ./ or not.
   const named = (words: string[]) => words.map((w) => w.replace(/^\.\//, ""));
 
-  if (call.action === "run") {
+  if (call.action === "run" || call.action === "due") {
     const words = named(call.o.words.slice(2));
     if (!words.length) return undefined;
     const specs = words.length === 1 && words[0] === "all" ? specsOf(await pins()) : words;
-    const there = specs.filter((s) => !/^(\.\.)?\//.test(s) && existsSync(join(ctx.root, s)));
+    let there = specs.filter((s) => !/^(\.\.)?\//.test(s) && existsSync(join(ctx.root, s)));
     const bad = specs.filter((s) => !isSpec(s) || (words[0] !== "all" && !there.includes(s)));
     if (bad.length) {
       console.error(`hs proofs run: not a spec file under the root that bun can run: ${bad.slice(0, 3).join(", ")}`);
       return 2;
     }
+    let proved: string[] = [];
+    if (call.action === "due") {
+      const no = notEarned(ctx.root);
+      if (no) return console.error(`hs proofs due: ${no}`), 1;
+      proved = known(ctx.root, there).specs.filter((k) => k.state === "proved").map((k) => k.spec);
+      there = there.filter((s) => !proved.includes(s));
+      if (!call.json) console.log(`${proved.length} not run: they passed, and nothing they read has changed`);
+    }
     const slots = await import("../../slots.ts");
     const go = (slot?: string) => run(ctx.root, there, ctx.revision, slot);
-    const r = there.length > 10 && !slots.slotsOff()
+    const r = !there.length ? { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "" } : there.length > 10 && !slots.slotsOff()
       ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: "proofs", root: ctx.root }, go)
       : await go();
-    if (call.json) console.log(JSON.stringify({ schema: 1, ran: there.length, failed: r.failed, skippable: r.skipped, wrong: r.wrong, ms: r.ms }, null, 2));
+    if (call.json) console.log(JSON.stringify({ schema: 1, ran: there.length, ...(call.action === "due" ? { proved } : {}), failed: r.failed, skippable: r.skipped, wrong: r.wrong, ms: r.ms }, null, 2));
     else {
       if (r.failed.length) console.log(r.output.trimEnd().split("\n").filter((l) => /\(fail\)|error:/i.test(l)).slice(0, 40).join("\n"));
       console.log(`${there.length} specs run in ${(r.ms / 1000).toFixed(1)} s: ${there.length - r.failed.length} passed, ${r.failed.length} failed${r.failed.length ? `\n  ${r.failed.join("\n  ")}` : ""}`);
-      console.log(`  a lookup would have skipped ${r.skipped} (${(r.skippedMs / 1000).toFixed(1)} s of spec time)${r.wrong.length ? `, and been wrong about ${r.wrong.length}: ${r.wrong.join(", ")}` : r.skipped ? ", and been right about each" : ""}`);
+      if (call.action === "run") console.log(`  a lookup would have skipped ${r.skipped} (${(r.skippedMs / 1000).toFixed(1)} s of spec time)${r.wrong.length ? `, and been wrong about ${r.wrong.length}: ${r.wrong.join(", ")}` : r.skipped ? ", and been right about each" : ""}`);
     }
     return r.failed.length ? 1 : 0;
   }
@@ -76,10 +84,12 @@ export const command: Command = {
     "proofs [SPEC ...] [--json]            looked up, nothing runs: proved (it passed, and all it read is unchanged), failed, or must run",
     "proofs run SPEC ...|all [--json]      run them isolated and record what each read (all: every spec a pin names); it runs every one,",
     "                                      and says which a lookup would have skipped, and whether that would have been wrong",
+    "proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone",
+    "                                      has 10 full runs that would have skipped something, with none wrong in 30 days",
   ],
   reads: ["pins"],
   beyond: ["proof runs"],
-  examples: ["proofs", "proofs run test/tokenizer.test.ts", "proofs run all"],
+  examples: ["proofs", "proofs run all", "proofs due all"],
   see: ["pins", "validate", "verify"],
   run: proofsRun,
 };

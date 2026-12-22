@@ -19,7 +19,7 @@ import { isPure } from "./state.ts";
 
 const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 2];
 const TIMEOUT_MS = 30_000;
-const KEEP_MS = 90 * 86_400_000;
+const [KEEP_MS, WINDOW_MS, EARNED] = [90 * 86_400_000, 30 * 86_400_000, 10];
 
 /** How it was looked at (f, l, L, g as in spec-reads.ts; v: the runtime), the path from the root, and what was there. */
 type Input = [how: string, path: string, state: string];
@@ -176,19 +176,29 @@ export function known(root: string, specs?: string[], also: string[] = []): { sp
 }
 
 /** The runs so far: how many specs they would have skipped, and which of those failed. */
-export function predictions(root: string): { runs: number; skipped: number; wrong: { at: string; spec: string }[] } {
-  const out = { runs: 0, skipped: 0, wrong: [] as { at: string; spec: string }[] };
+export function predictions(root: string): { runs: number; tested: number; skipped: number; wrong: { at: string; spec: string }[] } {
+  const out = { runs: 0, tested: 0, skipped: 0, wrong: [] as { at: string; spec: string }[] };
   const dir = dirOf(root);
   if (!dir || !existsSync(join(dir, LOG))) return out;
   for (const l of readFileSync(join(dir, LOG), "utf8").split("\n")) {
     try {
       const r = JSON.parse(l) as { at: string; skipped: number; wrong: string[] };
       out.runs++;
+      if (r.skipped) out.tested++;
       out.skipped += r.skipped;
       out.wrong.push(...r.wrong.map((spec) => ({ at: r.at, spec })));
     } catch {}
   }
   return out;
+}
+
+/** Why `due` may not skip here yet, if it may not: a clone earns it with runs that skipped nothing and were right (NS-668). */
+export function notEarned(root: string, now = Date.now()): string | undefined {
+  if (process.env.CI) return "CI runs every spec: hs proofs run";
+  const { tested, wrong } = predictions(root);
+  const lately = wrong.filter((w) => now - Date.parse(w.at) < WINDOW_MS);
+  if (lately.length) return `a lookup was wrong about ${lately.at(-1)!.spec} on ${lately.at(-1)!.at.slice(0, 10)}; nothing is skipped for 30 days after that`;
+  return tested < EARNED ? `${tested} of the ${EARNED} full runs that would have skipped something are recorded here; hs proofs run adds one` : undefined;
 }
 
 export interface Ran { specs: Known[]; failed: string[]; skipped: number; skippedMs: number; wrong: string[]; ms: number; output: string }

@@ -253,14 +253,16 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
   hs proofs [SPEC ...] [--json]            looked up, nothing runs: proved (it passed, and all it read is unchanged), failed, or must run
   hs proofs run SPEC ...|all [--json]      run them isolated and record what each read (all: every spec a pin names); it runs every one,
                                            and says which a lookup would have skipped, and whether that would have been wrong
+  hs proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone
+                                           has 10 full runs that would have skipped something, with none wrong in 30 days
 
   group     core
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel pins · beyond the kernel: proof runs
 
   examples  hs proofs
-            hs proofs run test/tokenizer.test.ts
             hs proofs run all
+            hs proofs due all
   see also  hs pins, hs validate, hs verify
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```

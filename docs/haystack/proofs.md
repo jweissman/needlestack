@@ -15,9 +15,12 @@ A spec is **proved** when its last run passed and everything it read is unchange
 the directories it listed, the files it looked for that were not there, the lockfile, the bun and package settings, and bun
 itself. Lanes of one clone share the record, so a spec proved in a lane is proved on the trunk that took the same files.
 
-**Nothing is skipped yet.** `hs proofs run` runs every spec it is given and says which a lookup would have skipped, and
-whether any of those failed. `hs proofs` ends with the count so far. Skipping waits until that count has stayed at none
-wrong for long enough to be believed.
+`hs proofs run` runs every spec it is given, and says which a lookup would have skipped and whether any of those failed.
+`hs proofs` ends with the count so far.
+
+`hs proofs due` runs only the specs that are not proved, and says how many it left out. It is for a person's inner loop: use
+`hs proofs run`, or the suite, for a landing. It refuses in CI, and until this clone has ten full runs that would have
+skipped something with none wrong in the last 30 days. One wrong lookup stops it again for 30 days.
 
 ## What always runs
 

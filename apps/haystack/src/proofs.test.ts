@@ -98,13 +98,14 @@ test("every run runs every spec, and says which a lookup would have skipped and 
   expect(right).toMatchObject({ failed: [], skipped: 2, wrong: [] });
   // An edit that is seen is not skipped, so its failure is no wrong prediction.
   put("data/j.json", '{"a":2}');
+  await Bun.sleep(5); // an edit in the run's own first millisecond would be one made during it
   expect(await run(root, ["named.test.ts", "json.test.ts"], "r3")).toMatchObject({ failed: ["json.test.ts"], skipped: 1, wrong: [] });
   expect(state("json.test.ts").state).toBe("failed");
   // What the recorder cannot see (the environment) makes a prediction wrong, and the run says so.
   put("env.test.ts", `${T}test("a", () => expect(process.env.HAYSTACK_PROOFS_TEST).toBeUndefined());`);
   await Bun.sleep(5);
   await run(root, ["env.test.ts"], "r4");
-  expect(state("env.test.ts").state).toBe("proved");
+  expect(state("env.test.ts")).toMatchObject({ state: "proved" });
   process.env.HAYSTACK_PROOFS_TEST = "1";
   try {
     expect(await run(root, ["env.test.ts"], "r5")).toMatchObject({ failed: ["env.test.ts"], skipped: 1, wrong: ["env.test.ts"] });
@@ -114,6 +115,36 @@ test("every run runs every spec, and says which a lookup would have skipped and 
   const after = predictions(root);
   expect(after.runs - first.runs).toBe(4);
   expect(after.wrong.map((w) => w.spec)).toEqual(["env.test.ts"]);
+}, 60_000);
+
+test("only specs that are due run, and only after ten full runs that were right: never in CI, nor for 30 days after a wrong one", async () => {
+  const log = join(root, ".git", "haystack", "proofs.ndjson");
+  const was = readFileSync(log, "utf8");
+  const runs = (n: number, wrong: string[] = [], at = new Date().toISOString()) => Array.from({ length: n }, () => `${JSON.stringify({ at, skipped: 1, wrong })}\n`).join("");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "CI")) as Record<string, string>;
+  const due = (more: Record<string, string> = {}) => {
+    const r = Bun.spawnSync([process.execPath, new URL("../../../bin/hs", import.meta.url).pathname, "--root", root, "proofs", "due", "named.test.ts", "json.test.ts", "--json"], { cwd: root, env: { ...env, ...more }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    return { code: r.exitCode, err: r.stderr.toString(), out: r.stdout.toString() };
+  };
+  try {
+    writeFileSync(log, runs(9) + `${JSON.stringify({ at: "2026-01-01T00:00:00Z", skipped: 0, wrong: [] })}\n`);
+    expect(due()).toMatchObject({ code: 1, err: expect.stringContaining("9 of the 10") });
+    writeFileSync(log, runs(10) + runs(1, ["named.test.ts"]));
+    expect(due()).toMatchObject({ code: 1, err: expect.stringContaining("wrong about named.test.ts") });
+    writeFileSync(log, runs(10) + runs(1, ["named.test.ts"], new Date(Date.now() - 31 * 86_400_000).toISOString()));
+    expect(due({ CI: "true" })).toMatchObject({ code: 1, err: expect.stringContaining("CI runs every spec") });
+    put("data/j.json", '{"a":1}');
+    await Bun.sleep(5);
+    due(); // whatever these two needed
+    expect(JSON.parse(due().out)).toMatchObject({ ran: 0, proved: ["json.test.ts", "named.test.ts"], failed: [] });
+    put("data/j.json", '{"a":3}');
+    await Bun.sleep(5);
+    const broke = due();
+    expect(broke.code).toBe(1);
+    expect(JSON.parse(broke.out)).toMatchObject({ ran: 1, proved: ["named.test.ts"], failed: ["json.test.ts"] });
+  } finally {
+    writeFileSync(log, was);
+  }
 }, 60_000);
 
 test("hs proofs counts the pins those specs prove, runs only spec files under the root, and an agent's tool cannot run any", async () => {
