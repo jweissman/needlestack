@@ -1,0 +1,12 @@
+# A repository whose backlog is its GitHub issues. hs reads them; GitHub stays where they are filed and closed.
+[register]
+sources = ["provider:issues"]
+adapter = "issues"
+
+[provider.issues]
+command = "bun scripts/issues-provider.ts"
+patch = "bun scripts/issues-adapter.ts"
+cache_ttl = "10m"          # the world outside the repository moves on its own: ask again after ten minutes
+
+[gate.verify]
+requires = ["lint", "register: no open P0"]

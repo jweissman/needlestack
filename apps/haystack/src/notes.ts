@@ -96,6 +96,18 @@ export async function planTriage(root: string, config: RegisterConfig, match: st
   return { path, next: lines.join("\n"), marked };
 }
 
+/** Marks one note as carried by an item, under the notes lock and from a fresh read: the note itself, not every note that says the same. */
+export async function markNote(root: string, config: RegisterConfig, note: Note, to: string): Promise<void> {
+  await withLock(root, "notes", async () => {
+    const path = notesPath(config);
+    const now = (await readNotes(root, config)).find((n) => !n.triaged && n.at === note.at && n.text === note.text && n.author === note.author);
+    if (!now) throw new Error(`${to} is written, but the note it came from is no longer there untriaged; mark it by hand if it still is (hs notes)`);
+    const lines = (await Bun.file(`${root}/${path}`).text()).split("\n");
+    lines[now.line - 1] = `${lines[now.line - 1]!.trimEnd()} → ${to}`;
+    await writeAtomic(`${root}/${path}`, lines.join("\n"));
+  });
+}
+
 /** Applies a triage under the notes lock, from a fresh read: the notes marked are the ones there now (NS-423). */
 export async function applyTriage(root: string, config: RegisterConfig, match: string, to: string): Promise<{ path: string; marked: Note[] }> {
   return withLock(root, "notes", async () => {

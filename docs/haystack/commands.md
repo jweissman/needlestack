@@ -810,6 +810,9 @@ hs plan — size a piece of work, find its register rows, propose the missing on
 hs notes — untriaged notes; notes triage marks the ones an item carries
 
   hs notes [--all] [--grep PATTERN] [--json]  untriaged notes (--all: every note; --grep: those that match)
+  hs notes triage --grep TEXT                 the untriaged notes that say TEXT, and what each reads like (asks the local model)
+  hs notes triage --grep TEXT --new [--what W] [--kind K] [--pri P] [--capability C] [--apply]
+                                           make the one note that says TEXT an item, and mark it so
   hs notes triage --grep TEXT --to ID|none [--apply]
                                            mark the notes that say TEXT as carried by an item (or none: REASON)
 

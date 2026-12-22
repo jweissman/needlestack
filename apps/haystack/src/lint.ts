@@ -194,7 +194,11 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       }
       const got = await providerRows(root, source, provided);
       if (!got) {
-        if (provided) add("error", source, "missing-source", "the provider gave no items; a configured source is required, never read as empty");
+        if (provided) {
+          // Why, in the run's own words: a gate with no pins requirement shows it nowhere else.
+          const why = (await import("./providers.ts")).lastAttempt(root, name)?.faults[0];
+          add("error", source, "missing-source", `the provider gave no items${why ? ` (${why})` : ""}; a configured source is required, never read as empty`);
+        }
         else {
           // Once a result was accepted, losing it is a storage failure, not a beginning (Kyrie, PR #2).
           const { selectProviders } = await import("./providers.ts");

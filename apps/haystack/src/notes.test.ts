@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addNote, applyTriage, planTriage, readNotes } from "./notes.ts";
+import { addNote, applyTriage, markNote, planTriage, readNotes } from "./notes.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-notes-"))));
@@ -71,3 +71,42 @@ test("the real docs/notes.md reads as triaged exactly where the old parser read 
   );
   expect(now.filter((n) => n.triaged).length).toBe(old.filter((m) => m![4]).length);
 });
+
+test("a note is written without asking a model; triage may ask, and makes one note one item, each naming the other (NS-431)", async () => {
+  let calls = 0;
+  const model = Bun.serve({ port: 0, fetch: async (r) => (calls++, Response.json({ data: ((await r.json()) as { input: string[] }).input.map(() => ({ embedding: [1, 0] })) })) });
+  const repo = mkdtempSync(join(tmpdir(), "hs-note-item-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: repo });
+    writeFileSync(join(repo, ".haystack"), '[register]\nsources = ["r.md"]\n');
+    writeFileSync(join(repo, "r.md"), "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| A-1 | the kitchen lamp flickers at night | defect | open | P2 |\n");
+    const hs = async (...a: string[]) => {
+      const p = Bun.spawn([process.execPath, join(import.meta.dir, "cli.ts"), "--root", repo, ...a], { cwd: repo, env: { ...process.env, HAYSTACK_EMBED_ENDPOINT: `http://127.0.0.1:${model.port}/v1` }, stdout: "pipe", stderr: "pipe" });
+      const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+      return { code: await p.exited, all: out + err };
+    };
+    expect((await hs("note", "-m", "the lamp in the kitchen flickers when it rains")).all).toContain("reads like A-1 (open)");
+    await hs("note", "-m", "the bell is late");
+    expect(calls).toBe(0);
+    const look = await hs("notes", "triage", "--grep", "lamp");
+    expect(look.all).toContain("1.00 A-1");
+    expect(look.all).toContain("--new");
+    expect(calls).toBe(1);
+    // A dry run shows the row and writes nothing.
+    const dry = await hs("notes", "triage", "--grep", "bell", "--new", "--kind", "defect", "--pri", "P3");
+    expect(dry.all).toMatch(/dry run: add A-2 .*the note marked → A-2/);
+    expect(await Bun.file(join(repo, "r.md")).text()).not.toContain("A-2");
+    const done = await hs("notes", "triage", "--grep", "bell", "--new", "--kind", "defect", "--pri", "P3", "--apply");
+    expect(done).toMatchObject({ code: 0 });
+    expect(await Bun.file(join(repo, "r.md")).text()).toMatch(/\| A-2 \| the bell is late \(note, \d{4}-\d\d-\d\d\) \| defect \| open \| P3 \|/);
+    const notes = await readNotes(repo, {});
+    expect(notes.map((n) => n.triaged)).toEqual([undefined, "A-2"]);
+    // Two notes that match are not one item, and a note gone meanwhile is said.
+    expect((await hs("notes", "triage", "--grep", "the", "--new", "--apply")).code).toBe(0); // only the lamp is left
+    expect((await hs("notes", "triage", "--grep", "the", "--new")).all).toContain("no untriaged note says");
+    await expect(markNote(repo, {}, notes[0]!, "A-9")).rejects.toThrow("no longer there untriaged");
+  } finally {
+    model.stop(true);
+    rmSync(repo, { recursive: true, force: true });
+  }
+}, 30_000);

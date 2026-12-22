@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAtlas } from "./atlas.ts";
 import { localState } from "./ledger.ts";
-import { acceptedResults, asPins, lastAttempt, lastProvided, providePins, providerSavedPath, publishAccepted, readAcceptedManifest, readManifest, type ProviderResult } from "./providers.ts";
+import { acceptedResults, asPins, lastAttempt, lastWords, lastProvided, providePins, providerSavedPath, publishAccepted, readAcceptedManifest, readManifest, type ProviderResult } from "./providers.ts";
 
 const { atlas } = parseAtlas("## I. World\n- `travel` Travel\n  - pin: a road joins → t.test.ts › road\n", "a.md");
 const atlasIds = new Set(["travel/a-road-joins"]);
@@ -155,4 +155,10 @@ describe("accepted provider generations (NS-608)", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+test("a provider's failure is told by the line that names it, not by the stack trace after it", () => {
+  expect(lastWords(["12 | throw new Error()", "error: gh issue list failed: no network", "      at run (/r/p.ts:9:40)", "", "Bun v1.4.4 (macOS arm64)"])).toBe("error: gh issue list failed: no network");
+  expect(lastWords(["TypeError: x is not a function", "    at p.js:3"])).toBe("TypeError: x is not a function");
+  expect(lastWords(["reading", "", "listen EPERM"])).toBe("reading listen EPERM");
 });

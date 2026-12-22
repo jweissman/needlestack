@@ -401,6 +401,12 @@ export const providerCommand = (p: ProviderConfig, revision: string) => `${p.com
 /** The key of a provider's result at a revision, the one its run was kept under; undefined when it declares nothing it depends on. */
 export const providerKey = (root: string, name: string, p: ProviderConfig, revision: string) => ruleKey(root, `provider:${name}`, providerCommand(p, revision), p);
 
+/** What a failed command said of why: the line that names an error (a script's stack trace and its runtime's version come after it), else its last two. */
+export function lastWords(tail: string[]): string {
+  const said = tail.filter((l) => l.trim());
+  return said.findLast((l) => /^\s*(?:error|[A-Z]\w*Error)\b[^:]*:/.test(l))?.trim() ?? said.slice(-2).join(" ");
+}
+
 /** Runs each provider's command once (cached by its inputs and the revision). Reading the output is separate. */
 export async function runProviders(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }): Promise<ProviderOutput[]> {
   const out: ProviderOutput[] = [];
@@ -412,7 +418,7 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
       const r = await o.run(p.command, p.timeout);
       ms = Math.round(performance.now() - began);
       if (r.timedOut || r.exitCode !== 0)
-        return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${r.tail.slice(-2).join(" ")}`.trim() };
+        return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${lastWords(r.tail)}`.trim() };
       return { text: r.stdout, failed: "" };
     });
     out.push({ name, ...result, ...(key ? { input: key } : {}), ...(reused ? { reused } : {}), ...(ms === undefined ? {} : { ms }) });
