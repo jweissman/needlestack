@@ -4,7 +4,7 @@
 // ["unknown"], so no agent or MCP grant reaches it. A person runs it from the terminal; the words after its name are
 // data to the shell ("$@"), never code.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { builtinWords } from "./aliases.ts";
 import { memoized } from "./gitmemo.ts";
 import type { HaystackConfig, SupportTask } from "../../../packages/protocol/src/index.ts";
@@ -37,6 +37,7 @@ export function discoverScripts(root: string, dir: string): Scripts {
 
 function scanScripts(root: string, dir: string): Scripts {
   const out: Scripts = { dir, tasks: {}, undescribed: [] };
+  if (!existsSync(`${root}/${dir}`)) return out; // a tracked script gone from the worktree is no task either, so git need not be asked (NS-645)
   const ls = gitRaw(root, "ls-files", "-s", "--", `${dir}/`);
   if (ls === undefined) return out;
   for (const line of ls.split("\n")) {

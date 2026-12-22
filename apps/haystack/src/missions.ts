@@ -71,7 +71,10 @@ function sprintDays(ctx: RunContext): number {
 
 /** A run context with the mission's targets as an ad-hoc gate named `mission` (an own [gate.mission] is replaced while it runs). */
 export function withMissionGate(ctx: RunContext, id: string, targets: string[]): RunContext {
-  return { ...ctx, config: { ...ctx.config, gate: { ...ctx.config.gate, mission: { description: `the targets of mission ${id}`, requires: targets } } } };
+  // Copied by its descriptors: `{ ...config }` would read config.support, which looks for the repository's scripts (NS-645).
+  const config = Object.defineProperties({} as RunContext["config"], Object.getOwnPropertyDescriptors(ctx.config));
+  config.gate = { ...ctx.config.gate, mission: { description: `the targets of mission ${id}`, requires: targets } };
+  return { ...ctx, config };
 }
 
 export async function readBrief(root: string, m: Missions, row: MissionRow): Promise<{ path: string; brief: Brief }> {
