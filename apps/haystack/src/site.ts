@@ -83,7 +83,7 @@ interface Frame {
 }
 
 /** The live pages, in the header's order. */
-const LIVE_PAGES = [["/", "Status"], ["/sprint", "Sprint"], ["/landing", "Landing"], ["/lanes", "Lanes"], ["/register", "Register"], ["/index.html", "About"], ["/docs/adopt.html", "Adopt"], ["/docs/haystack/README.html", "Ideas"], ["/commands/index.html", "Commands"]] as const;
+const LIVE_PAGES = [["/", "Status"], ["/sprint", "Sprint"], ["/landing", "Landing"], ["/lanes", "Lanes"], ["/register", "Register"], ["/code", "Code"], ["/reports", "Reports"], ["/index.html", "About"], ["/docs/adopt.html", "Adopt"], ["/docs/haystack/README.html", "Ideas"], ["/commands/index.html", "Commands"]] as const;
 
 function page(title: string, body: string, depth: number, frame: Frame): string {
   const up = depth ? "../".repeat(depth) : "";
@@ -197,6 +197,27 @@ const ROWS = 300;
 
 interface Row { id: string; what?: string; state?: string; pri?: string; kind?: string; [k: string]: unknown }
 
+/** What /code shows, in order: the reports of docs/decisions/2026-12-17-code-insight-in-hs.md, and how defects were found. */
+const CODE_REPORTS = ["code-risk", "found-by", "defect-life", "hot-files", "changes-together"];
+
+/** One report as a table, an id linked to its item and a path left as text. Its own settings are fields, and only those it declares are passed on. */
+async function reportSection(commands: Registry, root: string, name: string, query: URLSearchParams, form = false): Promise<string> {
+  const list = await alone(() => run(commands, root, ["facts", "report", "--json"]));
+  const known = list.code ? undefined : (JSON.parse(list.out) as { reports: { name: string; description: string; params: Record<string, unknown> }[] }).reports.find((r) => r.name === name);
+  if (!known) return `<h1>${esc(name)}</h1><p>No such report. <a href="/reports">Reports</a></p>`;
+  const values = Object.entries(known.params).map(([k, v]) => [k, (query.get(k) ?? String(v ?? "")).slice(0, 200)] as const);
+  const head = form
+    ? `<h1>${esc(name)}</h1><p>${esc(known.description)}</p>${values.length ? `<form method="get">${values.map(([k, v]) => `<label>${esc(k)} <input name="${esc(k)}" value="${esc(v)}"></label> `).join("")}<button>ask</button></form>` : ""}`
+    : `<h2><a href="/reports/${name}">${esc(name)}</a></h2><p>${esc(known.description)}</p>`;
+  const r = await alone(() => run(commands, root, ["facts", "report", name, ...values.filter(([, v]) => v !== "").map(([k, v]) => `${k}=${v}`), "--json"]));
+  if (r.code) return `${head}<pre>${esc(r.err)}</pre>`;
+  const { columns, rows } = JSON.parse(r.out) as { columns: string[]; rows: Record<string, unknown>[] };
+  if (!rows.length) return `${head}<p>No rows.</p>`;
+  const value = (k: string, v: unknown) => ((k === "item" || k === "id") && typeof v === "string" && ID.test(v) ? `<a href="/register/${encodeURIComponent(v)}">${esc(v)}</a>` : cell(v));
+  const more = rows.length > ROWS ? `<p>The first ${ROWS} of ${rows.length}.</p>` : "";
+  return `${head}<table><tr>${columns.map((c) => `<th>${esc(c.replaceAll("_", " "))}</th>`).join("")}</tr>${rows.slice(0, ROWS).map((x) => `<tr>${columns.map((c) => `<td>${value(c, x[c])}</td>`).join("")}</tr>`).join("")}</table>${more}`;
+}
+
 /** A live page: its title, its body and whether it should refresh. Throws nothing; a failed command is a 500 page with what it said. */
 async function livePage(commands: Registry, root: string, path: string, query: URLSearchParams): Promise<{ title: string; body: string; status?: number; refresh?: boolean } | undefined> {
   const text = async (title: string, argv: string[]) => {
@@ -222,6 +243,19 @@ async function livePage(commands: Registry, root: string, path: string, query: U
     const body = `<h1>Register</h1><p>${states}</p><form method="get" action="/register"><input type="hidden" name="state" value="${esc(state)}"><input name="grep" value="${esc(grep)}" placeholder="grep"> <button>search</button></form><p>${rows.length} item${rows.length === 1 ? "" : "s"}${rows.length > ROWS ? `, the first ${ROWS}` : ""}.</p><table><tr><th>id</th><th>pri</th><th>state</th><th>kind</th><th>what</th></tr>${shown}</table>`;
     return { title: "Register", body };
   }
+  if (path === "/code") {
+    const parts: string[] = [];
+    for (const name of CODE_REPORTS) parts.push(await reportSection(commands, root, name, new URLSearchParams()));
+    return { title: "Code", body: `<h1>Code</h1><p>Where the code breaks, and how we found out. Each table is a <a href="/reports">report</a>; its name opens it with its settings.</p>${parts.join("")}` };
+  }
+  if (path === "/reports") {
+    const r = await alone(() => run(commands, root, ["facts", "report", "--json"]));
+    if (r.code) return { title: "Reports", body: `<h1>Reports</h1><pre>${esc(r.err)}</pre>`, status: 500 };
+    const all = (JSON.parse(r.out) as { reports: { name: string; description: string }[] }).reports;
+    return { title: "Reports", body: `<h1>Reports</h1><p>Questions over the facts hs keeps. <code>hs facts report NAME</code> answers the same.</p><dl class="commands">${all.map((x) => `<dt><a href="/reports/${encodeURIComponent(x.name)}">${esc(x.name)}</a></dt><dd>${esc(x.description)}</dd>`).join("")}</dl>` };
+  }
+  const report = /^\/reports\/([a-z0-9-]{1,64})$/.exec(path);
+  if (report) return { title: report[1]!, body: await reportSection(commands, root, report[1]!, query, true) };
   const show = /^\/register\/([^/]+)$/.exec(path);
   if (show) {
     const id = decodeURIComponent(show[1]!);

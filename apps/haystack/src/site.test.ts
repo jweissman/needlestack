@@ -93,3 +93,20 @@ test("a taken port moves to the next free one", () => {
     second.stop();
   }
 });
+
+test("every report is a page, its settings are fields, and what a register says is text there (NS-648)", async () => {
+  expect(await (await get("/reports")).text()).toContain('href="/reports/code-risk"');
+  const code = await (await get("/code")).text();
+  for (const name of ["code-risk", "found-by", "defect-life", "hot-files", "changes-together"]) expect(code).toContain(`<a href="/reports/${name}">${name}</a>`);
+  const page = await get('/reports/defect-life?by=capability&nonsense=1');
+  const body = await page.text();
+  expect(page.status).toBe(200);
+  expect(body).toContain('name="by" value="capability"');
+  expect(body).toContain("<th>open past median</th>");
+  expect(body).not.toContain("nonsense");
+  // What someone typed is only ever a value of a setting.
+  const hostile = await (await get(`/reports/defect-life?by=${encodeURIComponent('"><script>x</script>')}`)).text();
+  expect(hostile).not.toContain("<script>x");
+  expect(await (await get(`/reports/item?id=${encodeURIComponent("--apply")}`)).text()).toContain('value="--apply"');
+  expect(await (await get("/reports/nothing-here")).text()).toContain("No such report");
+}, 60_000);

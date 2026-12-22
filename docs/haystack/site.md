@@ -17,6 +17,8 @@ different thing.)
 | `/sprint` | `hs sprint` |
 | `/landing` | `hs landing queue --all`: the landing queue |
 | `/lanes` | `hs lane list` |
+| `/code` | where the code breaks: `code-risk`, `found-by`, `defect-life`, `hot-files`, `changes-together` |
+| `/reports`, `/reports/NAME` | `hs facts report NAME`, its settings as fields (`?days=30`); your own `[report.NAME]` are here too |
 | `/register`, `/register/ID` | the register (`?state=open\|active\|held\|closed\|all`, `?grep=TEXT`), and `hs register show ID` |
 | `/index.html`, `/docs/...`, `/commands/...` | the same pages the static build makes |
 
