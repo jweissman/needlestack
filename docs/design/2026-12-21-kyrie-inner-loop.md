@@ -26,6 +26,8 @@ write a file they read or start a process. Over Kyrie's last 60 commits, each al
 median of 3.9 s of 29.6 s of isolated spec time (p75 18.0 s). 13 commits touch what Kyrie's preload loads or reads for every
 spec, and need all of them.
 
+The lead's hunch about uniform queries was tested the same day: see the last section of the decision.
+
 ## In order
 
 1. **Kyrie calls `hs proofs` for these specs** and its builders see what must run before they run it (Kyrie's change).

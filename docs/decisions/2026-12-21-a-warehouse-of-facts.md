@@ -148,3 +148,24 @@ Against each of Kyrie's last 60 commits, taken alone: 45 needed none of the samp
 are exactly the commits that touch the 1,267 modules Kyrie's test preload boots for every spec. With the preload left out
 of the count, no commit needed all and the 90th percentile was 70%. Leaving it out would be unsound; a smaller preload is
 the repository's own choice. So the saving is large for commits to words, data and tools, and none for engine commits.
+
+## Reopened: current state belongs in the warehouse, for its questions (NS-669, 2026-12-21)
+
+Closing NS-665 measured how long hs spends parsing. It did not test the Kyrie lead's hunch: that builders lose time because
+answers about the register, CI, features, pins and ratchets mean scanning miles of markdown. So Kyrie's current state at
+12e5bf90f was loaded into a scratch database (4,192 items, 1,688 pins, 322 capabilities, 751 ratchets, 2,548 specs) and
+asked nine questions a builder might ask, beside Kyrie's own commands:
+
+- **Scanning is not the machine's cost.** Kyrie's readers parse the register, feature files and capability map in 92 ms.
+- **Simple questions already have a command**, at 170-410 ms, against 1-3 ms for the query (starting a process, about 0.1 s,
+  is not in the query's time). Some answers are far longer than the question: open P0 and P1 defects are 22 KB as a query and
+  207 KB from the command, which has no priority filter; one capability's open items and pins, 37 KB against 95 KB.
+- **Questions that join have no command at all**: four of the nine. Which pins does this spec prove; which specs read the file I
+  edited; which pins are then at stake (6, in 1 ms); which capabilities have open P1s and a pinned spec that failed in two nightlies.
+
+So the hunch is wrong about the scanning and right about the missing uniform way to ask. How much time it saves a builder is not measured:
+that needs a builder's own sessions. Decided: the warehouse gains current-state tables (item, capability, pin, ratchet, spec, and
+what each recorded spec read), filled from the readers and providers hs has, each row naming its source and revision, and brought up
+to date before a question is answered. Named reports are the interface and SQL the plumbing beneath. Point 2 holds: files stay
+the authority. Point 3 holds: everyday reads do not move onto it for speed, since parsing is 11-32 ms of them; a command moves only
+where a query replaces code.
