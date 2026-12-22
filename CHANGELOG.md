@@ -2,6 +2,39 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.13 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.13/install.sh | sh`
+
+### Enhancements
+
+- NS-561: Mechanical conflict rules by path for hs land (NS-554, Kyrie's fold.sh, stack.sh, rebase-register.sh): drop…
+- NS-677: A spec is due when a function it ran changed, not when any module it loaded did: the recorder keeps the…
+- NS-678: hs proofs due can run what is due in shared workers, as Kyrie's test:small does (54 s for 3,543 tests on this…
+- NS-679: hs update (and hs --update): finds the installed hs on disk, asks which release is newest, downloads it…
+- NS-680: The warehouse can answer questions about a register item over time in a repository whose register comes…
+
+### Friction
+
+- NS-569: hs lint warns command-shell-undeclared for a support command containing && until shell = true is set, with no…
+
+Commits since v0.3.12:
+
+- 10e0d33 S-18's retro, its two actions placed, and a defect it found
+- ba9b936 Baselines after NS-561, NS-569, NS-679 and NS-680; file NS-681
+- 88d4d41 Land NS-680 NS-561 NS-569: close their register items
+- 2d09d30 NS-569: lint's word on a command with && names shell = true as the fix, held by a test
+- 6891356 NS-561: [land.merge] says how two lanes' changes to one file go together, and a conflict names its files
+- 4104d92 NS-680: the warehouse answers questions about a register item over time, a provider's too
+- 8650e76 Land NS-679: close its register item
+- 87260bc NS-679: hs update (and hs --update) replaces the installed hs with the newest release
+- e5f259d Baselines after NS-677 and NS-678
+- c92cc96 Land NS-677 NS-678: close their register items
+- 2c43577 NS-678: hs proofs due --shared runs what is due in a few shared processes
+- 12924e5 NS-677: a spec is due when a function it ran changed, not when a module it loaded did
+- e0e5cb9 S-18 replanned: Kyrie's inner loop by function, hs update, and facts about register items
+- 445fdd2 Record hotfix v0.3.12 (NS-674)
+
 ## v0.3.12 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.12/install.sh | sh`
