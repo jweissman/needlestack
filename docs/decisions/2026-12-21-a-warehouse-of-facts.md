@@ -132,3 +132,19 @@ command. So hs does not keep current state, and point 3 stands. Two better chang
 status once in a command that only reads (NS-666), and a repository's own script can parse its files once per process.
 A test runner that isolates each file parses again in each, and that is where a kept copy could still pay; it would be the
 repository's own.
+
+## Measured before building: what a spec reads can be recorded (NS-661, 2026-12-21)
+
+A preload that wraps `node:fs`, `node:fs/promises`, `node:child_process`, `Bun.file`, `Bun.spawn`, `Bun.$` and `Bun.Glob` was
+tried on 46 of the 415 Kyrie pin specs that run in under 3 s (every ninth, at 12e5bf90f):
+
+- All 167 tests passed with it and without it, in 3.9 s each time. No spec in the sample started a process.
+- It records what was read, what was listed and what was looked for and not there. `require("fs")` needs its own patch.
+- **It must run isolated.** In a shared worker one spec's cached read hides the next one's, so `check:fast` and `test:small`,
+  which share workers, can use records but cannot make them.
+- Not seen by it: `bun:sqlite`, `bun:ffi`, workers and the network. A spec whose imports reach one of those always runs.
+
+Against each of Kyrie's last 60 commits, taken alone: 45 needed none of the sampled specs, and 13 needed nearly all. Those 13
+are exactly the commits that touch the 1,267 modules Kyrie's test preload boots for every spec. With the preload left out
+of the count, no commit needed all and the 90th percentile was 70%. Leaving it out would be unsound; a smaller preload is
+the repository's own choice. So the saving is large for commits to words, data and tools, and none for engine commits.
