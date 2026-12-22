@@ -47,7 +47,7 @@ export const command: Command = {
     "lease list [--json]                   the leases, and how many ids of each are used",
   ],
   acts: ["move branches", "write files"],
-  beyond: ["leases"],
+  facts: ["lease"],
   examples: ["lease list", "lease ids --lane help --count 20"],
   see: ["lane", "register"],
   run: leaseRun,

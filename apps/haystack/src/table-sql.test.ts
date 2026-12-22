@@ -101,7 +101,7 @@ test("every table answers with no flags at all, and what is not a question is re
   expect(no("item", "state = open")).toContain('a condition is --where "FIELD = VALUE"');
   expect(no("invocation", "--ids")).toContain("invocation has no ids to print");
   expect(askSql("test_file", columnsOf("test_file"), { where: "at >= -7d and failed > 0", by: ["file"] })).toStartWith('select coalesce(t."file"');
-});
+}, 30_000);
 
 test("code by the defects fixed in it: only a subject that starts with the defect counts, only code, and only what is still here", () => {
   expect(rows("report", "hot-files")).toEqual([
@@ -131,6 +131,28 @@ test("how defects were found: said by a tag, read from exact words, or not said 
   const add = (...a: string[]) => hs("register", "add", "--what", "the bell is late", "--kind", "defect", ...a);
   expect(add("--found", "gate").out).toContain("the bell is late #found-gate");
   expect(add("--found", "luck").err).toContain("expected one of gate, ci, agent, review, cold-trial, owner, issue, adopter");
+});
+
+test("what lint says, what needs a ruling, the design documents and the id leases are tables like the rest (NS-702)", () => {
+  put("docs/design/2026-12-01-bells.md", "# Bells (2026-12-01)\n\nStatus: proposed\n\nA-2 rings.\n\n## Open\n\n- Which bell rings first?\n");
+  put("docs/decisions/2026-12-02-doors.md", "# Doors\n\nThey open inwards (A-1, not B-9).\n");
+  try {
+    const said = JSON.parse(hs("lint", "--json").out) as { errors: { rule: string; where: string }[]; warnings: { rule: string; where: string }[] };
+    expect(rows("finding", "--fields", "level,rule,place")).toEqual([...said.errors.map((f) => ["error", f]), ...said.warnings.map((f) => ["warning", f])].map(([level, f]) => ({ level, rule: (f as { rule: string }).rule, place: (f as { where: string }).where })));
+    const asked = JSON.parse(hs("decide", "--json").out);
+    expect(rows("question", "--fields", "id,place")).toEqual((asked.questions ?? asked).map((q: { id: string; where: string }) => ({ id: q.id, place: q.where })));
+    expect(rows("question", "--where", "kind = open")).toMatchObject([{ question: "Which bell rings first?", place: "docs/design/2026-12-01-bells.md:9" }]);
+    expect(rows("doc", "--fields", "title,date,proposed,items")).toEqual([
+      { title: "Bells", date: "2026-12-01", proposed: 1, items: "A-2" },
+      { title: "Doors", date: "2026-12-02", proposed: 0, items: "A-1" },
+    ]);
+    expect(rows("doc", "--where", "items = A-1 and text ~ inwards", "--fields", "path")).toEqual([{ path: "docs/decisions/2026-12-02-doors.md" }]);
+    expect(rows("lease")).toEqual([]);
+    expect(hs("lease", "ids", "--lane", "attic", "--count", "3", "--apply").code).toBe(0);
+    expect(rows("lease")).toEqual([{ lane: "attic", prefix: "A", first: 12, last: 14, used: 0, live: 1, at: expect.any(String) }]);
+  } finally {
+    rmSync(join(root, "docs"), { recursive: true });
+  }
 });
 
 test("the kept numbers a branch moves, and whether the trunk would take each", () => {

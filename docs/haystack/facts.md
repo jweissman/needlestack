@@ -106,6 +106,10 @@ A question can also name the current state of this checkout, and join it to the 
 | `import` | import your boundaries read, with the modules at both ends |
 | `moved` | kept number that differs from the trunk's |
 | `note`, `lane`, `decision` | note, lane and decision record |
+| `finding` | thing `hs lint` says now |
+| `question` | question that needs a person's ruling, as `hs decide` lists them |
+| `doc` | design document or decision record, with the items it names and its text |
+| `lease` | range of ids a lane holds, and how many it has used |
 | `sprint_item` | item a sprint planned, with its stream |
 
 ```sh

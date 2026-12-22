@@ -36,8 +36,7 @@ export const command: Command = {
   summary: "size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next",
   usage: ['plan "TEXT" [--days N] [--verbose] [--json]', "                                      sizes the work (initiative, epic, story, defect), ranks its register rows,", "                                      proposes missing rows as `hs register add` lines (never applied), lists recent", "                                      commits and proofs of its capabilities and the designs that mention it; an", "                                      optional [plan] advisor in .haystack reads it all and its answer is shown"],
   reads: ["items", "atlas"],
-  facts: ["trunk_commit", "file_change"],
+  facts: ["trunk_commit", "file_change", "doc"],
   acts: ["run what .haystack declares"],
-  beyond: ["docs"],
   run: planRun,
 };

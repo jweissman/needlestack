@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { allCapabilities, placer } from "./atlas.ts";
 import { pickBoundary, place as placeItems } from "./domains.ts";
-import { factsOf, measureRatchets, providedRatchets, type RunContext } from "./execute.ts";
+import { factsOf, lintFacts, measureRatchets, providedRatchets, type RunContext } from "./execute.ts";
 import { readAtlas } from "./facts.ts";
 import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
@@ -120,6 +120,27 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     rows.lane.push(...(await listLanes(root)).map((l) => [l.id, l.item, l.item && states.get(l.item), l.branch, l.ahead, l.behind, l.done, l.created, l.kind, l.path]));
   }
   rows.decision?.push(...(wanted.has("decision") ? await readDecisions(root) : []).map((d) => [d.name, d.date, d.title, d.supersedes, d.path]));
+  if (wanted.has("finding")) {
+    const { lint } = await import("./lint.ts");
+    const said = observing(ctx) ? await lint(root, config) : await lintFacts(ctx);
+    rows.finding.push(...[...said.errors, ...said.warnings].map((f) => [f.level, f.rule, f.where, f.message]));
+  }
+  if (wanted.has("question") || wanted.has("doc")) {
+    const { questions, docs, proposedLine, titleOf, dateIn } = await import("./decide.ts");
+    const { items } = await readRegister(root, config.register);
+    if (wanted.has("question")) rows.question.push(...(await questions(root, config.register ?? {}, items, await readNotes(root, config.register))).map((q) => [q.id, q.kind, q.question, q.where, q.age_days, q.holds.join(" ")]));
+    const ids = new Set(items.map((i) => i.id));
+    for (const d of wanted.has("doc") ? await docs(root) : []) {
+      const text = d.lines.join("\n");
+      rows.doc.push([d.path, titleOf(d.lines, d.path), dateIn(d.path), proposedLine(d.lines) >= 0 ? 1 : 0, [...new Set(text.match(/[A-Za-z][\w]*-\d+/g) ?? [])].filter((w) => ids.has(w)).join(" "), text]);
+    }
+  }
+  if (wanted.has("lease")) {
+    const { readLeases, idsSeen } = await import("./leases.ts");
+    const { all, live } = readLeases(root);
+    const seen = new Map(await Promise.all([...new Set(all.map((l) => l.prefix))].map(async (p) => [p, [...(await idsSeen(root, config.register, p))]] as const)));
+    rows.lease.push(...all.map((l) => [l.lane, l.prefix, l.from, l.to, seen.get(l.prefix)!.filter((n) => n >= l.from && n <= l.to).length, live.includes(l) ? 1 : 0, l.at]));
+  }
   if (wanted.has("sprint_item")) for (const s of readSprints(root, config)) for (const t of s.streams) rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
   if (wanted.has("file")) {
     const parts = componentsOf(config);

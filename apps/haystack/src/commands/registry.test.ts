@@ -56,7 +56,7 @@ test("each command says what it is made of: kernel operations, tables of facts a
     if (["write", "run", "land"].includes(c.mode)) expect({ command: c.name, acts: (c.acts ?? []).length > 0 }).toEqual({ command: c.name, acts: true });
   }
   expect(bare).toEqual(["ideas"]); // the built-in ideas: nothing of the repository
-  expect(manPage(COMMANDS.find("next")!, COMMANDS)).toContain("needs     kernel summary, items · facts receipt, lane, queue_event, note · no plumbing gives design docs");
+  expect(manPage(COMMANDS.find("next")!, COMMANDS)).toContain("needs     kernel summary, items · facts receipt, lane, queue_event, note, question");
   expect(manPage(COMMANDS.find("lane")!, COMMANDS)).toContain("does      make worktrees");
 });
 

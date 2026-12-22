@@ -26,6 +26,14 @@ export const CURRENT = {
   note: "at, author, triaged, line, text",
   lane: "id, item, item_state, branch, ahead, behind, done, created, kind, path",
   decision: "name, date, title, supersedes, path",
+  /** What hs lint says now. level: error or warning; place: the file and line, or the table of .haystack. */
+  finding: "level, rule, place, message",
+  /** Each open question a person must rule on, as hs decide lists them. kind: item, design, open or notes; holds: the open items it blocks. */
+  question: "id, kind, question, place, age_days, holds",
+  /** Design documents and decision records. proposed: 1 while its status line says so; items: the register items it names. */
+  doc: "path, title, date, proposed, items, text",
+  /** The ranges of ids lanes hold, and how many of each are used. */
+  lease: "lane, prefix, first, last, used, live, at",
   /** Each item a sprint planned; closed is the day the sprint was, and empty while it runs. */
   sprint_item: "sprint, item, stream, started, ends, closed",
   /** Each kept number (a ratchet's baseline, or a file [facts] numbers names) that differs from the trunk's. */
@@ -33,4 +41,4 @@ export const CURRENT = {
 };
 export type Name = keyof typeof CURRENT;
 /** Columns that hold several words. */
-export const SETS: Record<string, string[]> = { item: ["components", "epics", "tags", "needs"] };
+export const SETS: Record<string, string[]> = { item: ["components", "epics", "tags", "needs"], question: ["holds"], doc: ["items"] };

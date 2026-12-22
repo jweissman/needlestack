@@ -26,7 +26,7 @@ plumbing? Is the plumbing flexible, atomic, sharp? This record answers from the 
    advice. `hs facts` is the only general reader. A new question is a report, not a command.
 4. **Acts are named apart.** Each command declares `facts` (tables that hold what it shows), `acts` (from a fixed list) and `beyond` (what no
    plumbing gives). A test holds the names to real tables and acts. The `porcelain_gaps` ratchet counts the commands with a `beyond`: 34
-   when this was asked, 7 now, and it may only fall. The declaration is made by hand: nothing yet proves that a command shows only what it declares.
+   when this was asked, 7 that day and 2 since NS-702 (health, and hs's own state directory), and it may only fall. The declaration is made by hand: nothing yet proves that a command shows only what it declares.
 5. **Porcelain moves onto questions when a query replaces code, not for its own sake.** Reading and parsing are not where hs's time goes
    ([measured](2026-12-21-a-warehouse-of-facts.md)). Commands typed all day (`hs`, `next`, `register`, `stats`) still open no warehouse; a test holds that.
 6. **History of the code is facts**: each trunk commit, and the lines it changed in each file. A partial clone names the files without

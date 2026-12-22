@@ -25,7 +25,7 @@ const ageOf = (date: string | undefined, now: Date): number | null => {
   const t = date ? Date.parse(date.slice(0, 10)) : NaN;
   return Number.isNaN(t) ? null : Math.max(0, Math.floor((now.getTime() - t) / DAY));
 };
-const dateIn = (path: string) => /(\d{4}-\d{2}-\d{2})/.exec(path.split("/").pop() ?? "")?.[1];
+export const dateIn = (path: string) => /(\d{4}-\d{2}-\d{2})/.exec(path.split("/").pop() ?? "")?.[1];
 
 export const STATUS = /^([_*]*)Status:[*_]*\s*(?:proposed|draft)\b(?:\s+direction)?/i;
 const OPEN_HEAD = /^#{1,6}\s+Open(?:\s+questions)?\s*$|^Open questions:\s*$/i;
@@ -71,10 +71,10 @@ export function openBullets(lines: string[]): Bullet[] {
   return out.filter((b) => !RULED.test(b.text));
 }
 
-const titleOf = (lines: string[], path: string) => (lines.find((l) => /^# /.test(l)) ?? `# ${path}`).replace(/^# /, "").replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "").trim();
+export const titleOf = (lines: string[], path: string) => (lines.find((l) => /^# /.test(l)) ?? `# ${path}`).replace(/^# /, "").replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "").trim();
 const firstSentence = (t: string) => cut(/^(.*?[?.])(\s|$)/.exec(t)?.[1] ?? t);
 
-async function docs(root: string): Promise<{ path: string; lines: string[] }[]> {
+export async function docs(root: string): Promise<{ path: string; lines: string[] }[]> {
   const out: { path: string; lines: string[] }[] = [];
   for (const dir of ["docs/design", "docs/decisions"]) {
     if (!existsSync(`${root}/${dir}`)) continue;

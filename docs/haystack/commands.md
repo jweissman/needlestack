@@ -127,7 +127,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items · facts receipt, lane, queue_event, note · no plumbing gives design docs
+  needs     kernel summary, items · facts receipt, lane, queue_event, note, question
   does      run what .haystack declares
 
   examples  hs next
@@ -234,7 +234,7 @@ hs lint — can every downstream tool read the register and atlas?
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel items, atlas · no plumbing gives lint
+  needs     kernel items, atlas · facts finding
 
   examples  hs lint
             hs lint --strict --json
@@ -794,7 +794,7 @@ hs plan — size a piece of work, find its register rows, propose the missing on
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
-  needs     kernel items, atlas · facts trunk_commit, file_change · no plumbing gives docs
+  needs     kernel items, atlas · facts trunk_commit, file_change, doc
   does      run what .haystack declares
 
   examples  hs plan "landing queue that survives a crash"
@@ -836,7 +836,7 @@ hs decide — every open question that needs a person's ruling, one line each; r
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
-  needs     kernel items · facts note, decision · no plumbing gives design docs
+  needs     kernel items · facts note, decision, question
 
   examples  hs decide
             hs decide D1 --ruling "ship it" --apply
@@ -936,7 +936,7 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
-  needs     no plumbing gives leases
+  needs     facts lease
   does      move branches, write files
 
   examples  hs lease list
