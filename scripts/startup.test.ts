@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fastest, loadedWith } from "./startup.ts";
+import { BASELINE, fastest, limitIn, loadedWith, overBaseline } from "./startup.ts";
 
 let dir = "";
 beforeAll(() => {
@@ -27,4 +27,15 @@ test("no command loads the warehouse, SQLite or the current-state tables before 
 test("a command that fails is an error, never a fast start", () => {
   expect(() => fastest({ bad: ["false"] }, 1)).toThrow("exited 1");
   expect(fastest({ good: ["true"] }, 2).good).toBeGreaterThan(0);
+});
+
+test("startup is read against its own platform's baseline, and the release gate's limit still catches a binary without bytecode on either", () => {
+  const limit = limitIn(readFileSync(join(import.meta.dir, "../.haystack"), "utf8"));
+  for (const [platform, without] of [["darwin", 3.7], ["linux", 22]] as const) {
+    expect(overBaseline(BASELINE[platform]!, platform)).toBe(1);
+    expect(overBaseline(without, platform)).toBeGreaterThan(limit);
+  }
+  expect(overBaseline(4.88, "linux")).toBeLessThan(limit);
+  expect(() => overBaseline(1, "plan9")).toThrow("no startup baseline for plan9");
+  expect(() => limitIn("")).toThrow("no measure:startup limit");
 });

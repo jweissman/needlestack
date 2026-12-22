@@ -24,6 +24,9 @@ jobs:
       - run: bun install --frozen-lockfile
       # Tests and hs land commit in temporary repositories; a fresh runner has no git identity.
       - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
+      # Checked here too: the release gate's limit first met Linux in a release, and refused it (v0.3.11).
+      - name: startup holds on Linux, by the release gate's limit
+        run: bun scripts/startup.ts --hold
       - name: verify
         run: bun bin/hs verify --pure
       - name: report
