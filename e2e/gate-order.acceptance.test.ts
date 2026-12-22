@@ -79,6 +79,12 @@ describe("a gate runs its cheap requirements first (NS-525)", () => {
   test("fail-fast: a slow task declared before a cheap failing one never runs (NS-525)", async () => {
     const r = repo(GATES("fail-fast"));
     await warm(r);
+    // The warm gate recorded all three; their real times are put back in its record, because 60 ms of load on the instant
+    // task would tie it with the 100 ms one (a fail-fast gate's tie is 40 ms) and declared order would run that first.
+    const record = join(r.root, ".git", "haystack", "durations.json");
+    const kept = Object.keys(JSON.parse(readFileSync(record, "utf8")) as Record<string, number>).filter((k) => /repo:(slow|mid|cheap)$/.test(k));
+    expect(kept).toHaveLength(3);
+    writeFileSync(record, JSON.stringify(Object.fromEntries(kept.map((k) => [k, k.endsWith("slow") ? 3000 : k.endsWith("mid") ? 100 : 5]))));
     writeFileSync(join(r.root, "bad.txt"), "x\n"); // untracked: makes `cheap` fail
     const g = await hs(r.root, ["gate", "g"]);
     expect(g.code).not.toBe(0);
