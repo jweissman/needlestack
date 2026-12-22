@@ -96,6 +96,7 @@ historical is input only.
 | Document | Status |
 | --- | --- |
 | [A formal model of haystack](design/2026-12-09-a-formal-model-of-haystack.md) | Review (NS-385): entities, layers, lifecycles and invariants checked against the ontology and code |
+| [Haystack’s evidence and operational kernel](design/2026-12-22-haystack-kernel-review.md) | Architectural review for the lead covering provider selection, gate evidence, acceptance publication, freshness and replay |
 | [Where Rust saves time](design/2026-12-09-where-rust-saves-time.md) | Measured (NS-383): keep hsr, grow narrowly, do not grow into reports or landing |
 | [Ideas the register lost](design/2026-12-09-ideas-the-register-lost.md) | Review (NS-386): ideas from the gists and older briefs with no register item |
 | [A fast hs by default](design/2026-12-08-fast-hs-by-default.md) | Accepted: packaging of hsr (scope narrowed by where Rust saves time) |
