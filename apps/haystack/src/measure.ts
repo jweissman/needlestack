@@ -130,7 +130,8 @@ async function inputFiles(root: string, inputs: string[], setKey: string): Promi
   if (was && was.dirs.every(([d, m]) => mtime(d) === m)) return { files: was.files, listHash: was.hash };
   const files = new Set<string>();
   const dirs = new Set<string>();
-  const kept = (path: string) => !path.includes("node_modules/") && !path.startsWith(".git/") && !path.startsWith("node_modules");
+  // A linked worktree's .git is a file that names the worktree: counting it, no two checkouts of one commit ever shared a pass (NS-701).
+  const kept = (path: string) => path !== ".git" && !path.includes("node_modules/") && !path.startsWith(".git/") && !path.startsWith("node_modules");
   // A pattern led by "!" takes its matches out again (NS-441), whatever order they are listed in.
   const skip = inputs.filter((p) => p.startsWith("!")).map((p) => new Bun.Glob(p.slice(1)));
   for (const pattern of inputs.filter((p) => !p.startsWith("!"))) {

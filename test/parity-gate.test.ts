@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readHaystackConfig } from "../packages/protocol/src/config.ts";
-import { parityGate, UNKNOWN, type GateIO } from "../scripts/parity-gate.ts";
+import { NEED_HSR, parityGate, UNKNOWN, type GateIO } from "../scripts/parity-gate.ts";
 
 const root = join(import.meta.dir, "..");
 
@@ -27,6 +27,7 @@ test("the parity gate builds hsr, then runs the kernel suite and porcelain again
     "scripts/parity.ts --suite --b /r/target/release/hsr kernel",
     "scripts/parity.ts --porcelain /r/target/release/hsr",
     "scripts/native-guard.ts /r/target/release/hsr",
+    `test --timeout 60000 ${NEED_HSR.join(" ")}`,
   ]);
 });
 
@@ -34,7 +35,7 @@ test("the parity gate fails when one suite fails, and still runs the other", asy
   for (const bad of ["--suite", "--porcelain"]) {
     const { stub, ran, log } = io((argv) => (argv.includes(bad) ? 1 : 0));
     expect(await parityGate("/r", stub)).toBe(1);
-    expect(ran).toHaveLength(4);
+    expect(ran).toHaveLength(5);
     expect(log.at(-1)).toContain("FAILED");
   }
   const guard = io((argv) => (argv.some((a) => a.includes("native-guard")) ? 1 : 0)); // NS-632
@@ -59,4 +60,15 @@ test("a failed comparison names its cases on (fail) lines, which a gate keeps ho
   expect(await parityGate("/r", { cargo: () => true, run, log: (l) => said.push(l) })).toBe(1);
   expect(said).toContain('(fail) kernel parity: widget-repo 23 of 24: notes {"all":true}: $.result.total: 1 ≠ 2');
   expect(said.filter((l) => l.startsWith("(fail)"))).toHaveLength(1);
+});
+
+test("every test file that skips itself without hsr is run by the parity gate and by CI's hsr job (NS-704)", async () => {
+  const need: string[] = [];
+  for await (const f of new Bun.Glob("{apps,packages,scripts,test}/**/*.test.ts").scan({ cwd: root })) {
+    if (f.includes("node_modules")) continue;
+    if (/skipIf\(!built\)/.test(await Bun.file(join(root, f)).text()) && f !== "test/parity-gate.test.ts") need.push(f);
+  }
+  expect(need.sort()).toEqual([...NEED_HSR].sort());
+  const ci = await Bun.file(join(root, ".github/workflows/haystack.yml")).text();
+  for (const f of NEED_HSR) expect(ci).toContain(f);
 });

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cached, fileHashes, inputsKey, recordedResult, series, sparkline, ttlMs, type Reading } from "./measure.ts";
+import { cached, fileHashes, inputsKey, passFor, recordedResult, series, sparkline, ttlMs, type Reading } from "./measure.ts";
 
 test("inputs key follows file contents and the command, not timestamps", async () => {
   const root = mkdtempSync(join(tmpdir(), "measure-"));
@@ -252,5 +252,23 @@ test("a check that could not run is never kept: the next run tries again (NS-298
     expect((await cached(opts, "pin:q", "c", rule, async () => ({ holds: true }))).result).toEqual({ holds: false });
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a pass earned in a linked worktree is found in the checkout it came from: .git is no input, file or directory (NS-701)", async () => {
+  const base = mkdtempSync(join(tmpdir(), "hs-worktree-key-"));
+  try {
+    const root = join(base, "main");
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", root, ...a]);
+    Bun.spawnSync(["git", "init", "-q", root]);
+    writeFileSync(join(root, "a.txt"), "a");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    git("worktree", "add", "-q", "--detach", join(base, "lane"));
+    const key = async (at: string) => (await passFor(at, "suite", "bun test", ["**"], "1")).digest;
+    expect(await key(join(base, "lane"))).toBe(await key(root));
+    expect(await key(root)).toStartWith("1:");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });

@@ -316,7 +316,8 @@ fn identity_of(size: u64, seconds: i64, nanoseconds: i64, inode: u64) -> String 
 /// files, no node_modules or .git, a pattern led by "!" taking its matches out again.
 fn input_files(root: &Path, inputs: &[&str]) -> Option<Vec<String>> {
     let kept = |path: &str| {
-        !path.contains("node_modules/")
+        path != ".git" // a linked worktree's: a file that names the worktree
+            && !path.contains("node_modules/")
             && !path.starts_with(".git/")
             && !path.starts_with("node_modules")
     };

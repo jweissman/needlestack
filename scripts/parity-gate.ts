@@ -8,6 +8,9 @@ import { join } from "node:path";
 
 export const UNKNOWN = 3;
 
+/** The tests that skip themselves without a built hsr: a landing's suite runs before the build, so they run here (NS-704). CI's hsr job runs them too. */
+export const NEED_HSR = ["test/native-truth.accept.test.ts", "test/lint-parity.accept.test.ts", "test/front-provider-scale.accept.test.ts"];
+
 export interface GateIO {
   /** Whether cargo can be run. */
   cargo: () => boolean;
@@ -40,13 +43,14 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
     [process.execPath, "scripts/parity.ts", "--suite", "--b", `${hsr} kernel`],
     [process.execPath, "scripts/parity.ts", "--porcelain", hsr],
     [process.execPath, "scripts/native-guard.ts", hsr], // NS-632: bytes match, and the reads the baseline records native are still answered natively
+    [process.execPath, "test", "--timeout", "60000", ...NEED_HSR],
   ];
   const failed: string[] = [];
   for (const [k, argv] of steps.entries()) {
     io.log(`parity: running ${argv.map((a, i) => (i === 0 ? a.split("/").pop() : a)).join(" ")}`);
     const { code, out } = await io.run(argv);
     if (code !== 0) {
-      const step = ["build", "kernel parity", "porcelain parity", "native reads"][k]!;
+      const step = ["build", "kernel parity", "porcelain parity", "native reads", "native tests"][k]!;
       failed.push(step);
       // A gate keeps "(fail)" lines however far back they are (NS-389), and only the last few of the rest: a case named above 1,800 passing ones was lost.
       const cases = failing(out);

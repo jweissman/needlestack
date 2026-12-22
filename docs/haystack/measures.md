@@ -36,7 +36,9 @@ hs reuses a result only for a check that says what the result depends on. It nev
 | `cache_ttl = "10m"` (`s`, `m`, `h`, `d`), alone or beside them | it is that old: for a check that asks the world outside |
 
 `[pin.NAME]`, `[ratchet.NAME]`, `[measure.NAME]`, `[provider.NAME]` and `[support.NAME]` take them. A support task's result also depends on
-hs's version, and only a pass is kept; a provider's also depends on the commit. A check that could not run (a timeout, a provider that
+hs's version, and only a pass is kept; a provider's also depends on the commit. A pass is shared by every worktree of
+the repository: `.git` and `node_modules` are never inputs, but files git ignores are, so take those out of a wide pattern (`"**", "!dist/**"`)
+or a pass earned where they are missing is not found where they exist. A check that could not run (a timeout, a provider that
 exited) has no result, so the next run tries again.
 
 Every reused result says why in the evidence (`"reused": "its declared inputs and $CI are unchanged"`), with `--json` or in
