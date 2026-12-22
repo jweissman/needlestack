@@ -74,21 +74,32 @@ const unxml = (t: string) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : all;
   });
 
-/** A JUnit report by file. bun names a file's own suite by the file; elsewhere a file's time is its cases'. */
+/**
+ * A JUnit report by file. bun names a file's own suite by the file; elsewhere a file's time is its cases'. A case is named as its runner prints it,
+ * outermost first: bun writes a nested test's classname innermost first ("mid > out"), so where the suites around it say so, their order is used (NS-672).
+ */
 export function junit(report: string, xml: string): TestFile[] {
   const files = new Map<string, TestFile & { own?: number }>();
   const of = (file: string) => files.get(file) ?? files.set(file, { report, file, ms: 0, cases: [] }).get(file)!;
   const attrs = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1]!, unxml(m[2]!)]));
   const ms = (t?: string) => (Number.isFinite(Number(t)) ? Number(t) * 1000 : 0);
-  for (const m of xml.matchAll(/<testsuite\s((?:[^>"]|"[^"]*")*)>|<testcase\s((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+  const around: string[] = [];
+  for (const m of xml.matchAll(/<\/testsuite>|<testsuite\s((?:[^>"]|"[^"]*")*)>|<testcase\s((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    if (m[0] === "</testsuite>") {
+      around.pop();
+      continue;
+    }
     if (m[1] !== undefined) {
       const a = attrs(m[1]);
+      if (!m[1].endsWith("/")) around.push(a.name ?? "");
       if (a.file && a.file === a.name) of(a.file).own = ms(a.time);
       continue;
     }
     const a = attrs(m[2]!);
     const body = m[3] ?? "";
-    const name = a.classname && a.classname !== a.name ? `${a.classname} > ${a.name}` : a.name ?? "";
+    const nest = around.slice(1);
+    const group = nest.length && a.classname === nest.toReversed().join(" > ") ? nest.join(" > ") : a.classname;
+    const name = group && group !== a.name ? `${group} > ${a.name}` : a.name ?? "";
     of(a.file ?? a.classname ?? report).cases.push({ name: plain(name), status: /<(failure|error)\b/.test(body) ? "failed" : /<skipped\b/.test(body) ? "skipped" : "passed", ms: ms(a.time) });
   }
   return [...files.values()].map(({ own, ...f }) => ({ ...f, ms: own ?? f.cases.reduce((n, c) => n + c.ms, 0) }));

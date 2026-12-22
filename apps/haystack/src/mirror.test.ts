@@ -93,6 +93,9 @@ test("a report gives each file its own time, not its cases' sum, and each case i
     { report: "r", file: "test/red.test.ts", ms: 2000, cases: [{ name: "breaks", status: "failed", ms: 1500 }, { name: "later", status: "skipped", ms: 0 }] },
   ]);
   // Another runner's report, with no suite named for the file.
+  // bun gives a nested test's groups innermost first; it is named as bun prints it and as a pin names it, outermost first (NS-672).
+  const nested = '<testsuites><testsuite name="n.test.ts" file="n.test.ts"><testsuite name="out"><testsuite name="mid"><testcase name="leaf" classname="mid &gt; out" file="n.test.ts" /></testsuite><testcase name="flat" classname="out" file="n.test.ts" /></testsuite><testcase name="top" classname="" file="n.test.ts" /></testsuite></testsuites>';
+  expect(junit("r", nested)[0]!.cases.map((c) => c.name)).toEqual(["out > mid > leaf", "out > flat", "top"]);
   expect(junit("r", '<testsuite name="S"><testcase classname="pkg.S" name="a" time="0.5"/><testcase classname="pkg.S" name="b" time="0.25"/></testsuite>')).toMatchObject([{ file: "pkg.S", ms: 750 }]);
 });
 
