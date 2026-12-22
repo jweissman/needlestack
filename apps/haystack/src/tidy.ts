@@ -26,6 +26,16 @@ export function similar(text: string, items: Item[], top = 5): { id: string; wha
     .slice(0, top);
 }
 
+/**
+ * The items worth asking a model about: the `most` that share the most words with TEXT. Embedding all of this register's 670 items took 5.8 s of every
+ * `register add`; 80 take 0.6 s and hold 193 of its 198 look-alike pairs. A text of one or two words shares too few to rank by: the newest are taken.
+ */
+export function shortlist(text: string, items: Item[], most = 80): Item[] {
+  if (items.length <= most) return items;
+  const close = new Set(similar(text, items, most).map((s) => s.id));
+  return close.size ? items.filter((i) => close.has(i.id)) : items.slice(-most);
+}
+
 /** The bar `hs tidy` uses for "reads alike", and `hs register add` warns above. */
 export const LOOKALIKE = 0.4;
 

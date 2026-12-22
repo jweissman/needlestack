@@ -456,7 +456,8 @@ function setFields(o: Options, items: Item[]) {
 /** Near-duplicate warnings on stderr (NS-199): the writer merges or rewords; nothing is refused. */
 export async function warnNearby(text: string, items: Item[]): Promise<void> {
   const { embedderOf, nearby, nearbyLines } = await import("../nearby.ts");
-  for (const line of nearbyLines(await nearby(text, items, embedderOf()))) console.error(line);
+  const { shortlist } = await import("../tidy.ts");
+  for (const line of nearbyLines(await nearby(text, shortlist(text, items), embedderOf()))) console.error(line);
 }
 
 /** A capability the atlas does not place is a warning on stderr (NS-411), as lint's unmapped-capability; nothing is refused. */
