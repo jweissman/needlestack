@@ -77,6 +77,7 @@ starting, adopting and leaving hs
 - [`hs init`](#hs-init): what hs found here: one register, your tasks, CI (--apply keeps it)
 - [`hs adopt`](#hs-adopt): adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion
 - [`hs provider`](#hs-provider): check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing
+- [`hs update`](#hs-update): replace the installed hs with the newest release, checked, both files or neither
 - [`hs tutor`](#hs-tutor): which widgets this repository uses, and the next to adopt
 - [`hs guru`](#hs-guru): critical paths through the register (--sketch asks a frontier model: experimental)
 - [`hs ideas`](#hs-ideas): the ideas: register, pin, ratchet, boundary, measure, gate, task
@@ -587,7 +588,7 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
   examples  hs assess --base main
             hs assess --run --json
   see also  hs ci, hs validate, hs pins
-  near      hs init, hs adopt, hs provider, hs tutor, hs guru, hs ideas
+  near      hs init, hs adopt, hs provider, hs update, hs tutor, hs guru, hs ideas
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -606,7 +607,7 @@ hs init — what hs found here: one register, your tasks, CI (--apply keeps it)
   examples  hs init
             hs init --apply
   see also  hs adopt, hs verify, hs tutor
-  near      hs assess, hs provider, hs guru, hs ideas
+  near      hs assess, hs provider, hs update, hs guru, hs ideas
   undo      hs adopt offboard: what to remove so plain Markdown and tests remain
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -637,7 +638,7 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
             hs adopt parity
             hs adopt offboard
   see also  hs init, hs provider, hs shadow
-  near      hs assess, hs tutor, hs guru, hs ideas
+  near      hs assess, hs update, hs tutor, hs guru, hs ideas
   undo      hs adopt offboard: undoes what init and adopt wrote
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -657,7 +658,7 @@ hs provider — check a provider before adopting it: its manifest, its process, 
   examples  hs provider check --command "bun test"
             hs provider check --name tests --json
   see also  hs adopt, hs gate
-  near      hs assess, hs init, hs tutor, hs guru, hs ideas
+  near      hs assess, hs init, hs update, hs tutor, hs guru, hs ideas
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -677,6 +678,29 @@ hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false
             hs upkeep --days 30 --json
   see also  hs stats, hs trend
   near      hs repo, hs site, hs facts, hs domains, hs recon
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs update
+
+```
+hs update — replace the installed hs with the newest release, checked, both files or neither
+
+  hs update [vX.Y.Z] [--check] [--wait SECONDS] [--stop] [--json]
+                                           find this hs on disk, download the newest release (or the one named) and replace it; hs --update is the same.
+                                           hs servers (hs mcp) are ended; a landing or other work under way is waited for (120 s), then named, and nothing changes.
+                                           --check says what it would do; --stop ends work under way too
+
+  family    adoption: starting, adopting and leaving hs
+  mode      write: changes files at once, without a dry run
+  needs     no kernel operation yet · beyond the kernel: the releases on GitHub, or $HS_RELEASES, the running processes
+
+  examples  hs update
+            hs update --check
+            hs update v0.3.12
+  see also  hs init, hs release
+  near      hs assess, hs adopt, hs provider, hs tutor, hs guru, hs ideas
+  undo      none: hs update vX.Y.Z puts another release back
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -961,7 +985,7 @@ hs tutor — which widgets this repository uses, and the next to adopt
   examples  hs tutor
             hs tutor all
   see also  hs init, hs next, hs ideas
-  near      hs assess, hs adopt, hs provider, hs guru
+  near      hs assess, hs adopt, hs provider, hs update, hs guru
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -980,7 +1004,7 @@ hs guru — critical paths through the register (--sketch asks a frontier model:
   examples  hs guru
             hs guru --json
   see also  hs next, hs register, hs recon
-  near      hs assess, hs init, hs adopt, hs provider, hs tutor, hs ideas
+  near      hs assess, hs init, hs adopt, hs provider, hs update, hs tutor, hs ideas
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1034,7 +1058,7 @@ hs ideas — the ideas: register, pin, ratchet, boundary, measure, gate, task
 
   examples  hs ideas
   see also  hs help, hs tutor
-  near      hs assess, hs init, hs adopt, hs provider, hs guru
+  near      hs assess, hs init, hs adopt, hs provider, hs update, hs guru
   aliases   concepts
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```

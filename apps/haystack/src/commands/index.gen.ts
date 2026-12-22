@@ -30,6 +30,7 @@ import { command as core_shadow } from "./core/shadow.ts";
 import { command as core_site } from "./core/site.ts";
 import { command as core_stats } from "./core/stats.ts";
 import { command as core_trend } from "./core/trend.ts";
+import { command as core_update } from "./core/update.ts";
 import { command as core_upkeep } from "./core/upkeep.ts";
 import { command as core_validate } from "./core/validate.ts";
 import { command as core_verify } from "./core/verify.ts";
@@ -69,4 +70,4 @@ import { command as workflow_sprint } from "./workflow/sprint.ts";
 import { command as workflow_streams } from "./workflow/streams.ts";
 import { command as workflow_tidy } from "./workflow/tidy.ts";
 
-export const ALL: Command[] = [core_adopt, core_assess, core_atlas, core_baselines, core_boundaries, core_ci, core_domains, core_facts, core_gate, core_init, core_lint, core_measure, core_metric, core_next, core_offboard, core_pin, core_pins, core_proofs, core_provider, core_ratchet, core_ratchets, core_register, core_release, core_repo, core_shadow, core_site, core_stats, core_trend, core_upkeep, core_validate, core_verify, people_doctor, people_guru, people_handoffs, people_health, people_ideas, people_recon, people_tutor, plumbing_capabilities, plumbing_explain, plumbing_kernel, plumbing_mcp, plumbing_profile, plumbing_run, plumbing_state, plumbing_support, workflow_attention, workflow_burnzone, workflow_decide, workflow_decisions, workflow_epics, workflow_initiatives, workflow_kanban, workflow_land, workflow_landing, workflow_lane, workflow_lease, workflow_mission, workflow_news, workflow_note, workflow_notes, workflow_plan, workflow_punchlist, workflow_sprint, workflow_streams, workflow_tidy];
+export const ALL: Command[] = [core_adopt, core_assess, core_atlas, core_baselines, core_boundaries, core_ci, core_domains, core_facts, core_gate, core_init, core_lint, core_measure, core_metric, core_next, core_offboard, core_pin, core_pins, core_proofs, core_provider, core_ratchet, core_ratchets, core_register, core_release, core_repo, core_shadow, core_site, core_stats, core_trend, core_update, core_upkeep, core_validate, core_verify, people_doctor, people_guru, people_handoffs, people_health, people_ideas, people_recon, people_tutor, plumbing_capabilities, plumbing_explain, plumbing_kernel, plumbing_mcp, plumbing_profile, plumbing_run, plumbing_state, plumbing_support, workflow_attention, workflow_burnzone, workflow_decide, workflow_decisions, workflow_epics, workflow_initiatives, workflow_kanban, workflow_land, workflow_landing, workflow_lane, workflow_lease, workflow_mission, workflow_news, workflow_note, workflow_notes, workflow_plan, workflow_punchlist, workflow_sprint, workflow_streams, workflow_tidy];

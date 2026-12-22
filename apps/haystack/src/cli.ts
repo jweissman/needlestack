@@ -73,6 +73,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     root = argv[1] ?? root;
     argv = argv.slice(2);
   }
+  if (argv[0] === "--update") argv = ["update", ...argv.slice(1)]; // as people type it (NS-679)
   let o = options(argv, booleanFlags(COMMANDS));
   // `hs status` is bare `hs`, because people type it first (NS-327); a command of that name would win.
   if (o.words[0] === "status" && !COMMANDS.find("status")) o = { ...o, words: o.words.slice(1) };

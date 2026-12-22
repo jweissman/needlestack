@@ -2,7 +2,7 @@
 // from, and runs the gate in a repository with no JavaScript in it.
 
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, stamp } from "../scripts/build-hs.ts";
@@ -68,3 +68,50 @@ test("no source file but self.ts starts cli.ts by its path: compiled, that path 
   const files = [...new Bun.Glob("**/*.ts").scanSync(src)].filter((f) => !f.endsWith(".test.ts") && f !== "self.ts");
   expect(files.filter((f) => /import\.meta\.\w+,\s*"[^"]*cli\.ts"|execPath,\s*Bun\.main/.test(readFileSync(join(src, f), "utf8")))).toEqual([]);
 });
+
+test("the installed hs replaces itself: hs mcp is ended, a job under way is named and left alone, then both files change (NS-679)", async () => {
+  const at = join(dir, "bin");
+  const repo = join(dir, "updating");
+  for (const d of [at, repo]) Bun.spawnSync(["mkdir", "-p", d]);
+  const front = join(import.meta.dir, "../target/release/hsr");
+  const native = existsSync(front); // a checkout without cargo's build tests hs-ts as hs
+  Bun.spawnSync(["cp", await binary(), join(at, native ? "hs-ts" : "hs")]);
+  if (native) Bun.spawnSync(["cp", front, join(at, "hs")]);
+  const hs = join(at, "hs");
+  Bun.spawnSync(["git", "init", "-q"], { cwd: repo });
+  writeFileSync(join(repo, "register.md"), "| id | what | kind | state |\n| --- | --- | --- | --- |\n| P-1 | a thing | defect | open |\n");
+  writeFileSync(join(repo, ".haystack"), '[register]\nsources = ["register.md"]\n\n[support.slow]\ndescription = "a job"\ncommand = "sleep 60"\n');
+
+  const next = "#!/bin/sh\necho 'hs 9.9.9 (abc1234)'\n";
+  const name = `hs-${process.platform}-${process.arch}`;
+  const server = Bun.serve({
+    port: 0,
+    fetch: ({ url }) =>
+      url.endsWith("/latest") ? new Response(null, { status: 302, headers: { location: "/x/releases/tag/v9.9.9" } })
+      : url.endsWith("SHA256SUMS") ? new Response([name, name.replace("hs", "hsr")].map((n) => `${new Bun.CryptoHasher("sha256").update(next).digest("hex")}  ${n}\n`).join(""))
+      : new Response(next),
+  });
+  const env = { PATH: "/usr/sbin:/usr/bin:/bin", HOME: dir, HAYSTACK_OFFLINE: "1", HS_RELEASES: `http://localhost:${server.port}/releases/download` };
+  const run = async (...a: string[]) => {
+    const p = Bun.spawn([hs, ...a], { cwd: repo, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    return { out: (await new Response(p.stdout).text()) + (await new Response(p.stderr).text()), code: await p.exited };
+  };
+  const mcp = Bun.spawn([hs, "mcp"], { cwd: repo, env, stdin: "pipe", stdout: "ignore", stderr: "ignore" });
+  const job = Bun.spawn([hs, "slow"], { cwd: repo, env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  try {
+    await Bun.sleep(1500); // both are up
+    expect((await run("update", "--check")).out).toContain("→ 9.9.9: hs update installs it in");
+    const refused = await run("--update", "--wait", "0");
+    expect(refused.out).toContain(`still running: hs slow (pid ${job.pid})`);
+    expect(refused.code).toBe(2);
+    expect([job.exitCode, mcp.exitCode, mcp.signalCode]).toEqual([null, null, null]);
+    const done = await run("--update", "--stop");
+    expect(done.out).toContain(`→ 9.9.9 in ${realpathSync(at)}\nended hs slow (pid ${job.pid}), hs mcp (pid ${mcp.pid})`);
+    expect(done.code).toBe(0);
+    await Promise.all([mcp.exited, job.exited]);
+    expect((await run("--version")).out).toBe("hs 9.9.9 (abc1234)\n");
+  } finally {
+    for (const p of [mcp, job]) p.kill();
+    server.stop(true);
+  }
+}, 60_000);

@@ -61,6 +61,9 @@ The [release guide](docs/release.md) covers Windows x64 downloads.
 curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh
 ```
 
+Later, `hs update` (or `hs --update`) replaces it with the newest release. It checks what it downloads, ends running `hs mcp` servers, and
+waits for work under way.
+
 Or pinned to a release, as CI should be:
 
 ```sh
