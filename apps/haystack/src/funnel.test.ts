@@ -140,6 +140,21 @@ test("land: strict refuses before the gate runs, naming the outside ids; once ad
   expect(read("docs/register.md")).toMatch(/\| F-2 \|[^\n]*\| closed/);
 });
 
+test("land: an item the lane itself added to the sprint is in it (NS-693)", async () => {
+  repo("strict");
+  expect((await hs("lane", "new", "w")).code).toBe(0);
+  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { id: string; path: string }[]).find((l) => l.id === "w")!;
+  const add = Bun.spawnSync(["bun", join(import.meta.dir, "../../../bin/hs"), "--root", lane.path, "sprint", "add", "F-2", "--reason", "found on the way", "--apply"], { cwd: lane.path, stderr: "pipe" });
+  expect([add.exitCode, add.stderr.toString()]).toEqual([0, ""]);
+  writeFileSync(join(lane.path, "w.txt"), "w\n");
+  Bun.spawnSync(["git", "add", "-A"], { cwd: lane.path });
+  Bun.spawnSync(["git", "commit", "-qm", "F-2: do it"], { cwd: lane.path });
+  const landed = await hs("land", "w");
+  expect([landed.code, landed.stderr]).toEqual([0, expect.not.stringContaining("is not in S-1")]);
+  expect(read("docs/register.md")).toMatch(/\| F-2 \|[^\n]*\| closed/);
+  rmSync(MARKER(), { force: true });
+});
+
 test("land: warn notes the outside item and still lands", async () => {
   repo("warn");
   expect((await hs("lane", "new", "w")).code).toBe(0);

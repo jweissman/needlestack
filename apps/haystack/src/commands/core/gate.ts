@@ -14,6 +14,8 @@ async function gateRun(call: Call): Promise<number | undefined> {
     return runCapability(M.withMissionGate(ctx, row.id, brief.targets), "gate", { ...o, values: new Map([...o.values, ["input", ["name=mission"]]]) });
   }
   if (name === "mission" && !ctx.config.missions && !ctx.config.gate?.mission) throw new Error("missions are not configured: add [missions] to .haystack, and a mission to it (hs mission new N --apply)");
+  // NS-693: this judges the lane as it is; what a landing refuses is told only by stacking it on trunk.
+  if (name === "land" && !json && (await (await import("../../lanes.ts")).laneHere(call.root).catch(() => undefined))) console.error("hs: this gates the lane alone; hs land --dry-run gates it stacked on trunk and says what a landing would refuse (a clash, an item outside the sprint)");
   if (name) return runCapability(ctx, "gate", { ...o, values: new Map([...o.values, ["input", [`name=${name}`]]]) });
   const { gates } = await import("../../gate.ts");
   const all = gates(ctx.config);

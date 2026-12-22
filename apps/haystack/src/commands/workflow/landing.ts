@@ -62,6 +62,12 @@ async function landingRun(call: Call): Promise<number | undefined> {
     if (report.code) return report.code;
     return report.status === "drained" || report.status === "idle" ? (report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;
   }
+  if (action === "batches") {
+    const B = await import("../../landing-batches.ts");
+    const b = await B.suggestBatches(root, (await call.context()).config);
+    console.log(json ? JSON.stringify({ schema: 1, ...b }, null, 2) : B.renderBatches(b));
+    return 0;
+  }
   if (action === "history") {
     const h = await import("../../landing-history.ts");
     const { closedOf, proposedOf } = await import("../../land.ts");
@@ -88,7 +94,7 @@ export const command: Command = {
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["batch", "all", "watch", "accept-config", "needs-ci"],
-  summary: "the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history",
+  summary: "the queue of changes waiting to land: queue, enqueue, batches, hold, resume, retire, run, history",
   undo: { enqueue: "landing retire: takes it out of the queue for good", hold: "landing resume: puts it back in the queue" },
   usage: [
     "landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
@@ -99,6 +105,7 @@ export const command: Command = {
     "                                      --needs-ci: the entry gates only once CI is green on each ref's sha ([land] ci_status); it waits with a reason, fails when red",
     "                                      --allow-reverts WHY names the files it deletes that trunk touched recently (the reverts guard, exit 5)",
     "landing hold ID --reason R [--apply]  keep an entry out of the run until resumed",
+    "landing batches [--json]             which waiting changes could land together: git merges them with trunk and each other (a suggestion; you order and approve)",
     "landing history [--days N | --since REF] [--json]",
     "                                      what landed, newest first (default 7 days): status, lanes stacked, items closed, gate, head",
     "landing run [--watch] [--idle SECONDS] [--apply] [--json]",
@@ -110,7 +117,7 @@ export const command: Command = {
     "landing retire ID [ID...] --reason R [--apply]",
     "                                      give up a queued, held, failed, remote-red or unpublished entry for good: it leaves the view (--all shows it), the log keeps it",
   ],
-  facts: ["queue_event", "landing"],
+  facts: ["queue_event", "landing", "lane", "item"],
   acts: ["move branches"],
   examples: ["landing queue", "landing history --days 3", "landing run"],
   see: ["land", "lane", "gate"],

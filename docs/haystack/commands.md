@@ -56,7 +56,7 @@ work in flight: lanes, their leases, landing them on trunk, CI
 - [`hs lane`](#hs-lane): working copies for work in flight: list, add, adopt, remove, prune
 - [`hs lease`](#hs-lease): item-id ranges for lanes: parallel lanes never allocate the same id
 - [`hs land`](#hs-land): stack lanes on trunk, gate the batch once, fast-forward, receipt
-- [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history
+- [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, batches, hold, resume, retire, run, history
 
 ## repo
 
@@ -972,7 +972,7 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 ### hs landing
 
 ```
-hs landing — the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history
+hs landing — the queue of changes waiting to land: queue, enqueue, batches, hold, resume, retire, run, history
 
   hs landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason
                                            with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)
@@ -982,6 +982,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
                                            --needs-ci: the entry gates only once CI is green on each ref's sha ([land] ci_status); it waits with a reason, fails when red
                                            --allow-reverts WHY names the files it deletes that trunk touched recently (the reverts guard, exit 5)
   hs landing hold ID --reason R [--apply]  keep an entry out of the run until resumed
+  hs landing batches [--json]             which waiting changes could land together: git merges them with trunk and each other (a suggestion; you order and approve)
   hs landing history [--days N | --since REF] [--json]
                                            what landed, newest first (default 7 days): status, lanes stacked, items closed, gate, head
   hs landing run [--watch] [--idle SECONDS] [--apply] [--json]
@@ -995,7 +996,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
-  needs     facts queue_event, landing
+  needs     facts queue_event, landing, lane, item
   does      move branches
 
   examples  hs landing queue

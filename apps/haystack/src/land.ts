@@ -539,9 +539,10 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     const batchHead = head;
     if (head !== from) ({ head, proposed, warnings } = await stage(results.filter((r) => r.status === "stacked")));
     // NS-449: the funnel, before the gate spends anything: each item this landing would close must be in the running sprint (or #hotfix).
+    // NS-693: the sprint as the batch leaves it, like the register: `hs sprint add` run in the lane is the way through the refusal names.
     if (proposed.length) {
       const S = await import("./sprint.ts");
-      S.enforceFunnel(await S.funnel(root, config, proposed, new Date(), (await readRegister(wt, config.register)).items));
+      S.enforceFunnel(await S.funnel(wt, config, proposed, new Date(), (await readRegister(wt, config.register)).items));
     }
     // What the batch at `h` changes in the landing gate and its baselines, from git alone: no gate runs.
     const assess = async (h: string): Promise<{ cfg: typeof config; found?: ConfigChange }> => {
@@ -856,7 +857,7 @@ class SetupFailed extends Error {}
 /** NS-622: thrown inside the landing's try when the batch loosens the gate and no person accepted it; nothing is gated. */
 class RefusedEarly extends Error {}
 
-const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
+export const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
 
 /**
  * The register ids a commit subject leads with (NS-419): a leading list ("NS-1, NS-2 and NS-3: ...") and the same
