@@ -7,6 +7,7 @@
 //
 // Then the smallest next command. The atlas calls promises pins; this report never needs the word.
 
+import { generatedBy } from "./generated.ts";
 import { dirtyProofInputs } from "./worktree.ts";
 import { commandText, type AssessConfig } from "../../../packages/protocol/src/index.ts";
 import type { Atlas } from "./atlas.ts";
@@ -54,6 +55,8 @@ export interface Assessment {
   unclaimed: string[];
   /** Changed code we cannot trace (no import reader for its language): named, not judged. */
   untraced: string[];
+  /** Changed files a command writes (NS-371): the change belongs in what the command reads, never in the file. */
+  generated?: { command: string; files: string[] }[];
   next: string[];
   /** Present when [assess] is declared: the specs to run here, the specs deferred, and the specs nobody has timed. */
   lanes?: LaneAdvice;
@@ -133,6 +136,8 @@ export function assess(input: {
   lastRun: (proof: { file: string; test: string }) => Run | undefined;
   /** Whether a changed path still exists (a deleted file is not unclaimed code). */
   exists?: (file: string) => boolean;
+  /** The command that writes a file, for one that is generated. */
+  madeBy?: (file: string) => string | undefined;
 }): Assessment {
   const changed = new Set(input.changed);
   const reached = new Map<string, Set<string>>();
@@ -154,11 +159,16 @@ export function assess(input: {
   affected.sort((a, b) => order[a.state] - order[b.state] || a.id.localeCompare(b.id));
   // Code no proof reaches, among what changed: tests and docs are not code a promise covers.
   const covered = new Set(input.promises.flatMap((p) => p.proofs.flatMap((proof) => [...reachOf(proof.file)])));
-  const code = input.changed.filter((f) => CODE.test(f) && !TEST.test(f) && (input.exists?.(f) ?? true));
+  const generated = new Map<string, string[]>();
+  for (const f of input.changed) {
+    const command = input.madeBy?.(f);
+    if (command) generated.set(command, [...(generated.get(command) ?? []), f]);
+  }
+  const code = input.changed.filter((f) => !input.madeBy?.(f) && CODE.test(f) && !TEST.test(f) && (input.exists?.(f) ?? true));
   const unclaimed = code.filter((f) => TRACED.test(f) && !covered.has(f));
   const untraced = code.filter((f) => !TRACED.test(f) && !covered.has(f));
   const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => (a.provider ? "hs verify" : "hs assess --run")))];
-  return { base: input.base, revision: input.revision, changed: input.changed, affected, unclaimed, untraced, next };
+  return { base: input.base, revision: input.revision, changed: input.changed, affected, unclaimed, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
 }
 
 function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file: string; test: string }) => Run | undefined }): { state: State; says: string } {
@@ -214,6 +224,7 @@ export function renderAssessment(a: Assessment): string {
     for (const f of a.unclaimed) out.push(`  ! ${f}`);
   }
   if (a.untraced.length) out.push("", `Changed, not traced (no import reader for its language): ${a.untraced.join(", ")}`);
+  for (const g of a.generated ?? []) out.push("", `Generated: ${g.files.join(", ")}`, `  written by \`${g.command}\`: change what it reads and run it again; an edit made here is lost when it next runs`);
   if (a.lanes) out.push("", ...renderLanes(a.lanes));
   const open = a.affected.filter((x) => x.state !== "proved").length;
   out.push("", open ? `Next: ${a.next.join("  ·  ")}   (${open} not proved at this revision)` : a.affected.length ? "Every affected promise is proved at this revision." : "Nothing to run.");
@@ -262,7 +273,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
     const inputs = recorded.length ? dirtyProofInputs(ctx.root, ctx.revision) : undefined;
     for (const r of recorded) if (r.holds !== undefined)
       newest.set(r.name, { holds: r.holds, revision: r.revision, at: r.at, current: pinReadingMatches(r, ctx.revision, inputs) });
-    return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun: (p) => newest.get(runName(p)), exists: (f) => existsSync(`${ctx.root}/${f}`) });
+    return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun: (p) => newest.get(runName(p)), exists: (f) => existsSync(`${ctx.root}/${f}`), madeBy: generatedBy(ctx.config.land?.merge) });
   };
   // NS-370: with [assess] declared, the repository's lanes and timings decide what runs here.
   const cfg = ctx.config.assess;

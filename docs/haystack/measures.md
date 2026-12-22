@@ -24,6 +24,33 @@ no command reads (observed, not judged). Only a hold exits 0; fails and unknown 
 `--json` readings and receipts keep their old fields and add `verdict`; a receipt whose
 ratchet could not be measured is `unknown`, not `failed`.
 
+## When a kept result is reused (NS-298)
+
+hs reuses a result only for a check that says what the result depends on. It never guesses.
+
+| In a check's table | The result is kept until |
+| --- | --- |
+| nothing | it is not kept: the check always runs |
+| `inputs = ["src/**"]` (a support task: `cache_inputs`) | a file they match, or the command, changes |
+| `cache_env = ["CI", "TZ"]`, beside them | one of these variables has another value (only a digest is written down) |
+| `cache_ttl = "10m"` (`s`, `m`, `h`, `d`), alone or beside them | it is that old: for a check that asks the world outside |
+
+`[pin.NAME]`, `[ratchet.NAME]`, `[measure.NAME]`, `[provider.NAME]` and `[support.NAME]` take them. A support task's result also depends on
+hs's version, and only a pass is kept; a provider's also depends on the commit. A check that could not run (a timeout, a provider that
+exited) has no result, so the next run tries again.
+
+Every reused result says why in the evidence (`"reused": "its declared inputs and $CI are unchanged"`), with `--json` or in
+`evidence/verify.json`. `--fresh` reuses nothing, and a gate can always ask for that:
+
+```toml
+[gate.release]
+requires = ["pins", "repo:test"]
+fresh = true
+```
+
+`hs verify` also says how long a provider took when it is half a second or more, `1.2s (provider native 0.7s)`: that time is the
+repository's to shorten, not hs's (NS-694).
+
 ## Read times: a measure the release gate bounds (NS-597)
 
 `[measure.read_times]` keeps the everyday reads from getting slower unseen: bare `hs`, `next`, `stats`,

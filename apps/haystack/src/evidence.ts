@@ -182,6 +182,7 @@ interface PinShape {
   holds: boolean;
   detail?: string[];
   cached?: boolean;
+  reused?: string;
   error?: string;
   sources?: string[];
   proof?: "reference" | "runner" | "provider";
@@ -196,7 +197,7 @@ export function pinObservation(p: PinShape, revision: string, at: string): Obser
     revision,
     at,
     execution: p.error ? "error" : p.cached ? "reused" : "ran",
-    ...(p.cached && !p.error ? { reused: "its declared inputs are unchanged" } : {}),
+    ...(p.cached && !p.error ? { reused: p.reused ?? "its declared inputs are unchanged" } : {}),
     ...(p.error ? { error: p.error, cause: causeOf(p.error) } : {}),
     ...(p.proof ? { proof: p.proof } : {}),
     ...(p.stale ? { stale: p.stale } : {}),
@@ -210,6 +211,7 @@ interface RatchetShape {
   baseline?: number;
   detail?: string;
   cached?: boolean;
+  reused?: string;
   sources?: string[];
 }
 
@@ -222,7 +224,7 @@ export function ratchetObservation(r: RatchetShape, revision: string, at: string
     revision,
     at,
     execution: error ? "error" : r.cached ? "reused" : "ran",
-    ...(r.cached && !error ? { reused: "its declared inputs are unchanged" } : {}),
+    ...(r.cached && !error ? { reused: r.reused ?? "its declared inputs are unchanged" } : {}),
     ...(error ? { error, cause: causeOf(error) } : {}),
     // A held value with no command that reads it was seen, never read today: its cause says so (NS-392).
     ...(r.status === "observed" ? { cause: "unread" as const } : {}),
@@ -242,7 +244,7 @@ interface ProviderShape {
 /** A fault that means the provider did not run (exited, timed out, refused), as against one it ran and was wrong. */
 export const notRun = (fault: string) => / exited -?\d+| timed out|was refused by the sandbox/.test(fault);
 
-export function providerObservation(p: ProviderShape, sources: string[], reused: boolean): Observation {
+export function providerObservation(p: ProviderShape, sources: string[], reused: string | undefined): Observation {
   const error = p.faults.find(notRun);
   return {
     id: `provider:${p.provider}`,
@@ -251,7 +253,7 @@ export function providerObservation(p: ProviderShape, sources: string[], reused:
     revision: p.revision,
     at: p.at,
     execution: error ? "error" : reused ? "reused" : "ran",
-    ...(reused && !error ? { reused: "the revision and its declared inputs are unchanged" } : {}),
+    ...(reused && !error ? { reused: `the revision is the same, and ${reused}` } : {}),
     ...(error ? { error, cause: causeOf(error) } : {}),
   };
 }

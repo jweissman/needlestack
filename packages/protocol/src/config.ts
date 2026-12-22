@@ -47,7 +47,18 @@ export function commandWay(command: Command, shell?: boolean): string {
   return f.form === "argv" ? "argv, no shell" : f.declared ? "shell (shell = true)" : "shell (undeclared; lint warns)";
 }
 
-export interface SupportTask {
+/**
+ * What else a kept result depends on, beside the content of its declared files (NS-298). hs keeps nothing for a check
+ * that declares neither files nor `cache_ttl`: it will not guess what a check depends on.
+ */
+export interface CacheRule {
+  /** Names of environment variables the command reads: another value is another result. Only a digest is ever kept. */
+  cache_env?: string[];
+  /** How long a result may be reused ("30s", "10m", "12h", "7d"), for one that asks the world outside the repository. */
+  cache_ttl?: string;
+}
+
+export interface SupportTask extends CacheRule {
   description?: string;
   /** NS-328: set only on a task hs discovered in the support directory (never read from .haystack): its repository-relative path. */
   script?: string;
@@ -116,7 +127,7 @@ export function landPublishProblem(land: HaystackConfig["land"]): string | undef
   return undefined;
 }
 
-export interface Provider {
+export interface Provider extends CacheRule {
   description?: string;
   /** Prints a schema-1 pin manifest (NS-270). */
   command?: string;
@@ -137,7 +148,7 @@ export interface Provider {
   tighten?: string;
 }
 
-export interface Pin {
+export interface Pin extends CacheRule {
   description?: string;
   command: Command;
   shell?: boolean;
@@ -147,7 +158,7 @@ export interface Pin {
 }
 
 /** A number worth watching over time, with no direction imposed (unlike a ratchet). */
-export interface Measure {
+export interface Measure extends CacheRule {
   description?: string;
   /** Prints the reading; the last number on stdout is the value. */
   command: Command;
@@ -157,7 +168,7 @@ export interface Measure {
   timeout?: number;
 }
 
-export interface Ratchet {
+export interface Ratchet extends CacheRule {
   description?: string;
   /** Prints the current reading; the last number on stdout is the measurement (with a source: JSON in its shape). */
   command?: Command;
@@ -237,6 +248,8 @@ export interface Gate {
   requires: string[];
   /** "collect" (default) runs every requirement; "fail-fast" stops at the first that does not hold, and later ones are not run (blocked by it). */
   mode?: "fail-fast" | "collect";
+  /** NS-298: true: every requirement runs, and nothing kept from an earlier run stands in for it, as under --fresh. */
+  fresh?: boolean;
 }
 
 /** Missions (docs/design/2026-12-09-ways-of-working.md section 1): the main unit of agentic work. Absent, nothing about missions exists. */

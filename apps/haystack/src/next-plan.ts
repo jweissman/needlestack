@@ -87,7 +87,7 @@ export async function readPlan(ctx: { root: string; config: HaystackConfig }): P
   try {
     // The commit, not the run context's revision: that one asks git for the worktree's status, which `hs next` never needs (an edit shows in the inputs' digest).
     const revision = headOf(ctx.root) ?? "none";
-    const { result } = await cached({ root: ctx.root, revision }, "plan", `${commandText(p.command)}#${revision}` as Command, p.inputs, async () => {
+    const { result } = await cached({ root: ctx.root, revision }, "plan", `${commandText(p.command)}#${revision}` as Command, { inputs: p.inputs }, async () => {
       const r = await shell(p.command!, ctx.root, {}, undefined, undefined, p.timeout);
       if (r.timedOut || r.exitCode !== 0) throw new Error(r.timedOut ?? `exited ${r.exitCode}: ${r.tail.slice(-1).join(" ")}`.trim());
       const view = parsePlan(r.stdout);

@@ -124,7 +124,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     if (!ctx.config.measure?.[name]) return misconfigured(requirementProblem(req, { ...EMPTY, measure: Object.keys(ctx.config.measure ?? {}) })!);
     const [r] = await takeMeasures(ctx, name);
     const m0 = ctx.config.measure[name]!;
-    const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [commandText(m0.command), ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
+    const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [commandText(m0.command), ...(m0.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: r.reused ?? "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
     if (r?.value === undefined) return { passed: false, detail: [`${name} could not be measured (${r?.error})`], outcome: "unknown", observations: [seen], causes: [observing(ctx) ? "never run" : "broke"], next: [`hs measure ${name}`] };
     const passed = OPS[op]!(r.value, Number(bound));
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
@@ -239,7 +239,7 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
   const gate = gates(ctx.config)[name];
   if (!gate) throw new Error(`no gate named ${name} (gates: ${Object.keys(gates(ctx.config)).join(", ")})`);
   // A fresh memo for this run (NS-450): support tasks run once in it, and never leak into a later gate.
-  ctx = { ...ctx, tasks: new Map() };
+  ctx = { ...ctx, tasks: new Map(), ...(gate.fresh ? { fresh: true } : {}) };
   const requirements: RequirementResult[] = [];
   const mode = opts.failFast ? "fail-fast" : (gate.mode ?? "collect");
   if (mode !== "collect" && mode !== "fail-fast") throw new Error(`gate ${name}: mode must be "fail-fast" or "collect", not "${mode}"`);

@@ -107,3 +107,14 @@ test("lint refuses a [land.merge] rule hs land would not run (NS-561)", async ()
     '[land.merge] "d" = "merge-it %A": it is "union", "lane", "trunk", "make: COMMAND" for a file COMMAND writes, or a command given %O %A %B',
   ]);
 });
+
+test("lint refuses a cache rule hs could not follow (NS-298)", async () => {
+  writeFileSync(join(root, "bugs.md"), "| id | what | status | pri |\n|---|---|---|---|\n");
+  const found = async (config: object) => (await lint(root, { register: { sources: ["bugs.md"] }, ...config } as never)).errors.filter((e) => e.rule === "cache-rule").map((e) => `${e.where} ${e.message}`);
+  expect(await found({ measure: { m: { command: "x", inputs: ["a"], cache_env: ["CI"], cache_ttl: "10m" }, n: { command: "x", cache_ttl: "1h" } }, support: { t: { command: "x", cache_inputs: ["a"], cache_env: ["CI"] } } })).toEqual([]);
+  expect(await found({ measure: { m: { command: "x", cache_ttl: "soon" }, n: { command: "x", cache_env: ["CI"] } }, support: { t: { command: "x", cache_ttl: "1h" } } })).toEqual([
+    '.haystack [measure.m] cache_ttl "soon" is not a length of time: a number and s, m, h or d, as "10m"',
+    ".haystack [measure.n] cache_env alone keeps nothing: declare inputs (the files the command reads) or cache_ttl beside it",
+    ".haystack [support.t] a support task is reused only by the files it reads: declare cache_inputs beside cache_env or cache_ttl",
+  ]);
+});

@@ -50,3 +50,13 @@ test("a provider's proof counts at its own revision, and a failed proof is liste
   expect(stale.affected[0]!.says).toBe("kyrie's proof is from r2, not this revision");
   expect(stale.next).toEqual(["hs verify"]);
 });
+
+test("a change to a file a command writes is said to be generated, and is not unclaimed code (NS-371)", async () => {
+  const { generatedBy } = await import("./generated.ts");
+  const madeBy = generatedBy({ "web/bundle.js": "make: bun run bundle", "*.census.json": "make: bun scripts/census.ts", "CHANGELOG.md": "union" });
+  const a = assess({ base: "r1", revision: "r2", changed: ["web/bundle.js", "data/a.census.json", "src/new.ts", "CHANGELOG.md"], promises, graph, lastRun, madeBy });
+  expect(a.generated).toEqual([{ command: "bun run bundle", files: ["web/bundle.js"] }, { command: "bun scripts/census.ts", files: ["data/a.census.json"] }]);
+  expect(a.unclaimed).toEqual(["src/new.ts"]);
+  expect(renderAssessment(a)).toContain("Generated: web/bundle.js\n  written by `bun run bundle`: change what it reads and run it again");
+  expect(assess({ base: "r1", revision: "r2", changed: ["src/new.ts"], promises, graph, lastRun, madeBy }).generated).toBeUndefined();
+});

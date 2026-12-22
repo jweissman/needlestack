@@ -6,8 +6,8 @@ import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir } from "./ledger.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
 import { headOf } from "./execute.ts";
-import { inputsKey } from "./measure.ts";
-import { acceptedResults, readableResults, providerCommand, providersOf, setFreshener } from "./providers.ts";
+import { youngEnough } from "./measure.ts";
+import { acceptedResults, readableResults, providerKey, providersOf, setFreshener } from "./providers.ts";
 
 /** What a read said about a provider it could not bring up to date (NS-520), for `--json` to carry. */
 export interface StaleNote {
@@ -34,7 +34,7 @@ function freshenProviders(root: string, config?: HaystackConfig): Promise<void> 
         console.error(`hs: provider ${name}: ${reason}; showing its last run, at ${unjudged.revision}. hs verify runs it again.`);
         continue;
       }
-      if (!p.inputs?.length) continue;
+      if (!p.inputs?.length && !p.cache_ttl) continue;
       const saved = accepted.get(name);
       if (!saved?.input) continue;
       // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
@@ -43,10 +43,10 @@ function freshenProviders(root: string, config?: HaystackConfig): Promise<void> 
       const savedHead = saved.revision.replace(/\+dirty$/, "");
       const full = headShaFromFiles(root);
       const head = full && savedHead.length >= 7 && full.startsWith(savedHead) ? savedHead : (headOf(root) ?? "worktree");
-      const key = `provider:${name}@${await inputsKey(root, providerCommand(p, head), p.inputs)}`;
-      if (key === saved.input) continue;
+      const same = (await providerKey(root, name, p, head)) === saved.input;
+      if (same && youngEnough(saved.at, p)) continue;
       if (staleNotes.some((note) => note.provider === name && note.snapshot_revision === saved.revision)) continue;
-      const reason = "inputs changed since verify accepted this snapshot";
+      const reason = same ? `it is older than its cache_ttl, ${p.cache_ttl}` : "inputs changed since verify accepted this snapshot";
       staleNotes.push({ provider: name, snapshot_revision: saved.revision, reason });
       console.error(`hs: provider ${name} is stale (${reason}); showing the accepted result at ${saved.revision}. Run hs verify to judge current inputs.`);
     }

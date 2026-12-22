@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cached, fileHashes, inputsKey, series, sparkline, type Reading } from "./measure.ts";
+import { cached, fileHashes, inputsKey, recordedResult, series, sparkline, ttlMs, type Reading } from "./measure.ts";
 
 test("inputs key follows file contents and the command, not timestamps", async () => {
   const root = mkdtempSync(join(tmpdir(), "measure-"));
@@ -112,14 +112,14 @@ test("a check runs again only when its inputs change, or when fresh", async () =
   try {
     writeFileSync(join(root, "a.ts"), "x");
     let runs = 0;
-    const check = (fresh = false) => cached({ root, revision: "r1", fresh }, "metric:m", "count", ["*.ts"], async () => ++runs);
+    const check = (fresh = false) => cached({ root, revision: "r1", fresh }, "metric:m", "count", { inputs: ["*.ts"] }, async () => ++runs);
     expect(await check()).toMatchObject({ result: 1, cached: false });
     expect(await check()).toMatchObject({ result: 1, cached: true });
     writeFileSync(join(root, "a.ts"), "y");
     expect(await check()).toMatchObject({ result: 2, cached: false });
     expect(await check(true)).toMatchObject({ result: 3, cached: false });
     // Without declared inputs nothing is cached.
-    expect((await cached({ root, revision: "r1" }, "metric:n", "count", undefined, async () => 9)).cached).toBe(false);
+    expect((await cached({ root, revision: "r1" }, "metric:n", "count", {}, async () => 9)).cached).toBe(false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -140,19 +140,19 @@ test("two writers interleaved keep both entries, and a reader never sees a parti
     writeFileSync(join(root, "a.ts"), "x");
     const opts = { root, revision: "r1" };
     // A starts (its read of the cache is behind it), B finishes while A computes, then A writes.
-    const a = cached(opts, "metric:a", "count", ["*.ts"], async () => {
-      await cached(opts, "metric:b", "count", ["*.ts"], async () => "b");
+    const a = cached(opts, "metric:a", "count", { inputs: ["*.ts"] }, async () => {
+      await cached(opts, "metric:b", "count", { inputs: ["*.ts"] }, async () => "b");
       return "a";
     });
     expect((await a).result).toBe("a");
-    expect(await cached(opts, "metric:a", "count", ["*.ts"], async () => "again")).toMatchObject({ result: "a", cached: true });
-    expect(await cached(opts, "metric:b", "count", ["*.ts"], async () => "again")).toMatchObject({ result: "b", cached: true });
+    expect(await cached(opts, "metric:a", "count", { inputs: ["*.ts"] }, async () => "again")).toMatchObject({ result: "a", cached: true });
+    expect(await cached(opts, "metric:b", "count", { inputs: ["*.ts"] }, async () => "again")).toMatchObject({ result: "b", cached: true });
 
     // A reader polling while a writer replaces a large file only ever parses a whole one; no temp file is left behind.
     const dirPath = join(root, ".git", "haystack");
     let done = false;
     const writer = (async () => {
-      for (let i = 0; i < 40; i++) await cached({ ...opts, fresh: true }, `metric:w${i % 5}`, `c${i}`, ["*.ts"], async () => "x".repeat(200_000));
+      for (let i = 0; i < 40; i++) await cached({ ...opts, fresh: true }, `metric:w${i % 5}`, `c${i}`, { inputs: ["*.ts"] }, async () => "x".repeat(200_000));
       done = true;
     })();
     let reads = 0;
@@ -198,6 +198,58 @@ test("NS-667: a file's kept hash is used while its stat is the same, never after
     writeFileSync(path, "two"); // the same size
     expect(hash()).not.toBe("kept");
     expect(hash()).not.toBe(one);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a kept result stands in for a run only as its rule allows, and says why (NS-298)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-rule-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const was = process.env.NS298_CITY;
+  try {
+    writeFileSync(join(root, "a.ts"), "x");
+    const opts = { root, revision: "r1" };
+    let runs = 0;
+    const run = async () => ++runs;
+    // The environment it reads: another value is another result, an unset one is a value too, and no value is written down.
+    const env = { inputs: ["*.ts"], cache_env: ["NS298_CITY"] };
+    process.env.NS298_CITY = "a-secret-town";
+    expect((await cached(opts, "measure:e", "count", env, run)).cached).toBe(false);
+    expect(await cached(opts, "measure:e", "count", env, run)).toMatchObject({ result: 1, cached: true, why: "its declared inputs and $NS298_CITY are unchanged" });
+    expect(readFileSync(join(root, ".git/haystack/cache.json"), "utf8")).not.toContain("a-secret-town");
+    delete process.env.NS298_CITY;
+    expect(await cached(opts, "measure:e", "count", env, run)).toMatchObject({ result: 2, cached: false });
+    // A length of time, with no files: what a check asks of the world outside.
+    const ttl = { cache_ttl: "10m" };
+    expect((await cached(opts, "measure:t", "ask", ttl, run)).cached).toBe(false);
+    expect((await cached(opts, "measure:t", "ask", ttl, run)).why).toMatch(/^it ran at \d{4}-\S+Z and is kept for 10m$/);
+    const file = join(root, ".git/haystack/cache.json");
+    const kept = JSON.parse(readFileSync(file, "utf8"));
+    for (const [k, e] of Object.entries(kept) as [string, { at: string }][]) if (k.startsWith("measure:t@")) e.at = new Date(Date.now() - 11 * 60_000).toISOString();
+    writeFileSync(file, JSON.stringify(kept));
+    expect(await cached(opts, "measure:t", "ask", ttl, run)).toMatchObject({ result: 4, cached: false });
+    expect(await recordedResult<number>(opts, "measure:t", "ask", { cache_ttl: "soon" })).toBeUndefined();
+    expect([ttlMs("30s"), ttlMs("7d"), ttlMs("0m"), ttlMs("ten")]).toEqual([30_000, 604_800_000, undefined, undefined]);
+  } finally {
+    if (was === undefined) delete process.env.NS298_CITY;
+    else process.env.NS298_CITY = was;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a check that could not run is never kept: the next run tries again (NS-298)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-error-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  try {
+    writeFileSync(join(root, "a.ts"), "x");
+    const opts = { root, revision: "r1" };
+    const rule = { inputs: ["*.ts"] };
+    expect((await cached(opts, "pin:p", "c", rule, async () => ({ holds: false, error: "timed out after 1s" }))).cached).toBe(false);
+    expect(await cached(opts, "pin:p", "c", rule, async () => ({ holds: true }))).toMatchObject({ result: { holds: true }, cached: false });
+    // A failure is a result: it is kept, as before.
+    expect((await cached(opts, "pin:q", "c", rule, async () => ({ holds: false }))).cached).toBe(false);
+    expect((await cached(opts, "pin:q", "c", rule, async () => ({ holds: true }))).result).toEqual({ holds: false });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

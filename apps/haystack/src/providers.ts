@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { haystackDir, localState } from "./ledger.ts";
-import { cached } from "./measure.ts";
+import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
 
 export interface ProviderConfig {
@@ -31,6 +31,9 @@ export interface ProviderConfig {
   census?: string;
   /** A named capability (NS-333): answers a request to tighten held ratchets with whole files, as an adapter's patch does. */
   tighten?: string;
+  /** What else a kept result depends on (NS-298). */
+  cache_env?: string[];
+  cache_ttl?: string;
 }
 
 /** A census of IDs a provider gave (NS-316): disappearance is decided by identity, never by a count. */
@@ -353,6 +356,8 @@ export interface ProviderRun {
   fresh?: boolean;
   /** Runs the declared command (execute.ts's shell, with its timeout and process-group kill). */
   run: (command: string, timeout?: number) => Promise<{ exitCode: number; stdout: string; tail: string[]; timedOut?: string; outcome?: string }>;
+  /** HEAD alone, for the key: known before `git status` has answered (NS-694). The command waits for nothing. */
+  head?: string;
 }
 
 /** What one provider printed, or why it could not be run. */
@@ -363,24 +368,32 @@ export interface ProviderOutput {
   /** The cache key: command, revision and the digest of its declared inputs (absent with no inputs). */
   input?: string;
   /** A stored output stood in for running the command: same revision, same declared inputs. */
-  reused?: boolean;
+  reused?: string;
+  /** How long its command took, when it ran (NS-694): a slow provider is seen as the provider's. */
+  ms?: number;
 }
 
 /** The command part of a provider's cache key: the revision without +dirty, so an uncommitted edit changes only the inputs' digest. */
 export const providerCommand = (p: ProviderConfig, revision: string) => `${p.command}#${revision.replace(/\+dirty$/, "")}`;
+
+/** The key of a provider's result at a revision, the one its run was kept under; undefined when it declares nothing it depends on. */
+export const providerKey = (root: string, name: string, p: ProviderConfig, revision: string) => ruleKey(root, `provider:${name}`, providerCommand(p, revision), p);
 
 /** Runs each provider's command once (cached by its inputs and the revision). Reading the output is separate. */
 export async function runProviders(o: ProviderRun, config: { provider?: Record<string, ProviderConfig> }): Promise<ProviderOutput[]> {
   const out: ProviderOutput[] = [];
   for (const [name, p] of providersOf(config)) {
     // Bound to the revision and the inputs' digest: the revision is part of the key, so a new commit runs it again.
-    const { result, key, cached: reused } = await cached(o, `provider:${name}`, providerCommand(p, o.revision), p.inputs, async () => {
+    let ms: number | undefined;
+    const { result, key, why: reused } = await cached(o, `provider:${name}`, providerCommand(p, o.head ?? o.revision), p, async () => {
+      const began = performance.now();
       const r = await o.run(p.command, p.timeout);
+      ms = Math.round(performance.now() - began);
       if (r.timedOut || r.exitCode !== 0)
         return { text: "", failed: `provider ${name} ${r.timedOut ?? (r.outcome === "refused" ? "was refused by the sandbox" : `exited ${r.exitCode}`)}: ${r.tail.slice(-2).join(" ")}`.trim() };
       return { text: r.stdout, failed: "" };
     });
-    out.push({ name, ...result, ...(key ? { input: key } : {}), ...(reused ? { reused } : {}) });
+    out.push({ name, ...result, ...(key ? { input: key } : {}), ...(reused ? { reused } : {}), ...(ms === undefined ? {} : { ms }) });
   }
   return out;
 }

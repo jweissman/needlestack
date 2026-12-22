@@ -1,6 +1,5 @@
-import { counted, forget, idOf, snap } from "./gitmemo.ts";
+import { counted, forget, idOf, prefetch, snap, statusJob } from "./gitmemo.ts";
 import { observing } from "./observation.ts";
-import { inputsKey } from "./measure.ts";
 // One facts snapshot per command (NS-315, Kyrie's N1). Before any requirement is judged, a command hydrates:
 //
 //   1. each configured provider runs once (or its cache is valid for these inputs at this revision);
@@ -15,13 +14,14 @@ import { inputsKey } from "./measure.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { headOf } from "./head.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { toolVersion } from "./version.ts";
 import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerCommand, providersOf, publishAccepted, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -71,7 +71,7 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
     const saved = new Map(lastProvided(ctx.root, ctx.config).map((result) => [result.provider, result]));
     const providers = await Promise.all(providersOf(ctx.config).map(async ([name, config]): Promise<ProviderResult> => {
       const prior = saved.get(name);
-      const key = config.inputs?.length ? `provider:${name}@${await inputsKey(ctx.root, providerCommand(config, ctx.revision), config.inputs)}` : undefined;
+      const key = await providerKey(ctx.root, name, config, ctx.revision);
       if (prior && !prior.faults.length && (key ? prior.input === key : prior.revision === ctx.revision)) return prior;
       return { provider: name, revision: ctx.revision, at: new Date().toISOString(), pins: [], proofs: {}, faults: [`provider ${name}: no accepted result for current inputs`] };
     }));
@@ -81,7 +81,23 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
     const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, caps);
     return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs: [], created: new Date().toISOString() };
   }
-  const outputs = await runProviders({ root: ctx.root, revision: ctx.revision, fresh, run }, ctx.config);
+  // NS-694: git status answers while the provider runs, not before it: together they take as long as the longer.
+  const asked = providersOf(ctx.config).length ? prefetch(ctx.root, statusJob) : undefined;
+  const alongside = {
+    root: ctx.root,
+    head: headOf(ctx.root) ?? "worktree",
+    get revision() {
+      return ctx.revision; // read after the command ended, when git has answered
+    },
+    fresh,
+    run: async (command: string, timeout?: number) => {
+      const ran = await run(command, timeout);
+      await asked;
+      return ran;
+    },
+  };
+  const outputs = await runProviders(alongside, ctx.config);
+  await asked;
   const provided = itemsOf(outputs, ctx.revision);
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, ctx.revision));

@@ -141,7 +141,8 @@ file one side deleted always does.
 
 A file with a `make:` rule never clashes: while the lanes are stacked it takes any side, and then the command runs once on the whole batch, in the
 integration worktree after `link` and `setup`, however many files it writes. What changed is committed (`Make web/bundle.js again`) before the gate,
-so the gate judges the files that land, and so it does in each bisect trial. The commands are trunk's, not the batch's. One that fails, or changes a tracked file its rules
+so the gate judges the files that land, and so it does in each bisect trial. `hs assess` reads the same rules (NS-371): a change to such a file is
+listed as generated, with the command that writes it, and never as code no proof covers. The commands are trunk's, not the batch's. One that fails, or changes a tracked file its rules
 do not name, stops the landing as `setup-failed`.
 
 ## Rows to read again (NS-564)

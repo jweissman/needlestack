@@ -8,6 +8,7 @@ import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { OUTCOME_TABLE, type Outcome, envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
+import { headOf, keepHead } from "./head.ts";
 import { record } from "./ledger.ts";
 import type { GateResult } from "./gate.ts";
 import { lostAt } from "./lost.ts";
@@ -71,7 +72,7 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
   const task = ctx.config.support![name]!;
   const globs = task.cache_inputs?.length ? task.cache_inputs : undefined;
   const go = async (useCache: boolean): Promise<TaskRun> => {
-    const pass = globs ? await passFor(ctx.root, name, task.command, globs, toolVersion().version) : undefined;
+    const pass = globs ? await passFor(ctx.root, name, task.command, globs, toolVersion().version, task) : undefined;
     // A cached pass at an unchanged digest is an observation a read may use; starting the task is not.
     if (observing(ctx) && !(useCache && pass?.hit && !(needOutput && pass.hit.output === undefined))) collector(ctx, `support task ${name}`, () => undefined);
     if (useCache && pass?.hit && !ctx.fresh && !(needOutput && pass.hit.output === undefined)) {
@@ -169,10 +170,7 @@ export function revisionNow(root: string): string {
   });
 }
 
-/** HEAD, abbreviated; null outside a repository or before the first commit. Asked once per memoScope (NS-521). */
-export function headOf(root: string): string | null {
-  return memoized(root, "head", () => gitText(root, "rev-parse", "--short", "HEAD") ?? null);
-}
+export { headOf };
 
 /** `git status --porcelain`, trimmed. Asked once per memoScope (NS-521). */
 export function statusPorcelain(root: string): string {
@@ -379,6 +377,8 @@ export interface PinResult {
   description?: string;
   detail: string[];
   cached?: boolean;
+  /** With `cached`: why the kept result could stand in for a run (NS-298). */
+  reused?: string;
   /** Why it could not run (a timeout, a signal, the sandbox): no verdict on the claim (evidence.ts). */
   error?: string;
   /** The command and inputs, or the proving files. */
@@ -408,7 +408,7 @@ export async function lintFacts(ctx: RunContext) {
 /** A command pin judged without running it: the cached result for these inputs, or a run recorded at this revision; else unknown. */
 async function recordedPin(ctx: RunContext, name: string, pin: NonNullable<HaystackConfig["pin"]>[string]): Promise<PinResult> {
   const base = { name, description: pin.description, sources: [commandText(pin.command), ...(pin.inputs ?? [])], proof: "runner" as const };
-  const kept = await recordedResult<{ holds: boolean; detail: string[]; error?: string }>(ctx, `pin:${name}`, pin.command, pin.inputs);
+  const kept = await recordedResult<{ holds: boolean; detail: string[]; error?: string }>(ctx, `pin:${name}`, pin.command, pin);
   if (kept && !kept.error) return { ...base, holds: kept.holds, detail: kept.detail, cached: true };
   const last = readings(ctx.root, { kind: "pin", name }).filter((r) => typeof r.holds === "boolean").at(-1);
   if (last && last.revision === ctx.revision) return { ...base, holds: last.holds!, detail: [`recorded ${since(last.at)} at this revision, not run now (this command only reads)`], cached: true };
@@ -425,13 +425,13 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
       out.push(await recordedPin(ctx, name, pin));
       continue;
     }
-    const { result, cached: hit } = await cached(ctx, `pin:${name}`, pin.command, pin.inputs, async () => {
+    const { result, cached: hit, why: reused } = await cached(ctx, `pin:${name}`, pin.command, pin, async () => {
       const r = await collector(ctx, `pin ${name}`, () => shell(pin.command, ctx.root, {}, undefined, undefined, pin.timeout));
       const error = endedBy(r);
       return { holds: r.exitCode === 0 && !r.timedOut, detail: r.exitCode === 0 ? r.tail.slice(-5) : why(r, 5), ...(error ? { error } : {}) };
     });
     recordReading(ctx.root, { kind: "pin", name, at: new Date().toISOString(), revision: ctx.revision, holds: result.holds, cached: hit });
-    out.push({ name, description: pin.description, ...result, cached: hit, sources: [commandText(pin.command), ...(pin.inputs ?? [])], proof: "runner" });
+    out.push({ name, description: pin.description, ...result, cached: hit, ...(reused ? { reused } : {}), sources: [commandText(pin.command), ...(pin.inputs ?? [])], proof: "runner" });
   }
   // Atlas pins: executable docs, checked quasi-statically (`run` runs their tests first). The atlas is the command's
   // snapshot (facts.ts), so a projected atlas reads the same register every other requirement reads.
@@ -461,6 +461,8 @@ export interface MeasureResult {
   unit?: string;
   description?: string;
   cached?: boolean;
+  /** With `cached`: why the kept result could stand in for a run (NS-298). */
+  reused?: string;
   previous?: number;
   error?: string;
 }
@@ -472,20 +474,20 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
     const history = series(readings(ctx.root, { kind: "measure", name })).filter((s) => s.revision !== ctx.revision);
     // A read uses the cached or recorded reading that applies to this revision; with none it says so, and names `hs measure NAME`.
     if (observing(ctx)) {
-      const kept = await recordedResult<{ value?: number }>(ctx, `measure:${name}`, measure.command, measure.inputs);
+      const kept = await recordedResult<{ value?: number }>(ctx, `measure:${name}`, measure.command, measure);
       const last = readings(ctx.root, { kind: "measure", name }).filter((r) => typeof r.value === "number" && r.revision === ctx.revision).at(-1);
       const value = kept?.value ?? last?.value;
       out.push({ name, unit: measure.unit, description: measure.description, ...(value !== undefined ? { value, cached: true } : { error: notObserved(`measure ${name} at this revision`, `hs measure ${name}`) }), previous: history.at(-1)?.value });
       continue;
     }
-    const { result, cached: hit } = await cached(ctx, `measure:${name}`, measure.command, measure.inputs, async () => {
+    const { result, cached: hit, why: reused } = await cached(ctx, `measure:${name}`, measure.command, measure, async () => {
       const r = await collector(ctx, `measure ${name}`, () => shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout));
       if (r.timedOut) return { error: r.timedOut };
       const value = lastNumber(r.stdout);
       return value === undefined ? { error: why(r, 2).join(" ") || "command printed no number" } : { value };
     });
     if (result.value !== undefined) recordReading(ctx.root, { kind: "measure", name, at: new Date().toISOString(), revision: ctx.revision, value: result.value, cached: hit });
-    out.push({ name, unit: measure.unit, description: measure.description, ...result, cached: hit, previous: history.at(-1)?.value });
+    out.push({ name, unit: measure.unit, description: measure.description, ...result, cached: hit, ...(reused ? { reused } : {}), previous: history.at(-1)?.value });
   }
   return out;
 }
@@ -502,6 +504,8 @@ export interface RatchetResult {
   description?: string;
   detail?: string;
   cached?: boolean;
+  /** With `cached`: why the kept result could stand in for a run (NS-298). */
+  reused?: string;
   /** A nonincreasing ratchet at zero: nothing it counts may exist, so any reading above zero fails. */
   existence?: boolean;
   /** The baseline file is gone but was committed (NS-390): the short sha that last had it. Never held, never re-adopted by --update. */
@@ -605,7 +609,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
   const tasks: RunContext = ctx.tasks ? ctx : { ...ctx, tasks: new Map() };
   for (const [name, ratchet] of named(ctx.config.ratchet, only)) {
     const compare = ratchet.compare ?? "nonincreasing";
-    const base = { name, compare, description: ratchet.description };
+    const base: Pick<RatchetResult, "name" | "compare" | "description" | "reused"> = { name, compare, description: ratchet.description };
     if (ratchet.source) {
       // Held numbers the repository already keeps (NS-209): read as they are, each value judged on its own.
       const { freshness, heldResults } = await import("./held.ts");
@@ -643,7 +647,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       continue;
     }
     const command = ratchet.command;
-    const { result, cached: hit } = await cached(ctx, `ratchet:${name}`, command, ratchet.inputs, async () => {
+    const { result, cached: hit, why: reused } = await cached(ctx, `ratchet:${name}`, command, ratchet, async () => {
       const r = await collector(ctx, `ratchet ${name}`, () => shell(command, ctx.root, {}, undefined, undefined, ratchet.timeout));
       if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
@@ -653,6 +657,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       if (reading === undefined) return { error: "command printed no number" };
       return { reading };
     });
+    if (reused) base.reused = reused;
     if (result.reading === undefined) {
       out.push({ ...base, status: "error", detail: result.error, cached: hit });
       continue;
@@ -845,6 +850,8 @@ export interface Verification {
   attention: { id: string; what: string; kind: string; pri: string; source: string }[];
   /** Said, not failed: IDs a provider added that its census does not hold yet. */
   notices: string[];
+  /** Each provider this run asked: how long its command took, or that its kept answer was reused (NS-694). */
+  providers?: { name: string; ms?: number; reused?: boolean }[];
   /** What was observed and what was judged of it, kept apart (evidence.ts, NS-296). */
   evidence: Envelope;
   /** The smallest commands that would move what does not hold (NS-324). */
@@ -926,7 +933,7 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
 
 /** Each provider as observed for this command: what it gave, from which inputs, run or reused. */
 export const providerObservations = (facts: Facts, config: HaystackConfig): Observation[] =>
-  facts.providers.map((p) => providerObservation(p, config.provider?.[p.provider]?.inputs ?? [], !!facts.outputs.find((o) => o.name === p.provider)?.reused));
+  facts.providers.map((p) => providerObservation(p, config.provider?.[p.provider]?.inputs ?? [], facts.outputs.find((o) => o.name === p.provider)?.reused));
 
 /** What lint saw: its counts, read from the register's sources and the atlas. */
 export const lintObservation = (ctx: RunContext, r: { errors: unknown[]; warnings: unknown[] }, at: string): Observation => ({
@@ -968,10 +975,12 @@ export async function censusNotice(ctx: RunContext): Promise<string | undefined>
 }
 
 /** What a project watch reads beside the verdict: open P0/P1 items, and IDs a provider added that its census lacks. */
-export async function watchList(ctx: RunContext): Promise<Pick<Verification, "attention" | "notices">> {
+export async function watchList(ctx: RunContext): Promise<Pick<Verification, "attention" | "notices" | "providers">> {
   const facts = await factsOf(ctx);
   const census = await censusNotice(ctx);
   return {
+    // NS-694: what each provider's command took, so its time is not taken for hs's.
+    ...(facts.outputs.length ? { providers: facts.outputs.map((o) => ({ name: o.name, ...(o.reused ? { reused: true } : { ms: o.ms ?? 0 }) })) } : {}),
     attention: facts.register.items
       .filter((i) => i.state !== "closed" && i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
       .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
@@ -1101,6 +1110,7 @@ export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?
   // handed a context that explicitly observes (a read grant's tools, judge-only runs).
   const receipt = await executeOnce(entering(ctx), req, emit, signal);
   record(ctx.root, receipt);
+  keepHead(ctx.root, receipt.revision);
   return receipt;
 }
 
@@ -1217,7 +1227,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         if (!capability.command) return receipt("error", { reason: `${capability.name} has no command, and no handler is loaded for it in this process (handlers.ts)` });
         // NS-372: a support task's receipt says what its inputs were, when it declares them (the digest a cached pass is kept by).
         const task = capability.name.startsWith("repo:") ? ctx.config.support?.[capability.name.slice(5)] : undefined;
-        const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version)).digest : undefined;
+        const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version, task)).digest : undefined;
         const runIt = (slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) =>
           event("output", line, { stream }),
           signal,

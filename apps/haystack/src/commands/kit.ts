@@ -144,7 +144,10 @@ function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: s
 /** The one dim last line: where and when this was judged, by what, and how long it took (NS-484). The digest stays in --json and the receipt. */
 export function trailerOf(r: Receipt): string {
   const secs = (Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000;
-  return `at ${r.revision} on ${r.runner}${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}${Number.isFinite(secs) ? ` · ${secs.toFixed(1)}s` : ""}`;
+  // NS-694: a provider that took half a second or more is named beside the total: its time is the repository's to shorten.
+  const slow = ((r.outputs as { providers?: { name: string; ms?: number }[] } | undefined)?.providers ?? []).filter((p) => (p.ms ?? 0) >= 500);
+  const ofIt = Number.isFinite(secs) && slow.length ? ` (${slow.map((p) => `provider ${p.name} ${(p.ms! / 1000).toFixed(1)}s`).join(", ")})` : "";
+  return `at ${r.revision} on ${r.runner}${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}${Number.isFinite(secs) ? ` · ${secs.toFixed(1)}s` : ""}${ofIt}`;
 }
 
 export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false) {

@@ -2,7 +2,7 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
-import { EFFECTS, commandForm, commandText, type Command, landPublishProblem, mergeRuleFault, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm, commandText, type CacheRule, type Command, landPublishProblem, mergeRuleFault, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { discoverScripts, isBuiltin, supportDir } from "./support-scripts.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
@@ -13,6 +13,7 @@ import { atlasPins, checkAtlasPins } from "./pins.ts";
 import { gateProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
 import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
+import { ttlMs } from "./measure.ts";
 
 export interface LintIssue {
   level: "error" | "warning";
@@ -84,6 +85,16 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     const fault = mergeRuleFault(pattern, rule);
     if (fault) add("error", ".haystack [land.merge]", "land-merge-rule", `[land.merge] ${fault}`);
   }
+  // NS-298: a cache rule that says nothing hs can use is an error, never a result silently kept or silently run again.
+  for (const table of ["pin", "ratchet", "measure", "provider", "support"] as const)
+    for (const [name, check] of Object.entries(config[table] ?? {}) as [string, CacheRule & { inputs?: unknown; cache_inputs?: string[] }][]) {
+      const bad = (message: string) => add("error", `.haystack [${table}.${name}]`, "cache-rule", message);
+      const files = table === "support" ? check.cache_inputs?.length : Array.isArray(check.inputs) && check.inputs.length;
+      if (check.cache_ttl !== undefined && ttlMs(String(check.cache_ttl)) === undefined) bad(`cache_ttl "${check.cache_ttl}" is not a length of time: a number and s, m, h or d, as "10m"`);
+      if (check.cache_env !== undefined && !(Array.isArray(check.cache_env) && check.cache_env.every((k) => typeof k === "string"))) bad("cache_env is a list of environment variable names");
+      if (!files && table === "support" && (check.cache_env || check.cache_ttl)) bad("a support task is reused only by the files it reads: declare cache_inputs beside cache_env or cache_ttl");
+      else if (!files && check.cache_env && !check.cache_ttl) bad("cache_env alone keeps nothing: declare inputs (the files the command reads) or cache_ttl beside it");
+    }
   // NS-541: [landing.external] command is run like any other declared command.
   const ext = config.landing?.external;
   if (ext?.command !== undefined && ext.shell !== true && commandForm(ext.command, ext.shell).form === "shell")

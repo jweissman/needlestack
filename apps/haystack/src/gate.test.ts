@@ -352,6 +352,10 @@ requires = ["repo:keyed"]
 
 [gate.p]
 requires = ["repo:plain"]
+
+[gate.f]
+requires = ["repo:keyed"]
+fresh = true
 `,
     );
     const runs = async (f: string) => ((await Bun.file(join(root, f)).text().catch(() => "")).match(/x/g) ?? []).length;
@@ -367,16 +371,19 @@ requires = ["repo:plain"]
     // --fresh runs it again.
     expect(gate("k", "--fresh").code).toBe(0);
     expect(await runs("keyed.count")).toBe(2);
+    // A gate that asks for fresh evidence runs it too, whatever is kept (NS-298).
+    expect(gate("f").code).toBe(0);
+    expect(await runs("keyed.count")).toBe(3);
     // A changed input runs it again.
     await Bun.write(join(root, "in.txt"), "two");
     expect(gate("k").code).toBe(0);
-    expect(await runs("keyed.count")).toBe(3);
+    expect(await runs("keyed.count")).toBe(4);
     // A failure is not kept: once it fails, the next gate runs again (and does not reuse the earlier pass).
     await Bun.write(join(root, "in.txt"), "three");
     await Bun.write(join(root, "mode"), "fail");
     expect(gate("k").code).not.toBe(0);
     expect(gate("k").code).not.toBe(0);
-    expect(await runs("keyed.count")).toBe(5);
+    expect(await runs("keyed.count")).toBe(6);
     // No key: always runs.
     expect(gate("p").code).toBe(0);
     expect(gate("p").code).toBe(0);

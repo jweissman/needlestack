@@ -30,6 +30,7 @@ export const STORES: Store[] = [
   { path: "evidence", class: "evidence", version: 1, what: "the last envelope of each check (verify), with its observations" },
   { path: "providers", class: "evidence", version: 1, what: "each provider's last result and attempt" },
   { path: "cache.json", class: "cache", version: 1, what: "check results, reused while their declared inputs are unchanged" },
+  { path: "head.json", class: "cache", version: 1, what: "HEAD's short id, kept by its full one: finding a unique short id opens every pack (NS-694)" },
   { path: "inputs-sets.json", class: "cache", version: 2, what: "per set of declared inputs, the stat fingerprint of its files and the content key it gave, so an unchanged set is not read again (NS-530)" },
   { path: "inputs-lists.json", class: "cache", version: 2, what: "per set of declared inputs, the files its globs matched and the mtime (integer nanoseconds) of each directory they were read from, so an unchanged tree is not globbed again (NS-550)" },
   { path: "inputs-files.json", class: "cache", version: 2, what: "per input file, its size, mtime (integer nanoseconds) and inode and its content hash, so only changed files are read again (NS-530)" },

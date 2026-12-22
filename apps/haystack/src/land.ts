@@ -11,6 +11,7 @@ import type { Excuses, Flake } from "./flakes.ts";
 import { entering } from "./observation.ts";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
+import { makers, matching } from "./generated.ts";
 import { madeBy, mergeRuleFault, readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
 import { prepareWorktree } from "./worktree.ts";
 import { slotWaited } from "./slots.ts";
@@ -335,24 +336,18 @@ export function registerDriver(root: string, config: RunContext["config"], dir: 
  * changed. The commands are trunk's, never the batch's. One that fails, or changes a tracked file no rule of its own names, stops the landing.
  */
 export function makeAgain(wt: string, config: RunContext["config"]): { made: string[]; problem?: string[] } {
-  const by = new Map<string, string[]>();
-  for (const [pattern, rule] of Object.entries(config.land?.merge ?? {})) {
-    const command = madeBy(rule);
-    if (command) by.set(command, [...(by.get(command) ?? []), pattern]);
-  }
   const made: string[] = [];
   const changed = () => new Set((gitRaw(wt, "diff", "--name-only", "-z") ?? "").split("\0").filter(Boolean));
-  for (const [command, patterns] of by) {
+  for (const [command, patterns] of makers(config.land?.merge)) {
     const before = changed();
     const r = Bun.spawnSync(["sh", "-c", command], { cwd: wt, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
     if (r.exitCode !== 0) return { made, problem: [`make: ${command} exited ${r.exitCode}`, ...(r.stderr.toString().trim() || r.stdout.toString().trim()).split("\n").slice(-5)] };
-    // As .gitattributes reads a pattern: one with no slash is a name anywhere, else a path from the root.
-    const own = patterns.map((p) => new Bun.Glob(p.includes("/") ? p.replace(/^\//, "") : `**/${p}`));
+    const own = matching(patterns);
     const wrote = [...changed()].filter((f) => !before.has(f));
-    const other = wrote.filter((f) => !own.some((g) => g.match(f)));
+    const other = wrote.filter((f) => !own(f));
     if (other.length) return { made, problem: [`make: ${command} also changed ${other.slice(0, 5).join(", ")}, which its rule in [land.merge] does not name`] };
     // A file it writes for the first time is not tracked yet: the rule names it, so it is kept too.
-    const fresh = (gitRaw(wt, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter((f) => f && own.some((g) => g.match(f)));
+    const fresh = (gitRaw(wt, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter((f) => f && own(f));
     if (wrote.length || fresh.length) git(wt, "add", "--", ...wrote, ...fresh);
     made.push(...wrote, ...fresh);
   }

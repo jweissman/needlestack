@@ -300,3 +300,48 @@ test("only the verify gate's passing verdict accepts: a failed verify leaves the
   expect((await verify(context())).failures).toEqual([]);
   expect(JSON.parse(readFileSync(snapshotFile(), "utf8")).by).toBe("verify");
 });
+
+test("verify says how long a slow provider took, or that its kept answer was reused (NS-694)", async () => {
+  const { memoScope } = await import("./gitmemo.ts");
+  const { trailerOf } = await import("./commands/kit.ts");
+  const config_ = { ...config(), provider: { specs: { command: "sleep 0.6; sh provide.sh", shell: true } } } as unknown as HaystackConfig;
+  const c = { ...context(), config: config_ };
+  const v = await memoScope(() => verify(c));
+  expect(v.providers?.map((p) => p.name)).toEqual(["specs"]);
+  expect(v.providers![0]!.ms).toBeGreaterThanOrEqual(600);
+  const receipt = { revision: "abc", runner: "test", started_at: "2026-12-22T10:00:00.000Z", finished_at: "2026-12-22T10:00:01.200Z", capability: { name: "verify" }, outputs: { providers: v.providers } } as never;
+  expect(trailerOf(receipt)).toMatch(/^at abc on test · 1\.2s \(provider specs 0\.\ds\)$/);
+  // A quick one, or one whose kept answer was reused, is not worth the words.
+  expect(trailerOf({ ...(receipt as object), outputs: { providers: [{ name: "specs", ms: 80 }] } } as never)).toBe("at abc on test · 1.2s");
+  // One with inputs answers from its kept result the second time, and says that instead of a time.
+  const kept = () => ({ ...context(), config: { ...config(), provider: { specs: { command: "sh provide.sh", inputs: ["atlas.md"] } } } as unknown as HaystackConfig });
+  await verify(kept());
+  const again = await verify(kept());
+  expect(again.providers).toEqual([{ name: "specs", reused: true }]);
+  expect(again.evidence.observations.find((o) => o.id === "provider:specs")!.reused).toBe("the revision is the same, and its declared inputs are unchanged");
+});
+
+test("a provider that failed is asked again, not answered from its failure (NS-298)", async () => {
+  const cfg = { ...config(), provider: { specs: { command: "sh once.sh", inputs: ["atlas.md"] } } } as unknown as HaystackConfig;
+  writeFileSync(join(root, "once.sh"), "if [ -f ready ]; then sh provide.sh; else exit 3; fi\n");
+  expect((await verify({ ...context(), config: cfg })).failures.join(" ")).toContain("exited 3");
+  writeFileSync(join(root, "ready"), "");
+  expect((await verify({ ...context(), config: cfg })).failures).toEqual([]);
+});
+
+test("a read keys a provider as its run did, its environment and age included (NS-298)", async () => {
+  const { providerKey, runProviders } = await import("./providers.ts");
+  const p = { command: "sh provide.sh", inputs: ["atlas.md"], cache_env: ["NS298_TOWN"] };
+  const was = process.env.NS298_TOWN;
+  try {
+    process.env.NS298_TOWN = "one";
+    const [out] = await runProviders({ root, revision, run: async () => ({ exitCode: 0, stdout: "{}", tail: [] }) }, { provider: { specs: p } });
+    expect(out!.input).toBeDefined();
+    expect(await providerKey(root, "specs", p, `${revision}+dirty`)).toBe(out!.input!);
+    process.env.NS298_TOWN = "two";
+    expect(await providerKey(root, "specs", p, revision)).not.toBe(out!.input!);
+  } finally {
+    if (was === undefined) delete process.env.NS298_TOWN;
+    else process.env.NS298_TOWN = was;
+  }
+});

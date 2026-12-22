@@ -12,7 +12,7 @@ import { type BigIntStats, appendFileSync, existsSync, mkdirSync, readFileSync, 
 import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
 import { haystackDir } from "./ledger.ts";
-import { commandText, type Command } from "../../../packages/protocol/src/index.ts";
+import { commandText, type CacheRule, type Command } from "../../../packages/protocol/src/index.ts";
 
 export type CheckKind = "pin" | "ratchet" | "measure";
 
@@ -225,27 +225,64 @@ export interface CacheOptions {
   peek?: boolean;
 }
 
-/** The cached result for this command and these inputs, if one is kept; never computes one (a read's observation, NS-605). */
-export async function recordedResult<T>(opts: CacheOptions, id: string, command: Command, inputs: string[] | undefined): Promise<T | undefined> {
-  if (!inputs?.length) return undefined;
-  const key = `${id}@${await inputsKey(opts.root, commandText(command), inputs)}`;
-  return loadCache(opts.root)[key]?.result as T | undefined;
+/** What a check says its result depends on: its files, and the rest of its cache rule (NS-298). */
+export type Rule = CacheRule & { inputs?: string[] };
+
+const UNIT: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+/** "10m" as milliseconds; undefined for words that are not a length of time (lint names them, and nothing is reused by them). */
+export const ttlMs = (ttl: string): number | undefined => {
+  const m = /^(\d+)([smhd])$/.exec(ttl.trim());
+  return m && Number(m[1]) > 0 ? Number(m[1]) * UNIT[m[2]!]! : undefined;
+};
+
+/** The command with the environment it declares it reads. The text is hashed, so a value is never written down. */
+const keyText = (command: Command, rule: CacheRule) =>
+  rule.cache_env?.length ? `${commandText(command)}\0env ${JSON.stringify([...rule.cache_env].sort().map((k) => [k, process.env[k] ?? null]))}` : commandText(command);
+
+/** The key of a check's kept result; undefined when it declares nothing its result depends on. */
+export async function ruleKey(root: string, id: string, command: Command, rule: Rule): Promise<string | undefined> {
+  if (!rule.inputs?.length && !rule.cache_ttl) return undefined;
+  const text = keyText(command, rule);
+  return `${id}@${rule.inputs?.length ? await inputsKey(root, text, rule.inputs) : new Bun.CryptoHasher("sha256").update(text).digest("hex")}`;
 }
 
-/** Runs `compute` unless a result for the same command and inputs is cached. */
+/** Whether a result of that time may still be used under its rule. */
+export const youngEnough = (at: string, rule: CacheRule) => rule.cache_ttl === undefined || Date.now() - Date.parse(at) < (ttlMs(rule.cache_ttl) ?? 0);
+
+/** Why a kept result was allowed to stand in for a run: every reuse says it. */
+export function whyReused(at: string, rule: Rule): string {
+  const env = (rule.cache_env ?? []).map((k) => `$${k}`).join(", ");
+  const same = [rule.inputs?.length ? "its declared inputs" : "", env].filter(Boolean).join(" and ");
+  return [same ? `${same} ${rule.inputs?.length || rule.cache_env!.length > 1 ? "are" : "is"} unchanged` : "", rule.cache_ttl ? `it ran at ${at.slice(0, 19)}Z and is kept for ${rule.cache_ttl}` : ""].filter(Boolean).join("; ");
+}
+
+/** The cached result for this command under its rule, if one is kept; never computes one (a read's observation, NS-605). */
+export async function recordedResult<T>(opts: CacheOptions, id: string, command: Command, rule: Rule): Promise<T | undefined> {
+  const key = await ruleKey(opts.root, id, command, rule);
+  const entry = key ? loadCache(opts.root)[key] : undefined;
+  return entry && youngEnough(entry.at, rule) ? (entry.result as T) : undefined;
+}
+
+/** A check that could not run (a timeout, a provider that exited) has no result to keep: the next run tries again. */
+const neverRan = (result: unknown) => {
+  const r = (result ?? {}) as { error?: unknown; failed?: unknown };
+  return !!(r.error || r.failed);
+};
+
+/** Runs `compute` unless a result for the same command is kept and its rule lets it be reused; `why` says what let it. */
 export async function cached<T>(
   opts: CacheOptions,
   id: string,
   command: Command,
-  inputs: string[] | undefined,
+  rule: Rule,
   compute: () => Promise<T>,
-): Promise<{ result: T; cached: boolean; key?: string }> {
-  if (!inputs?.length) return { result: await compute(), cached: false };
-  const key = `${id}@${await inputsKey(opts.root, commandText(command), inputs)}`;
-  const cache = loadCache(opts.root);
-  if (!opts.fresh && cache[key]) return { result: cache[key].result as T, cached: true, key };
+): Promise<{ result: T; cached: boolean; key?: string; why?: string }> {
+  const key = await ruleKey(opts.root, id, command, rule);
+  if (!key) return { result: await compute(), cached: false };
+  const kept = loadCache(opts.root)[key];
+  if (!opts.fresh && kept && !neverRan(kept.result) && youngEnough(kept.at, rule)) return { result: kept.result as T, cached: true, key, why: whyReused(kept.at, rule) };
   const result = await compute();
-  if (opts.peek) return { result, cached: false, key };
+  if (opts.peek || neverRan(result)) return { result, cached: false, key };
   const d = dir(opts.root);
   if (d) {
     const entry = { at: new Date().toISOString(), revision: opts.revision, result };
@@ -278,10 +315,11 @@ export interface PassRecord {
 }
 
 /** The digest of a support task's command (and hs version) and the files its globs match, and the pass kept for it. */
-export async function passFor(root: string, name: string, command: Command, globs: string[], version: string): Promise<{ digest: string; hit?: PassRecord }> {
-  const digest = await inputsKey(root, `${commandText(command)}\0hs ${version}`, globs);
+export async function passFor(root: string, name: string, command: Command, globs: string[], version: string, rule: CacheRule = {}): Promise<{ digest: string; hit?: PassRecord }> {
+  const digest = await inputsKey(root, `${keyText(command, rule)}\0hs ${version}`, globs);
   const d = sharedDir(root);
-  const entry = d ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
+  const found = d ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
+  const entry = found && youngEnough(found.at, rule) ? found : undefined;
   return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }) } } : {}) };
 }
 
