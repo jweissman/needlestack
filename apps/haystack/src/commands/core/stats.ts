@@ -11,6 +11,8 @@ interface Computed {
   stats: import("../../stats.ts").Stats;
   mission: import("../../missions.ts").MissionView | null;
   sprint: { id: string; start: string; end: string } | null;
+  /** The meter, once --json has asked for it: another command's (hs health), kept for the callers that read it here (NS-645). */
+  health?: Omit<Awaited<ReturnType<typeof import("../../health.ts").projectHealth>>, "items">;
 }
 
 async function compute(ctx: RunContext, days: number | undefined): Promise<Computed> {
@@ -31,27 +33,34 @@ async function statsReport(call: Call): Promise<number | undefined> {
   const ctx = observed(await call.context());
   const days = one(o, "days") ? Number(one(o, "days")) : undefined;
   // A repeat with nothing changed reads one file and starts no process; the key is made without git (stats-cache.ts).
-  const { statsKey, readStatsCache, writeStatsCache } = await import("../../stats-cache.ts");
+  const { statsKey, readStatsCache, writeStatsCache, addToStatsCache } = await import("../../stats-cache.ts");
   const key = ctx.fresh ? undefined : statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
   // NS-607: the sections that show proof lean on the proof files the atlas names, which the key does not stat.
   const section = call.action === "plan" ? "sprint" : call.action === "evidence" ? "proof" : call.action;
   const leansOnProof = json || !section || !["register", "sprint", "recent"].includes(section);
+  let kept = key;
   let data = readStatsCache<Computed>(ctx.root, key, Date.now(), leansOnProof);
+  const { memoScope, collectDeps } = await import("../../gitmemo.ts");
   if (!data) {
-    const { memoScope, collectDeps } = await import("../../gitmemo.ts");
     const { withoutReadings } = await import("../../measure.ts");
     const got = await collectDeps(() => memoScope(() => withoutReadings(() => compute(ctx, days))));
     data = got.value;
     // Keyed by what is there now: reading the repository may itself refresh git's index, which is no change in what was read.
-    if (key) writeStatsCache(ctx.root, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), data, Date.now(), got.deps);
+    kept = key && statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
+    writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
   }
   const { stats: s, mission, sprint: sp } = data;
   const { summary, SECTIONS, render } = await import("../../stats.ts");
   if (json) {
-    // The meter is another command's (hs health); the JSON keeps it for the callers that read it.
-    const { projectHealth } = await import("../../health.ts");
-    const { phase } = await import("../../phase.ts");
-    const { items: _, ...health } = await phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config));
+    let health = data.health;
+    if (!health) {
+      const { projectHealth } = await import("../../health.ts");
+      const { phase } = await import("../../phase.ts");
+      const got = await collectDeps(() => phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config)));
+      const { items: _, ...meter } = got.value;
+      health = meter;
+      if (key) addToStatsCache(ctx.root, kept, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), { health }, got.deps);
+    }
     console.log(JSON.stringify(mission ? { schema: STATS_SCHEMA, mission, ...s, health } : { schema: STATS_SCHEMA, ...s, health }, null, 2));
   } else {
     const now = new Date();

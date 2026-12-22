@@ -84,6 +84,19 @@ export function readStatsCache<T>(root: string, key: string | undefined, now = D
   }
 }
 
+/**
+ * Adds a part to what is kept under `was` (NS-645: the health only --json shows), as old as the rest: a later part does not make the first look fresh.
+ * It is kept under `key`, what is there now: making the part may itself refresh git's index, as making the report may.
+ */
+export function addToStatsCache(root: string, was: string | undefined, key: string | undefined, part: Record<string, unknown>, deps: string[]): void {
+  const dir = haystackDir(root);
+  if (!key || !dir) return;
+  try {
+    const kept = JSON.parse(readFileSync(join(dir, FILE), "utf8")) as { key: string; at: number; data: Record<string, unknown>; deps?: string[] };
+    if (kept.key === was) writeStatsCache(root, key, { ...kept.data, ...part }, kept.at, [...new Set([...(kept.deps ?? []), ...deps])]);
+  } catch {}
+}
+
 /** Keeps `data` under `key`; a failure to write is no failure of the report. */
 export function writeStatsCache(root: string, key: string | undefined, data: unknown, now = Date.now(), deps: string[] = []): void {
   const dir = haystackDir(root);
