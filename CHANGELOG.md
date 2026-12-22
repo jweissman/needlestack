@@ -2,6 +2,40 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.15 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.15/install.sh | sh`
+
+### Enhancements
+
+- NS-406: A verify receipt keeps the tally and per-pin observations live only in evidence/verify.json, so receipts stop…
+- NS-457: register add --from-issue N files an item from a GitHub issue with its link kept as a field, and lists issues…
+- NS-469: The rest of the plumbing contract (NS-335): register, atlas and lint --json carry a schema number (hsr…
+- NS-563: hs lane add can make a sparse working copy (NS-554: Kyrie excludes a 1.7 GB assets/ from its worktrees)
+- NS-564: Landing names the register rows that cite a spec it changes, to read again (NS-554, Kyrie's land.sh READ…
+- NS-572: hs mission reads an adopter's mission layout (Kyrie: doc/architecture/mission-22/beta/BRIEF.md…
+- NS-652: Feature-map coverage over time (from the component-risk spike, 2026-12-17…
+- NS-681: hs land makes generated files again: a [land.merge] rule for a file a command writes (Kyrie's web bundle…
+- NS-690: hs land and hs next name a CI run on main that failed since the last landing, even when a later run passed…
+- NS-691: hs mission counts velocity by the sprints as they were closed, not by windows of [sprint] days, so a…
+
+### Fixes
+
+- NS-692: On a clone where a pin is red, hs verify never accepts a provider's result, so every read shows an empty…
+
+Commits since v0.3.14:
+
+- b8be5d4 S-20's retro, its action placed; baselines after the kyrie lane
+- e56c2f4 Land NS-564 NS-692 NS-563 NS-681 NS-572: close their register items
+- 8f904b8 NS-692: an accepted result that cannot be read is a fault, not none yet; hsr's kernel counts a wontfix as not delivered, as hs does
+- ecdbd08 The adopter's table and the configuration page know NS-563, NS-564 and NS-681
+- a502264 NS-564 NS-563 NS-681 NS-572 NS-692: what Kyrie's own scripts did and hs could not
+- decdede File NS-692 and add it to S-20; baselines after the small lane
+- de1c38c Land NS-690 NS-457 NS-691 NS-469 NS-406 NS-652: close their register items
+- 7379e2e NS-457: the field list an unknown selector names has issue in it
+- 7dd66f9 NS-690 NS-691 NS-469 NS-406 NS-457 NS-652: S-20's small end
+- bb9df95 Close S-19 on v0.3.14; plan S-20: the backlog's small end, and what Kyrie's scripts do that hs cannot
+
 ## v0.3.14 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.14/install.sh | sh`
