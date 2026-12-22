@@ -52,6 +52,13 @@ permissions = ["repository:read"]
 # this repository too (register, ratchets, docs), so the key is the whole worktree, not just the code.
 cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!**/*.test.ts"]
 
+# NS-705: the hs about to ship lands a lane in a scratch clone; a fault in landing is else met only by the landing after the release.
+[support.land_trial]
+description = "The hs of this commit lands a trial lane in a scratch clone (scripts/land-trial.ts)"
+command = "bun scripts/land-trial.ts"
+permissions = ["repository:read"]
+timeout = 900
+
 # NS-690: what CI says of main: exit 0 green, 1 red, 2 could not say. A run that failed since the last landing is named even when a later one passed.
 [support.trunk]
 description = "CI on main: red, or a run that failed since the last landing (scripts/trunk-status.ts; asks GitHub through gh)"
@@ -176,6 +183,7 @@ requires = ["lint", "pins", "repo:test", "ratchets", "boundaries", "repo:check",
 [gate.release]
 description = "Releasable: clean register, all checks hold, no open security P1, tests and typecheck pass"
 requires = [
+  "repo:land_trial",  # what ships can land (NS-705)
   "lint:strict",  # a release ships with no lint warnings either (NS-497)
   "pins",
   "ratchets",

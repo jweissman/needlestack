@@ -38,7 +38,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
      `hs sprint retro --answers FILE --apply`. Each "What do we change?" line becomes a `#retro` item, which needs a
      capability (`hs register set NS-n --capability C --reason R --apply`), or the release lint fails.
    - **Release.** Push, wait for main's CI (`gh run watch`), then `bun bin/hs release` (a dry run that lists the
-     checks) and `bun bin/hs release --apply`, which runs the release gate and dispatches `release.yml`. Never push
+     checks) and `bun bin/hs release --apply`, which runs the release gate (it also lands a
+     trial lane in a scratch clone with the hs about to ship, NS-705) and dispatches `release.yml`. Never push
      a tag by hand. Confirm with `gh release view vX.Y.Z`.
    - **Cold trial.** `sh scripts/cold-trial.sh` installs the release you just published, the way a stranger would,
      and follows the README on a fresh repository. Every step should exit 0. This trial has caught a P0 that every
