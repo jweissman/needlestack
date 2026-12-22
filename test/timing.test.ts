@@ -54,11 +54,11 @@ describe("timing arguments", () => {
 describe("the read_times measure", () => {
   const names = READS.map((r) => r.name);
 
-  test("its baseline holds a number for every read on both repositories, and nothing else", () => {
+  test("its baseline holds a number for every read on each repository, and nothing else", () => {
     const base = JSON.parse(baselineText) as Record<string, Record<string, number>>;
-    expect(Object.keys(base).sort()).toEqual(["kyrie", "orchard"]);
-    for (const repo of Object.values(base)) expect(Object.keys(repo).sort()).toEqual([...names].sort());
-    expect(READS.filter((r) => r.miss).map((r) => r.name)).toEqual(["stats~miss", "next~miss"]);
+    expect(Object.keys(base).sort()).toEqual(["kyrie", "large", "orchard"]);
+    for (const [repo, reads] of Object.entries(base)) expect(Object.keys(reads).sort()).toEqual(READS.filter((r) => (r.on ?? ["orchard", "kyrie"]).includes(repo)).map((r) => r.name).sort());
+    expect(READS.filter((r) => r.miss).map((r) => r.name)).toEqual(["stats~miss", "next~miss", "next~miss"]);
   });
 
   test("worstRatio is the largest reading over its baseline, to two decimals", () => {

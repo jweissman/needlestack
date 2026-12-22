@@ -18,8 +18,10 @@
 //     number that load can move past its bound would fail a good landing (tried: it did, 8 reads at 3 to 4x, NS-597);
 //   - "stats~miss" and "next~miss" run with the cache bypassed (HAYSTACK_FRESH=1): the first read after a commit or a
 //     register edit (NS-596), the number the S-12 work is meant to move. They take fewer iterations: each costs 0.1 to 0.4 s.
-//   - two repositories: orchard (examples/orchard, a copy with git history of one commit) and kyrie (the NS-580 fixture,
-//     test/kyrie-fixture.ts: provider-backed, so the front door hands every read to TypeScript), grown to KYRIE_ITEMS items.
+//   - "stats-json~edit" runs after a line is added to the register each time: the first read after a tracked edit (NS-645);
+//   - three repositories: orchard (examples/orchard, a copy with git history of one commit) and kyrie (the NS-580 fixture,
+//     test/kyrie-fixture.ts: provider-backed, so the front door hands every read to TypeScript), grown to KYRIE_ITEMS items; and large
+//     (NS-543), the same fixture at the largest adopter's size, 3,000 rows and 7,000 input files, for the few reads that grow with it.
 
 import { cpSync, mkdtempSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +40,7 @@ export const MISS_ITERATIONS = 5;
 export const RESOLUTION_MS = 2;
 
 /** The reads, by the name the baseline keeps. `id` is replaced by an item of the repository. */
-export const READS: { name: string; argv: string[]; miss?: boolean }[] = [
+export const READS: { name: string; argv: string[]; miss?: boolean; /** Add a line to the register before each run. */ edit?: boolean; /** Only on these repositories (default: orchard and kyrie). */ on?: string[] }[] = [
   { name: "bare", argv: [] },
   { name: "next", argv: ["next"] },
   { name: "stats", argv: ["stats"] },
@@ -47,6 +49,11 @@ export const READS: { name: string; argv: string[]; miss?: boolean }[] = [
   { name: "landing", argv: ["landing"] },
   { name: "stats~miss", argv: ["stats"], miss: true },
   { name: "next~miss", argv: ["next"], miss: true },
+  { name: "stats-json", argv: ["stats", "--json"] },
+  { name: "stats-json~edit", argv: ["stats", "--json"], edit: true, on: ["orchard"] },
+  { name: "register-show", argv: ["register", "show", "$ID"], on: ["large"] },
+  { name: "next~miss", argv: ["next"], miss: true, on: ["large"] },
+  { name: "verify", argv: ["verify", "--pure"], on: ["large"] },
 ];
 
 /** The value at fraction `q` of the sorted samples (nearest rank, rounded down): 0.25 is the lower quartile, 0 the minimum. */
@@ -136,12 +143,13 @@ async function run(root: string, argv: string[]): Promise<number> {
   }
 }
 
-async function timeRead(root: string, argv: string[], miss: boolean, iterations: number): Promise<number> {
+async function timeRead(root: string, argv: string[], miss: boolean, iterations: number, edit?: string): Promise<number> {
   const samples: number[] = [];
   const before = process.env.HAYSTACK_FRESH;
   if (miss) process.env.HAYSTACK_FRESH = "1";
   try {
     for (let i = 0; i < iterations + 1; i++) {
+      if (edit) appendFileSync(edit, "\n");
       const at = performance.now();
       const code = await run(root, argv);
       samples.push(performance.now() - at);
@@ -192,9 +200,10 @@ export function startup(tries = 7): Record<string, number> {
   return { "bun-alone": floor([process.execPath, "-e", "0"]), "hs-version": floor([process.execPath, hs, "--version"]) };
 }
 
-/** The two repositories, built once: rounds reuse them. Remove with `rmSync` on each value. */
+/** The repositories, built once: rounds reuse them. Remove with `rmSync` on each value. */
 export async function fixtures(): Promise<Record<string, string>> {
-  return { orchard: orchardCopy(), kyrie: await kyrieGrown(KYRIE_ITEMS) };
+  const { grownKyrie } = await import("../test/kyrie-fixture.ts");
+  return { orchard: orchardCopy(), kyrie: await kyrieGrown(KYRIE_ITEMS), large: grownKyrie() };
 }
 
 export async function measure(roots: Record<string, string>, iterations = ITERATIONS): Promise<Readings> {
@@ -202,9 +211,9 @@ export async function measure(roots: Record<string, string>, iterations = ITERAT
   const out: Readings = {};
   for (const [repo, root] of Object.entries(roots)) {
     out[repo] = {};
-    for (const r of READS) {
+    for (const r of READS.filter((r) => (r.on ?? ["orchard", "kyrie"]).includes(repo))) {
       const argv = r.argv.map((w) => (w === "$ID" ? "OR-2" : w));
-      out[repo]![r.name] = await timeRead(root, argv, !!r.miss, r.miss ? Math.min(MISS_ITERATIONS, iterations) : iterations);
+      out[repo]![r.name] = await timeRead(root, argv, !!r.miss, r.miss || r.edit ? Math.min(MISS_ITERATIONS, iterations) : iterations, r.edit ? join(root, "docs/register.md") : undefined);
     }
   }
   return out;

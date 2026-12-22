@@ -7,7 +7,9 @@
     "register-show": 2,
     "landing": 2,
     "stats~miss": 49.7,
-    "next~miss": 14.9
+    "next~miss": 14.9,
+    "stats-json": 2,
+    "stats-json~edit": 24.4
   },
   "kyrie": {
     "bare": 2,
@@ -17,6 +19,12 @@
     "register-show": 20.3,
     "landing": 2,
     "stats~miss": 58.4,
-    "next~miss": 23.5
+    "next~miss": 23.5,
+    "stats-json": 2
+  },
+  "large": {
+    "register-show": 39,
+    "next~miss": 39.6,
+    "verify": 56.1
   }
 }

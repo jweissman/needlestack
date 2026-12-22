@@ -28,10 +28,15 @@ ratchet could not be measured is `unknown`, not `failed`.
 
 `[measure.read_times]` keeps the everyday reads from getting slower unseen: bare `hs`, `next`, `stats`,
 `register --state open`, `register show ID`, `landing`, and the cache-miss reads `stats~miss` and `next~miss` (run with
-`HAYSTACK_FRESH=1`: the first read after a commit or a register edit, the number S-12 is meant to move). Each is timed on two
+`HAYSTACK_FRESH=1`: the first read after a commit or a register edit, the number S-12 is meant to move). `stats --json` is timed
+with nothing changed and as the first read after a line is added to the register (`stats-json~edit`, NS-645). Each is timed on two
 repositories: a copy of `examples/orchard`, and the NS-580 fixture (`test/kyrie-fixture.ts`, provider-backed like Kyrie's)
 grown to 600 register items, so the front door would hand every read to TypeScript. The scale script's synthetic
 repositories are not provider-backed and cost seconds to build; the Kyrie fixture is deterministic and quick.
+
+A third repository, `large` (NS-543), is that fixture at the largest adopter's size: 3,000 register rows and 7,000 provider input
+files. `register show`, `next` and `verify --pure` are timed on it, so a read that hashes or stats the whole tree more than it
+must (NS-520's regression) fails the release gate here, before an adopter meets it.
 
 ```sh
 bun scripts/timing.ts --table    # every reading in ms; no flag prints the JSON the baseline has; --startup adds process start-up apart
