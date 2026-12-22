@@ -40,8 +40,11 @@ function ts(...args: string[]) {
   return { code: p.exitCode, out: p.stdout.toString() };
 }
 
-describe.skipIf(!built)("the front door answers a large accepted provider repository natively (NS-606)", () => {
+// Not skipIf on the block: bun counts a skipped block's two hooks as skipped tests, and the suite's count then depends on whether hsr is built.
+const live = test.skipIf(!built);
+describe("the front door answers a large accepted provider repository natively (NS-606)", () => {
   beforeAll(() => {
+    if (!built) return;
     stub = join(mkdtempSync(join(tmpdir(), "ns606-stub-")), "fallback.sh");
     writeFileSync(stub, `#!/bin/sh\necho ${MARK} >&2\nexec "$NS606_BUN" "$NS606_HS" "$@"\n`);
     chmodSync(stub, 0o755);
@@ -52,18 +55,18 @@ describe.skipIf(!built)("the front door answers a large accepted provider reposi
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  test("register --json is answered natively on every one of five runs", () => {
+  live("register --json is answered natively on every one of five runs", () => {
     for (let i = 0; i < 5; i++) expect(front("register", "--json").handedOver).toBe(false);
   }, 60_000);
 
-  test("the answer is the TypeScript hs's, byte for byte, with its exit code", () => {
+  live("the answer is the TypeScript hs's, byte for byte, with its exit code", () => {
     const n = front("register", "--json");
     const t = ts("register", "--json");
     expect(n.code).toBe(t.code);
     expect(n.out).toBe(t.out);
   }, 60_000);
 
-  test("an input changed after verify still hands over", () => {
+  live("an input changed after verify still hands over", () => {
     appendFileSync(join(root, "doc/fixtures/bucket0/input0.txt"), "changed\n");
     expect(front("register", "--json").handedOver).toBe(true);
   }, 60_000);
