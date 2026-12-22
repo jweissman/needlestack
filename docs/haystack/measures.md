@@ -104,3 +104,16 @@ Add `[support.NAME]` with `permissions` to say more (it then wins over the scrip
 after the name reach the script as `"$@"`, data to the shell, from a person's terminal only: MCP and jobs pass declared named inputs, never words (NS-517). `hs lint` warns on a script or
 task whose name is a built-in command's (naming both), and, once, on executables in
 `script/` without a `# hs:` line (they are not tasks). Neither warns for a task `[land]` names as its support, nor for a script some `[support.*]` command already runs.
+
+## Startup: what every command pays first (NS-664)
+
+A read the native front door hands over starts the TypeScript hs, so what that costs before it does anything is held by itself, in the
+release gate:
+
+- `measure:startup` is the compiled `hs --version` as a multiple of an empty compiled program, each at its fastest of 25 runs taken in turn.
+  Load falls on both, so the ratio holds where milliseconds would not. `bun scripts/startup.ts` shows the milliseconds.
+- `measure:startup_modules` counts the modules loaded before hs knows which command was asked for. It never varies, so it says which change
+  added one. A command imports what only it needs when it runs.
+
+The released binary carries bytecode, the program already parsed, which halved this: 39 ms to 19 for `hs --version`, 51 to 28 for `hs register`
+(this repository, medians of 25, 2026-12-21).

@@ -9,6 +9,9 @@ import { join } from "node:path";
 
 export const TARGETS = ["bun-linux-x64", "bun-linux-arm64", "bun-darwin-x64", "bun-darwin-arm64", "bun-windows-x64"] as const;
 
+/** Bytecode carries the program already parsed, so starting hs takes half as long (NS-664); at top level it needs the esm format. */
+export const FLAGS = ["--compile", "--bytecode", "--format=esm", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify"];
+
 const home = join(import.meta.dir, "..");
 
 /** What the binary says it is: package.json's version and the clean commit, "+dirty" when there is more. */
@@ -25,7 +28,7 @@ export async function compile(out: string, target?: string): Promise<string> {
   const file = join(out, name);
   mkdirSync(out, { recursive: true });
   const p = Bun.spawnSync(
-    [process.execPath, "build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify", `--define`, `HS_BUILD=${JSON.stringify(stamp())}`, ...(target ? [`--target=${target}`] : []), join(home, "apps/haystack/src/cli.ts"), "--outfile", file],
+    [process.execPath, "build", ...FLAGS, `--define`, `HS_BUILD=${JSON.stringify(stamp())}`, ...(target ? [`--target=${target}`] : []), join(home, "apps/haystack/src/cli.ts"), "--outfile", file],
     { cwd: home, stdout: "pipe", stderr: "pipe" },
   );
   if (p.exitCode !== 0) throw new Error(`bun build ${target ?? ""} failed:\n${p.stderr.toString()}`);
