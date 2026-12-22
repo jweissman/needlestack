@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { land } from "./land.ts";
+import { citing, land, renderLanding } from "./land.ts";
 
 const who = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 Object.assign(process.env, who);
@@ -62,4 +62,39 @@ test("any other file still conflicts, and so does one whose command fails; each 
 
 test("a rule hs does not know stops the landing before anything is stacked", async () => {
   await expect(landed({ "gen.json": "theirs" }, BASE, [side(1)])).rejects.toThrow('[land.merge] "gen.json" = "theirs"');
+});
+
+// NS-681: a file a command writes is made again on the stacked batch.
+for (const strategy of ["rebase-ff", "squash", "merge"])
+  test(`a generated file never clashes, and is made once on the batch that lands, with ${strategy}`, async () => {
+    const { root, l, at, clash } = await landed({ "gen.txt": "make: cat a.txt b.txt > gen.txt" }, { "a.txt": "a0\n", "b.txt": "b0\n", "gen.txt": "a0\nb0\n" }, [{ "a.txt": "a1\n", "gen.txt": "a1\nb0\n" }, { "b.txt": "b1\n", "gen.txt": "a0\nb1\n" }], strategy);
+    expect([l.status, clash, at("gen.txt")]).toEqual(["landed", [], "a1\nb1"]);
+    expect(sh(root, "log", "-1", "--format=%s", "main")).toBe("Make gen.txt again");
+    expect(l.head).toBe(sh(root, "rev-parse", "main"));
+  }, 30_000);
+
+test("a command that writes a file already right leaves no commit, and one that fails or writes elsewhere stops the landing", async () => {
+  const base = { "a.txt": "a0\n", "gen.txt": "a0\n" };
+  const right = await landed({ "gen.txt": "make: cat a.txt > gen.txt" }, base, [{ "a.txt": "a1\n", "gen.txt": "a1\n" }]);
+  expect([right.l.status, sh(right.root, "log", "-1", "--format=%s", "main")]).toEqual(["landed", "side 0"]);
+  const fails = await landed({ "gen.txt": "make: echo no paper >&2; exit 3" }, base, [{ "a.txt": "a1\n" }]);
+  expect([fails.l.status, fails.l.prepare?.problem, fails.at("a.txt")]).toEqual(["setup-failed", ["make: echo no paper >&2; exit 3 exited 3", "no paper"], "a0"]);
+  const strays = await landed({ "gen.txt": "make: echo x > gen.txt; echo x > a.txt" }, base, [{ "a.txt": "a1\n" }]);
+  expect(strays.l.prepare?.problem?.[0]).toContain("also changed a.txt, which its rule in [land.merge] does not name");
+  // Written for the first time, and one command for two files runs once.
+  const run = "make: cat a.txt > gen.txt; cat a.txt >> new.txt";
+  const both = await landed({ "gen.txt": run, "/new.txt": run }, base, [{ "a.txt": "a1\n" }]);
+  expect([both.l.status, both.at("gen.txt"), both.at("new.txt")]).toEqual(["landed", "a1", "a1"]);
+}, 30_000);
+
+test("a landing names the rows that cite a test file it changed, by its name or a stem of two words or more (NS-564)", async () => {
+  const item = (id: string, what: string, state = "closed", said?: string) => ({ id, what, state, said });
+  const items = [item("X-1", "the lamp (lamp-oil.test.ts)"), item("X-2", "oil runs out; see lamp-oil", "open"), item("X-3", "lamp-oil-price is dear"), item("X-4", "what is next"), item("X-5", "a", "closed", "closed: next.test.ts"), item("X-6", "lamp-oil again")];
+  expect(citing(["test/lamp-oil.pin.test.ts", "src/next.test.ts", "src/next.ts"], items, ["X-6"])).toEqual([
+    { spec: "test/lamp-oil.pin.test.ts", items: [{ id: "X-1", state: "closed" }, { id: "X-2", state: "open" }] },
+    { spec: "src/next.test.ts", items: [{ id: "X-5", state: "closed" }] },
+  ]);
+  expect(citing(["lamp-oil.test.ts"], items)[0]!.items.map((i) => i.id)).toEqual(["X-1", "X-2", "X-6"]);
+  const l = { status: "landed", changes: [], closed: [], from: "a", head: "b", again: citing(["lamp-oil.test.ts"], items) } as never;
+  expect(renderLanding(l)).toContain("read again: X-1 X-2 (open) X-6 name lamp-oil.test.ts");
 });

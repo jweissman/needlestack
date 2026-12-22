@@ -10,13 +10,13 @@ import { selfArgv } from "./self.ts";
 import type { Excuses, Flake } from "./flakes.ts";
 import { entering } from "./observation.ts";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { mergeRuleFault, readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
+import { basename, join, relative, resolve } from "node:path";
+import { madeBy, mergeRuleFault, readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
 import { prepareWorktree } from "./worktree.ts";
 import { slotWaited } from "./slots.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
-import { expandSources, planSetState, readRegister } from "./register.ts";
+import { expandSources, planSetState, readRegister, type Item } from "./register.ts";
 import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
 import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
@@ -101,6 +101,8 @@ export interface Landing {
   behind?: { name: string; base: string; files: string[]; commits: string[] }[];
   /** NS-559: files the batch deletes that trunk touched within `days` days; refused unless `allowed` (a person named it, with why). */
   reverts?: { files: string[]; days: number; allowed?: { reason: string } };
+  /** NS-564: the items that name a test file this landing changed, to be read again. */
+  again?: Citing[];
   /** NS-639: a dry run that met refusals before the gate: every one, each with what clears it. The gate was not run, so it may find more. */
   refusals?: string[];
   /** Set on a dry run: a prediction, which leaves nothing behind. */
@@ -319,13 +321,61 @@ export function registerDriver(root: string, config: RunContext["config"], dir: 
   // [land.merge] (NS-561). In a cherry-pick, a squash and a merge alike, %A is what the batch has and %B what the lane has.
   for (const [i, [pattern, rule]] of rules.entries()) {
     lines.push(`${pattern} merge=${rule === "union" ? "union" : `hs-land-${i}`}`);
-    if (rule !== "union") driver(`hs-land-${i}`, `[land.merge] ${pattern}`, rule === "lane" ? "cp %B %A" : rule === "trunk" ? "true" : rule);
+    if (rule !== "union") driver(`hs-land-${i}`, `[land.merge] ${pattern}`, rule === "lane" ? "cp %B %A" : rule === "trunk" || madeBy(rule) ? "true" : rule);
   }
   if (sources.length) driver("hs-register", "hs register merge", `${selfArgv().map(sq).join(" ")} register merge %O %A %B`);
   lines.push(...sources.map((s) => `/${s.replace(/^\.?\//, "")} merge=hs-register`));
   const attributes = join(dir, "register-attributes");
   writeFileSync(attributes, `${lines.join("\n")}\n`);
   return ["-c", `core.attributesFile=${attributes}`, ...drivers];
+}
+
+/**
+ * Makes the generated files again on the batch (NS-681): each `make: COMMAND` of [land.merge], once however many files it writes, committed when they
+ * changed. The commands are trunk's, never the batch's. One that fails, or changes a tracked file no rule of its own names, stops the landing.
+ */
+export function makeAgain(wt: string, config: RunContext["config"]): { made: string[]; problem?: string[] } {
+  const by = new Map<string, string[]>();
+  for (const [pattern, rule] of Object.entries(config.land?.merge ?? {})) {
+    const command = madeBy(rule);
+    if (command) by.set(command, [...(by.get(command) ?? []), pattern]);
+  }
+  const made: string[] = [];
+  const changed = () => new Set((gitRaw(wt, "diff", "--name-only", "-z") ?? "").split("\0").filter(Boolean));
+  for (const [command, patterns] of by) {
+    const before = changed();
+    const r = Bun.spawnSync(["sh", "-c", command], { cwd: wt, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+    if (r.exitCode !== 0) return { made, problem: [`make: ${command} exited ${r.exitCode}`, ...(r.stderr.toString().trim() || r.stdout.toString().trim()).split("\n").slice(-5)] };
+    // As .gitattributes reads a pattern: one with no slash is a name anywhere, else a path from the root.
+    const own = patterns.map((p) => new Bun.Glob(p.includes("/") ? p.replace(/^\//, "") : `**/${p}`));
+    const wrote = [...changed()].filter((f) => !before.has(f));
+    const other = wrote.filter((f) => !own.some((g) => g.match(f)));
+    if (other.length) return { made, problem: [`make: ${command} also changed ${other.slice(0, 5).join(", ")}, which its rule in [land.merge] does not name`] };
+    // A file it writes for the first time is not tracked yet: the rule names it, so it is kept too.
+    const fresh = (gitRaw(wt, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter((f) => f && own.some((g) => g.match(f)));
+    if (wrote.length || fresh.length) git(wt, "add", "--", ...wrote, ...fresh);
+    made.push(...wrote, ...fresh);
+  }
+  if (made.length) git(wt, "commit", "--quiet", "-m", `Make ${made.length === 1 ? made[0] : `${made.length} generated files`} again`);
+  return { made };
+}
+
+export interface Citing { spec: string; items: { id: string; state: string }[] }
+
+/**
+ * The rows whose words name a test file a landing changed, to be read again (NS-564, after Kyrie's land.sh): a spec rewritten under a later ruling can
+ * leave the row it closed saying the opposite. By the file's name, or its stem where that is two words or more; a stem of one word is any word. Pure.
+ */
+export function citing(files: string[], items: Pick<Item, "id" | "state" | "what" | "said">[], own: string[] = []): Citing[] {
+  return files.flatMap((spec) => {
+    const file = basename(spec);
+    const stem = /^(.+?)(?:\.pin|\.e2e|\.acceptance|\.accept)?(?:\.(?:test|spec)\.[cm]?[jt]sx?|_(?:test\.(?:go|py)|spec\.rb))$/.exec(file)?.[1] ?? /^(test_.+)\.py$/.exec(file)?.[1];
+    if (!stem) return [];
+    const words = [file, ...(/[-_]/.test(stem) ? [stem] : [])].map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const names = new RegExp(`(?<![\\w-])(?:${words.join("|")})(?!\\w|-[a-z0-9])`);
+    const rows = items.filter((i) => !own.includes(i.id) && names.test(`${i.what} ${i.said ?? ""}`));
+    return rows.length ? [{ spec, items: rows.map(({ id, state }) => ({ id, state })) }] : [];
+  });
 }
 
 /** Put one change on top of the integration head; leaves the worktree clean either way. */
@@ -545,6 +595,18 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       prepared = { line: p.ok ? line : `setup failed after ${took}`, ms, ok: p.ok, ...(p.problem ? { problem: p.problem } : {}) };
       if (!p.ok) throw new SetupFailed();
     }
+    // NS-681: what the batch's files generate, made on the batch itself; the gate then judges the very files that land.
+    const remake = (h: string): string => {
+      if (h === from) return h;
+      const { made, problem } = makeAgain(wt, config);
+      if (problem) {
+        prepared = { ...prepared, line: problem[0]!, ms: prepared?.ms ?? 0, ok: false, problem };
+        throw new SetupFailed();
+      }
+      if (made.length) console.error(`made again: ${made.join(", ")}`);
+      return git(wt, "rev-parse", "HEAD");
+    };
+    head = remake(head);
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
     // With `asked`, only those of its requirements: what one failed lane has to be compared with (NS-682).
@@ -589,6 +651,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       git(wt, "reset", "--hard", "--quiet", from);
       for (const c of cs) if (stack(wt, c, baseOf(c), strategy, driver).status !== "stacked") return { head: from, proposed: [], warnings: [] };
       const staged = await stage(cs);
+      staged.head = remake(staged.head);
       gateRuns++;
       // A trial needs only pass or fail, so it stops at the first failure whatever the gate's mode; the full gate on the batch keeps its own.
       console.error(`bisect: gating ${cs.length} of ${total} lanes (${cs.map((c) => c.name).join(", ")})`);
@@ -752,6 +815,12 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       if (files.length) uncommitted.push({ name: c.name, files });
     }
   }
+  // NS-564: told, never a bar. A spec the batch adds was cited by nobody before it.
+  let again: Citing[] = [];
+  if (status === "landed" || status === "dry-run") {
+    const specs = git(root, "diff", "--name-only", "--diff-filter=MDR", landedFrom, head).split("\n").filter(Boolean);
+    again = citing(specs, (await readRegister(root, config.register)).items, proposed);
+  }
   // NS-400: trunk moved files since a lane's base that the lane also changes: a rebase now finds the conflicts, instead of the landing gate later.
   const behind: NonNullable<Landing["behind"]> = [];
   for (const c of changes) {
@@ -767,7 +836,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(flakes.length ? { flakes } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(again.length ? { again } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(flakes.length ? { flakes } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -920,6 +989,7 @@ export function renderLanding(l: Landing): string {
   if (l.status === "landed") {
     if (l.closed.length) lines.push(`  closed: ${l.closed.join(" ")}`);
   } else if (attempted.length) lines.push(`  proposed (not closed; ${l.status}): ${attempted.join(" ")}`);
+  for (const c of l.again ?? []) lines.push(`  read again: ${c.items.slice(0, 8).map((i) => `${i.id}${i.state === "closed" ? "" : ` (${i.state})`}`).join(" ")}${c.items.length > 8 ? ` and ${c.items.length - 8} more` : ""} name${c.items.length === 1 ? "s" : ""} ${c.spec}`);
   for (const w of l.warnings ?? []) lines.push(w.includes(" stays open: ") ? `  ${w}` : `  warning: a commit subject leads with ${w}, which is not in the register; not closed`);
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);

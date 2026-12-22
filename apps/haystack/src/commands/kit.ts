@@ -367,7 +367,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
               ...(one(o, "id") ? {} : { lease: await laneLease(ctx.root, ctx.config.register, facts.items) }),
             },
           }]
-        : setIds.map((sid) => ({ op: "set" as const, id: sid, fields: setFields(o, facts.items) }));
+        : setIds.map((sid) => ({ op: "set" as const, id: sid, fields: setFields(o, facts.items, sid) }));
     const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
     // Every refusal comes before the first write.
     for (const change of changes) if (change.op === "set" && change.fields.state) await checkFunnel(ctx, change.id, change.fields.state, change.fields.reason, facts.items);
@@ -455,17 +455,20 @@ async function laneLease(root: string, config: HaystackConfig["register"], items
 }
 
 /** What `hs register set` changes (NS-190): --duplicate-of closes with the other item named, which must exist. */
-function setFields(o: Options, items: Item[]) {
+function setFields(o: Options, items: Item[], id: string) {
+  const append = one(o, "append")?.trim();
+  if (append && one(o, "what")) throw new Error("--append adds to a row's text and --what replaces it: give one of them");
+  const was = items.find((i) => i.id === id)?.what;
   const dup = one(o, "duplicate-of");
   if (dup && !items.some((i) => i.id === dup)) throw new Error(`--duplicate-of ${dup}: no such item`);
-  if (one(o, "reason") && !one(o, "state") && !dup && !["pri", "capability", "owner", "what"].some((f) => one(o, f))) throw new Error("--reason says why a change was made: give --state, --pri, --capability, --owner or --what with it");
+  if (one(o, "reason") && !one(o, "state") && !dup && !["pri", "capability", "owner", "what", "append"].some((f) => one(o, f))) throw new Error("--reason says why a change was made: give --state, --pri, --capability, --owner, --what or --append with it");
   return {
     state: dup ? (one(o, "state") ?? "closed") : one(o, "state"),
     reason: dup ? `duplicate of ${dup}${one(o, "reason") ? `; ${one(o, "reason")}` : ""}` : one(o, "reason"),
     pri: one(o, "pri"),
     capability: one(o, "capability"),
     owner: one(o, "owner"),
-    what: one(o, "what"),
+    what: append && was !== undefined ? `${was} ${append}` : one(o, "what"),
   };
 }
 

@@ -83,7 +83,7 @@ test("a read-only lint, after a snapshot with items was accepted, calls the lost
   expect((await verify(context())).failures).toEqual([]);
   const { lint } = await import("./lint.ts");
   const { localState } = await import("./ledger.ts");
-  rmSync(localState(root, "providers", "accepted.json"), { force: true });
+  rmSync(localState(root, "providers"), { recursive: true, force: true });
   const r = await lint(root, config());
   expect(r.errors.find((e) => e.rule === "missing-source")?.message).toContain("the accepted snapshot held 2 items");
 });
@@ -137,6 +137,26 @@ test("a failed attempt never replaces the accepted result: read-only views keep 
   expect((await verify(context())).failures.length).toBeGreaterThan(0);
   expect(lastProvided(root, config())[0]!.items!.map((i) => i.id)).toEqual(["MG-1", "MG-2"]);
   expect(lastAttempt(root, "specs")!.faults.join(" ")).toContain('capability "nowhere" is not in the atlas');
+});
+
+test("a red pin never hides the register: until something is accepted, reads show the last run that has no fault (NS-692)", async () => {
+  const { acceptedResults, lastProvided } = await import("./providers.ts");
+  const { readRegister } = await import("./register.ts");
+  const ids = async () => (await readRegister(root, config().register)).items.map((i) => i.id);
+  // Nothing was ever accepted here, and verify does not pass.
+  provider({ items: [item("MG-1"), item("MG-2")], pins: [{ ...pin("travel/gold"), holds: false }] });
+  expect((await verify(context())).failures.length).toBeGreaterThan(0);
+  expect([await ids(), acceptedResults(root).size]).toEqual([["MG-1", "MG-2"], 0]);
+  // One with a fault is not shown.
+  provider({ summary: { items: 9 }, items: [item("MG-1")], pins: [] });
+  await verify(context());
+  expect(await ids()).toEqual([]);
+  // A pass accepts, and then only another replaces it (NS-584).
+  provider({ items: [item("MG-1"), item("MG-2")], pins: [pin("travel/gold")] });
+  expect((await verify(context())).failures).toEqual([]);
+  provider({ items: [item("MG-1"), item("MG-2"), item("MG-3")], pins: [{ ...pin("travel/gold"), holds: false }] });
+  expect((await verify(context())).failures.length).toBeGreaterThan(0);
+  expect([await ids(), lastProvided(root, config())[0]!.items!.length]).toEqual([["MG-1", "MG-2"], 2]);
 });
 
 test("a source naming a provider .haystack does not declare is an error, never an empty register", async () => {

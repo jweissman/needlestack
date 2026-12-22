@@ -7,7 +7,7 @@ import { haystackDir } from "./ledger.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
 import { headOf } from "./execute.ts";
 import { inputsKey } from "./measure.ts";
-import { acceptedResults, providerCommand, providersOf, setFreshener } from "./providers.ts";
+import { acceptedResults, readableResults, providerCommand, providersOf, setFreshener } from "./providers.ts";
 
 /** What a read said about a provider it could not bring up to date (NS-520), for `--json` to carry. */
 export interface StaleNote {
@@ -22,8 +22,18 @@ function freshenProviders(root: string, config?: HaystackConfig): Promise<void> 
     if (!root || !haystackDir(root)) return;
     const cfg = config ?? (await readHaystackConfig(root).catch(() => undefined));
     if (!cfg) return;
-    const accepted = acceptedResults(root);
+    const accepted = readableResults(root, providersOf(cfg).map(([name]) => name));
+    const passed = acceptedResults(root);
     for (const [name, p] of providersOf(cfg)) {
+      const unjudged = accepted.get(name);
+      // NS-692: which of the two a read shows is always said.
+      if (unjudged && !passed.has(name)) {
+        if (staleNotes.some((note) => note.provider === name)) continue;
+        const reason = "verify has not passed here yet, so nothing is accepted";
+        staleNotes.push({ provider: name, snapshot_revision: unjudged.revision, reason });
+        console.error(`hs: provider ${name}: ${reason}; showing its last run, at ${unjudged.revision}. hs verify runs it again.`);
+        continue;
+      }
       if (!p.inputs?.length) continue;
       const saved = accepted.get(name);
       if (!saved?.input) continue;

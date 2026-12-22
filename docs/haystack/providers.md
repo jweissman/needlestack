@@ -70,8 +70,10 @@ set` (and needle, and MCP) file changes your way.
   ID: retiring one is a person's edit to the file.
 - **Attempted, then accepted.** Every run's result is kept as the attempt
   (`NAME.attempt.json`). Only an attempt with no fault replaces the accepted
-  result (`NAME.json`), whole. Read-only views show the last accepted result
-  and its revision, so a failed run never leaves them reading half of one.
+  result (`NAME.json`), whole, and only when verify passes on it.
+- **Before the first pass** (NS-692). Until verify has accepted a result, reads show the last run's when it has no
+  fault. A fresh checkout with a red pin therefore shows its register after the first `hs verify`, passing or not.
+  A run with a fault (a lost identity, a truncated list) is never shown.
 - **Declared, never inferred.** A provider is named in `.haystack` like any
   check. hs never runs a command it found on its own.
 

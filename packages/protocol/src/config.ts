@@ -90,10 +90,13 @@ export interface SupportTask {
 /** The publish steps `[land] publish` may name (NS-490). Never a command: each is a step hs knows. */
 export const PUBLISH_STEPS = ["push"] as const;
 
+/** The command of a `make: COMMAND` rule (NS-681): the file is generated, and COMMAND writes it. */
+export const madeBy = (rule: string): string | undefined => /^make:\s*(\S[\s\S]*)$/.exec(rule)?.[1];
+
 /** What is wrong with a [land.merge] rule, if anything. */
 export function mergeRuleFault(pattern: string, rule: unknown): string | undefined {
   if (!pattern || /\s|^[!#"]/.test(pattern)) return `"${pattern}": a path pattern as in .gitattributes, without blanks`;
-  if (typeof rule !== "string" || !(["union", "lane", "trunk"].includes(rule) || (rule.includes("%A") && rule.includes("%B")))) return `"${pattern}" = ${JSON.stringify(rule)}: it is "union", "lane", "trunk", or a command given %O %A %B`;
+  if (typeof rule !== "string" || !(["union", "lane", "trunk"].includes(rule) || madeBy(rule) || (rule.includes("%A") && rule.includes("%B")))) return `"${pattern}" = ${JSON.stringify(rule)}: it is "union", "lane", "trunk", "make: COMMAND" for a file COMMAND writes, or a command given %O %A %B`;
   return undefined;
 }
 
@@ -244,6 +247,10 @@ export interface MissionsConfig {
   dir?: string;
   /** The phases a mission id may name, in order (default alpha, beta, gamma). */
   phases?: string[];
+  /** NS-572: a brief the repository keeps in a place of its own. It is the active mission, and there is no mission register. */
+  brief?: string;
+  /** With `brief`: the directory of the owner's asks, one Markdown file each, named `YYYY-MM-DD-….md`. */
+  asks?: string;
 }
 
 /** An epic (docs/haystack/epics.md): a named selector over the register; an item may be in several. */
@@ -381,6 +388,8 @@ export interface HaystackConfig {
   lanes?: {
     /** A folder, relative to the repository root or absolute, `~` expanded. Default: <repo>.lanes next to the repository. */
     root?: string;
+    /** NS-563: paths a lane's working copy is made without (a sparse checkout), as `["assets"]`; `hs lane add --full` has them all. */
+    without?: string[];
   };
   land?: {
     support?: string;
@@ -401,7 +410,8 @@ export interface HaystackConfig {
     setup?: string;
     /**
      * NS-561: how two changes to one file are put together, by path pattern (as in .gitattributes; the last that matches wins): "union" keeps both sides'
-     * lines, "lane" takes the lane's file, "trunk" the one it lands on, and a command merges it, given git's %O %A %B and writing %A.
+     * lines, "lane" takes the lane's file, "trunk" the one it lands on, a command merges it, given git's %O %A %B and writing %A, and "make: COMMAND" (NS-681)
+     * runs COMMAND once on the stacked batch, before the gate, for a file it generates.
      */
     merge?: Record<string, string>;
     /** A support task appended to the landing gate, e.g. one that pushes the batch and waits for CI. */

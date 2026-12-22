@@ -11,6 +11,21 @@ dir = "docs/missions"                  # <dir>/<N>/<phase>/r<k>/brief.md
 phases = ["alpha", "beta", "gamma"]    # in order; this is the default
 ```
 
+## A brief of your own (NS-572)
+
+A repository that already keeps its mission somewhere says where, and moves nothing:
+
+```toml
+[missions]
+brief = "doc/architecture/mission-22/beta/BRIEF.md"
+asks = "doc/architecture/mission-22/beta/asks"      # YYYY-MM-DD-….md, one ask in each
+```
+
+That brief is then the active mission (`m22-beta`, from its path), and there is no mission register. `hs mission` shows its heading, the five newest asks with
+the items each became and which are still open, and the slice of your `[plan]` ([work](work.md)) with its live defects. An ask's items are the ones it
+names and the ones whose words cite its file; together they are the scope, unless the brief has front matter with a `scope`. hs only reads
+these files: `new` and `advance` refuse, and you move on by pointing `brief` at the next one.
+
 ## The register
 
 A Markdown table with the columns `id`, `name`, `state`, `started`, `target`, `brief`:

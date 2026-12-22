@@ -24,7 +24,7 @@ const READ: &[(&str, Shape)] = &[
     // about is prose that hs sprint plan copies into the sprint file it writes; the board reads the file.
     ("stream", Entries(&["where", "about"])),
     ("epic", Entries(&["where"])),
-    ("missions", Keys(&["register", "dir"])),
+    ("missions", Keys(&["register", "dir", "brief", "asks"])),
     ("punchlist", Keys(&["kinds"])),
     ("health", Whole),
     ("provider", Entries(&["command", "patch", "inputs", "census"])),
@@ -49,6 +49,8 @@ const READ: &[(&str, Shape)] = &[
     // repository: profile; cold: cold trials). Lint judges none
     // of them, and hsr answered repositories that have them before this list existed, with parity holding.
     ("machine", Whole),
+    // lanes: where a lane is made and what it leaves out; only `hs lane add` reads it.
+    ("lanes", Whole),
     ("repository", Whole),
     ("cold", Whole),
     (

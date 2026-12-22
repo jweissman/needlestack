@@ -20,6 +20,8 @@ export interface Lane {
   base: string;
   item?: string;
   created: string;
+  /** NS-563: the paths its working copy was made without. */
+  without?: string[];
   /** Set by hs land (NS-258): what the lane's branch held when a landing took it onto trunk. */
   landed?: LandedMark;
 }
@@ -242,9 +244,21 @@ export async function markLanded(root: string, marks: Record<string, LandedMark>
   await writeLanes(root, lanes.map((l) => (marks[l.id] ? { ...l, landed: marks[l.id] } : l)));
 }
 
+/** The patterns of a sparse checkout without these paths (NS-563), or why one is not a path inside the repository. */
+export function sparsePatterns(without: string[]): string[] {
+  return ["/*", ...without.map((p) => {
+    const clean = p.replace(/^\.?\/+|\/+$/g, "");
+    if (!clean || clean.split("/").includes("..") || /[*?[\]!\\\n]/.test(clean)) throw new Error(`[lanes] without ${JSON.stringify(p)}: a path inside the repository, relative to its root, such as "assets"`);
+    return `!/${clean}`;
+  })];
+}
+
 /** Make a lane: branch lane/<id> from trunk, and a working copy chosen by repository size. */
-export async function newLane(root: string, id: string, opts: LaneOptions & { from?: string; path?: string; item?: string } = {}): Promise<Lane> {
+export async function newLane(root: string, id: string, opts: LaneOptions & { from?: string; path?: string; item?: string; /** Paths the working copy is made without. */ without?: string[] } = {}): Promise<Lane> {
   const lanes = await readLanes(root);
+  const patterns = opts.without?.length ? sparsePatterns(opts.without) : undefined;
+  // The files left out are never written: the index is filled only once git knows which they are. git keeps the choice for this copy alone.
+  const thin = () => (git(path, "sparse-checkout", "set", "--no-cone", ...patterns!), git(path, "read-tree", "-mu", "HEAD"));
   if (lanes.some((l) => l.id === id)) throw new Error(`lane ${id} exists`);
   const branch = laneBranch(id);
   const base = git(root, "rev-parse", "--verify", `${opts.from ?? trunkOf(root, opts.trunk)}^{commit}`).trim();
@@ -260,11 +274,18 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
     // The clone's .git is its own: tell it whose lane it is and where the shared state (id leases, NS-438) lives.
     git(path, "config", "haystack.lane", id);
     git(path, "config", "haystack.parent", root);
-    git(path, "checkout", "--quiet", "-b", branch, base);
-  } else git(root, "worktree", "add", "--quiet", path, branch);
+    if (patterns) {
+      git(path, "update-ref", `refs/heads/${branch}`, base);
+      git(path, "symbolic-ref", "HEAD", `refs/heads/${branch}`);
+      thin();
+    } else git(path, "checkout", "--quiet", "-b", branch, base);
+  } else {
+    git(root, "worktree", "add", "--quiet", ...(patterns ? ["--no-checkout"] : []), path, branch);
+    if (patterns) thin();
+  }
   // A lane lives outside the repository, so installed dependencies no longer resolve from it: share them (NS-178).
   if (existsSync(join(root, "node_modules")) && !existsSync(join(path, "node_modules"))) symlinkSync(join(root, "node_modules"), join(path, "node_modules"));
-  const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, base, item: opts.item, created: new Date().toISOString() };
+  const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, base, item: opts.item, created: new Date().toISOString(), ...(patterns ? { without: opts.without } : {}) };
   await writeLanes(root, [...lanes, lane]);
   return lane;
 }

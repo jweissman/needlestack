@@ -111,6 +111,17 @@ checkout's tracked tree (its top level and `@scope` directories are looked at), 
 Don't link a directory that `setup` writes to: a link is the main checkout's own directory, so an install in the
 worktree would rewrite the main checkout's `node_modules` with the batch's lockfile.
 
+## A lane without the big directories (NS-563)
+
+```toml
+[lanes]
+without = ["assets"]
+```
+
+`hs lane add` then makes each working copy without those paths: a sparse checkout for that copy alone, so no other checkout changes, and git does not
+take the files for deleted. `--without PATH` names others for one lane, and `--full` leaves nothing out. A check that needs those files must run elsewhere: the landing gate's
+own worktree has them all.
+
 ## Two lanes that changed the same file
 
 Register rows merge by id. Any other file that two lanes changed in the same place leaves the second lane out, and the landing names the
@@ -122,10 +133,22 @@ file: `does not apply on the batch with rebase-ff: test/traces.test.ts`. Where t
 "test/fixtures/**" = "lane"             # the file of the lane being landed
 "feature-map.md" = "trunk"              # what trunk and the lanes before it have
 "ratchets.json" = "hs register merge --json --ratchet lower %O %A %B"   # a command: base, batch, lane; the result goes in %A
+"web/bundle.js" = "make: bun scripts/build-web.ts"                      # a generated file, and what writes it
 ```
 
 Patterns are those of `.gitattributes`, and the last that matches wins. A command that exits other than 0 leaves the lane out. A
-file one side deleted always does. hs does not make a generated file again: take one side, and let the gate say whether it is stale.
+file one side deleted always does.
+
+A file with a `make:` rule never clashes: while the lanes are stacked it takes any side, and then the command runs once on the whole batch, in the
+integration worktree after `link` and `setup`, however many files it writes. What changed is committed (`Make web/bundle.js again`) before the gate,
+so the gate judges the files that land, and so it does in each bisect trial. The commands are trunk's, not the batch's. One that fails, or changes a tracked file its rules
+do not name, stops the landing as `setup-failed`.
+
+## Rows to read again (NS-564)
+
+A landing names the items whose words cite a test file it changed or removed: `read again: NS-12 NS-40 (open) name test/lamp-oil.test.ts`. A test rewritten
+under a later ruling can leave the row it closed saying the opposite. A row cites a file by its name, or by its stem where that has two words or
+more (`lamp-oil`). It is said, never refused; the receipt keeps it as `again`. `hs register set ID --append TEXT` adds a word to such a row.
 
 ## What closes (NS-419)
 

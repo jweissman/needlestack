@@ -575,7 +575,7 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   for (const source of expandSources(root, config.sources)) {
     if (source.startsWith("provider:")) {
       const got = await providerRows(root, source, provided);
-      if (!got) unread.push(provided ? `${source}: the provider gave no items` : `${source}: no items yet; hs pins runs the provider`);
+      if (!got) unread.push(provided ? `${source}: the provider gave no items` : `${source}: no items yet; hs verify runs the provider`);
       rows.push(...(got ?? []));
       continue;
     }

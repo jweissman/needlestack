@@ -11,10 +11,11 @@ import { notObserved } from "./observation.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import {
-  briefOf, briefPathOf, missionId, missionsOf, MISSION_COLUMNS, NAME, parseBrief, parseMissionId, readMissionRegister, REGISTER_INTRO, renderBrief, TABLE_HEADER, rowLine,
+  briefOf, briefPathOf, missionId, missionsOf, MISSION_COLUMNS, NAME, parseBrief, parseMissionId, readAsks, readMissionRegister, REGISTER_INTRO, renderBrief, TABLE_HEADER, rowLine,
   type Brief, type MissionRow, type Missions,
 } from "./mission-register.ts";
-import { isWork, tables, type Item } from "./register.ts";
+import type { PlanView } from "./next-plan.ts";
+import { isDefect, isWork, tables, type Item } from "./register.ts";
 import { closedWindows, itemPicker, type SprintWindow } from "./sprint.ts";
 import { mintName } from "../../../packages/postbox/src/names.ts";
 
@@ -35,9 +36,10 @@ export interface TargetView {
 export interface MissionView {
   id: string;
   name?: string;
-  number: number;
-  phase: string;
-  revision: number;
+  /** Absent for a repository's own brief (NS-572), whose id is only a name. */
+  number?: number;
+  phase?: string;
+  revision?: number;
   state: string;
   started?: string;
   goal?: string;
@@ -50,6 +52,10 @@ export interface MissionView {
   /** Named, shown and not yet judged: epics and initiatives arrive in other items. */
   epics: string[];
   initiatives: string[];
+  /** A repository's own brief (NS-572): the newest asks and what became of the items they name, and how many asks there are. */
+  asks?: { total: number; recent: AskView[] };
+  /** The supported slice of [plan], when the command that reads the mission asked for the plan. */
+  slice?: { name: string; total: number; open: number; defects: string[] };
   scope: { selector?: string; total: number; closed: number; open: number; note?: string };
   /** `sprints` names the closed sprints counted (NS-691); without it they are windows of `[sprint] days`. */
   velocity: { sprint_days: number; observed_sprints: number; per_sprint: number[]; sprints?: string[] };
@@ -60,6 +66,10 @@ export interface MissionView {
   why: string;
   line: string;
 }
+
+export interface AskView { date: string; title: string; path: string; items: number; open: string[] }
+/** How many asks a mission shows. */
+const ASKS_SHOWN = 5;
 
 export interface MissionReport {
   mission: MissionView | null;
@@ -188,12 +198,12 @@ async function recordedTargets(ctx: RunContext, row: MissionRow, targets: string
 }
 
 /** One mission as it stands: its brief, its targets judged by the gate machinery, scope, velocity, ETA and status. */
-export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean; /** The headline of another report: targets come from recorded verdicts (NS-609). */ recorded?: boolean } = {}): Promise<MissionView> {
+export async function missionView(ctx: RunContext, items: Item[], row: MissionRow, o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean; /** The headline of another report: targets come from recorded verdicts (NS-609). */ recorded?: boolean; /** The [plan] view (NS-531), which only a command that may run it passes. */ plan?: PlanView } = {}): Promise<MissionView> {
   const m = requireMissions(ctx);
   const now = o.now ?? new Date();
   const { path, brief } = await readBrief(ctx.root, m, row);
   const id = parseMissionId(row.id);
-  if (!id) throw new Error(`${row.id} is not a mission id (m<N>-<phase>-r<k>)`);
+  if (!id && !m.brief) throw new Error(`${row.id} is not a mission id (m<N>-<phase>-r<k>)`);
 
   let targets: TargetView[] = [];
   if (brief.targets.length && o.recorded) targets = await recordedTargets(ctx, row, brief.targets);
@@ -205,8 +215,12 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
   // Scope: epics will select it; until they exist, `scope` in the front matter is a selector in the --where language.
   const work = items.filter(isWork);
   let scope: MissionView["scope"] = { total: 0, closed: 0, open: 0 };
-  const inScope = brief.scope ? work.filter(itemPicker(brief.scope, ctx.config)) : [];
-  if (brief.scope) {
+  const asks = m.asks ? await readAsks(ctx.root, m.asks, items) : undefined;
+  const asked = new Set(asks?.flatMap((a) => a.items));
+  const inScope = brief.scope ? work.filter(itemPicker(brief.scope, ctx.config)) : work.filter((i) => asked.has(i.id));
+  if (!brief.scope && asks) {
+    scope = { total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length, note: "the items its asks name" };
+  } else if (brief.scope) {
     scope = { selector: brief.scope, total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length };
   } else scope.note = brief.epics.length ? "epics are named but not read yet (they arrive with NS-435's epics); add `scope:` to the brief until then" : "the brief has no scope selector";
   const ids = new Set(inScope.map((i) => i.id));
@@ -214,26 +228,30 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
   const days = sprintDays(ctx);
   let closes: Date[] = [];
   let firstSeen: Date | undefined;
-  if (brief.scope) {
+  if (scope.total) {
     const versions = await registerVersions(ctx.root, ctx.config.register);
     firstSeen = versions[0] ? new Date(versions[0].at) : undefined;
     closes = transitions(versions)
       .events.filter((e) => e.change === "state" && e.to === "closed" && e.from !== "closed" && ids.has(e.id))
       .map((e) => new Date(e.at));
   }
-  const f = forecast({ remaining: scope.open, closes, firstSeen, now, days, sprints: brief.scope ? closedWindows(ctx.root, ctx.config) : [] });
+  const state = new Map(items.map((i) => [i.id, i.state]));
+  // Its own brief has no front matter to give a goal: its heading says what it is.
+  const own = m.brief ? /^#\s+(.+)$/m.exec(brief.prose)?.[1]?.trim() : undefined;
+  const planned = o.plan?.slice;
+  const members = planned ? items.filter((i) => planned.members.includes(i.id) && i.state !== "closed") : [];
+  const slice = planned && { name: planned.name, total: planned.members.length, open: members.length, defects: members.filter((i) => isDefect(i) && planned.gate.pri.includes(i.pri)).map((i) => i.id) };
+  const f = forecast({ remaining: scope.open, closes, firstSeen, now, days, sprints: scope.total ? closedWindows(ctx.root, ctx.config) : [] });
   const target = brief.target ?? (row.target || undefined);
   const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now, f.days);
   const held = targets.filter((t) => t.outcome === "holds").length;
   const view: Omit<MissionView, "line"> = {
     id: row.id,
     ...(row.name ? { name: row.name } : {}),
-    number: id.number,
-    phase: id.phase,
-    revision: id.revision,
+    ...(id ? { number: id.number, phase: id.phase, revision: id.revision } : {}),
     state: row.state,
     ...(row.started ? { started: row.started } : {}),
-    ...(brief.goal ? { goal: brief.goal } : {}),
+    ...(brief.goal ? { goal: brief.goal } : own ? { goal: own } : {}),
     brief: path,
     ...(target ? { target } : {}),
     ...(brief.forced ? { forced: brief.forced } : {}),
@@ -241,6 +259,8 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
     holding: { held, total: targets.length },
     epics: brief.epics,
     initiatives: brief.initiatives,
+    ...(asks ? { asks: { total: asks.length, recent: asks.slice(0, ASKS_SHOWN).map((a) => ({ date: a.date, title: a.title, path: a.path, items: a.items.length, open: a.items.filter((x) => state.get(x) !== "closed") })) } } : {}),
+    ...(slice ? { slice } : {}),
     scope,
     velocity: { sprint_days: f.days, observed_sprints: f.observed, per_sprint: f.per_sprint, ...(f.sprints ? { sprints: f.sprints } : {}) },
     eta: f.eta,
@@ -251,7 +271,7 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
 }
 
 /** `hs mission` and the kernel's `mission` op: the active mission, or null. */
-export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean; recorded?: boolean } = {}): Promise<MissionReport> {
+export async function missionReport(ctx: RunContext, items: Item[], o: { run?: boolean; now?: Date; /** False for a read that keeps no evidence (NS-521). */ keep?: boolean; recorded?: boolean; plan?: PlanView } = {}): Promise<MissionReport> {
   const m = requireMissions(ctx);
   const { rows } = await readMissionRegister(ctx.root, m);
   const active = rows.filter((r) => r.state === "active");
@@ -259,9 +279,11 @@ export async function missionReport(ctx: RunContext, items: Item[], o: { run?: b
   return { mission: await missionView(ctx, items, active[0]!, o) };
 }
 
+const few = (ids: string[]) => `${ids.slice(0, 6).join(" ")}${ids.length > 6 ? ` and ${ids.length - 6} more` : ""}`;
+
 export function renderMission(v: MissionView): string {
   const out = [v.line, ""];
-  out.push(`${v.id}${v.name ? ` (${v.name})` : ""}  phase ${v.phase}, revision ${v.revision}, ${v.state}${v.started ? `, started ${v.started}` : ""}${v.target ? `, target ${v.target}` : ""}`);
+  out.push(`${v.id}${v.name ? ` (${v.name})` : ""}  ${v.phase ? `phase ${v.phase}, revision ${v.revision}, ` : ""}${v.state}${v.started ? `, started ${v.started}` : ""}${v.target ? `, target ${v.target}` : ""}`);
   if (v.goal) out.push(`goal: ${v.goal}`);
   out.push(`brief: ${v.brief}`);
   if (v.forced) out.push(`advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}`);
@@ -269,6 +291,8 @@ export function renderMission(v: MissionView): string {
   if (!v.targets.length) out.push("  none: the brief lists no targets, so the mission gate holds vacuously");
   for (const t of v.targets) out.push(`  ${t.outcome === "holds" ? "✓" : t.outcome === "fails" ? "✗" : "?"} ${t.requirement}${t.outcome === "holds" ? "" : `  (${t.outcome}${t.detail[0] ? `: ${t.detail[0]}` : ""})`}`);
   out.push("", `scope: ${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}`);
+  if (v.slice) out.push(`slice: ${v.slice.name}: ${v.slice.open} open of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}`);
+  if (v.asks) out.push(`asks: ${v.asks.total}${v.asks.recent.length ? ", newest first" : ""}`, ...v.asks.recent.map((a) => `  ${a.date}  ${a.title}: ${!a.items ? "names no item" : a.open.length ? `${a.open.length} open of ${a.items}: ${few(a.open)}` : `all ${a.items} closed`}`));
   if (v.epics.length) out.push(`epics: ${v.epics.join(", ")}`);
   if (v.initiatives.length) out.push(`initiatives: ${v.initiatives.join(", ")}`);
   out.push(`velocity: ${v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprints ? `${v.velocity.sprints.join(", ")}; about ${v.velocity.sprint_days} days each` : `${v.velocity.sprint_days}-day sprints`})` : `none observed yet (${v.velocity.sprint_days}-day sprints)`}`);
@@ -311,9 +335,15 @@ function withState(text: string, row: MissionRow, state: string): string {
 
 const proseFor = (id: string, name: string | undefined, note: string) => `# ${id}${name ? ` (${name})` : ""}\n\n${note}\n`;
 
+/** hs writes a mission register and briefs of its own shape, never a repository's own brief (NS-572). */
+const refuseOwn = (m: Missions) => {
+  if (m.brief) throw new Error(`[missions] brief = "${m.brief}" is this repository's own brief, which hs only reads: to move on, point it at the next one`);
+};
+
 /** Plans `hs mission new N`: refuses an id that exists, or a phase or name that is not allowed. */
 export async function planNew(ctx: RunContext, n: string, o: { phase?: string; name?: string; goal?: string }): Promise<Plan> {
   const m = requireMissions(ctx);
+  refuseOwn(m);
   if (!/^\d+$/.test(n)) throw new Error(`mission number must be a whole number, not "${n}"`);
   const phase = o.phase ?? m.phases[0]!;
   if (!m.phases.includes(phase)) throw new Error(`unknown phase "${phase}" (phases: ${m.phases.join(", ")})`);
@@ -344,6 +374,7 @@ export async function planNew(ctx: RunContext, n: string, o: { phase?: string; n
  */
 export async function planAdvance(ctx: RunContext, o: { revision?: boolean; reason?: string; now?: Date }): Promise<Plan> {
   const m = requireMissions(ctx);
+  refuseOwn(m);
   const row = await activeRow(ctx.root, m);
   const id = parseMissionId(row.id)!;
   const { brief } = await readBrief(ctx.root, m, row);

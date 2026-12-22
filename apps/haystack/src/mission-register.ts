@@ -2,11 +2,11 @@
 // register (a Markdown table), the id grammar, the brief's front matter, and lint. Status, ETA and the commands that
 // write are in missions.ts. Nothing here runs unless `[missions]` is in .haystack.
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig, MissionsConfig } from "../../../packages/protocol/src/index.ts";
 import type { LintIssue } from "./lint.ts";
-import { parseRegister } from "./register.ts";
+import { parseRegister, type Item } from "./register.ts";
 
 export const MISSION_STATES = ["planned", "active", "done", "dropped"] as const;
 export const MISSION_COLUMNS = ["id", "name", "state", "started", "target", "brief"] as const;
@@ -19,13 +19,16 @@ export interface Missions {
   register: string;
   dir: string;
   phases: string[];
+  /** NS-572: the repository's own brief, which is then the active mission, and where its asks are. */
+  brief?: string;
+  asks?: string;
 }
 
 /** The mission settings with their defaults, or undefined when `[missions]` is not declared (then nothing exists). */
 export function missionsOf(config: HaystackConfig): Missions | undefined {
   const m: MissionsConfig | undefined = config.missions;
   if (!m) return undefined;
-  return { register: m.register ?? "docs/missions.md", dir: m.dir ?? "docs/missions", phases: m.phases?.length ? m.phases : DEFAULT_PHASES };
+  return { register: m.register ?? "docs/missions.md", dir: m.dir ?? "docs/missions", phases: m.phases?.length ? m.phases : DEFAULT_PHASES, ...(m.brief ? { brief: m.brief, ...(m.asks ? { asks: m.asks.replace(/\/+$/, "") } : {}) } : {}) };
 }
 
 export interface MissionId {
@@ -64,7 +67,17 @@ export interface MissionRegister {
   rows: MissionRow[];
 }
 
+/** What a repository's own brief is called: `m22-beta` from a path like doc/mission-22/beta/BRIEF.md, else its directory's name. */
+export function ownId(path: string, phases: string[]): string {
+  const parts = path.split("/").slice(0, -1);
+  const n = parts.map((p) => /(\d+)$/.exec(p)?.[1]).filter(Boolean).at(-1);
+  const phase = parts.findLast((p) => phases.includes(p));
+  return n ? `m${n}${phase ? `-${phase}` : ""}` : (parts.at(-1) ?? "mission");
+}
+
 export async function readMissionRegister(root: string, m: Missions): Promise<MissionRegister> {
+  // A brief of the repository's own is the one mission, and it is active (NS-572).
+  if (m.brief) return { path: m.brief, text: "", exists: true, rows: [{ id: ownId(m.brief, m.phases), name: "", state: "active", started: "", target: "", brief: m.brief, line: 1 }] };
   const file = Bun.file(join(root, m.register));
   const exists = await file.exists();
   const text = exists ? await file.text() : "";
@@ -138,6 +151,30 @@ export function parseBrief(text: string): Brief {
   };
 }
 
+export interface Ask {
+  date: string;
+  path: string;
+  title: string;
+  /** The items it became: those it names, and those whose words cite its file. */
+  items: string[];
+}
+
+/** The owner's asks, newest first (NS-572). An id counts only when the register has it. */
+export async function readAsks(root: string, dir: string, items: Pick<Item, "id" | "what">[]): Promise<Ask[]> {
+  const files = existsSync(join(root, dir)) ? readdirSync(join(root, dir)).filter((f) => /^\d{4}-\d\d-\d\d-.+\.md$/.test(f)).sort().reverse() : [];
+  const known = new Set(items.map((i) => i.id));
+  return Promise.all(files.map(async (f) => {
+    const text = await Bun.file(join(root, dir, f)).text();
+    const cited = items.filter((i) => i.what.includes(f)).map((i) => i.id);
+    return {
+      date: f.slice(0, 10),
+      path: `${dir}/${f}`,
+      title: /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? f.slice(11, -3),
+      items: [...new Set([...[...text.matchAll(/(?<![\w-])[A-Z][A-Z0-9]*-\d+(?![\w-])/g)].map((m) => m[0]).filter((id) => known.has(id)), ...cited])],
+    };
+  }));
+}
+
 const q = (s: string) => JSON.stringify(s);
 const block = (name: string, xs: string[]) => (xs.length ? `${name}:\n${xs.map((x) => `  - ${q(x)}`).join("\n")}` : `${name}: []`);
 
@@ -170,6 +207,12 @@ export async function lintMissions(root: string, config: HaystackConfig): Promis
   if (!m) return [];
   const issues: LintIssue[] = [];
   const add = (level: LintIssue["level"], rule: string, message: string, line?: number) => issues.push({ level, where: line ? `${m.register}:${line}` : m.register, rule, message });
+  if (m.brief) {
+    const own = (path: string, what: string) => void (existsSync(join(root, path)) || issues.push({ level: "error", where: ".haystack [missions]", rule: "mission-brief", message: `${what} ${path} does not exist` }));
+    own(m.brief, "brief");
+    if (m.asks) own(m.asks, "asks");
+    return issues;
+  }
   const reg = await readMissionRegister(root, m);
   const seen = new Set<string>();
   for (const r of reg.rows) {

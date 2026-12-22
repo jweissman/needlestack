@@ -110,3 +110,10 @@ test("closing with no proof on record still closes, dry or applied, and says so 
   expect(applied.code).toBe(0);
   expect(applied.out).toContain("closed T-3 with no proof on record");
 });
+
+test("set --append adds to the row's text, whatever it says now, and never beside --what (NS-564)", () => {
+  const was = JSON.parse(hs("register", "show", "T-3", "--json").out).what as string;
+  expect(hs("register", "set", "T-3", "--append", "seen | again", "--what", "x").err).toContain("give one of them");
+  expect(hs("register", "set", "T-3", "--append", " seen | again ", "--apply").code).toBe(0);
+  expect(JSON.parse(hs("register", "show", "T-3", "--json").out).what).toBe(`${was} seen / again`);
+});

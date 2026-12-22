@@ -230,9 +230,9 @@ function readRatchets(name: string, list: unknown, faults: string[]): { ratchets
   return { ratchets, ratchetErrors };
 }
 
-/** The items a `provider:NAME` source names, from that provider's last accepted result (reading runs nothing). */
+/** The items a `provider:NAME` source names, as reads see them (reading runs nothing). */
 export function providedItems(root: string, name: string): ProvidedItem[] | undefined {
-  return acceptedResults(root).get(name)?.items;
+  return readableResults(root, [name]).get(name)?.items;
 }
 
 // A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
@@ -324,9 +324,24 @@ export function lastAttempt(root: string, name: string): ProviderResult | undefi
   }
 }
 
-/** The last accepted result of each provider (no fault), for readers that must not run anything (health, stats): one generation. */
+/**
+ * What reads show of each provider: the accepted result, and where none was ever accepted, the last run's when it has no fault (NS-692). Such a run lists
+ * whole rows and has lost no identity its census holds; a pin that does not hold says nothing against them. Once verify has accepted a result, only its
+ * next pass replaces it (NS-394, NS-584).
+ */
+export function readableResults(root: string, names: string[]): Map<string, ProviderResult> {
+  const out = acceptedResults(root);
+  for (const name of names) {
+    if (out.has(name)) continue;
+    const last = lastAttempt(root, name);
+    if (last && !last.faults.length) out.set(name, last);
+  }
+  return out;
+}
+
+/** What reads show of each provider (no fault), for readers that must not run anything (health, stats): one generation. */
 export function lastProvided(root: string, config: { provider?: Record<string, ProviderConfig> }): ProviderResult[] {
-  const accepted = acceptedResults(root);
+  const accepted = readableResults(root, providersOf(config).map(([name]) => name));
   return providersOf(config).flatMap(([name]) => (accepted.has(name) ? [accepted.get(name)!] : []));
 }
 

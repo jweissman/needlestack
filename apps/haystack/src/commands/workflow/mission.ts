@@ -24,7 +24,7 @@ async function missionRun(call: Call): Promise<number | undefined> {
   const items = async () => (await readRegister(ctx.root, ctx.config.register)).items;
 
   if (!action) {
-    const { mission } = await M.missionReport(ctx, await items());
+    const { mission } = await M.missionReport(ctx, await items(), { plan: (await (await import("../../next-plan.ts")).readPlan(ctx)).view });
     if (!mission) {
       // Not configured is an error above; here it is configured and there is no single active mission.
       await M.activeRow(ctx.root, m); // throws the sentence that says why
