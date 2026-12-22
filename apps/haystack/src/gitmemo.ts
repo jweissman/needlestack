@@ -75,6 +75,24 @@ export async function memoScope<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+let untilRun: Map<string, unknown> | undefined;
+
+/** A memoScope that forgets when the command runs something (NS-666): what ran may have changed the tree, so the receipt asks git again. */
+export async function memoUntilRun<T>(f: () => Promise<T>): Promise<T> {
+  return memoScope(async () => {
+    const outer = untilRun;
+    untilRun = scope;
+    try {
+      return await f();
+    } finally {
+      untilRun = outer;
+    }
+  });
+}
+
+/** A task, measure or provider ended: an open memoUntilRun forgets what git said before it. */
+export const ranSomething = (): void => untilRun?.clear();
+
 /** How many times each kind of read really happened in this process: a report's reads are counted so they cannot creep back (NS-609). */
 export const reads: Record<string, number> = {};
 export const counted = (what: string): void => void (reads[what] = (reads[what] ?? 0) + 1);

@@ -1,7 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
-import { inScope, memoized, statusLines, statusZ } from "./gitmemo.ts";
+import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
 import { commandForm, commandText, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent, type RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { OUTCOME_TABLE, type Outcome, envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
@@ -309,6 +309,7 @@ export async function shell(
     if (ended && !timedOut && tail.push(ended) > TAIL) tail.shift();
     return { exitCode, stdout, tail, timedOut, outcome, stderr, ...(fails.length ? { fails: fails.slice(0, FAIL_LINES) } : {}) };
   } finally {
+    ranSomething();
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
   }

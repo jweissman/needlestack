@@ -1,3 +1,4 @@
+import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
 import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
@@ -5,8 +6,11 @@ import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 async function pinsRun(call: Call): Promise<number | undefined> {
   const { o } = call;
   const ctx = collecting(await call.context());
-  if (o.flags.has("run")) o.values.set("input", [...(o.values.get("input") ?? []), "run=true"]);
-  return runCapability(ctx, "pins", o);
+  if (o.flags.has("run")) {
+    o.values.set("input", [...(o.values.get("input") ?? []), "run=true"]);
+    return runCapability(ctx, "pins", o);
+  }
+  return memoUntilRun(() => runCapability(ctx, "pins", o));
 }
 
 export const command: Command = {

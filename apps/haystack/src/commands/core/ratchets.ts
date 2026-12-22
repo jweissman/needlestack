@@ -1,3 +1,4 @@
+import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
 import { tightenRatchets } from "../../execute.ts";
 import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
@@ -11,7 +12,7 @@ async function ratchetsRun(call: Call): Promise<number | undefined> {
     console.log(changed.length ? changed.join("\n") : "no baseline improved");
     return 0;
   }
-  return runCapability(ctx, "ratchets", o);
+  return memoUntilRun(() => runCapability(ctx, "ratchets", o));
 }
 
 export const command: Command = {
