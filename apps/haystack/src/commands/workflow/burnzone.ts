@@ -24,6 +24,7 @@ export const command: Command = {
   name: "burnzone",
   group: "workflow",
   order: 100,
+  ids: { "": "in.id" },
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["all"],

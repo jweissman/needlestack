@@ -18,6 +18,7 @@ export const command: Command = {
   name: "register",
   group: "core",
   order: 30,
+  ids: { "": "items.id", similar: "id", add: "id" },
   mode: "plan",
   summary: "the register: list, show one, add or set (dry run unless --apply)",
   flags: ["source", "ratchet"],

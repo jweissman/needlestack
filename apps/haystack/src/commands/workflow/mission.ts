@@ -93,6 +93,7 @@ export const command: Command = {
   name: "mission",
   group: "workflow",
   order: 5,
+  ids: { list: "missions.id" },
   mode: "plan",
   summary: "the active mission: goal, targets, scope, status and ETA; list, show, new, advance",
   usage: [

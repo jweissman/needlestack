@@ -185,6 +185,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   examples  hs register --state open --pri P1
             hs register show NS-326
             hs register --by capability
+  ids       --ids prints the ids alone, one a line (hs register, hs register similar, hs register add); a command that takes ids reads them from stdin as -
   see also  hs atlas, hs lint, hs sprint, hs note
   antonym   none: items are closed with a reason, never deleted (hs register set ID --state done)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -221,6 +222,7 @@ hs atlas — the feature map with the register rolled up onto it
 
   examples  hs atlas
             hs atlas --items --depth 2
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs pins, hs register, hs lint
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -263,6 +265,7 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
   examples  hs proofs
             hs proofs run all
             hs proofs due all
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs pins, hs validate, hs verify
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
@@ -402,6 +405,7 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
   examples  hs facts
             hs facts report at-stake
             hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
+  ids       --ids prints the ids alone, one a line (hs facts report); a command that takes ids reads them from stdin as -
   see also  hs stats, hs measure, hs landing, hs ci
   antonym   none: it is a copy; delete facts.db and the next hs facts rebuilds it
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -503,6 +507,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
 
   examples  hs domains
             hs domains --mermaid
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs boundaries, hs repo, hs recon
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -647,6 +652,7 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
   examples  hs mission
             hs mission list
             hs mission show m1
+  ids       --ids prints the ids alone, one a line (hs mission list); a command that takes ids reads them from stdin as -
   see also  hs gate, hs sprint, hs register
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -744,6 +750,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
   examples  hs decisions
             hs decisions --grep landing
             hs decisions 2026-12-09-haystack-alone
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs decide
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -767,6 +774,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
   examples  hs sprint
             hs sprint plan --size 6
             hs sprint retro
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs register, hs release, hs mission, hs lease
   aliases   sprints
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -793,6 +801,7 @@ hs lane — working copies for work in flight: list, add, adopt, remove, prune
 
   examples  hs lane list
             hs lane list --json
+  ids       --ids prints the ids alone, one a line (hs lane, hs lane list); a command that takes ids reads them from stdin as -
   see also  hs land, hs landing, hs lease
   antonym   lane remove ID (removes the working copy lane add made)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -869,6 +878,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
   examples  hs landing queue
             hs landing history --days 3
             hs landing run
+  ids       --ids prints the ids alone, one a line (hs landing, hs landing queue, hs landing history); a command that takes ids reads them from stdin as -
   see also  hs land, hs lane, hs gate
   antonym   landing hold / landing resume (keep an entry out of the run, put it back); retire has none: it is for good
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1009,6 +1019,7 @@ hs capabilities — what this repository can do
 
   examples  hs capabilities
             hs capabilities --json
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs explain, hs run, hs support
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```

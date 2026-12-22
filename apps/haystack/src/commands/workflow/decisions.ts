@@ -29,6 +29,7 @@ export const command: Command = {
   name: "decisions",
   group: "workflow",
   order: 22,
+  ids: { "": "decisions.name" },
   mode: "show",
   summary: "the log of rulings: docs/decisions/, newest first, with what each supersedes",
   usage: ["decisions [--grep PATTERN] [--json]   each record: date, title, what it supersedes", "decisions NAME|DATE                  one record in full (a unique part of its name will do)"],

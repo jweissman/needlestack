@@ -78,6 +78,7 @@ export const command: Command = {
   name: "proofs",
   group: "core",
   order: 65,
+  ids: { "": "specs.spec" },
   mode: "check",
   summary: "which specs and pins are proved at the files as they are now, and which must run, and why",
   usage: [

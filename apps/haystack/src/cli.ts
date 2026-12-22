@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { findRoot, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
-import type { Call } from "./commands/registry.ts";
+import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
@@ -45,6 +45,24 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   const c = COMMANDS.find(topic);
   // An unknown name exits 2, like an unknown flag (NS-474).
   return c ? { text: manPage(c), code: 0 } : { text: unknownCommand(topic), code: 2 };
+}
+
+/** A listing's ids alone, one a line (NS-663): its --json, read at the place it declares. */
+async function idsOnly(command: Command, call: Call): Promise<number> {
+  const { captured, idsAt } = await import("./commands/ids.ts");
+  const path = command.ids?.[call.action ?? ""];
+  if (path === undefined) throw new Error(`hs ${command.name}${call.action ? ` ${call.action}` : ""} lists no ids (--ids works with ${Object.keys(command.ids ?? {}).map((w) => `hs ${command.name}${w && ` ${w}`}`).join(", ")})`);
+  const { value, out } = await captured(() => command.run({ ...call, json: true, o: { ...call.o, flags: new Set([...call.o.flags, "json"]) } }));
+  let ids: string[] | undefined;
+  try {
+    ids = idsAt(JSON.parse(out), path);
+  } catch {
+    // What it said instead of an answer ("no boundary declared") is a person's to read.
+    if (out) console.error(out);
+  }
+  if (!ids) throw new Error(`hs ${command.name}: this answer has no ids`);
+  if (ids.length) console.log([...new Set(ids)].join("\n"));
+  return value ?? 2;
 }
 
 async function main(argv: string[], expandingAliases = true): Promise<number> {
@@ -105,7 +123,16 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       console.error(refused);
       return 2;
     }
+    // `-` is the ids on stdin, for any command (NS-663). None is nothing to do: never "every item".
+    if (call.o.words.includes("-")) {
+      if (process.stdin.isTTY) throw new Error("- reads ids from stdin: pipe them in (hs register --state open --ids | hs register show -)");
+      const { withIds } = await import("./commands/ids.ts");
+      const words = withIds(call.o.words, await Bun.stdin.text());
+      if (words.length < call.o.words.length) return 0;
+      call = { ...call, o: { ...call.o, words }, action: words[1], name: words[2] };
+    }
     const started = performance.now();
+    if (call.o.flags.has("ids")) return idsOnly(command, call);
     const code = await command.run(call);
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.

@@ -57,6 +57,19 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 `hsr` twin that must match byte for byte ([parity.ts](../../scripts/parity.ts)), so they join this table when
 `hsr` emits the field too.
 
+## Ids in and out (NS-663)
+
+A listing prints its ids alone, one a line, with `--ids`; a command that takes ids reads them from stdin where you write `-`:
+
+```sh
+hs register --state open --pri P1 --ids | hs register show -
+hs register --where "tag = retro" --ids | hs register set - --pri P2          # a dry run, as ever, until --apply
+id=$(hs register add --what "the lamp flickers" --apply --ids)                 # the new id alone; warnings go to stderr
+```
+
+`hs help NAME` says which words of a command list ids. From stdin the first word of each line is taken, so a listing's own lines do too. No ids on
+stdin is nothing to do, and exits 0: it never means every item. The ids are read from the listing's `--json`, so the two cannot disagree.
+
 ## When to bump the number
 
 - **Do not bump** for an added field, an added event kind, an added exit code that existing codes do not

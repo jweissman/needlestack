@@ -28,6 +28,7 @@ export const command: Command = {
   name: "domains",
   group: "core",
   order: 155,
+  ids: { "": "domains.module" },
   mode: "show",
   booleans: ["mermaid", "markdown"],
   summary: "a boundary's modules as domains: open work, violations, churn, lines, risk",

@@ -95,6 +95,7 @@ export const command: Command = {
   name: "facts",
   group: "core",
   order: 125,
+  ids: { report: "reports.name" },
   mode: "write",
   summary: "the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now",
   usage: [

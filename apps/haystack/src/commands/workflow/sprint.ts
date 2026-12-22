@@ -6,6 +6,7 @@ export const command: Command = {
   aliases: ["sprints"],
   group: "workflow",
   order: 80,
+  ids: { "": "streams.ids" },
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["force", "no-retro", "no-release"],

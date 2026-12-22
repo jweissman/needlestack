@@ -14,6 +14,7 @@ export const command: Command = {
   name: "capabilities",
   group: "plumbing",
   order: 40,
+  ids: { "": "name" },
   mode: "show",
   summary: "what this repository can do",
   usage: ["capabilities [--json]"],

@@ -19,6 +19,7 @@ export const command: Command = {
   name: "atlas",
   group: "core",
   order: 50,
+  ids: { "": "nodes.**.capabilities.id" },
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["items", "open"],

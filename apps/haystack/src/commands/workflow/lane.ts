@@ -49,6 +49,7 @@ export const command: Command = {
   name: "lane",
   group: "workflow",
   order: 120,
+  ids: { "": "id", list: "id" },
   mode: "write",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["force", "delete-branch", "discard"],

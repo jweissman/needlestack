@@ -23,6 +23,7 @@ export const command: Command = {
   name: "punchlist",
   group: "workflow",
   order: 60,
+  ids: { "": "item.id" },
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["why"],

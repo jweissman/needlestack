@@ -28,6 +28,7 @@ export const command: Command = {
   name: "epics",
   group: "workflow",
   order: 75,
+  ids: { "": "epics.name" },
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the epics: each one's items by effective state and % complete, uncovered items, overlaps",

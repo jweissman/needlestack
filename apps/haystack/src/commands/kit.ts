@@ -19,7 +19,7 @@ export interface Options {
 }
 
 /** Flags every command takes without a value, and which cli.ts reads before it knows the command. A command's own go in its `booleans` (NS-407). */
-export const GLOBAL_BOOLEAN = ["help", "version", "json", "apply", "pure", "fresh", "verbose"];
+export const GLOBAL_BOOLEAN = ["help", "version", "json", "ids", "apply", "pure", "fresh", "verbose"];
 
 /** Parse argv. `booleans` are the flags known to take no value: the globals plus what commands declare (booleanFlags in registry.ts). */
 export function options(args: string[], booleans: Iterable<string> = []): Options {
@@ -388,8 +388,12 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       if (!plan) {
         // --apply. The warnings above may be slow (embeddings); the lock is taken only now, and the id reported is the one written (NS-423).
         const written = await commitChange(ctx.root, ctx.config, change, undefined, seen, run);
-        console.log(written.description);
-        if (change.op === "set") await proofWarning(change.id);
+        console.log(json ? JSON.stringify({ schema: 1, applied: true, id: written.ids[0], ids: written.ids, description: written.description }) : written.description);
+        if (change.op === "set" && !json) await proofWarning(change.id);
+        continue;
+      }
+      if (json) {
+        console.log(JSON.stringify({ schema: 1, applied: false, id: plan.ids[0], ids: plan.ids, description: plan.description }));
         continue;
       }
       console.log(`dry run: ${plan.description}`);
@@ -401,7 +405,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       }
       if (change.op === "set") await proofWarning(change.id);
     }
-    if (!apply) console.log("re-run with --apply");
+    if (!apply && !json) console.log("re-run with --apply");
     return 0;
   }
   throw new Error(`unknown register action ${action}`);

@@ -5,6 +5,7 @@ export const command: Command = {
   name: "streams",
   group: "workflow",
   order: 70,
+  ids: { "": "streams.name" },
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the work streams and how many items each holds",

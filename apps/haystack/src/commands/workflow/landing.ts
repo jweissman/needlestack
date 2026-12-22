@@ -83,6 +83,7 @@ export const command: Command = {
   name: "landing",
   group: "workflow",
   order: 135,
+  ids: { "": "items.id", queue: "items.id", history: "id" },
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["batch", "all", "watch", "accept-config", "needs-ci"],

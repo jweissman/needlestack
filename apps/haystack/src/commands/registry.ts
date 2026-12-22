@@ -95,6 +95,8 @@ export interface Command {
   examples?: string[];
   /** What undoes or leaves it, or why it has no opposite ("none: ..."). Said where an opposite exists or is deliberately absent. */
   antonym?: string;
+  /** For a listing (NS-663): where its --json keeps the ids, by the word after the command ("" for none). --ids prints those alone. */
+  ids?: Record<string, string>;
   /** Present on plumbing commands only: their --json schema number and declared exit codes. */
   plumbing?: Plumbing;
   /** May change or go; not for a required gate. */
@@ -178,6 +180,7 @@ export function acceptedFlags(c: Command): Set<string> {
 /** The refusal for the first flag in `o` that `c` does not take, naming the nearest it does; undefined when every flag is known. */
 export function unknownFlag(c: Command, o: Options): string | undefined {
   const known = acceptedFlags(c);
+  if (!c.ids) known.delete("ids");
   const bad = [...o.flags, ...o.values.keys()].find((k) => !known.has(k));
   if (bad === undefined) return undefined;
   const near = nearest(bad, [...known]);
@@ -246,6 +249,7 @@ export function manPage(c: Command): string {
     `  mode      ${c.mode}: ${MODES[c.mode]}`,
     `  needs     ${made}${c.beyond?.length ? ` · beyond the kernel: ${c.beyond.join(", ")}` : ""}`,
     ...(c.examples?.length ? ["", ...c.examples.map((e, i) => `  ${(i ? "" : "examples").padEnd(10)}hs ${e}`)] : []),
+    ...(c.ids ? [`  ids       --ids prints the ids alone, one a line${Object.keys(c.ids).some(Boolean) ? ` (${Object.keys(c.ids).map((w) => `hs ${c.name}${w && ` ${w}`}`).join(", ")})` : ""}; a command that takes ids reads them from stdin as -`] : []),
     ...(c.see?.length ? [`  see also  ${c.see.map((s) => `hs ${s}`).join(", ")}`] : []),
     ...(c.aliases?.length ? [`  aliases   ${c.aliases.join(", ")}`] : []),
     ...(c.antonym ? [`  antonym   ${c.antonym}`] : []),

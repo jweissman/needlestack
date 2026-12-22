@@ -4,6 +4,7 @@
 // What is exposed is decided here and is closed: a tool never passes --apply, never reaches a flag that runs
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
+import { captured } from "./commands/ids.ts";
 import { acceptedFlags, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
@@ -74,20 +75,9 @@ let queue: Promise<unknown> = Promise.resolve();
 /** Run a command in this process with --json and return what it printed. */
 async function capture(commands: Registry, c: Command, o: Options, ctx: RunContext): Promise<{ code: number | undefined; out: string }> {
   const run = async () => {
-    const lines: string[] = [];
-    const log = console.log;
-    const write = process.stdout.write;
-    console.log = (...a: unknown[]) => void lines.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "));
-    process.stdout.write = ((s: string | Uint8Array) => (lines.push(typeof s === "string" ? s.replace(/\n$/, "") : new TextDecoder().decode(s)), true)) as typeof process.stdout.write;
-    try {
-      const [subject, action, name] = [c.name, o.words[1], o.words[2]];
-      const call: Call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => sealed(ctx) };
-      const code = await c.run(call);
-      return { code, out: lines.join("\n") };
-    } finally {
-      console.log = log;
-      process.stdout.write = write;
-    }
+    const [subject, action, name] = [c.name, o.words[1], o.words[2]];
+    const { value, out } = await captured(() => c.run({ commands, root: ctx.root, o, json: true, subject, action, name, context: async () => sealed(ctx) }));
+    return { code: value, out };
   };
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);
