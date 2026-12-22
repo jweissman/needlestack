@@ -62,6 +62,15 @@ beforeAll(async () => {
   sha[6] = commit(6, "Read me");
 }, 60_000);
 
+test("a provider that fails once at a commit is asked again before the commit is written off", async () => {
+  const at = join(top, "once");
+  Bun.spawnSync(["git", "clone", "-q", root, at], { stdin: "ignore" });
+  // It fails the first time it is run anywhere: the mark is outside the checkout.
+  writeFileSync(join(at, ".haystack"), CONFIG.replace('command = "bun provider.ts"', `command = "if [ -e ${join(top, "ran")} ]; then bun provider.ts; else touch ${join(top, "ran")}; exit 1; fi"`));
+  const { config } = await context(at);
+  expect((await refreshRegister(at, config, 1)).lines).toEqual([expect.stringMatching(/^own: read the register at 1 commit in \d+ s; 1 are kept/)]);
+}, 20_000);
+
 test("the provider is asked what its register was at each commit that could have changed it, and only what changed is kept (NS-680)", async () => {
   const { config } = await context(root);
   const first = await refreshRegister(root, config, 2);

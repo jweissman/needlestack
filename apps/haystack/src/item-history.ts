@@ -114,7 +114,8 @@ async function refreshOne(root: string, config: HaystackConfig, name: string, p:
       for (const c of mine) {
         await git(wt, ["checkout", "-qf", "--detach", c.sha]);
         await git(wt, ["clean", "-fdq", ...links]);
-        const text = await shell(p.command!, wt, p.timeout ?? TIMEOUT_MS);
+        // A commit that gives no register is never asked again, so one bad moment (a full machine) is not taken for its answer.
+        const text = (await shell(p.command!, wt, p.timeout ?? TIMEOUT_MS)) ?? (await shell(p.command!, wt, p.timeout ?? TIMEOUT_MS));
         const items = text === undefined ? undefined : readManifest(name, text, c.sha).items;
         if (!items) failed.push(c.sha);
         else read.set(c.sha, new Map(normalize((await providerRows("", `provider:${name}`, { [name]: items }))!, config.register).items.map((i) => [i.id, rowOf(i)])));

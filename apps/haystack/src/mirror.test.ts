@@ -183,7 +183,8 @@ test("hs facts refresh takes only github and a sound count, and an agent's tool 
   expect(readRuns(mirrorDir(root)!).size).toBe(1);
   const { registryTools } = await import("./mcp-registry.ts");
   const tool = registryTools(await context(root), COMMANDS).find((t) => t.name === "facts")!;
-  expect(Object.keys(tool.inputSchema.properties as object).sort()).toEqual(["args", "full"]);
+  expect(Object.keys(tool.inputSchema.properties as object).sort()).toEqual(["args", "by", "fields", "full", "limit", "order", "where"]);
+  expect(await tool.call({ args: ["item"], where: "state = open", by: "kind" })).toMatchObject({ rows: [{ kind: "defect", n: 1 }] });
   expect(JSON.stringify(await tool.call({}))).toContain("ci_run");
   const refused = await tool.call({ args: ["refresh", "github"] }).then((v) => JSON.stringify(v), (e) => `refused: ${e.message}`);
   expect(refused).toMatch(/^refused: /);
