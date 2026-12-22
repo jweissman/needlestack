@@ -149,6 +149,22 @@ describe("the driver under git", () => {
     expect(text).toContain("| T-4 | fourth | defect | closed | P2 |\n=======\n| T-4 | fourth | defect | held | P2 |");
   });
 
+  test("a team's two branches, as docs/haystack/register.md's table says (NS-587)", () => {
+    const table = (...rows: string[]) => `| id | what | kind | state | pri |\n|---|---|---|---|---|\n${rows.join("\n")}\n`;
+    const one = (state = "open", pri = "P2") => `| TR-1 | the lamp | defect | ${state} | ${pri} |`;
+    const two = (pri = "P2") => `| TR-2 | the clock | defect | open | ${pri} |`;
+    const three = (what: string) => `| TR-3 | ${what} | defect | open | P2 |`;
+    const merge = (ours: string, theirs: string) => {
+      const m = mergeRegister(table(one(), two()), ours, theirs);
+      return m.conflicts.length ? "conflict" : m.text;
+    };
+    expect(merge(table(one("closed"), two()), table(one(), two(), three("the bell")))).toBe(table(one("closed"), two(), three("the bell")));
+    expect(merge(table(one("closed"), two()), table(one(), two("P1")))).toBe(table(one("closed"), two("P1")));
+    expect(merge(table(one("closed"), two()), table(one("closed"), two()))).toBe(table(one("closed"), two()));
+    expect(merge(table(one("closed"), two()), table(one("open", "P1"), two()))).toBe("conflict");
+    expect(merge(table(one(), two(), three("the bell")), table(one(), two(), three("the door")))).toBe("conflict");
+  });
+
   test("the control: without the driver, git conflicts on those same adjacent edits", () => {
     const root = repo();
     sh(root, "branch", "other");

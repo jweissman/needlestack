@@ -94,6 +94,26 @@ describe("lane rm --delete-branch (NS-453)", () => {
     await expect(removeLane(ctx.root, "L-1", { deleteBranch: true })).rejects.toThrow("--discard");
   });
 
+  test("a lane whose every patch landed inside another lane is covered; one patch more, or a merge, is not (NS-700)", async () => {
+    const ctx = repo();
+    const lower = await newLane(ctx.root, "L-1", { cloneUnderMb: 0 });
+    commit(lower.path, "b.txt");
+    const upper = await newLane(ctx.root, "L-2", { cloneUnderMb: 0 });
+    sh(upper.path, "merge", "-q", "--ff-only", lower.branch);
+    commit(upper.path, "c.txt");
+    // Trunk moved, so the landing gives both commits new ids: only their patches are the same.
+    commit(ctx.root, "trunk.txt");
+    expect((await land(ctx, ["L-2"])).status).toBe("landed");
+    commit(lower.path, "more.txt");
+    await expect(removeLane(ctx.root, "L-1", { deleteBranch: true })).rejects.toThrow("--discard");
+    sh(lower.path, "reset", "-q", "--hard", "HEAD~1");
+    sh(lower.path, "merge", "-q", "--no-ff", "-m", "a merge", "main");
+    await expect(removeLane(ctx.root, "L-1", { deleteBranch: true })).rejects.toThrow("--discard");
+    sh(lower.path, "reset", "-q", "--hard", "HEAD~1");
+    await removeLane(ctx.root, "L-1", { deleteBranch: true });
+    expect(branches(ctx.root)).not.toContain("lane/l-1");
+  });
+
   test("rm without --delete-branch is unaffected, and keeps the branch", async () => {
     const ctx = repo();
     const lane = await newLane(ctx.root, "L-1");

@@ -35,7 +35,7 @@ const rows = (...a: string[]) => {
 };
 const lines = (n: number) => "x();\n".repeat(n);
 const register = (lamp: string, clock: string) =>
-  put("r.md", `| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| A-1 | the lamp flickers #glow #retro | defect | ${lamp} | P1 | lamp |\n| A-2 | wind it #retro | requirement | open | P2 | clock |\n| A-3 | it ticks twice | defect | ${clock} | P0 | clock |\n| A-10 | paint it | requirement | open | | |\n`);
+  put("r.md", `| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| A-1 | the lamp flickers #glow #retro #found-cold-trial | defect | ${lamp} | P1 | lamp |\n| A-2 | wind it #retro | requirement | open | P2 | clock |\n| A-3 | it ticks twice | defect | ${clock} | P0 | clock |\n| A-10 | paint it | requirement | open | | |\n`);
 
 beforeAll(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "hs-ask-")));
@@ -73,7 +73,7 @@ test("a table is asked with the register's own flags, and picks what hs register
     expect({ where, ids: rows("item", "--where", where).map((r) => r.id) as string[] }).toEqual({ where, ids });
     expect(hs("facts", "item", "--where", where, "--ids").out.split("\n").filter(Boolean)).toEqual(ids);
   }
-  expect(rows("item", "--by", "tag")).toEqual([{ tag: "(none)", n: 2 }, { tag: "retro", n: 2 }, { tag: "glow", n: 1 }]);
+  expect(rows("item", "--by", "tag")).toEqual([{ tag: "(none)", n: 2 }, { tag: "retro", n: 2 }, { tag: "found-cold-trial", n: 1 }, { tag: "glow", n: 1 }]);
   expect(rows("item", "--fields", "id,component", "--order", "-pri", "--limit", "2")).toEqual([{ id: "A-2", component: "rest" }, { id: "A-1", component: "lamp" }]);
   const { out } = hs("facts", "item", "--where", "id = A-10");
   expect(out.split("\n")[0]!.trim().split(/\s+/)).toEqual(["id", "state", "kind", "stream", "facet", "line", "what"]); // columns nothing is in are left out
@@ -120,6 +120,17 @@ test("how long defects live, which capabilities outran their pins, and what a ga
   ]);
   expect(rows("report", "stale-capabilities", "commits=2")).toEqual([{ capability: "clock", commits: 2, specs_changed: ago(20).slice(0, 10), code_changed: ago(6).slice(0, 10), specs: 1 }]);
   expect(rows("report", "gate-cost")).toEqual([{ capability: "suite", runs: 4, from_record: 1, minutes: 3, mean_s: 60, longest_s: 60, failed: 2, then_passed: 1 }]);
+});
+
+test("how defects were found: said by a tag, read from exact words, or not said (NS-650)", () => {
+  // A-1 names its route by a tag; A-3 has nothing that says.
+  expect(rows("report", "found-by", "by=capability")).toEqual([
+    { part: "lamp", defects: 1, said: 1, from_words: 0, not_said: 0, by_checks: 0, review: 0, cold_trial: 1, issue: 0, owner: 0, adopter: 0, past_checks_at_least_pct: 100 },
+    { part: "clock", defects: 1, said: 0, from_words: 0, not_said: 1, by_checks: null, review: null, cold_trial: null, issue: null, owner: null, adopter: null, past_checks_at_least_pct: 0 },
+  ]);
+  const add = (...a: string[]) => hs("register", "add", "--what", "the bell is late", "--kind", "defect", ...a);
+  expect(add("--found", "gate").out).toContain("the bell is late #found-gate");
+  expect(add("--found", "luck").err).toContain("expected one of gate, ci, agent, review, cold-trial, owner, issue, adopter");
 });
 
 test("the kept numbers a branch moves, and whether the trunk would take each", () => {

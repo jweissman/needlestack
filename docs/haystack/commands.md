@@ -199,7 +199,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   hs register show ID [ID ...] [--why] [--json]   the row as written, the item as read, and where it lands in each view (--why: all of it)
   hs register history ID [--json]         where an item came from, what changed it, what closed it, who cites it
   hs register similar TEXT [--json]       the five items most like TEXT (add warns when a new item reads like an open one)
-  hs register add [--id ID] --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
+  hs register add [--id ID] --what TEXT [--kind K] [--found HOW] [--pri P] [--capability C] [--section S]
                   (no --id: the next free ID)  [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
                   [--from-issue N]          its words and kind from a GitHub issue, and the link kept (issue #N); --what and --kind win
   hs register issues [--refresh] [--json]   the GitHub issues items came from, those whose items are all closed first (--refresh asks GitHub which are still open)

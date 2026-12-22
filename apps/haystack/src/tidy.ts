@@ -43,6 +43,19 @@ export interface Tidy {
   lookalikes: { a: string; b: string; overlap: number }[];
   ownerless: string[];
   unplaced: string[];
+  /** NS-375: items still open whose words say a part is done, with what to propose: the commands are for a person to edit and run. */
+  mixed: { id: string; says: string; propose: string[] }[];
+}
+
+/** "Partly: …", "Partly (15 Nov): …", "partly done": the forms people write (Kyrie's register, 2026-12-22). A bare "partly" is a word like another. */
+const PARTLY = /\b(?:partly|partially)(?:\s*\([^)]*\))?\s*:|\b(?:partly|partially) (?:done|built|landed|fixed|shipped)\b/i;
+
+function mixed(i: Item): Tidy["mixed"][number] | undefined {
+  const at = PARTLY.exec(i.what);
+  if (!at && !(/\[x\]/i.test(i.what) && /\[ \]/.test(i.what))) return undefined;
+  const says = at ? i.what.slice(at.index).replace(/\s+/g, " ") : "some boxes ticked, some not";
+  const same = [`--kind ${i.kind}`, i.pri && `--pri ${i.pri}`, i.capability && `--capability ${i.capability}`].filter(Boolean).join(" ");
+  return { id: i.id, says: says.length > 120 ? `${says.slice(0, 119)}…` : says, propose: [`hs register add --what "the rest of ${i.id}: …" ${same}`, `hs register set ${i.id} --what "the part that is done" --state closed --reason "the rest is its own item"`] };
 }
 
 export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
@@ -58,6 +71,7 @@ export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
     lookalikes: lookalikes.slice(0, 10),
     ownerless: open.filter((i) => !i.owner).map((i) => i.id),
     unplaced: open.filter((i) => !i.capability).map((i) => i.id),
+    mixed: open.flatMap((i) => mixed(i) ?? []),
   };
 }
 
@@ -72,6 +86,10 @@ export function renderTidy(t: Tidy, items: Item[]): string {
   }
   if (t.ownerless.length) out.push("", `  no owner      ${t.ownerless.slice(0, 16).join(" ")}${t.ownerless.length > 16 ? ` … ${t.ownerless.length - 16} more` : ""}`);
   if (t.unplaced.length) out.push(`  no capability ${t.unplaced.slice(0, 16).join(" ")}${t.unplaced.length > 16 ? ` … ${t.unplaced.length - 16} more` : ""}`);
-  if (!t.lookalikes.length && !t.ownerless.length && !t.unplaced.length) out.push("  ✓ nothing to tidy");
+  if (t.mixed.length) {
+    out.push("", "  partly done (close the part that is proven, and give the rest a row of its own; nothing here is applied)");
+    for (const m of t.mixed) out.push(`    ${m.id.padEnd(8)} ${m.says}`, ...m.propose.map((p) => `             ${p}`));
+  }
+  if (!t.lookalikes.length && !t.ownerless.length && !t.unplaced.length && !t.mixed.length) out.push("  ✓ nothing to tidy");
   return out.join("\n");
 }

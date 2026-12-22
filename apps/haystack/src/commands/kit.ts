@@ -227,6 +227,9 @@ export async function patchFile(root: string, path: string, next: string, descri
   return 0;
 }
 
+/** The ways a defect is found (NS-650), from our own checks to the people who use what we ship; `hs facts report found-by` counts them. */
+export const FOUND = ["gate", "ci", "agent", "review", "cold-trial", "owner", "issue", "adopter"] as const;
+
 /** One line a read-only view adds when a committed source cannot be read (NS-421). */
 const partialWords = (p: { source: string; why: string; restore: string }[]) => (p.length ? ` · PARTIAL: ${p.map((x) => `${x.source} is ${x.why} (${x.restore})`).join("; ")}` : "");
 
@@ -354,6 +357,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     if (from !== undefined && !/^#?[1-9]\d*$/.test(from)) throw new Error(`--from-issue ${from}: expected an issue's number`);
     const { readIssue, itemFrom } = await import("../issues.ts");
     const issue = from ? itemFrom(await readIssue(ctx.root, Number(from.replace("#", ""))), { what: one(o, "what"), kind: one(o, "kind") }) : undefined;
+    // NS-650: how a defect was found is a tag on the row, so any register can hold it and any reader select it (tag = found-ci).
+    const found = action === "add" ? one(o, "found") : undefined;
+    if (found !== undefined && !(FOUND as readonly string[]).includes(found)) throw new Error(`--found ${found}: expected one of ${FOUND.join(", ")}`);
+    const told = found ? ` #found-${found}` : "";
     const changes: Change[] =
       action === "add"
         ? [{
@@ -361,7 +368,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
             item: {
               // No --id: the next free one (NS-177); the description names it.
               id: one(o, "id") ?? "",
-              what: issue?.what ?? need(o, "what"),
+              what: `${issue?.what ?? need(o, "what")}${told}`,
               kind: issue?.kind ?? one(o, "kind"),
               pri: one(o, "pri"),
               capability: one(o, "capability"),

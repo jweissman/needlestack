@@ -18,8 +18,8 @@ export const command: Command = {
   order: 30,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias
-  summary: "grooming: look-alike items, items with no owner or capability",
-  usage: ["tidy [--json]                         grooming: look-alike items, items with no owner, items with no capability"],
+  summary: "grooming: look-alike items, items with no owner or capability, items partly done",
+  usage: ["tidy [--json]                         grooming: look-alike items, items with no owner, items with no capability, items partly done"],
   reads: ["items"],
   run: tidyRun,
 };

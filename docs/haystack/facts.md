@@ -37,11 +37,17 @@ hs facts report hot-files          # code by the defects fixed in it, and how of
 hs facts report code-risk          # the same by component, with pins and tests for its size
 hs facts report changes-together   # code files that keep changing in the same commits
 hs facts report defect-life        # days from filed to closed, by component, and what is open past the median
+hs facts report found-by           # how defects were found, by component, and at least what share got past our own checks
 hs facts report stale-capabilities # capabilities whose code moved on while their pinned specs did not
 hs facts report pins-kept-up       # capabilities whose items close faster than their pins grow, from the feature map at every commit
 hs facts report gate-cost          # time per gate and check, and failures that passed again with the same inputs
 hs facts report ratchets-moved     # the kept numbers this branch moves, tighter or looser
 ```
+
+How a defect was found is a tag on its row: `hs register add --kind defect --found cold-trial …` writes `#found-cold-trial`, one of `gate`, `ci`,
+`agent` (our own checks), `review`, `cold-trial`, `owner`, `issue`, `adopter` (past them). `said` counts those and `#review`; `from_words` counts older
+rows whose text says it exactly ("issue #12", "cold trial", "(owner, …)"). Any other row is `not_said`. Older rows
+say where a defect came from only when it came from outside, so the share is a floor (`past_checks_at_least_pct`, of all defects), not an estimate.
 
 A defect counts as fixed by a commit whose subject starts with its id. Components are the modules of `[boundary.components]`, or of the
 first boundary with edges; with `files = []` a boundary only names parts and judges no import.

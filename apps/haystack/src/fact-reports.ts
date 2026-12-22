@@ -194,6 +194,17 @@ middle as (select part, avg(days) days, max(n) closed from ranked where k in ((n
 select l.part, coalesce(m.closed, 0) closed, round(m.days, 1) median_days, sum(not l.closed) open, round(max(case when not l.closed then l.days end), 1) oldest_open_days,
 group_concat(case when not l.closed and l.days > coalesce(m.days, 0) then l.id end, ' ') open_past_median from life l left join middle m on m.part = l.part group by l.part order by open desc, closed desc, l.part`,
   },
+  "found-by": {
+    description: "how defects were found, by component, and at least what share of them got past our own checks to a review, a cold trial, an issue, the owner or an adopter ($by capability for the feature map's parts)",
+    params: { by: "component" },
+    sql: `with told as (select coalesce(case when $by = 'capability' then capability else components end, '(none)') part, id, state, ' ' || coalesce(tags, '') || ' ' tags, lower(what) w from item where facet = 'defects'),
+way as (select *, case when tags like '% found-%' then substr(tags, instr(tags, ' found-') + 7, instr(substr(tags, instr(tags, ' found-') + 7), ' ') - 1) when tags like '% review %' then 'review' end said,
+case when w glob '*issue #[0-9]*' then 'issue' when w like '%(review §%' or w like '%(kernel review%' or w like '%(external review%' then 'review' when w like '%cold trial%' then 'cold-trial' when w like '%(owner,%' or w like '%(owner:%' then 'owner' end guess from told),
+each as (select part, state, said, coalesce(said, guess) way from way)
+select part, count(*) defects, sum(said is not null) said, sum(said is null and way is not null) from_words, sum(way is null) not_said, sum(way in ('gate', 'ci', 'agent')) by_checks,
+sum(way = 'review') review, sum(way = 'cold-trial') cold_trial, sum(way = 'issue') issue, sum(way = 'owner') owner, sum(way = 'adopter') adopter,
+round(100.0 * coalesce(sum(way not in ('gate', 'ci', 'agent')), 0) / count(*)) past_checks_at_least_pct from each group by part order by coalesce(sum(way not in ('gate', 'ci', 'agent')), 0) desc, defects desc, part`,
+  },
   "gate-cost": {
     description: "what each gate and check cost here in the last $days days: time run, times answered from a record, and failures that passed again with the same inputs",
     params: { days: 30 },

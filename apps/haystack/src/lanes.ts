@@ -331,6 +331,9 @@ function unlandedReason(root: string, lane: Lane, trunk: string): string | undef
   const landed = receipts.filter((r) => r.status === "landed");
   if (lane.landed && ok(root, "merge-base", "--is-ancestor", tip, lane.landed.tip)) return undefined;
   if (landed.some((r) => r.tips.includes(tip))) return undefined;
+  // NS-700: every patch is on trunk already, whoever landed it (a lane stacked on this one, a person). git cherry does not see merges, so one of those is not covered.
+  const patches = tryGit(root, "cherry", trunk, tip)?.trim();
+  if (patches && !/^\+/m.test(patches) && !tryGit(root, "rev-list", "--merges", `${trunk}..${tip}`)?.trim()) return undefined;
   const last = receipts[0];
   const n = count(root, `${trunk}..${tip}`);
   const what = last ? `its last landing (${last.id}) is ${last.status}` : "it has never been landed";

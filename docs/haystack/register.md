@@ -132,5 +132,25 @@ Commit `.gitattributes` only if everyone who merges has hs installed: git
 uses its ordinary text merge in a clone where the driver is not configured,
 but a configured driver that cannot start fails the merge.
 
+### A team that triages together
+
+What happens when two branches change the register, with the driver above installed (`register-merge.test.ts` runs this example through git):
+
+| Two branches | Result |
+| --- | --- |
+| one closes `TR-1`, the other adds `TR-3` | merges: both |
+| one closes `TR-1`, the other raises the priority of `TR-2` | merges: both, though the rows touch |
+| both close `TR-1` in the same words | merges |
+| one closes `TR-1`, the other raises its priority | a conflict around that one row; a person picks |
+| both add a row with the next free id | a conflict: two items cannot share an id. [Leased ranges](leases.md) keep it from happening |
+
+Without the driver, git calls the second case a conflict too, since the rows are neighbours. So:
+
+- **Markdown in the repository** suits a team whose triage travels with the code: a change of state is reviewed in the pull request that earns it.
+- **Keep your issue tracker** when people outside the repository file and triage there, when discussion on an item matters more than its row, or when
+  one item is changed by several people a day. Give hs its items through a [provider](providers.md): the tracker stays the authority, hs reads it, and
+  `hs register set` refuses unless the provider says how to write back. A worked GitHub issues provider is NS-532.
+- **Not both for the same items.** Two lists that must agree will not.
+
 **Notes** are the step before an item: `hs note -m "…"` writes raw friction to
 `docs/notes.md`, and a person triages it.
