@@ -323,13 +323,17 @@ export async function passFor(root: string, name: string, command: Command, glob
   return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }) } } : {}) };
 }
 
+/** How many trees a task's pass is kept for: a few lanes and trunk are worked on in turn, and each one's gate would else forget the others' (NS-701). */
+const KEPT_PASSES = 8;
+
 export function keepPass(root: string, name: string, digest: string, revision: string, output?: string) {
   const d = sharedDir(root);
   if (!d) return;
   try {
     const entry = { at: new Date().toISOString(), revision, result: "passed", ...(output === undefined ? {} : { output }) };
     updateCache(d, (cache) => {
-      for (const k of Object.keys(cache)) if (k.startsWith(`support:${name}@`)) delete cache[k];
+      const kept = Object.keys(cache).filter((k) => k.startsWith(`support:${name}@`)).sort((a, b) => cache[b]!.at.localeCompare(cache[a]!.at));
+      for (const k of kept.slice(KEPT_PASSES - 1)) delete cache[k];
       cache[`support:${name}@${digest}`] = entry;
     });
   } catch {

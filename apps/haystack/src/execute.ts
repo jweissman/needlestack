@@ -727,6 +727,9 @@ export function drifted(ratchets: RatchetResult[]): string[] {
 export async function tightenRatchets(ctx: RunContext, only?: string, adopt = false): Promise<string[]> {
   ctx = entering(ctx);
   const changed: string[] = [];
+  // NS-701: measured before anything is written. A census or a baseline is among the files a suite reads, so writing one first threw away the pass
+  // the landing had just earned on this very tree, and ran the whole suite again for a number already known.
+  const measured = await measureRatchets(ctx, only);
   // A provider's census only grows here (NS-316): new IDs are added; one that disappeared stays, and keeps failing,
   // until a person removes it from the file.
   if (!only && ctx.config.provider) {
@@ -751,7 +754,7 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
     }
   }
   if (!only) changed.push(...(await tightenProvided(ctx)));
-  for (const r of await measureRatchets(ctx, only)) {
+  for (const r of measured) {
     const ratchet = ctx.config.ratchet?.[r.name];
     if (!ratchet?.baseline || r.reading === undefined) continue;
     if (r.lost) {

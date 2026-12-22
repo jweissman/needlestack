@@ -393,6 +393,39 @@ fresh = true
   }
 });
 
+test("baselines are updated from the pass a gate has just earned: the census is written after the suite is asked, not before (NS-701)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-gate-reuse-"));
+  try {
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+    git("init", "-q");
+    const rows = (...ids: string[]) => Bun.write(join(root, "r.md"), `| id | what | kind | state | pri |\n|---|---|---|---|---|\n${ids.map((i) => `| ${i} | a thing | defect | open | P2 |`).join("\n")}\n`);
+    await rows("A-1");
+    await Bun.write(join(root, "census.json"), JSON.stringify({ items: ["A-1"], capabilities: [], pins: [] }));
+    await Bun.write(join(root, "suite.json"), '{ "value": 1 }');
+    await Bun.write(join(root, ".gitignore"), "runs\n");
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["r.md"]\ncensus = "census.json"\n\n[support.suite]\ncommand = "echo x >> runs; echo 7 pass"\nshell = true\ncache_inputs = ["**", "!runs"]\n\n[ratchet.suite]\nfrom = "repo:suite"\npattern = "(\\\\d+) pass"\nbaseline = "suite.json"\ncompare = "nondecreasing"\n\n[gate.g]\nrequires = ["repo:suite"]\n`);
+    git("add", "-A");
+    git("commit", "-qm", "start");
+    const runs = async () => (await Bun.file(join(root, "runs")).text()).trim().split("\n").length;
+    await rows("A-1", "A-2");
+    expect(hs(root, "gate", "g").code).toBe(0);
+    const said = hs(root, "ratchets", "--update");
+    expect(said.out).toContain("census identities: +1");
+    expect(said.out).toContain("suite: 1 → 7");
+    expect(await runs()).toBe(1);
+    // Two trees worked on in turn each keep their pass.
+    expect(hs(root, "gate", "g").code).toBe(0);
+    expect(await runs()).toBe(2);
+    await rows("A-1", "A-2", "A-3");
+    expect(hs(root, "gate", "g").code).toBe(0);
+    await rows("A-1", "A-2");
+    expect(hs(root, "gate", "g").code).toBe(0);
+    expect(await runs()).toBe(3);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a misconfigured requirement is cause config, unknown, and names the nearest valid name (NS-393)", async () => {
   const root = await mkdtemp(join(tmpdir(), "hs-gate-config-"));
   try {
