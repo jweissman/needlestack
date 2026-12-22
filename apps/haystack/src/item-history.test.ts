@@ -170,6 +170,42 @@ test("a partial clone fetches nothing for it: only the versions it holds are rea
   expect(packs()).toEqual(before);
 });
 
+test("how many pins each capability has is kept from the feature map's first commit, and read once (NS-652)", async () => {
+  const at = join(top, "map");
+  mkdirSync(at, { recursive: true });
+  git(at, {}, "init", "-q", "-b", "main");
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString();
+  const save = (ago: number, map: string, state: string) => {
+    writeFileSync(join(at, "atlas.md"), `## I. Room\n\n${map}`);
+    writeFileSync(join(at, "r.md"), `| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| X-1 | a | feature | ${state} | P1 | lamp |\n| X-2 | b | feature | ${state} | P1 | clock |\n`);
+    git(at, {}, "add", "-A");
+    git(at, { GIT_AUTHOR_DATE: day(ago), GIT_COMMITTER_DATE: day(ago) }, "commit", "-q", "-m", "map");
+  };
+  const pin = (n: number) => `  - pin: claim ${n} → a.test.ts › claim ${n}\n`;
+  save(60, `- \`lamp\` Lamp\n${pin(1)}- \`clock\` Clock\n`, "open");
+  save(5, `- \`lamp\` Lamp\n${pin(1)}${pin(2)}- \`clock\` Clock\n`, "closed");
+  const config = { atlas: { source: "atlas.md" }, register: { sources: ["r.md"] } };
+  const rows = async () => {
+    const db = (await warehouse(at, config))!;
+    try {
+      return db.query("select capability, was, pins from pin_event order by at, capability").values();
+    } finally {
+      db.close();
+    }
+  };
+  const first = [["clock", null, 0], ["lamp", null, 1], ["lamp", 1, 2]];
+  expect(await rows()).toEqual(first);
+  writeFileSync(join(at, ".haystack"), '[register]\nsources = ["r.md"]\n[atlas]\nsource = "atlas.md"\n');
+  const p = Bun.spawnSync(["bun", join(import.meta.dir, "cli.ts"), "facts", "report", "pins-kept-up", "--json"], { cwd: at, stdout: "pipe", stderr: "pipe" });
+  expect(JSON.parse(p.stdout.toString()).rows).toEqual([
+    { capability: "(all)", pins_then: 1, pins_now: 2, gained: 1, closed: 2, behind: 1 },
+    { capability: "clock", pins_then: 0, pins_now: 0, gained: 0, closed: 1, behind: 1 },
+    { capability: "lamp", pins_then: 1, pins_now: 2, gained: 1, closed: 1, behind: 0 },
+  ]);
+  save(1, `- \`lamp\` Lamp\n${pin(1)}${pin(2)}`, "closed");
+  expect(await rows()).toEqual([...first, ["clock", 0, null]]);
+});
+
 test("numbers are named by their path, and a register kept in files has nothing to refresh", async () => {
   expect([...numbersIn({ value: 3, a: { value: 1, direction: "min" }, b: { c: 2, list: [9] } })]).toEqual([["", 3], ["a", 1], ["b.c", 2]]);
   expect((await refreshRegister(root, { register: { sources: ["r.md"] } })).lines[0]).toContain("nothing to refresh");

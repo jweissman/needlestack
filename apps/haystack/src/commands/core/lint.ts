@@ -1,4 +1,5 @@
 import { observed } from "../../observation.ts";
+import { READS_SCHEMA } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function lintRun(call: Call): Promise<number | undefined> {
@@ -8,7 +9,7 @@ async function lintRun(call: Call): Promise<number | undefined> {
   const { renderLint } = await import("../../lint.ts");
   const { lintFacts } = await import("../../execute.ts");
   const r = await lintFacts(ctx);
-  console.log(json ? JSON.stringify(r, null, 2) : renderLint(r));
+  console.log(json ? JSON.stringify({ schema: READS_SCHEMA, ...r }, null, 2) : renderLint(r));
   return r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
 }
 
@@ -22,6 +23,7 @@ export const command: Command = {
   booleans: ["strict"],
   summary: "can every downstream tool read the register and atlas?",
   usage: ["lint [--strict] [--json]              can every downstream tool read the register and atlas?"],
+  plumbing: { schema: READS_SCHEMA, json: "object", exits: { 0: "no error (under --strict, no warning either)", 1: "an error, or under --strict a warning", 2: "not a use of the command, or hs failed (a message on stderr)" } },
   reads: ["items", "atlas"],
   beyond: ["lint"],
   examples: ["lint", "lint --strict --json"],

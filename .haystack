@@ -52,6 +52,12 @@ permissions = ["repository:read"]
 # this repository too (register, ratchets, docs), so the key is the whole worktree, not just the code.
 cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!**/*.test.ts"]
 
+# NS-690: what CI says of main: exit 0 green, 1 red, 2 could not say. A run that failed since the last landing is named even when a later one passed.
+[support.trunk]
+description = "CI on main: red, or a run that failed since the last landing (scripts/trunk-status.ts; asks GitHub through gh)"
+command = "bun scripts/trunk-status.ts"
+permissions = ["repository:read", "network:github"]
+
 [pin.bun]
 description = "Bun matches the approved version (pins/bun-version)"
 # cmp, not diff: Apple diff cannot read stdin inside Claude Code's sandbox (NS-143).
@@ -325,5 +331,6 @@ dir = "docs/missions"
 # The landing runner does what a person did around hs land (NS-490; owner, 2026-12-11): after each landing it pushes
 # trunk to its upstream and removes the landed lane. hs landing enqueue LANE --apply, then hs landing run --apply.
 [land]
+trunk_status = "trunk"
 publish = "push"
 tidy = true

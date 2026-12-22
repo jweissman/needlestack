@@ -35,6 +35,8 @@ import { gitOk, gitText } from "./git.ts";
 export type TrunkState = "green" | "red" | "unknown";
 export interface TrunkStatus {
   state: TrunkState;
+  /** Runs that failed since the last landing, as the task names them (NS-690). */
+  failed?: string[];
   /** True when a trunk_status task is declared; false means nothing was asked, not that it is green. */
   declared: boolean;
   why: string;
@@ -74,14 +76,22 @@ export interface RunOptions {
 
 const quiet = () => {};
 
+/**
+ * The runs a trunk_status task names as failed (NS-690): its lines that begin `failed run: `. A task that exits 0 may still
+ * print them, for a run that failed since the last landing and passed when it ran again: green now, and worth a look.
+ */
+export const failedRuns = (lines: unknown): string[] => (Array.isArray(lines) ? lines : []).flatMap((l) => /^failed run: (.+)$/.exec(String(l).trim())?.[1] ?? []);
+
 /** Trunk's status, asked of the declared support task. Never green by default. */
 export async function trunkStatus(ctx: RunContext): Promise<TrunkStatus> {
   const name = ctx.config.land?.trunk_status;
   if (!name) return { state: "unknown", declared: false, why: "no [land] trunk_status declared" };
   const r = await execute(ctx, { run: `run-ts-${Date.now().toString(36)}`, capability: `repo:${name}`, args: [], origin: "direct" }, quiet);
-  if (r.status === "passed") return { state: "green", declared: true, why: `repo:${name} passed` };
+  const runs = failedRuns((r.outputs as { tail?: unknown }).tail);
+  const failed = runs.length ? { failed: runs } : {};
+  if (r.status === "passed") return { state: "green", declared: true, why: `repo:${name} passed`, ...failed };
   const detail = whyFailed(r.outputs);
-  if (r.status === "failed" && r.exit_code === 1) return { state: "red", declared: true, why: `repo:${name} says red${detail ? `: ${detail}` : ""}` };
+  if (r.status === "failed" && r.exit_code === 1) return { state: "red", declared: true, why: `repo:${name} says red${detail ? `: ${detail}` : ""}`, ...failed };
   return { state: "unknown", declared: true, why: `repo:${name} could not say (${r.status}${r.exit_code != null ? `, exit ${r.exit_code}` : ""})${detail ? `: ${detail}` : ""}` };
 }
 
@@ -538,6 +548,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
         if (before!.declared || opts.verbose) say(`trunk ${item.trunk}${tip ? `@${tip.slice(0, 8)}` : ""}: ${before!.declared ? before!.state : "status unknown"}`);
         say(`landing ${item.id} (${item.refs.length} lane${item.refs.length === 1 ? "" : "s"}: ${item.refs.map((r) => r.name).join(", ")})`);
         if (aloud) say(`${item.id}  ${aloud}; proceeding`);
+        for (const f of before!.failed ?? []) say(`CI on ${item.trunk} failed since the last landing: ${f}`);
         const upstream = publishing ? destination(root, item.trunk) : undefined;
         move(item.id, "gating", `run by ${ctx.runner}${noted ? `; ${noted}` : ""}`, tip);
         worked = true;

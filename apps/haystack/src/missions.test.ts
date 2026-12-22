@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { forecast, judge } from "./missions.ts";
+import { closedWindows } from "./sprint.ts";
 import { lint } from "./lint.ts";
 import { lintMissions, parseBrief } from "./mission-register.ts";
 
@@ -81,6 +82,12 @@ test("pure: forecast reads observed history only, as a range; judge compares it 
   expect(forecast({ remaining: 5, closes, firstSeen: at(20), now, days: 14 }).eta).toBeNull();
   expect(forecast({ remaining: 5, closes: [], firstSeen: at(45), now, days: 14 })).toMatchObject({ eta: null, why: expect.stringContaining("zero velocity") });
   expect(forecast({ remaining: 0, closes: [], firstSeen: undefined, now, days: 14 }).eta).toEqual({ min: 0, max: 0 });
+  // NS-691: closed sprints are counted as they ran, whatever `days` says; one that history begins inside is left out.
+  const w = (id: string, from: number, to: number) => ({ id, from: at(from), to: at(to) });
+  const sprints = [w("S-4", 2.5, 0.5), w("S-3", 3.5, 2.5), w("S-2", 5, 3.5), w("S-1", 60, 5)];
+  const g = forecast({ remaining: 5, closes, firstSeen: at(6), now, days: 14, sprints });
+  expect(g).toMatchObject({ per_sprint: [2, 1, 1], observed: 3, days: 1.5, sprints: ["S-4", "S-3", "S-2"], eta: { min: 3, max: 5 } });
+  expect(forecast({ remaining: 5, closes, firstSeen: at(45), now, days: 14, sprints: [sprints[0]!] })).toMatchObject({ days: 14, per_sprint: [4, 3, 2] });
   const t = (n: number) => new Date(now.getTime() + n * DAY).toISOString().slice(0, 10);
   expect(judge({ min: 2, max: 3 }, t(70), now, 14).status).toBe("on track");
   expect(judge({ min: 2, max: 3 }, t(35), now, 14).status).toBe("at risk");
@@ -259,4 +266,19 @@ test("the kernel op mission answers what hs mission --json prints", async () => 
   q.stdin.write(`${JSON.stringify({ id: 1, op: "mission" })}\n`);
   q.stdin.end();
   expect(JSON.parse((await new Response(q.stdout).text()).trim())).toMatchObject({ ok: false, error: { code: "not_found" } });
+});
+
+test("closed sprints end at their tag, or at the end of the day they say they closed on (NS-691)", () => {
+  fixture();
+  const file = (n: number, start: string, closed?: string) => write(`docs/sprints/S-${n}.md`, `# Sprint S-${n}: ${start} → 2026-12-30\n${closed ? `\n_Closed on ${closed}._\n` : ""}`);
+  file(1, "2026-12-01", "2026-12-03");
+  file(2, "2026-12-03", "2026-12-03");
+  file(3, "2026-12-03");
+  git(["add", "-A"], "2026-12-03T10:00:00Z");
+  git(["commit", "-q", "-m", "sprints"], "2026-12-03T10:00:00Z");
+  git(["tag", "sprint/S-1"]);
+  expect(closedWindows(root, {} as never).map((s) => [s.id, s.from.toISOString(), s.to.toISOString()])).toEqual([
+    ["S-2", "2026-12-03T10:00:00.000Z", "2026-12-03T23:59:59.000Z"],
+    ["S-1", "2026-12-01T00:00:00.000Z", "2026-12-03T10:00:00.000Z"],
+  ]);
 });

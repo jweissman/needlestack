@@ -211,6 +211,17 @@ work as (select distinct i.capability, c.sha, datetime(c.at) at from item_commit
 select w.capability, count(distinct w.sha) commits, substr(s.at, 1, 10) specs_changed, substr(max(w.at), 1, 10) code_changed, coalesce(s.specs, 0) specs from work w join capability k on k.id = w.capability
 left join spec_at s on s.capability = w.capability where w.at > coalesce(s.at, '') group by w.capability having count(distinct w.sha) >= $commits order by commits desc, w.capability`,
   },
+  "pins-kept-up": {
+    description: "capabilities by closed work without new proof: pins then and now, and the items closed in the last $days days beyond the pins gained (the first line is all of them)",
+    params: { days: 30 },
+    sql: `with t as (select strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $days || ' days') cut),
+last as (select e.*, row_number() over (partition by file, capability order by rowid desc) k from pin_event e), prior as (select e.*, row_number() over (partition by file, capability order by rowid desc) k from pin_event e, t where datetime(e.at) < datetime(t.cut)),
+n as (select capability, sum(pins) n from last where k = 1 and pins is not null group by capability), b as (select capability, sum(pins) n from prior where k = 1 and pins is not null group by capability),
+d as (select i.capability, count(distinct i.id) n from item i join item_event e on e.item = i.id and e.to_state = 'closed', t where i.state = 'closed' and i.kind <> 'initiative' and i.capability in (select capability from n) and datetime(e.at) >= datetime(t.cut) group by i.capability),
+each as (select n.capability, coalesce(b.n, 0) pins_then, n.n pins_now, coalesce(d.n, 0) closed from n left join b on b.capability = n.capability left join d on d.capability = n.capability),
+both as (select 0 o, '(all)' capability, sum(pins_then) pins_then, sum(pins_now) pins_now, sum(closed) closed from each having count(*) > 0 union all select 1, * from each where closed > 0 or pins_then <> pins_now)
+select capability, pins_then, pins_now, pins_now - pins_then gained, closed, closed - (pins_now - pins_then) behind from both order by o, behind desc, capability`,
+  },
   "ratchets-moved": {
     description: "the kept numbers this branch moves against the trunk, and which way: a ratchet's is tighter or looser, and the trunk takes only tighter",
     sql: `select m.file, m.name, m.was, m.value now, r.name ratchet, case when r.name is null then '' when m.was is null then 'new' when m.value is null then 'gone' when m.value = m.was then 'same'

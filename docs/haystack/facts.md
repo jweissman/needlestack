@@ -38,6 +38,7 @@ hs facts report code-risk          # the same by component, with pins and tests 
 hs facts report changes-together   # code files that keep changing in the same commits
 hs facts report defect-life        # days from filed to closed, by component, and what is open past the median
 hs facts report stale-capabilities # capabilities whose code moved on while their pinned specs did not
+hs facts report pins-kept-up       # capabilities whose items close faster than their pins grow, from the feature map at every commit
 hs facts report gate-cost          # time per gate and check, and failures that passed again with the same inputs
 hs facts report ratchets-moved     # the kept numbers this branch moves, tighter or looser
 ```
@@ -66,6 +67,8 @@ hs facts report numbers-moved item=NS-674  # the kept numbers its commits moved
   numbers = ["test/timings.json"]
   ```
 
+- **Pins** (`pin_event`) are every change in how many pins a capability has in the authored feature map, from its first commit:
+  `hs facts pin_event --where "capability = cli" --order at` is one capability's series.
 - **Proofs** (`proves`) join an item to its specs: its own pin, or a pin whose claim, spec or test names it.
 
 Only commits that are here are read. A partial clone (`--filter=blob:none`) knows the numbers of the versions it holds, and hs fetches no others.

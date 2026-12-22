@@ -25,6 +25,12 @@ async function landRun(call: Call): Promise<number | undefined> {
     else throw new Error("usage: hs land LANE --dry-run (no name: run it inside a lane's working copy to predict that lane)");
   }
   if (!action) throw new Error("usage: hs land LANE... | hs land CHANGE");
+  // NS-690: a red run on trunk is named before the batch is gated, a later pass or not. It never blocks: `hs landing run` is what waits.
+  if (ctx.config.land?.trunk_status && !o.flags.has("dry-run")) {
+    const t = await (await import("../../landing-run.ts")).trunkStatus(ctx);
+    for (const f of t.failed ?? []) console.error(`hs: CI on trunk failed since the last landing: ${f}`);
+    if (t.state === "red" && !t.failed?.length) console.error(`hs: trunk is red: ${t.why}`);
+  }
   const landing = await import("../../land.ts");
   if (call.action !== action) names = [action];
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.

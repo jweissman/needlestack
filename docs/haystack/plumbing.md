@@ -48,14 +48,17 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `next` | one document (`options`) | 1 |
 | `decide` | one document (`questions`) | 1 |
 | `repo` | one document (`repo --json`) | 1 |
+| `register` | one document (the list: `items`, `faults`) | 1 |
+| `atlas` | one document (`nodes`) | 1 |
+| `lint` | one document (`errors`, `warnings`) | 1 |
+| `capabilities` | one document (`capabilities`) | 1 |
 | `support` | one document (`support NAME --last`) | 1 |
 
 `kernel`, `serve` and `mcp` are wire protocols with their own versioning (the kernel's `hello` says
 `protocol`: [kernel.md](kernel.md)); `profile` has no `--json`. They carry no `plumbing` field.
-`capabilities --json` is a bare array, which cannot carry a number without being wrapped; it is named in
-`AWAITING_SCHEMA` in the registry until someone decides the wrapper. `register`, `atlas` and `lint` have a native
-`hsr` twin that must match byte for byte ([parity.ts](../../scripts/parity.ts)), so they join this table when
-`hsr` emits the field too.
+`register`, `atlas` and `lint` have a native `hsr` twin that must match byte for byte
+([parity.ts](../../scripts/parity.ts)), so their number is written in both and changes in both together (NS-469).
+Until v0.3.14 those three carried no number, and `capabilities --json` was a bare array.
 
 ## Ids in and out (NS-663)
 

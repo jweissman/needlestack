@@ -41,3 +41,11 @@ test("outside git there is no local state dir, and localState still names a path
     rmSync(bare, { recursive: true, force: true });
   }
 });
+
+test("a receipt keeps a tally and the pins that did not hold, never one entry per pin (NS-406)", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-digest-")));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const pins = Array.from({ length: 300 }, (_, n) => ({ name: `lamp/claim-${n}`, holds: n !== 7, detail: ["seen"] }));
+  record(root, { run: "r", capability: { name: "pins" }, status: "failed", outputs: { pins } } as never);
+  expect(read(root)[0]!.digest).toEqual({ pins: [{ name: "lamp/claim-7", holds: false }], pins_tally: { total: 300, held: 299 } });
+});

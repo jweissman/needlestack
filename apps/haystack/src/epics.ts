@@ -13,13 +13,14 @@
 import type { Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
-import { isWork, itemSelector, type Item } from "./register.ts";
+import { issuesIn, isWork, itemSelector, type Item } from "./register.ts";
 
 /** An item's fields as a selector reads them, apart from the two worked out over the whole register (`stream`, `epic`). */
 export function baseFields(i: Item, health?: HealthConfig): Fields {
   return (f) => {
     if (f === "facet") return facetOf(i, health);
     if (f === "tag" || f === "tags") return i.tags ?? [];
+    if (f === "issue") return issuesIn(i.what);
     if (f === "needs") return i.needs;
     const v = (i as unknown as Record<string, unknown>)[f];
     return typeof v === "string" ? v : undefined;

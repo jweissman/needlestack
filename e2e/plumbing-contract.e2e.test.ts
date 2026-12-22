@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { fixture, type Fixture } from "./harness.ts";
 
 const NINE = ["verify", "gate", "ratchets", "pins", "measure", "run", "explain", "state", "stats"] as const;
+/** One document each, since NS-469. */
+const READS = ["register", "atlas", "lint", "capabilities"] as const;
 const STREAMS = ["verify", "gate", "ratchets", "pins", "measure", "run"] as const;
 
 let ok: Fixture; // everything holds
@@ -61,6 +63,10 @@ const CASES: { name: string; argv: string[]; stream: boolean }[] = [
   { name: "explain", argv: ["explain", "verify"], stream: false },
   { name: "state", argv: ["state"], stream: false },
   { name: "stats", argv: ["stats"], stream: false },
+  { name: "register", argv: ["register"], stream: false },
+  { name: "atlas", argv: ["atlas"], stream: false },
+  { name: "lint", argv: ["lint"], stream: false },
+  { name: "capabilities", argv: ["capabilities"], stream: false },
 ];
 
 describe("--json carries the schema number", () => {
@@ -83,10 +89,10 @@ describe("--json carries the schema number", () => {
     });
   }
 
-  test("capabilities --json is the declared exception: a bare array, no schema", async () => {
+  test("capabilities --json is an object with the list inside it (NS-469; it was a bare array)", async () => {
     const r = await ok.hs("capabilities", "--json");
     expect(r.code).toBe(0);
-    expect(Array.isArray(r.json())).toBe(true);
+    expect(r.json().capabilities.map((c: { name: string }) => c.name)).toContain("verify");
   });
 });
 
@@ -144,7 +150,7 @@ describe("exit codes", () => {
     await go(ok, "explain", ["explain"]);
     await go(ok, "explain", ["explain", "no-such-capability"]);
     const tables = new Map<string, number[]>();
-    for (const n of NINE) tables.set(n, await declaredExits(ok, n));
+    for (const n of [...NINE, ...READS]) tables.set(n, await declaredExits(ok, n));
     for (const o of observed) expect(tables.get(o.name), `hs ${o.argv.join(" ")} exited ${o.code}`).toContain(o.code);
   });
 });
@@ -174,23 +180,12 @@ describe("hs help NAME", () => {
     expect(await declaredExits(ok, "stats")).not.toContain(1);
     for (const n of STREAMS) expect(await declaredExits(ok, n)).toContain(1);
   });
-
-  for (const n of ["lint", "atlas", "register", "capabilities"]) {
-    test(`non-plumbing ${n} does not claim a schema`, async () => {
-      const r = await ok.hs("help", n);
-      expect(r.code).toBe(0);
-      expect(r.stdout).not.toMatch(/schema/i);
-      expect(r.stdout).not.toMatch(/surface\s+plumbing/);
-    });
-  }
 });
 
 describe("the contract doc", () => {
-  test("names all nine commands and the capabilities exception", async () => {
+  test("names every command of the contract", async () => {
     const doc = await Bun.file(new URL("../docs/haystack/plumbing.md", import.meta.url).pathname).text();
-    for (const n of NINE) expect(doc, n).toMatch(new RegExp("`" + n + "[` ]"));
-    expect(doc).toMatch(/capabilities --json/);
-    expect(doc).toMatch(/bare array/);
+    for (const n of [...NINE, ...READS]) expect(doc, n).toMatch(new RegExp("`" + n + "[` ]"));
   });
 });
 

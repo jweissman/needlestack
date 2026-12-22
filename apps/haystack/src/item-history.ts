@@ -12,6 +12,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
 import { commonDirOf } from "./gitmemo.ts";
+import { allCapabilities, parseAtlas } from "./atlas.ts";
 import { blobs, git, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
 import { trunkOf } from "./lanes.ts";
 import { writeAtomic } from "./lock.ts";
@@ -178,6 +179,17 @@ export function numbersIn(v: unknown, at = "", out = new Map<string, number>()):
 export const numberFiles = (config: HaystackConfig): string[] =>
   [...new Set([...Object.values(config.ratchet ?? {}).flatMap((r) => [r.baseline, r.source]).filter((p) => p?.endsWith(".json")) as string[], ...(config.facts?.numbers ?? [])])].sort();
 
+/** How many pins each capability of a feature map has (NS-652): a capability with none counts 0, so its first pin is a move from 0. */
+export function pinCounts(text: string, file: string): Map<string, number> {
+  return new Map([...allCapabilities(parseAtlas(text, file).atlas)].map(([id, { cap }]) => [id, cap.pins?.length ?? 0]));
+}
+
+/** The committed files read at every version: the kept numbers, and the authored feature map's pins. */
+const countedFiles = (config: HaystackConfig) => [
+  ...numberFiles(config).map((file) => ({ file, table: "number_event" as const, source: `git:${file}`, count: (text: string) => numbersIn(JSON.parse(text)) })),
+  ...(config.atlas?.source ? [config.atlas.source] : []).map((file) => ({ file, table: "pin_event" as const, source: `git:pins:${file}`, count: (text: string) => pinCounts(text, file) })),
+];
+
 /** Adds the events of a register's versions to the warehouse. */
 export function putEvents(db: Database, source: string, versions: Version[]): void {
   const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -204,8 +216,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
   const versions = !config.register || had === to ? [] : await versionsTo(root, config.register, to, had);
   const start = await from(LOG);
   const commits = start === to ? [] : await trunkCommits(root, start, to);
-  const files = await Promise.all(numberFiles(config).map(async (file) => {
-    const source = `git:${file}`;
+  const files = await Promise.all(countedFiles(config).map(async ({ file, table, source, count }) => {
     const had = await from(source);
     if (had === to) return undefined;
     const log = await git(root, ["log", "--reverse", "--format=%H%x09%cI", had ? `${had}..${to}` : to, "--", file]);
@@ -213,16 +224,16 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     const texts = versions.length ? await blobs(root, [...(had ? [had] : []), ...versions.map(([sha]) => sha)].map((sha) => `${sha}:${file}`), true) : [];
     let was = new Map<string, number>();
     const rows: [string, string, number | null, number | null, string, string][] = [];
-    const read = (text: string | undefined) => { try { return text === undefined ? new Map<string, number>() : numbersIn(JSON.parse(text)); } catch { return undefined; } };
+    const read = (text: string | undefined) => { try { return text === undefined ? new Map<string, number>() : count(text); } catch { return undefined; } };
     if (had) was = read(texts.shift()) ?? was;
     versions.forEach(([sha, at], k) => {
       const now = read(texts[k]);
-      if (!now?.size) return; // not JSON at that commit, or a partial clone that does not hold it
+      if (!now?.size) return; // nothing to count at that commit, or a partial clone that does not hold it
       for (const [name, value] of now) if (was.get(name) !== value) rows.push([file, name, was.get(name) ?? null, value, at, sha]);
       for (const [name, value] of was) if (!now.has(name)) rows.push([file, name, value, null, at, sha]);
       was = now;
     });
-    return { source, fresh: !had, rows };
+    return { source, table, fresh: !had, rows };
   }));
   return (db, now) => {
     const keep = db.prepare("insert or replace into source values (?, ?, ?, ?)");
@@ -244,15 +255,16 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
       putEvents(db, REGISTER, versions.map((v) => ({ ...v, sha: v.sha.slice(0, 7) })));
       if (config.register) keep.run(REGISTER, 0, `${to} ${wanted}`, now);
     }
-    const put = db.prepare("insert into number_event values (?, ?, ?, ?, ?, ?, ?)");
     for (const f of files) {
       if (!f) continue;
-      if (f.fresh) db.run("delete from number_event where source = ?", [f.source]);
+      const put = db.prepare(`insert into ${f.table} values (?, ?, ?, ?, ?, ?, ?)`);
+      if (f.fresh) db.run(`delete from ${f.table} where source = ?`, [f.source]);
       for (const r of f.rows) put.run(f.source, ...r);
       keep.run(f.source, 0, to, now);
     }
     // A file no longer named keeps nothing.
-    const still = new Set(numberFiles(config).map((f) => `git:${f}`));
-    for (const { source } of db.query("select distinct source from number_event").all() as { source: string }[]) if (!still.has(source)) db.run("delete from number_event where source = ?", [source]), db.run("delete from source where path = ?", [source]);
+    const still = new Set(countedFiles(config).map((f) => f.source));
+    for (const t of ["number_event", "pin_event"])
+      for (const { source } of db.query(`select distinct source from ${t}`).all() as { source: string }[]) if (!still.has(source)) db.run(`delete from ${t} where source = ?`, [source]), db.run("delete from source where path = ?", [source]);
   };
 }

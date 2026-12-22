@@ -201,6 +201,8 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   hs register similar TEXT [--json]       the five items most like TEXT (add warns when a new item reads like an open one)
   hs register add [--id ID] --what TEXT [--kind K] [--pri P] [--capability C] [--section S]
                   (no --id: the next free ID)  [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
+                  [--from-issue N]          its words and kind from a GitHub issue, and the link kept (issue #N); --what and --kind win
+  hs register issues [--refresh] [--json]   the GitHub issues items came from, those whose items are all closed first (--refresh asks GitHub which are still open)
   hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
   hs register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags
   hs register merge [--json] [--ratchet lower|higher] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused) into OURS; exit 1 on a conflict (docs/haystack/register.md)
@@ -208,7 +210,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply
   needs     kernel items, item
-  does      write files
+  does      write files, ask GitHub
 
   examples  hs register --state open --pri P1
             hs register show NS-326
@@ -217,7 +219,10 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   see also  hs atlas, hs lint, hs sprint, hs note
   near      hs notes
   undo      add ↔ none: items are closed with a reason, never deleted (hs register set ID --state done)
-  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+  surface   plumbing: --json carries "schema": 1 at the top level
+  exits     0  it was read, planned or written
+            1  no such item, or a merge conflict
+            2  not a use of the command, or hs failed (a message on stderr)
 ```
 
 ### hs lint
@@ -235,7 +240,10 @@ hs lint — can every downstream tool read the register and atlas?
             hs lint --strict --json
   see also  hs register, hs atlas, hs verify
   near      hs note, hs notes
-  exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
+  surface   plumbing: --json carries "schema": 1 at the top level
+  exits     0  no error (under --strict, no warning either)
+            1  an error, or under --strict a warning
+            2  not a use of the command, or hs failed (a message on stderr)
 ```
 
 ### hs atlas
@@ -255,7 +263,9 @@ hs atlas — the feature map with the register rolled up onto it
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs pins, hs register, hs lint
   near      hs verify, hs proofs, hs pin, hs ratchets, hs ratchet, hs measure, hs validate, hs gate, hs boundaries
-  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+  surface   plumbing: --json carries "schema": 1 at the top level
+  exits     0  the map was written
+            2  not a use of the command, or hs failed (a message on stderr)
 ```
 
 ### hs pins
@@ -1144,7 +1154,9 @@ hs capabilities — what this repository can do
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs explain, hs run, hs support
   near      hs kernel, hs mcp, hs profile, hs state
-  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+  surface   plumbing: --json carries "schema": 1 at the top level
+  exits     0  the list was written
+            2  not a use of the command, or hs failed (a message on stderr)
 ```
 
 ### hs explain

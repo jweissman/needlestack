@@ -204,7 +204,7 @@ fn fields_of(node: &Node, out: &mut Vec<String>) {
 fn known(inside: bool) -> Vec<&'static str> {
     [
         "id", "what", "kind", "state", "pri", "section", "source", "capability", "initiative", "owner", "severity", "impact", "proof",
-        "said", "disposition", "since", "needs", "tags", "line", "facet", "tag", "stream", "epic",
+        "said", "disposition", "since", "needs", "tags", "line", "facet", "tag", "issue", "stream", "epic",
     ]
     .into_iter()
     .filter(|f| !inside || !matches!(*f, "stream" | "epic"))
@@ -352,6 +352,21 @@ fn facet(item: &Item, health: &Value) -> Option<&'static str> {
     TAGS.iter().find(|(_, words)| tags.iter().any(|t| words.contains(&t.as_str()))).map(|(name, _)| *name)
 }
 
+/// register.ts issuesIn: the number of each `issue #14` the words name, in order, once. An ASCII word character before it is not a boundary.
+fn issues_in(what: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let lower = what.to_ascii_lowercase();
+    for (at, word) in lower.match_indices("issue #") {
+        let inside = lower[..at].bytes().next_back().is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_');
+        let rest = &lower[at + word.len()..];
+        let number = &rest[..rest.bytes().take_while(u8::is_ascii_digit).count()];
+        if !inside && !number.is_empty() && !found.iter().any(|n| n == number) {
+            found.push(number.to_owned());
+        }
+    }
+    found
+}
+
 /// An item's fields as a selector reads them, apart from `stream` and `epic` (epics.ts baseFields).
 pub fn base_field(item: &Item, health: &Value, field: &str) -> Field {
     let one = |v: &str| Field::One(v.to_owned());
@@ -359,6 +374,7 @@ pub fn base_field(item: &Item, health: &Value, field: &str) -> Field {
     match field {
         "facet" => facet(item, health).map_or(Field::Unset, |f| Field::One(f.to_owned())),
         "tag" | "tags" => Field::Many(item.tags.clone()),
+        "issue" => Field::Many(issues_in(&item.what)),
         "needs" => Field::Many(item.needs.clone()),
         "id" => one(&item.id),
         "what" => one(&item.what),
@@ -383,6 +399,11 @@ pub fn base_field(item: &Item, health: &Value, field: &str) -> Field {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_item_names_the_issues_it_came_from() {
+        assert_eq!(issues_in("One (issue #14), Issue #3 and issue #14; subissue #9, issue #x"), ["14", "3"]);
+    }
 
     fn picks(src: &str, fields: &[(&str, &str)]) -> bool {
         let tree = selector(src, false).unwrap();

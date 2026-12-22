@@ -85,7 +85,11 @@ function digest(r: Receipt): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (Array.isArray(o.failures)) out.failures = o.failures.slice(0, 10);
   if (o.stats) out.stats = o.stats;
-  if (Array.isArray(o.pins)) out.pins = o.pins.map((p: any) => ({ name: p.name, holds: p.holds }));
+  // NS-406: a tally and the pins that did not hold. One entry per pin made a receipt 27 KB here; the rest is in evidence/verify.json.
+  if (Array.isArray(o.pins)) {
+    out.pins = o.pins.filter((p: any) => !p.holds).slice(0, 50).map((p: any) => ({ name: p.name, holds: p.holds }));
+    out.pins_tally = { total: o.pins.length, held: o.pins.filter((p: any) => p.holds).length };
+  }
   if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare }));
   if (Array.isArray(o.measures)) out.measures = o.measures.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
   if (typeof o.reason === "string") out.reason = o.reason;

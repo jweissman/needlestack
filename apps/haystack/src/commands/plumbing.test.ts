@@ -31,9 +31,6 @@ const hs = (...args: string[]) => {
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
 
-// The one command that advertises --json and has no schema number yet: a bare array cannot carry one without a wrapper (NS-335).
-const AWAITING_SCHEMA: Record<string, string> = { capabilities: "--json is a bare array" };
-
 /** What is wrong with the plumbing contracts in a list: empty when sound. */
 function plumbingFaults(list: readonly Command[]): string[] {
   const faults: string[] = [];
@@ -41,7 +38,7 @@ function plumbingFaults(list: readonly Command[]): string[] {
     const p = c.plumbing;
     const advertises = c.usage.some((l) => l.includes("--json"));
     if (!p) {
-      if (c.group === "plumbing" && advertises && !AWAITING_SCHEMA[c.name]) faults.push(`${c.name}: a plumbing command with --json declares no schema number and exits (add \`plumbing\`)`);
+      if (c.group === "plumbing" && advertises) faults.push(`${c.name}: a plumbing command with --json declares no schema number and exits (add \`plumbing\`)`);
       continue;
     }
     if (!Number.isInteger(p.schema) || p.schema < 1) faults.push(`${c.name}: schema must be a whole number from 1`);
@@ -56,7 +53,7 @@ function plumbingFaults(list: readonly Command[]): string[] {
 const plumbing = COMMANDS.all.filter((c) => c.plumbing);
 
 test("the registry declares plumbing: a schema number and exits for each, and a plumbing command with --json cannot omit them", () => {
-  expect(plumbing.map((c) => c.name).sort()).toEqual(["decide", "explain", "gate", "measure", "next", "pins", "ratchets", "repo", "run", "state", "stats", "support", "verify"]);
+  expect(plumbing.map((c) => c.name).sort()).toEqual(["atlas", "capabilities", "decide", "explain", "gate", "lint", "measure", "next", "pins", "ratchets", "register", "repo", "run", "state", "stats", "support", "verify"]);
   expect(plumbingFaults(COMMANDS.all)).toEqual([]);
   const base = { name: "newone", group: "plumbing", family: "proof", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
   expect(plumbingFaults([base])[0]).toContain("declares no schema number and exits");
@@ -66,10 +63,9 @@ test("the registry declares plumbing: a schema number and exits for each, and a 
   expect(plumbingFaults([{ ...base, usage: ["newone"], plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])[0]).toContain("does not show --json");
   expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])).toEqual([]);
   // The group's other commands speak a wire protocol or have no --json: they carry no contract.
-  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["capabilities", "kernel", "mcp", "profile"]);
-  // The one that advertises --json and has no number yet is named, with why; it cannot grow unnoticed.
-  expect(Object.keys(AWAITING_SCHEMA)).toEqual(["capabilities"]);
-  expect(hs("capabilities", "--json").out.trimStart()).toStartWith("[");
+  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["kernel", "mcp", "profile"]);
+  // NS-469: the three reads hsr answers too, and the list that was a bare array.
+  for (const name of ["register", "atlas", "lint", "capabilities"]) expect(COMMANDS.find(name)!.plumbing?.schema).toBe(1);
 });
 
 test("each plumbing command's --json carries its schema number, and it exits with a declared code", () => {

@@ -47,6 +47,16 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
     const at = String(e.revision).slice(0, 7) === String(ctx.revision).slice(0, 7) ? "at this revision" : `at ${String(e.revision).slice(0, 12)}`;
     return { intent: "fix", command: `hs ${e.capability === "gate" ? "gate" : e.capability}`, why: `${e.capability} failed ${(await import("../../execute.ts")).since(e.finished_at)} ${at}${first ? `: ${cut(first)}` : ""}` };
   }
+  // NS-690: trunk's last answer named a run that failed. Asking again after a look, or after the next landing, clears it.
+  const task = ctx.config.land?.trunk_status;
+  const trunk = task && newest.find((e) => e.capability === `repo:${task}`);
+  if (trunk) {
+    const { failedRuns } = await import("../../landing-run.ts");
+    const { since } = await import("../../execute.ts");
+    const run = failedRuns((trunk as Entry).digest.result)[0];
+    const red = trunk.status === "failed" && (trunk as Entry).digest.exit_code === 1;
+    if (run || red) return { intent: "fix", command: `hs support ${task}`, why: `CI on trunk ${run ? `failed: ${cut(run, 90)}` : "is red"} (asked ${since(trunk.finished_at)})` };
+  }
   // NS-589: a landing entry waiting on a person (failed, remote-red, unpublished) is work, not history.
   const { liveItems, readQueue, failureHeadline } = await import("../../landing-queue.ts");
   const stuck = liveItems(readQueue(ctx.root)).find((i) => ["failed", "remote-red", "unpublished"].includes(i.state));

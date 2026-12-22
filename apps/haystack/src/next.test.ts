@@ -162,3 +162,16 @@ test("NS-589: a failed landing entry is a fix that names resume and retire; a re
   expect(hs("landing", "retire", id, "--reason", "dropped", "--apply").code).toBe(0);
   expect(options().some((x) => x.why.includes(id))).toBe(false);
 });
+
+test("a CI run on trunk that failed is a fix, though the task said green; a clean answer is not (NS-690)", () => {
+  write(".haystack", `${readFileSync(join(root, ".haystack"), "utf8")}\n[support.trunk]\ncommand = "echo ran >> ${runs}"\n\n[land]\ntrunk_status = "trunk"\n`);
+  const said = (result: string[], more: object = {}) => receipt({ capability: "repo:trunk", status: "passed", digest: { exit_code: 0, result }, ...more });
+  said(["failed run: https://x.invalid/4 at 44444444, and a later run passed"]);
+  expect(options()[0]).toMatchObject({ intent: "fix", command: "hs support trunk", why: expect.stringContaining("CI on trunk failed: https://x.invalid/4 at 44444444, and a later run passed") });
+  said([], { status: "failed", digest: { exit_code: 1 } });
+  expect(options()[0]!.why).toContain("CI on trunk is red");
+  said([]);
+  expect(options().filter((o) => o.intent === "fix")).toEqual([]);
+  // It reads the answer on record; it never asks.
+  expect(existsSync(runs)).toBe(false);
+});

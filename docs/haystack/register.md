@@ -55,6 +55,10 @@ last event of any kind, so an edit today is not "unchanged for 38 days".
 - **Each kind can have its own file (NS-573).** `[register] homes = { defect = "doc/architecture/bugs.md" }` makes `hs register add --kind defect` write there; other kinds go to the first markdown source. Each home must be one of `sources` (`hs lint` errors `home-not-source` otherwise), `--section` still picks the section inside it, and the dry run names the file. With a `[register] adapter` or a provider-backed register, `homes` does not apply: the adapter's patch verb decides where the item goes.
 - **A dry run shows the change itself:** the file and line it lands on, its section, and the lines removed (`-`) and added (`+`).
 - **`--where` takes a selector:** `hs register --where "facet = defects and pri <= P1"`.
+- **GitHub issues.** `hs register add --from-issue 14 --capability C` takes an item's words from an issue's title and its kind from
+  a `bug` label (`--what` and `--kind` win), and keeps the link in its words as `(issue #14)`. The field `issue` reads it back:
+  `hs register --where "issue = 14"`. `hs register issues` lists the issues items came from, first those whose items are all closed, which
+  can be answered; `--refresh` asks GitHub which of them are still open. hs never answers one itself.
 
 **What it carries:** kind, state, priority, capability, initiative, needs
 (dependencies), owner (`agent` or a person) and tags. From those come:

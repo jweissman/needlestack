@@ -260,10 +260,12 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
             }
             #[derive(serde::Serialize)]
             struct RegisterOutput<'a> {
+                schema: u8,
                 items: &'a [&'a register::Item],
                 faults: &'a [String],
             }
             write_json(&RegisterOutput {
+                schema: JSON_SCHEMA,
                 items: &picked,
                 faults: &facts.faults,
             })?;
@@ -293,7 +295,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                         &mut facts.items,
                         &config["atlas"]["aliases"],
                         &manifests,
-                        |view| write_json(view),
+                        |view| write_json(&Numbered { schema: JSON_SCHEMA, view }),
                     )?;
                     return Ok(read_exit(ok));
                 }
@@ -311,8 +313,19 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
             }
         }
     };
-    write_json(&output)?;
+    write_json(&Numbered { schema: JSON_SCHEMA, view: &output })?;
     Ok(u8::from(!ok))
+}
+
+/// The number `register`, `atlas` and `lint --json` carry first (NS-469): kit.ts READS_SCHEMA.
+const JSON_SCHEMA: u8 = 1;
+
+/// A command's answer with its schema number in front.
+#[derive(serde::Serialize)]
+struct Numbered<'a, T: serde::Serialize + ?Sized> {
+    schema: u8,
+    #[serde(flatten)]
+    view: &'a T,
 }
 
 /// The exit code of a register or atlas read. The TypeScript hs exits 0 whatever faults it prints (verify and lint judge

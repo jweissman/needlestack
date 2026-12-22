@@ -15,7 +15,7 @@ import {
   type Brief, type MissionRow, type Missions,
 } from "./mission-register.ts";
 import { isWork, tables, type Item } from "./register.ts";
-import { itemPicker } from "./sprint.ts";
+import { closedWindows, itemPicker, type SprintWindow } from "./sprint.ts";
 import { mintName } from "../../../packages/postbox/src/names.ts";
 
 const DAY = 86_400_000;
@@ -51,7 +51,8 @@ export interface MissionView {
   epics: string[];
   initiatives: string[];
   scope: { selector?: string; total: number; closed: number; open: number; note?: string };
-  velocity: { sprint_days: number; observed_sprints: number; per_sprint: number[] };
+  /** `sprints` names the closed sprints counted (NS-691); without it they are windows of `[sprint] days`. */
+  velocity: { sprint_days: number; observed_sprints: number; per_sprint: number[]; sprints?: string[] };
   /** Sprints to go, a range; null when unknown (see eta_why). */
   eta: { min: number; max: number } | null;
   eta_why?: string;
@@ -113,18 +114,29 @@ export const missionLine = (v: Pick<MissionView, "id" | "name" | "status" | "eta
 /**
  * Pure. Velocity is scope items closed per sprint, over the last SPRINTS_READ sprints that history covers, read from
  * observed transitions only: an item first seen already closed was not closed by anyone we watched (NS-428).
- * Sprints are windows of the configured length ending now. The ETA is remaining / velocity as a min-max range over the
+ * NS-691: a sprint is one that was closed, from the close before it to its own; where fewer than MIN_HISTORY are on
+ * record, sprints are windows of the configured length ending now. The ETA is remaining / velocity as a min-max range over the
  * sprints that closed anything; unknown below MIN_HISTORY sprints of history, or when none closed anything.
  */
-export function forecast(o: { remaining: number; closes: Date[]; firstSeen?: Date; now: Date; days: number }): { per_sprint: number[]; observed: number; eta: MissionView["eta"]; why?: string } {
+export function forecast(o: { remaining: number; closes: Date[]; firstSeen?: Date; now: Date; days: number; /** Closed sprints, latest first. */ sprints?: SprintWindow[] }): { per_sprint: number[]; observed: number; days: number; sprints?: string[]; eta: MissionView["eta"]; why?: string } {
+  // Only sprints history covers from their start: one it begins inside would count as slow.
+  const closed = (o.sprints ?? []).filter((w) => o.firstSeen && w.from >= o.firstSeen && w.to <= o.now).slice(0, SPRINTS_READ);
+  const real = closed.length >= MIN_HISTORY;
   const span = o.firstSeen ? Math.max(0, o.now.getTime() - o.firstSeen.getTime()) : 0;
-  const observed = Math.min(SPRINTS_READ, Math.floor(span / (o.days * DAY)));
-  const per = Array.from({ length: observed }, (_, k) => o.closes.filter((d) => d.getTime() > o.now.getTime() - (k + 1) * o.days * DAY && d.getTime() <= o.now.getTime() - k * o.days * DAY).length);
-  if (o.remaining === 0) return { per_sprint: per, observed, eta: { min: 0, max: 0 } };
-  if (observed < MIN_HISTORY) return { per_sprint: per, observed, eta: null, why: `fewer than ${MIN_HISTORY} sprints of history (${observed} observed)` };
+  const observed = real ? closed.length : Math.min(SPRINTS_READ, Math.floor(span / (o.days * DAY)));
+  const windows = real ? closed : Array.from({ length: observed }, (_, k) => ({ from: new Date(o.now.getTime() - (k + 1) * o.days * DAY), to: new Date(o.now.getTime() - k * o.days * DAY) }));
+  const per = windows.map((w) => o.closes.filter((d) => d > w.from && d <= w.to).length);
+  const said = {
+    per_sprint: per,
+    observed,
+    days: real ? Math.max(0.1, Math.round(closed.reduce((n, w) => n + (w.to.getTime() - w.from.getTime()), 0) / closed.length / DAY * 10) / 10) : o.days,
+    ...(real ? { sprints: closed.map((w) => w.id) } : {}),
+  };
+  if (o.remaining === 0) return { ...said, eta: { min: 0, max: 0 } };
+  if (observed < MIN_HISTORY) return { ...said, eta: null, why: `fewer than ${MIN_HISTORY} sprints of history (${observed} observed)` };
   const live = per.filter((n) => n > 0);
-  if (!live.length) return { per_sprint: per, observed, eta: null, why: "no scope item closed in the sprints observed (zero velocity)" };
-  return { per_sprint: per, observed, eta: { min: Math.ceil(o.remaining / Math.max(...live)), max: Math.ceil(o.remaining / Math.min(...live)) } };
+  if (!live.length) return { ...said, eta: null, why: "no scope item closed in the sprints observed (zero velocity)" };
+  return { ...said, eta: { min: Math.ceil(o.remaining / Math.max(...live)), max: Math.ceil(o.remaining / Math.min(...live)) } };
 }
 
 /**
@@ -209,9 +221,9 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
       .events.filter((e) => e.change === "state" && e.to === "closed" && e.from !== "closed" && ids.has(e.id))
       .map((e) => new Date(e.at));
   }
-  const f = forecast({ remaining: scope.open, closes, firstSeen, now, days });
+  const f = forecast({ remaining: scope.open, closes, firstSeen, now, days, sprints: brief.scope ? closedWindows(ctx.root, ctx.config) : [] });
   const target = brief.target ?? (row.target || undefined);
-  const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now, days);
+  const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now, f.days);
   const held = targets.filter((t) => t.outcome === "holds").length;
   const view: Omit<MissionView, "line"> = {
     id: row.id,
@@ -230,7 +242,7 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
     epics: brief.epics,
     initiatives: brief.initiatives,
     scope,
-    velocity: { sprint_days: days, observed_sprints: f.observed, per_sprint: f.per_sprint },
+    velocity: { sprint_days: f.days, observed_sprints: f.observed, per_sprint: f.per_sprint, ...(f.sprints ? { sprints: f.sprints } : {}) },
     eta: f.eta,
     ...(f.why ? { eta_why: f.why } : {}),
     ...verdict,
@@ -259,7 +271,7 @@ export function renderMission(v: MissionView): string {
   out.push("", `scope: ${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}`);
   if (v.epics.length) out.push(`epics: ${v.epics.join(", ")}`);
   if (v.initiatives.length) out.push(`initiatives: ${v.initiatives.join(", ")}`);
-  out.push(`velocity: ${v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprint_days}-day sprints)` : `none observed yet (${v.velocity.sprint_days}-day sprints)`}`);
+  out.push(`velocity: ${v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprints ? `${v.velocity.sprints.join(", ")}; about ${v.velocity.sprint_days} days each` : `${v.velocity.sprint_days}-day sprints`})` : `none observed yet (${v.velocity.sprint_days}-day sprints)`}`);
   out.push(`ETA: ${etaText(v.eta)}${v.eta_why ? ` (${v.eta_why})` : ""}`);
   out.push(`status: ${v.status}: ${v.why}`);
   return out.join("\n");

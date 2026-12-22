@@ -223,6 +223,9 @@ export async function patchFile(root: string, path: string, next: string, descri
 /** One line a read-only view adds when a committed source cannot be read (NS-421). */
 const partialWords = (p: { source: string; why: string; restore: string }[]) => (p.length ? ` · PARTIAL: ${p.map((x) => `${x.source} is ${x.why} (${x.restore})`).join("; ")}` : "");
 
+/** What `register`, `atlas` and `lint --json` carry first (NS-469): one number, and hsr's main.rs JSON_SCHEMA is the same. */
+export const READS_SCHEMA = 1;
+
 export async function register(ctx: RunContext, o: Options): Promise<number> {
   const [, action, id] = o.words;
   const facts = await readRegister(ctx.root, ctx.config.register);
@@ -260,7 +263,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     }
     if (json) {
       const stale = (await import("../staleness.ts")).staleNote();
-      console.log(JSON.stringify({ items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}), ...(stale ? { stale } : {}) }, null, 2));
+      console.log(JSON.stringify({ schema: READS_SCHEMA, items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}), ...(stale ? { stale } : {}) }, null, 2));
     } else {
       // A terminal cuts a line at its width; a pipe and --json never do.
       const cols = process.stdout.isTTY ? process.stdout.columns : undefined;
@@ -319,6 +322,13 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     else for (const f of found) console.log(`${f.score.toFixed(2)}  ${f.id.padEnd(8)} ${f.state === "closed" ? "closed" : "open  "}  ${f.what.length > 80 ? `${f.what.slice(0, 79)}…` : f.what}`);
     return 0;
   }
+  if (action === "issues") {
+    const { issueRows, renderIssues, withState } = await import("../issues.ts");
+    const local = issueRows(facts.items);
+    const rows = o.flags.has("refresh") ? await withState(ctx.root, local) : local;
+    console.log(json ? JSON.stringify({ schema: READS_SCHEMA, issues: rows }, null, 2) : renderIssues(rows));
+    return 0;
+  }
   if (action === "add" || action === "set") {
     // One way to change the register: in place, or through the repository's adapter (NS-274).
     const { planChange } = await import("../adapters.ts");
@@ -333,6 +343,10 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       setIds = [...new Set([...o.words.slice(2), ...picked])];
       if (!setIds.length) throw new Error("hs register set ID [ID ...] [--where SELECTOR] [--state S ...]");
     }
+    const from = action === "add" ? one(o, "from-issue") : undefined;
+    if (from !== undefined && !/^#?[1-9]\d*$/.test(from)) throw new Error(`--from-issue ${from}: expected an issue's number`);
+    const { readIssue, itemFrom } = await import("../issues.ts");
+    const issue = from ? itemFrom(await readIssue(ctx.root, Number(from.replace("#", ""))), { what: one(o, "what"), kind: one(o, "kind") }) : undefined;
     const changes: Change[] =
       action === "add"
         ? [{
@@ -340,8 +354,8 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
             item: {
               // No --id: the next free one (NS-177); the description names it.
               id: one(o, "id") ?? "",
-              what: need(o, "what"),
-              kind: one(o, "kind"),
+              what: issue?.what ?? need(o, "what"),
+              kind: issue?.kind ?? one(o, "kind"),
               pri: one(o, "pri"),
               capability: one(o, "capability"),
               section: one(o, "section"),

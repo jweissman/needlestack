@@ -187,6 +187,10 @@ tidy          = true               # after landing (and publishing), remove the 
   run proceeds and never reports green it has not seen. A task that cannot answer is said. An undeclared
   `trunk_status` is not (NS-618: a setting a new adopter has no reason to know yet): it is recorded in the entry's
   history, and `--verbose` says it, once.
+- **A failure a later run hid (NS-690).** The task may print `failed run: …` lines, whatever its exit code: runs that
+  failed since the last landing, a later pass or not. `hs land` and `hs landing run` say each before they gate (neither
+  stops for it), and `hs next` offers it as a fix until the task is asked again and no longer names it. This
+  repository's own is [trunk-status.ts](../../scripts/trunk-status.ts).
 - **CI around a landing (NS-558).** With `ci_status` declared (a task, never a built-in call; for GitHub a script over
   `gh run list --commit "$1"`), the run reads CI for trunk's head before gating an entry. Still running: it waits and
   says so, checking every `ci_poll` seconds for up to `ci_timeout`; if trunk moves while it waits it reads the new head.

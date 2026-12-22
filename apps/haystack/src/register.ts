@@ -206,7 +206,7 @@ export function inOrder(item: Item): Item {
 }
 
 /** The fields an item can have, as a selector reads them: the register's columns, and the ones worked out. */
-export const ITEM_FIELDS = [...ITEM_ORDER, "facet", "tag", "stream", "epic"] as const;
+export const ITEM_FIELDS = [...ITEM_ORDER, "facet", "tag", "issue", "stream", "epic"] as const;
 
 const KNOWN = [...ITEM_FIELDS];
 
@@ -230,6 +230,9 @@ export function itemSelector(src: string, o: { inStream?: boolean; inEpic?: bool
 export function hashtags(text: string): string[] {
   return [...text.matchAll(/(?:^|[\s(])#([A-Za-z][\w-]*)/g)].map((m) => m[1]!.toLowerCase());
 }
+
+/** The GitHub issues an item came from (NS-457): each `issue #14` its words name. */
+export const issuesIn = (what: string): string[] => [...new Set([...what.matchAll(/\bissue #(\d+)/gi)].map((m) => m[1]!))];
 
 /** A configured source that held items once and cannot be read now (NS-421): what is missing, and how to restore it. */
 export interface PartialSource {

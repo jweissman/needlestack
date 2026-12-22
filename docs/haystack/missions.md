@@ -81,7 +81,9 @@ All of it is computed from evidence; none of it is typed in.
 - **Targets:** each requirement judged by the gate machinery; holding / total.
 - **Scope progress:** scope items closed / all.
 - **Velocity:** scope items closed per sprint over the last three sprints, read from the register's history in git.
-  A sprint here is a window of `[sprint] days` ending now. Only observed transitions count: an item that was already
+  A sprint is one that was closed, from the close before it to its own (its `sprint/S-n` tag, or the day its file says),
+  so sprints that last a day are counted as they ran. With fewer than two closed sprints on record, it is a window of
+  `[sprint] days` ending now. Only observed transitions count: an item that was already
   closed the first time hs saw it was closed by nobody hs watched (NS-428).
 - **ETA:** remaining scope divided by velocity, as a range of whole sprints (min is the best sprint's rate, max the
   worst sprint that closed anything). It is `unknown` with fewer than two sprints of history, or when no scope item

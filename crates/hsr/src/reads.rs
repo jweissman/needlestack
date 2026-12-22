@@ -40,7 +40,7 @@ const READ: &[(&str, Shape)] = &[
     ("alias", Whole),
     ("assess", Whole),
     ("initiative", Whole),
-    ("land", Keys(&["publish", "queue_support", "ci_poll", "ci_timeout", "reverts_days", "tidy"])),
+    ("land", Keys(&["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout", "reverts_days", "tidy"])),
     ("landing", Keys(&["external"])),
     // [adopt] link and setup are judged the same way; provider, oracle and mutations only the `adopt` commands read.
     ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations"])),
