@@ -90,6 +90,13 @@ export interface SupportTask {
 /** The publish steps `[land] publish` may name (NS-490). Never a command: each is a step hs knows. */
 export const PUBLISH_STEPS = ["push"] as const;
 
+/** What is wrong with a [land.merge] rule, if anything. */
+export function mergeRuleFault(pattern: string, rule: unknown): string | undefined {
+  if (!pattern || /\s|^[!#"]/.test(pattern)) return `"${pattern}": a path pattern as in .gitattributes, without blanks`;
+  if (typeof rule !== "string" || !(["union", "lane", "trunk"].includes(rule) || (rule.includes("%A") && rule.includes("%B")))) return `"${pattern}" = ${JSON.stringify(rule)}: it is "union", "lane", "trunk", or a command given %O %A %B`;
+  return undefined;
+}
+
 /** Why a [land] publish/tidy value is refused, or undefined when it is fine. */
 export function landPublishProblem(land: HaystackConfig["land"]): string | undefined {
   const p: unknown = land?.publish;
@@ -392,6 +399,11 @@ export interface HaystackConfig {
      */
     link?: string[];
     setup?: string;
+    /**
+     * NS-561: how two changes to one file are put together, by path pattern (as in .gitattributes; the last that matches wins): "union" keeps both sides'
+     * lines, "lane" takes the lane's file, "trunk" the one it lands on, and a command merges it, given git's %O %A %B and writing %A.
+     */
+    merge?: Record<string, string>;
     /** A support task appended to the landing gate, e.g. one that pushes the batch and waits for CI. */
     offload?: string;
     /** A support task `hs landing run` reads before each entry (NS-363): exit 0 is green, exit 1 red, anything else unknown. */

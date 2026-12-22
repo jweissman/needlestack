@@ -2,7 +2,7 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
-import { EFFECTS, commandForm, commandText, type Command, landPublishProblem, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm, commandText, type Command, landPublishProblem, mergeRuleFault, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { discoverScripts, isBuiltin, supportDir } from "./support-scripts.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
@@ -80,6 +80,10 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       const f = commandForm(def.command, def.shell);
       if (f.form === "shell") add("warning", `.haystack [${table}.${name}]`, "command-shell-undeclared", `[${table}.${name}] command uses shell syntax (pipes, redirects, quotes, $ or similar) but does not say so: add shell = true to [${table}.${name}], or write command as an argv array`);
     }
+  for (const [pattern, rule] of Object.entries(config.land?.merge ?? {})) {
+    const fault = mergeRuleFault(pattern, rule);
+    if (fault) add("error", ".haystack [land.merge]", "land-merge-rule", `[land.merge] ${fault}`);
+  }
   // NS-541: [landing.external] command is run like any other declared command.
   const ext = config.landing?.external;
   if (ext?.command !== undefined && ext.shell !== true && commandForm(ext.command, ext.shell).form === "shell")

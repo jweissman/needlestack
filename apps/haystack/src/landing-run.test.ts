@@ -257,7 +257,7 @@ describe("hs landing run (NS-363)", () => {
     enqueue("alpha,clash", "--batch");
     const r = hs(root, "landing", "run", "--apply");
     expect(r.out).toContain("PARTLY landed");
-    expect(r.out).toContain("alpha landed; LEFT OUT clash (does not apply on the batch with rebase-ff)");
+    expect(r.out).toContain("alpha landed; LEFT OUT clash (does not apply on the batch with rebase-ff: alpha.txt)");
     const items = readQueue(root).items;
     const first = items.find((i) => i.refs.length === 2)!;
     expect(first.state).toBe("landed");
@@ -267,14 +267,14 @@ describe("hs landing run (NS-363)", () => {
     // NS-566: it is an entry of its own, in the queue, failed at the sha and trunk it failed against; the run does not gate it again.
     expect(rest.state).toBe("failed");
     expect(rest.history.map((t) => t.to)).toEqual(["failed"]);
-    expect(rest.why).toContain("clash: does not apply on the batch with rebase-ff");
+    expect(rest.why).toContain("clash: does not apply on the batch with rebase-ff: alpha.txt");
     expect(rest.why).toContain(`failed at clash@${rest.refs[0]!.sha.slice(0, 8)}`);
     expect(rest.history[0]!.trunkSha).toBe(sh(root, "rev-parse", "main"));
     expect(rest.why).toContain(`hs landing resume ${rest.id}`);
     expect(rest.reason).toContain(`left out of ${first.id}`);
     expect(states()).toMatchObject({ clash: "failed" });
     const h = hs(root, "landing", "history");
-    expect(h.out).toContain("left out: clash (conflict: does not apply on the batch with rebase-ff)");
+    expect(h.out).toContain("left out: clash (conflict: does not apply on the batch with rebase-ff: alpha.txt)");
     expect(existsSync(join(root, "alpha.txt"))).toBe(true);
   }, 30_000);
 

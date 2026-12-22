@@ -111,6 +111,22 @@ checkout's tracked tree (its top level and `@scope` directories are looked at), 
 Don't link a directory that `setup` writes to: a link is the main checkout's own directory, so an install in the
 worktree would rewrite the main checkout's `node_modules` with the batch's lockfile.
 
+## Two lanes that changed the same file
+
+Register rows merge by id. Any other file that two lanes changed in the same place leaves the second lane out, and the landing names the
+file: `does not apply on the batch with rebase-ff: test/traces.test.ts`. Where the answer is always the same, say it once, by path:
+
+```toml
+[land.merge]
+"doc/**/*.feature" = "union"            # both sides' lines
+"test/fixtures/**" = "lane"             # the file of the lane being landed
+"feature-map.md" = "trunk"              # what trunk and the lanes before it have
+"ratchets.json" = "hs register merge --json --ratchet lower %O %A %B"   # a command: base, batch, lane; the result goes in %A
+```
+
+Patterns are those of `.gitattributes`, and the last that matches wins. A command that exits other than 0 leaves the lane out. A
+file one side deleted always does. hs does not make a generated file again: take one side, and let the gate say whether it is stale.
+
 ## What closes (NS-419)
 
 `hs land` closes the register item of each landed lane, and every open item that a landed commit's subject *leads

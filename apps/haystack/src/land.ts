@@ -11,7 +11,7 @@ import type { Excuses, Flake } from "./flakes.ts";
 import { entering } from "./observation.ts";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
+import { mergeRuleFault, readHaystackConfig, type Gate } from "../../../packages/protocol/src/index.ts";
 import { prepareWorktree } from "./worktree.ts";
 import { slotWaited } from "./slots.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
@@ -304,26 +304,40 @@ const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 /**
  * git's own options for the integration worktree's cherry-picks and merges (NS-95): register sources
- * merge by row id (hs register merge), so a state change and a new row never conflict. Nothing is
+ * merge by row id (hs register merge), so a state change and a new row never conflict, and other files as [land.merge] says. Nothing is
  * written to the repository's config or attributes; the options live as long as the command.
  */
 export function registerDriver(root: string, config: RunContext["config"], dir: string): string[] {
   const sources = expandSources(root, config.register?.sources);
-  if (!sources.length) return [];
+  const rules = Object.entries(config.land?.merge ?? {});
+  if (!sources.length && !rules.length) return [];
+  const lines: string[] = [];
+  const drivers: string[] = [];
+  const driver = (name: string, said: string, command: string) => drivers.push("-c", `merge.${name}.name=${said}`, "-c", `merge.${name}.driver=${command}`);
+  // [land.merge] (NS-561). In a cherry-pick, a squash and a merge alike, %A is what the batch has and %B what the lane has.
+  for (const [i, [pattern, rule]] of rules.entries()) {
+    lines.push(`${pattern} merge=${rule === "union" ? "union" : `hs-land-${i}`}`);
+    if (rule !== "union") driver(`hs-land-${i}`, `[land.merge] ${pattern}`, rule === "lane" ? "cp %B %A" : rule === "trunk" ? "true" : rule);
+  }
+  if (sources.length) driver("hs-register", "hs register merge", `${selfArgv().map(sq).join(" ")} register merge %O %A %B`);
+  lines.push(...sources.map((s) => `/${s.replace(/^\.?\//, "")} merge=hs-register`));
   const attributes = join(dir, "register-attributes");
-  writeFileSync(attributes, `${sources.map((s) => `/${s.replace(/^\.?\//, "")} merge=hs-register`).join("\n")}\n`);
-  return ["-c", `core.attributesFile=${attributes}`, "-c", `merge.hs-register.name=hs register merge`, "-c", `merge.hs-register.driver=${selfArgv().map(sq).join(" ")} register merge %O %A %B`];
+  writeFileSync(attributes, `${lines.join("\n")}\n`);
+  return ["-c", `core.attributesFile=${attributes}`, ...drivers];
 }
 
 /** Put one change on top of the integration head; leaves the worktree clean either way. */
 function stack(wt: string, change: Change, base: string, strategy: Strategy, driver: string[] = []): Pick<ChangeResult, "status" | "detail"> {
   const ok = (cwd: string, ...args: string[]) => gitOk(cwd, ...driver, ...args);
   const range = `${base}..${change.branch}`;
+  let files: string[] = [];
+  const clash = () => void (files = (gitRaw(wt, "diff", "--name-only", "--diff-filter=U", "-z") ?? "").split("\0").filter(Boolean));
   if (strategy === "rebase-ff") {
     // NS-494: commits whose patch is already on the stack (a lane rebased onto another lane carries its commits) are skipped, as git rebase does, by patch-id.
     const fresh = gitRaw(wt, "cherry", "HEAD", change.branch, base)?.split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2));
     if (fresh && !fresh.length) return { status: "stacked" };
     if (ok(wt, "cherry-pick", "--allow-empty", ...(fresh ?? [range]))) return { status: "stacked" };
+    clash();
     ok(wt, "cherry-pick", "--abort");
   } else if (strategy === "squash") {
     if (ok(wt, "merge", "--squash", change.branch)) {
@@ -331,12 +345,14 @@ function stack(wt: string, change: Change, base: string, strategy: Strategy, dri
       git(wt, "commit", "--allow-empty", "-m", `Land ${change.item ?? change.name}\n\n${subjects}`);
       return { status: "stacked" };
     }
+    clash();
     git(wt, "reset", "--hard", "--quiet", "HEAD");
   } else {
     if (ok(wt, "merge", "--no-ff", "-m", `Land ${change.item ?? change.name}`, change.branch)) return { status: "stacked" };
+    clash();
     ok(wt, "merge", "--abort");
   }
-  return { status: "conflict", detail: `does not apply on the batch with ${strategy}` };
+  return { status: "conflict", detail: `does not apply on the batch with ${strategy}${files.length ? `: ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}` : ""}` };
 }
 
 export async function land(ctx: RunContext, names: string[], opts: LandOptions = {}): Promise<Landing> {
@@ -344,6 +360,10 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   const { root, config } = ctx;
   const strategy = (opts.strategy ?? config.land?.strategy ?? "rebase-ff") as Strategy;
   if (!STRATEGIES.includes(strategy)) throw new Error(`unknown strategy "${strategy}" (${STRATEGIES.join(", ")})`);
+  for (const [pattern, rule] of Object.entries(config.land?.merge ?? {})) {
+    const fault = mergeRuleFault(pattern, rule);
+    if (fault) throw new Error(`[land.merge] ${fault}`);
+  }
   const trunk = trunkBranch(root, opts.into ?? config.land?.trunk);
   // NS-408: the final fast-forward rewrites the main worktree's files, so refuse before stacking or gating when it has tracked changes.
   if (!opts.dryRun && ok(root, "symbolic-ref", "--quiet", "HEAD") && git(root, "symbolic-ref", "--short", "HEAD") === trunk) {
