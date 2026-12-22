@@ -2,6 +2,41 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.12 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.12/install.sh | sh`
+
+### Enhancements
+
+- NS-671: A test run that is stopped leaves nothing running: test:slot and hs's support runner end the task's whole…
+- NS-672: A test's name is written the same way from GitHub's results as from a local run: the mirror reverses nested…
+- NS-675: The suite costs a landing 2m16s, and half of it is not testing: 1,385 tests start 27,409 git processes (2,036…
+
+### Fixes
+
+- NS-674: An installed hs (compiled) cannot start itself: hs land's register merge driver and hs release's gate run…
+- NS-676: hs release --version X.Y.Z, as its own help writes it, prints hs's version and exits 0 instead of naming the…
+
+Commits since v0.3.11:
+
+- 9f1adaf Baselines after NS-674, NS-675 and NS-676
+- 20732e4 Land NS-675: close its register item
+- b69de28 NS-675: the suite takes 108 s, not 144, with every test still run: tests start the compiled hs, git's upkeep is off in them, sleeping tests run side by side
+- 27b64c2 Land NS-674 NS-676: close their register items
+- d2ed974 NS-674: an installed hs starts itself by its own path, so its landings merge the register by row as one from source does
+- 9a4655a NS-676: hs release --version 1.2.0 names the release, as its help says; it printed hs's own version and exited 0
+- 9a189c7 S-18 takes NS-676
+- 458395f File NS-676
+- adf08f5 File NS-674 and NS-675; S-18 takes them and gives back NS-630
+- 535809c Baselines after S-18's first landing
+- 3e89c23 Land NS-671 NS-672: close their register items
+- 522b00b NS-671: hs support slots names what a killed run left running, by a marker every command hs runs carries
+- 9420265 The parity and scale harnesses don't count as use: they had filled the invocation log with their own runs
+- 377bf3b register add compares a new item with its 80 nearest by words, not the whole register: 5.9 s to 0.9 s
+- d7f846d NS-672: a mirrored nested test is named outermost suite first, as bun prints it
+- 3d7bfaa NS-671: stopping a run ends every process group it started, not only the first: a stopped suite's helpers held this machine for hours
+- 0f3fc77 Close S-17 on v0.3.11 and plan S-18: leftovers, the fast layer under the warehouse, and the inner loop
+
 ## v0.3.11 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.11/install.sh | sh`
