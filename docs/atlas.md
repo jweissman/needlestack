@@ -52,6 +52,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a changed file names the specs that read it and the pins at stake, and says which specs it cannot speak for → apps/haystack/src/current.test.ts › a changed file names the specs that read it, or looked through its directory, and the pins they prove
   - pin: current state is read for the question that names it, never kept → apps/haystack/src/current.test.ts › `the answer is this checkout's as it is now; nothing of it is kept, written or run`
   - pin: no command loads the warehouse, SQLite or the current state before it runs → scripts/startup.test.ts › `no command loads the warehouse, SQLite or the current-state tables before it runs`
+  - pin: commands are counted here by shape, never by what was typed → apps/haystack/src/invocations.test.ts › `a command leaves its name, verb and flags, how long it took and its exit code: nothing that was typed`
   - pin: everyday reads never open the warehouse → apps/haystack/src/warehouse.test.ts › `hs facts lists every table; everyday reads never make or open the warehouse`
   - pin: the PR comment shows touched pins, ratchet deltas and register items → apps/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
   - pin: the GitHub Action gates on verify and keeps one comment per PR → apps/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)

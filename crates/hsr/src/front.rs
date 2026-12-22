@@ -99,6 +99,7 @@ pub fn fallback() -> Option<PathBuf> {
 
 /// The configured verify gate is evaluated by the reference implementation.
 pub fn reference(root: &Path) -> crate::Result<Command> {
+    crate::invocations::handed_over();
     let mut command = if let Some(target) = fallback() {
         Command::new(target)
     } else {
@@ -225,6 +226,7 @@ fn selectors_readable(config: &serde_json::Value) -> bool {
 
 /// Hands the command to the TypeScript hs; returns its exit code (on Unix this process becomes it).
 pub fn hand_over(args: &[String]) -> crate::Result<u8> {
+    crate::invocations::handed_over();
     let Some(target) = fallback() else {
         return Err("no TypeScript hs to hand this command to: set HS_FALLBACK, or install hs-ts beside this binary".into());
     };

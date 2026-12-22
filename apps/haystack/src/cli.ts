@@ -18,6 +18,7 @@ import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { expandAlias } from "./aliases.ts";
 import { IDEAS, START } from "./commands/texts.ts";
+import { noteInvocation, shapeOf } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { styleOutput } from "./style.ts";
 import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
@@ -132,8 +133,9 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       call = { ...call, o: { ...call.o, words }, action: words[1], name: words[2] };
     }
     const started = performance.now();
-    if (call.o.flags.has("ids")) return idsOnly(command, call);
-    const code = await command.run(call);
+    const code = await (call.o.flags.has("ids") ? idsOnly(command, call) : command.run(call));
+    // Its time counts from the start of the process: that is what a native answer would save.
+    if (command.mode !== "serve") noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) console.error(`\x1b[2mhs ${command.name}: ${((performance.now() - started) / 1000).toFixed(2)}s\x1b[0m`);

@@ -92,6 +92,13 @@ group by b.file, b.name order by commits desc, b.file`,
     sql: `select capability, count(*) runs, sum(status = 'failed') failed, round(avg(case when execution = 'ran' then duration_ms end) / 1000, 1) mean_s, substr(max(at), 1, 10) last_run
 from receipt group by capability having failed >= $times order by failed desc, capability`,
   },
+  commands: {
+    description: "the commands run here in the last $days days, by the time spent in those the TypeScript hs answered",
+    params: { days: 30 },
+    sql: `select command || case when flags = '' then '' else ' --' || replace(flags, ' ', ' --') end command, count(*) runs, sum(answered = 'native') native,
+round(avg(case when answered = 'typescript' then ms end)) typescript_ms, round(sum(case when answered = 'typescript' then ms else 0 end) / 1000, 1) typescript_s
+from invocation where at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $days || ' days') group by command, flags order by typescript_s desc, runs desc`,
+  },
   "at-stake": {
     description: "what your changes since the trunk reach: each spec recorded as reading a changed file, and the pins it proves",
     sql: `with hit as (select r.spec, c.path from changed c join reads r on r.path = c.path where r.how = 'file'

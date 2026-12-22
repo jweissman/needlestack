@@ -5,6 +5,7 @@ mod checks;
 mod emoji;
 mod front;
 mod intake;
+mod invocations;
 mod javascript;
 mod kernel;
 mod lint;
@@ -41,14 +42,24 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
 }
 
 fn run() -> Result<u8> {
-    let mut args: Vec<_> = env::args().skip(1).collect();
+    let args: Vec<_> = env::args().skip(1).collect();
     let original = args.clone();
     if front::active() {
         match front::native(&args) {
-            Some(explicit) => args = explicit,
+            Some(explicit) => {
+                let began = std::time::Instant::now();
+                let code = answer(explicit.clone(), original)?;
+                invocations::note(&explicit, began.elapsed(), code);
+                return Ok(code);
+            }
             None => return front::hand_over(&args),
         }
     }
+    answer(args, original)
+}
+
+/// Answers a command natively; `original` is what to hand over when its facts turn out to need the TypeScript hs.
+fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
     if args.is_empty() || args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
             "Usage: hsr [--root PATH] register [show ID] | atlas | lint | verify --pure | kernel [OP [JSON]]\n       Add --json for JSON output."

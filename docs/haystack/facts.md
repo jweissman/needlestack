@@ -51,6 +51,13 @@ answers from the last accepted result and says at which revision that was.
 `reads` knows only what `hs proofs run` has recorded, so `at-stake` says how many pinned specs it cannot speak for. It is a
 guide to what to run first, not a reason to skip a gate.
 
+## What is run here
+
+Each `hs` command adds one line to `<git dir>/haystack/invocations.ndjson`: its name, its verb, the names of its flags, whether the native
+front door or TypeScript answered, how long it took and its exit code. It never holds an id, a search or anything else that was typed, and it never
+leaves this clone. `hs facts report commands` adds the lines up, so what is made native next is chosen by where the time goes.
+`HAYSTACK_TELEMETRY=off` and `--pure` write none.
+
 ## Your own questions
 
 ```toml

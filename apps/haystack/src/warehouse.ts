@@ -8,11 +8,12 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, re
 import { basename, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { commonDirOf } from "./gitmemo.ts";
+import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { haystackDir, isPure } from "./state.ts";
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
@@ -22,6 +23,7 @@ create table source (path text primary key, bytes integer not null, head text no
 create table receipt (key text primary key, source text not null, run text, capability text, status text, revision text, runner text, origin text,
   at text, inputs text, duration_ms real, execution text, ending text, exit_code integer, digest text);
 create table reading (key text primary key, source text not null, kind text, name text, at text, revision text, value real, holds integer, cached integer);
+create table invocation (key text primary key, source text not null, at text, command text, flags text, answered text, ms real, code integer);
 create table queue_event (key text primary key, source text not null, entry text, kind text, at text, by text, from_state text, to_state text, reason text);
 create table landing (key text primary key, source text not null, at text, trunk text, status text, base text, head text, gate_runs integer, gate_passed integer, gate_ms real);
 create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
@@ -39,12 +41,13 @@ create index test_case_file on test_case (test_file);
 create index test_case_bad on test_case (status, test_file) where status = 'failed';
 create index receipt_at on receipt (capability, at);
 create index reading_at on reading (kind, name, at);
+create index invocation_at on invocation (at);
 create index queue_entry on queue_event (entry, at);
 create index landing_item on landing_change (item);
 create index item_at on item_event (item, at);
 `;
 /** The tables that hold facts, in the order hs facts lists them. */
-export const FACT_TABLES = ["receipt", "reading", "queue_event", "landing", "landing_change", "item_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
+export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "item_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -52,7 +55,7 @@ const bit = (v: unknown) => (typeof v === "boolean" ? Number(v) : null);
 
 interface Log {
   file: string;
-  table: "receipt" | "reading" | "queue_event";
+  table: "receipt" | "reading" | "queue_event" | "invocation";
   columns: number;
   row(o: Record<string, any>): (string | number | null)[];
 }
@@ -61,12 +64,15 @@ const receiptRow: Log["row"] = (o) => [
   str(o.run), str(o.capability), str(o.status), str(o.revision), str(o.runner), str(o.origin), str(o.finished_at), str(o.inputs),
   num(o.support?.duration_ms), str(o.support?.execution), str(o.support?.ending), num(o.support?.exit_code ?? o.digest?.exit_code), JSON.stringify(o.digest ?? {}),
 ];
+const invocationRow: Log["row"] = (o) => [str(o.at), str(o.command), str(o.flags), str(o.answered), num(o.ms), num(o.code)];
 /** The archive comes after receipts.ndjson: a line in both (a trim caught halfway) then belongs to the archive, which is never rewritten. */
 const LOGS: Log[] = [
   { file: "receipts.ndjson", table: "receipt", columns: 13, row: receiptRow },
   { file: "receipts-archive.ndjson", table: "receipt", columns: 13, row: receiptRow },
   // Readings from before the rename are measures (measure.ts reads them so too).
   { file: "readings.ndjson", table: "reading", columns: 7, row: (o) => [o.kind === "metric" ? "measure" : str(o.kind), str(o.name), str(o.at), str(o.revision), num(o.value), bit(o.holds), bit(o.cached)] },
+  { file: INVOCATIONS, table: "invocation", columns: 6, row: invocationRow },
+  { file: EARLIER, table: "invocation", columns: 6, row: invocationRow },
   { file: "landing-queue.ndjson", table: "queue_event", columns: 7, row: (o) => [str(o.id), str(o.kind), str(o.at), str(o.by), str(o.from), o.kind === "entry" ? "queued" : str(o.to), str(o.reason)] },
 ];
 

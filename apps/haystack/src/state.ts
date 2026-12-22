@@ -43,6 +43,8 @@ export const STORES: Store[] = [
   { path: "proofs.json.gz", class: "evidence", version: 2, what: "each spec's last recorded run: how its tests ended, and everything it read (hs proofs), shared by lanes" },
   { path: "proofs.ndjson", class: "history", version: 1, what: "each hs proofs run: the specs a lookup would have skipped, and which of those failed" },
   { path: "facts.db", class: "projection", version: 1, what: "the warehouse: the logs, landings and register history as tables (hs facts), rebuilt when missing" },
+  { path: "invocations.ndjson", class: "history", version: 1, what: "the shape of each command run here, who answered it and how long it took (hs facts report commands)" },
+  { path: "invocations-earlier.ndjson", class: "history", version: 1, what: "the same, from before the log was last started again" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },
   { path: "landing-queue.ndjson", class: "history", version: 1, what: "the landing queue: entries and their state transitions, appended" },
