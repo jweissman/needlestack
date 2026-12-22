@@ -44,7 +44,7 @@ export const command: Command = {
     "                                      hs servers (hs mcp) are ended; a landing or other work under way is waited for (120 s), then named, and nothing changes.",
     "                                      --check says what it would do; --stop ends work under way too",
   ],
-  beyond: ["the releases on GitHub, or $HS_RELEASES", "the running processes"],
+  acts: ["ask GitHub", "stop processes"],
   examples: ["update", "update --check", "update v0.3.12"],
   undo: { "": "none: hs update vX.Y.Z puts another release back" },
   booleans: ["check", "stop"],

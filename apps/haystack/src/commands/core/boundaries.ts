@@ -45,7 +45,7 @@ export const command: Command = {
   booleans: ["adopt", "update", "all", "mermaid"],
   summary: "module boundaries: imports crossing a line, cycles, the largest knot",
   usage: ["boundaries [NAME] [--all] [--update|--adopt] [--json] [--mermaid]", "                                      module boundaries: imports crossing a line, module cycles, the largest knot", "                                      of files; a ratchet over the set of violations (--adopt writes the first baseline);", "                                      --mermaid prints one boundary as a Mermaid flowchart (crossings dotted red)"],
-  beyond: ["import graph"],
+  facts: ["import"],
   examples: ["boundaries", "boundaries layers --json", "boundaries layers --mermaid"],
   see: ["domains", "verify", "lint"],
   run: boundariesRun,

@@ -27,7 +27,7 @@ export const command: Command = {
   usage: ["ratchets [--update] [--json]", "ratchets --baselines [--json]        held numbers already checked in, and whether a ratchet gates each"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["verify", "readings"],
-  beyond: ["baseline writes"],
+  acts: ["write files"],
   examples: ["ratchets", "ratchets --update"],
   see: ["ratchet", "verify", "measure"],
   run: ratchetsRun,

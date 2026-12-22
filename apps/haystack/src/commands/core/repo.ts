@@ -31,19 +31,16 @@ function trunkOf(root: string, declared?: string) {
 
 async function portrait(call: Call) {
   const ctx = await call.context();
-  const { recon } = await import("../../recon.ts");
+  const { askedAll, report } = await import("../../asking.ts");
   const days = one(call.o, "days") ? Number(one(call.o, "days")) : 30;
-  const r = await recon(ctx.root, days);
+  const FILES = { sql: "select path, kind, lines from file where kind in ('code', 'test') order by lines desc, path" };
+  // Without history (not a git repository, or --pure) the files still answer.
+  const answers = (await askedAll(ctx, [FILES, report(ctx, "hot-files", { days }), report(ctx, "code-risk")])) ?? (await askedAll(ctx, [FILES]))!;
+  const [files, hotspots = [], risk = []] = answers.map((a) => a.rows) as [{ path: string; kind: string; lines: number }[], { path: string; commits: number; defects_fixed: number }[]?, { component: string; mean_rank: number }[]?];
+  const [code, tests] = ["code", "test"].map((k) => files.filter((f) => f.kind === k)) as [typeof files, typeof files];
   const dirty = git(ctx.root, "status", "--porcelain", "--untracked-files=no").out.split("\n").filter(Boolean).length;
   const head = git(ctx.root, "rev-parse", "--short", "HEAD").out || null;
   const t = trunkOf(ctx.root, ctx.config.land?.trunk);
-  // Lines: recon sizes only the largest few, so count the source lines again over the tracked source files.
-  const source = git(ctx.root, "ls-files").out.split("\n").filter((p) => /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/.test(p) && !/\.(test|spec)\.|(^|\/)(test|tests|__tests__)\//.test(p));
-  let lines = 0;
-  for (const p of source) {
-    const f = Bun.file(`${ctx.root}/${p}`);
-    if ((await f.exists()) && f.size < 1_000_000) lines += (await f.text()).split("\n").length;
-  }
   let domains: { module: string; risk: number; class: string }[] = [];
   const boundaries: { name: string; status: string; violations: number }[] = [];
   const all = ctx.config.boundary ?? {};
@@ -61,11 +58,12 @@ async function portrait(call: Call) {
   }
   return {
     project: { name: basename(ctx.root), branch: t.branch, head, dirty },
-    code: { source_files: r.tests.source_files, lines },
-    tests: r.tests,
-    largest: r.largest.slice(0, 3),
-    hotspots: r.hotspots,
-    window_days: r.window_days,
+    code: { source_files: code.length, lines: code.reduce((n, f) => n + f.lines, 0) },
+    tests: { files: tests.length, source_files: code.length, ratio: code.length ? +(tests.length / code.length).toFixed(2) : 0 },
+    largest: files.slice(0, 3).map(({ path, lines }) => ({ path, lines })),
+    hotspots: hotspots.slice(0, 8).map(({ path, commits, defects_fixed }) => ({ path, commits, defects_fixed })),
+    window_days: days,
+    risk: risk.map((r) => ({ component: r.component, mean_rank: r.mean_rank })),
     domains,
     boundaries,
     trunk: t,
@@ -78,7 +76,8 @@ function render(p: Portrait): string {
   const out = [`${p.project.name} · ${p.project.branch ?? "no branch"} @ ${p.project.head ?? "no commits"}${p.project.dirty ? ` (+${p.project.dirty} uncommitted)` : ""}`];
   out.push(`  code       ${p.code.source_files} source files, ${p.code.lines} lines · tests ${p.tests.files} files (${p.tests.ratio} to source)`);
   out.push(`  largest    ${p.largest.map((l) => `${l.path} ${l.lines}`).join(" · ") || "none"}`);
-  out.push(`  hotspots   ${p.hotspots.slice(0, 3).map((h) => `${h.path} ×${h.commits}`).join(" · ") || "none"} (last ${p.window_days}d)`);
+  out.push(`  hotspots   ${p.hotspots.slice(0, 3).map((h) => `${h.path} ×${h.commits}${h.defects_fixed ? ` (${h.defects_fixed} defect${h.defects_fixed === 1 ? "" : "s"} fixed)` : ""}`).join(" · ") || "none"} (last ${p.window_days}d)`);
+  if (p.risk.length > 1) out.push(`  riskiest   ${p.risk.slice(0, 3).map((r) => r.component).join(" · ")} (hs facts report code-risk)`);
   if (p.domains.length) out.push(`  domains    ${p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `risk ${d.risk}`}`).join(" · ")}`);
   if (p.boundaries.length) {
     const v = p.boundaries.reduce((n, b) => n + b.violations, 0);
@@ -133,9 +132,12 @@ async function repoRun(call: Call): Promise<number | undefined> {
   }
   if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));
   if (action === "domains" || action === "boundaries" || action === "hotspots") {
-    const p = await portrait(call);
-    if (action === "hotspots") console.log(p.hotspots.map((h) => `${h.path} ×${h.commits}`).join("\n") || "none");
-    else if (action === "domains") {
+    if (action === "hotspots") {
+      const days = Number(one(o, "days") ?? 30);
+      const { askedAll, report } = await import("../../asking.ts");
+      const hot = (await askedAll(ctx, [report(ctx, "hot-files", { days })]))?.[0];
+      console.log(hot ? (await import("../../fact-reports.ts")).table(hot, 20).join("\n") : "no history here");
+    } else if (action === "domains") {
       const D = await import("../../domains.ts");
       const all = ctx.config.boundary ?? {};
       const pick = D.pickBoundary(all, undefined);
@@ -165,7 +167,8 @@ export const command: Command = {
   usage: ["repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk", "repo tasks | domains | boundaries | hotspots", "                                      the repo: support tasks listed, or one section in full", "repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)", "repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply"],
   plumbing: { schema: REPO_SCHEMA, json: "object", exits: { 0: "the portrait, list or dry run was written, or the push succeeded", 1: "push refused (dirty worktree, not on trunk, no upstream) or failed", 2: "no such section or task (a message on stderr)" } },
   reads: ["config", "items"],
-  beyond: ["git", "files", "import graph"],
+  facts: ["trunk_commit", "file", "import"],
+  acts: ["move branches"],
   examples: ["repo", "repo hotspots", "repo push"],
   see: ["recon", "domains", "boundaries"],
   run: repoRun,

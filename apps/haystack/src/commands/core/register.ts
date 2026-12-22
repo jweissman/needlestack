@@ -27,7 +27,7 @@ export const command: Command = {
   booleans: ["why"],
   usage: ["register [--state S] [--kind K] [--pri P] [--capability C] [--where S] [--grep PATTERN] [--fields F] [--json]", "register --by F[,F]                  count the selected items by field (state, pri, kind, capability, facet, tag, owner, ...)", "register show ID [ID ...] [--why] [--json]   the row as written, the item as read, and where it lands in each view (--why: all of it)", "register history ID [--json]         where an item came from, what changed it, what closed it, who cites it", "register similar TEXT [--json]       the five items most like TEXT (add warns when a new item reads like an open one)", "register add [--id ID] --what TEXT [--kind K] [--pri P] [--capability C] [--section S]", "             (no --id: the next free ID)  [--initiative I] [--needs \"A B\"] [--owner agent|human] [--apply]", "register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)", "register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags", "register merge [--json] [--ratchet lower|higher] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused) into OURS; exit 1 on a conflict (docs/haystack/register.md)"],
   reads: ["items", "item"],
-  beyond: ["register writes"],
+  acts: ["write files"],
   examples: ["register --state open --pri P1", "register show NS-326", "register --by capability"],
   see: ["atlas", "lint", "sprint", "note"],
   run: registerRun,

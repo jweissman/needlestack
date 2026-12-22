@@ -66,6 +66,7 @@ where they say so.
 | --- | --- |
 | [2026-12-09: verify is one gate](decisions/2026-12-09-verify-is-one-gate.md) | **In force:** verify means the verify gate everywhere (hs, kernel, receipts, hsr); pure mode judges the same requirements from recorded observations, unknown where none |
 | [2026-12-21: a warehouse of facts](decisions/2026-12-21-a-warehouse-of-facts.md) | **In force:** `facts.db` (SQLite) holds history and joins as a rebuildable projection; GitHub is mirrored by one collector; everyday reads stay in memory. Reopens point 5 of reads are observations |
+| [2026-12-22: questions and commands](decisions/2026-12-22-questions-and-commands.md) | **In force:** facts are tables, a question is a selector, a report or SQL, and porcelain asks and adds words; what no plumbing gives is counted and may only fall. Replaces points 2 to 4 of where the code breaks |
 | [2026-12-21: a failed test gets one run alone](decisions/2026-12-21-a-failed-test-gets-one-run-alone.md) | **In force:** a landing runs each failed test file once by itself; a pass is recorded as a flake with the load. Never for a file the batch changed; never in CI. |
 | [2026-12-17: retire pals](decisions/2026-12-17-retire-pals.md) | **In force:** pals is retired and tagged `pals-final`; needle keeps what it imported; hs drops what served only pals |
 | [2026-12-09: haystack alone](decisions/2026-12-09-haystack-alone.md) | **In force:** needle and pals are frozen in this repository; hs is the product until it integrates. The workstreams are `hs streams` |

@@ -58,7 +58,7 @@ export const command: Command = {
   undo: { add: "lane remove: removes the working copy, keeps the branch", adopt: "lane remove: an adopted worktree is only released" },
   usage: ["lane list [--grep PATTERN] [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane remove can take", "lane add ID [--from REF] [--item I] [--path P] [--json]   (--json: {id, kind, branch, path}, for scripts)", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
     "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane prune                           remove integration worktrees left by landings that are no longer running", "lane remove ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
-  beyond: ["git worktrees"],
+  acts: ["make worktrees"],
   examples: ["lane list", "lane list --json"],
   see: ["land", "landing", "lease"],
   run: laneRun,

@@ -38,28 +38,18 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
   }
 }
 
-/** Asks, and prints the rows with what they cannot show. Only a question of what happened brings the warehouse up to date. */
+/** Asks, and prints the rows with what they cannot show. */
 async function answer(call: Call, ctx: Context, sql: string, params: Record<string, string | number>, report?: string, about = sql, dense = false): Promise<number> {
-  const q = await import("../../fact-reports.ts");
-  const { FACT_TABLES, warehousePath } = await import("../../warehouse.ts");
-  const { current } = await import("../../current.ts");
-  let path = ":memory:";
-  if ([...FACT_TABLES, "source"].some((t) => new RegExp(`(?<![.\\w])${t}\\b`, "i").test(about))) {
-    const db = await opened(ctx);
-    if (!db) return 1;
-    db.close();
-    path = warehousePath(ctx.root)!;
-  }
-  const now = await current(ctx, about);
-  const got = q.ask(path, sql, params, now.fill);
-  const ci = /\b(ci_run|ci_job|test_file|test_case)\b/.test(about);
-  const notes = [...now.notes, ...(ci ? q.caveats(path, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined) : [])];
-  if (call.json) console.log(JSON.stringify({ schema: 1, ...(report ? { report } : {}), params, ...got, notes }, null, 2));
-  else console.log([...q.table(got, 40, dense), ...notes.map((n) => `  · ${n}`)].join("\n"));
+  const { asked } = await import("../../asking.ts");
+  const got = await asked(ctx, sql, params, about);
+  if (!got) return console.error("hs facts: not a git repository, so hs keeps no history here"), 1;
+  const { notes, ...rows } = got;
+  if (call.json) console.log(JSON.stringify({ schema: 1, ...(report ? { report } : {}), params, ...rows, notes }, null, 2));
+  else console.log([...(await import("../../fact-reports.ts")).table(rows, 40, dense), ...notes.map((n) => `  · ${n}`)].join("\n"));
   return 0;
 }
 
-/** hs facts TABLE: the register's own flags over any table (ask.ts). */
+/** hs facts TABLE: the register's own flags over any table (table-sql.ts). */
 async function tableAsked(call: Call, table: string): Promise<number | undefined> {
   const { o } = call;
   const q = await import("../../fact-reports.ts");
@@ -74,7 +64,7 @@ async function tableAsked(call: Call, table: string): Promise<number | undefined
     console.error(`hs facts ${table}: "${o.words[2]}" is no word of it: a condition is --where "FIELD = VALUE"`);
     return 2;
   }
-  const { askSql } = await import("../../ask.ts");
+  const { askSql } = await import("../../table-sql.ts");
   const list = (flag: string) => {
     const said = one(o, flag)?.split(",").map((f) => f.trim()).filter(Boolean);
     if ((o.flags.has(flag) || o.values.has(flag)) && !said?.length) throw new q.QuestionError(`--${flag} needs a field, or fields separated by commas`);
@@ -159,7 +149,7 @@ export const command: Command = {
   group: "core",
   family: "repo",
   order: 125,
-  ids: { report: "reports.name", ...Object.fromEntries(["item", "capability", "pin", "proves", "ratchet", "spec", "reads", "changed", "receipt", "reading", "landing_change", "item_event", "item_commit", "number_event", "ci_job", "test_file", "test_case"].map((t) => [t, "rows.id"])) },
+  ids: { report: "reports.name", TABLE: "rows.id" },
   mode: "write",
   summary: "the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now",
   undo: { "": "none: it is a copy; delete facts.db and the next hs facts rebuilds it" },
@@ -178,7 +168,8 @@ export const command: Command = {
     "facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it",
     "                                      (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next",
   ],
-  beyond: ["receipts", "readings", "landings", "register history", "GitHub Actions"],
+  facts: ["receipt", "reading", "landing", "item_event", "trunk_commit", "ci_run"],
+  acts: ["ask GitHub"],
   examples: ["facts item --where \"state = open\" --by epic", "facts report item id=NS-674", "facts report failing-specs workflow=nightly.yml times=3 seconds=5"],
   see: ["stats", "measure", "landing", "ci"],
   run: factsRun,

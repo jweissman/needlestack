@@ -39,6 +39,6 @@ export const command: Command = {
   summary: "the standing deltas: each initiative's change this sprint against its per-sprint target",
   usage: ["initiatives [--sprint S-N] [--json]   each [initiative.NAME]: the measure at the sprint's start, now, the delta and the one needed;", "                                      met, missed or unknown (no reading at the start is never a pass)"],
   reads: ["config"],
-  beyond: ["readings", "sprint files"],
+  facts: ["reading", "sprint_item"],
   run: initiativesRun,
 };

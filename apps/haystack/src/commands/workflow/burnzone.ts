@@ -33,6 +33,6 @@ export const command: Command = {
   summary: "the work an agent may take with nobody watching, and what keeps the rest out",
   usage: ["burnzone [--where S] [--all] [--json] the tranche an agent may work with nobody watching (agent-owned, ready,", "                                      not P0, not protected, checkable), and near items with what keeps each out"],
   reads: ["items", "sprint"],
-  beyond: ["lanes"],
+  facts: ["lane"],
   run: burnzoneRun,
 };

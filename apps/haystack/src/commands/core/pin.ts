@@ -13,7 +13,7 @@ export const command: Command = {
   undo: { add: "pin remove: takes it out of .haystack; refused while a gate requires it" },
   usage: ["pin [--grep PATTERN]   the pins (those that match)", "pin NAME [--json]", "pin NAME --run", "pin add NAME --command C [--description D] [--inputs \"glob,glob\"] [--apply]", "pin remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   reads: ["config", "readings"],
-  beyond: ["check runs"],
+  acts: ["run what .haystack declares"],
   examples: ["pin NAME", "pin add NAME --command \"bun test x.test.ts\""],
   see: ["pins", "validate", "atlas"],
   run: pinlikeRun,

@@ -13,6 +13,38 @@ hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
 hs facts query 'select name, count(*) n from ci_job where conclusion = $c group by name' c=failure
 ```
 
+## Ask any table
+
+```sh
+hs facts item --where "state = open" --by epic                       # the flags of hs register, over any table
+hs facts test_file --where "failed > 0 and at >= -7d" --by file      # spec files that failed in CI this week, by how often
+hs facts receipt --where "status = failed" --fields at,capability --limit 5
+hs facts item --where "component = landing and pri <= P1" --ids | hs register show -
+```
+
+- `--where` takes a selector, as `hs register --where` does, and it means the same: `=`, `!=`, `~` (contains), `<` to `>=`, `in (…)`, `and`,
+  `or`, `not`. Letter case never matters, and the last part of a path is enough (`file = lamp.test.ts`).
+- A time (`at`, or a name ending in `_at`) compares with a date (`2026-12-01`) or an age (`-7d`, `-12h`, `-2w`).
+- `--by F,F` counts by one field or more; `--fields F,F` picks columns; `--order F` sorts, and `--order -F` turns it round; `--limit N` cuts.
+- Rows of tests, CI jobs and landings also carry when they happened, and tests and jobs their workflow, branch and commit.
+
+For more than one table, write SQL: `hs facts query`. A question asked twice deserves a name: `[report.NAME]`, below.
+
+## Where the code breaks, and what a gate costs
+
+```sh
+hs facts report hot-files          # code by the defects fixed in it, and how often it changes
+hs facts report code-risk          # the same by component, with pins and tests for its size
+hs facts report changes-together   # code files that keep changing in the same commits
+hs facts report defect-life        # days from filed to closed, by component, and what is open past the median
+hs facts report stale-capabilities # capabilities whose code moved on while their pinned specs did not
+hs facts report gate-cost          # time per gate and check, and failures that passed again with the same inputs
+hs facts report ratchets-moved     # the kept numbers this branch moves, tighter or looser
+```
+
+A defect counts as fixed by a commit whose subject starts with its id. Components are the modules of `[boundary.components]`, or of the
+first boundary with edges; with `files = []` a boundary only names parts and judges no import.
+
 ## What happened to an item
 
 ```sh
@@ -53,7 +85,7 @@ A question can also name the current state of this checkout, and join it to the 
 
 | Table | One row for each |
 | --- | --- |
-| `item` | register item, with the capability it belongs to |
+| `item` | register item, with its capability, components, stream, facet and epics |
 | `capability` | capability of the atlas, with its section |
 | `pin` | proof of a pin: the claim, its spec and its test |
 | `proves` | item and spec that proves it, with the pin and test between them |
@@ -61,6 +93,11 @@ A question can also name the current state of this checkout, and join it to the 
 | `spec` | spec that a pin names or `hs proofs` has recorded: proved, failed or must run, and why |
 | `reads` | thing a recorded spec read: a `file`, or a `list` of names, whose path is then a GLOB pattern |
 | `changed` | file that differs from the trunk, committed or not |
+| `file` | committed file: code, test, doc or data, its component and its lines |
+| `import` | import your boundaries read, with the modules at both ends |
+| `moved` | kept number that differs from the trunk's |
+| `note`, `lane`, `decision` | note, lane and decision record |
+| `sprint_item` | item a sprint planned, with its stream |
 
 ```sh
 hs facts report at-stake                            # the specs that read what you changed, and the pins they prove

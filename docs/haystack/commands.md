@@ -127,7 +127,8 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items · beyond the kernel: receipts, lanes, landing queue, notes, design docs, the [plan] command
+  needs     kernel summary, items · facts receipt, lane, queue_event, note · no plumbing gives design docs
+  does      run what .haystack declares
 
   examples  hs next
             hs next --json
@@ -149,7 +150,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items, sprint · beyond the kernel: history, receipts, health
+  needs     kernel summary, items, sprint · facts item_event, receipt · no plumbing gives health
 
   examples  hs stats
             hs stats register
@@ -174,7 +175,8 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
 
   family    repo: the code and its history, looked at
   mode      run: runs a named capability and leaves a receipt
-  needs     kernel config, items · beyond the kernel: git, files, import graph
+  needs     kernel config, items · facts trunk_commit, file, import
+  does      move branches
 
   examples  hs repo
             hs repo hotspots
@@ -205,7 +207,8 @@ hs register — the register: list, show one, add or set (dry run unless --apply
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply
-  needs     kernel items, item · beyond the kernel: register writes
+  needs     kernel items, item
+  does      write files
 
   examples  hs register --state open --pri P1
             hs register show NS-326
@@ -226,7 +229,7 @@ hs lint — can every downstream tool read the register and atlas?
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel items, atlas · beyond the kernel: lint
+  needs     kernel items, atlas · no plumbing gives lint
 
   examples  hs lint
             hs lint --strict --json
@@ -264,7 +267,8 @@ hs pins — the atlas pins: whether each claim's proof holds (--run runs them)
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins · beyond the kernel: proof runs
+  needs     kernel pins · facts spec
+  does      run what .haystack declares
 
   examples  hs pins
             hs pins --run
@@ -290,7 +294,8 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins · beyond the kernel: proof runs
+  needs     kernel pins · facts spec, reads, changed
+  does      run what .haystack declares
 
   examples  hs proofs
             hs proofs run all
@@ -314,7 +319,8 @@ hs pin — one pin: its definition and last reading; add, remove, run
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      plan: reads; writes only with --apply
-  needs     kernel config, readings · beyond the kernel: check runs
+  needs     kernel config, readings
+  does      run what .haystack declares
 
   examples  hs pin NAME
             hs pin add NAME --command "bun test x.test.ts"
@@ -334,7 +340,8 @@ hs ratchets — numbers that may only get better; --update tightens improved bas
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel verify, readings · beyond the kernel: baseline writes
+  needs     kernel verify, readings
+  does      write files
 
   examples  hs ratchets
             hs ratchets --update
@@ -362,7 +369,8 @@ hs ratchet — one ratchet: its definition, baseline and last reading; add, remo
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      plan: reads; writes only with --apply
-  needs     kernel config, readings · beyond the kernel: check runs
+  needs     kernel config, readings
+  does      run what .haystack declares
 
   examples  hs ratchet tests_haystack
             hs ratchet tests_haystack --trend
@@ -384,7 +392,8 @@ hs site — the docs site: built to a directory, or served live and read-only on
 
   family    repo: the code and its history, looked at
   mode      write: changes files at once, without a dry run
-  needs     no kernel operation yet · beyond the kernel: git
+  needs     facts trunk_commit
+  does      write files
 
   examples  hs site --serve
             hs site --serve --port 8080
@@ -407,7 +416,8 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      run: runs a named capability and leaves a receipt
-  needs     kernel pins, readings · beyond the kernel: check runs
+  needs     kernel pins, readings
+  does      run what .haystack declares
 
   examples  hs measure
             hs measure source_lines
@@ -427,6 +437,8 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
 
   hs facts [--json]                        what happened here, by table: rows, and the days they cover
                                            (facts.db is brought up to date from hs's logs and git first; it runs no check)
+  hs facts TABLE [--where S] [--by F[,F]] [--fields F[,F]] [--order [-]F] [--limit N] [--ids] [--json]   one table, asked as the register is:
+                                           hs facts test_file --where "failed > 0 and at >= -7d" --by file (docs/haystack/facts.md)
   hs facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;
                                            what your changes put at stake, one capability whole, pins that keep failing in CI;
                                            one item from first to last (item id=X-1), items whose proof is red (broken-items), what items cost and moved
@@ -439,12 +451,13 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
 
   family    repo: the code and its history, looked at
   mode      write: changes files at once, without a dry run
-  needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history, GitHub Actions
+  needs     facts receipt, reading, landing, item_event, trunk_commit, ci_run
+  does      ask GitHub
 
-  examples  hs facts report item id=NS-674
-            hs facts report at-stake
+  examples  hs facts item --where "state = open" --by epic
+            hs facts report item id=NS-674
             hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
-  ids       --ids prints the ids alone, one a line (hs facts report); a command that takes ids reads them from stdin as -
+  ids       --ids prints the ids alone, one a line (hs facts report, hs facts TABLE); a command that takes ids reads them from stdin as -
   see also  hs stats, hs measure, hs landing, hs ci
   near      hs repo, hs site, hs domains, hs upkeep, hs recon
   undo      none: it is a copy; delete facts.db and the next hs facts rebuilds it
@@ -462,7 +475,8 @@ hs validate — run the proofs the pins about an item, capability or aspect clai
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins · beyond the kernel: proof runs
+  needs     kernel pins · facts spec
+  does      run what .haystack declares
 
   examples  hs validate NS-326
             hs validate all --json
@@ -504,7 +518,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     no kernel operation yet · beyond the kernel: import graph
+  needs     facts import
 
   examples  hs boundaries
             hs boundaries layers --json
@@ -526,7 +540,8 @@ hs release — the release: what it would hold, its version and preconditions; -
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
-  needs     kernel items, config · beyond the kernel: git, gh
+  needs     kernel items, config · facts trunk_commit, ci_run
+  does      ask GitHub
 
   examples  hs release
             hs release --gate
@@ -547,7 +562,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
 
   family    repo: the code and its history, looked at
   mode      show: reads only
-  needs     kernel items, config · beyond the kernel: import graph, git log
+  needs     kernel items, config · facts import, file_change
 
   examples  hs domains
             hs domains --mermaid
@@ -568,7 +583,7 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel atlas, items, pins, readings · beyond the kernel: git diff
+  needs     kernel atlas, items, pins, readings · facts changed
 
   examples  hs ci --base main
             hs ci --workflow
@@ -586,7 +601,7 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
 
   family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel atlas, pins · beyond the kernel: git diff, receipts
+  needs     kernel atlas, pins · facts changed, receipt
 
   examples  hs assess --base main
             hs assess --run --json
@@ -605,7 +620,8 @@ hs init — what hs found here: one register, your tasks, CI (--apply keeps it)
 
   family    adoption: starting, adopting and leaving hs
   mode      plan: reads; writes only with --apply
-  needs     no kernel operation yet · beyond the kernel: files
+  needs     facts file
+  does      write files
 
   examples  hs init
             hs init --apply
@@ -635,7 +651,8 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
 
   family    adoption: starting, adopting and leaving hs
   mode      plan: reads; writes only with --apply
-  needs     no kernel operation yet · beyond the kernel: check runs, git worktree, files
+  needs     facts file
+  does      run what .haystack declares, make worktrees, write files
 
   examples  hs adopt provider --command "bun test"
             hs adopt parity
@@ -656,7 +673,8 @@ hs provider — check a provider before adopting it: its manifest, its process, 
 
   family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     no kernel operation yet · beyond the kernel: check runs, git worktree
+  needs     nothing of the repository
+  does      run what .haystack declares, make worktrees
 
   examples  hs provider check --command "bun test"
             hs provider check --name tests --json
@@ -675,7 +693,7 @@ hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false
 
   family    repo: the code and its history, looked at
   mode      show: reads only
-  needs     no kernel operation yet · beyond the kernel: git history
+  needs     facts trunk_commit, file_change
 
   examples  hs upkeep
             hs upkeep --days 30 --json
@@ -696,7 +714,8 @@ hs update — replace the installed hs with the newest release, checked, both fi
 
   family    adoption: starting, adopting and leaving hs
   mode      write: changes files at once, without a dry run
-  needs     no kernel operation yet · beyond the kernel: the releases on GitHub, or $HS_RELEASES, the running processes
+  needs     nothing of the repository
+  does      ask GitHub, stop processes
 
   examples  hs update
             hs update --check
@@ -742,7 +761,8 @@ hs note — write down a raw complaint or observation for triage
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      write: changes files at once, without a dry run
-  needs     no kernel operation yet · beyond the kernel: notes writes
+  needs     nothing of the repository
+  does      write files
 
   examples  hs note -m "lint is slow on a large register"
   see also  hs notes, hs register
@@ -764,7 +784,8 @@ hs plan — size a piece of work, find its register rows, propose the missing on
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
-  needs     kernel items, atlas · beyond the kernel: git history, docs, an optional advisor command
+  needs     kernel items, atlas · facts trunk_commit, file_change · no plumbing gives docs
+  does      run what .haystack declares
 
   examples  hs plan "landing queue that survives a crash"
             hs plan "faster stats" --verbose
@@ -805,7 +826,7 @@ hs decide — every open question that needs a person's ruling, one line each; r
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
-  needs     kernel items · beyond the kernel: notes, design docs, decision records
+  needs     kernel items · facts note, decision · no plumbing gives design docs
 
   examples  hs decide
             hs decide D1 --ruling "ship it" --apply
@@ -826,7 +847,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
-  needs     no kernel operation yet · beyond the kernel: decision records
+  needs     facts decision
 
   examples  hs decisions
             hs decisions --grep landing
@@ -881,7 +902,8 @@ hs lane — working copies for work in flight: list, add, adopt, remove, prune
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      write: changes files at once, without a dry run
-  needs     no kernel operation yet · beyond the kernel: git worktrees
+  needs     nothing of the repository
+  does      make worktrees
 
   examples  hs lane list
             hs lane list --json
@@ -904,7 +926,8 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
-  needs     no kernel operation yet · beyond the kernel: git branches, lease file
+  needs     no plumbing gives leases
+  does      move branches, write files
 
   examples  hs lease list
             hs lease ids --lane help --count 20
@@ -926,7 +949,8 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      land: moves trunk
-  needs     no kernel operation yet · beyond the kernel: git
+  needs     facts lane, landing
+  does      move branches, make worktrees, run what .haystack declares
 
   examples  hs land --dry-run
             hs land --dry-run --json
@@ -961,7 +985,8 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
-  needs     no kernel operation yet · beyond the kernel: git
+  needs     facts queue_event, landing
+  does      move branches
 
   examples  hs landing queue
             hs landing history --days 3
@@ -1020,7 +1045,7 @@ hs recon — a repository portrait: areas, tests, hotspots, largest, authorship
 
   family    repo: the code and its history, looked at
   mode      show: reads only
-  needs     no kernel operation yet · beyond the kernel: git history, files
+  needs     facts trunk_commit, file_change, file
 
   examples  hs recon
             hs recon --days 90
@@ -1057,7 +1082,7 @@ hs ideas — the ideas: register, pin, ratchet, boundary, measure, gate, task
 
   family    adoption: starting, adopting and leaving hs
   mode      show: reads only
-  needs     no kernel operation yet
+  needs     nothing of the repository
 
   examples  hs ideas
   see also  hs help, hs tutor
@@ -1152,7 +1177,8 @@ hs run — run a capability by name (also: hs NAME)
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      run: runs a named capability and leaves a receipt
-  needs     no kernel operation yet
+  needs     facts receipt
+  does      run what .haystack declares
 
   examples  hs run verify
             hs run repo:test --json
@@ -1218,7 +1244,7 @@ hs state — what hs keeps in <git-dir>/haystack, by class
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
-  needs     no kernel operation yet · beyond the kernel: state
+  needs     no plumbing gives state
 
   examples  hs state
             hs state --json

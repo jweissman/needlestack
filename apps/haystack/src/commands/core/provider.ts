@@ -40,7 +40,7 @@ export const command: Command = {
     "provider check --command CMD | --name NAME [--timeout S] [--no-worktree] [--json]",
     "                                      run a provider as hs will and say everything wrong with it; accepts nothing, writes no census",
   ],
-  beyond: ["check runs", "git worktree"],
+  acts: ["run what .haystack declares", "make worktrees"],
   examples: ["provider check --command \"bun test\"", "provider check --name tests --json"],
   see: ["adopt", "gate"],
   run: providerRun,

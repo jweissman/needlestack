@@ -74,7 +74,7 @@ test("every command that lists things with ids says where they are, and the plac
   const missing: string[] = [];
   await Promise.all(listings.flatMap((c) => Object.entries(c.ids ?? { "": "" }).map(async ([word, path]) => {
     if (["add", "similar"].includes(word)) return;
-    const p = Bun.spawn([process.execPath, CLI, "--root", root, c.name, ...(word ? [word] : []), "--json"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const p = Bun.spawn([process.execPath, CLI, "--root", root, c.name, ...(word === "TABLE" ? ["item"] : word ? [word] : []), "--json"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     const answer = await new Response(p.stdout).json().catch(() => undefined);
     if (c.ids && idsAt(answer, path) === undefined) missing.push(`${c.name} ${word}: no ${path}`);
     // A command whose answer is a list of things with an id owes its ids.

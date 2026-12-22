@@ -32,6 +32,6 @@ export const command: Command = {
   summary: "open defects and friction in work order",
   usage: ["punchlist [--kind K] [--why] [--json] open defects and friction in work order: P0s, then severity × impact"],
   reads: ["items", "atlas"],
-  beyond: ["history"],
+  facts: ["item_event"],
   run: punchlistRun,
 };

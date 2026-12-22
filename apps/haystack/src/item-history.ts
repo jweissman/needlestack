@@ -141,15 +141,31 @@ async function refreshOne(root: string, config: HaystackConfig, name: string, p:
 }
 
 const ID = /(?<![\w-])[A-Z][A-Z0-9]*-\d+(?![\w-])/g;
-/** The commits since `from` (all of them, without it) whose subject names an item, or anything that is written like one. */
-export async function namingCommits(root: string, from: string | undefined, to: string): Promise<[item: string, sha: string, at: string, subject: string][]> {
-  const log = await git(root, ["log", "--format=%H%x09%cI%x09%s", from ? `${from}..${to}` : to, "--"]);
-  return log.out.split("\n").flatMap((l) => {
-    const [sha, at, ...rest] = l.split("\t");
-    const subject = rest.join("\t");
-    return [...new Set(subject.match(ID) ?? [])].map((id): [string, string, string, string] => [id, sha!, at!, subject]);
+export interface TrunkCommit { sha: string; at: string; subject: string; changes: [path: string, added: number | null, removed: number | null][] }
+
+/**
+ * The commits since `from` (all of them, without it) and the files each changed; a merge says nothing of its own. A partial clone may not hold the
+ * old versions, and counting their lines would fetch them all: there the files are named and the lines are not known.
+ */
+export async function trunkCommits(root: string, from: string | undefined, to: string): Promise<TrunkCommit[]> {
+  const partial = (await git(root, ["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"])).out.trim() !== "";
+  const log = await git(root, ["log", partial ? "--name-only" : "--numstat", "--no-renames", "-z", "--format=%x01%H%x09%cI%x09%s%x02", from ? `${from}..${to}` : to, "--"]);
+  return log.out.split("\u0001").filter((c) => c.includes("\u0002")).map((c) => {
+    const [head, files] = c.split("\u0002") as [string, string];
+    const [sha, at, ...subject] = head.split("\t");
+    const changes = files.split("\0").map((l) => l.trim()).filter(Boolean).map((l): TrunkCommit["changes"][number] => {
+      const m = partial ? null : /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(l);
+      return m ? [m[3]!, m[1] === "-" ? null : Number(m[1]), m[2] === "-" ? null : Number(m[2])] : [l, null, null];
+    });
+    return { sha: sha!, at: at!, subject: subject.join("\t"), changes };
   });
 }
+
+/** What a subject names, or anything that is written like an item. */
+export const named = (subject: string): string[] => [...new Set(subject.match(ID) ?? [])];
+
+/** The items a subject starts with: those the commit is the work of ("NS-1 NS-2: …"), not those it mentions. */
+export const leading = (subject: string): string[] => named(/^(?:[A-Z][A-Z0-9]*-\d+(?:[\s,&+]+|(?=\W|$)))+/.exec(subject)?.[0] ?? "");
 
 /** Every number in a JSON value by its path; `.value` at an end is left out, since {"value": 3} is how a kept number is usually written. */
 export function numbersIn(v: unknown, at = "", out = new Map<string, number>()): Map<string, number> {
@@ -162,7 +178,7 @@ export function numbersIn(v: unknown, at = "", out = new Map<string, number>()):
 export const numberFiles = (config: HaystackConfig): string[] =>
   [...new Set([...Object.values(config.ratchet ?? {}).flatMap((r) => [r.baseline, r.source]).filter((p) => p?.endsWith(".json")) as string[], ...(config.facts?.numbers ?? [])])].sort();
 
-/** Brings item_commit and number_event up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
+/** Brings the trunk's commits, the files they changed, the items they name and the numbers they moved up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
 export async function readTrunk(root: string, config: HaystackConfig, known: Map<string, { head: string }>): Promise<(db: Database, now: string) => void> {
   const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkOf(root)])).out.trim();
   if (!to) return () => {};
@@ -175,7 +191,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
   };
   const LOG = "git:log";
   const start = await from(LOG);
-  const commits = start === to ? [] : await namingCommits(root, start, to);
+  const commits = start === to ? [] : await trunkCommits(root, start, to);
   const files = await Promise.all(numberFiles(config).map(async (file) => {
     const source = `git:${file}`;
     const had = await from(source);
@@ -199,9 +215,16 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
   return (db, now) => {
     const keep = db.prepare("insert or replace into source values (?, ?, ?, ?)");
     if (start !== to) {
-      if (!start) db.run("delete from item_commit");
-      const put = db.prepare("insert into item_commit values (?, ?, ?, ?, ?)");
-      for (const c of commits) put.run(LOG, ...c);
+      if (!start) for (const t of ["item_commit", "trunk_commit", "file_change"]) db.run(`delete from ${t}`);
+      const put = db.prepare("insert into trunk_commit values (?, ?, ?, ?)");
+      const item = db.prepare("insert into item_commit values (?, ?, ?, ?, ?, ?)");
+      const change = db.prepare("insert into file_change values (?, ?, ?, ?, ?, ?)");
+      for (const c of commits) {
+        put.run(LOG, c.sha, c.at, c.subject);
+        const own = new Set(leading(c.subject));
+        for (const id of named(c.subject)) item.run(LOG, id, c.sha, c.at, c.subject, Number(own.has(id)));
+        for (const f of c.changes) change.run(LOG, c.sha, c.at, ...f);
+      }
       keep.run(LOG, 0, to, now);
     }
     const put = db.prepare("insert into number_event values (?, ?, ?, ?, ?, ?, ?)");
@@ -212,7 +235,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
       keep.run(f.source, 0, to, now);
     }
     // A file no longer named keeps nothing.
-    const named = new Set(numberFiles(config).map((f) => `git:${f}`));
-    for (const { source } of db.query("select distinct source from number_event").all() as { source: string }[]) if (!named.has(source)) db.run("delete from number_event where source = ?", [source]), db.run("delete from source where path = ?", [source]);
+    const wanted = new Set(numberFiles(config).map((f) => `git:${f}`));
+    for (const { source } of db.query("select distinct source from number_event").all() as { source: string }[]) if (!wanted.has(source)) db.run("delete from number_event where source = ?", [source]), db.run("delete from source where path = ?", [source]);
   };
 }

@@ -62,6 +62,7 @@ export const command: Command = {
   examples: ["decide", "decide D1 --ruling \"ship it\" --apply"],
   see: ["decisions"],
   reads: ["items"],
-  beyond: ["notes", "design docs", "decision records"],
+  facts: ["note", "decision"],
+  beyond: ["design docs"],
   run: decideRun,
 };

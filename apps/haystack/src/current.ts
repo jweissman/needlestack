@@ -5,19 +5,42 @@
 // is kept in facts.db, which lanes share, and nothing can be out of date.
 
 import type { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
+import { extname, join } from "node:path";
 import { allCapabilities, placer } from "./atlas.ts";
+import { pickBoundary, place as placeItems } from "./domains.ts";
 import { factsOf, measureRatchets, providedRatchets, type RunContext } from "./execute.ts";
 import { readAtlas } from "./facts.ts";
+import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
+import { numberFiles, numbersIn } from "./item-history.ts";
 import { statusZ } from "./gitmemo.ts";
-import { trunkOf } from "./lanes.ts";
+import { listLanes, trunkOf } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { collecting, observed, observing } from "./observation.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
-import { valuesOf, viewOf } from "./sprint.ts";
+import { readNotes } from "./notes.ts";
+import { readDecisions } from "./decisions.ts";
+import { readSprints, valuesOf, viewOf } from "./sprint.ts";
 
 export const namesIn = (sql: string): Name[] => (Object.keys(CURRENT) as Name[]).filter((t) => new RegExp(`(?<![.\\w])${t}\\b`, "i").test(sql));
+
+/** The repository's parts: [boundary.components], else the first boundary with edges, as `hs domains` chooses. */
+export function componentsOf(config: RunContext["config"]): BoundaryConfig | undefined {
+  const all = (config.boundary ?? {}) as Record<string, BoundaryConfig>;
+  return all.components ?? all[pickBoundary(all)?.name ?? ""];
+}
+
+const DOC = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".html"]);
+const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".py", ".go", ".rb", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".sh", ".sql", ".css", ".scss", ".vue", ".svelte", ".glsl", ".wgsl"]);
+/** What a file is for, by its name: test files say so in their name or their directory. */
+export const kindOf = (path: string): string => {
+  const ext = extname(path).toLowerCase();
+  if (DOC.has(ext)) return "doc";
+  if (!CODE.has(ext)) return "data";
+  return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
+};
 
 /** What a read that may not start a provider sees: each one's last accepted result, and at which revision. */
 async function accepted(root: string, config: RunContext["config"]) {
@@ -39,8 +62,11 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     notes.push(...says);
     const place = placer(atlas, config.atlas?.aliases);
     const view = viewOf(config);
+    const component = new Map<string, string[]>();
+    const parts = componentsOf(config);
+    if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
-    rows.item?.push(...register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what]));
+    rows.item?.push(...register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what]));
     const pins: unknown[][] = [];
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
@@ -68,7 +94,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     if (observing(ctx) && config.provider) notes.push("a provider's ratchets are not here: hs facts, asked by a person, reads them");
     // Read as last recorded: a question runs no measure. A provider's come with its facts.
     const all = [...(await measureRatchets(observed({ ...context, revision, config: { ...config, provider: undefined } }))), ...(await providedRatchets(ctx))];
-    rows.ratchet.push(...all.map((r) => [r.name, r.status, r.reading, r.baseline, r.compare, r.detail]));
+    rows.ratchet.push(...all.map((r) => [r.name, r.status, r.reading, r.baseline, r.compare, r.file ?? config.ratchet?.[r.name]?.baseline ?? config.ratchet?.[r.name]?.source, r.detail]));
   }
   rows.reads?.push(...recordedReads(root).rows());
   if (wanted.has("changed")) {
@@ -84,6 +110,44 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
       if (!how.has(path) || code.includes("D")) how.set(path, code.includes("D") ? "D" : /[?ARC]/.test(code) ? "A" : "M");
     }
     rows.changed.push(...how);
+  }
+  if (wanted.has("import"))
+    for (const [name, b] of Object.entries(config.boundary ?? {}) as [string, BoundaryConfig][])
+      if (b.files?.length !== 0) rows.import.push(...(await importGraph(root, b)).map((e) => [e.from, e.to, e.a, e.b, name]));
+  rows.note?.push(...(wanted.has("note") ? await readNotes(root, config.register) : []).map((n) => [n.at, n.author, n.triaged, n.line, n.text]));
+  if (wanted.has("lane")) {
+    const states = new Map((await readRegister(root, config.register)).items.map((i) => [i.id, i.state as string]));
+    rows.lane.push(...(await listLanes(root)).map((l) => [l.id, l.item, l.item && states.get(l.item), l.branch, l.ahead, l.behind, l.done, l.created, l.kind, l.path]));
+  }
+  rows.decision?.push(...(wanted.has("decision") ? await readDecisions(root) : []).map((d) => [d.name, d.date, d.title, d.supersedes, d.path]));
+  if (wanted.has("sprint_item")) for (const s of readSprints(root, config)) for (const t of s.streams) rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
+  if (wanted.has("file")) {
+    const parts = componentsOf(config);
+    for (const path of (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) {
+      const kind = kindOf(path);
+      let lines: number | null = null;
+      try {
+        // Only what is read by people and compilers is counted: a data file can be huge, and its lines say nothing.
+        if (kind !== "data") {
+          const text = readFileSync(join(root, path));
+          lines = 0;
+          for (let at = text.indexOf(10); at >= 0; at = text.indexOf(10, at + 1)) lines++;
+        }
+      } catch {
+        continue; // deleted here, or a link to nothing
+      }
+      // A test belongs with what it tests: atlas.test.ts is where atlas.ts is.
+      rows.file.push([path, kind, parts && moduleOf(path.replace(/[._-](test|spec)(?=\.[^.]+$)/, ""), parts.modules), lines]);
+    }
+  }
+  if (wanted.has("moved")) {
+    const base = gitRaw(root, "merge-base", trunkOf(root), "HEAD")?.trim();
+    const read = (text: () => string | undefined) => { try { return numbersIn(JSON.parse(text() ?? "")); } catch { return new Map<string, number>(); } };
+    for (const file of base ? numberFiles(config) : []) {
+      const was = read(() => gitRaw(root, "show", `${base}:${file}`));
+      const now = read(() => readFileSync(join(root, file), "utf8"));
+      for (const name of new Set([...was.keys(), ...now.keys()])) if (was.get(name) !== now.get(name)) rows.moved.push([file, name, was.get(name), now.get(name)]);
+    }
   }
   return {
     notes,

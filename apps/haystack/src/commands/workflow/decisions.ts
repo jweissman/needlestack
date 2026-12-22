@@ -36,6 +36,6 @@ export const command: Command = {
   usage: ["decisions [--grep PATTERN] [--json]   each record: date, title, what it supersedes", "decisions NAME|DATE                  one record in full (a unique part of its name will do)"],
   examples: ["decisions", "decisions --grep landing", "decisions 2026-12-09-haystack-alone"],
   see: ["decide"],
-  beyond: ["decision records"],
+  facts: ["decision"],
   run: decisionsRun,
 };

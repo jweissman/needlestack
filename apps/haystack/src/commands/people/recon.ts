@@ -25,7 +25,7 @@ export const command: Command = {
   mode: "show",
   summary: "a repository portrait: areas, tests, hotspots, largest, authorship",
   usage: ["recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship"],
-  beyond: ["git history", "files"],
+  facts: ["trunk_commit", "file_change", "file"],
   examples: ["recon", "recon --days 90"],
   see: ["repo", "domains", "stats"],
   run: reconRun,

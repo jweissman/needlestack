@@ -21,6 +21,6 @@ export const command: Command = {
   summary: "what needs you now, what is being watched, and that the rest is quiet",
   usage: ["attention [--json]                    what needs you now, what is being watched, and that the rest is quiet"],
   reads: ["items", "verify"],
-  beyond: ["receipts", "lanes"],
+  facts: ["receipt", "lane"],
   run: attentionRun,
 };

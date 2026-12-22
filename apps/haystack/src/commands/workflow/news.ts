@@ -37,6 +37,6 @@ export const command: Command = {
   summary: "eight lines at most: the mission, the riskiest piece, what landed, what needs a decision, trunk",
   usage: ["news [--since REF | --days N] [--json]  at most eight lines, most important first, each from evidence (default: the last day)"],
   reads: ["items", "mission"],
-  beyond: ["receipts", "history", "boundaries"],
+  facts: ["receipt", "item_event", "import"],
   run: newsRun,
 };

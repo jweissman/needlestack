@@ -51,8 +51,8 @@ async function help(words: string[], root: string): Promise<{ text: string; code
 /** A listing's ids alone, one a line (NS-663): its --json, read at the place it declares. */
 async function idsOnly(command: Command, call: Call): Promise<number> {
   const { captured, idsAt } = await import("./commands/ids.ts");
-  const path = command.ids?.[call.action ?? ""];
-  if (path === undefined) throw new Error(`hs ${command.name}${call.action ? ` ${call.action}` : ""} lists no ids (--ids works with ${Object.keys(command.ids ?? {}).map((w) => `hs ${command.name}${w && ` ${w}`}`).join(", ")})`);
+  const path = command.ids?.[call.action ?? ""] ?? (call.action && command.ids?.TABLE);
+  if (!path && path !== "") throw new Error(`hs ${command.name}${call.action ? ` ${call.action}` : ""} lists no ids (--ids works with ${Object.keys(command.ids ?? {}).map((w) => `hs ${command.name}${w && ` ${w}`}`).join(", ")})`);
   const { value, out } = await captured(() => command.run({ ...call, json: true, o: { ...call.o, flags: new Set([...call.o.flags, "json"]) } }));
   let ids: string[] | undefined;
   try {

@@ -51,7 +51,7 @@ export const command: Command = {
   usage: ["measure [--fresh] [--json]", "measure NAME", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
-  beyond: ["check runs"],
+  acts: ["run what .haystack declares"],
   examples: ["measure", "measure source_lines"],
   see: ["ratchet", "gate", "verify"],
   run: measureRun,

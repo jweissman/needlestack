@@ -18,7 +18,7 @@ const WITH: Record<string, { from: string; adds: string[] }> = {
 const PLUMBING = ["source", "key", "digest", "landing", "test_file"];
 /** The column whose words another command takes: what --ids prints. */
 const ID: Record<string, string> = {
-  item: "id", capability: "id", pin: "id", proves: "item", spec: "file", reads: "spec", changed: "path", ratchet: "name",
+  item: "id", capability: "id", pin: "id", proves: "item", spec: "file", reads: "spec", changed: "path", ratchet: "name", file: "path", moved: "name", lane: "id", decision: "name", sprint_item: "item", file_change: "path", trunk_commit: "sha",
   item_event: "item", item_commit: "item", landing_change: "item", number_event: "name", test_file: "file", test_case: "file", ci_job: "name", receipt: "capability", reading: "name",
 };
 export const idOf = (table: string): string | undefined => ID[table];
@@ -31,7 +31,7 @@ const split = (c: string) => `json_each(case when coalesce(${c}, '') = '' then '
 export function askSql(table: string, own: readonly string[], q: Ask): string {
   const names = [...new Set([...(WITH[table]?.adds ?? []).filter((c) => c === "file"), ...own, ...(WITH[table]?.adds ?? [])])];
   const sets = SETS[table] ?? [];
-  const cols = { names, sets, aliases: table === "item" ? { tag: "tags", epic: "epics" } : undefined };
+  const cols = { names, sets, aliases: table === "item" ? { tag: "tags", epic: "epics", component: "components" } : undefined };
   const real = (f: string) => cols.aliases?.[f as "tag"] ?? f;
   const from = WITH[table] ? `(${WITH[table].from})` : table;
   const where = q.where ? ` where (${selectorSql(q.where, cols)})` : "";

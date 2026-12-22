@@ -7,7 +7,8 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { START } from "./texts.ts";
-import { FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
+import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
+import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
@@ -44,17 +45,19 @@ test("help is generated from the registry: hs help all lists every listed comman
   expect((await Bun.file("apps/haystack/src/cli.ts").text()).split("\n").length).toBeLessThan(300);
 });
 
-test("each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)", () => {
-  const onKernel: string[] = [];
-  const gaps = new Map<string, string[]>();
+test("each command says what it is made of: kernel operations, tables of facts and acts by their real names, and what no plumbing gives (NS-295, NS-687)", () => {
+  const tables = [...Object.keys(CURRENT), ...FACT_TABLES] as string[];
+  const bare: string[] = [];
   for (const c of COMMANDS.all) {
-    if (c.hidden) continue;
-    if (c.reads?.length && !c.beyond?.length) onKernel.push(c.name);
-    for (const b of c.beyond ?? []) gaps.set(b, [...(gaps.get(b) ?? []), c.name]);
+    for (const f of c.facts ?? []) expect({ command: c.name, table: tables.includes(f) ? f : `no table ${f}` }).toEqual({ command: c.name, table: f });
+    for (const a of c.acts ?? []) expect(ACTS).toContain(a);
+    if (!c.hidden && !c.reads?.length && !c.facts?.length && !c.acts?.length && !c.beyond?.length) bare.push(c.name);
+    // Only a command that shows and does nothing else may leave its acts out.
+    if (["write", "run", "land"].includes(c.mode)) expect({ command: c.name, acts: (c.acts ?? []).length > 0 }).toEqual({ command: c.name, acts: true });
   }
-  expect(onKernel).toContain("atlas");
-  expect(onKernel).toContain("notes");
-  expect(gaps.get("history")).toContain("stats");
+  expect(bare).toEqual(["ideas"]); // the built-in ideas: nothing of the repository
+  expect(manPage(COMMANDS.find("next")!, COMMANDS)).toContain("needs     kernel summary, items · facts receipt, lane, queue_event, note · no plumbing gives design docs");
+  expect(manPage(COMMANDS.find("lane")!, COMMANDS)).toContain("does      make worktrees");
 });
 
 test("the registry is the directory: every file under commands/<group>/ is registered, and nothing else is (NS-382)", async () => {

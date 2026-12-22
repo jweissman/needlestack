@@ -838,7 +838,6 @@
     "cli/a-release-names-itself-a-source-archive-says-its-commit-and-the-docs-pin-package-json-s-version",
     "cli/an-installed-hs-replaces-itself-both-files-or-neither-and-cuts-no-running-hs-in-half",
     "cli/each-app-is-gated-on-its-own-tests-and-every-test-file-is-counted-by-exactly-one-app",
-    "cli/each-command-says-which-kernel-operations-it-is-made-of-and-what-it-reads-beyond-them",
     "cli/every-command-that-makes-something-names-what-undoes-it-and-nothing-undoes-what-no-command-makes",
     "cli/every-hs-command-is-one-entry-in-one-registry-and-help-is-generated-from-it",
     "cli/haystack-mcp-reads-and-orders-the-register",

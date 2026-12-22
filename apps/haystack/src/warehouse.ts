@@ -17,7 +17,7 @@ import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 5;
+export const SCHEMA = 7;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
@@ -33,7 +33,9 @@ create table landing (key text primary key, source text not null, at text, trunk
 create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
 create table landing_flake (landing text not null, source text not null, task text, file text, test text, load real);
 create table item_event (source text not null, item text, change text, from_state text, to_state text, at text, sha text, kind text, what text, subject text);
-create table item_commit (source text not null, item text, sha text, at text, subject text);
+create table item_commit (source text not null, item text, sha text, at text, subject text, leads integer);
+create table trunk_commit (source text not null, sha text, at text, subject text);
+create table file_change (source text not null, sha text, at text, path text, added integer, removed integer);
 create table number_event (source text not null, file text, name text, was real, value real, at text, sha text);
 create table ci_run (key text primary key, source text not null, run integer, attempt integer, workflow text, path text, event text, branch text, sha text, conclusion text,
   at text, completed_at text, observed_at text, reports text);
@@ -54,6 +56,8 @@ create index landing_item on landing_change (item);
 create index item_at on item_event (item, at);
 create index item_commit_item on item_commit (item, at);
 create index item_commit_sha on item_commit (sha);
+create index file_change_path on file_change (path, at);
+create index file_change_sha on file_change (sha);
 create index number_event_sha on number_event (sha);
 create index number_event_name on number_event (name, at);
 `;

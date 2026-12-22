@@ -155,6 +155,68 @@ from (select distinct item, spec from proves) p join cost c on c.file = p.spec g
 where n.was is not null and n.value is not null and c.item in (select id from item) and c.item like $item and n.file like $file and n.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days')
 and (n.was = 0 or max(n.value / n.was, n.was / nullif(n.value, 0)) >= $times or n.value = 0) order by abs(n.value - n.was) desc, n.name, c.item`,
   },
+  "hot-files": {
+    description: "code by the defects fixed in it (commits whose subject starts with a defect's id) and how often it changes, in the last $days days ($path may be a pattern)",
+    params: { days: 180, path: "%", kind: "code" },
+    sql: `with fix as (select distinct c.sha, c.item from item_commit c join item i on i.id = c.item where i.facet = 'defects' and c.leads)
+select f.path, f.component, f.lines, count(distinct x.item) defects_fixed, count(distinct h.sha) commits, sum(h.added + h.removed) lines_changed, substr(max(h.at), 1, 10) last_changed
+from file f join file_change h on h.path = f.path left join fix x on x.sha = h.sha
+where f.kind = $kind and f.path like $path and h.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days') group by f.path order by defects_fixed desc, commits desc, f.path`,
+  },
+  "changes-together": {
+    description: "pairs of code files that at least $times commits changed together in the last $days days, by how much of their work that is (commits over $most files are left out)",
+    params: { days: 180, times: 5, most: 20, share: 0.5 },
+    sql: `with small as (select h.sha, h.path from file_change h join file f on f.path = h.path and f.kind = 'code' where h.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days')
+and h.sha in (select sha from file_change group by sha having count(*) between 2 and $most)), alone as (select path, count(*) n from small group by path)
+select a.path, b.path with_path, count(*) together, round(1.0 * count(*) / min(x.n, y.n), 2) share from small a join small b on b.sha = a.sha and b.path > a.path
+join alone x on x.path = a.path join alone y on y.path = b.path group by a.path, b.path having together >= $times and share >= $share order by together desc, share desc, a.path`,
+  },
+  "code-risk": {
+    description: "components by where the code breaks: the mean rank of defects fixed, lines changed and few pins and tests, each for its size, over the last $days days (1 is the worst; a ranking, not a chance)",
+    params: { days: 180 },
+    sql: `with size as (select component, sum(case when kind = 'code' then lines else 0 end) lines from file where component is not null group by component having lines > 0),
+seen as (select f.component, h.sha, h.added + h.removed moved from file_change h join file f on f.path = h.path where f.kind = 'code' and h.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days')),
+fixed as (select s.component, count(distinct c.item) n from seen s join item_commit c on c.sha = s.sha join item i on i.id = c.item where i.facet = 'defects' and c.leads group by s.component),
+one as (select z.component, z.lines, coalesce((select n from fixed where component = z.component), 0) defects, coalesce((select sum(moved) from seen where component = z.component), 0) moved,
+(select count(distinct p.id) from pin p join file f on f.path = p.spec where f.component = z.component) pins, (select coalesce(sum(lines), 0) from file where kind = 'test' and component = z.component) tests from size z),
+each as (select component, lines, defects, 1000.0 * defects / lines defects_per_k, 1.0 * moved / lines churn, 1000.0 * pins / lines pins_per_k, 1.0 * tests / lines tests_per_line from one)
+select component, lines, defects defects_fixed, round(defects_per_k, 1) per_1000, round(churn, 2) changed_per_line, round(pins_per_k, 1) pins_per_1000, round(tests_per_line, 2) tests_per_line,
+round((rank() over (order by defects_per_k desc) + rank() over (order by churn desc) + rank() over (order by pins_per_k) + rank() over (order by tests_per_line)) / 4.0, 2) mean_rank from each order by mean_rank, component`,
+  },
+  "defect-life": {
+    description: "how long defects live, by component: days from filed to closed for those closed, and the open ones, with those older than the component's median ($by capability for the feature map's parts)",
+    params: { by: "component" },
+    sql: `with born as (select item, min(datetime(at)) at from item_event where change = 'created' group by item), died as (select item, max(datetime(at)) at from item_event where to_state = 'closed' group by item),
+life as (select coalesce(case when $by = 'capability' then i.capability else i.components end, '(none)') part, i.id, i.state = 'closed' closed, julianday(case when i.state = 'closed' then d.at else 'now' end) - julianday(b.at) days
+from item i join born b on b.item = i.id left join died d on d.item = i.id where i.facet = 'defects'),
+ranked as (select part, days, row_number() over (partition by part order by days) k, count(*) over (partition by part) n from life where closed and days is not null),
+middle as (select part, avg(days) days, max(n) closed from ranked where k in ((n + 1) / 2, (n + 2) / 2) group by part)
+select l.part, coalesce(m.closed, 0) closed, round(m.days, 1) median_days, sum(not l.closed) open, round(max(case when not l.closed then l.days end), 1) oldest_open_days,
+group_concat(case when not l.closed and l.days > coalesce(m.days, 0) then l.id end, ' ') open_past_median from life l left join middle m on m.part = l.part group by l.part order by open desc, closed desc, l.part`,
+  },
+  "gate-cost": {
+    description: "what each gate and check cost here in the last $days days: time run, times answered from a record, and failures that passed again with the same inputs",
+    params: { days: 30 },
+    sql: `with r as (select *, row_number() over (partition by capability order by duration_ms) k from receipt where at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $days || ' days')),
+again as (select a.capability, count(*) n from r a where a.status = 'failed' and a.inputs is not null and exists (select 1 from r b where b.capability = a.capability and b.inputs = a.inputs and b.status = 'passed' and b.at > a.at) group by a.capability)
+select r.capability, count(*) runs, sum(coalesce(execution, 'ran') <> 'ran') from_record, round(sum(case when coalesce(execution, 'ran') = 'ran' then duration_ms end) / 60000, 1) minutes,
+round(avg(case when coalesce(execution, 'ran') = 'ran' then duration_ms end) / 1000, 1) mean_s, round(max(duration_ms) / 1000, 1) longest_s, sum(status = 'failed') failed, coalesce(max(g.n), 0) then_passed
+from r left join again g on g.capability = r.capability group by r.capability order by minutes desc, runs desc, r.capability`,
+  },
+  "stale-capabilities": {
+    description: "capabilities whose items changed code in at least $commits commits since any spec that pins them last changed",
+    params: { commits: 5 },
+    sql: `with spec_at as (select p.capability, max(datetime(h.at)) at, count(distinct p.spec) specs from pin p left join file_change h on h.path = p.spec group by p.capability),
+work as (select distinct i.capability, c.sha, datetime(c.at) at from item_commit c join item i on i.id = c.item join file_change h on h.sha = c.sha join file f on f.path = h.path and f.kind = 'code' where c.leads)
+select w.capability, count(distinct w.sha) commits, substr(s.at, 1, 10) specs_changed, substr(max(w.at), 1, 10) code_changed, coalesce(s.specs, 0) specs from work w join capability k on k.id = w.capability
+left join spec_at s on s.capability = w.capability where w.at > coalesce(s.at, '') group by w.capability having count(distinct w.sha) >= $commits order by commits desc, w.capability`,
+  },
+  "ratchets-moved": {
+    description: "the kept numbers this branch moves against the trunk, and which way: a ratchet's is tighter or looser, and the trunk takes only tighter",
+    sql: `select m.file, m.name, m.was, m.value now, r.name ratchet, case when r.name is null then '' when m.was is null then 'new' when m.value is null then 'gone' when m.value = m.was then 'same'
+when (m.value < m.was) = (r.compare like '%nonincreasing%') then 'tighter' else 'looser' end way
+from moved m left join ratchet r on r.baseline = m.file and (r.name = m.name or r.name like '%/' || m.name or (select count(*) from ratchet where baseline = m.file) = 1) order by way = 'looser' desc, m.file, m.name`,
+  },
   "failing-pins": {
     description: "pins whose spec failed in at least $times of the last $runs runs, with the unclosed items of their capability",
     params: { ...CI, times: 2 },

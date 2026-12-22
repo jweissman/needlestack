@@ -20,5 +20,7 @@ export const command: Command = {
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS, probe: ["run", "verify"] },
   examples: ["run verify", "run repo:test --json"],
   see: ["capabilities", "support", "explain"],
+  facts: ["receipt"],
+  acts: ["run what .haystack declares"],
   run: runRun,
 };
