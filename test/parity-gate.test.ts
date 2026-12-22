@@ -72,4 +72,8 @@ test("every test file that skips itself without hsr is run by the parity gate an
   expect(need.sort()).toEqual([...NEED_HSR].sort());
   const ci = await Bun.file(join(root, ".github/workflows/haystack.yml")).text();
   for (const f of NEED_HSR) expect(ci).toContain(f);
+  // And a change to one of them is a change to what the gate's kept pass covers.
+  const inputs = (await readHaystackConfig(root)).support?.parity?.cache_inputs ?? [];
+  const out = inputs.filter((g) => g.startsWith("!")).map((g) => new Bun.Glob(g.slice(1)));
+  for (const f of NEED_HSR) expect(out.some((g) => g.match(f))).toBe(false);
 });

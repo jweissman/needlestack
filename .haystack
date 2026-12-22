@@ -27,7 +27,8 @@ heavy = true
 # register and ratchets and the bun and ts config, so the key is the whole worktree, tests included (unlike repo:parity, which
 # leaves *.test.ts out): a stale pass that hides a failure costs more than a slow run. hs gate --fresh runs it anyway. The land
 # gate runs the suite on the integration head, whose files differ from every earlier run, so it never reuses a lane's pass.
-cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**"]
+# NS-701: ** counts files git ignores too. These folders are in a person's checkout and not in a landing's, so a pass earned there was never found here.
+cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!dist/**", "!.needle/**", "!.claude/**"]
 # NS-656: a landing runs a failed test file once more by itself; if it passes, the failure is recorded as a flake and does not fail the batch.
 alone = "test_file"
 
@@ -50,7 +51,7 @@ command = "bun scripts/parity-gate.ts"
 permissions = ["repository:read"]
 # NS-441: a passing result is reused while none of these changed (hs gate --fresh runs it anyway). The suite runs on
 # this repository too (register, ratchets, docs), so the key is the whole worktree, not just the code.
-cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!**/*.test.ts"]
+cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!dist/**", "!.needle/**", "!.claude/**", "!{apps,packages,scripts}/**/*.test.ts"]
 
 # NS-705: the hs about to ship lands a lane in a scratch clone; a fault in landing is else met only by the landing after the release.
 [support.land_trial]
