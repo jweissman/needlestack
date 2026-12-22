@@ -2,7 +2,15 @@
 
 `hs stats attention` opens with a briefing (NS-369, the integrator's wishlist, [issue 10](https://github.com/jweissman/needlestack/issues/10)):
 what a person needs before choosing what to do, and the one line that says what to do first. `--json` carries it as
-`briefing`. The feed below it ("Needs you", "Watching") is unchanged.
+`briefing`. The feed below it answers three questions (NS-432), each line with its reason and the command that opens it:
+
+- **Needs you**: checks that fail here, P0 work, a landing refused until a person approves it (while its branch stands where it was judged), a
+  provider that failed, and a person's open items, those that hold others back first. Five are named and the rest counted.
+- **Ready to take**: the plan's first three items with why they rank there, and whose the open work is. A named owner, `agent`, `human` and no owner
+  at all are counted apart: nobody's work is not a person's.
+- **Just landed**: the last day's landings and what they closed.
+
+"Watching" and the line that says nothing else needs you follow. `hs stats` stays the full report.
 
 ```
 trunk:  red since 3h ago, recorded 1h ago at abc1234
@@ -42,6 +50,20 @@ first. The first rule that applies wins, so the same state always gives the same
 
 The signals and the rules are in [briefing.ts](../../apps/haystack/src/briefing.ts), tested in
 [briefing.test.ts](../../apps/haystack/src/briefing.test.ts). The kernel does not serve `attention`.
+
+## Only what changed
+
+`hs stats attention --changes NAME` prints what is different since NAME last asked, and nothing at all when nothing is (NS-381). It fits a hook, a
+schedule or a chat bridge: send what it prints, and silence costs nobody anything. The MCP tool `attention` takes the same name as `changes`.
+
+```sh
+said=$(hs stats attention --changes slack) && [ -n "$said" ] && post-to-slack "$said"
+```
+
+What counts is a fixed list: an open P0 or P1 item, a landing waiting for approval, trunk turning red or green again, a queue entry held, failed or
+remote-red, a gate that changes its word, a provider that fails or falls behind, a mission whose targets all hold, and an open item that leaves the
+plan's slice. An age, a count or a new wording is not a change. What could not be read (trunk's CI, a gate, the plan) neither raises an alarm nor ends
+one. Each name hears of a thing once; what it was told is in this clone's `.git/haystack/told.json`.
 
 ## A receipt speaks for its inputs (NS-429)
 

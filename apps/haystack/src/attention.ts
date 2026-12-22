@@ -2,8 +2,12 @@
 // steward's morning message, needle's orientation and the pals read the same answer. A model may put it in other
 // words, but never decides what is on it.
 //
-// Needs you: checks that fail at this revision, stop-the-line work, a provider that failed, decisions that hold
-// agent work, too many initiatives at once, and work that has waited past the review limit.
+// It answers three questions (NS-432), each line with its reason and the command that opens it:
+// Needs you: checks that fail at this revision, stop-the-line work, a landing refused until a person approves it, a provider
+// that failed, a person's open items (those that hold others back first), too many initiatives at once, and work that has
+// waited past the review limit.
+// Ready: the plan's first items, and whose the open work is: a named owner's, an agent's, a person's, nobody's.
+// Just landed: what trunk took in the last day.
 // Watching: the newest revision not yet checked, a provider's result that is behind, intake over budget, leftover
 // working copies. Everything else is quiet, and the feed says so.
 //
@@ -14,6 +18,8 @@ import type { Finding } from "./doctor.ts";
 import { verdictWords } from "./evidence.ts";
 
 import { effectiveOf } from "./effective.ts";
+import { gitText } from "./git.ts";
+import type { Landing } from "./land.ts";
 import type { Item } from "./register.ts";
 import { renderBriefing, type Briefing } from "./briefing.ts";
 
@@ -23,8 +29,22 @@ export interface Entry {
   next?: string;
 }
 
+/** Open work by whose it is (NS-432): a category is not a name, and no owner is neither. */
+export interface Owners {
+  /** `owner` names someone: how many each has. */
+  named: Record<string, number>;
+  agent: number;
+  human: number;
+  unassigned: number;
+}
+
 export interface Attention {
   needs: Entry[];
+  /** The plan's first items, each with why it ranks there. Absent when there is none. */
+  ready?: Entry[];
+  owners?: Owners;
+  /** What trunk took in the last day, newest first. Absent when nothing landed. */
+  landed?: Entry[];
   watching: Entry[];
   /** The operator briefing (NS-369): trunk, lanes, queue, gates and the one next action. Absent when only the feed is wanted. */
   briefing?: Briefing;
@@ -37,6 +57,12 @@ export interface Signals {
   stopTheLine: { id: string; what: string }[];
   /** Decisions a person owns that hold agent work back. */
   decisions: { id: string; what: string; holds: number }[];
+  /** Landings refused until a person approves, whose branch has not moved since. */
+  approvals?: Approval[];
+  /** Ranked work anyone may take, with the plan's reasons. */
+  ready?: { id: string; what: string; owner?: string; reasons: string[] }[];
+  owners?: Owners;
+  landed?: { id: string; at: string; refs: string[]; closed: string[] }[];
   /** The doctor's program constraints (initiatives, review, lanes, intake). */
   constraints: Finding[];
   /** What read-only views say about providers: behind HEAD, or the last attempt failed. */
@@ -44,6 +70,50 @@ export interface Signals {
   /** Register sources committed before and unreadable now (NS-421): the rest of this feed is read over partial data. */
   partial?: { source: string; why: string; restore: string }[];
   now: Date;
+}
+
+/** A landing that only a person's word lets through: what it changes, and the branch it is on. */
+export interface Approval {
+  ref: string;
+  landing: string;
+  at: string;
+  status: "config-refused" | "reverts-refused";
+  what: string[];
+}
+
+/** A person's items named one by one; the rest are a count. */
+const DECISIONS_SHOWN = 5;
+const LANDED_SHOWN = 3;
+
+/**
+ * The refusals that still stand: for each branch its newest landing, when that one was refused until a person approves
+ * and the branch is still at the commit it judged (`tipOf`). One that landed, moved or was refused for another reason since is not here.
+ */
+export function approvalsOf(receipts: Pick<Landing, "id" | "at" | "status" | "changes" | "config" | "reverts">[], tipOf: (branch: string) => string | undefined): Approval[] {
+  const seen = new Set<string>();
+  const out: Approval[] = [];
+  for (const r of receipts) {
+    if (r.status === "dry-run" || r.status === "nothing-to-land") continue;
+    const fresh = r.changes.filter((c) => c.branch && !seen.has(c.branch));
+    for (const c of fresh) seen.add(c.branch);
+    if (r.status !== "config-refused" && r.status !== "reverts-refused") continue;
+    const standing = fresh.filter((c) => c.tip && tipOf(c.branch) === c.tip);
+    if (!standing.length) continue;
+    const what = r.status === "config-refused" ? (r.config?.loosened ?? []) : (r.reverts?.files ?? []);
+    out.push({ ref: standing.map((c) => c.lane ?? c.name).join(" "), landing: r.id, at: r.at, status: r.status, what });
+  }
+  return out;
+}
+
+export function ownersOf(open: Pick<Item, "owner">[]): Owners {
+  const o: Owners = { named: {}, agent: 0, human: 0, unassigned: 0 };
+  for (const { owner } of open) {
+    const who = owner?.trim();
+    if (!who || who === "—") o.unassigned++;
+    else if (who === "agent" || who === "human") o[who]++;
+    else o.named[who] = (o.named[who] ?? 0) + 1;
+  }
+  return o;
 }
 
 const ago = (at: string, now: Date) => {
@@ -71,9 +141,18 @@ export function attention(s: Signals): Attention {
   }
   for (const p of s.partial ?? []) needs.push({ says: `The register is partial: ${p.source} is ${p.why}, so open work in it is not shown`, next: p.restore });
   for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs register --where "id = ${i.id}"` });
+  for (const a of s.approvals ?? []) {
+    const what = `${a.what.slice(0, 3).join(", ")}${a.what.length > 3 ? ` and ${a.what.length - 3} more` : ""}`;
+    needs.push({
+      says: a.status === "config-refused" ? `Approve or refuse ${a.ref}: it loosens the landing gate${what ? ` (${what})` : ""}, refused ${ago(a.at, s.now)} in ${a.landing}` : `Approve or refuse ${a.ref}: it deletes files trunk touched lately${what ? ` (${what})` : ""}, refused ${ago(a.at, s.now)} in ${a.landing}`,
+      next: `hs land ${a.ref} --dry-run`,
+    });
+  }
   const words = (s.providers ?? "").split("; ").filter(Boolean);
   for (const w of words.filter((w) => w.includes("the last attempt failed"))) needs.push({ says: cut(w, 140), next: "hs verify" });
-  for (const d of s.decisions) needs.push({ says: `Decide ${d.id}: ${cut(d.what, 90)}${d.holds ? ` (holds ${d.holds} item${d.holds === 1 ? "" : "s"} back)` : ""}`, next: `hs register --where "id = ${d.id}"` });
+  for (const d of s.decisions.slice(0, DECISIONS_SHOWN)) needs.push({ says: `Decide ${d.id}: ${cut(d.what, 90)}${d.holds ? ` (holds ${d.holds} item${d.holds === 1 ? "" : "s"} back)` : ""}`, next: `hs register --where "id = ${d.id}"` });
+  const more = s.decisions.length - DECISIONS_SHOWN;
+  if (more > 0) needs.push({ says: `${more} more open item${more === 1 ? " is" : "s are"} a person's`, next: 'hs register --where "owner = human and state = open"' });
   for (const f of s.constraints)
     if (f.verdict === "warn" && (f.check === "initiatives" || f.check === "review")) needs.push({ says: f.says, ...(f.next ? { next: f.next } : {}) });
 
@@ -81,7 +160,12 @@ export function attention(s: Signals): Attention {
   else if (v.behind_head) watching.push({ says: `The newest change is not checked yet (last check ${v.status} at ${v.revision}, ${ago(v.at, s.now)})`, next: "hs verify" });
   for (const w of words.filter((w) => !w.includes("the last attempt failed"))) watching.push({ says: cut(w, 140), next: "hs verify" });
   for (const f of s.constraints) if ((f.verdict === "warn" || f.verdict === "info") && (f.check === "intake" || f.check === "lanes")) watching.push({ says: f.says, ...(f.next ? { next: f.next } : {}) });
-  return { needs, watching };
+  const ready = (s.ready ?? []).map((r): Entry => ({ says: `${r.id} ${cut(r.what, 90)} (${[...r.reasons, r.owner ? `owner ${r.owner}` : "no owner"].join(", ")})`, next: `hs register show ${r.id}` }));
+  const landed = (s.landed ?? []).slice(0, LANDED_SHOWN).map((l): Entry => ({ says: `${l.refs.join(" ")} ${ago(l.at, s.now)}${l.closed.length ? `: closed ${l.closed.slice(0, 6).join(" ")}${l.closed.length > 6 ? ` and ${l.closed.length - 6} more` : ""}` : ""}` }));
+  const beyond = (s.landed ?? []).length - LANDED_SHOWN;
+  if (landed.length) landed[landed.length - 1]!.next = "hs landing history --days 1";
+  if (beyond > 0) landed.at(-1)!.says += ` (and ${beyond} earlier)`;
+  return { needs, ...(ready.length ? { ready } : {}), ...(s.owners ? { owners: s.owners } : {}), ...(landed.length ? { landed } : {}), watching };
 }
 
 /** The feed for a person: numbered needs, then what is being watched, then the line that says the rest is quiet. */
@@ -93,6 +177,17 @@ export function renderAttention(a: Attention): string {
     a.needs.forEach((n, k) => out.push(`  ${k + 1}. ${n.says}${n.next ? `\n     → ${n.next}` : ""}`));
     out.push("");
   }
+  if (a.ready?.length) {
+    out.push("Ready to take");
+    for (const r of a.ready) out.push(`  - ${r.says}${r.next ? `  → ${r.next}` : ""}`);
+    if (a.owners) out.push(`  whose: ${ownersLine(a.owners)}  → hs register --by owner`);
+    out.push("");
+  }
+  if (a.landed?.length) {
+    out.push("Just landed");
+    for (const l of a.landed) out.push(`  - ${l.says}${l.next ? `  → ${l.next}` : ""}`);
+    out.push("");
+  }
   if (a.watching.length) {
     out.push("Watching");
     for (const w of a.watching) out.push(`  - ${w.says}`);
@@ -100,6 +195,16 @@ export function renderAttention(a: Attention): string {
   }
   out.push(a.needs.length ? "Nothing else needs you." : "Nothing needs you.");
   return out.join("\n");
+}
+
+function ownersLine(o: Owners): string {
+  const named = Object.entries(o.named).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const parts = named.slice(0, 5).map(([who, n]) => `${who} ${n}`);
+  if (named.length > 5) parts.push(`${named.length - 5} other names ${named.slice(5).reduce((n, [, k]) => n + k, 0)}`);
+  if (o.agent) parts.push(`any agent ${o.agent}`);
+  if (o.human) parts.push(`any person ${o.human}`);
+  if (o.unassigned) parts.push(`no owner ${o.unassigned}`);
+  return parts.join(" · ") || "no open work";
 }
 
 /** Open P0 work that stops the line: not an initiative, and not held, whether by its own state or its initiative's (NS-427). */
@@ -110,6 +215,22 @@ export function stopTheLineOf(items: Item[]): { id: string; what: string }[] {
 
 /** Reads the signals from this clone: stats (checks, decisions), the register, working copies and providers. */
 export async function gatherAttention(ctx: import("./execute.ts").RunContext, now = new Date()): Promise<Attention> {
+  return (await gather(ctx, now)).feed;
+}
+
+/** What NAME has not been told yet (NS-381, changes.ts), from the same reading as the feed. */
+export async function gatherChanges(ctx: import("./execute.ts").RunContext, name: string, now = new Date()): Promise<import("./changes.ts").Change[]> {
+  const { feed, items, approvals, providers } = await gather(ctx, now);
+  const { materialsOf, tell } = await import("./changes.ts");
+  const { readQueue } = await import("./landing-queue.ts");
+  const mission = await (await import("./news.ts")).missionHead(ctx, items, { keep: false });
+  // The plan is cached by its inputs. One that cannot be read leaves the slice unknown; one that names no slice has emptied it.
+  const view = ctx.config.plan?.command ? (await (await import("./next-plan.ts")).readPlan(ctx)).view : undefined;
+  const slice = view && (view.slice ?? { name: "", members: [] });
+  return tell(ctx.root, name, materialsOf({ items, ...(slice ? { slice } : {}), approvals, briefing: feed.briefing!, queue: readQueue(ctx.root).items, ...(providers ? { providers } : {}), ...(mission ? { mission } : {}) }));
+}
+
+async function gather(ctx: import("./execute.ts").RunContext, now: Date) {
   const { stats } = await import("./stats.ts");
   const { programConstraints, limitsOf } = await import("./doctor.ts");
   const { listLanes } = await import("./lanes.ts");
@@ -122,15 +243,32 @@ export async function gatherAttention(ctx: import("./execute.ts").RunContext, no
   const verify = s.gates.find((g) => g.capability === "verify");
   const stopTheLine = stopTheLineOf(items);
   const work = s.next.find((n) => n.for !== "human");
+  const { landingHistory } = await import("./landing-history.ts");
+  const { closedOf } = await import("./land.ts");
+  const receipts = await landingHistory(ctx.root, new Date(0)).catch(() => []);
+  const day = now.getTime() - 86_400_000;
+  // An initiative is not something to do; what holds others back comes first, then the plan's own order.
+  const open = items.filter((i) => (i.state === "open" || i.state === "active") && i.kind !== "initiative");
+  const pri = (i?: Item) => i?.pri || "P9";
+  const holds = (id: string) => s.blockers.find((b) => b.id === id)?.blocks ?? 0;
+  const theirs = [...new Set([...s.decisions.ids, ...open.filter((i) => i.owner === "human").map((i) => i.id)])];
+  const byId = new Map(items.map((i) => [i.id, i]));
+  theirs.sort((a, b) => holds(b) - holds(a) || pri(byId.get(a)).localeCompare(pri(byId.get(b))) || a.localeCompare(b, undefined, { numeric: true }));
+  const approvals = approvalsOf(receipts, (branch) => gitText(ctx.root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`) || undefined);
   const feed = attention({
+    approvals,
+    ready: s.next.filter((n) => !theirs.includes(n.id)).slice(0, 3).map((n) => ({ id: n.id, what: n.what, reasons: n.reasons, ...(n.owner ? { owner: n.owner } : {}) })),
+    owners: ownersOf(open),
+    landed: receipts.filter((r) => r.status === "landed" && new Date(r.at).getTime() >= day).map((r) => ({ id: r.id, at: r.at, refs: r.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: closedOf(r) })),
     ...(verify ? { verify } : {}),
     stopTheLine,
-    decisions: s.decisions.ids.map((id) => ({ id, what: s.next.find((n) => n.id === id)?.what ?? items.find((i) => i.id === id)?.what ?? "", holds: s.blockers.find((b) => b.id === id)?.blocks ?? 0 })),
+    decisions: theirs.map((id) => ({ id, what: byId.get(id)?.what ?? "", holds: holds(id) })),
     constraints: programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now),
     ...(providers ? { providers } : {}),
     ...(partial.length ? { partial } : {}),
     now,
   });
   const { gatherBriefing } = await import("./briefing.ts");
-  return { ...feed, briefing: await gatherBriefing(ctx, { stopTheLine, ...(work ? { work: { id: work.id, what: work.what } } : {}), now }) };
+  const briefing = await gatherBriefing(ctx, { stopTheLine, ...(work ? { work: { id: work.id, what: work.what } } : {}), now });
+  return { feed: { ...feed, briefing } as Attention, items, approvals, providers };
 }

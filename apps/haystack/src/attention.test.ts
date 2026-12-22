@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { attention, renderAttention, type Signals } from "./attention.ts";
+import { approvalsOf, attention, ownersOf, renderAttention, type Signals } from "./attention.ts";
 
 // NS-322: one feed of what needs a person, decided by rules from structured signals; never by a model.
 
@@ -49,4 +49,45 @@ test("checks that could not run, or that are behind the newest change, are said 
   expect(behind.needs).toEqual([]);
   expect(behind.watching[0]!.says).toBe("The newest change is not checked yet (last check failed at abc1234, 1h ago)");
   expect(attention({ ...quiet, verify: undefined }).watching[0]!.says).toBe("Nothing has checked this repository yet");
+});
+
+// NS-432: what needs a decision, what is ready, what just landed, each with its reason and a command.
+type Receipt = Parameters<typeof approvalsOf>[0][number];
+const refused = (id: string, branch: string, tip: string, over: Partial<Receipt> = {}): Receipt => ({
+  id, at: "2026-12-07T10:00:00Z", status: "config-refused", changes: [{ name: branch, branch, commits: 1, tip, status: "stacked" }],
+  config: { diff: "", removed: [], changed: [], added: [], loosened: ["repo:test (test)"] }, ...over,
+} as Receipt);
+
+test("a landing refused until a person approves needs one, while its branch stands where it was judged", () => {
+  const at = (tips: Record<string, string>) => (b: string) => tips[b];
+  const one = refused("L-1", "lane/keys", "aaa");
+  expect(approvalsOf([one], at({ "lane/keys": "aaa" }))).toEqual([{ ref: "lane/keys", landing: "L-1", at: one.at, status: "config-refused", what: ["repo:test (test)"] }]);
+  expect(approvalsOf([one], at({ "lane/keys": "bbb" }))).toEqual([]); // it has moved on: what was refused is not what is there
+  expect(approvalsOf([one], at({}))).toEqual([]); // deleted
+  // Newest first: a later landing of the same branch settles it, and a dry run settles nothing.
+  expect(approvalsOf([refused("L-2", "lane/keys", "aaa", { status: "landed" }), one], at({ "lane/keys": "aaa" }))).toEqual([]);
+  expect(approvalsOf([refused("L-2", "lane/keys", "aaa", { status: "dry-run" }), one], at({ "lane/keys": "aaa" }))).toHaveLength(1);
+  const a = attention({ ...quiet, approvals: approvalsOf([one], at({ "lane/keys": "aaa" })) });
+  expect(a.needs).toEqual([{ says: "Approve or refuse lane/keys: it loosens the landing gate (repo:test (test)), refused 2h ago in L-1", next: "hs land lane/keys --dry-run" }]);
+});
+
+test("a person's items are named up to five, and the rest counted, never dropped", () => {
+  const decisions = Array.from({ length: 8 }, (_, k) => ({ id: `X-${k}`, what: "choose", holds: 0 }));
+  const { needs } = attention({ ...quiet, decisions });
+  expect(needs).toHaveLength(6);
+  expect(needs[5]).toEqual({ says: "3 more open items are a person's", next: 'hs register --where "owner = human and state = open"' });
+});
+
+test("a named owner, a category and no owner stay apart", () => {
+  const owners = ownersOf([{ owner: "ana" }, { owner: "ana" }, { owner: "agent" }, { owner: "human" }, { owner: undefined }, { owner: "—" }, { owner: " " }]);
+  expect(owners).toEqual({ named: { ana: 2 }, agent: 1, human: 1, unassigned: 3 });
+  const a = attention({ ...quiet, owners, ready: [{ id: "X-1", what: "add fruit", reasons: ["P1", "in sprint S-2"] }, { id: "X-2", what: "count", owner: "ana", reasons: ["P2"] }],
+    landed: [1, 2, 3, 4, 5].map((k) => ({ id: `L-${k}`, at: "2026-12-07T09:00:00Z", refs: [`lane${k}`], closed: k === 1 ? ["X-7"] : [] })) });
+  const text = renderAttention(a);
+  expect(text).toContain("  - X-1 add fruit (P1, in sprint S-2, no owner)  → hs register show X-1");
+  expect(text).toContain("(P2, owner ana)");
+  expect(text).toContain("  whose: ana 2 · any agent 1 · any person 1 · no owner 3  → hs register --by owner");
+  expect(text).toContain("  - lane1 3h ago: closed X-7\n");
+  expect(text).toContain("  - lane3 3h ago (and 2 earlier)  → hs landing history --days 1");
+  expect(text).toEndWith("Nothing needs you.");
 });

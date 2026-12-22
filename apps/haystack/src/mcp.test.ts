@@ -66,7 +66,7 @@ test("initializes, lists its tools and ignores notifications", async () => {
   ]);
   expect(init.result.serverInfo.name).toBe("haystack");
   const names = list.result.tools.map((t: any) => t.name);
-  expect(names.slice(0, 7)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "stats", "landing_queue"]);
+  expect(names.slice(0, 7)).toEqual(["capabilities", "register_list", "register_show", "plan", "punchlist", "attention", "stats"]);
   expect(names.at(-1)).toBe("run_capability");
   expect(list.result.tools.find((t: any) => t.name === "plan").description).toStartWith("Old name for next");
 });

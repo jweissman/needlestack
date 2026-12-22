@@ -123,6 +123,15 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
       },
     },
     {
+      name: "attention",
+      description: "What needs a person now, what is ready to take and what just landed, each with its reason and the command that opens it. With changes: only what changed since that name last asked (new P0 or P1 work, a landing to approve, trunk red, a held queue entry, a gate's word), and an empty list when nothing did.",
+      inputSchema: obj({ changes: str("a name of your own; what it has been told is kept in this clone's local state") }),
+      call: async (a) => {
+        const { gatherAttention, gatherChanges } = await import("./attention.ts");
+        return a.changes ? { name: a.changes, changes: await gatherChanges(ctx, String(a.changes)) } : gatherAttention(ctx);
+      },
+    },
+    {
       name: "stats",
       description: "The project report: register counts and flow from git history, initiatives, blockers, next best, last known gates and ratchets, recent activity.",
       inputSchema: obj({ days: { type: "number", description: "window in days (default 7)" } }),
