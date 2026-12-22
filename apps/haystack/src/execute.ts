@@ -212,7 +212,7 @@ export function outcomeOf(exitCode: number, tail: string[], timedOut?: string, s
 /** Seconds a repository command may run before its process group is killed (NS-173: a ratchet once hung 4h). */
 export const DEFAULT_TIMEOUT = 1200;
 
-/** Kills the command's whole process group; children that outlive it would otherwise hold its pipes open. */
+/** Kills a process group; a command's children that outlive it would otherwise hold its pipes open. */
 function killGroup(pid: number, signal: NodeJS.Signals = "SIGKILL") {
   try {
     process.kill(-pid, signal);
@@ -222,21 +222,42 @@ function killGroup(pid: number, signal: NodeJS.Signals = "SIGKILL") {
 }
 
 /**
+ * The process groups under a command, its own first. A command's children may start groups of their own (bun's parallel test workers each do), which
+ * ending the command's group does not reach: eight test helpers once held this machine for hours after their suite was stopped (NS-671).
+ */
+export function groupsUnder(pid: number): number[] {
+  const groups = new Set([pid]);
+  try {
+    const rows = Bun.spawnSync(["ps", "-axo", "pid=,ppid=,pgid="], { stdin: "ignore", stdout: "pipe", stderr: "ignore" }).stdout.toString().trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number) as [number, number, number]);
+    const mine = rows.find(([p]) => p === process.pid)?.[2];
+    const under = new Set([pid]);
+    for (let n = 0; n !== under.size; ) {
+      n = under.size;
+      for (const [p, parent, group] of rows) if (under.has(parent) && !under.has(p)) (under.add(p), group > 1 && group !== mine && groups.add(group));
+    }
+  } catch {
+    // No ps: the command's own group is all that is known.
+  }
+  return [...groups];
+}
+
+/**
  * Commands run in their own process group, so the terminal's Ctrl-C no longer reaches them. Forward it (and
  * SIGTERM) to every live group, exit if nobody else handles the signal, and kill what is left on exit.
  */
-const live = new Set<number>();
+const live = new Map<number, number[]>();
 let forwarding = false;
 function track(pid: number) {
-  live.add(pid);
+  live.set(pid, []);
   if (forwarding) return;
   forwarding = true;
   process.on("exit", () => {
-    for (const g of live) killGroup(g);
+    for (const [pid, groups] of live) for (const g of new Set([...groups, ...groupsUnder(pid)])) killGroup(g);
   });
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     const forward = () => {
-      for (const g of live) killGroup(g, sig);
+      // Kept for the exit below: once the command is gone, nothing says which groups were its own.
+      for (const pid of live.keys()) for (const g of live.set(pid, groupsUnder(pid)).get(pid)!) killGroup(g, sig);
       // Only this handler: keep the default behaviour of a signal, which is to exit.
       if (process.listenerCount(sig) === 1) process.exit(sig === "SIGINT" ? 130 : 143);
     };
@@ -276,9 +297,9 @@ export async function shell(
   let timedOut: string | undefined;
   const timer = setTimeout(() => {
     timedOut = `timed out after ${timeout}s`;
-    killGroup(proc.pid);
+    abort();
   }, timeout * 1000);
-  const abort = () => killGroup(proc.pid);
+  const abort = () => groupsUnder(proc.pid).forEach((g) => killGroup(g));
   signal?.addEventListener("abort", abort);
   if (signal?.aborted) abort();
   // A leftover child (e.g. a server a test left running) keeps the pipes open after the shell exits.

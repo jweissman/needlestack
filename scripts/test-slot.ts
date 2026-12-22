@@ -40,6 +40,8 @@ export function summarize(output: string): string[] {
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const proc = Bun.spawn(argv.length ? argv : ["bun", "bin/hs", "run", "repo:test"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  // Stopped, it stops the run and waits for it to end: hs then ends everything the suite started (NS-671).
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => proc.kill(sig));
   let all = "";
   const pump = async (s: ReadableStream<Uint8Array>, to: NodeJS.WriteStream) => {
     const dec = new TextDecoder();

@@ -1,7 +1,7 @@
 import type { RunContext } from "./execute.ts";
 import { collecting } from "./observation.ts";
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drifted, measureRatchets, outcomeOf, shell } from "./execute.ts";
@@ -71,3 +71,34 @@ test("a ratchet gain not held is said: the gate guards less than it seems (NS-29
   // Held, regressed or small gains are not drift.
   expect(drifted([{ ...r("tests", 350, 352) }, { ...r("x", 1, 9), status: "held" as const }])).toEqual([]);
 });
+
+test("stopping a run ends what it started, in whatever process groups: a test worker's own child does not outlive the suite (NS-671)", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-tree-")));
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // A child in a group of its own, as bun's parallel workers are, with a child that would sleep for a minute.
+  writeFileSync(join(root, "run.ts"), `const p = Bun.spawn([process.execPath, "worker.ts"], { detached: true, stdin: "ignore", stdout: "inherit", stderr: "inherit" });\nawait p.exited;\n`);
+  writeFileSync(join(root, "worker.ts"), `const s = Bun.spawn(["sleep", "60"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });\nawait Bun.write("pids", process.pid + " " + s.pid);\nawait s.exited;\n`);
+  writeFileSync(join(root, ".haystack"), `[support.t]\ncommand = ${JSON.stringify([process.execPath, "run.ts"])}\npermissions = ["repository:read"]\ntimeout = 60\n`);
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  for (const how of ["SIGTERM", "timeout"] as const) {
+    if (how === "timeout") writeFileSync(join(root, ".haystack"), readFileSync(join(root, ".haystack"), "utf8").replace("timeout = 60", "timeout = 2"));
+    rmSync(join(root, "pids"), { force: true });
+    const hs = Bun.spawn([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, "support", "t"], { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    while (!existsSync(join(root, "pids")) && hs.exitCode === null) await Bun.sleep(20);
+    await Bun.sleep(100);
+    const pids = readFileSync(join(root, "pids"), "utf8").split(" ").map(Number);
+    expect(pids.every(alive)).toBe(true);
+    if (how === "SIGTERM") hs.kill("SIGTERM");
+    await hs.exited;
+    for (let i = 0; i < 50 && pids.some(alive); i++) await Bun.sleep(20);
+    expect(pids.filter(alive)).toEqual([]);
+  }
+  rmSync(root, { recursive: true, force: true });
+}, 20_000);
