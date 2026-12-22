@@ -378,21 +378,20 @@ export function enforceFunnel(f: Funnel, say: (s: string) => void = (s) => conso
 
 const shorten = (s: string, n = 100) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 
-/** The sprint text with these lines under "## Added": appended to the section, or the section made before ## Review / ## Retro (else at the end). */
-export function addToSprint(text: string, lines: string[]): string {
+/** The sprint text with these lines at the end of a section, or in that section, made with its note before ## Review / ## Retro (else at the end). */
+export function addUnder(text: string, heading: string, note: string, lines: string[]): string {
   const rows = text.split("\n");
-  const at = rows.findIndex((l) => /^## Added\s*$/.test(l));
+  const at = rows.findIndex((l) => l.trimEnd() === `## ${heading}`);
   if (at >= 0) {
     let end = rows.findIndex((l, i) => i > at && /^## /.test(l));
     if (end < 0) end = rows.length;
     let last = end - 1;
     while (last > at && !rows[last]!.trim()) last--;
-    const prevItem = /^\s*- \[/.test(rows[last]!);
-    rows.splice(last + 1, 0, ...(prevItem ? [] : [""]), ...lines);
-    if (end < rows.length - lines.length && rows[last + 1 + lines.length + (prevItem ? 0 : 1)]?.trim()) rows.splice(last + 1 + lines.length + (prevItem ? 0 : 1), 0, "");
+    const added = [...(/^\s*- /.test(rows[last]!) ? [] : [""]), ...lines, ...(end < rows.length && last + 1 === end ? [""] : [])];
+    rows.splice(last + 1, 0, ...added);
     return rows.join("\n");
   }
-  const block = ["## Added", "", "_Unplanned work, each with the date and why._", "", ...lines, ""];
+  const block = [`## ${heading}`, "", `_${note}_`, "", ...lines, ""];
   const stop = rows.findIndex((l) => /^## (Review|Retro)\b/.test(l));
   if (stop < 0) {
     while (rows.length && !rows.at(-1)!.trim()) rows.pop();
@@ -401,6 +400,8 @@ export function addToSprint(text: string, lines: string[]): string {
   rows.splice(stop, 0, ...block);
   return rows.join("\n");
 }
+
+export const addToSprint = (text: string, lines: string[]): string => addUnder(text, "Added", "Unplanned work, each with the date and why.", lines);
 
 export interface SprintAdd {
   sprint: Sprint;

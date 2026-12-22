@@ -7,7 +7,7 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { START } from "./texts.ts";
-import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, readsOnly, registry, unknownFlag, type Command } from "./registry.ts";
+import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
@@ -42,12 +42,6 @@ test("help is generated from the registry: hs help all lists every listed comman
   expect(bad.exitCode).toBe(2);
   expect(bad.stderr.toString()).toContain("hs: that is not a use of lane");
   expect((await Bun.file("apps/haystack/src/cli.ts").text()).split("\n").length).toBeLessThan(300);
-});
-
-test("the read grant reaches only what reads (NS-295)", () => {
-  expect(readsOnly(COMMANDS.find("sprint")!, ["sprint"])).toBe(true);
-  expect(readsOnly(COMMANDS.find("sprint")!, ["sprint", "plan", "--apply"])).toBe(false);
-  expect(readsOnly(COMMANDS.find("note")!, ["note", "-m", "x"])).toBe(false);
 });
 
 test("each command says what it is made of: kernel operations, and what it reads beyond the kernel (NS-295)", () => {

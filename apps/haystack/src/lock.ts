@@ -6,7 +6,7 @@
 
 import { commonDirOf } from "./gitmemo.ts";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -78,55 +78,51 @@ export function breakStale(path: string, seen: string): boolean {
     unlinkSync(path);
     return true;
   } finally {
-    try {
-      unlinkSync(guard);
-    } catch {
-      // Cleared as old by another breaker.
-    }
+    unlock(guard); // or cleared as old by another breaker
   }
 }
+
+/** One try at the lock file `path`. Not taken: who holds it, or, when that one was stale, whether this call broke it and why. */
+export function tryLock(path: string, ttl: number): { taken: boolean; pid?: number; stale?: string; broke?: boolean } {
+  try {
+    const fd = openSync(path, "wx");
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    closeSync(fd);
+    return { taken: true };
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+  }
+  let seen = "";
+  let held: { pid?: number; at?: number } = {};
+  try {
+    seen = readFileSync(path, "utf8");
+    held = JSON.parse(seen);
+  } catch {
+    // Empty or half-written: its owner is mid-create; the caller's clock judges it.
+  }
+  const dead = typeof held.pid === "number" && !alive(held.pid);
+  const old = typeof held.at === "number" && Date.now() - held.at > ttl;
+  if (!dead && !old) return { taken: false, pid: held.pid };
+  return { taken: false, pid: held.pid, stale: dead ? `pid ${held.pid} is gone` : `older than ${Math.round(ttl / 1000)}s`, broke: breakStale(path, seen) };
+}
+
+/** Lets a lock go; one already broken as stale is nothing to release. */
+export const unlock = (path: string): void => rmSync(path, { force: true });
 
 /** Runs `fn` holding the exclusive lock `name`; released in `finally`. */
 export async function withLock<T>(root: string, name: string, fn: () => Promise<T>, opts: { ttlMs?: number; waitMs?: number } = {}): Promise<T> {
   const path = lockPath(root, name);
   mkdirSync(dirname(path), { recursive: true });
-  const ttl = opts.ttlMs ?? LOCK_TTL_MS;
   const until = Date.now() + (opts.waitMs ?? WAIT_MS);
-  for (;;) {
-    try {
-      const fd = openSync(path, "wx");
-      writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
-      closeSync(fd);
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-    let seen = "";
-    let held: { pid?: number; at?: number } = {};
-    try {
-      seen = readFileSync(path, "utf8");
-      held = JSON.parse(seen);
-    } catch {
-      // Empty or half-written: its owner is mid-create; judged by the clock below.
-    }
-    const dead = typeof held.pid === "number" && !alive(held.pid);
-    const old = typeof held.at === "number" && Date.now() - held.at > ttl;
-    if (dead || old) {
-      if (breakStale(path, seen)) console.error(`note: broke a stale lock ${path} (${dead ? `pid ${held.pid} is gone` : `older than ${Math.round(ttl / 1000)}s`})`);
-      else await new Promise((r) => setTimeout(r, 5));
-      continue;
-    }
-    if (Date.now() > until) throw new Error(`could not take ${path}: held by pid ${held.pid ?? "?"}; try again, or remove it if that process is gone`);
-    await new Promise((r) => setTimeout(r, 15));
+  for (let t = tryLock(path, opts.ttlMs ?? LOCK_TTL_MS); !t.taken; t = tryLock(path, opts.ttlMs ?? LOCK_TTL_MS)) {
+    if (t.broke) console.error(`note: broke a stale lock ${path} (${t.stale})`);
+    else if (!t.stale && Date.now() > until) throw new Error(`could not take ${path}: held by pid ${t.pid ?? "?"}; try again, or remove it if that process is gone`);
+    else await new Promise((r) => setTimeout(r, t.stale ? 5 : 15));
   }
   try {
     return await fn();
   } finally {
-    try {
-      unlinkSync(path);
-    } catch {
-      // Already gone (broken as stale): nothing to release.
-    }
+    unlock(path);
   }
 }
 

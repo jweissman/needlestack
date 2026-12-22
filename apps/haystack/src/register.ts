@@ -881,11 +881,16 @@ const kept = (item: Item) => {
     throw new Error(`${item.id} is kept by ${item.source} where it lives; name an adapter ([register] adapter) to change it`);
 };
 
-export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string, reason?: string): Promise<FilePatch> {
-  const facts = await readRegister(root, config);
-  const item = facts.items.find((i) => i.id === id);
+/** The item to change; throws when there is none, or it is kept elsewhere. */
+async function writable(root: string, config: RegisterConfig, id: string): Promise<Item> {
+  const item = (await readRegister(root, config)).items.find((i) => i.id === id);
   if (!item) throw new Error(`no item ${id}`);
   kept(item);
+  return item;
+}
+
+export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string, reason?: string): Promise<FilePatch> {
+  const item = await writable(root, config, id);
   const words = stateWords(config);
   const meant = stateOf(state, words);
   if (!meant) throw new Error(`unknown state ${state} (expected ${Object.keys(words).join(", ")}, or a word for one in [register] states)`);
@@ -919,10 +924,7 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
  * such cell says so plainly.
  */
 export async function planSetReason(root: string, config: RegisterConfig = {}, id: string, reason: string, written?: string): Promise<FilePatch> {
-  const facts = await readRegister(root, config);
-  const item = facts.items.find((i) => i.id === id);
-  if (!item) throw new Error(`no item ${id}`);
-  kept(item);
+  const item = await writable(root, config, id);
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
   const row = parseRegister(text, item.source).find((r) => r.line === item.line);
   const hasState = Object.keys(row?.cells ?? {}).some((h) => ALIASES[h] === "state");
@@ -945,10 +947,7 @@ export const SETTABLE = ["pri", "capability", "owner", "what"] as const;
 
 /** Plans changing one field of an item, in place, on `written` (the file as already patched) when given. */
 export async function planSetField(root: string, config: RegisterConfig = {}, id: string, field: (typeof SETTABLE)[number], value: string, written?: string): Promise<FilePatch> {
-  const facts = await readRegister(root, config);
-  const item = facts.items.find((i) => i.id === id);
-  if (!item) throw new Error(`no item ${id}`);
-  kept(item);
+  const item = await writable(root, config, id);
   if (field === "pri" && !/^P[0-3]$/.test(value)) throw new Error(`priority ${value} is not P0–P3`);
   if (field === "what") value = value.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
   if (field === "what" && !value) throw new Error("--what needs some words");

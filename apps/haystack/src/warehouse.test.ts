@@ -139,10 +139,11 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   // The one door to SQLite is the warehouse, and only hs facts opens it, when it runs.
   const src = new URL(".", import.meta.url).pathname;
   const uses = (what: RegExp) => [...new Bun.Glob("**/*.ts").scanSync(src)].filter((f) => !f.endsWith(".test.ts") && what.test(readFileSync(join(src, f), "utf8"))).sort();
-  expect(uses(/from "bun:sqlite"/)).toEqual(["fact-reports.ts", "warehouse.ts"]);
+  expect(uses(/^import (?!type\b).*from "bun:sqlite"/m)).toEqual(["fact-reports.ts", "warehouse.ts"]);
   expect(uses(/warehouse\.ts"/)).toEqual(["commands/core/facts.ts"]);
   expect(uses(/\/fact-reports\.ts"/)).toEqual(["commands/core/facts.ts"]);
-  expect(readFileSync(join(src, "commands/core/facts.ts"), "utf8")).not.toMatch(/^import .*(warehouse|fact-reports)\.ts"/m);
+  expect(uses(/\/current\.ts"/)).toEqual(["commands/core/facts.ts"]);
+  expect(readFileSync(join(src, "commands/core/facts.ts"), "utf8")).not.toMatch(/^import .*(warehouse|fact-reports|current)\.ts"/m);
   const db = (await warehouse(root))!;
   expect(tables(db)).toHaveLength(FACT_TABLES.length);
   db.close();

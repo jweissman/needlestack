@@ -16,7 +16,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { allCapabilities, type Atlas, type ProvidedCapability } from "./atlas.ts";
+import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
+import { allCapabilities, type Atlas } from "./atlas.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { cached } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
@@ -41,31 +42,9 @@ export interface Census {
   ratchets?: string[];
 }
 
-/** A numeric limit the repository holds in its own files, supplied by a provider (NS-333). */
-export interface ProvidedRatchet {
-  name: string;
-  /** Today's reading. */
-  value: number;
-  /** The limit held in the repository's own file. */
-  held: number;
-  /** Which way is better: lower (a ceiling) or higher (a floor). */
-  direction: "lower" | "higher";
-  /** Where the held value is written. */
-  file: string;
-  line: number;
-  unit?: string;
-}
+export type { ProvidedItem };
 
-export interface ProvidedPin {
-  id: string;
-  capability: string;
-  claim: string;
-  proofs: PinProof[];
-  /** Where the pin is declared, apart from its proofs (NS-535); hs adopt parity removes this line. */
-  declared?: { file: string; line: number };
-  holds: boolean;
-  detail: string[];
-}
+export type ProvidedPin = Pin & { detail: string[] };
 
 export interface ProviderResult {
   provider: string;
@@ -91,30 +70,6 @@ export interface ProviderResult {
   ratchetErrors?: Record<string, string>;
 }
 
-export interface ProvidedItem {
-  id: string;
-  what: string;
-  state: string;
-  kind?: string;
-  pri?: string;
-  capability?: string;
-  /** Where the item is written, for pointers: a file and line in the repository's own format. */
-  file?: string;
-  line?: number;
-  /** Where the item is declared, when that differs from file and line (NS-535). */
-  declared?: { file: string; line: number };
-  // Optional history (NS-318). Missing history is unknown: an item with no date has no age, never "0d".
-  /** The repository's own words for the state ("open (20 Nov): the cause found …"); `state` is the normalised one. */
-  said?: string;
-  /** When it was opened, YYYY-MM-DD. */
-  date?: string;
-  section?: string;
-  owner?: string;
-  /** IDs it waits on. */
-  needs?: string[];
-  /** The file it came from, when that differs from where it is written now. */
-  source?: string;
-}
 
 /** Providers that vouch for pins (those with a command; an adapter-only provider has just a patch). */
 export const providersOf = (config: { provider?: Record<string, ProviderConfig> }) =>

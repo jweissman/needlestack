@@ -169,3 +169,8 @@ what each recorded spec read), filled from the readers and providers hs has, eac
 to date before a question is answered. Named reports are the interface and SQL the plumbing beneath. Point 2 holds: files stay
 the authority. Point 3 holds: everyday reads do not move onto it for speed, since parsing is 11-32 ms of them; a command moves only
 where a query replaces code.
+
+**As built (NS-669).** The current-state tables are not kept in `facts.db`. Lanes share that file and each has its own register and
+atlas, so a kept copy would need a checkout in every key and a check that it is current. They are filled in memory, on the question's own
+connection, only when it names them. Filling the largest, 110,000 recorded reads of Kyrie's specs, takes about 0.1 s. A row does not carry its
+revision: the whole answer is of one checkout, and says which.

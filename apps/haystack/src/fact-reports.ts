@@ -17,8 +17,8 @@ export const parametersOf = (sql: string): string[] => [...new Set([...bare(sql)
 export type Value = string | number;
 export interface Answer { columns: string[]; rows: Record<string, unknown>[] }
 
-/** One SELECT's answer. Throws QuestionError, in words, for anything else. */
-export function ask(path: string, sql: string, params: Record<string, Value> = {}): Answer {
+/** One SELECT's answer, over the file and what `fill` puts beside it (current.ts). Throws QuestionError, in words, for anything else. */
+export function ask(path: string, sql: string, params: Record<string, Value> = {}, fill?: (db: Database) => void): Answer {
   const code = bare(sql).trim().replace(/;\s*$/, "");
   if (!/^(select|with|values)\b/i.test(code)) throw new QuestionError("a question is one SELECT (it may start with WITH or VALUES)");
   if (code.includes(";")) throw new QuestionError("one statement at a time");
@@ -30,6 +30,8 @@ export function ask(path: string, sql: string, params: Record<string, Value> = {
   if (extra.length) throw new QuestionError(`the question has no $${extra[0]}${wanted.length ? ` (it takes ${wanted.join(", ")})` : ""}`);
   const db = new Database(path, { readonly: true });
   try {
+    fill?.(db);
+    db.run("pragma query_only = on"); // the tables beside the file could be written otherwise
     const q = db.query(sql);
     const rows = q.all(Object.fromEntries(wanted.map((n) => [`$${n}`, params[n]!])) as never) as Record<string, unknown>[];
     return { columns: [...q.columnNames], rows };
@@ -90,11 +92,30 @@ group by b.file, b.name order by commits desc, b.file`,
     sql: `select capability, count(*) runs, sum(status = 'failed') failed, round(avg(case when execution = 'ran' then duration_ms end) / 1000, 1) mean_s, substr(max(at), 1, 10) last_run
 from receipt group by capability having failed >= $times order by failed desc, capability`,
   },
+  "at-stake": {
+    description: "what your changes since the trunk reach: each spec recorded as reading a changed file, and the pins it proves",
+    sql: `with hit as (select r.spec, c.path from changed c join reads r on r.path = c.path where r.how = 'file'
+union select r.spec, c.path from changed c join reads r on c.path glob r.path where r.how = 'list' and c.how <> 'M')
+select h.spec, s.state, p.capability, p.claim, min(h.path) because, count(distinct h.path) files from hit h
+left join spec s on s.file = h.spec left join pin p on p.spec = h.spec group by h.spec, p.id order by p.id is null, p.capability, h.spec`,
+  },
+  capability: {
+    description: "one capability whole: its unclosed items, and its pins with what is known of each proof ($id)",
+    sql: `select 'capability' is_a, id, status state, title || ' (' || section || ')' says from capability where id = $id
+union all select kind, id, trim(pri || ' ' || state), what from item where capability = $id and state <> 'closed'
+union all select 'pin', p.id, s.state, p.claim || ' → ' || p.spec from pin p left join spec s on s.file = p.spec where p.capability = $id`,
+  },
+  "failing-pins": {
+    description: "pins whose spec failed in at least $times of the last $runs runs, with the unclosed items of their capability",
+    params: { ...CI, times: 2 },
+    sql: `with ${RECENT}, bad as (select f.file, count(distinct f.run) failed_runs, substr(max(r.at), 1, 10) last_failed
+from test_file f join recent r on r.key = f.run where f.failed > 0 group by f.file having failed_runs >= $times)
+select distinct p.id pin, p.spec, b.failed_runs, b.last_failed, (select group_concat(i.id, ' ') from item i where i.capability = p.capability and i.state <> 'closed') items
+from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
+  },
 };
 
-export function reportsOf(own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> {
-  return { ...REPORTS, ...own };
-}
+export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });
 
 /** What an answer cannot show: how old the CI facts are, and which runs kept no test results. Empty when no CI is mirrored. */
 export function caveats(path: string, workflow = "%", runs = 1e9): string[] {

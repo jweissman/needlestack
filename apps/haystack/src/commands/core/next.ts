@@ -21,12 +21,6 @@ const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 
 type Entry = { capability: string; status: string; finished_at: string; digest: Record<string, unknown> };
 
-/** How long ago, in the largest whole unit. */
-function ago(iso: string): string {
-  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 129600 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
-}
-
 /** fix: the newest failing check receipt names a pin or a ratchet; else an open P0/P1 defect in the running sprint. */
 async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
   const { read, latest } = await import("../../ledger.ts");
@@ -51,7 +45,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
     const e = bad[0];
     const first = (e.digest.failures as string[] | undefined)?.[0] ?? (e.digest.reason ? String(e.digest.reason) : undefined);
     const at = String(e.revision).slice(0, 7) === String(ctx.revision).slice(0, 7) ? "at this revision" : `at ${String(e.revision).slice(0, 12)}`;
-    return { intent: "fix", command: `hs ${e.capability === "gate" ? "gate" : e.capability}`, why: `${e.capability} failed ${ago(e.finished_at)} ${at}${first ? `: ${cut(first)}` : ""}` };
+    return { intent: "fix", command: `hs ${e.capability === "gate" ? "gate" : e.capability}`, why: `${e.capability} failed ${(await import("../../execute.ts")).since(e.finished_at)} ${at}${first ? `: ${cut(first)}` : ""}` };
   }
   // NS-589: a landing entry waiting on a person (failed, remote-red, unpublished) is work, not history.
   const { liveItems, readQueue, failureHeadline } = await import("../../landing-queue.ts");

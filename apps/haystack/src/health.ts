@@ -167,6 +167,11 @@ export async function projectHealth(root: string, config: import("../../../packa
   const { missedTwice } = await import("./initiatives.ts");
   const { readSprints } = await import("./sprint.ts");
   const missedInitiatives = Object.keys(config.initiative ?? {}).length ? missedTwice(config, readSprints(root, config), readings(root)) : [];
+  const untriaged = await readNotes(root, config.register ?? {})
+    .then((ns) => ns.filter((n) => !n.triaged).length)
+    .catch(() => 0);
+  const { coldFacet } = await import("./cold.ts");
+  const cold = coldFacet(root, config);
   // Verify's own evidence, when it was taken at this clean HEAD: the same verdicts, never read twice (NS-296).
   const facts = await import("./facts.ts");
   const kept = facts.keptEvidence(root, "verify");
@@ -177,12 +182,8 @@ export async function projectHealth(root: string, config: import("../../../packa
     const ratchets = kept.observations
       .filter((o) => o.id.startsWith("ratchet:"))
       .map((o) => ({ status: o.execution === "error" ? "unknown" : (o.value as { status?: string } | undefined)?.status }));
-    const untriaged = await readNotes(root, config.register ?? {})
-      .then((ns) => ns.filter((n) => !n.triaged).length)
-      .catch(() => 0);
-    const { coldFacet } = await import("./cold.ts");
     const pins = { total: pinSeen.length, holding: pinSeen.filter((o) => o.value === true).length };
-    const h = health(items, { pins, ratchets, untriaged, cold: coldFacet(root, config), commitments, missedInitiatives }, (config as { health?: HealthConfig }).health);
+    const h = health(items, { pins, ratchets, untriaged, cold, commitments, missedInitiatives }, (config as { health?: HealthConfig }).health);
     return { ...h, read: `verify's evidence at ${kept.revision}`, items };
   }
   // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
@@ -203,11 +204,6 @@ export async function projectHealth(root: string, config: import("../../../packa
     const up = (r.compare ?? "nonincreasing") === "nondecreasing";
     return { status: last === undefined || base === undefined ? undefined : (up ? last < base : last > base) ? "regressed" : "held" };
   });
-  const untriaged = await readNotes(root, config.register ?? {})
-    .then((ns) => ns.filter((n) => !n.triaged).length)
-    .catch(() => 0);
-  const { coldFacet } = await import("./cold.ts");
-  const cold = coldFacet(root, config);
   return { ...health(items, { pins, ratchets, untriaged, cold, commitments, missedInitiatives }, (config as { health?: HealthConfig }).health), items };
 }
 

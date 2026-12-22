@@ -11,6 +11,7 @@
 
 import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
 import { execute, type RunContext } from "./execute.ts";
+import { inputLines } from "./input-lines.ts";
 import { plan } from "./plan.ts";
 import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
@@ -227,8 +228,6 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
 
 export async function serveMcp(ctx: RunContext, opts: McpOptions, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write: (m: unknown) => unknown = (m) => process.stdout.write(`${JSON.stringify(m)}\n`)) {
   const handle = mcpSession(ctx, opts);
-  const decoder = new TextDecoder();
-  let buffered = "";
   const answer = async (line: string) => {
     let msg: { id?: unknown; method?: string; params?: any };
     try {
@@ -239,14 +238,5 @@ export async function serveMcp(ctx: RunContext, opts: McpOptions, input: Readabl
     const response = await handle(msg);
     if (response) write(response);
   };
-  for await (const chunk of input) {
-    buffered += decoder.decode(chunk, { stream: true });
-    let nl: number;
-    while ((nl = buffered.indexOf("\n")) >= 0) {
-      const line = buffered.slice(0, nl).trim();
-      buffered = buffered.slice(nl + 1);
-      if (line) await answer(line);
-    }
-  }
-  if (buffered.trim()) await answer(buffered.trim());
+  for await (const line of inputLines(input)) await answer(line);
 }

@@ -33,11 +33,14 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     }
     return 0;
   }
-  if (action === "plan") {
+  const ranked = async () => {
     const lookalikes = new Map<string, number>();
     for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
     const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
-    const picks = S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
+    return S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
+  };
+  if (action === "plan") {
+    const picks = await ranked();
     const only = one(o, "stream");
     const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, Number(one(o, "size") ?? 6));
     if (json) return console.log(JSON.stringify(Object.fromEntries(sprint), null, 2)), 0;
@@ -78,10 +81,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     }
     const v = { failures };
     const stable = !v.failures.length;
-    const lookalikes = new Map<string, number>();
-    for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
-    const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
-    const picks = S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
+    const picks = await ranked();
     const c = S.cycle(closing, facts.items, picks, streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
     // NS-437: a sprint does not close while a standing delta is missed or unknown; --force --reason closes it, recorded.
     const I = await import("../../initiatives.ts");

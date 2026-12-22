@@ -12,6 +12,7 @@
 // assigned when not. Without an atlas file, one is derived from capability
 // paths such as `experience/viewport/zoom`.
 
+import type { Capability as ProvidedCapability } from "../../../packages/provider/src/index.ts";
 import type { Item } from "./register.ts";
 import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
 import { parsePin, type AtlasPin } from "./pin-syntax.ts";
@@ -27,15 +28,6 @@ export interface AtlasCapability {
   status?: "met" | "wanted";
   /** Pins a provider vouches for under this capability (NS-317): counted beside `pins`, checked by their provider. */
   provided?: AtlasPin[];
-}
-
-/** A capability a provider gives (NS-317): an id, a title, and its place as a path of headings. */
-export interface ProvidedCapability {
-  id: string;
-  title?: string;
-  description?: string;
-  /** Headings from the aspect down, e.g. ["Play", "Travel"]. */
-  path?: string[];
 }
 
 export interface AtlasNode {

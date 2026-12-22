@@ -20,6 +20,7 @@ import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
 import { notesPath, readNotes } from "./notes.ts";
 import { currentSprint, progress, sprintDir, tally, viewOf, whereOf } from "./sprint.ts";
+import { inputLines } from "./input-lines.ts";
 import { expandSources, type Item } from "./register.ts";
 import { setPure } from "./state.ts";
 import { toolVersion } from "./version.ts";
@@ -373,8 +374,6 @@ export function kernel(context: () => Promise<RunContext>) {
 
 /** Serves the kernel over stdio: a request per line in, a response per line out, in order. */
 export async function serveKernel(answer: ReturnType<typeof kernel>, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write = (s: string) => process.stdout.write(s)) {
-  const decoder = new TextDecoder();
-  let buffered = "";
   const one = async (line: string) => {
     let req: Request;
     try {
@@ -384,14 +383,5 @@ export async function serveKernel(answer: ReturnType<typeof kernel>, input: Read
     }
     write(`${JSON.stringify(await answer(req))}\n`);
   };
-  for await (const chunk of input) {
-    buffered += decoder.decode(chunk, { stream: true });
-    let nl: number;
-    while ((nl = buffered.indexOf("\n")) >= 0) {
-      const line = buffered.slice(0, nl).trim();
-      buffered = buffered.slice(nl + 1);
-      if (line) await one(line);
-    }
-  }
-  if (buffered.trim()) await one(buffered.trim());
+  for await (const line of inputLines(input)) await one(line);
 }

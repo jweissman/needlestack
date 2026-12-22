@@ -1,4 +1,4 @@
-# The warehouse: what happened here
+# The warehouse: what happened here, and what is so now
 
 `hs facts` keeps this clone's history in one SQLite file, so it can be counted and joined. The logs, git and the mirror
 of GitHub are the source; the file is a copy, brought up to date each time you ask and safe to delete
@@ -21,6 +21,35 @@ or `test-report…`. GitHub deletes artifacts after some days, so what was recor
 
 An answer about CI ends with what it cannot see: runs that kept no test results, and runs that failed though every
 published test passed. To see into those, have the failing job upload its report.
+
+## What is so now
+
+A question can also name the current state of this checkout, and join it to the history:
+
+| Table | One row for each |
+| --- | --- |
+| `item` | register item, with the capability it belongs to |
+| `capability` | capability of the atlas, with its section |
+| `pin` | proof of a pin: the claim, its spec and its test |
+| `ratchet` | ratchet, as last read; asking measures nothing |
+| `spec` | spec that a pin names or `hs proofs` has recorded: proved, failed or must run, and why |
+| `reads` | thing a recorded spec read: a `file`, or a `list` of names, whose path is then a GLOB pattern |
+| `changed` | file that differs from the trunk, committed or not |
+
+```sh
+hs facts report at-stake                            # the specs that read what you changed, and the pins they prove
+hs facts report capability id=tokenizer             # its unclosed items, its pins, and what is known of each proof
+hs facts report failing-pins workflow=nightly.yml   # pins whose spec keeps failing, with their capability's unclosed items
+hs facts query "select id, what from item where pri = 'P1' and state = 'open'"
+```
+
+These tables are read from the register, the atlas, the ratchets and the records of [`hs proofs`](proofs.md) each time a question names
+one, and are gone when it is answered. Nothing is kept, so nothing is out of date, and one lane never sees another's.
+A [provider](providers.md) whose inputs changed runs first, as it does for `hs pins`; an agent's tool may not start one, so it
+answers from the last accepted result and says at which revision that was.
+
+`reads` knows only what `hs proofs run` has recorded, so `at-stake` says how many pinned specs it cannot speak for. It is a
+guide to what to run first, not a reason to skip a gate.
 
 ## Your own questions
 

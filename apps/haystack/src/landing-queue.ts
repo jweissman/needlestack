@@ -7,13 +7,13 @@
 //
 // This module is the state and its verbs. Running the queue is NS-363, a fake remote CI is NS-364.
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { gitText } from "./git.ts";
 import { commonDir, readLanes, trunkOf } from "./lanes.ts";
 import { isPure } from "./state.ts";
-import { breakStale } from "./lock.ts";
+import { tryLock, unlock } from "./lock.ts";
 import { branchRows } from "./gitmemo.ts";
 
 export const STATES = ["queued", "held", "gating", "landing", "waiting-for-ci", "landed", "failed", "remote-red", "unpublished", "retired"] as const;
@@ -181,14 +181,6 @@ export function readQueue(root: string): Queue {
 }
 
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-};
 
 /**
  * NS-612: runs `fn` holding the log's lock, so reading the state, validating a transition against it and appending it happen as one
@@ -200,38 +192,15 @@ export function withQueueLock<T>(root: string, fn: () => T): T {
   const path = `${queueFile(root)}.lock`;
   mkdirSync(dirname(path), { recursive: true });
   const until = Date.now() + 15_000;
-  for (;;) {
-    try {
-      const fd = openSync(path, "wx");
-      writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
-      closeSync(fd);
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-    let seen = "";
-    let held: { pid?: number; at?: number } = {};
-    try {
-      seen = readFileSync(path, "utf8");
-      held = JSON.parse(seen);
-    } catch {
-      // Empty or half-written: its owner is mid-create.
-    }
-    if ((typeof held.pid === "number" && !alive(held.pid)) || (typeof held.at === "number" && Date.now() - held.at > 10_000)) {
-      if (!breakStale(path, seen)) sleepSync(5);
-      continue;
-    }
-    if (Date.now() > until) throw new Error(`could not take the landing queue lock ${path}: held by pid ${held.pid ?? "?"}; try again, or remove it if that process is gone`);
+  for (let t = tryLock(path, 10_000); !t.taken; t = tryLock(path, 10_000)) {
+    if (t.broke) continue;
+    if (!t.stale && Date.now() > until) throw new Error(`could not take the landing queue lock ${path}: held by pid ${t.pid ?? "?"}; try again, or remove it if that process is gone`);
     sleepSync(5);
   }
   try {
     return fn();
   } finally {
-    try {
-      unlinkSync(path);
-    } catch {
-      // Broken as stale already.
-    }
+    unlock(path);
   }
 }
 

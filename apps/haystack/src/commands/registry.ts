@@ -184,14 +184,6 @@ export function unknownFlag(c: Command, o: Options): string | undefined {
   return `hs: ${c.name} does not take --${bad}${near ? ` (did you mean --${near}?)` : ""}`;
 }
 
-/**
- * Whether these words only read (local evidence aside: readings and receipts under the git directory): a show or
- * check command, or a plan command without --apply. The steward's read grant reaches only these.
- */
-export function readsOnly(c: Command, argv: string[]): boolean {
-  return c.mode === "show" || c.mode === "check" || (c.mode === "plan" && !argv.includes("--apply"));
-}
-
 /** The commands a newcomer starts with, in this order (docs/design/2026-12-11-command-audit.md §1). A name the registry lacks is skipped. */
 export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "landing", "sprint", "mission"];
 

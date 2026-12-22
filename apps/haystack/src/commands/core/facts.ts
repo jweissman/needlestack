@@ -1,5 +1,13 @@
+import { memoUntilRun } from "../../gitmemo.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
+
+/** The warehouse, brought up to date; says why when there is none. */
+async function opened(ctx: Awaited<ReturnType<Call["context"]>>) {
+  const db = await (await import("../../warehouse.ts")).warehouse(ctx.root, ctx.config.register);
+  if (!db) console.error("hs facts: not a git repository, so hs keeps no history here");
+  return db;
+}
 
 async function question(call: Call, how: "report" | "query", words: string[]): Promise<number | undefined> {
   const q = await import("../../fact-reports.ts");
@@ -18,20 +26,19 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
     console.error(`hs facts report: no report "${first}": ${Object.keys(all).join(", ")}`);
     return 2;
   }
-  const { warehouse, warehousePath } = await import("../../warehouse.ts");
-  const db = await warehouse(ctx.root, ctx.config.register);
-  if (!db) {
-    console.error("hs facts: not a git repository, so hs keeps no history here");
-    return 1;
-  }
+  const { warehousePath } = await import("../../warehouse.ts");
+  const db = await opened(ctx);
+  if (!db) return 1;
   db.close();
   const path = warehousePath(ctx.root)!;
   try {
     const sql = report?.sql ?? first;
     const params = { ...report?.params, ...q.given(rest) };
-    const answer = q.ask(path, sql, params);
+    const { current } = await import("../../current.ts");
+    const now = await current(ctx, sql);
+    const answer = q.ask(path, sql, params, now.fill);
     const ci = /\b(ci_run|ci_job|test_file|test_case)\b/.test(sql);
-    const notes = ci ? q.caveats(path, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined) : [];
+    const notes = [...now.notes, ...(ci ? q.caveats(path, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined) : [])];
     if (call.json) console.log(JSON.stringify({ schema: 1, ...(report ? { report: first } : {}), params, ...answer, notes }, null, 2));
     else console.log([...q.table(answer), ...notes.map((n) => `  · ${n}`)].join("\n"));
     return 0;
@@ -44,7 +51,7 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
 
 async function factsRun(call: Call): Promise<number | undefined> {
   const words = call.o.words.slice(2);
-  if (call.action === "report" || call.action === "query") return question(call, call.action, words);
+  if (call.action === "report" || call.action === "query") return memoUntilRun(() => question(call, call.action as "report" | "query", words));
   // The workflow is a word, not a flag: --workflow is hs ci's, and takes no value there, so the shared parser would drop one here.
   const [where, workflow, ...more] = words;
   if (more.length || (call.action && (call.action !== "refresh" || where !== "github"))) return undefined;
@@ -61,21 +68,21 @@ async function factsRun(call: Call): Promise<number | undefined> {
     return done.ok ? 0 : 1;
   }
   const ctx = await call.context();
-  const { tables, warehouse, warehousePath } = await import("../../warehouse.ts");
-  const db = await warehouse(ctx.root, ctx.config.register);
-  if (!db) {
-    console.error("hs facts: not a git repository, so hs keeps no history here");
-    return 1;
-  }
+  const { tables, warehousePath } = await import("../../warehouse.ts");
+  const { CURRENT } = await import("../../current.ts");
+  const db = await opened(ctx);
+  if (!db) return 1;
   try {
     const list = tables(db);
     if (call.json) {
-      console.log(JSON.stringify({ schema: 1, path: warehousePath(ctx.root), tables: list }, null, 2));
+      console.log(JSON.stringify({ schema: 1, path: warehousePath(ctx.root), tables: list, current: CURRENT }, null, 2));
       return 0;
     }
     const day = (at: string | null) => at?.slice(0, 10) ?? "";
     console.log("what happened here, from hs's own logs and the register's history");
     for (const t of list) console.log(`  ${t.table.padEnd(15)} ${String(t.rows).padStart(7)} rows  ${t.rows ? `${day(t.from)} to ${day(t.to)}` : "none yet"}\n${" ".repeat(18)}${t.columns.join(" ")}`);
+    console.log("what is so now in this checkout, read when a question names it");
+    for (const [t, columns] of Object.entries(CURRENT)) console.log(`  ${t.padEnd(15)} ${columns.replaceAll(",", "")}`);
     console.log("  ask: hs facts report (the named questions) · hs facts query SQL");
     console.log(`  kept in ${warehousePath(ctx.root)} (SQLite; safe to delete, rebuilt from its sources)`);
     return 0;
@@ -89,18 +96,19 @@ export const command: Command = {
   group: "core",
   order: 125,
   mode: "write",
-  summary: "the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file",
+  summary: "the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now",
   usage: [
     "facts [--json]                        what happened here, by table: rows, and the days they cover",
     "                                      (facts.db is brought up to date from hs's logs and git first; it runs no check)",
-    "facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes",
+    "facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;",
+    "                                      what your changes put at stake, one capability whole, pins that keep failing in CI",
     "                                      ([report.NAME] in .haystack adds one: sql, description, params)",
     "facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter",
     "facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),",
     "                                      their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)",
   ],
   beyond: ["receipts", "readings", "landings", "register history", "GitHub Actions"],
-  examples: ["facts", "facts report failing-specs workflow=nightly.yml times=3 seconds=5", "facts refresh github nightly.yml --runs 14"],
+  examples: ["facts", "facts report at-stake", "facts report failing-specs workflow=nightly.yml times=3 seconds=5"],
   see: ["stats", "measure", "landing", "ci"],
   antonym: "none: it is a copy; delete facts.db and the next hs facts rebuilds it",
   run: factsRun,

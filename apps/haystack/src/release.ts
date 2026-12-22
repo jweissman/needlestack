@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { missionsOf, readMissionRegister } from "./mission-register.ts";
-import { currentSprint, type Sprint } from "./sprint.ts";
+import { addUnder, currentSprint, type Sprint } from "./sprint.ts";
 import { retroConfig, retroState } from "./sprint-retro.ts";
 import { expandSources, isDelivered, normalize, parseRegister, readRegister, type Item } from "./register.ts";
 
@@ -210,29 +210,9 @@ export function sprintCheck(root: string, config: HaystackConfig, o: { hotfix?: 
   return { check: { name, ok: false, detail: `${s.id} is on day ${today} of ${total} and its retro is not recorded: a release closes a sprint (hs sprint retro --apply first), or --hotfix --reason R` } };
 }
 
-/** The sprint text with a "## Hotfixes" row: date, version, reason. The section is made before ## Review / ## Retro (else at the end). */
-export function addHotfix(text: string, day: string, version: string, reason: string): string {
-  const line = `- ${day}: v${version}: ${reason.replace(/\s+/g, " ").trim()}`;
-  const rows = text.split("\n");
-  const at = rows.findIndex((l) => /^## Hotfixes\s*$/.test(l));
-  if (at >= 0) {
-    let end = rows.findIndex((l, i) => i > at && /^## /.test(l));
-    if (end < 0) end = rows.length;
-    let last = end - 1;
-    while (last > at && !rows[last]!.trim()) last--;
-    rows.splice(last + 1, 0, line);
-    if (end < rows.length - 1 && rows[last + 2]?.trim()) rows.splice(last + 2, 0, "");
-    return rows.join("\n");
-  }
-  const block = ["## Hotfixes", "", "_Out-of-cycle releases, each with the date, version and why._", "", line, ""];
-  const stop = rows.findIndex((l) => /^## (Review|Retro)\b/.test(l));
-  if (stop < 0) {
-    while (rows.length && !rows.at(-1)!.trim()) rows.pop();
-    return [...rows, "", ...block].join("\n");
-  }
-  rows.splice(stop, 0, ...block);
-  return rows.join("\n");
-}
+/** The sprint text with a "## Hotfixes" row: date, version, reason. */
+export const addHotfix = (text: string, day: string, version: string, reason: string): string =>
+  addUnder(text, "Hotfixes", "Out-of-cycle releases, each with the date, version and why.", [`- ${day}: v${version}: ${reason.replace(/\s+/g, " ").trim()}`]);
 
 /** Records the hotfix in the sprint file (not committed: the person commits, like other sprint writes). */
 export function recordHotfix(root: string, p: Plan, now = new Date()): string | undefined {

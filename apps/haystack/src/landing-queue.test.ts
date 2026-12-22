@@ -173,14 +173,6 @@ describe("the landing queue (NS-362)", () => {
     hs(root, "landing", "hold", readQueue(root).items[2]!.id, "--reason", "r", "--apply");
     expect(hs(root, "stats", "all").out).toContain("landing    2 queued · 1 held");
   });
-
-  test("only enqueue, hold and resume with --apply write: the read modes reach no write verb", async () => {
-    const { command } = await import("./commands/workflow/landing.ts");
-    const { readsOnly } = await import("./commands/registry.ts");
-    expect(readsOnly(command, ["landing", "queue"])).toBe(true);
-    expect(readsOnly(command, ["landing", "enqueue", "alpha", "--apply"])).toBe(false);
-    expect(readsOnly(command, ["landing", "hold", "Q-1", "--apply"])).toBe(false);
-  });
 });
 
 describe("NS-593: retire", () => {

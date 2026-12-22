@@ -22,7 +22,7 @@ the evidence: the register, the atlas and its pins, ratchets, measures, gates, b
 - [`hs ratchet`](#hs-ratchet): one ratchet: its definition, baseline and last reading; add, remove, run, --update
 - [`hs site`](#hs-site): the docs site: built to a directory, or served live and read-only on this machine
 - [`hs measure`](#hs-measure): pins, ratchets and measures with trends (cached by inputs)
-- [`hs facts`](#hs-facts): the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file
+- [`hs facts`](#hs-facts): the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now
 - [`hs validate`](#hs-validate): run the proofs the pins about an item, capability or aspect claim, and record them
 - [`hs gate`](#hs-gate): list the gates, or run one (verify is the default gate)
 - [`hs boundaries`](#hs-boundaries): module boundaries: imports crossing a line, cycles, the largest knot
@@ -384,11 +384,12 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
 ### hs facts
 
 ```
-hs facts — the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file
+hs facts — the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now
 
   hs facts [--json]                        what happened here, by table: rows, and the days they cover
                                            (facts.db is brought up to date from hs's logs and git first; it runs no check)
-  hs facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes
+  hs facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;
+                                           what your changes put at stake, one capability whole, pins that keep failing in CI
                                            ([report.NAME] in .haystack adds one: sql, description, params)
   hs facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter
   hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
@@ -399,8 +400,8 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
   needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history, GitHub Actions
 
   examples  hs facts
+            hs facts report at-stake
             hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
-            hs facts refresh github nightly.yml --runs 14
   see also  hs stats, hs measure, hs landing, hs ci
   antonym   none: it is a copy; delete facts.db and the next hs facts rebuilds it
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
