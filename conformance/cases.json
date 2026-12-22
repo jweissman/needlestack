@@ -1,0 +1,1410 @@
+{
+ "about": "The contract of hs and hsr over conformance/repo; written by bun scripts/conformance.ts --update (docs/haystack/kernel.md)",
+ "cases": [
+  {
+   "argv": [
+    "register"
+   ],
+   "exit": 0,
+   "stdout": [
+    "I-1      P1  initiative  active                 The stand sells fruit",
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "C-2      P2  defect      closed  receipt        A total rounds each fruit instead of the sum",
+    "C-3      P2  requirement open    receipt        A receipt lists every fruit with a | between columns",
+    "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
+    "C-5      P3  direction   open                   Prices from a file",
+    "6 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "sprint"
+   ],
+   "exit": 0,
+   "stdout": [
+    "SPRINT S-1  2026-01-01 → 2099-12-31  (docs/sprints/S-1.md)",
+    "  wrong          █████░░░░░ 1/2  C-1",
+    "  wanted         ░░░░░░░░░░ 0/1  C-3",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": [
+    "{",
+    "  \"schema\": 1,",
+    "  \"items\": [",
+    "    {",
+    "      \"id\": \"I-1\",",
+    "      \"what\": \"The stand sells fruit\",",
+    "      \"kind\": \"initiative\",",
+    "      \"state\": \"active\",",
+    "      \"pri\": \"P1\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"owner\": \"human\",",
+    "      \"needs\": [],",
+    "      \"tags\": [],",
+    "      \"line\": 5",
+    "    },",
+    "    {",
+    "      \"id\": \"C-1\",",
+    "      \"what\": \"Adding zero apples is allowed\",",
+    "      \"kind\": \"defect\",",
+    "      \"state\": \"open\",",
+    "      \"pri\": \"P1\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"capability\": \"basket\",",
+    "      \"initiative\": \"I-1\",",
+    "      \"owner\": \"agent\",",
+    "      \"needs\": [],",
+    "      \"tags\": [],",
+    "      \"line\": 6",
+    "    },",
+    "    {",
+    "      \"id\": \"C-2\",",
+    "      \"what\": \"A total rounds each fruit instead of the sum\",",
+    "      \"kind\": \"defect\",",
+    "      \"state\": \"closed\",",
+    "      \"pri\": \"P2\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"capability\": \"receipt\",",
+    "      \"initiative\": \"I-1\",",
+    "      \"needs\": [],",
+    "      \"tags\": [],",
+    "      \"line\": 7",
+    "    },",
+    "    {",
+    "      \"id\": \"C-3\",",
+    "      \"what\": \"A receipt lists every fruit with a | between columns\",",
+    "      \"kind\": \"requirement\",",
+    "      \"state\": \"open\",",
+    "      \"pri\": \"P2\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"capability\": \"receipt\",",
+    "      \"initiative\": \"I-1\",",
+    "      \"owner\": \"ana\",",
+    "      \"needs\": [",
+    "        \"C-1\"",
+    "      ],",
+    "      \"tags\": [],",
+    "      \"line\": 8",
+    "    },",
+    "    {",
+    "      \"id\": \"C-4\",",
+    "      \"what\": \"Sell by weight, in “kilos” 🍎\",",
+    "      \"kind\": \"requirement\",",
+    "      \"state\": \"held\",",
+    "      \"pri\": \"P3\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"capability\": \"basket\",",
+    "      \"owner\": \"human\",",
+    "      \"needs\": [],",
+    "      \"tags\": [],",
+    "      \"line\": 9",
+    "    },",
+    "    {",
+    "      \"id\": \"C-5\",",
+    "      \"what\": \"Prices from a file\",",
+    "      \"kind\": \"direction\",",
+    "      \"state\": \"open\",",
+    "      \"pri\": \"P3\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"needs\": [",
+    "        \"C-3\",",
+    "        \"C-4\"",
+    "      ],",
+    "      \"tags\": [],",
+    "      \"line\": 10",
+    "    }",
+    "  ],",
+    "  \"faults\": []",
+    "}",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "atlas",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": [
+    "{",
+    "  \"schema\": 1,",
+    "  \"source\": \"docs/atlas.md\",",
+    "  \"derived\": false,",
+    "  \"totals\": {",
+    "    \"items\": 4,",
+    "    \"open\": 3,",
+    "    \"closed\": 1,",
+    "    \"defects\": 1,",
+    "    \"wanted\": 2,",
+    "    \"urgent\": 1,",
+    "    \"quiet\": 0,",
+    "    \"capabilities\": 2,",
+    "    \"aspects\": 1,",
+    "    \"sections\": 1,",
+    "    \"pinned\": 2,",
+    "    \"pins\": 2",
+    "  },",
+    "  \"nodes\": [",
+    "    {",
+    "      \"label\": \"I\",",
+    "      \"path\": \"I\",",
+    "      \"title\": \"The stand\",",
+    "      \"depth\": 0,",
+    "      \"line\": 3,",
+    "      \"rollup\": {",
+    "        \"items\": 4,",
+    "        \"open\": 3,",
+    "        \"closed\": 1,",
+    "        \"defects\": 1,",
+    "        \"wanted\": 2,",
+    "        \"urgent\": 1,",
+    "        \"quiet\": 0,",
+    "        \"capabilities\": 2",
+    "      },",
+    "      \"direct\": [],",
+    "      \"capabilities\": [],",
+    "      \"children\": [",
+    "        {",
+    "          \"label\": \"A\",",
+    "          \"path\": \"I.A\",",
+    "          \"title\": \"I.A Selling\",",
+    "          \"depth\": 1,",
+    "          \"line\": 5,",
+    "          \"rollup\": {",
+    "            \"items\": 4,",
+    "            \"open\": 3,",
+    "            \"closed\": 1,",
+    "            \"defects\": 1,",
+    "            \"wanted\": 2,",
+    "            \"urgent\": 1,",
+    "            \"quiet\": 0,",
+    "            \"capabilities\": 2",
+    "          },",
+    "          \"direct\": [],",
+    "          \"capabilities\": [",
+    "            {",
+    "              \"id\": \"basket\",",
+    "              \"title\": \"Basket\",",
+    "              \"line\": 7,",
+    "              \"pins\": [",
+    "                {",
+    "                  \"id\": \"basket/adding-a-fruit-counts-it\",",
+    "                  \"claim\": \"adding a fruit counts it\",",
+    "                  \"proofs\": [",
+    "                    {",
+    "                      \"file\": \"test/basket.test.ts\",",
+    "                      \"test\": \"adding a fruit counts it\"",
+    "                    }",
+    "                  ],",
+    "                  \"line\": 8",
+    "                }",
+    "              ],",
+    "              \"rollup\": {",
+    "                \"items\": 2,",
+    "                \"open\": 2,",
+    "                \"closed\": 0,",
+    "                \"defects\": 1,",
+    "                \"wanted\": 1,",
+    "                \"urgent\": 1,",
+    "                \"quiet\": 0,",
+    "                \"capabilities\": 1",
+    "              },",
+    "              \"items\": [",
+    "                {",
+    "                  \"id\": \"C-1\",",
+    "                  \"what\": \"Adding zero apples is allowed\",",
+    "                  \"kind\": \"defect\",",
+    "                  \"state\": \"open\",",
+    "                  \"pri\": \"P1\",",
+    "                  \"section\": \"The stand's register\",",
+    "                  \"source\": \"docs/register.md\",",
+    "                  \"capability\": \"basket\",",
+    "                  \"initiative\": \"I-1\",",
+    "                  \"owner\": \"agent\",",
+    "                  \"needs\": [],",
+    "                  \"tags\": [],",
+    "                  \"line\": 6",
+    "                },",
+    "                {",
+    "                  \"id\": \"C-4\",",
+    "                  \"what\": \"Sell by weight, in “kilos” 🍎\",",
+    "                  \"kind\": \"requirement\",",
+    "                  \"state\": \"held\",",
+    "                  \"pri\": \"P3\",",
+    "                  \"section\": \"The stand's register\",",
+    "                  \"source\": \"docs/register.md\",",
+    "                  \"capability\": \"basket\",",
+    "                  \"owner\": \"human\",",
+    "                  \"needs\": [],",
+    "                  \"tags\": [],",
+    "                  \"line\": 9",
+    "                }",
+    "              ]",
+    "            },",
+    "            {",
+    "              \"id\": \"receipt\",",
+    "              \"title\": \"Receipt\",",
+    "              \"line\": 9,",
+    "              \"pins\": [",
+    "                {",
+    "                  \"id\": \"receipt/a-total-is-a-sum-c-2\",",
+    "                  \"claim\": \"a total is a sum (C-2)\",",
+    "                  \"proofs\": [",
+    "                    {",
+    "                      \"file\": \"test/basket.test.ts\",",
+    "                      \"test\": \"a total is a sum\"",
+    "                    }",
+    "                  ],",
+    "                  \"line\": 10",
+    "                }",
+    "              ],",
+    "              \"rollup\": {",
+    "                \"items\": 2,",
+    "                \"open\": 1,",
+    "                \"closed\": 1,",
+    "                \"defects\": 0,",
+    "                \"wanted\": 1,",
+    "                \"urgent\": 0,",
+    "                \"quiet\": 0,",
+    "                \"capabilities\": 1",
+    "              },",
+    "              \"items\": [",
+    "                {",
+    "                  \"id\": \"C-2\",",
+    "                  \"what\": \"A total rounds each fruit instead of the sum\",",
+    "                  \"kind\": \"defect\",",
+    "                  \"state\": \"closed\",",
+    "                  \"pri\": \"P2\",",
+    "                  \"section\": \"The stand's register\",",
+    "                  \"source\": \"docs/register.md\",",
+    "                  \"capability\": \"receipt\",",
+    "                  \"initiative\": \"I-1\",",
+    "                  \"needs\": [],",
+    "                  \"tags\": [],",
+    "                  \"line\": 7",
+    "                },",
+    "                {",
+    "                  \"id\": \"C-3\",",
+    "                  \"what\": \"A receipt lists every fruit with a | between columns\",",
+    "                  \"kind\": \"requirement\",",
+    "                  \"state\": \"open\",",
+    "                  \"pri\": \"P2\",",
+    "                  \"section\": \"The stand's register\",",
+    "                  \"source\": \"docs/register.md\",",
+    "                  \"capability\": \"receipt\",",
+    "                  \"initiative\": \"I-1\",",
+    "                  \"owner\": \"ana\",",
+    "                  \"needs\": [",
+    "                    \"C-1\"",
+    "                  ],",
+    "                  \"tags\": [],",
+    "                  \"line\": 8",
+    "                }",
+    "              ]",
+    "            }",
+    "          ],",
+    "          \"children\": []",
+    "        }",
+    "      ]",
+    "    }",
+    "  ],",
+    "  \"unmapped\": [",
+    "    {",
+    "      \"id\": \"C-5\",",
+    "      \"what\": \"Prices from a file\",",
+    "      \"kind\": \"direction\",",
+    "      \"state\": \"open\",",
+    "      \"pri\": \"P3\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"needs\": [",
+    "        \"C-3\",",
+    "        \"C-4\"",
+    "      ],",
+    "      \"tags\": [],",
+    "      \"line\": 10",
+    "    }",
+    "  ]",
+    "}",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "lint",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": [
+    "{",
+    "  \"schema\": 1,",
+    "  \"errors\": [],",
+    "  \"warnings\": [",
+    "    {",
+    "      \"level\": \"warning\",",
+    "      \"where\": \"docs/register.md:5\",",
+    "      \"rule\": \"id-prefix\",",
+    "      \"message\": \"I-1 does not share this table's C- prefix\"",
+    "    },",
+    "    {",
+    "      \"level\": \"warning\",",
+    "      \"where\": \"docs/register.md\",",
+    "      \"rule\": \"no-capability\",",
+    "      \"message\": \"1 open item(s) have no capability and cannot be placed: C-5\"",
+    "    }",
+    "  ],",
+    "  \"checked\": {",
+    "    \"sources\": [",
+    "      \"docs/register.md\"",
+    "    ],",
+    "    \"tables\": 1,",
+    "    \"rows\": 6,",
+    "    \"atlas\": \"docs/atlas.md\"",
+    "  }",
+    "}",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--state",
+    "open"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "C-3      P2  requirement open    receipt        A receipt lists every fruit with a | between columns",
+    "C-5      P3  direction   open                   Prices from a file",
+    "3 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--state",
+    "open",
+    "--kind",
+    "defect",
+    "--pri",
+    "P1"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "1 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--capability",
+    "basket"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
+    "2 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--capability",
+    "none-such"
+   ],
+   "exit": 0,
+   "stdout": [
+    "0 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "show",
+    "C-1"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "source: docs/register.md:6 (The stand's register)",
+    "read: state open",
+    "lands: stream wrong · in S-1 · board open · punchlist #1 · next best, 1 of 1 · atlas basket (1 pins) · initiative I-1",
+    "proof: nothing passing on record",
+    "  pin adding a fruit counts it (under capability basket): declared and present, not run",
+    "  note: these pins sit under the capability and do not name this item; if they cover only part of it, the rest needs its own row",
+    "(--why for the whole explanation)",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "show",
+    "C-1",
+    "NONE-1"
+   ],
+   "exit": 1,
+   "stdout": [
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "source: docs/register.md:6 (The stand's register)",
+    "read: state open",
+    "lands: stream wrong · in S-1 · board open · punchlist #1 · next best, 1 of 1 · atlas basket (1 pins) · initiative I-1",
+    "proof: nothing passing on record",
+    "  pin adding a fruit counts it (under capability basket): declared and present, not run",
+    "  note: these pins sit under the capability and do not name this item; if they cover only part of it, the rest needs its own row",
+    "(--why for the whole explanation)",
+    ""
+   ]
+  },
+  {
+   "request": {
+    "op": "hello"
+   },
+   "response": {
+    "id": 0,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "protocol": 1,
+     "tool": "<tool>",
+     "revision": "015a1298",
+     "ops": [
+      "hello",
+      "summary",
+      "items",
+      "item",
+      "atlas",
+      "pins",
+      "providers",
+      "verify",
+      "config",
+      "sprint",
+      "notes",
+      "readings",
+      "mission"
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "summary"
+   },
+   "response": {
+    "id": 1,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "items": 5,
+     "initiatives": 1,
+     "by_state": {
+      "open": 3,
+      "closed": 1,
+      "held": 1
+     },
+     "by_kind": {
+      "defect": 2,
+      "requirement": 2,
+      "direction": 1
+     },
+     "capabilities": 2,
+     "pins": 2,
+     "providers": []
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "items",
+    "args": {
+     "limit": 25
+    }
+   },
+   "response": {
+    "id": 2,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 6,
+     "offset": 0,
+     "items": [
+      {
+       "id": "I-1",
+       "what": "The stand sells fruit",
+       "kind": "initiative",
+       "state": "active",
+       "pri": "P1",
+       "needs": [],
+       "owner": "human",
+       "source": "docs/register.md",
+       "line": 5
+      },
+      {
+       "id": "C-1",
+       "what": "Adding zero apples is allowed",
+       "kind": "defect",
+       "state": "open",
+       "pri": "P1",
+       "capability": "basket",
+       "initiative": "I-1",
+       "needs": [],
+       "owner": "agent",
+       "source": "docs/register.md",
+       "line": 6
+      },
+      {
+       "id": "C-2",
+       "what": "A total rounds each fruit instead of the sum",
+       "kind": "defect",
+       "state": "closed",
+       "pri": "P2",
+       "capability": "receipt",
+       "initiative": "I-1",
+       "needs": [],
+       "source": "docs/register.md",
+       "line": 7
+      },
+      {
+       "id": "C-3",
+       "what": "A receipt lists every fruit with a | between columns",
+       "kind": "requirement",
+       "state": "open",
+       "pri": "P2",
+       "capability": "receipt",
+       "initiative": "I-1",
+       "needs": [
+        "C-1"
+       ],
+       "owner": "ana",
+       "source": "docs/register.md",
+       "line": 8
+      },
+      {
+       "id": "C-4",
+       "what": "Sell by weight, in “kilos” 🍎",
+       "kind": "requirement",
+       "state": "held",
+       "pri": "P3",
+       "capability": "basket",
+       "needs": [],
+       "owner": "human",
+       "source": "docs/register.md",
+       "line": 9
+      },
+      {
+       "id": "C-5",
+       "what": "Prices from a file",
+       "kind": "direction",
+       "state": "open",
+       "pri": "P3",
+       "needs": [
+        "C-3",
+        "C-4"
+       ],
+       "source": "docs/register.md",
+       "line": 10
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "items",
+    "args": {
+     "state": "open",
+     "limit": 25,
+     "offset": 25
+    }
+   },
+   "response": {
+    "id": 3,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 3,
+     "offset": 25,
+     "items": []
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "items",
+    "args": {
+     "kind": "defect",
+     "pri": "P1",
+     "limit": 500
+    }
+   },
+   "response": {
+    "id": 4,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 1,
+     "offset": 0,
+     "items": [
+      {
+       "id": "C-1",
+       "what": "Adding zero apples is allowed",
+       "kind": "defect",
+       "state": "open",
+       "pri": "P1",
+       "capability": "basket",
+       "initiative": "I-1",
+       "needs": [],
+       "owner": "agent",
+       "source": "docs/register.md",
+       "line": 6
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "items",
+    "args": {
+     "ids": [
+      "C-2",
+      "C-1",
+      "I-1",
+      "missing"
+     ]
+    }
+   },
+   "response": {
+    "id": 5,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 3,
+     "offset": 0,
+     "items": [
+      {
+       "id": "I-1",
+       "what": "The stand sells fruit",
+       "kind": "initiative",
+       "state": "active",
+       "pri": "P1",
+       "needs": [],
+       "owner": "human",
+       "source": "docs/register.md",
+       "line": 5
+      },
+      {
+       "id": "C-1",
+       "what": "Adding zero apples is allowed",
+       "kind": "defect",
+       "state": "open",
+       "pri": "P1",
+       "capability": "basket",
+       "initiative": "I-1",
+       "needs": [],
+       "owner": "agent",
+       "source": "docs/register.md",
+       "line": 6
+      },
+      {
+       "id": "C-2",
+       "what": "A total rounds each fruit instead of the sum",
+       "kind": "defect",
+       "state": "closed",
+       "pri": "P2",
+       "capability": "receipt",
+       "initiative": "I-1",
+       "needs": [],
+       "source": "docs/register.md",
+       "line": 7
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "item",
+    "args": {
+     "id": "C-1"
+    }
+   },
+   "response": {
+    "id": 6,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "id": "C-1",
+     "what": "Adding zero apples is allowed",
+     "kind": "defect",
+     "state": "open",
+     "pri": "P1",
+     "capability": "basket",
+     "initiative": "I-1",
+     "needs": [],
+     "owner": "agent",
+     "source": "docs/register.md",
+     "line": 6,
+     "blocks": [
+      "C-3"
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "item",
+    "args": {
+     "id": "S-99999"
+    }
+   },
+   "response": {
+    "id": 7,
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "no item S-99999"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "item",
+    "args": {}
+   },
+   "response": {
+    "id": 8,
+    "ok": false,
+    "error": {
+     "code": "bad_request",
+     "message": "id is required"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "atlas",
+    "args": {
+     "depth": 0
+    }
+   },
+   "response": {
+    "id": 9,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "source": "docs/atlas.md",
+     "totals": {
+      "items": 4,
+      "open": 3,
+      "closed": 1,
+      "defects": 1,
+      "wanted": 2,
+      "urgent": 1,
+      "quiet": 0,
+      "capabilities": 2,
+      "aspects": 1,
+      "sections": 1,
+      "pinned": 2,
+      "pins": 2
+     },
+     "unmapped": [
+      "C-5"
+     ],
+     "nodes": [
+      {
+       "path": "I",
+       "title": "The stand",
+       "rollup": {
+        "items": 4,
+        "open": 3,
+        "closed": 1,
+        "defects": 1,
+        "wanted": 2,
+        "urgent": 1,
+        "quiet": 0,
+        "capabilities": 2
+       },
+       "children": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "atlas",
+    "args": {
+     "depth": 2
+    }
+   },
+   "response": {
+    "id": 10,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "source": "docs/atlas.md",
+     "totals": {
+      "items": 4,
+      "open": 3,
+      "closed": 1,
+      "defects": 1,
+      "wanted": 2,
+      "urgent": 1,
+      "quiet": 0,
+      "capabilities": 2,
+      "aspects": 1,
+      "sections": 1,
+      "pinned": 2,
+      "pins": 2
+     },
+     "unmapped": [
+      "C-5"
+     ],
+     "nodes": [
+      {
+       "path": "I",
+       "title": "The stand",
+       "rollup": {
+        "items": 4,
+        "open": 3,
+        "closed": 1,
+        "defects": 1,
+        "wanted": 2,
+        "urgent": 1,
+        "quiet": 0,
+        "capabilities": 2
+       },
+       "direct": [],
+       "capabilities": [],
+       "children": [
+        {
+         "path": "I.A",
+         "title": "I.A Selling",
+         "rollup": {
+          "items": 4,
+          "open": 3,
+          "closed": 1,
+          "defects": 1,
+          "wanted": 2,
+          "urgent": 1,
+          "quiet": 0,
+          "capabilities": 2
+         },
+         "direct": [],
+         "capabilities": [
+          {
+           "id": "basket",
+           "title": "Basket",
+           "pins": 1,
+           "rollup": {
+            "items": 2,
+            "open": 2,
+            "closed": 0,
+            "defects": 1,
+            "wanted": 1,
+            "urgent": 1,
+            "quiet": 0,
+            "capabilities": 1
+           },
+           "items": [
+            "C-1",
+            "C-4"
+           ]
+          },
+          {
+           "id": "receipt",
+           "title": "Receipt",
+           "pins": 1,
+           "rollup": {
+            "items": 2,
+            "open": 1,
+            "closed": 1,
+            "defects": 0,
+            "wanted": 1,
+            "urgent": 0,
+            "quiet": 0,
+            "capabilities": 1
+           },
+           "items": [
+            "C-2",
+            "C-3"
+           ]
+          }
+         ],
+         "children": []
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "atlas",
+    "args": {
+     "path": "I.A",
+     "depth": 1
+    }
+   },
+   "response": {
+    "id": 11,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "source": "docs/atlas.md",
+     "totals": {
+      "items": 4,
+      "open": 3,
+      "closed": 1,
+      "defects": 1,
+      "wanted": 2,
+      "urgent": 1,
+      "quiet": 0,
+      "capabilities": 2,
+      "aspects": 1,
+      "sections": 1,
+      "pinned": 2,
+      "pins": 2
+     },
+     "unmapped": [
+      "C-5"
+     ],
+     "nodes": [
+      {
+       "path": "I.A",
+       "title": "I.A Selling",
+       "rollup": {
+        "items": 4,
+        "open": 3,
+        "closed": 1,
+        "defects": 1,
+        "wanted": 2,
+        "urgent": 1,
+        "quiet": 0,
+        "capabilities": 2
+       },
+       "direct": [],
+       "capabilities": [
+        {
+         "id": "basket",
+         "title": "Basket",
+         "pins": 1,
+         "rollup": {
+          "items": 2,
+          "open": 2,
+          "closed": 0,
+          "defects": 1,
+          "wanted": 1,
+          "urgent": 1,
+          "quiet": 0,
+          "capabilities": 1
+         },
+         "items": [
+          "C-1",
+          "C-4"
+         ]
+        },
+        {
+         "id": "receipt",
+         "title": "Receipt",
+         "pins": 1,
+         "rollup": {
+          "items": 2,
+          "open": 1,
+          "closed": 1,
+          "defects": 0,
+          "wanted": 1,
+          "urgent": 0,
+          "quiet": 0,
+          "capabilities": 1
+         },
+         "items": [
+          "C-2",
+          "C-3"
+         ]
+        }
+       ],
+       "children": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "atlas",
+    "args": {
+     "path": "IX.Z"
+    }
+   },
+   "response": {
+    "id": 12,
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "no atlas node IX.Z"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "pins",
+    "args": {
+     "limit": 50
+    }
+   },
+   "response": {
+    "id": 13,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 2,
+     "offset": 0,
+     "pins": [
+      {
+       "id": "basket/adding-a-fruit-counts-it",
+       "capability": "basket",
+       "claim": "adding a fruit counts it",
+       "proofs": [
+        {
+         "file": "test/basket.test.ts",
+         "test": "adding a fruit counts it"
+        }
+       ]
+      },
+      {
+       "id": "receipt/a-total-is-a-sum-c-2",
+       "capability": "receipt",
+       "claim": "a total is a sum (C-2)",
+       "proofs": [
+        {
+         "file": "test/basket.test.ts",
+         "test": "a total is a sum"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "pins",
+    "args": {
+     "capability": "basket"
+    }
+   },
+   "response": {
+    "id": 14,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 1,
+     "offset": 0,
+     "pins": [
+      {
+       "id": "basket/adding-a-fruit-counts-it",
+       "capability": "basket",
+       "claim": "adding a fruit counts it",
+       "proofs": [
+        {
+         "file": "test/basket.test.ts",
+         "test": "adding a fruit counts it"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "providers"
+   },
+   "response": {
+    "id": 15,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": []
+   }
+  },
+  {
+   "request": {
+    "op": "verify",
+    "args": {
+     "tasks": false
+    }
+   },
+   "response": {
+    "id": 16,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "outcome": "holds",
+     "verdicts": [
+      {
+       "rule": "register",
+       "outcome": "holds",
+       "explanation": []
+      },
+      {
+       "rule": "pins",
+       "outcome": "holds",
+       "explanation": []
+      },
+      {
+       "rule": "ratchets",
+       "outcome": "holds",
+       "explanation": []
+      },
+      {
+       "rule": "boundaries",
+       "outcome": "holds",
+       "explanation": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "config"
+   },
+   "response": {
+    "id": 17,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "sections": [
+      "atlas",
+      "boundary",
+      "measure",
+      "register",
+      "sprint",
+      "stream"
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "config",
+    "args": {
+     "section": "register"
+    }
+   },
+   "response": {
+    "id": 18,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "section": "register",
+     "value": {
+      "sources": [
+       "docs/register.md"
+      ],
+      "intake": "docs/notes.md"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "config",
+    "args": {
+     "section": "nope"
+    }
+   },
+   "response": {
+    "id": 19,
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "no section nope in .haystack"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "sprint"
+   },
+   "response": {
+    "id": 20,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "sprint": {
+      "id": "S-1",
+      "path": "docs/sprints/S-1.md",
+      "start": "2026-01-01",
+      "end": "2099-12-31",
+      "streams": [
+       {
+        "stream": "wrong",
+        "done": 1,
+        "total": 2,
+        "open": [
+         "C-1"
+        ]
+       },
+       {
+        "stream": "wanted",
+        "done": 0,
+        "total": 1,
+        "open": [
+         "C-3"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "notes",
+    "args": {
+     "all": true,
+     "limit": 10
+    }
+   },
+   "response": {
+    "id": 21,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 2,
+     "untriaged": 1,
+     "offset": 0,
+     "notes": [
+      {
+       "line": 3,
+       "at": "2026-01-04T09:00:00Z",
+       "author": "ana",
+       "text": "the pears are gone by noon",
+       "triaged": "C-5"
+      },
+      {
+       "line": 4,
+       "at": "2026-01-05T09:00:00Z",
+       "author": "bo",
+       "text": "a customer asked for a bag"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "readings",
+    "args": {
+     "kind": "measure"
+    }
+   },
+   "response": {
+    "id": 22,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "latest": []
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "readings",
+    "args": {
+     "kind": "gauge"
+    }
+   },
+   "response": {
+    "id": 23,
+    "ok": false,
+    "error": {
+     "code": "bad_request",
+     "message": "kind is pin, ratchet or measure"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "mission"
+   },
+   "response": {
+    "id": 24,
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "no [missions] in .haystack"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "nope"
+   },
+   "response": {
+    "id": 25,
+    "ok": false,
+    "error": {
+     "code": "unknown_op",
+     "message": "no op nope (ops: hello, summary, items, item, atlas, pins, providers, verify, config, sprint, notes, readings, mission)"
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "items",
+    "args": {
+     "where": "kind = defect and state = open"
+    }
+   },
+   "response": {
+    "id": 26,
+    "ok": true,
+    "snapshot": "015a1298:<stamp>",
+    "result": {
+     "total": 1,
+     "offset": 0,
+     "items": [
+      {
+       "id": "C-1",
+       "what": "Adding zero apples is allowed",
+       "kind": "defect",
+       "state": "open",
+       "pri": "P1",
+       "capability": "basket",
+       "initiative": "I-1",
+       "needs": [],
+       "owner": "agent",
+       "source": "docs/register.md",
+       "line": 6
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

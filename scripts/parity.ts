@@ -37,7 +37,9 @@ export const REQUESTS: { op: string; args?: Record<string, unknown> }[] = [
   { op: "config", args: { section: "nope" } },
   { op: "sprint" },
   { op: "notes", args: { all: true, limit: 10 } },
-  { op: "readings", args: { kind: "gauge" } },
+  { op: "readings", args: { kind: "measure" } },
+  { op: "readings", args: { kind: "gauge" } }, // no kind of reading: refused in the same words
+  { op: "mission" },
   { op: "nope" },
 ];
 

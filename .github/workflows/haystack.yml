@@ -52,6 +52,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --release --locked
       - run: cargo build --release --locked
+      - name: hsr answers the contract as it is written (NS-384)
+        run: bun scripts/conformance.ts --bin "$PWD/target/release/hsr"
       - name: kernel parity
         run: bun scripts/parity.ts --suite --b "$PWD/target/release/hsr kernel"
       - name: porcelain parity, through the front door

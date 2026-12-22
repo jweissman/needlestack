@@ -97,7 +97,7 @@ pub fn fallback() -> Option<PathBuf> {
     sibling.is_file().then_some(sibling)
 }
 
-/// The configured verify gate is evaluated by the reference implementation.
+/// What only the reference implementation answers (a configured verify gate, a mission) is asked of it.
 pub fn reference(root: &Path) -> crate::Result<Command> {
     crate::invocations::handed_over();
     let mut command = if let Some(target) = fallback() {
@@ -105,7 +105,7 @@ pub fn reference(root: &Path) -> crate::Result<Command> {
     } else {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/hs");
         if !source.is_file() {
-            return Err("configured verify needs hs-ts beside hsr or HS_FALLBACK".into());
+            return Err("this question needs hs-ts beside hsr or HS_FALLBACK".into());
         }
         Command::new(source)
     };

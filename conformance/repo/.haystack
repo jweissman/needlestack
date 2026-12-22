@@ -1,0 +1,27 @@
+# A fruit stand: one of each thing the contract asks about. Its answers are in ../cases.json.
+
+[register]
+sources = ["docs/register.md"]
+intake = "docs/notes.md"
+
+[atlas]
+source = "docs/atlas.md"
+
+[measure.source_files]
+command = ["find", "src", "-name", "*.ts"]
+unit = "lines"
+
+[boundary.layers]
+modules = { core = "src/core/**", ui = "src/ui/**" }
+allow = { core = [], ui = ["core"] }
+
+[stream.wrong]
+about = "what is wrong"
+where = "kind = defect"
+
+[stream.wanted]
+about = "what is wanted"
+where = "kind = requirement"
+
+[sprint]
+dir = "docs/sprints"

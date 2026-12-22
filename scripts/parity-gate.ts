@@ -40,6 +40,7 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
   const hsr = join(root, "target/release/hsr");
   const steps = [
     ["cargo", "build", "--release", "-q"],
+    [process.execPath, "scripts/conformance.ts", "--bin", hsr], // NS-384: the written answers, before whether the two agree
     [process.execPath, "scripts/parity.ts", "--suite", "--b", `${hsr} kernel`],
     [process.execPath, "scripts/parity.ts", "--porcelain", hsr],
     [process.execPath, "scripts/native-guard.ts", hsr], // NS-632: bytes match, and the reads the baseline records native are still answered natively
@@ -50,7 +51,7 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
     io.log(`parity: running ${argv.map((a, i) => (i === 0 ? a.split("/").pop() : a)).join(" ")}`);
     const { code, out } = await io.run(argv);
     if (code !== 0) {
-      const step = ["build", "kernel parity", "porcelain parity", "native reads", "native tests"][k]!;
+      const step = ["build", "the contract", "kernel parity", "porcelain parity", "native reads", "native tests"][k]!;
       failed.push(step);
       // A gate keeps "(fail)" lines however far back they are (NS-389), and only the last few of the rest: a case named above 1,800 passing ones was lost.
       const cases = failing(out);

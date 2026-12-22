@@ -135,18 +135,19 @@ struct Response<'a> {
 }
 
 impl Kernel<'_> {
-    /// Hands a verify to the TypeScript hs and relays its answer: a configured [gate.verify], or a repository with a
-    /// table or key whose lint rules only the TypeScript hs has (NS-621).
+    /// Hands a question to the TypeScript hs and relays its answer: a mission, or a verify of a configured [gate.verify] or of
+    /// a repository with a table or key whose lint rules only the TypeScript hs has (NS-621).
     fn delegate(&self, request: &Value, output: &mut impl Write) -> Result<u8> {
         let id = &request["id"];
         let result = (|| -> Result<u8> {
             let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+            let op = request["op"].as_str().unwrap_or_default();
             let child = crate::front::reference(self.root)?
-                .args(["kernel", "verify", &args.to_string()])
+                .args(["kernel", op, &args.to_string()])
                 .output()?;
             let mut response: Value = serde_json::from_slice(&child.stdout).map_err(|error| {
                 format!(
-                    "configured verify: {error}: {}",
+                    "asking hs: {error}: {}",
                     String::from_utf8_lossy(&child.stderr)
                 )
             })?;
@@ -305,14 +306,14 @@ impl Kernel<'_> {
             }
             "readings" => Payload::Json(readings(warm, args).map_err(Refused::failed)?),
             "verify" => Payload::Json(verification.unwrap()),
-            // Missions (NS-433) are hs's for now: the same not_found without [missions], an honest refusal with it.
+            // Missions (NS-433) are the TypeScript hs's: the same not_found without [missions], and its answer with them (NS-384).
             "mission" => {
                 if snapshot.config.get("missions").is_none() {
                     return Err(Refused::missing("no [missions] in .haystack".into()));
                 }
                 return Err(Refused {
-                    code: "unsupported",
-                    message: "hsr does not answer mission yet: ask hs kernel".into(),
+                    code: HANDOVER,
+                    message: String::new(),
                 });
             }
             _ => unreachable!(),

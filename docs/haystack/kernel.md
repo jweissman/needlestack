@@ -2,7 +2,13 @@
 
 Haystack's plumbing as a few questions over one snapshot (NS-339, NS-341). Porcelain, models and other
 tools build on it. Any implementation, the TypeScript `hs kernel` or a Rust `hsr kernel`, must
-give the same answers. [scripts/parity.ts](../../scripts/parity.ts) checks that they do.
+give the same answers.
+
+**The answers are written down** (NS-384): [conformance/cases.json](../../conformance/cases.json) holds what is asked of a small repository
+([conformance/repo](../../conformance/repo)) and the exact answer, with its exit code. It covers every native command, each of their filters and every
+operation below; a test fails when one has no case. An implementation passes when `bun scripts/conformance.ts --bin PATH` says so. A change to
+an answer is a change to this file: make it with `--update` and read the diff. [scripts/parity.ts](../../scripts/parity.ts) then asks both
+implementations the same questions of many other repositories and compares them with each other.
 
 ## The wire
 
@@ -63,8 +69,8 @@ sizes and times: its inputs, plus git's HEAD, branch ref, packed refs and index.
 process. Starting git costs about 15 ms on macOS, so a kernel that asked git on every request would
 spend nearly all its time there. A test holds this.
 
-When a repository declares `[gate.verify]`, the standalone Rust kernel asks the
-TypeScript implementation to evaluate it. It uses the companion `hs-ts`, the
+When a repository declares `[gate.verify]`, or asks for its `mission`, the standalone Rust kernel asks the
+TypeScript implementation. It uses the companion `hs-ts`, the
 configured `HS_FALLBACK`, or the source launcher in a development build.
 
 `verify` always reads the working tree as it is now, not the snapshot's revision. It judges the verify gate, the
