@@ -7,7 +7,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
 import { withLock, writeAtomic } from "./lock.ts";
@@ -24,7 +24,7 @@ const TIMEOUT_MS = 30_000;
 const [KEEP_MS, WINDOW_MS, EARNED] = [90 * 86_400_000, 30 * 86_400_000, 10];
 
 /**
- * How it was looked at (f, l, L, g as in spec-reads.ts; v: the runtime; m: a module whose functions were watched), the path from the root, and what was
+ * How it was looked at (f, l, L, g, q as in spec-reads.ts; v: the runtime; m: a module whose functions were watched), the path from the root, and what was
  * there. For a module, the functions the spec ran, too: where the last one known ends, then where each that ran ends, each as its distance from the one before.
  */
 type Input = [how: string, path: string, state: string, ran?: string];
@@ -82,6 +82,12 @@ class World {
   was = (how: string, path: string) => this.seen.get(`${how}${path}`);
   private look(how: string, path: string): string {
     if (how === "v") return runtime();
+    if (how === "q") {
+      const [cwd, args] = JSON.parse(path) as [string, string[]];
+      if (!/^(ls-files|cat-file|rev-parse|rev-list|merge-base)$/.test(args[0]!)) return "unreadable";
+      const r = Bun.spawnSync(["git", ...args], { cwd: this.at(cwd), stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      return sha(`${r.exitCode} ${r.stdout.toString("latin1")}`);
+    }
     try {
       if (how === "g") {
         const [cwd, pattern, options] = JSON.parse(path) as [string, string, object];
@@ -120,8 +126,27 @@ const SETTINGS = ["bunfig.toml", "bun.lock", "bun.lockb", ".env", ".env.local", 
 /** What the recorder wrote of a spec. */
 interface Seen { modules: string[]; reads: string[]; open: string[]; ran?: Record<string, number[]>; before?: Omit<Seen, "modules" | "before"> & { spec: string } }
 
+/** A record with those of the programs followed from it, and from them (NS-683). They are looked at module by module, so theirs are files that were read. */
+function withKids(dir: string, seen: Seen): Seen {
+  const out: Seen = { ...seen, reads: seen.reads.filter((r) => r[0] !== "k") };
+  for (const k of seen.reads) {
+    if (k[0] !== "k") continue;
+    let kid: Seen | undefined;
+    try {
+      kid = withKids(dir, JSON.parse(readFileSync(join(dir, `${k.slice(1)}.kid`), "utf8").trimEnd().split("\n").at(-1)!) as Seen);
+    } catch {}
+    if (!kid) out.open = [...out.open, "starts a program that left no record of what it read"];
+    else {
+      out.modules = [...out.modules, ...kid.modules];
+      out.reads.push(...kid.reads, ...kid.modules.map((m) => `f+${m}`));
+      out.open = [...out.open, ...kid.open.map((why) => `starts a program that ${why}`.replace(/^(starts a program that )+/, "$1"))];
+    }
+  }
+  return out;
+}
+
 /** The lines one process wrote, with each module's name put back for its number. */
-function told(text: string): (Seen & { spec: string })[] {
+function told(dir: string, text: string): (Seen & { spec: string })[] {
   type Line = { spec: string; from: number; names: string[]; modules: number[]; reads: string[]; open: string[]; ran?: number[][]; after?: boolean };
   const out: (Seen & { spec: string })[] = [];
   let names: string[] = [];
@@ -131,7 +156,7 @@ function told(text: string): (Seen & { spec: string })[] {
     names = [...names.slice(0, r.from), ...r.names]; // an isolated spec counts from nought again
     const last = r.after ? out.at(-1) : undefined;
     out.push({
-      spec: r.spec, modules: r.modules.map((n) => names[n]!), reads: r.reads, open: r.open,
+      ...withKids(dir, { modules: r.modules.map((n) => names[n]!), reads: r.reads, open: r.open }), spec: r.spec,
       ...(r.ran ? { ran: Object.fromEntries(r.ran.map(([n, ...ends]) => [names[n!]!, ends])) } : {}),
       ...(last ? { before: { spec: last.spec, reads: last.reads, open: last.open, ran: last.ran } } : {}),
     });
@@ -167,7 +192,10 @@ function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [h
   for (const d of dirs) for (const f of ["package.json", "tsconfig.json"]) add("f", join(d, f));
   for (const r of reads) {
     const how = r[0]!;
-    if (how !== "g") add(how, short(r.slice(2)), r[1] === "+");
+    if (how === "q") {
+      const [cwd, args] = JSON.parse(r.slice(1)) as [string, string[]];
+      add("q", JSON.stringify([short(cwd) ?? ".", args]));
+    } else if (how !== "g") add(how, short(r.slice(2)), r[1] === "+");
     else {
       const [cwd, pattern, options] = JSON.parse(r.slice(1)) as [string, string, object];
       const at = short(cwd);
@@ -180,14 +208,16 @@ function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [h
 const toml = (v: unknown): string =>
   Array.isArray(v) ? `[${v.map(toml).join(", ")}]` : v && typeof v === "object" ? `{ ${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)} = ${toml(x)}`).join(", ")} }` : JSON.stringify(v);
 
-/** The repository's bunfig with the recorder first: --preload would put it after the repository's own. */
-function config(root: string, preload: string): string {
+/** The repository's bunfig with the recorder first, for its specs or for a program they start: --preload would put it after the repository's own. */
+function config(root: string, preload: string, specs = true): string {
   const path = join(root, "bunfig.toml");
   const c = (existsSync(path) ? Bun.TOML.parse(readFileSync(path, "utf8")) : {}) as Record<string, any>;
-  const list = (v: unknown) => (v === undefined ? [] : [v].flat() as string[]).map((p) => (/^\.\.?\//.test(p) ? join(root, p) : p));
+  const list = (v: unknown) => (v === undefined ? [] : [v].flat() as string[]).map((p) => (/^\.\.?\//.test(p) ? resolve(root, p) : p));
   // [test] preload stands in for the top level's under bun test.
-  c.test = { ...c.test, preload: [preload, ...list(c.test?.preload ?? c.preload)] };
-  delete c.preload;
+  if (specs) {
+    c.test = { ...c.test, preload: [preload, ...list(c.test?.preload ?? c.preload)] };
+    delete c.preload;
+  } else c.preload = [preload, ...list(c.preload)];
   return Object.entries(c).map(([k, v]) => `${JSON.stringify(k)} = ${toml(v)}\n`).join("");
 }
 
@@ -297,7 +327,7 @@ function judge(world: World, store: Store, changes: Changes, spec: string): Know
   for (const i of k.inputs) {
     const [how, path, was] = store.inputs[i]!;
     if (world.state(how, path) === was) continue;
-    const said = how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "m" ? changes.concern(i) : path;
+    const said = how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "m" ? changes.concern(i) : path;
     if (said) moved.push(said);
   }
   if (moved.length) return { spec, state: "must run", why: `changed: ${moved[0]}${moved.length > 1 ? ` and ${moved.length - 1} more` : ""}`, last };
@@ -323,7 +353,7 @@ export function recordedReads(root: string): { of(spec: string): "whole" | "part
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
     return `${cwd === "." ? "" : `${cwd}/`}${pattern!.replace(/\*\*\/|\{[^}]*\}|\[[^\]]*\]/g, "*")}`;
   };
-  const row = inputs.map((i) => (i[0] === "v" ? undefined : i[0] === "f" || i[0] === "m" ? ["file", i[1]] : ["list", listed(i)]));
+  const row = inputs.map((i) => (i[0] === "v" || i[0] === "q" ? undefined : i[0] === "f" || i[0] === "m" ? ["file", i[1]] : ["list", listed(i)]));
   return {
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
     rows: () => Object.entries(specs).flatMap(([s, k]) => k.inputs.flatMap((i) => (row[i] ? [[s, ...row[i]!]] : []))),
@@ -381,6 +411,8 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const preload = join(tmp, "spec-reads.ts");
     writeFileSync(preload, recorder as string);
     writeFileSync(join(tmp, "bunfig.toml"), config(root, preload));
+    writeFileSync(join(tmp, "kid.toml"), config(root, preload, false));
+    writeFileSync(join(tmp, "bare.toml"), `preload = ${toml([preload])}\n`);
     // bun's own --parallel starts the repository's preloads before the recorder, so hs splits the specs itself.
     const n = Math.max(1, Math.min(workers ?? Math.min(6, availableParallelism() >> 1), Math.ceil(specs.length / 4)));
     const shards = Array.from({ length: n }, () => ({ ms: 0, specs: [] as string[] }));
@@ -393,7 +425,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const ends = await Promise.all(shards.filter((s) => s.specs.length).map(async (s, i) => {
       const report = join(tmp, `${i}.xml`);
       const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...s.specs.map((x) => `./${x}`)];
-      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, HAYSTACK_READS: tmp, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
+      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
       const text = await new Response(p.stderr).text();
       const code = await p.exited;
       return { specs: s.specs, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };
@@ -401,7 +433,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
 
     const seen = new Map<string, Seen>();
     for (const f of readdirSync(tmp).filter((f) => f.endsWith(".ndjson")))
-      for (const r of told(readFileSync(join(tmp, f), "utf8"))) seen.set(relative(realpathSync(root), realpathSync(r.spec)), r); // a later line of a spec is the whole of it
+      for (const r of told(tmp, readFileSync(join(tmp, f), "utf8"))) seen.set(relative(realpathSync(root), realpathSync(r.spec)), r); // a later line of a spec is the whole of it
     const world = new World(root);
     const store = load(root);
     const changes = new Changes(world, store);
@@ -421,7 +453,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
         const saw = looked.map(([how, path, , ran]): Input => (ran ? [how, path, world.state(how, path), packed(ran)] : [how, path, world.state(how, path)]));
         // What was written, made or removed while the specs ran may not be what they read, unless it holds what it held before them:
         // a spec that writes a build's output again, as it was, changes nothing for its neighbours.
-        const moving = looked.find(([how, path, there], i) => how !== "v" && how !== "g" && ((there !== undefined && there !== (saw[i]![2] !== "absent")) || (prior.was(how === "m" ? "f" : how, path) !== saw[i]![2] && changedSince(world.at(path), how, began))));
+        const moving = looked.find(([how, path, there], i) => how !== "v" && how !== "g" && how !== "q" && ((there !== undefined && there !== (saw[i]![2] !== "absent")) || (prior.was(how === "m" ? "f" : how, path) !== saw[i]![2] && changedSince(world.at(path), how, began))));
         const open = !s || !r || !ends.length ? "it ran no test, or left no record" : whole!.open[0] ?? (moving ? `${moving[1]} changed while it ran` : e.code && !failedTest ? `its run exited ${e.code} though no test failed` : undefined);
         const was = shared && Object.hasOwn(store.specs, spec) ? store.specs[spec] : undefined;
         if (shared && (!was || !s || !r)) {
@@ -463,7 +495,7 @@ function withLoading(world: World, store: Store, s: Seen): Seen {
   const its = store.specs[short(realpathSync(spec))]?.inputs.map((i) => store.inputs[i]!) ?? [];
   const ends = new Map(its.filter((i) => i[0] === "m" && world.state("m", i[1]) === i[2]).map((i) => [i[1], new Set(unpack(i[3]!).slice(1))]));
   const read = new Set(its.map((i) => `${i[0]}${i[1]}`));
-  const out: Seen = { ...s, reads: [...s.reads, ...reads.filter((r) => r[0] === "g" || !read.has(`${r[0]}${short(r.slice(2))}`))], open: [...s.open, ...(store.specs[short(realpathSync(spec))]?.open ? [] : open)], ran: { ...s.ran } };
+  const out: Seen = { ...s, reads: [...s.reads, ...reads.filter((r) => r[0] === "g" || r[0] === "q" || !read.has(`${r[0]}${short(r.slice(2))}`))], open: [...s.open, ...(store.specs[short(realpathSync(spec))]?.open ? [] : open)], ran: { ...s.ran } };
   for (const [path, [last, ...more]] of Object.entries(ran ?? {})) {
     const had = ends.get(short(path));
     const left = more.filter((e) => !had?.has(e));
@@ -527,7 +559,7 @@ function asItWas(root: string, inputs: Input[]): World {
   const files = [...list("-c"), ...list("-i", "--directory")].filter((f) => f && !f.endsWith("/"));
   for (const f of files) world.state("f", f);
   for (const d of new Set(files.map((f) => dirname(f)))) world.state("d", d);
-  for (const [how, path] of inputs) if (how !== "v" && how !== "g") world.state(how === "m" ? "f" : how, path);
+  for (const [how, path] of inputs) if (how !== "v" && how !== "g" && how !== "q") world.state(how === "m" ? "f" : how, path);
   world.keep();
   return world;
 }

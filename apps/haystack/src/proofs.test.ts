@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { specResults } from "./pins.ts";
@@ -22,13 +22,26 @@ const SPECS: Record<string, string> = {
   "listed.test.ts": `${T}import { readdirSync } from "node:fs"; test("a", () => expect(readdirSync("listed").length).toBe(1));`,
   "globbed.test.ts": `${T}test("a", () => expect([...new Bun.Glob("**/*.md").scanSync("globbed")].length).toBe(1));`,
   "json.test.ts": `${T}import j from "./data/j.json"; test("a", () => expect(j.a).toBe(1));`,
+  // A bun it starts is followed, and one that starts; the program sees nothing of it.
+  "starts.test.ts": `${T}test("a", () => { const r = Bun.spawnSync(["bun", "tools/kid.ts", "x"]); expect(r.stdout.toString()).toBe("x x booted 0 none\\n"); });`,
+  "file.test.ts": `${T}import { promisify } from "node:util"; import { execFile } from "node:child_process"; test("a", async () => expect((await promisify(execFile)("./run", [], { cwd: "bins" })).stdout).toBe("x"));`,
+  "code.test.ts": `${T}test("a", async () => { const p = Bun.spawn({ cmd: ["bun", "-e", "import { c } from './code.ts'; process.exit(c)"], cwd: "tools" }); expect(await p.exited).toBe(3); });`,
+  "asks.test.ts": `${T}test("a", () => expect(Bun.spawnSync(["git", "ls-files", "-o", "asked"]).stdout.toString()).toBe("asked/one\\n"));`,
+  "commits.test.ts": `${T}import { execFileSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); execFileSync("git", ["init", "-q", d]); execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"], { cwd: d }); });`,
   "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
 };
 const OPEN: Record<string, [string, string]> = {
-  "spawns.test.ts": [`${T}import { spawnSync } from "node:child_process"; test("a", () => { spawnSync("true"); });`, "starts another process"],
+  "spawns.test.ts": [`${T}import { spawnSync } from "node:child_process"; test("a", () => { spawnSync("true"); });`, "starts another process (true)"],
   "shells.test.ts": [`${T}import { $ } from "bun"; test("a", async () => { await $\`true\`; });`, "starts another process"],
   "fetches.test.ts": [`${T}test("a", async () => { await fetch("http://127.0.0.1:1/").catch(() => {}); });`, "uses the network"],
   "database.test.ts": [`${T}import { Database } from "bun:sqlite"; test("a", () => { new Database("/dev/null").close(); });`, "opens a database file"],
+  "killed.test.ts": [`${T}test("a", async () => { const p = Bun.spawn(["bun", "-e", "setInterval(() => {}, 9)"]); p.kill(); await p.exited; });`, "left no record of what it read"],
+  "deeper.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "-e", "Bun.spawnSync(['bun', '-e', 'Bun.spawnSync([String(\\\\'true\\\\')])'])"]); });`, "starts a program that starts another process (true)"],
+  "tests.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "test", "data/none"]); });`, "starts another process"],
+  "scripted.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "run", "word"]); });`, "starts another process"],
+  "settings.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "-e", "1"], { cwd: "listed-settings" }); });`, "starts another process"],
+  "writes-git.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "status"]); });`, "starts another process (git status)"],
+  "clones.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "clone", "-q", ${JSON.stringify(import.meta.dir)}, "x"], { cwd: "${tmpdir()}" }); });`, "starts another process (git clone)"],
   "empty.test.ts": ["export {};", "ran no test"],
   "makes.test.ts": [`${T}import { existsSync, writeFileSync } from "node:fs"; test("a", () => { if (!existsSync("made.txt")) writeFileSync("made.txt", "x"); });`, "made.txt changed while it ran"],
 };
@@ -38,14 +51,24 @@ beforeAll(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "proofs-")));
   Bun.spawnSync(["git", "init", "-q"], { cwd: root });
   // The repository's own preload runs after the recorder, so what it reads is seen too.
-  put("bunfig.toml", '[test]\npreload = ["./boot.ts"]\n');
+  put("bunfig.toml", 'preload = ["./boot.ts"]\n\n[test]\npreload = ["./boot.ts"]\n');
   put("boot.ts", '(globalThis as any).booted = require("node:fs").readFileSync("data/boot.txt", "utf8");');
   put("src/lib.ts", 'export { v } from "./deep";');
   put("src/deep.ts", "export const v = 1;");
   put("src/dyn.ts", "export const d = 1;");
-  for (const f of ["named", "required", "promised", "bunfile", "boot"]) put(`data/${f}.txt`, "x");
+  for (const f of ["named", "required", "promised", "bunfile", "boot", "kid", "last", "run"]) put(`data/${f}.txt`, "x");
   put("data/j.json", '{"a":1}');
   put("listed/one", "");
+  put("asked/one", "");
+  put("listed-settings/bunfig.toml", "");
+  put("tools/kid.ts", 'import { readFileSync } from "fs"; import { more } from "./more.ts"; console.log(process.argv[2], readFileSync("data/kid.txt", "utf8"), (globalThis as any).booted === "x" ? "booted" : "", process.execArgv.length, process.env.BUN_OPTIONS ?? process.env.HAYSTACK_READS_OF ?? "none"); more();');
+  put("tools/more.ts", 'export const more = () => { if (Bun.spawnSync([process.execPath, "run", "./tools/last.ts"]).exitCode) throw new Error("last"); };');
+  put("tools/last.ts", 'await Bun.file("data/last.txt").text();');
+  put("bins/run", '#!/usr/bin/env bun\nimport { readFile } from "node:fs/promises";\nprocess.stdout.write(await readFile("../data/run.txt", "utf8"));');
+  chmodSync(join(root, "bins/run"), 0o755);
+  put("tools/code.ts", 'import "./quits.ts"; import "./never.ts"; export const c = 1;');
+  put("tools/quits.ts", "process.exit(3);");
+  put("tools/never.ts", "");
   put("globbed/deep/one.md", "");
   for (const [f, s] of Object.entries(SPECS)) put(f, s);
   for (const [f, [s]] of Object.entries(OPEN)) put(f, s);
@@ -62,13 +85,15 @@ test("a spec that passed is proved while everything it read is as it was, and ea
     ["named.test.ts", "data/named.txt", "y"], ["required.test.ts", "data/required.txt", "y"], ["promised.test.ts", "data/promised.txt", "y"],
     ["bunfile.test.ts", "data/bunfile.txt", "y"], ["json.test.ts", "data/j.json", '{"a":2}'], ["boot.test.ts", "data/boot.txt", "y"],
     ["absent.test.ts", "data/not-yet.txt", "y"], ["listed.test.ts", "listed/two", ""], ["globbed.test.ts", "globbed/two.md", ""],
+    ["asks.test.ts", "asked/two", ""], ["starts.test.ts", "data/kid.txt", "y"], ["starts.test.ts", "tools/more.ts", "export const more = () => {};"], ["starts.test.ts", "data/last.txt", "y"], ["starts.test.ts", "tools/last.ts", ""],
+    ["file.test.ts", "data/run.txt", "y"], ["file.test.ts", "bins/run", "#!/usr/bin/env bun\n"], ["code.test.ts", "tools/quits.ts", ""], ["code.test.ts", "tools/never.ts", "//"], ["code.test.ts", "tools/.env", "A=1"],
   ];
   for (const [spec, file, text] of edits) {
     const was = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : undefined;
     put(file, text);
     const now = state(spec);
     expect([spec, now.state]).toEqual([spec, "must run"]);
-    if (!/listed|globbed/.test(spec)) expect(now.why).toBe(`changed: ${file}`);
+    if (!/listed|globbed|asks/.test(spec)) expect(now.why).toBe(`changed: ${file}`);
     // Only what every spec reads (the preload's data) unproves the others.
     if (file !== "data/boot.txt") for (const other of Object.keys(SPECS).filter((s) => s !== spec)) expect([file, other, state(other).state]).toEqual([file, other, "proved"]);
     if (was === undefined) unlinkSync(join(root, file));

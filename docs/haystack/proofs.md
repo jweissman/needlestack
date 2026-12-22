@@ -31,10 +31,21 @@ many. It is faster, and each spec adds what it was seen to use to the record it 
 Recording has a cost, so after a change that every spec is due for, one run takes longer than the plain suite would (on Kyrie,
 90 s against 54 s). The runs after it are short again.
 
+## Programs a spec starts
+
+Some are followed, and what they read counts as the spec's (NS-683):
+
+- **bun on one script**, or on code given with `-e`, or a file that starts with `#!/usr/bin/env bun`; and what that program starts in
+  turn. The program sees the arguments and environment it would have had. Its modules are compared whole, not function by function.
+- **git asked about the repository** with `ls-files`, `cat-file`, `rev-parse`, `rev-list` or `merge-base`: the question is asked again at each
+  lookup, and the spec is due when the answer changed. A spec that asks for `HEAD` is due after every commit.
+- **git in a temporary directory**, for the everyday local commands, in a repository without hooks.
+
 ## What always runs
 
-A spec that starts another process, uses the network, opens a database file, starts a worker, or reads a file that changed
-during the run. `hs proofs` gives the reason for each. A file that a spec writes again with the same contents has not changed.
+A spec that starts any other process (a shell, `bun test`, a package's script, bun in a directory with a `bunfig.toml` of its own), or
+a program that was killed before it could say what it read. A spec that uses the network, opens a database file, starts a worker, or reads a file
+that changed during the run. `hs proofs` gives the reason for each. A file that a spec writes again with the same contents has not changed.
 
 ## What it cannot see
 

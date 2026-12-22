@@ -7,8 +7,11 @@
 // It also keeps the functions each spec ran (NS-677), as the place each ends in the module bun runs. With HAYSTACK_READS_SHARED the specs share a
 // process (NS-678): the next spec loads before its first test, so what was seen up to there is
 // written with both, and hs tells it apart by the first one's own record.
+//
+// A bun that a spec starts on a script is followed (NS-683): it gets this same file as its first preload, through BUN_OPTIONS, and writes a record of
+// its own, which hs adds to the spec's. It takes hs's words out of its environment before the program sees them. One that is killed leaves no
+// record, and then the spec always runs.
 
-import { afterAll, beforeEach, mock } from "bun:test";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,8 +19,23 @@ const get = (process as unknown as { getBuiltinModule(n: string): any }).getBuil
 const { resolve } = nodePath;
 const append = get("node:fs").appendFileSync as (path: string, text: string) => void;
 const exists = get("node:fs").existsSync as (path: string) => boolean;
-const out = `${process.env.HAYSTACK_READS}/${process.pid}.ndjson`;
+/** Set in a bun that a spec, or a program it started, was followed into: the name of its record. */
+const kid = process.env.HAYSTACK_READS_OF;
+const testing = kid ? undefined : await import("bun:test");
+const dir = process.env.HAYSTACK_READS!;
+const root = process.env.HAYSTACK_READS_ROOT ?? process.cwd();
+const out = kid ? `${dir}/${kid}.kid` : `${dir}/${process.pid}.ndjson`;
 const own = import.meta.path;
+if (kid) {
+  // The program sees the environment and the arguments it would have had.
+  for (const k of ["HAYSTACK_READS", "HAYSTACK_READS_OF", "HAYSTACK_READS_ROOT"]) delete process.env[k];
+  const options = process.env.BUN_OPTIONS!.split(" ").slice(1).join(" ");
+  if (options) process.env.BUN_OPTIONS = options;
+  else delete process.env.BUN_OPTIONS;
+  process.execArgv.shift();
+}
+/** What a process started without an environment is given: the one this one started with, whatever was set since. */
+const env0: Record<string, string | undefined> = { ...process.env };
 /** Whatever loaded before this file may have read something unseen. */
 const early = Object.keys(require.cache).filter((k) => k !== own && k !== Bun.main && !/^(bun|node):/.test(k));
 
@@ -33,8 +51,25 @@ const number = (path: string) => {
   return n;
 };
 let named = 0;
+/** What a followed program imported, and from where: named as each is asked for, since one that exits while it loads has modules no cache lists. */
+const asked: [path: string, from: string][] = [];
+let resolving = false; // resolving a name asks the same hook that fills `asked`
+const loaded = (): string[] => asked.flatMap(([path, from]) => {
+  if (/^(bun|node):/.test(path)) return [];
+  resolving = true;
+  try {
+    const at = path.startsWith("/") ? path : Bun.resolveSync(path, from.startsWith("/") ? nodePath.dirname(from) : process.cwd());
+    return /^(bun|node):/.test(at) || !at.startsWith("/") || at.endsWith("/[eval]") ? [] : [at];
+  } catch {
+    open.add(`imports ${path}, which was not found`);
+    return [];
+  } finally {
+    resolving = false;
+  }
+});
 /** `after`: the specs share a process, and the line before this one is what was seen up to this spec's first test. */
 const line = (spec = Bun.main, after?: boolean) => {
+  if (kid) return append(out, `${JSON.stringify({ modules: [...new Set(loaded())], reads: [...reads], open: [...open] })}\n`);
   const modules = Object.keys(require.cache).filter((k) => k !== own).map(number);
   const by = ran && Object.entries(ran).map(([path, ends]) => [number(path), ...ends]);
   append(out, `${JSON.stringify({ spec, from: named, names: names.slice(named), modules, reads: [...reads], open: [...open], ran: by, after })}\n`);
@@ -44,7 +79,8 @@ const line = (spec = Bun.main, after?: boolean) => {
 /** The functions run since the last look: for each module, the end of the last function known in it, then the end of each that ran. */
 let ran: Record<string, number[]> | undefined;
 let coverage: { post(method: string, params?: object): Promise<any> } | undefined;
-try {
+// A followed program is looked at module by module: what it ran cannot be asked for as it exits.
+if (!kid) try {
   const { Session } = get("node:inspector/promises");
   const session = new Session();
   session.connect();
@@ -120,23 +156,118 @@ const all = (o: any, why: string, only?: RegExp) => {
 const put = (name: string, w: any) => {
   const live = get(`node:${name}`);
   for (const n of Object.keys(w)) if (n !== "default" && live[n] !== w[n]) try { live[n] = w[n]; } catch { add(open, `node:${name} could not be watched`); }
+  if (!testing) return; // a named import of a program's own is made after this, from the live object
   const module = { ...w, default: live };
-  mock.module(`node:${name}`, () => module);
-  mock.module(name, () => module);
+  testing.mock.module(`node:${name}`, () => module);
+  testing.mock.module(name, () => module);
 };
+
+let starts = 0;
+const real = get("node:fs").realpathSync as (path: string) => string;
+const SETTINGS = ["bunfig.toml", ".env", ".env.local", ".env.development", ".env.production", ".env.test", "package.json", "tsconfig.json"];
+/** Whether a command is this bun on one script (or on code given to it), and nothing else that would run beside it. */
+const isScript = (cmd: string[], cwd: string, env: Record<string, string | undefined>): boolean => {
+  const is = (path: string | null) => !!path && exists(path) && real(path) === real(process.execPath);
+  const [name = "", ...args] = cmd;
+  const program = name.includes("/") ? resolve(cwd, name) : Bun.which(name, { PATH: env.PATH ?? "", cwd });
+  if (!program || !exists(program)) return false;
+  if (is(program)) {
+    if (/^(-e|--eval|-p|--print)$/.test(args[0] ?? "")) return args.length > 1;
+    if (args[0] === "run") args.shift();
+    const script = args[0] ?? "";
+    // A bare word may be a package's script, which is a shell command.
+    return /^[^-].*[./]/.test(script) && !/\.(?![cm]?[jt]sx?$)\w+$/.test(script) && !!get("node:fs").statSync(resolve(cwd, script), { throwIfNoEntry: false })?.isFile();
+  }
+  const first = (get("node:fs").readFileSync(program) as Buffer).subarray(0, 200).toString("latin1").split("\n")[0]!;
+  const by = /^#!\s*(?:\/usr\/bin\/env\s+bun|(\/\S*\/bun))\s*$/.exec(first);
+  if (!by || !is(by[1] ?? Bun.which("bun", { PATH: env.PATH ?? "", cwd }))) return false;
+  saw("f", program);
+  return true;
+};
+const under = (path: string, dirs: string[]) => dirs.some((d) => path === d || path.startsWith(`${d}/`));
+const temps = [...new Set([get("node:os").tmpdir(), "/tmp"].flatMap((d: string) => (exists(d) ? [resolve(d), real(d)] : [])))];
+const QUESTIONS = /^(ls-files|cat-file|rev-parse|rev-list|merge-base)$/;
+/** What git does in a directory of the spec's own. */
+const OWN = /^(init|add|commit|config|rev-parse|status|log|show|diff|branch|checkout|switch|tag|rm|mv|merge|reset|ls-files|cat-file|merge-base|rev-list|symbolic-ref|update-ref)$/;
+/**
+ * Git, where what it reads can be told: a question about the repository, kept to be asked again, or work in a temporary directory, which the spec made and
+ * which reads the user's settings besides. Whether it was one of these.
+ */
+const isGit = (cmd: string[], cwd: string, env: Record<string, string | undefined>): boolean => {
+  if (cmd[0] !== "git" || Object.keys(env).some((k) => /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_.*|COMMON_DIR|NAMESPACE|EXTERNAL_DIFF|SSH.*|TRACE.*)$/.test(k))) return false;
+  const args = cmd.slice(1);
+  if (args[0] !== "init" && under(real(cwd), [real(root)])) {
+    if (!QUESTIONS.test(args[0] ?? "") || args.some((a) => /^--(textconv|filters|batch|stdin|path-format)/.test(a))) return false;
+    add(reads, `q${JSON.stringify([cwd, args])}`);
+    return true;
+  }
+  while (args[0] === "-c" || args[0] === "-C") {
+    const [how, what = ""] = args.splice(0, 2);
+    if (how === "-C") cwd = resolve(cwd, what);
+    else if (!/^(user|init|commit|gc|advice)\./.test(what)) return false;
+  }
+  if (!OWN.test(args[0] ?? "")) return false;
+  const paths = args.flatMap((a) => /(?:^|=|:)(\/.*)$/.exec(a)?.[1] ?? []);
+  const own = (p: string) => under(p, temps) && !under(p, [root, real(root)]);
+  if (args.some((a) => /(^|\/)\.\.(\/|$)/.test(a)) || !paths.every((p) => own(resolve(p)))) return false;
+  if (args[0] === "init" ? !(own(cwd) || paths.length) : !own(cwd)) return false;
+  // A hook is another program.
+  const hooks = `${cwd}/.git/hooks`;
+  if (exists(hooks) && (get("node:fs").readdirSync(hooks) as string[]).some((h) => !h.endsWith(".sample"))) return false;
+  if (env.GIT_TEMPLATE_DIR) saw("L", env.GIT_TEMPLATE_DIR);
+  for (const f of [env.GIT_CONFIG_SYSTEM, ...(env.GIT_CONFIG_GLOBAL ? [env.GIT_CONFIG_GLOBAL] : [".gitconfig", ".config/git/config"].map((f) => `${env.HOME}/${f}`))]) if (f) saw("f", f);
+  return true;
+};
+/** The arguments of Bun.spawn, with the program followed where it can be; else the reason is kept, and they are as they were. */
+const following = (a: any[]): any[] => {
+  starts++;
+  const given = (Array.isArray(a[0]) ? a[1] : a[0]) ?? {};
+  const env: Record<string, string | undefined> = given.env ?? env0;
+  const as = (e: object) => (Array.isArray(a[0]) ? [a[0], { ...given, env: e }] : [{ ...given, env: e }]);
+  try {
+    const cwd = resolve(given.cwd instanceof URL ? fileURLToPath(given.cwd) : String(given.cwd ?? "."));
+    const cmd = (Array.isArray(a[0]) ? a[0] : given.cmd).map(String);
+    if (isGit(cmd, cwd, env)) return kid && !given.env ? as(env) : a;
+    // The repository's own settings are in kid.toml, with this file first; another directory's would load before it.
+    const settings = cwd === root ? "kid.toml" : exists(`${cwd}/bunfig.toml`) ? undefined : "bare.toml";
+    if (settings && !/\s/.test(dir) && isScript(cmd, cwd, env)) {
+      const name = crypto.randomUUID();
+      add(reads, `k${name}`);
+      return as({ ...env, HAYSTACK_READS: dir, HAYSTACK_READS_OF: name, HAYSTACK_READS_ROOT: root, BUN_OPTIONS: `--config=${dir}/${settings}${env.BUN_OPTIONS ? ` ${env.BUN_OPTIONS}` : ""}` });
+    }
+  } catch {} // told as any other
+  const [name, first] = [Array.isArray(a[0]) ? a[0] : given.cmd].flat().map(String);
+  add(open, `starts another process (${nodePath.basename(name ?? "")}${/^[\w./-]{1,40}$/.test(first ?? "") ? ` ${first}` : ""})`);
+  // bun gives a process the environment it was itself started with, which here still holds hs's words.
+  return kid && !given.env ? as(env) : a;
+};
+/** node's ways of starting a process all go through Bun.spawn; one that did not was not looked at. */
+const through = (f: any) => new Proxy(f, {
+  apply: (t, self, a) => {
+    const before = starts;
+    try {
+      return Reflect.apply(t, self, a);
+    } finally {
+      if (starts === before) add(open, "starts another process");
+    }
+  },
+});
 
 const fsp = watchFs(get("node:fs/promises"));
 const fs = watchFs(get("node:fs"));
 put("fs/promises", fsp);
 put("fs", { ...fs, promises: get("node:fs/promises") });
-put("child_process", all(get("node:child_process"), "starts another process", /^(spawn|exec|fork)/));
+const cp = { ...get("node:child_process") };
+for (const n of Object.keys(cp)) if (/^(spawn|exec|fork)/.test(n)) cp[n] = through(cp[n]);
+put("child_process", cp);
 put("worker_threads", all(get("node:worker_threads"), "starts a worker", /^Worker$/));
 for (const n of ["http", "https"]) put(n, all(get(`node:${n}`), "uses the network", /^(request|get|createServer)$/));
 for (const n of ["net", "tls"]) put(n, all(get(`node:${n}`), "uses the network", /^(connect|createConnection|createServer)$/));
 
 const B = Bun as any;
 const set = (o: any, n: string, w: unknown) => { try { o[n] = w; } catch { add(open, `${n} could not be watched`); } };
-for (const n of ["spawn", "spawnSync", "$"]) set(B, n, watched(B[n], () => add(open, "starts another process")));
+for (const n of ["spawn", "spawnSync"]) set(B, n, new Proxy(B[n], { apply: (t, self, a) => Reflect.apply(t, self, following(a)) }));
+set(B, "$", watched(B.$, () => add(open, "starts another process")));
 for (const n of ["serve", "connect", "listen", "udpSocket"]) if (B[n]) set(B, n, watched(B[n], () => add(open, "uses the network")));
 if (B.build) set(B, "build", watched(B.build, () => add(open, "calls Bun.build")));
 set(B, "file", watched(B.file, (a) => saw("f", a[0])));
@@ -158,9 +289,22 @@ for (const n of ["scan", "scanSync"]) {
 
 const sqlite = require("bun:sqlite");
 const Database = watched(sqlite.Database, (a) => { if (a[0] !== undefined && a[0] !== "" && a[0] !== ":memory:") add(open, "opens a database file"); });
-mock.module("bun:sqlite", () => ({ ...sqlite, Database, default: Database }));
+if (testing) testing.mock.module("bun:sqlite", () => ({ ...sqlite, Database, default: Database }));
+else [sqlite.Database, sqlite.default] = [Database, Database];
 
-if (process.env.HAYSTACK_READS_SHARED) {
+if (!testing) {
+  for (const s of SETTINGS) saw("f", s);
+  Bun.plugin({ name: "haystack-reads", setup: (b) => void b.onResolve({ filter: /.*/ }, (a) => {
+    if (resolving) return undefined;
+    asked.push([a.path, a.importer]);
+    if (written) line();
+    return undefined;
+  }) });
+  process.on("exit", () => {
+    written = true;
+    line();
+  });
+} else if (process.env.HAYSTACK_READS_SHARED) {
   let spec: string | undefined;
   let after = false;
   const put = async () => {
@@ -170,15 +314,15 @@ if (process.env.HAYSTACK_READS_SHARED) {
     [reads, open] = [new Set(), new Set()];
     met.clear();
   };
-  beforeEach(async () => {
+  testing.beforeEach(async () => {
     if (spec !== undefined && spec !== Bun.main) await put();
     spec = Bun.main;
   });
-  afterAll(async () => {
+  testing.afterAll(async () => {
     if (spec !== undefined) await put();
   });
 } else {
-  afterAll(async () => {
+  testing.afterAll(async () => {
     ran = await look();
     written = true;
     line();
