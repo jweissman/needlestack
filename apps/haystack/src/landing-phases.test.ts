@@ -82,8 +82,8 @@ describe("landing phases (NS-612)", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "hs-ph-w-")));
     const script = join(dir, "hold.ts");
     const go = join(dir, "go");
-    // Every writer spins until the go file exists, so they act on the same prior state at (nearly) the same moment.
-    writeFileSync(script, `import { existsSync } from "node:fs";\nimport { transition } from ${JSON.stringify(join(import.meta.dir, "landing-queue.ts"))};\nwhile (!existsSync(${JSON.stringify(go)})) {}\ntry { transition(${JSON.stringify(root)}, ${JSON.stringify(id)}, "held", { reason: "w" + process.argv[2], apply: true }); console.log("applied"); } catch (e) { console.log("refused: " + (e as Error).message); }\n`);
+    // Every writer spins until the go file exists (15 s at most: a run cut short once left eight of them spinning for hours), so they act on the same prior state at (nearly) the same moment.
+    writeFileSync(script, `import { existsSync } from "node:fs";\nimport { transition } from ${JSON.stringify(join(import.meta.dir, "landing-queue.ts"))};\nconst end = Date.now() + 15_000;\nwhile (!existsSync(${JSON.stringify(go)})) if (Date.now() > end) process.exit(1);\ntry { transition(${JSON.stringify(root)}, ${JSON.stringify(id)}, "held", { reason: "w" + process.argv[2], apply: true }); console.log("applied"); } catch (e) { console.log("refused: " + (e as Error).message); }\n`);
     const procs = Array.from({ length: 8 }, (_, n) => Bun.spawn(["bun", script, String(n)], { stdin: "ignore", stdout: "pipe", stderr: "pipe" }));
     await Bun.sleep(1500);
     writeFileSync(go, "");
