@@ -71,7 +71,7 @@ test("streams and sprints: each stream ranked by severity × prevalence; the spr
 });
 
 test("NS-410: an unknown selector field is an error naming the fields; stream is a field, and a stream's own where cannot use it", () => {
-  expect(() => itemSelector("strem = landing")).toThrow(/no field "strem".*the fields are id, what, kind.*facet, tag, stream/);
+  expect(() => itemSelector("strem = landing")).toThrow(/no field "strem".*the fields are id, what, kind.*facet, tag, issue, stream/);
   expect(() => itemSelector("stream = landing")).not.toThrow();
   expect(() => itemSelector("stream = landing", { inStream: true })).toThrow(/cannot use "stream"/);
   expect(() => streamOf([{ name: "a", where: "stream = b" }])).toThrow(/cannot use "stream"/);
