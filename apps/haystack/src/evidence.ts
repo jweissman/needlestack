@@ -38,6 +38,8 @@ export interface Observation {
   /** Omitted inside an envelope when it is the envelope's own: the reader takes the envelope's. */
   at?: string;
   execution: Execution;
+  /** The run whose receipt holds the rest (its output, its times), for a support task (NS-695). Apart from the value: two runs that saw the same thing say the same. */
+  receipt?: string;
   /** Why a stored result stood in for running it again. */
   reused?: string;
   /** Why it could not run: the words of the timeout, the exit, the refusal. */

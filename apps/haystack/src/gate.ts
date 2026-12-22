@@ -166,7 +166,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     }
     const r = t.receipt;
     // NS-695: a task that ran is an observation too: what ran, and how it ended.
-    const ranIt = (execution: "ran" | "error", more: Partial<Observation> = {}): Observation[] => [{ id: req, value: { status: r.status, ...(r.exit_code === undefined ? {} : { exit_code: r.exit_code }), run: r.run }, sources: [commandText(task.command), ...(t.globs ?? [])], revision: ctx.revision, at, execution, ...more }];
+    const ranIt = (execution: "ran" | "error", more: Partial<Observation> = {}): Observation[] => [{ id: req, value: { status: r.status, ...(r.exit_code === undefined ? {} : { exit_code: r.exit_code }) }, receipt: r.run, sources: [commandText(task.command), ...(t.globs ?? [])], revision: ctx.revision, at, execution, ...more }];
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
     if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"], observations: ranIt("error", { error: "refused", cause: "unauthorized" }) };
     if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], observations: ranIt("ran"), ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [commandText(task.command)], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };

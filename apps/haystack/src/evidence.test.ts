@@ -225,7 +225,7 @@ test("a support task that ran is cited, whether it passed or failed (NS-695)", a
   const cfg = config({}, { support: { ok: { command: "true" }, bad: { command: "exit 3" } }, gate: { g: { requires: ["repo:ok", "repo:bad"] } } });
   const e = (await runGate(ctx(cfg), "g")).evidence!;
   expect(e.verdicts.map((v) => [v.outcome, v.evidence])).toEqual([["holds", ["repo:ok"]], ["fails", ["repo:bad"]]]);
-  expect(e.observations.find((o) => o.id === "repo:bad")).toMatchObject({ execution: "ran", value: { status: "failed", exit_code: 3 } });
+  expect(e.observations.find((o) => o.id === "repo:bad")).toMatchObject({ execution: "ran", value: { status: "failed", exit_code: 3 }, receipt: expect.any(String) });
 });
 
 test("a fail-fast gate is judged again from its trace: refusal first is unknown, failure first is failed (NS-699)", async () => {
