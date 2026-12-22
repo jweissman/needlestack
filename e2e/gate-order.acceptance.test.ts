@@ -75,8 +75,9 @@ const receiptOrder = (stdout: string) => {
 
 const GATES = (mode: string) => `[gate.warm]\nrequires = ["repo:slow", "repo:cheap", "repo:mid"]\n\n[gate.g]\nmode = "${mode}"\nrequires = ["repo:slow", "repo:mid", "repo:cheap"]\n`;
 
+// Side by side: each test has its repository to itself and spends its time in the slow task's sleep, which in turn cost 57 s (NS-675).
 describe("a gate runs its cheap requirements first (NS-525)", () => {
-  test("fail-fast: a slow task declared before a cheap failing one never runs (NS-525)", async () => {
+  test.concurrent("fail-fast: a slow task declared before a cheap failing one never runs (NS-525)", async () => {
     const r = repo(GATES("fail-fast"));
     await warm(r);
     // The warm gate recorded all three; their real times are put back in its record, because 60 ms of load on the instant
@@ -93,7 +94,7 @@ describe("a gate runs its cheap requirements first (NS-525)", () => {
     expect(r.count("mid")).toBe(0);
   }, 60_000);
 
-  test("collect: both run, the cheap one first, as the progress lines show (NS-525)", async () => {
+  test.concurrent("collect: both run, the cheap one first, as the progress lines show (NS-525)", async () => {
     const r = repo(GATES("collect"));
     await warm(r);
     writeFileSync(join(r.root, "bad.txt"), "x\n");
@@ -105,7 +106,7 @@ describe("a gate runs its cheap requirements first (NS-525)", () => {
     expect(ranOrder(g.stderr)).toEqual(["repo:mid", "repo:cheap", "repo:slow"]);
   }, 60_000);
 
-  test("built-in static requirements run before any support task, even a recorded-cheap one (NS-525)", async () => {
+  test.concurrent("built-in static requirements run before any support task, even a recorded-cheap one (NS-525)", async () => {
     const r = repo(`[gate.warm]\nrequires = ["repo:slow", "repo:cheap", "repo:mid"]\n\n[gate.g]\nmode = "collect"\nrequires = ["repo:cheap", "lint", "boundaries", "repo:slow"]\n`);
     await warm(r);
     const g = await hs(r.root, ["gate", "g"], { HAYSTACK_PROGRESS: "1" });
@@ -117,13 +118,13 @@ describe("a gate runs its cheap requirements first (NS-525)", () => {
     expect(order.indexOf("repo:cheap")).toBeLessThan(order.indexOf("repo:slow"));
   }, 60_000);
 
-  test("a first-ever run, with nothing recorded, keeps the declared order (NS-525)", async () => {
+  test.concurrent("a first-ever run, with nothing recorded, keeps the declared order (NS-525)", async () => {
     const r = repo(GATES("collect"));
     const g = await hs(r.root, ["gate", "g"], { HAYSTACK_PROGRESS: "1" });
     expect(ranOrder(g.stderr)).toEqual(["repo:slow", "repo:mid", "repo:cheap"]);
   }, 60_000);
 
-  test("the receipt lists requirements in the declared order, though they ran in another (NS-525)", async () => {
+  test.concurrent("the receipt lists requirements in the declared order, though they ran in another (NS-525)", async () => {
     const r = repo(GATES("collect"));
     await warm(r);
     const g = await hs(r.root, ["gate", "g", "--json"], { HAYSTACK_PROGRESS: "1" });
@@ -131,7 +132,7 @@ describe("a gate runs its cheap requirements first (NS-525)", () => {
     expect(receiptOrder(g.stdout)).toEqual(["repo:slow", "repo:mid", "repo:cheap"]);
   }, 60_000);
 
-  test("fail-fast receipt: the declared order holds, the unrun are blocked by the one that failed (NS-525)", async () => {
+  test.concurrent("fail-fast receipt: the declared order holds, the unrun are blocked by the one that failed (NS-525)", async () => {
     const r = repo(GATES("fail-fast"));
     await warm(r);
     writeFileSync(join(r.root, "bad.txt"), "x\n");
@@ -160,7 +161,7 @@ describe("a bisect says what it is gating, and a cheap failure spares the slow s
     return r;
   }
 
-  test("hs land says, as it happens, that it is bisecting and which candidates it is gating (NS-525)", async () => {
+  test.concurrent("hs land says, as it happens, that it is bisecting and which candidates it is gating (NS-525)", async () => {
     const r = await batch();
     const l = await hs(r.root, ["land", "ok1", "bad", "ok2"], { HAYSTACK_PROGRESS: "1" });
     expect(l.stdout).toContain("culprit   bad");
@@ -174,7 +175,7 @@ describe("a bisect says what it is gating, and a cheap failure spares the slow s
     expect(l.stderr.slice(at(/bisect: gating/))).toMatch(/gate land · /);
   }, 120_000);
 
-  test("the slow suite stand-in runs only for candidates that pass the cheap check, not once per candidate (NS-525)", async () => {
+  test.concurrent("the slow suite stand-in runs only for candidates that pass the cheap check, not once per candidate (NS-525)", async () => {
     const r = await batch();
     const l = await hs(r.root, ["land", "ok1", "bad", "ok2"]);
     expect(l.stdout).toContain("culprit   bad");

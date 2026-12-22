@@ -12,11 +12,25 @@ delete process.env.HAYSTACK_PROGRESS;
 // A suite run as a heavy task (NS-542) inherits the slot its parent holds; tests take and test slots of their own.
 delete process.env.HAYSTACK_SLOT;
 
+// A repository a test makes lives for seconds, so git's upkeep of it is waste: after a commit git starts `git maintenance` (2,036 of the suite's 27,409
+// git processes), a new repository gets 15 sample hooks, and every object is flushed to disk (NS-675). An empty hooks directory stays: tests write there.
+const quiet = [["maintenance.auto", "false"], ["gc.auto", "0"], ["core.fsync", "none"]] as const;
+quiet.forEach(([k, v], i) => ((process.env[`GIT_CONFIG_KEY_${i}`] = k), (process.env[`GIT_CONFIG_VALUE_${i}`] = v)));
+process.env.GIT_CONFIG_COUNT = String(quiet.length);
+process.env.GIT_TEMPLATE_DIR = join(import.meta.dir, "git-template");
+
 // A child started without `env` gets the environment bun was started with, not the one set above (bun 1.4.4), so a test that forgot it
 // reached the machine's own embedding server and passed only where one runs (CI at c1f2b16, 2026-12-22). Every spawn here inherits process.env.
+// In the parallel suite, hs is the compiled one (compiled-hs.ts says why).
+const compiled = process.env.BUN_TEST_WORKER_ID ? await import("./compiled-hs.ts") : undefined;
+const binary = await compiled?.compiledHs(tmpdir());
+if (binary) process.env.NEEDLESTACK_COMPILED_HS = binary;
+else delete process.env.NEEDLESTACK_COMPILED_HS;
+const own = (argv: unknown) => (binary ? compiled!.withCompiled(argv, binary) : argv);
 for (const f of ["spawn", "spawnSync"] as const) {
   const real = Bun[f] as (...a: unknown[]) => unknown;
-  const sealed = (cmd: unknown, options?: object) => (Array.isArray(cmd) ? real(cmd, { env: process.env, ...options }) : real({ env: process.env, ...(cmd as object) }));
+  const sealed = (cmd: unknown, options?: object) =>
+    Array.isArray(cmd) ? real(own(cmd), { env: process.env, ...options }) : real({ env: process.env, ...(cmd as object), cmd: own((cmd as { cmd: unknown }).cmd) });
   (Bun as unknown as Record<string, unknown>)[f] = sealed;
 }
 
@@ -27,12 +41,12 @@ import { afterAll } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const own = mkdtempSync(join(tmpdir(), "needlestack-test-"));
-process.env.TMPDIR = own;
+const scratch = mkdtempSync(join(tmpdir(), "needlestack-test-"));
+process.env.TMPDIR = scratch;
 // New lanes default to a folder beside their repository (NS-452); tests keep them in their own temp dir.
-process.env.HAYSTACK_LANES = join(own, "lanes");
+process.env.HAYSTACK_LANES = join(scratch, "lanes");
 // A global afterAll in the preload runs once, after every file (process exit hooks do not fire under bun test).
-afterAll(() => rmSync(own, { recursive: true, force: true }));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 // Tests commit in their own temp repositories. A fresh machine (a CI runner, a newcomer's laptop) has no git identity,
 // and every commit failed there with "Author identity unknown" (found by CI on 2026-12-04). Give tests one when the
