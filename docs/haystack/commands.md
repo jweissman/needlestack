@@ -285,6 +285,7 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
                                            and says which a lookup would have skipped, and whether that would have been wrong
   hs proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone
                                            has 10 full runs that would have skipped something, with none wrong in 30 days
+         --shared [--workers N]            in a few processes the specs share, not one each: for a suite that is run so (bun test --no-isolate)
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails

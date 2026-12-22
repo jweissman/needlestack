@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const SHOWN = 15;
@@ -26,6 +27,8 @@ async function proofsRun(call: Call): Promise<number | undefined> {
       console.error(`hs proofs run: not a spec file under the root that bun can run: ${bad.slice(0, 3).join(", ")}`);
       return 2;
     }
+    const shared = call.o.flags.has("shared");
+    if (shared && call.action === "run") return console.error("hs proofs run: a record is made isolated; --shared is for hs proofs due"), 2;
     let proved: string[] = [];
     if (call.action === "due") {
       const no = notEarned(ctx.root);
@@ -35,7 +38,19 @@ async function proofsRun(call: Call): Promise<number | undefined> {
       if (!call.json) console.log(`${proved.length} not run: they passed, and nothing they read has changed`);
     }
     const slots = await import("../../slots.ts");
-    const go = (slot?: string) => run(ctx.root, there, ctx.revision, slot);
+    const workers = one(call.o, "workers");
+    if (workers !== undefined && !/^[1-9]\d?$/.test(workers)) return console.error("hs proofs: --workers takes a number, 1 to 99"), 2;
+    const go = async (slot?: string) => {
+      const o = { slot, ...(workers ? { workers: Number(workers) } : {}) };
+      if (!shared) return run(ctx.root, there, ctx.revision, o);
+      // A shared run adds to a record and cannot make one: a spec without one runs isolated.
+      const none = known(ctx.root, there).specs.filter((k) => !k.last).map((k) => k.spec);
+      const alone = none.length ? await run(ctx.root, none, ctx.revision, o) : undefined;
+      const rest = there.filter((s) => !none.includes(s));
+      const together = rest.length ? await run(ctx.root, rest, ctx.revision, { ...o, shared: true }) : undefined;
+      if (!alone || !together) return (alone ?? together)!;
+      return { ...together, failed: [...alone.failed, ...together.failed].sort(), ms: alone.ms + together.ms, output: `${alone.output}\n${together.output}` };
+    };
     const r = !there.length ? { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "" } : there.length > 10 && !slots.slotsOff()
       ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: "proofs", root: ctx.root }, go)
       : await go();
@@ -82,12 +97,14 @@ export const command: Command = {
   ids: { "": "specs.spec" },
   mode: "check",
   summary: "which specs and pins are proved at the files as they are now, and which must run, and why",
+  booleans: ["shared"],
   usage: [
     "proofs [SPEC ...] [--json]            looked up, nothing runs: proved (it passed, and all it read is unchanged), failed, or must run",
     "proofs run SPEC ...|all [--json]      run them isolated and record what each read (all: every spec a pin names); it runs every one,",
     "                                      and says which a lookup would have skipped, and whether that would have been wrong",
     "proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone",
     "                                      has 10 full runs that would have skipped something, with none wrong in 30 days",
+    "    --shared [--workers N]            in a few processes the specs share, not one each: for a suite that is run so (bun test --no-isolate)",
   ],
   reads: ["pins"],
   beyond: ["proof runs"],
