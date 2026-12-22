@@ -7,7 +7,7 @@
 // Exit 0 when every answer matches, 1 when any differs.
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import spec from "../crates/hsr/native.json";
 import { synthetic } from "./scale.ts";
@@ -378,13 +378,33 @@ export function showShapes(): [string, string][] {
   return [["show pins run", make(false)], ["show broken pin", make(true)]];
 }
 
+/** `f` over each of `all`, at most `most` at a time, the results in `all`'s order. The first failure stops new work and is thrown once what is running has ended. */
+export async function pooled<T, R>(all: readonly T[], most: number, f: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  let next = 0;
+  let failed: { why: unknown } | undefined;
+  const worker = async () => {
+    while (!failed && next < all.length) {
+      const i = next++;
+      await f(all[i]!).then((v) => void (out[i] = v), (why) => void (failed ??= { why }));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, most), all.length) }, worker));
+  if (failed) throw failed.why;
+  return out;
+}
+
+/** Repositories compared side by side: half the cores, so a landing's other work and the machine's owner keep the rest. */
+export const SIDE_BY_SIDE = Math.max(1, Math.floor(cpus().length / 2));
+
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
   const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ["needlestack", REPO]];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
-  const go = (argv: string[], root: string, extra: Record<string, string> = {}) => {
+  const go = async (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
-    const r = Bun.spawnSync(argv, { cwd: root, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
-    return { ms: performance.now() - t, code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+    const p = Bun.spawn(argv, { cwd: root, env: { ...env, ...extra }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    return { ms: performance.now() - t, code, out, err };
   };
   const parse = (text: string) => {
     try {
@@ -393,29 +413,31 @@ export async function porcelain(native: string): Promise<{ name: string; command
       return { unparsable: text.slice(0, 200) };
     }
   };
-  const out = [];
-  try {
-    for (const [name, root] of roots) {
-      const ids = (parse(go([...HS, "--root", root, "register", "--json"], root).out).items ?? []).map((i: { id: string }) => i.id);
-      for (const command of [...NATIVE, ...LISTS, ...shows(ids)]) {
-        const a = go([...HS, "--root", root, ...command], root);
-        const b = go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
-        const diffs = differences(parse(a.out), parse(b.out));
-        if (!diffs.length && a.out !== b.out) diffs.push(`the same values, printed differently (${a.out.length} ≠ ${b.out.length} bytes)`);
-        if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
-        if (command[1] === "show" && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
-        out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
-      }
-      // NS-621: the kernel's verify judges lint too, so a lint shape gets the same verify answer: handed over where lint hands over.
-      if (name.startsWith("lint ")) {
-        const t = performance.now();
-        const request = [{ op: "verify", args: { tasks: false } }];
-        const a = await run("hs kernel", root, request);
-        const b = await run(`${native} kernel`, root, request, { HS_FALLBACK: join(REPO, "bin/hs") });
-        out.push({ name, command: "kernel verify", ms: [0, performance.now() - t] as [number, number], diffs: differences(comparable(a[0]), comparable(b[0])) });
-      }
+  // One repository's commands run in turn, each with its answer from hs before hsr's; the repositories are apart from each other, so they run side by side.
+  const one = async ([name, root]: [string, string]) => {
+    const out: { name: string; command: string; ms: [number, number]; diffs: string[] }[] = [];
+    const ids = (parse((await go([...HS, "--root", root, "register", "--json"], root)).out).items ?? []).map((i: { id: string }) => i.id);
+    for (const command of [...NATIVE, ...LISTS, ...shows(ids)]) {
+      const a = await go([...HS, "--root", root, ...command], root);
+      const b = await go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
+      const diffs = differences(parse(a.out), parse(b.out));
+      if (!diffs.length && a.out !== b.out) diffs.push(`the same values, printed differently (${a.out.length} ≠ ${b.out.length} bytes)`);
+      if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
+      if (command[1] === "show" && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
+      out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
+    }
+    // NS-621: the kernel's verify judges lint too, so a lint shape gets the same verify answer: handed over where lint hands over.
+    if (name.startsWith("lint ")) {
+      const t = performance.now();
+      const request = [{ op: "verify", args: { tasks: false } }];
+      const a = await run("hs kernel", root, request);
+      const b = await run(`${native} kernel`, root, request, { HS_FALLBACK: join(REPO, "bin/hs") });
+      out.push({ name, command: "kernel verify", ms: [0, performance.now() - t] as [number, number], diffs: differences(comparable(a[0]), comparable(b[0])) });
     }
     return out;
+  };
+  try {
+    return (await pooled(roots, SIDE_BY_SIDE, one)).flat();
   } finally {
     for (const [n, r] of roots) if (n !== "needlestack") rmSync(r, { recursive: true, force: true });
   }
