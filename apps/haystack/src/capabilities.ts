@@ -1,7 +1,7 @@
 // Capability resolution. Unqualified names are Haystack intrinsics; extensions
 // are always namespaced (`repo:test`). `explain` must make the winner inspectable.
 
-import { commandWay, type CapabilityAd, type Command, type HaystackConfig, type InputSpec } from "../../../packages/protocol/src/index.ts";
+import { commandWay, type Command, type HaystackConfig, type InputSpec } from "../../../packages/protocol/src/index.ts";
 import { DEFAULT_KINDS, statesOf } from "./register.ts";
 
 export const INTRINSICS = {
@@ -179,8 +179,4 @@ export function catalog(config: HaystackConfig): Capability[] {
 export function resolve(config: HaystackConfig, name: string): Capability | undefined {
   // Accept the bare support name for compatibility with `hs support explain land`.
   return catalog(config).find((c) => c.name === name) ?? catalog(config).find((c) => c.name === `repo:${name}`);
-}
-
-export function advertise(c: Capability): CapabilityAd {
-  return { name: c.name, description: c.description, permissions: c.permissions, intrinsic: c.intrinsic, inputs: c.inputs };
 }

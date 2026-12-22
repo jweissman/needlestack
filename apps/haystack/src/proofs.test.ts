@@ -1,0 +1,143 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { specResults } from "./pins.ts";
+import { known, predictions, run } from "./proofs.ts";
+
+let root = "";
+const put = (path: string, text: string) => {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+const T = 'import { expect, test } from "bun:test";\n';
+const SPECS: Record<string, string> = {
+  "module.test.ts": `${T}import { v } from "./src/lib"; test("a", () => expect(v).toBe(1));`,
+  "dynamic.test.ts": `${T}test("a", async () => { const n = "dyn"; expect((await import(\`./src/\${n}.ts\`)).d).toBe(1); });`,
+  "named.test.ts": `${T}import { readFileSync } from "node:fs"; test("a", () => expect(readFileSync("data/named.txt", "utf8")).toBe("x"));`,
+  "required.test.ts": `${T}test("a", () => expect(require("fs").readFileSync("data/required.txt", "utf8")).toBe("x"));`,
+  "promised.test.ts": `${T}import { readFile } from "fs/promises"; test("a", async () => expect(await readFile("data/promised.txt", "utf8")).toBe("x"));`,
+  "bunfile.test.ts": `${T}import { file } from "bun"; test("a", async () => expect(await file("data/bunfile.txt").text()).toBe("x"));`,
+  "absent.test.ts": `${T}import { existsSync } from "node:fs"; test("a", () => expect(existsSync("data/not-yet.txt")).toBe(false));`,
+  "listed.test.ts": `${T}import { readdirSync } from "node:fs"; test("a", () => expect(readdirSync("listed").length).toBe(1));`,
+  "globbed.test.ts": `${T}test("a", () => expect([...new Bun.Glob("**/*.md").scanSync("globbed")].length).toBe(1));`,
+  "json.test.ts": `${T}import j from "./data/j.json"; test("a", () => expect(j.a).toBe(1));`,
+  "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
+};
+const OPEN: Record<string, [string, string]> = {
+  "spawns.test.ts": [`${T}import { spawnSync } from "node:child_process"; test("a", () => { spawnSync("true"); });`, "starts another process"],
+  "shells.test.ts": [`${T}import { $ } from "bun"; test("a", async () => { await $\`true\`; });`, "starts another process"],
+  "fetches.test.ts": [`${T}test("a", async () => { await fetch("http://127.0.0.1:1/").catch(() => {}); });`, "uses the network"],
+  "database.test.ts": [`${T}import { Database } from "bun:sqlite"; test("a", () => { new Database("/dev/null").close(); });`, "opens a database file"],
+  "empty.test.ts": ["export {};", "ran no test"],
+  "makes.test.ts": [`${T}import { existsSync, writeFileSync } from "node:fs"; test("a", () => { if (!existsSync("made.txt")) writeFileSync("made.txt", "x"); });`, "made.txt changed while it ran"],
+};
+const state = (spec: string) => known(root, [spec]).specs[0]!;
+
+beforeAll(async () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "proofs-")));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  // The repository's own preload runs after the recorder, so what it reads is seen too.
+  put("bunfig.toml", '[test]\npreload = ["./boot.ts"]\n');
+  put("boot.ts", '(globalThis as any).booted = require("node:fs").readFileSync("data/boot.txt", "utf8");');
+  put("src/lib.ts", 'export { v } from "./deep";');
+  put("src/deep.ts", "export const v = 1;");
+  put("src/dyn.ts", "export const d = 1;");
+  for (const f of ["named", "required", "promised", "bunfile", "boot"]) put(`data/${f}.txt`, "x");
+  put("data/j.json", '{"a":1}');
+  put("listed/one", "");
+  put("globbed/deep/one.md", "");
+  for (const [f, s] of Object.entries(SPECS)) put(f, s);
+  for (const [f, [s]] of Object.entries(OPEN)) put(f, s);
+  await Bun.sleep(5); // what is written before the run is older than it
+  await run(root, [...Object.keys(SPECS), ...Object.keys(OPEN)], "r1");
+}, 60_000);
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("a spec that passed is proved while everything it read is as it was, and each way of reading is seen", () => {
+  for (const s of Object.keys(SPECS)) expect(state(s)).toMatchObject({ spec: s, state: "proved" });
+  // Each edit unproves the spec that read the file, says which file, and undoing it proves the spec again.
+  const edits: [spec: string, file: string, text: string][] = [
+    ["module.test.ts", "src/deep.ts", "export const v = 2;"], ["dynamic.test.ts", "src/dyn.ts", "export const d = 2;"],
+    ["named.test.ts", "data/named.txt", "y"], ["required.test.ts", "data/required.txt", "y"], ["promised.test.ts", "data/promised.txt", "y"],
+    ["bunfile.test.ts", "data/bunfile.txt", "y"], ["json.test.ts", "data/j.json", '{"a":2}'], ["boot.test.ts", "data/boot.txt", "y"],
+    ["absent.test.ts", "data/not-yet.txt", "y"], ["listed.test.ts", "listed/two", ""], ["globbed.test.ts", "globbed/two.md", ""],
+  ];
+  for (const [spec, file, text] of edits) {
+    const was = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : undefined;
+    put(file, text);
+    const now = state(spec);
+    expect([spec, now.state]).toEqual([spec, "must run"]);
+    if (!/listed|globbed/.test(spec)) expect(now.why).toBe(`changed: ${file}`);
+    // Only what every spec reads (the preload's data) unproves the others.
+    if (file !== "data/boot.txt") for (const other of Object.keys(SPECS).filter((s) => s !== spec)) expect([file, other, state(other).state]).toEqual([file, other, "proved"]);
+    if (was === undefined) unlinkSync(join(root, file));
+    else put(file, was);
+    expect(state(spec).state).toBe("proved");
+  }
+});
+
+test("a spec whose inputs cannot all be seen always runs, and says why", () => {
+  for (const [s, [, why]] of Object.entries(OPEN)) expect(state(s)).toMatchObject({ state: "must run", why: expect.stringContaining(why) });
+  expect(state("never.test.ts")).toMatchObject({ state: "must run", why: "there is no such file" });
+  put("unrun.test.ts", SPECS["json.test.ts"]!);
+  expect(state("unrun.test.ts")).toMatchObject({ state: "must run", why: "no recorded run" });
+});
+
+test("a spec that looks for a file that is not there is proved though others write beside it, and one that made its file is proved the next time", async () => {
+  await run(root, ["makes.test.ts", "absent.test.ts"], "r1");
+  expect(state("makes.test.ts").state).toBe("proved");
+  put("beside.test.ts", `${T}import { writeFileSync } from "node:fs"; test("a", () => { writeFileSync("data/beside.txt", String(Math.random())); });`);
+  await run(root, ["beside.test.ts", "absent.test.ts"], "r1");
+  expect(state("absent.test.ts").state).toBe("proved");
+});
+
+test("every run runs every spec, and says which a lookup would have skipped and which of those failed", async () => {
+  const first = predictions(root);
+  const right = await run(root, ["named.test.ts", "json.test.ts"], "r2");
+  expect(right).toMatchObject({ failed: [], skipped: 2, wrong: [] });
+  // An edit that is seen is not skipped, so its failure is no wrong prediction.
+  put("data/j.json", '{"a":2}');
+  expect(await run(root, ["named.test.ts", "json.test.ts"], "r3")).toMatchObject({ failed: ["json.test.ts"], skipped: 1, wrong: [] });
+  expect(state("json.test.ts").state).toBe("failed");
+  // What the recorder cannot see (the environment) makes a prediction wrong, and the run says so.
+  put("env.test.ts", `${T}test("a", () => expect(process.env.HAYSTACK_PROOFS_TEST).toBeUndefined());`);
+  await Bun.sleep(5);
+  await run(root, ["env.test.ts"], "r4");
+  expect(state("env.test.ts").state).toBe("proved");
+  process.env.HAYSTACK_PROOFS_TEST = "1";
+  try {
+    expect(await run(root, ["env.test.ts"], "r5")).toMatchObject({ failed: ["env.test.ts"], skipped: 1, wrong: ["env.test.ts"] });
+  } finally {
+    delete process.env.HAYSTACK_PROOFS_TEST;
+  }
+  const after = predictions(root);
+  expect(after.runs - first.runs).toBe(4);
+  expect(after.wrong.map((w) => w.spec)).toEqual(["env.test.ts"]);
+}, 60_000);
+
+test("hs proofs counts the pins those specs prove, runs only spec files under the root, and an agent's tool cannot run any", async () => {
+  put("atlas.md", "# Atlas\n\n## I. Core\n\n### One\n\n- `core` Core\n  - pin: it reads → named.test.ts › a\n  - pin: it shells → shells.test.ts › a\n");
+  put("register.md", "# Register\n\n| ID | What | State |\n| --- | --- | --- |\n| T-1 | A thing | open |\n");
+  put(".haystack", '[register]\nsources = ["register.md"]\n\n[atlas]\nsource = "atlas.md"\n');
+  const hs = (...a: string[]) => Bun.spawnSync([process.execPath, new URL("../../../bin/hs", import.meta.url).pathname, "--root", root, "proofs", ...a], { cwd: root, env: { ...process.env }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  expect(JSON.parse(hs("--json").stdout.toString()).pins).toEqual({ claims: 2, proved: 1 });
+  expect(hs("run", "all").exitCode).toBe(0);
+  for (const bad of ["../x.test.ts", "data/named.txt", "gone.test.ts"]) expect(hs("run", bad).exitCode).toBe(2);
+  const { context } = await import("./commands/kit.ts");
+  const { COMMANDS } = await import("./commands/index.ts");
+  const { registryTools } = await import("./mcp-registry.ts");
+  const tool = registryTools(await context(root), COMMANDS).find((t) => t.name === "proofs")!;
+  expect(JSON.stringify(await tool.call({}))).toContain("claims");
+  expect(tool.call({ args: ["run", "all"] })).rejects.toThrow("reads only");
+}, 60_000);
+
+test("a report's tests are named as a pin names them, and one name shared by two tests passed only when both did", () => {
+  const xml = `<testsuites><testsuite name="a.test.ts" file="a.test.ts" time="0.5"><testsuite name="out" file="a.test.ts"><testsuite name="in &gt; it" file="a.test.ts">
+<testcase name="x" classname="in &gt; out" file="a.test.ts" /><testcase name="s" file="a.test.ts"><skipped /></testcase>
+<testcase name="two" file="a.test.ts"><failure type="E" message="a > b" /></testcase><testcase name="two" file="a.test.ts" /></testsuite></testsuite></testsuite><testsuite name="b.test.ts" file="b.test.ts" time="0"></testsuite></testsuites>`;
+  expect(Object.fromEntries(specResults(xml))).toEqual({
+    "a.test.ts": { ms: 500, tests: { "out > in > it > x": "passed", "out > in > it > s": "skipped", "out > in > it > two": "failed" } },
+    "b.test.ts": { ms: 0, tests: {} },
+  });
+});

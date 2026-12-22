@@ -40,6 +40,8 @@ export const STORES: Store[] = [
   { path: "receipts-archive.ndjson", class: "history", version: 1, what: "the receipts trimmed from receipts.ndjson, which keeps only the newest" },
   { path: "mirror", class: "history", version: 1, what: "what GitHub said of past runs, their jobs and test results (hs facts refresh github); GitHub deletes its own copy" },
   { path: "pulls.json", class: "evidence", version: 1, what: "the open pull requests as last observed (hs ci --pulls)" },
+  { path: "proofs.json.gz", class: "evidence", version: 1, what: "each spec's last recorded run: how its tests ended, and everything it read (hs proofs), shared by lanes" },
+  { path: "proofs.ndjson", class: "history", version: 1, what: "each hs proofs run: the specs a lookup would have skipped, and which of those failed" },
   { path: "facts.db", class: "projection", version: 1, what: "the warehouse: the logs, landings and register history as tables (hs facts), rebuilt when missing" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },

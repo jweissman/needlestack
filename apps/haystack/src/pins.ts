@@ -259,37 +259,48 @@ export async function quarantined(root: string, file = "test/quarantine.json"): 
   }
 }
 
-/** Bun's JUnit report: full test name (describes joined by " > ") → passed. Skipped tests are left out. */
-export function junitResults(xml: string): Map<string, boolean> {
-  const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#10;/g, "\n").replace(/&amp;/g, "&");
-  const out = new Map<string, boolean>();
+export type TestEnd = "passed" | "failed" | "skipped";
+
+const unescape = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#10);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#10": "\n" })[e]!);
+
+/** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. */
+export function specResults(xml: string): Map<string, { ms: number; tests: Record<string, TestEnd> }> {
+  const out = new Map<string, { ms: number; tests: Record<string, TestEnd> }>();
   const suites: string[] = [];
-  let open: { name: string; failed: boolean; skipped: boolean } | undefined;
+  let file: { ms: number; tests: Record<string, TestEnd> } | undefined;
+  let test: { name: string; ended: TestEnd } | undefined;
+  // Two tests may share a name: the name passed only when each of them did.
+  const RANK: TestEnd[] = ["passed", "skipped", "failed"];
   const close = () => {
-    if (open && !open.skipped) out.set([...suites.slice(1), open.name].join(" > "), !open.failed);
-    open = undefined;
-  };
-  for (const m of xml.matchAll(/<(\/?)(testsuite|testcase|failure|skipped|error)\b([^>]*?)(\/?)>/g)) {
-    const [, end, tag, attrs, selfClosing] = m;
-    const name = unescape(/\bname="([^"]*)"/.exec(attrs!)?.[1] ?? "");
-    if (tag === "testsuite") end ? suites.pop() : suites.push(name);
-    else if (tag === "testcase") {
-      if (end) close();
-      else {
-        open = { name, failed: false, skipped: false };
-        if (selfClosing) close();
-      }
-    } else if (open && !end) {
-      if (tag === "skipped") open.skipped = true;
-      else open.failed = true;
+    if (test && file) {
+      const had = Object.hasOwn(file.tests, test.name) ? file.tests[test.name]! : "passed";
+      file.tests[test.name] = RANK.indexOf(had) > RANK.indexOf(test.ended) ? had : test.ended;
     }
+    test = undefined;
+  };
+  for (const m of xml.matchAll(/<(\/?)(testsuite|testcase|failure|skipped|error)\b((?:[^>"]|"[^"]*")*?)(\/?)>/g)) {
+    const [, end, tag, attrs, alone] = m as unknown as string[];
+    const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(attrs!)?.[1] ?? "");
+    if (tag === "testsuite") {
+      if (end) suites.pop();
+      else {
+        if (!suites.length) out.set(attr("file"), (file = { ms: Math.round(Number(attr("time")) * 1000) || 0, tests: {} }));
+        if (!alone) suites.push(attr("name"));
+      }
+    } else if (tag === "testcase") {
+      if (!end) test = { name: [...suites.slice(1), attr("name")].join(" > "), ended: "passed" };
+      if (end || alone) close();
+    } else if (test && !end) test.ended = tag === "skipped" ? "skipped" : "failed";
   }
   return out;
 }
 
+/** Bun's JUnit report of one file: full test name → passed. Skipped tests are left out. */
+export const junitResults = (xml: string): Map<string, boolean> =>
+  new Map([...specResults(xml).values()].flatMap((f) => Object.entries(f.tests)).filter(([, e]) => e !== "skipped").map(([name, e]) => [name, e === "passed"]));
+
 /** pytest's JUnit report: "Class > test" for a method of a Test class, else the function's name → passed. */
 export function pytestResults(xml: string): Map<string, boolean> {
-  const unescape = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   const out = new Map<string, boolean>();
   for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(m[1]!)?.[1] ?? "");

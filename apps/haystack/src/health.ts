@@ -152,12 +152,6 @@ export function renderHealth(h: Health, name?: string): string {
   return out.join("\n");
 }
 
-/** One line, for stats. */
-export const healthLine = (h: Health) =>
-  h.word === "unknown"
-    ? "no register to read yet"
-    : `${meter(h.score)} ${h.score} ${h.word} · ${PARTS.map((f) => `${f} ${h.facets[f].known ? h.facets[f].score : "?"}`).join(" · ")}`;
-
 /** A repository's health, gathered cheaply from what is on disk: the register, the atlas's pins, ratchets, notes. */
 export async function projectHealth(root: string, config: import("../../../packages/protocol/src/index.ts").HaystackConfig): Promise<Health & { items: Item[] }> {
   const { readRegister } = await import("./register.ts");

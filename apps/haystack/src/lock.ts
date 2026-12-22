@@ -131,7 +131,7 @@ export async function withLock<T>(root: string, name: string, fn: () => Promise<
 }
 
 /** Replaces a file whole or not at all: a temp file beside it, then a rename. */
-export async function writeAtomic(path: string, text: string): Promise<void> {
+export async function writeAtomic(path: string, text: string | Uint8Array): Promise<void> {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {

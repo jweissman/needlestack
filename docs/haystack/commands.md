@@ -16,6 +16,7 @@ the evidence: the register, the atlas and its pins, ratchets, measures, gates, b
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
 - [`hs atlas`](#hs-atlas): the feature map with the register rolled up onto it
 - [`hs pins`](#hs-pins): the atlas pins: whether each claim's proof holds (--run runs them)
+- [`hs proofs`](#hs-proofs): which specs and pins are proved at the files as they are now, and which must run, and why
 - [`hs pin`](#hs-pin): one pin: its definition and last reading; add, remove, run
 - [`hs ratchets`](#hs-ratchets): numbers that may only get better; --update tightens improved baselines
 - [`hs ratchet`](#hs-ratchet): one ratchet: its definition, baseline and last reading; add, remove, run, --update
@@ -242,6 +243,26 @@ hs pins — the atlas pins: whether each claim's proof holds (--run runs them)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
             2  not a use of the command, or hs itself failed (a message on stderr, no receipt)
+```
+
+### hs proofs
+
+```
+hs proofs — which specs and pins are proved at the files as they are now, and which must run, and why
+
+  hs proofs [SPEC ...] [--json]            looked up, nothing runs: proved (it passed, and all it read is unchanged), failed, or must run
+  hs proofs run SPEC ...|all [--json]      run them isolated and record what each read (all: every spec a pin names); it runs every one,
+                                           and says which a lookup would have skipped, and whether that would have been wrong
+
+  group     core
+  mode      check: reads, runs checks, and exits 1 when one fails
+  needs     kernel pins · beyond the kernel: proof runs
+
+  examples  hs proofs
+            hs proofs run test/tokenizer.test.ts
+            hs proofs run all
+  see also  hs pins, hs validate, hs verify
+  exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
 ### hs pin

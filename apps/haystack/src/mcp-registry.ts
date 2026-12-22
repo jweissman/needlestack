@@ -28,6 +28,7 @@ const READS: Record<string, { verbs: string[]; flags?: string[] }> = {
   repo: { verbs: [""], flags: ["days"] },
   pins: { verbs: [""] },
   facts: { verbs: ["", "report"], flags: [] },
+  proofs: { verbs: [""], flags: [] },
   ratchets: { verbs: [""], flags: [] },
   support: { verbs: ["", "list", "explain"], flags: [] },
 };
