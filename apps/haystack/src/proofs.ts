@@ -13,16 +13,21 @@ import { commonDirOf } from "./gitmemo.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import { fileHashes } from "./measure.ts";
 import { specResults, type TestEnd } from "./pins.ts";
+import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
+import { changeOf, mentions, ranIn, shapeOf, unchangedText, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 
-const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 2];
+const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 3];
 const TIMEOUT_MS = 30_000;
 const [KEEP_MS, WINDOW_MS, EARNED] = [90 * 86_400_000, 30 * 86_400_000, 10];
 
-/** How it was looked at (f, l, L, g as in spec-reads.ts; v: the runtime), the path from the root, and what was there. */
-type Input = [how: string, path: string, state: string];
+/**
+ * How it was looked at (f, l, L, g as in spec-reads.ts; v: the runtime; m: a module whose functions were watched), the path from the root, and what was
+ * there. For a module, the functions the spec ran, too: where the last one known ends, then where each that ran ends, each as its distance from the one before.
+ */
+type Input = [how: string, path: string, state: string, ran?: string];
 interface Kept {
   at: string;
   revision: string;
@@ -33,6 +38,8 @@ interface Kept {
   inputs: number[];
   /** Why its inputs do not say everything: it always runs. */
   open?: string;
+  /** Runs in a shared process since its record was made alone. */
+  shared?: number;
 }
 interface Store { version: number; inputs: Input[]; specs: Record<string, Kept> }
 
@@ -71,6 +78,8 @@ class World {
     if (s === undefined) this.seen.set(key, (s = this.look(how, path)));
     return s;
   }
+  /** What was seen of it before, if it was looked at. */
+  was = (how: string, path: string) => this.seen.get(`${how}${path}`);
   private look(how: string, path: string): string {
     if (how === "v") return runtime();
     try {
@@ -85,6 +94,12 @@ class World {
     } catch (e) {
       return ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "") ? "absent" : "unreadable";
     }
+  }
+  private read = new Map<string, string>();
+  text(path: string): string {
+    let t = this.read.get(path);
+    if (t === undefined) this.read.set(path, (t = readFileSync(this.at(path), "utf8")));
+    return t;
   }
   at = (path: string) => (isAbsolute(path) ? path : join(this.root, path));
 }
@@ -102,16 +117,39 @@ function runtime(): string {
 /** Read by bun itself before any spec, so the recorder cannot see them. */
 const SETTINGS = ["bunfig.toml", "bun.lock", "bun.lockb", ".env", ".env.local", ".env.test", ".env.test.local", ".env.development", ".env.production"];
 
-/** A recorded spec's inputs: what it loaded and read, and what decided how bun ran it. Undefined paths are outside the question (temporary files, devices). */
-function inputsOf(root: string, spec: string, modules: string[], reads: string[]): [how: string, path: string, there?: boolean][] {
+/** What the recorder wrote of a spec. */
+interface Seen { modules: string[]; reads: string[]; open: string[]; ran?: Record<string, number[]>; before?: Omit<Seen, "modules" | "before"> & { spec: string } }
+
+/** The lines one process wrote, with each module's name put back for its number. */
+function told(text: string): (Seen & { spec: string })[] {
+  type Line = { spec: string; from: number; names: string[]; modules: number[]; reads: string[]; open: string[]; ran?: number[][]; after?: boolean };
+  const out: (Seen & { spec: string })[] = [];
+  let names: string[] = [];
+  for (const l of text.split("\n")) {
+    if (!l) continue;
+    const r = JSON.parse(l) as Line;
+    names = [...names.slice(0, r.from), ...r.names]; // an isolated spec counts from nought again
+    const last = r.after ? out.at(-1) : undefined;
+    out.push({
+      spec: r.spec, modules: r.modules.map((n) => names[n]!), reads: r.reads, open: r.open,
+      ...(r.ran ? { ran: Object.fromEntries(r.ran.map(([n, ...ends]) => [names[n!]!, ends])) } : {}),
+      ...(last ? { before: { spec: last.spec, reads: last.reads, open: last.open, ran: last.ran } } : {}),
+    });
+  }
+  return out;
+}
+
+/** A recorded spec's inputs: what it loaded and read, and what decided how bun ran it. Undefined paths are outside the question: temporary files, devices, and node_modules/.cache, whose entries a tool may drop at any time and makes again from what the spec also read. */
+function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [how: string, path: string, there?: boolean, ran?: number[]][] {
   const real = realpathSync(root);
   const temps = [...new Set([tmpdir(), realpathSync(tmpdir())])];
   const short = (p: string): string | undefined => {
+    if (p.includes("/node_modules/.cache")) return undefined;
     for (const r of [root, real]) if (p === r || p.startsWith(r + sep)) return relative(r, p) || ".";
     return temps.some((t) => p.startsWith(t + sep) || p === t) || p.startsWith("/dev/") ? undefined : p;
   };
-  const out = new Map<string, [string, string, boolean?]>();
-  const add = (how: string, path: string | undefined, there?: boolean) => void (path !== undefined && out.set(`${how}${path}`, [how, path, there]));
+  const out = new Map<string, [string, string, boolean?, number[]?]>();
+  const add = (how: string, path: string | undefined, there?: boolean, ends?: number[]) => void (path !== undefined && out.set(`${how}${path}`, [how, path, there, ends]));
   add("v", "runtime");
   for (const s of SETTINGS) add("f", s);
   add("f", join(dirname(spec), "__snapshots__", `${spec.split("/").at(-1)}.snap`));
@@ -119,7 +157,10 @@ function inputsOf(root: string, spec: string, modules: string[], reads: string[]
   for (const m of [spec, ...modules]) {
     if (/^(bun|node):/.test(m)) continue;
     const p = isAbsolute(m) ? short(m) : m;
-    add("f", p);
+    // The spec itself is looked at whole: a changed test is a test to run.
+    const ends = m === spec || p === spec || !p || isAbsolute(p) ? undefined : ran?.[m];
+    if (ends) add("m", p, undefined, ends);
+    else add("f", p);
     // An installed package is what the lockfile says it is; the repository's own code is found through these two files.
     if (p && !isAbsolute(p) && !p.includes("node_modules/")) for (let d = dirname(p); !dirs.has(d); d = dirname(d)) dirs.add(d);
   }
@@ -150,7 +191,103 @@ function config(root: string, preload: string): string {
   return Object.entries(c).map(([k, v]) => `${JSON.stringify(k)} = ${toml(v)}\n`).join("");
 }
 
-function judge(world: World, store: Store, spec: string): Known {
+const pack = (ends: number[]): string => ends.map((e, i) => (i ? e - ends[i - 1]! : e).toString(36)).join(",");
+const unpack = (s: string): number[] => {
+  let at = 0;
+  return s.split(",").map((d) => (at += Number.parseInt(d, 36)));
+};
+/** As the recorder gives them: the last first, then those that ran. */
+const packed = ([last, ...ends]: number[]): string => pack([last!, ...[...new Set(ends)].sort((a, b) => a - b)]);
+
+/** What changed in the modules since they were recorded, each pair of texts compared once. */
+class Changes {
+  private texts: Texts | undefined;
+  private pairs = new Map<string, { old: Shape; now: Shape; change: Change } | undefined>();
+  private said = new Map<number, string | undefined>();
+  private modules: Map<string, Set<string>> | undefined;
+  constructor(private world: World, private store: Store) {
+    this.texts = Texts.open(dirOf(world.root));
+  }
+  close = () => this.texts?.close();
+
+  /** The two texts of a module and what differs; undefined when one of them cannot be read. */
+  pair(path: string, was: string) {
+    const key = `${was} ${path}`;
+    if (this.pairs.has(key)) return this.pairs.get(key);
+    const pair = (() => {
+      const before = this.texts?.get(was);
+      if (before === undefined) return undefined;
+      try {
+        const [old, now] = [shapeOf(before, path), shapeOf(readFileSync(this.world.at(path), "utf8"), path)];
+        return { old, now, change: changeOf(old, now) };
+      } catch {
+        return undefined;
+      }
+    })();
+    this.pairs.set(key, pair);
+    if (pair && !pair.change.all) {
+      const own = unchangedText(pair.old, pair.change);
+      const reached = pair.change.members.find((m) => this.elsewhere(path, (text) => mentions(m, text, "")) || mentions(m, own, own));
+      if (reached) pair.change.all = `${reached.name}, which code that did not change names`;
+    }
+    return pair;
+  }
+
+  /** Whether any other recorded module's unchanged code passes the test. */
+  private elsewhere(but: string, test: (text: string) => boolean): boolean {
+    if (!this.modules) {
+      this.modules = new Map();
+      for (const [how, path, state] of this.store.inputs) if (how === "m") this.modules.set(path, (this.modules.get(path) ?? new Set()).add(state));
+    }
+    for (const [path, states] of this.modules) {
+      if (path === but) continue;
+      const now = this.world.state("m", path);
+      if (!states.has(now)) {
+        const pairs = [...states].map((s) => this.compared(path, s));
+        if (pairs.some((p) => !p || test(unchangedText(p.old, p.change)))) return true;
+        continue;
+      }
+      const text = this.world.text(path);
+      if (!test(text)) continue; // comments too, so a hit is looked at again without them
+      try {
+        if (test(shapeOf(text, path).js)) return true;
+      } catch {
+        return true;
+      }
+    }
+    return false;
+  }
+  /** As pair, without asking who names what: two changed modules would ask of each other for ever. */
+  private compared(path: string, was: string) {
+    const before = this.texts?.get(was);
+    if (before === undefined || this.world.state("m", path) === "absent") return undefined;
+    try {
+      const old = shapeOf(before, path);
+      return { old, change: changeOf(old, shapeOf(this.world.text(path), path)) };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Why the change to a module concerns a spec that ran these functions of it; undefined when it does not. */
+  concern(input: number): string | undefined {
+    if (this.said.has(input)) return this.said.get(input);
+    const [, path, was, ran] = this.store.inputs[input]!;
+    const why = (() => {
+      const pair = ran === undefined ? undefined : this.pair(path, was);
+      if (!pair || pair.change.all) return path;
+      const [last, ...ends] = unpack(ran!);
+      const mine = pair.change.fns.size ? ranIn(pair.old, last!, ends) : new Set<string>();
+      if (!mine) return path;
+      const hit = [...pair.change.fns].find((f) => mine.has(f));
+      return hit && `${path} (${hit.split("/").filter((p) => p && !p.startsWith("class ")).join(" › ")})`;
+    })();
+    this.said.set(input, why);
+    return why;
+  }
+}
+
+function judge(world: World, store: Store, changes: Changes, spec: string): Known {
   const k = Object.hasOwn(store.specs, spec) ? store.specs[spec]! : undefined;
   if (!existsSync(world.at(spec))) return { spec, state: "must run", why: "there is no such file" };
   if (!k) return { spec, state: "must run", why: "no recorded run" };
@@ -159,7 +296,9 @@ function judge(world: World, store: Store, spec: string): Known {
   const moved: string[] = [];
   for (const i of k.inputs) {
     const [how, path, was] = store.inputs[i]!;
-    if (world.state(how, path) !== was) moved.push(how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : path);
+    if (world.state(how, path) === was) continue;
+    const said = how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "m" ? changes.concern(i) : path;
+    if (said) moved.push(said);
   }
   if (moved.length) return { spec, state: "must run", why: `changed: ${moved[0]}${moved.length > 1 ? ` and ${moved.length - 1} more` : ""}`, last };
   return { spec, state: k.ended === "passed" ? "proved" : "failed", last };
@@ -170,7 +309,9 @@ export function known(root: string, specs?: string[], also: string[] = []): { sp
   const store = load(root);
   const world = new World(root);
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
-  const judged = names.map((s) => judge(world, store, s));
+  const changes = new Changes(world, store);
+  const judged = names.map((s) => judge(world, store, changes, s));
+  changes.close();
   world.keep();
   return { specs: judged, tests: (s) => (Object.hasOwn(store.specs, s) ? store.specs[s]!.tests : {}) };
 }
@@ -182,7 +323,7 @@ export function recordedReads(root: string): { of(spec: string): "whole" | "part
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
     return `${cwd === "." ? "" : `${cwd}/`}${pattern!.replace(/\*\*\/|\{[^}]*\}|\[[^\]]*\]/g, "*")}`;
   };
-  const row = inputs.map((i) => (i[0] === "v" ? undefined : i[0] === "f" ? ["file", i[1]] : ["list", listed(i)]));
+  const row = inputs.map((i) => (i[0] === "v" ? undefined : i[0] === "f" || i[0] === "m" ? ["file", i[1]] : ["list", listed(i)]));
   return {
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
     rows: () => Object.entries(specs).flatMap(([s, k]) => k.inputs.flatMap((i) => (row[i] ? [[s, ...row[i]!]] : []))),
@@ -217,20 +358,31 @@ export function notEarned(root: string, now = Date.now()): string | undefined {
 
 export interface Ran { specs: Known[]; failed: string[]; skipped: number; skippedMs: number; wrong: string[]; ms: number; output: string }
 
-/** Runs every spec named, isolated and recorded; keeps what each read; says what a lookup would have skipped. */
-export async function run(root: string, specs: string[], revision: string, slot?: string): Promise<Ran> {
+export interface RunOptions {
+  slot?: string;
+  /** The specs share a few processes, as a repository's own quick suite may (NS-678): faster, and each adds what it saw to the record it has. */
+  shared?: boolean;
+  workers?: number;
+}
+
+/**
+ * Runs every spec named and keeps what each read; says what a lookup would have skipped. Isolated, the run is the spec's record. In a shared process one
+ * spec's cache can answer for another's work, so there a spec keeps the inputs it had, each as it is now, and gains those it was seen to use.
+ */
+export async function run(root: string, specs: string[], revision: string, { slot, shared, workers }: RunOptions = {}): Promise<Ran> {
   const dir = dirOf(root);
   if (!dir) throw new Error("not a git repository (or --pure), so hs keeps no proofs here");
   const before = known(root, specs).specs;
-  const costs = load(root).specs;
+  const { specs: costs, inputs } = load(root);
   const tmp = mkdtempSync(join(tmpdir(), "haystack-proofs-"));
+  const prior = asItWas(root, inputs);
   const began = Date.now();
   try {
     const preload = join(tmp, "spec-reads.ts");
     writeFileSync(preload, recorder as string);
     writeFileSync(join(tmp, "bunfig.toml"), config(root, preload));
     // bun's own --parallel starts the repository's preloads before the recorder, so hs splits the specs itself.
-    const n = Math.max(1, Math.min(6, availableParallelism() >> 1, Math.ceil(specs.length / 4)));
+    const n = Math.max(1, Math.min(workers ?? Math.min(6, availableParallelism() >> 1), Math.ceil(specs.length / 4)));
     const shards = Array.from({ length: n }, () => ({ ms: 0, specs: [] as string[] }));
     const cost = (s: string) => (Object.hasOwn(costs, s) ? costs[s]!.ms : 0) + 200;
     for (const s of [...specs].sort((a, b) => cost(b) - cost(a))) {
@@ -240,21 +392,20 @@ export async function run(root: string, specs: string[], revision: string, slot?
     }
     const ends = await Promise.all(shards.filter((s) => s.specs.length).map(async (s, i) => {
       const report = join(tmp, `${i}.xml`);
-      const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...s.specs.map((x) => `./${x}`)];
-      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, HAYSTACK_READS: tmp, ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
+      const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...s.specs.map((x) => `./${x}`)];
+      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, HAYSTACK_READS: tmp, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
       const text = await new Response(p.stderr).text();
       const code = await p.exited;
       return { specs: s.specs, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };
     }));
 
-    const seen = new Map<string, { modules: string[]; reads: string[]; open: string[] }>();
+    const seen = new Map<string, Seen>();
     for (const f of readdirSync(tmp).filter((f) => f.endsWith(".ndjson")))
-      for (const l of readFileSync(join(tmp, f), "utf8").split("\n")) {
-        if (!l) continue;
-        const r = JSON.parse(l) as { spec: string; modules: string[]; reads: string[]; open: string[] };
-        seen.set(relative(realpathSync(root), realpathSync(r.spec)), r); // a later line of a spec is the whole of it
-      }
+      for (const r of told(readFileSync(join(tmp, f), "utf8"))) seen.set(relative(realpathSync(root), realpathSync(r.spec)), r); // a later line of a spec is the whole of it
     const world = new World(root);
+    const store = load(root);
+    const changes = new Changes(world, store);
+    const lost: string[] = [];
     const at = new Date().toISOString();
     const fresh = new Map<string, { kept: Omit<Kept, "inputs">; inputs: Input[] }>();
     for (const e of ends) {
@@ -265,17 +416,31 @@ export async function run(root: string, specs: string[], revision: string, slot?
         const tests = r?.tests ?? {};
         const ends = Object.values(tests);
         const ended = r && s && ends.length && !ends.includes("failed") ? "passed" : "failed";
-        const looked = s ? inputsOf(root, spec, s.modules, s.reads) : [];
-        const inputs = looked.map(([how, path]): Input => [how, path, world.state(how, path)]);
-        // What was written, made or removed while the specs ran may not be what they read.
-        const moving = looked.find(([how, path, there], i) => how !== "v" && how !== "g" && ((there !== undefined && there !== (inputs[i]![2] !== "absent")) || changedSince(world.at(path), how, began)));
-        const open = !s || !r || !ends.length ? "it ran no test, or left no record" : s.open[0] ?? (moving ? `${moving[1]} changed while it ran` : e.code && !failedTest ? `its run exited ${e.code} though no test failed` : undefined);
-        fresh.set(spec, { kept: { at, revision, ms: r?.ms ?? 0, ended, tests, ...(open ? { open } : {}) }, inputs });
+        const whole = s && withLoading(world, store, s);
+        const looked = whole ? inputsOf(root, spec, whole) : [];
+        const saw = looked.map(([how, path, , ran]): Input => (ran ? [how, path, world.state(how, path), packed(ran)] : [how, path, world.state(how, path)]));
+        // What was written, made or removed while the specs ran may not be what they read, unless it holds what it held before them:
+        // a spec that writes a build's output again, as it was, changes nothing for its neighbours.
+        const moving = looked.find(([how, path, there], i) => how !== "v" && how !== "g" && ((there !== undefined && there !== (saw[i]![2] !== "absent")) || (prior.was(how === "m" ? "f" : how, path) !== saw[i]![2] && changedSince(world.at(path), how, began))));
+        const open = !s || !r || !ends.length ? "it ran no test, or left no record" : whole!.open[0] ?? (moving ? `${moving[1]} changed while it ran` : e.code && !failedTest ? `its run exited ${e.code} though no test failed` : undefined);
+        const was = shared && Object.hasOwn(store.specs, spec) ? store.specs[spec] : undefined;
+        if (shared && (!was || !s || !r)) {
+          // Nothing to add to, or nothing seen: what is known of it stays as it was, but for a failure.
+          if (was && ended === "failed") fresh.set(spec, { kept: { ...was, at, revision, ended, tests }, inputs: was.inputs.map((i) => store.inputs[i]!) });
+          else if (ended === "failed") lost.push(spec);
+          continue;
+        }
+        const why = open ?? was?.open;
+        fresh.set(spec, {
+          kept: { at, revision, ms: was?.ms ?? r?.ms ?? 0, ended, tests, ...(why ? { open: why } : {}), ...(was ? { shared: (was.shared ?? 0) + 1 } : {}) },
+          inputs: was ? merged(world, changes, was.inputs.map((i) => store.inputs[i]!), saw) : saw,
+        });
       }
     }
     world.keep();
-    await keep(root, dir, fresh);
-    const failed = [...fresh].filter(([, f]) => f.kept.ended === "failed").map(([s]) => s).sort();
+    changes.close();
+    await keep(root, dir, world, fresh);
+    const failed = [...[...fresh].filter(([, f]) => f.kept.ended === "failed").map(([s]) => s), ...lost].sort();
     const would = before.filter((b) => b.state === "proved");
     const wrong = would.map((b) => b.spec).filter((s) => failed.includes(s));
     const ms = Date.now() - began;
@@ -286,14 +451,89 @@ export async function run(root: string, specs: string[], revision: string, slot?
   }
 }
 
+/**
+ * In a shared process a spec is loaded in the same stretch as the last test of the one before it. What that one's own record already says it does is its
+ * own; the rest may be this one's loading, and is put down to it. (Put down whole, each run would add a neighbour's work to every record.)
+ */
+function withLoading(world: World, store: Store, s: Seen): Seen {
+  if (!s.before) return s;
+  const { spec, reads, open, ran } = s.before;
+  const real = realpathSync(world.root); // once: a spec has some 1,700 modules
+  const short = (p: string) => (p.startsWith(real + sep) ? p.slice(real.length + 1) : relative(real, p));
+  const its = store.specs[short(realpathSync(spec))]?.inputs.map((i) => store.inputs[i]!) ?? [];
+  const ends = new Map(its.filter((i) => i[0] === "m" && world.state("m", i[1]) === i[2]).map((i) => [i[1], new Set(unpack(i[3]!).slice(1))]));
+  const read = new Set(its.map((i) => `${i[0]}${i[1]}`));
+  const out: Seen = { ...s, reads: [...s.reads, ...reads.filter((r) => r[0] === "g" || !read.has(`${r[0]}${short(r.slice(2))}`))], open: [...s.open, ...(store.specs[short(realpathSync(spec))]?.open ? [] : open)], ran: { ...s.ran } };
+  for (const [path, [last, ...more]] of Object.entries(ran ?? {})) {
+    const had = ends.get(short(path));
+    const left = more.filter((e) => !had?.has(e));
+    if (left.length) out.ran![path] = [last!, ...(out.ran![path]?.slice(1) ?? []), ...left];
+  }
+  return out;
+}
+
+/**
+ * A spec's inputs after a run in a shared process: those it had, as they are now, and those it was seen to use. A module that changed keeps the functions
+ * the spec ran of it by name, with those it ran now; when they cannot be told the module is looked at whole from here on.
+ */
+function merged(world: World, changes: Changes, had: Input[], saw: Input[]): Input[] {
+  const out = new Map(saw.map((i) => [`${i[0]}${i[1]}`, i]));
+  for (const [how, path, was, ran] of had) {
+    const key = `${how}${path}`;
+    const state = world.state(how, path);
+    if (how !== "m") {
+      // What was looked at whole stays so, though its functions were watched this time.
+      if (how === "f") out.delete(`m${path}`);
+      out.set(key, [how, path, state]);
+      continue;
+    }
+    if (state === "absent" || out.has(`f${path}`)) {
+      if (state === "absent") out.set(`f${path}`, ["f", path, state]);
+      continue;
+    }
+    const now = out.get(key)?.[3];
+    if (state === was) {
+      const [last, ...ends] = unpack(ran!);
+      const [again, ...more] = now === undefined ? [last!] : unpack(now);
+      out.set(key, last === again ? [how, path, state, packed([last!, ...ends, ...more])] : ["f", path, state]);
+      continue;
+    }
+    const pair = changes.pair(path, was);
+    const [last, ...ends] = unpack(ran!);
+    const before = pair && ranIn(pair.old, last!, ends);
+    const [again, ...more] = now === undefined ? [0] : unpack(now);
+    const here = pair && (now === undefined ? new Set<string>() : ranIn(pair.now, again!, more));
+    out.delete(key);
+    if (!before || !here) out.set(`f${path}`, ["f", path, state]);
+    else {
+      const ran = pair.now.fns.filter((f) => before.has(f.key) || here.has(f.key)).map((f) => f.end);
+      out.set(key, [how, path, state, packed([Math.max(0, ...pair.now.fns.map((f) => f.end)), ...ran])]);
+    }
+  }
+  return [...out.values()];
+}
+
 /** A file, or a directory whose names were listed, written since. */
 const changedSince = (path: string, how: string, ms: number): boolean => {
   const st = statSync(path, { throwIfNoEntry: false });
   return !!st && st.mtimeMs >= ms && (st.isFile() || how !== "f");
 };
 
+/** The repository's files and directories before a run, with whatever else the records name: what a run rewrites as it was has not changed. */
+function asItWas(root: string, inputs: Input[]): World {
+  const world = new World(root);
+  const list = (...more: string[]) => Bun.spawnSync(["git", "ls-files", "-z", "-o", "--exclude-standard", ...more], { cwd: root }).stdout.toString().split("\0");
+  // Git names an ignored directory once, with a slash at its end, so node_modules is one line here and is passed over.
+  const files = [...list("-c"), ...list("-i", "--directory")].filter((f) => f && !f.endsWith("/"));
+  for (const f of files) world.state("f", f);
+  for (const d of new Set(files.map((f) => dirname(f)))) world.state("d", d);
+  for (const [how, path] of inputs) if (how !== "v" && how !== "g") world.state(how === "m" ? "f" : how, path);
+  world.keep();
+  return world;
+}
+
 /** Puts the fresh records in the store, which lanes share, and drops the inputs no spec needs any more. */
-async function keep(root: string, dir: string, fresh: Map<string, { kept: Omit<Kept, "inputs">; inputs: Input[] }>): Promise<void> {
+async function keep(root: string, dir: string, world: World, fresh: Map<string, { kept: Omit<Kept, "inputs">; inputs: Input[] }>): Promise<void> {
   mkdirSync(dir, { recursive: true });
   await withLock(dir, "proofs", async () => {
     const old = load(root);
@@ -308,6 +548,16 @@ async function keep(root: string, dir: string, fresh: Map<string, { kept: Omit<K
     const specs: Record<string, Kept> = {};
     for (const [s, k] of Object.entries(old.specs)) if (!fresh.has(s) && Date.parse(k.at) > Date.now() - KEEP_MS) specs[s] = { ...k, inputs: k.inputs.map((i) => at(old.inputs[i]!)) };
     for (const [s, f] of fresh) specs[s] = { ...f.kept, inputs: f.inputs.map(at) };
+    const texts = new Texts(dir, false);
+    texts.keep(new Map(inputs.filter((i) => i[0] === "m" && i[2] !== "absent").map((i) => [i[2], i[1]])), (hash, path) => {
+      // Another lane's text is not this one's: without it, a change to the module is a change to all of it.
+      try {
+        return world.state("m", path) === hash ? world.text(path) : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+    texts.close();
     await writeAtomic(join(dir, FILE), gzipSync(JSON.stringify({ version: VERSION, inputs, specs } satisfies Store)));
   });
 }

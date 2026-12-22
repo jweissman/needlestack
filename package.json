@@ -23,6 +23,7 @@
     "haystack": "bin/haystack"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.15.0"
+    "@anthropic-ai/sdk": "^1.15.0",
+    "acorn": "^8.19.2"
   }
 }

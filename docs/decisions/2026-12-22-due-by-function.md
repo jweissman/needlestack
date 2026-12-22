@@ -31,7 +31,8 @@ An edit between two runs is smaller than a commit, so a builder should see less 
 1. **The recorder keeps the functions each spec executed**, from bun's own precise coverage. A module is compared as bun transpiles it, so
    types and comments do not count.
 2. **A changed module is compared function by function.** A spec that ran none of the changed ones does not need to run. Anything outside a
-   function (a field, a constant, a class's parent) concerns every spec that loaded the module.
+   function (a static field, a constant, a class's parent) concerns every spec that loaded the module. An object's own fields belong to the
+   constructor, where the class writes one.
 3. **An added or removed method or import is not by itself a change**, unless code that did not change already names it. It can then
    only be reached by a function that did change.
 4. **What cannot be lined up is due.** bun reports positions, and a module whose functions do not all match its text is treated as
@@ -40,6 +41,36 @@ An edit between two runs is smaller than a commit, so a builder should see less 
    work behind another spec's cache, so it never makes a record: it adds what it saw to the isolated one.
 6. **CI still runs everything**, and `hs proofs due` is still a person's inner loop only. It is checked by breaking functions one at
    a time and looking for a failing spec that was called proved.
+
+7. **Contents decide, not times.** Two things had made nearly every Kyrie record useless: one spec writes the page's bundle again on each run, as it
+   was, and the parse cache in `node_modules/.cache` grows as specs run. A file that holds what it held before the run has not changed, and
+   that cache is no input.
+
+## What it came to on Kyrie
+
+All 1,124 small specs were recorded once, in about 100 s. A lookup then takes 0.6 s; 1,101 are proved and 23 always run (19 start another process).
+
+**What commits make due.** 33 of Kyrie's last 60 engine commits still reverse cleanly at `c26c81475`. Each was taken back and looked up: the
+median makes 109 specs due, 21 of them fewer than half, and 9 all 1,124.
+
+**Time, against 54 s for all of `test:small`**, three shared processes in both:
+
+| Commit taken back | Specs due | `hs proofs due --shared` |
+| --- | ---: | ---: |
+| `d098c7d77` | 48 | 14 s |
+| `7a8b7e109` | 72 | 14 s |
+| `862e20732` | 94 | 19 s |
+| `55599c8fd` | 132 | 19 s |
+| `17d7035f9` | 256 | 30 s |
+| `078e978a0` | 460 | 41 s |
+| `1aa3f1f87` | 1,124 | 91 s |
+
+So the target of 2 to 3 times is met for the median commit and missed for the largest: a change to what every spec runs costs more once, for the
+recording (coverage mode adds about 12%, and reading it out 40 ms a spec). Half of the smallest runs is the 23 that always run and starting the engine.
+
+**Whether it is right.** Functions chosen at random in Kyrie's `src` were made to throw, and every spec still called proved was run. Three rounds, 19
+functions, and one commit taken back: 8,730 tests passed and none failed. In two rounds the specs called due for a named
+function were run as well: 208 of 274 tests failed, and 195 of 309.
 
 ## What it does not promise
 

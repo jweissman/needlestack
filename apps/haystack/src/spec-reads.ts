@@ -3,8 +3,12 @@
 //
 // What it cannot follow it names as a reason ("open"), and a spec with one always runs: another process, the network,
 // a database file, a worker. What the environment and the clock said is not seen at all (docs/haystack/proofs.md).
+//
+// It also keeps the functions each spec ran (NS-677), as the place each ends in the module bun runs. With HAYSTACK_READS_SHARED the specs share a
+// process (NS-678): the next spec loads before its first test, so what was seen up to there is
+// written with both, and hs tells it apart by the first one's own record.
 
-import { afterAll, mock } from "bun:test";
+import { afterAll, beforeEach, mock } from "bun:test";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,10 +21,55 @@ const own = import.meta.path;
 /** Whatever loaded before this file may have read something unseen. */
 const early = Object.keys(require.cache).filter((k) => k !== own && k !== Bun.main && !/^(bun|node):/.test(k));
 
-const reads = new Set<string>();
-const open = new Set<string>(early.length ? [`${early[0]} loaded before the recorder`] : []);
+let reads = new Set<string>();
+let open = new Set<string>(early.length ? [`${early[0]} loaded before the recorder`] : []);
 let written = false;
-const line = () => append(out, `${JSON.stringify({ spec: Bun.main, modules: Object.keys(require.cache).filter((k) => k !== own), reads: [...reads], open: [...open] })}\n`);
+/** Each module is named once, then said by its number: a spec of Kyrie's loads some 1,700. */
+const numbers = new Map<string, number>();
+const names: string[] = [];
+const number = (path: string) => {
+  let n = numbers.get(path);
+  if (n === undefined) numbers.set(path, (n = names.push(path) - 1));
+  return n;
+};
+let named = 0;
+/** `after`: the specs share a process, and the line before this one is what was seen up to this spec's first test. */
+const line = (spec = Bun.main, after?: boolean) => {
+  const modules = Object.keys(require.cache).filter((k) => k !== own).map(number);
+  const by = ran && Object.entries(ran).map(([path, ends]) => [number(path), ...ends]);
+  append(out, `${JSON.stringify({ spec, from: named, names: names.slice(named), modules, reads: [...reads], open: [...open], ran: by, after })}\n`);
+  named = names.length;
+};
+
+/** The functions run since the last look: for each module, the end of the last function known in it, then the end of each that ran. */
+let ran: Record<string, number[]> | undefined;
+let coverage: { post(method: string, params?: object): Promise<any> } | undefined;
+try {
+  const { Session } = get("node:inspector/promises");
+  const session = new Session();
+  session.connect();
+  await session.post("Profiler.enable");
+  await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+  coverage = session;
+} catch {
+  // A bun that cannot say: a module is then looked at whole.
+}
+const look = async (): Promise<Record<string, number[]> | undefined> => {
+  if (!coverage) return undefined;
+  const found: Record<string, number[]> = {};
+  for (const f of (await coverage.post("Profiler.takePreciseCoverage")).result as { url: string; functions: { ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[]) {
+    if (!f.url.startsWith("file://") || f.url.includes("/node_modules/")) continue;
+    let last = 0;
+    const ends: number[] = [];
+    f.functions.forEach(({ ranges: [r] }, i) => {
+      if (!i || !r) return; // the module itself
+      last = Math.max(last, r.endOffset);
+      if (r.count) ends.push(r.endOffset);
+    });
+    found[fileURLToPath(f.url)] = [last, ...ends];
+  }
+  return found;
+};
 const add = (to: Set<string>, what: string) => {
   if (to.has(what)) return;
   to.add(what);
@@ -111,7 +160,27 @@ const sqlite = require("bun:sqlite");
 const Database = watched(sqlite.Database, (a) => { if (a[0] !== undefined && a[0] !== "" && a[0] !== ":memory:") add(open, "opens a database file"); });
 mock.module("bun:sqlite", () => ({ ...sqlite, Database, default: Database }));
 
-afterAll(() => {
-  written = true;
-  line();
-});
+if (process.env.HAYSTACK_READS_SHARED) {
+  let spec: string | undefined;
+  let after = false;
+  const put = async () => {
+    ran = await look();
+    line(spec, after);
+    after = true;
+    [reads, open] = [new Set(), new Set()];
+    met.clear();
+  };
+  beforeEach(async () => {
+    if (spec !== undefined && spec !== Bun.main) await put();
+    spec = Bun.main;
+  });
+  afterAll(async () => {
+    if (spec !== undefined) await put();
+  });
+} else {
+  afterAll(async () => {
+    ran = await look();
+    written = true;
+    line();
+  });
+}
