@@ -2,6 +2,65 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.14 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.14/install.sh | sh`
+
+### Enhancements
+
+- NS-379: Cost by gate (issue #10): wall time, lock time, cache hits, retries, CI minutes and false failures per gate…
+- NS-405: A stale-capability check: a capability whose code changed across N commits while its pins and tests did not…
+- NS-544: hs never passes its own state to a child through the environment unless the child is meant to read it, and…
+- NS-545: Measure before building a fix for slowness: profile first and write the numbers in the item, as NS-530 did…
+- NS-574: A view of the ratchets a branch moves and which way (Kyrie, issue #10: ratchets.json {direction, value}…
+- NS-647: Code risk from history: one pass over git log --numstat, cached by HEAD, records each source file's commits…
+- NS-651: How long a defect lives, by component (from the component-risk spike, 2026-12-17…
+- NS-653: Place the open backlog on components (from the component-risk spike, 2026-12-17…
+- NS-682: A landing that fails says so sooner: the gate stops at the first requirement that fails, and a batch of one…
+- NS-683: hs proofs follows a spec into the bun it starts, so a spec that runs a program of the repository can be…
+- NS-685: Every table of facts answers the register's own flags: hs facts TABLE [--where SELECTOR] [--by F,F] [--fields…
+- NS-686: The code's history is facts: which commit changed which file by how many lines, so code risk, defect…
+- NS-687: Porcelain shows nothing plumbing cannot give: each command names the tables it reads and the acts it…
+
+### Fixes
+
+- NS-684: hs sprint retro --answers FILE --apply drops the answers without a word when their headings are ### and not…
+- NS-688: The warehouse holds the register's history only as far back as the last 200 commits that touched it, and…
+- NS-689: hs facts refresh register loses a run of commits now and then: it adds its worktrees four at a time, and git…
+
+### Friction
+
+- NS-585: When hs cannot write its state or a throwaway worktree (a sandboxed agent with read-only git metadata, Kyrie…
+
+Commits since v0.3.13:
+
+- c29ceab Record S-19's two retro items in the census
+- 4f23223 S-19's retro, its two actions placed
+- a48a44f Baselines after kids and ro; 27 notes triaged
+- c20d3d0 Land NS-683 NS-585 NS-689: close their register items
+- 1a47d8f NS-689: worktrees are added one after another; hs support run NAME, bun run gen:commands, no proof asked of a won't-fix
+- 37fee3f NS-585: where hs may not write to .git it says where and what to do
+- 36d0a22 NS-683: proofs follow a spec into the bun it starts, and keep what it asked git; --root . works with a repository's preloads
+- 0d0c72c The suite's count no longer depends on whether hsr is built: 1,442 was 1,440 tests and two skipped hooks; file NS-689
+- f6e2fc2 Close NS-544 (already so) and NS-654 (a cost paid once)
+- ddec5f3 Close twelve items: answered by the new reports, or decided against with the reason
+- 70baae9 Baselines after fails and whole
+- 9f6a805 Land NS-682 NS-684 NS-688: close their register items
+- 07f3804 NS-688: the warehouse reads the register's whole history on the trunk once, and adds to it
+- c2b5435 NS-684: an answer under a deeper heading is read, text under no question is refused; a sprint heading may have several words
+- 9a50980 NS-682: a lane that fails is compared with trunk on what it failed; the landing gate stops at its first failure
+- 942ce8b File NS-688: the warehouse forgets the register's oldest history
+- 651b59d Baselines after ask
+- e231d0f Land NS-685 NS-687 NS-686: close their register items
+- b76054d NS-687: the pin on what a command is made of keeps its name
+- 32c7dc9 NS-686: a commit whose provider fails once is asked again before it is written off
+- fdbd51f NS-686 NS-687: the code's history is facts, and each command names the facts and acts it is made of
+- 111be9e NS-685: every table of facts answers --where, --by and --fields, in the register's own language
+- 1c9ad53 Replan S-19 with the owner: one way to ask, and a smaller backlog
+- e615f68 File NS-685, NS-686 and NS-687: questions over every table, the code's history as facts, porcelain made of plumbing
+- 656f304 Note: hs sprint drops a section whose heading has no name
+- 95ab95a Close S-18 on v0.3.13; plan S-19: nine items, the inner loop's last slow parts first
+
 ## v0.3.13 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.13/install.sh | sh`
