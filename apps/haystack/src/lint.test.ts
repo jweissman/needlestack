@@ -88,9 +88,22 @@ test("lint (NS-299): shell syntax without shell = true warns, naming the table; 
   writeFileSync(join(root, "bugs.md"), "| id | what | status | pri |\n|---|---|---|---|\n");
   const cfg = (support: Record<string, { command: string | string[]; shell?: boolean }>) => lint(root, { register: { sources: ["bugs.md"] }, support });
   const warned = async (support: Record<string, { command: string | string[]; shell?: boolean }>) => (await cfg(support)).warnings.filter((w) => w.rule === "command-shell-undeclared");
-  const w = await warned({ piped: { command: "a | b" }, quoted: { command: "echo 'x'" }, env: { command: "A=1 bun test" } });
-  expect(w.map((x) => x.where)).toEqual([".haystack [support.piped]", ".haystack [support.quoted]", ".haystack [support.env]"]);
+  const w = await warned({ piped: { command: "a | b" }, quoted: { command: "echo 'x'" }, env: { command: "A=1 bun test" }, both: { command: "bun check && bun test" } });
+  expect(w.map((x) => x.where)).toEqual([".haystack [support.piped]", ".haystack [support.quoted]", ".haystack [support.env]", ".haystack [support.both]"]);
+  expect(w.at(-1)!.message).toContain("add shell = true to [support.both]"); // NS-569
   expect(w[0]!.message).toContain("shell = true");
   expect(w[0]!.message).toContain("argv array");
   expect(await warned({ a: { command: "a | b", shell: true }, b: { command: ["a", "|", "b"] }, c: { command: "bun test --timeout 20000" } })).toEqual([]);
+});
+
+test("lint refuses a [land.merge] rule hs land would not run (NS-561)", async () => {
+  writeFileSync(join(root, "bugs.md"), "| id | what | status | pri |\n|---|---|---|---|\n");
+  const merge = { "doc/**/*.feature": "union", "test/fixtures/**": "lane", "gen.json": "trunk", "ratchets.json": "merge-it %O %A %B" };
+  const found = async (m: Record<string, string>) => (await lint(root, { register: { sources: ["bugs.md"] }, land: { merge: m } })).errors.filter((e) => e.rule === "land-merge-rule").map((e) => e.message);
+  expect(await found(merge)).toEqual([]);
+  expect(await found({ a: "theirs", "b c": "lane", d: "merge-it %A" })).toEqual([
+    '[land.merge] "a" = "theirs": it is "union", "lane", "trunk", or a command given %O %A %B',
+    '[land.merge] "b c": a path pattern as in .gitattributes, without blanks',
+    '[land.merge] "d" = "merge-it %A": it is "union", "lane", "trunk", or a command given %O %A %B',
+  ]);
 });
