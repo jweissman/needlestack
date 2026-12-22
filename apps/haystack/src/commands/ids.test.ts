@@ -82,7 +82,7 @@ test("every command that lists things with ids says where they are, and the plac
     if (!c.ids && Array.isArray(rows) && typeof rows[0]?.id === "string") missing.push(`${c.name}: lists ids and declares none`);
   })));
   expect(missing).toEqual([]);
-  expect(manPage(COMMANDS.find("lane")!)).toContain("ids       --ids prints the ids alone");
+  expect(manPage(COMMANDS.find("lane")!, COMMANDS)).toContain("ids       --ids prints the ids alone");
 }, 60_000);
 
 test("ids are read through lists and at any depth; an absent place is not an empty one", () => {

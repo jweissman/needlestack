@@ -28,6 +28,7 @@ async function notesRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "notes",
   group: "workflow",
+  family: "register",
   order: 20,
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

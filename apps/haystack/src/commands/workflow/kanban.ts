@@ -24,6 +24,7 @@ export const command: Command = {
   name: "kanban",
   aliases: ["board"],
   group: "workflow",
+  family: "register",
   order: 90,
   ids: { "": "cards.id" },
   mode: "show",

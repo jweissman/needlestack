@@ -15,6 +15,7 @@ async function lintRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "lint",
   group: "core",
+  family: "register",
   order: 40,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

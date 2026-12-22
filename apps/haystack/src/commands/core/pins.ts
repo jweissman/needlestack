@@ -16,6 +16,7 @@ async function pinsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "pins",
   group: "core",
+  family: "proof",
   order: 60,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

@@ -22,6 +22,7 @@ async function punchlistRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "punchlist",
   group: "workflow",
+  family: "register",
   order: 60,
   ids: { "": "item.id" },
   mode: "show",

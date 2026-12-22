@@ -87,6 +87,7 @@ async function supportRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "support",
   group: "plumbing",
+  family: "programs",
   order: 70,
   mode: "show",
   summary: "the repository's own tasks: support list, support explain NAME, support NAME --last, support slots",

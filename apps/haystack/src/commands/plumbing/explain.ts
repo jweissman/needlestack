@@ -12,6 +12,7 @@ async function explainRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "explain",
   group: "plumbing",
+  family: "programs",
   order: 50,
   mode: "show",
   summary: "which definition of a capability wins, and why",

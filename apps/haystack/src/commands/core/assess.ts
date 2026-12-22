@@ -15,6 +15,7 @@ async function assessRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "assess",
   group: "core",
+  family: "adoption",
   order: 180,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

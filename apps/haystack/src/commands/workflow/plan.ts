@@ -28,6 +28,7 @@ async function planRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "plan",
   group: "workflow",
+  family: "sprint",
   order: 15,
   mode: "show",
   examples: ['plan "landing queue that survives a crash"', 'plan "faster stats" --verbose'],

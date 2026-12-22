@@ -73,11 +73,13 @@ async function adoptRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "adopt",
   group: "core",
+  family: "adoption",
   order: 200,
   mode: "plan",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["keep-oracle", "test-file"],
   summary: "adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion",
+  undo: { "": "adopt offboard: undoes what init and adopt wrote" },
   flags: ["days"],
   usage: [
     "adopt provider --command CMD [--oracle CMD] [--name N] [--inputs \"GLOB …\"] [--test-file] [--apply] [--json]",
@@ -96,6 +98,5 @@ export const command: Command = {
   beyond: ["check runs", "git worktree", "files"],
   examples: ["adopt provider --command \"bun test\"", "adopt parity", "adopt offboard"],
   see: ["init", "provider", "shadow"],
-  antonym: "adopt offboard (undoes what init and adopt wrote)",
   run: adoptRun,
 };

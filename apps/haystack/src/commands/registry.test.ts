@@ -7,7 +7,7 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { START } from "./texts.ts";
-import { acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
+import { FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
 const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
@@ -22,7 +22,7 @@ test("one registry: every command has a group, a mode, a summary and help lines,
     for (const op of c.reads ?? []) expect(OPS as readonly string[]).toContain(op);
   }
   for (const w of OLD) expect(COMMANDS.find(w)).toBeDefined();
-  const twice = { name: "x", group: "core", mode: "show", summary: "s", usage: ["x"], run: async () => 0 } as Command;
+  const twice = { name: "x", group: "core", family: "proof", mode: "show", summary: "s", usage: ["x"], run: async () => 0 } as Command;
   expect(() => registry([twice, { ...twice, name: "y", aliases: ["x"] }])).toThrow("command word x is taken by x");
 });
 
@@ -30,7 +30,7 @@ test("help is generated from the registry: hs help all lists every listed comman
   const all = helpAll(COMMANDS);
   for (const c of COMMANDS.all.filter((x) => !x.hidden)) expect(all).toContain(`  ${c.usage[0]}`);
   expect(all).not.toContain("  metric NAME");
-  const page = manPage(COMMANDS.find("board")!);
+  const page = manPage(COMMANDS.find("board")!, COMMANDS);
   expect(page).toStartWith("hs kanban — ");
   expect(page).toContain("mode      show: reads only");
   expect(page).toContain("aliases   board");
@@ -74,7 +74,7 @@ test("one new file is all a command takes: it is generated into the index, and a
   const dir = mkdtempSync(join(tmpdir(), "hs-gen-"));
   try {
     for (const g of ["core", "workflow"]) mkdirSync(join(dir, g));
-    writeFileSync(join(dir, "core", "hello.ts"), `export const command = { name: "hello", group: "core", mode: "show", summary: "says hello, as a fixture", usage: ["hello [--json]   says hello"], run: async () => 0 };\n`);
+    writeFileSync(join(dir, "core", "hello.ts"), `export const command = { name: "hello", group: "core", family: "proof", mode: "show", summary: "says hello, as a fixture", usage: ["hello [--json]   says hello"], run: async () => 0 };\n`);
     writeFileSync(join(dir, "core", "_shared.ts"), "export const x = 1;\n");
     writeFileSync(join(dir, "core", "hello.test.ts"), "");
     const files = commandFiles(dir);
@@ -86,7 +86,7 @@ test("one new file is all a command takes: it is generated into the index, and a
     const both = registry(ordered([...COMMANDS.all, ...ALL]));
     expect(both.find("hello")).toBeDefined();
     expect(helpAll(both)).toContain("  hello [--json]   says hello");
-    expect(manPage(both.find("hello")!)).toStartWith("hs hello — ");
+    expect(manPage(both.find("hello")!, both)).toStartWith("hs hello — ");
     // Unordered commands follow their group's ordered ones, by name.
     const core = both.all.filter((c) => c.group === "core");
     expect(core.at(-1)!.name).toBe("hello");
@@ -96,7 +96,7 @@ test("one new file is all a command takes: it is generated into the index, and a
 });
 
 test("a flag a command file declares in `booleans` is parsed without a value; an undeclared one takes the next word (NS-407)", () => {
-  const c = { name: "x", group: "core", mode: "show", summary: "s", usage: ["x"], booleans: ["keep-oracle"], run: async () => 0 } as Command;
+  const c = { name: "x", group: "core", family: "proof", mode: "show", summary: "s", usage: ["x"], booleans: ["keep-oracle"], run: async () => 0 } as Command;
   const flags = booleanFlags(registry([c]));
   expect(options(["x", "--keep-oracle", "word"], flags).flags.has("keep-oracle")).toBe(true);
   expect(options(["x", "--keep-oracle", "word"], flags).words).toEqual(["x", "word"]);
@@ -202,7 +202,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
   expect([...places].sort((a, b) => a - b)).toEqual(places);
   const start = help.indexOf("start here");
   expect(places[0]!).toBeGreaterThan(start);
-  expect(places[0]!).toBeLessThan(help.indexOf("core — "));
+  expect(places[0]!).toBeLessThan(help.indexOf("status — "));
   expect(help).toContain("hs help frozen");
   for (const n of ["intake", "publish", "nominations"]) expect(cli(process.cwd(), n).exitCode).toBe(2);
 });
@@ -235,7 +235,7 @@ describe("synonyms (NS-327)", () => {
   });
 
   test("no help text or example teaches a short form", () => {
-    const pages = [helpAll(COMMANDS), ...COMMANDS.all.filter((c) => !c.hidden).map((c) => manPage(c))];
+    const pages = [helpAll(COMMANDS), ...COMMANDS.all.filter((c) => !c.hidden).map((c) => manPage(c, COMMANDS))];
     for (const text of pages) {
       expect(text).not.toMatch(/--match\b/);
       for (const c of COMMANDS.all.filter((c) => !c.hidden))
@@ -245,13 +245,13 @@ describe("synonyms (NS-327)", () => {
   });
 });
 
-test("a man page has examples, see also and an antonym where one exists; every listed command is whole (NS-326)", () => {
+test("a man page has examples, see also and an undo where one exists; every listed command is whole (NS-326)", () => {
   expect(manFaults(COMMANDS)).toEqual([]);
-  const page = manPage(COMMANDS.find("verify")!);
+  const page = manPage(COMMANDS.find("verify")!, COMMANDS);
   expect(page).toContain("examples  hs verify");
   expect(page).toContain("see also  hs gate");
-  expect(manPage(COMMANDS.find("lane")!)).toContain("antonym   lane remove");
-  expect(manPage(COMMANDS.find("register")!)).toContain("antonym   none:");
+  expect(manPage(COMMANDS.find("lane")!, COMMANDS)).toContain("undo      add ↔ hs lane remove: ");
+  expect(manPage(COMMANDS.find("register")!, COMMANDS)).toContain("undo      add ↔ none: ");
   // An example is a real line: it names its own command and every flag it uses is one the command takes.
   for (const c of COMMANDS.all.filter((x) => !x.hidden))
     for (const e of c.examples ?? []) {
@@ -261,8 +261,27 @@ test("a man page has examples, see also and an antonym where one exists; every l
     }
 });
 
+test("every command that makes something names what undoes it, and nothing undoes what no command makes (NS-662)", () => {
+  expect(pairFaults(COMMANDS)).toEqual([]);
+  const x = { name: "x", group: "core", family: "proof", mode: "plan", summary: "s", usage: ["x add ID", "x remove ID"], run: async () => 0 } as Command;
+  expect(pairFaults(registry([x]))).toEqual(['x add: names no undo (what takes it back, or "none: why")', "x remove: undoes something no command says it makes"]);
+  expect(pairFaults(registry([{ ...x, undo: { add: "x remove: takes it out" } }]))).toEqual([]);
+  expect(pairFaults(registry([{ ...x, usage: ["x add ID"], undo: { add: "x remove: takes it out" } }]))).toEqual(["x add: its undo, hs x remove, is not a command"]);
+  expect(pairFaults(registry([{ ...x, usage: ["x add ID"], undo: { add: "none: it is a log" } }]))).toEqual([]);
+  expect(pairFaults(registry([{ ...x, usage: ["x add ID"], undo: { add: "none" } }]))[0]).toContain("does not say");
+});
+
+test("help is by family, and a page names the rest of its family (NS-662)", () => {
+  const help = helpAll(COMMANDS);
+  const at = Object.entries(FAMILIES).map(([f, about]) => help.indexOf(`${f} — ${about}`));
+  expect(at.every((n, i) => n > (at[i - 1] ?? 0))).toBe(true);
+  const near = manPage(COMMANDS.find("pin")!, COMMANDS).split("\n").find((l) => l.startsWith("  near "))!;
+  expect(near).toContain("hs ratchet,");
+  expect(near).not.toMatch(/hs (lane|validate)\b/); // another family; already under see also
+});
+
 test("lint fails a listed command without a summary, usage, group or examples; hidden ones are exempt (NS-326)", () => {
-  const ok = { name: "x", group: "core", mode: "show", summary: "something it does", usage: ["x"], examples: ["x"], see: ["x"], run: async () => 0 } as Command;
+  const ok = { name: "x", group: "core", family: "proof", mode: "show", summary: "something it does", usage: ["x"], examples: ["x"], see: ["x"], run: async () => 0 } as Command;
   expect(manFaults(registry([ok]))).toEqual([]);
   expect(manFaults(registry([{ ...ok, summary: "" }]))[0]).toContain("no summary");
   expect(manFaults(registry([{ ...ok, usage: [] }]))[0]).toContain("no usage");

@@ -37,6 +37,7 @@ async function leaseRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "lease",
   group: "workflow",
+  family: "landing",
   order: 125,
   mode: "plan",
   summary: "item-id ranges for lanes: parallel lanes never allocate the same id",

@@ -14,6 +14,7 @@ async function tidyRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "tidy",
   group: "workflow",
+  family: "register",
   order: 30,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias

@@ -13,6 +13,7 @@ async function capabilitiesRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "capabilities",
   group: "plumbing",
+  family: "programs",
   order: 40,
   ids: { "": "name" },
   mode: "show",

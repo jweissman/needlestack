@@ -30,6 +30,7 @@ async function providerRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "provider",
   group: "core",
+  family: "adoption",
   order: 210,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

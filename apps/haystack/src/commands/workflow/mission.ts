@@ -92,10 +92,12 @@ async function missionRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "mission",
   group: "workflow",
+  family: "sprint",
   order: 5,
   ids: { list: "missions.id" },
   mode: "plan",
   summary: "the active mission: goal, targets, scope, status and ETA; list, show, new, advance",
+  undo: { new: "none: a mission ends when hs mission advance opens the next" },
   usage: [
     "mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA",
     "mission list | show ID [--json]       the mission register; one mission as it stands",

@@ -156,6 +156,7 @@ async function repoRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "repo",
   group: "core",
+  family: "repo",
   order: 25,
   // The most it does: run a named support task, or push trunk with --apply (a dry run otherwise).
   mode: "run",

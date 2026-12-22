@@ -28,6 +28,7 @@ async function decisionsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "decisions",
   group: "workflow",
+  family: "sprint",
   order: 22,
   ids: { "": "decisions.name" },
   mode: "show",

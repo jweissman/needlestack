@@ -34,6 +34,7 @@ async function baselinesRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "baselines",
   group: "core",
+  family: "proof",
   order: 170,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias

@@ -11,6 +11,7 @@ async function profileRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "profile",
   group: "plumbing",
+  family: "programs",
   order: 80,
   mode: "show",
   summary: "the repository's profile",

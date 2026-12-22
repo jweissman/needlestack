@@ -17,9 +17,11 @@ async function noteRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "note",
   group: "workflow",
+  family: "register",
   order: 10,
   mode: "write",
   summary: "write down a raw complaint or observation for triage",
+  undo: { "": "notes triage: takes it off the intake, onto an item or none" },
   flags: ["m"],
   usage: ["note -m TEXT [--as NAME]              write down a raw complaint or observation for triage"],
   beyond: ["notes writes"],

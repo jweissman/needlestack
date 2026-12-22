@@ -43,15 +43,16 @@ async function measureRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "measure",
   group: "core",
+  family: "proof",
   order: 100,
   mode: "run",
   summary: "pins, ratchets and measures with trends (cached by inputs)",
+  undo: { add: "measure remove: takes it out of .haystack; refused while a gate requires it" },
   usage: ["measure [--fresh] [--json]", "measure NAME", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
   beyond: ["check runs"],
   examples: ["measure", "measure source_lines"],
   see: ["ratchet", "gate", "verify"],
-  antonym: "measure remove NAME (takes it out of .haystack; refused while a gate requires it)",
   run: measureRun,
 };

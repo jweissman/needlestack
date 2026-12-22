@@ -16,6 +16,7 @@ async function handoffsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "handoffs",
   group: "people",
+  family: "status",
   order: 70,
   mode: "show",
   summary: "times a person stepped in on an agent's work, per agent and task kind",

@@ -30,6 +30,7 @@ async function newsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "news",
   group: "workflow",
+  family: "status",
   order: 105,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias

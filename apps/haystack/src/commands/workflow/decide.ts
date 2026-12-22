@@ -53,6 +53,7 @@ async function decideRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "decide",
   group: "workflow",
+  family: "sprint",
   order: 21,
   mode: "plan",
   summary: "every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)",

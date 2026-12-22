@@ -28,6 +28,7 @@ async function validateRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "validate",
   group: "core",
+  family: "proof",
   order: 130,
   mode: "check",
   summary: "run the proofs the pins about an item, capability or aspect claim, and record them",

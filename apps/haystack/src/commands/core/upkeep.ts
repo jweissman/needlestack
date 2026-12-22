@@ -17,6 +17,7 @@ async function upkeepRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "upkeep",
   group: "core",
+  family: "repo",
   order: 230,
   mode: "show",
   summary: "what Haystack costs to keep: haystack-only edits, pin churn, false failures",

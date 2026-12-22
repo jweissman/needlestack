@@ -10,6 +10,7 @@ view `status`, `morning`, or `support status` without creating duplicate impleme
 
 1. **One word, one idea.** A word names exactly one thing across the CLI, MCP and the docs.
 2. **Pairs come whole.** Anything you can add, you can remove, with the same verb pair everywhere: `add` and `remove`.
+   A command declares the other half of each such word as `undo`, or why it has none, and a test holds it (NS-662).
 3. **Singular for one, plural for all.** `pin NAME` is one pin; `pins` is all of them.
 4. **Old words stay as quiet aliases for one release.** They still run but are hidden from help, as the coalescing did.
 5. **A repository's own words are aliases, never new commands.** `.haystack` maps the repository's word onto an hs
@@ -17,6 +18,10 @@ view `status`, `morning`, or `support status` without creating duplicate impleme
 6. **Short forms are synonyms, in one place.** `rm`, `ls`, `new` and `--match` are mapped to `remove`, `list`, `add`
    and `--grep` by one table at dispatch. Help, pages, examples and docs teach only the long form.
 7. **Every list can be searched** with `--grep PATTERN`, the same word everywhere.
+
+8. **Every command has one family** (NS-662): the noun it is about (status, register, proof, sprint, landing, repo, adoption,
+   programs). Help and the command pages list by family, and a page names the rest of its family under `near`, so a
+   command can be found from its neighbours.
 
 ## What the review found
 

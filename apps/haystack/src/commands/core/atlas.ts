@@ -18,6 +18,7 @@ async function atlasRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "atlas",
   group: "core",
+  family: "proof",
   order: 50,
   ids: { "": "nodes.**.capabilities.id" },
   mode: "show",

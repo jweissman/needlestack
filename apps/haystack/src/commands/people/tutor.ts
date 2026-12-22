@@ -12,6 +12,7 @@ async function tutorRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "tutor",
   group: "people",
+  family: "adoption",
   order: 30,
   mode: "show",
   summary: "which widgets this repository uses, and the next to adopt",

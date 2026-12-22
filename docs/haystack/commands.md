@@ -4,66 +4,86 @@
 
 `hs help` lists these; `hs help NAME` prints a page. Mutations are dry runs unless `--apply` is given.
 
-## core
+## status
 
-the evidence: the register, the atlas and its pins, ratchets, measures, gates, boundaries
+where things stand, and what to do about it
 
-- [`hs verify`](#hs-verify): the cheap first gate: register, pins, ratchets, boundaries (CI runs it first, with --pure)
 - [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
-- [`hs repo`](#hs-repo): the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push
+- [`hs handoffs`](#hs-handoffs): times a person stepped in on an agent's work, per agent and task kind
+
+## register
+
+the work: items, the notes they come from, and the views of them
+
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
+- [`hs note`](#hs-note): write down a raw complaint or observation for triage
+- [`hs notes`](#hs-notes): untriaged notes; notes triage marks the ones an item carries
+
+## proof
+
+the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
+
+- [`hs verify`](#hs-verify): the cheap first gate: register, pins, ratchets, boundaries (CI runs it first, with --pure)
 - [`hs atlas`](#hs-atlas): the feature map with the register rolled up onto it
 - [`hs pins`](#hs-pins): the atlas pins: whether each claim's proof holds (--run runs them)
 - [`hs proofs`](#hs-proofs): which specs and pins are proved at the files as they are now, and which must run, and why
 - [`hs pin`](#hs-pin): one pin: its definition and last reading; add, remove, run
 - [`hs ratchets`](#hs-ratchets): numbers that may only get better; --update tightens improved baselines
 - [`hs ratchet`](#hs-ratchet): one ratchet: its definition, baseline and last reading; add, remove, run, --update
-- [`hs site`](#hs-site): the docs site: built to a directory, or served live and read-only on this machine
 - [`hs measure`](#hs-measure): pins, ratchets and measures with trends (cached by inputs)
-- [`hs facts`](#hs-facts): the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now
 - [`hs validate`](#hs-validate): run the proofs the pins about an item, capability or aspect claim, and record them
 - [`hs gate`](#hs-gate): list the gates, or run one (verify is the default gate)
 - [`hs boundaries`](#hs-boundaries): module boundaries: imports crossing a line, cycles, the largest knot
+
+## sprint
+
+work chosen and finished: the plan, sprints, missions, rulings, releases
+
 - [`hs release`](#hs-release): the release: what it would hold, its version and preconditions; --apply dispatches release.yml
-- [`hs domains`](#hs-domains): a boundary's modules as domains: open work, violations, churn, lines, risk
-- [`hs ci`](#hs-ci): the pull request comment: touched pins, ratchet deltas, items since a base
-- [`hs assess`](#hs-assess): what this change may affect, what proves it, what ran, what nothing covers
-- [`hs init`](#hs-init): what hs found here: one register, your tasks, CI (--apply keeps it)
-- [`hs adopt`](#hs-adopt): adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion
-- [`hs provider`](#hs-provider): check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing
-- [`hs upkeep`](#hs-upkeep): what Haystack costs to keep: haystack-only edits, pin churn, false failures
-
-## workflow
-
-moving work: notes and triage, the plan, sprints, the board, lanes and landing
-
 - [`hs mission`](#hs-mission): the active mission: goal, targets, scope, status and ETA; list, show, new, advance
-- [`hs note`](#hs-note): write down a raw complaint or observation for triage
 - [`hs plan`](#hs-plan): size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next
-- [`hs notes`](#hs-notes): untriaged notes; notes triage marks the ones an item carries
 - [`hs decide`](#hs-decide): every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
 - [`hs decisions`](#hs-decisions): the log of rulings: docs/decisions/, newest first, with what each supersedes
 - [`hs sprint`](#hs-sprint): the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one
+
+## landing
+
+work in flight: lanes, their leases, landing them on trunk, CI
+
+- [`hs ci`](#hs-ci): the pull request comment: touched pins, ratchet deltas, items since a base
 - [`hs lane`](#hs-lane): working copies for work in flight: list, add, adopt, remove, prune
 - [`hs lease`](#hs-lease): item-id ranges for lanes: parallel lanes never allocate the same id
 - [`hs land`](#hs-land): stack lanes on trunk, gate the batch once, fast-forward, receipt
 - [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, hold, resume, retire, run, history
 
-## people
+## repo
 
-where things stand, for a person: health, doctor, tutor, recon
+the code and its history, looked at
 
+- [`hs repo`](#hs-repo): the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push
+- [`hs site`](#hs-site): the docs site: built to a directory, or served live and read-only on this machine
+- [`hs facts`](#hs-facts): the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now
+- [`hs domains`](#hs-domains): a boundary's modules as domains: open work, violations, churn, lines, risk
+- [`hs upkeep`](#hs-upkeep): what Haystack costs to keep: haystack-only edits, pin churn, false failures
+- [`hs recon`](#hs-recon): a repository portrait: areas, tests, hotspots, largest, authorship
+
+## adoption
+
+starting, adopting and leaving hs
+
+- [`hs assess`](#hs-assess): what this change may affect, what proves it, what ran, what nothing covers
+- [`hs init`](#hs-init): what hs found here: one register, your tasks, CI (--apply keeps it)
+- [`hs adopt`](#hs-adopt): adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion
+- [`hs provider`](#hs-provider): check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing
 - [`hs tutor`](#hs-tutor): which widgets this repository uses, and the next to adopt
 - [`hs guru`](#hs-guru): critical paths through the register (--sketch asks a frontier model: experimental)
-- [`hs recon`](#hs-recon): a repository portrait: areas, tests, hotspots, largest, authorship
-- [`hs handoffs`](#hs-handoffs): times a person stepped in on an agent's work, per agent and task kind
 - [`hs ideas`](#hs-ideas): the ideas: register, pin, ratchet, boundary, measure, gate, task
 
-## plumbing
+## programs
 
-for programs: the kernel, the runner, MCP, capabilities by name
+for programs and agents: the kernel, MCP, support tasks and capabilities by name
 
 - [`hs kernel`](#hs-kernel): the plumbing contract: NDJSON queries over stdio against a warm snapshot
 - [`hs mcp`](#hs-mcp): an MCP server over stdio: read, order and run the project
@@ -81,13 +101,14 @@ hs verify — the cheap first gate: register, pins, ratchets, boundaries (CI run
 
   hs verify [--pure] [--json]
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel verify
 
   examples  hs verify
             hs verify --pure --json
   see also  hs gate, hs pins, hs ratchets, hs lint
+  near      hs atlas, hs proofs, hs pin, hs ratchet, hs measure, hs validate, hs boundaries
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -103,13 +124,14 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
                       --json is [{intent, command, why}] under "options", so an agent picks one
                       [plan] command = "…" in .haystack adds a plan step: your slice's live defects, then your queues' open entries
 
-  group     core
+  family    status: where things stand, and what to do about it
   mode      show: reads only
   needs     kernel summary, items · beyond the kernel: receipts, lanes, landing queue, notes, design docs, the [plan] command
 
   examples  hs next
             hs next --json
   see also  hs stats, hs verify, hs register
+  near      hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the steps were written (or none was needed)
             2  hs failed (a message on stderr)
@@ -124,7 +146,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
                                            shows that part in full (reads only: never runs a gate)
   hs stats news|attention|health|doctor    what changed, what needs you, the meter, the checks: each the command it was, with its flags
 
-  group     core
+  family    status: where things stand, and what to do about it
   mode      show: reads only
   needs     kernel summary, items, sprint · beyond the kernel: history, receipts, health
 
@@ -132,6 +154,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
             hs stats register
             hs stats --days 14
   see also  hs next, hs repo, hs register
+  near      hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the report was written
             2  hs failed (a message on stderr)
@@ -148,7 +171,7 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
   hs repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)
   hs repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply
 
-  group     core
+  family    repo: the code and its history, looked at
   mode      run: runs a named capability and leaves a receipt
   needs     kernel config, items · beyond the kernel: git, files, import graph
 
@@ -156,6 +179,7 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
             hs repo hotspots
             hs repo push
   see also  hs recon, hs domains, hs boundaries
+  near      hs site, hs facts, hs upkeep
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the portrait, list or dry run was written, or the push succeeded
             1  push refused (dirty worktree, not on trunk, no upstream) or failed
@@ -178,7 +202,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   hs register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags
   hs register merge [--json] [--ratchet lower|higher] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused) into OURS; exit 1 on a conflict (docs/haystack/register.md)
 
-  group     core
+  family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply
   needs     kernel items, item · beyond the kernel: register writes
 
@@ -187,7 +211,8 @@ hs register — the register: list, show one, add or set (dry run unless --apply
             hs register --by capability
   ids       --ids prints the ids alone, one a line (hs register, hs register similar, hs register add); a command that takes ids reads them from stdin as -
   see also  hs atlas, hs lint, hs sprint, hs note
-  antonym   none: items are closed with a reason, never deleted (hs register set ID --state done)
+  near      hs notes
+  undo      add ↔ none: items are closed with a reason, never deleted (hs register set ID --state done)
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -198,13 +223,14 @@ hs lint — can every downstream tool read the register and atlas?
 
   hs lint [--strict] [--json]              can every downstream tool read the register and atlas?
 
-  group     core
+  family    register: the work: items, the notes they come from, and the views of them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel items, atlas · beyond the kernel: lint
 
   examples  hs lint
             hs lint --strict --json
   see also  hs register, hs atlas, hs verify
+  near      hs note, hs notes
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -216,7 +242,7 @@ hs atlas — the feature map with the register rolled up onto it
   hs atlas [--items] [--open] [--depth N] [--json]
                                            the feature map with the register rolled up onto it
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      show: reads only
   needs     kernel atlas, items
 
@@ -224,6 +250,7 @@ hs atlas — the feature map with the register rolled up onto it
             hs atlas --items --depth 2
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs pins, hs register, hs lint
+  near      hs verify, hs proofs, hs pin, hs ratchets, hs ratchet, hs measure, hs validate, hs gate, hs boundaries
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -234,13 +261,14 @@ hs pins — the atlas pins: whether each claim's proof holds (--run runs them)
 
   hs pins [--run] [--json]
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel pins · beyond the kernel: proof runs
 
   examples  hs pins
             hs pins --run
   see also  hs pin, hs validate, hs verify
+  near      hs atlas, hs proofs, hs ratchets, hs ratchet, hs measure, hs gate, hs boundaries
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -258,7 +286,7 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
   hs proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone
                                            has 10 full runs that would have skipped something, with none wrong in 30 days
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel pins · beyond the kernel: proof runs
 
@@ -267,6 +295,7 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
             hs proofs due all
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs pins, hs validate, hs verify
+  near      hs atlas, hs pin, hs ratchets, hs ratchet, hs measure, hs gate, hs boundaries
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -281,14 +310,15 @@ hs pin — one pin: its definition and last reading; add, remove, run
   hs pin add NAME --command C [--description D] [--inputs "glob,glob"] [--apply]
   hs pin remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      plan: reads; writes only with --apply
   needs     kernel config, readings · beyond the kernel: check runs
 
   examples  hs pin NAME
             hs pin add NAME --command "bun test x.test.ts"
   see also  hs pins, hs validate, hs atlas
-  antonym   pin remove NAME (takes it out of .haystack; refused while a gate requires it)
+  near      hs verify, hs proofs, hs ratchets, hs ratchet, hs measure, hs gate, hs boundaries
+  undo      add ↔ hs pin remove: takes it out of .haystack; refused while a gate requires it
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -300,13 +330,14 @@ hs ratchets — numbers that may only get better; --update tightens improved bas
   hs ratchets [--update] [--json]
   hs ratchets --baselines [--json]        held numbers already checked in, and whether a ratchet gates each
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel verify, readings · beyond the kernel: baseline writes
 
   examples  hs ratchets
             hs ratchets --update
   see also  hs ratchet, hs verify, hs measure
+  near      hs atlas, hs pins, hs proofs, hs pin, hs validate, hs gate, hs boundaries
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -327,7 +358,7 @@ hs ratchet — one ratchet: its definition, baseline and last reading; add, remo
   hs ratchet add NAME --command C [--compare nonincreasing|nondecreasing] [--apply]
   hs ratchet remove NAME [--apply]   take it out of .haystack; its baseline file stays, and is named (refused while a gate requires it)
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      plan: reads; writes only with --apply
   needs     kernel config, readings · beyond the kernel: check runs
 
@@ -335,7 +366,8 @@ hs ratchet — one ratchet: its definition, baseline and last reading; add, remo
             hs ratchet tests_haystack --trend
             hs ratchet add NAME --command "grep -rc TODO src"
   see also  hs ratchets, hs measure
-  antonym   ratchet remove NAME (takes it out of .haystack; its baseline file stays, and is named)
+  near      hs verify, hs atlas, hs pins, hs proofs, hs pin, hs validate, hs gate, hs boundaries
+  undo      add ↔ hs ratchet remove: takes it out of .haystack; its baseline file stays, and is named
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -348,7 +380,7 @@ hs site — the docs site: built to a directory, or served live and read-only on
   hs site --serve [--port N]               serve it, and the live pages (status, sprint, landing, lanes, register), on 127.0.0.1:4173 or the next free port
                                            read-only: GET only, no actions; Ctrl-C stops
 
-  group     core
+  family    repo: the code and its history, looked at
   mode      write: changes files at once, without a dry run
   needs     no kernel operation yet · beyond the kernel: git
 
@@ -356,7 +388,8 @@ hs site — the docs site: built to a directory, or served live and read-only on
             hs site --serve --port 8080
             hs site --out public
   see also  hs atlas, hs doctor
-  antonym   none: --serve stops with Ctrl-C and the built directory is plain files to delete
+  near      hs repo, hs facts, hs domains, hs upkeep, hs recon
+  undo      none: --serve stops with Ctrl-C and the built directory is plain files to delete
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -370,14 +403,15 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
   hs measure add NAME --command C [--unit U] [--inputs "glob,glob"] [--apply]
   hs measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      run: runs a named capability and leaves a receipt
   needs     kernel pins, readings · beyond the kernel: check runs
 
   examples  hs measure
             hs measure source_lines
   see also  hs ratchet, hs gate, hs verify
-  antonym   measure remove NAME (takes it out of .haystack; refused while a gate requires it)
+  near      hs atlas, hs pins, hs proofs, hs pin, hs ratchets, hs validate, hs boundaries
+  undo      add ↔ hs measure remove: takes it out of .haystack; refused while a gate requires it
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -398,7 +432,7 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
   hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
                                            their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)
 
-  group     core
+  family    repo: the code and its history, looked at
   mode      write: changes files at once, without a dry run
   needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history, GitHub Actions
 
@@ -407,7 +441,8 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
             hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
   ids       --ids prints the ids alone, one a line (hs facts report); a command that takes ids reads them from stdin as -
   see also  hs stats, hs measure, hs landing, hs ci
-  antonym   none: it is a copy; delete facts.db and the next hs facts rebuilds it
+  near      hs repo, hs site, hs domains, hs upkeep, hs recon
+  undo      none: it is a copy; delete facts.db and the next hs facts rebuilds it
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -420,13 +455,14 @@ hs validate — run the proofs the pins about an item, capability or aspect clai
                                            run the proofs those pins claim (dynamic truth) and record the results,
                                            which the next hs verify reads; a quarantined spec's proofs do not hold
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel pins · beyond the kernel: proof runs
 
   examples  hs validate NS-326
             hs validate all --json
   see also  hs pins, hs pin, hs verify
+  near      hs atlas, hs proofs, hs ratchets, hs ratchet, hs measure, hs gate, hs boundaries
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -437,13 +473,14 @@ hs gate — list the gates, or run one (verify is the default gate)
 
   hs gate [NAME] [--json]                  list the gates, or run [gate.NAME] (verify is the default gate; `gate mission` runs the active mission's targets)
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel verify, config
 
   examples  hs gate
             hs gate land
   see also  hs verify, hs land, hs release
+  near      hs atlas, hs pins, hs proofs, hs pin, hs ratchets, hs ratchet, hs measure, hs validate, hs boundaries
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -460,7 +497,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
                                            of files; a ratchet over the set of violations (--adopt writes the first baseline);
                                            --mermaid prints one boundary as a Mermaid flowchart (crossings dotted red)
 
-  group     core
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     no kernel operation yet · beyond the kernel: import graph
 
@@ -468,6 +505,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
             hs boundaries layers --json
             hs boundaries layers --mermaid
   see also  hs domains, hs verify, hs lint
+  near      hs atlas, hs pins, hs proofs, hs pin, hs ratchets, hs ratchet, hs measure, hs validate, hs gate
   aliases   boundary
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
@@ -481,7 +519,7 @@ hs release — the release: what it would hold, its version and preconditions; -
   hs release --apply [--version X.Y.Z] [--hotfix --reason R]                dispatch release.yml with those notes, only when every precondition holds (it runs the gate first, and refuses if it fails). A release closes a sprint: it refuses while the running sprint's retro is not recorded, unless --hotfix --reason R, which is recorded under ## Hotfixes in the sprint file (NS-511)
   hs release status [--json]                          the last release run and the latest tag
 
-  group     core
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel items, config · beyond the kernel: git, gh
 
@@ -489,6 +527,7 @@ hs release — the release: what it would hold, its version and preconditions; -
             hs release --gate
             hs release status
   see also  hs sprint, hs verify, hs gate
+  near      hs mission, hs plan, hs decide, hs decisions
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -501,7 +540,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
                                            each module of a boundary with the open items placed in it (by cited files, then
                                            capability), its violations, 30-day churn, lines and a stated risk; ranked
 
-  group     core
+  family    repo: the code and its history, looked at
   mode      show: reads only
   needs     kernel items, config · beyond the kernel: import graph, git log
 
@@ -509,6 +548,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
             hs domains --mermaid
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs boundaries, hs repo, hs recon
+  near      hs site, hs facts, hs upkeep
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -521,13 +561,14 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
   hs ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them
   hs ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
 
-  group     core
+  family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel atlas, items, pins, readings · beyond the kernel: git diff
 
   examples  hs ci --base main
             hs ci --workflow
   see also  hs verify, hs assess, hs pins
+  near      hs lane, hs lease, hs land, hs landing
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -538,13 +579,14 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
 
   hs assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers
 
-  group     core
+  family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel atlas, pins · beyond the kernel: git diff, receipts
 
   examples  hs assess --base main
             hs assess --run --json
   see also  hs ci, hs validate, hs pins
+  near      hs init, hs adopt, hs provider, hs tutor, hs guru, hs ideas
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -556,14 +598,15 @@ hs init — what hs found here: one register, your tasks, CI (--apply keeps it)
   hs init [--apply] [--register PATH] [--all-support] [--wire-test] [--json]
                      --wire-test also puts hs verify first in your own check script (package.json); without it that line is only proposed
 
-  group     core
+  family    adoption: starting, adopting and leaving hs
   mode      plan: reads; writes only with --apply
   needs     no kernel operation yet · beyond the kernel: files
 
   examples  hs init
             hs init --apply
   see also  hs adopt, hs verify, hs tutor
-  antonym   adopt offboard (what to remove so plain Markdown and tests remain)
+  near      hs assess, hs provider, hs guru, hs ideas
+  undo      hs adopt offboard: what to remove so plain Markdown and tests remain
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -585,7 +628,7 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
                                            throwaway worktree: the provider stops emitting it, hs verify and the native gate fail; prints the [adopt.mutations] to keep
   hs adopt promote [--keep-oracle] [--apply]   once readiness holds, the change that makes hs verify the first gate
 
-  group     core
+  family    adoption: starting, adopting and leaving hs
   mode      plan: reads; writes only with --apply
   needs     no kernel operation yet · beyond the kernel: check runs, git worktree, files
 
@@ -593,7 +636,8 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
             hs adopt parity
             hs adopt offboard
   see also  hs init, hs provider, hs shadow
-  antonym   adopt offboard (undoes what init and adopt wrote)
+  near      hs assess, hs tutor, hs guru, hs ideas
+  undo      hs adopt offboard: undoes what init and adopt wrote
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -605,13 +649,14 @@ hs provider — check a provider before adopting it: its manifest, its process, 
   hs provider check --command CMD | --name NAME [--timeout S] [--no-worktree] [--json]
                                            run a provider as hs will and say everything wrong with it; accepts nothing, writes no census
 
-  group     core
+  family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     no kernel operation yet · beyond the kernel: check runs, git worktree
 
   examples  hs provider check --command "bun test"
             hs provider check --name tests --json
   see also  hs adopt, hs gate
+  near      hs assess, hs init, hs tutor, hs guru, hs ideas
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -623,13 +668,14 @@ hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false
   hs upkeep [--days N] [--json] [--number haystack-only|pin-churn|false-failures]
                                            what Haystack costs to keep: haystack-only edits (%), pin churn, false gate failures
 
-  group     core
+  family    repo: the code and its history, looked at
   mode      show: reads only
   needs     no kernel operation yet · beyond the kernel: git history
 
   examples  hs upkeep
             hs upkeep --days 30 --json
   see also  hs stats, hs trend
+  near      hs repo, hs site, hs facts, hs domains, hs recon
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -645,7 +691,7 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
   hs mission advance [--revision] [--force --reason R] [--apply]
                                            the next phase (or revision) once `hs gate mission` holds; --force records why it did not
 
-  group     workflow
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel mission
 
@@ -654,6 +700,8 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
             hs mission show m1
   ids       --ids prints the ids alone, one a line (hs mission list); a command that takes ids reads them from stdin as -
   see also  hs gate, hs sprint, hs register
+  near      hs release, hs plan, hs decide, hs decisions
+  undo      new ↔ none: a mission ends when hs mission advance opens the next
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -664,12 +712,14 @@ hs note — write down a raw complaint or observation for triage
 
   hs note -m TEXT [--as NAME]              write down a raw complaint or observation for triage
 
-  group     workflow
+  family    register: the work: items, the notes they come from, and the views of them
   mode      write: changes files at once, without a dry run
   needs     no kernel operation yet · beyond the kernel: notes writes
 
   examples  hs note -m "lint is slow on a large register"
   see also  hs notes, hs register
+  near      hs lint
+  undo      hs notes triage: takes it off the intake, onto an item or none
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -684,13 +734,14 @@ hs plan — size a piece of work, find its register rows, propose the missing on
                                            commits and proofs of its capabilities and the designs that mention it; an
                                            optional [plan] advisor in .haystack reads it all and its answer is shown
 
-  group     workflow
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
   needs     kernel items, atlas · beyond the kernel: git history, docs, an optional advisor command
 
   examples  hs plan "landing queue that survives a crash"
             hs plan "faster stats" --verbose
   see also  hs register, hs next, hs atlas, hs sprint
+  near      hs release, hs mission, hs decide, hs decisions
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -703,13 +754,14 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
   hs notes triage --grep TEXT --to ID|none [--apply]
                                            mark the notes that say TEXT as carried by an item (or none: REASON)
 
-  group     workflow
+  family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply
   needs     kernel notes
 
   examples  hs notes
             hs notes --all --json
   see also  hs note, hs register, hs tidy
+  near      hs lint
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -723,13 +775,14 @@ hs decide — every open question that needs a person's ruling, one line each; r
                                        an item: a direction item is closed with the ruling as reason, else the ruling is appended
                                        a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT
 
-  group     workflow
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel items · beyond the kernel: notes, design docs, decision records
 
   examples  hs decide
             hs decide D1 --ruling "ship it" --apply
   see also  hs decisions
+  near      hs release, hs mission, hs plan, hs sprint
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the questions were written (or a ruling planned or applied)
             2  not a use of the command, or hs failed (a message on stderr)
@@ -743,7 +796,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
   hs decisions [--grep PATTERN] [--json]   each record: date, title, what it supersedes
   hs decisions NAME|DATE                  one record in full (a unique part of its name will do)
 
-  group     workflow
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
   needs     no kernel operation yet · beyond the kernel: decision records
 
@@ -752,6 +805,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
             hs decisions 2026-12-09-haystack-alone
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs decide
+  near      hs release, hs mission, hs plan, hs sprint
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -767,7 +821,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
   hs sprint retro [S-N] [--answers FILE] [--apply] [--json]   the sprint's report and questions; --apply records them in the sprint file and files the actions as #retro items
   hs sprint cycle [--size N] [--apply] [--force [--reason R]] [--no-retro --reason R] [--no-release --reason R]   closing needs the retro and, where [sprint.retro] release = required, a proven release; the flags record why one was skipped
 
-  group     workflow
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel items, sprint, notes
 
@@ -776,7 +830,9 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
             hs sprint retro
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs register, hs release, hs mission, hs lease
+  near      hs plan, hs decide, hs decisions
   aliases   sprints
+  undo      add ↔ none: the sprint file keeps what was added, with its date and why
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -795,7 +851,7 @@ hs lane — working copies for work in flight: list, add, adopt, remove, prune
                                            remove the working copy (an adopted one is only released); keeps the branch.
                                            --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway
 
-  group     workflow
+  family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      write: changes files at once, without a dry run
   needs     no kernel operation yet · beyond the kernel: git worktrees
 
@@ -803,7 +859,9 @@ hs lane — working copies for work in flight: list, add, adopt, remove, prune
             hs lane list --json
   ids       --ids prints the ids alone, one a line (hs lane, hs lane list); a command that takes ids reads them from stdin as -
   see also  hs land, hs landing, hs lease
-  antonym   lane remove ID (removes the working copy lane add made)
+  near      hs ci
+  undo      add ↔ hs lane remove: removes the working copy, keeps the branch
+            adopt ↔ hs lane remove: an adopted worktree is only released
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -816,13 +874,14 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
                                            reserve N ids (default 50) above every id on any branch and every lease; dry run without --apply
   hs lease list [--json]                   the leases, and how many ids of each are used
 
-  group     workflow
+  family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
   needs     no kernel operation yet · beyond the kernel: git branches, lease file
 
   examples  hs lease list
             hs lease ids --lane help --count 20
   see also  hs lane, hs register
+  near      hs ci, hs land, hs landing
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -837,13 +896,14 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
   hs land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing
   hs land CHANGE                           else, with [land] support, the repository's own landing procedure
 
-  group     workflow
+  family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      land: moves trunk
   needs     no kernel operation yet · beyond the kernel: git
 
   examples  hs land --dry-run
             hs land --dry-run --json
   see also  hs lane, hs landing, hs gate
+  near      hs ci, hs lease
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -871,7 +931,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
   hs landing retire ID [ID...] --reason R [--apply]
                                            give up a queued, held, failed, remote-red or unpublished entry for good: it leaves the view (--all shows it), the log keeps it
 
-  group     workflow
+  family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
   needs     no kernel operation yet · beyond the kernel: git
 
@@ -880,7 +940,9 @@ hs landing — the queue of changes waiting to land: queue, enqueue, hold, resum
             hs landing run
   ids       --ids prints the ids alone, one a line (hs landing, hs landing queue, hs landing history); a command that takes ids reads them from stdin as -
   see also  hs land, hs lane, hs gate
-  antonym   landing hold / landing resume (keep an entry out of the run, put it back); retire has none: it is for good
+  near      hs ci, hs lease
+  undo      enqueue ↔ hs landing retire: takes it out of the queue for good
+            hold ↔ hs landing resume: puts it back in the queue
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -891,13 +953,14 @@ hs tutor — which widgets this repository uses, and the next to adopt
 
   hs tutor [all] [--json]                  which widgets this repository uses, and the next to adopt, with a snippet
 
-  group     people
+  family    adoption: starting, adopting and leaving hs
   mode      show: reads only
   needs     kernel config
 
   examples  hs tutor
             hs tutor all
   see also  hs init, hs next, hs ideas
+  near      hs assess, hs adopt, hs provider, hs guru
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -909,13 +972,14 @@ hs guru — critical paths through the register (--sketch asks a frontier model:
   hs guru [--sketch [QUESTION]] [--model M] [--json]
                                            critical paths through the register; --sketch: a frontier model's plan (inference)
 
-  group     people
+  family    adoption: starting, adopting and leaving hs
   mode      show: reads only
   needs     kernel items
 
   examples  hs guru
             hs guru --json
   see also  hs next, hs register, hs recon
+  near      hs assess, hs init, hs adopt, hs provider, hs tutor, hs ideas
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -926,13 +990,14 @@ hs recon — a repository portrait: areas, tests, hotspots, largest, authorship
 
   hs recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship
 
-  group     people
+  family    repo: the code and its history, looked at
   mode      show: reads only
   needs     no kernel operation yet · beyond the kernel: git history, files
 
   examples  hs recon
             hs recon --days 90
   see also  hs repo, hs domains, hs stats
+  near      hs site, hs facts, hs upkeep
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -944,13 +1009,14 @@ hs handoffs — times a person stepped in on an agent's work, per agent and task
   hs handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind
                                            (from notes "Handoff (AGENT, ITEM): …"), apart from agent friction
 
-  group     people
+  family    status: where things stand, and what to do about it
   mode      show: reads only
   needs     kernel items, notes
 
   examples  hs handoffs
             hs handoffs --count
   see also  hs notes, hs stats
+  near      hs next
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -961,12 +1027,13 @@ hs ideas — the ideas: register, pin, ratchet, boundary, measure, gate, task
 
   hs ideas
 
-  group     people
+  family    adoption: starting, adopting and leaving hs
   mode      show: reads only
   needs     no kernel operation yet
 
   examples  hs ideas
   see also  hs help, hs tutor
+  near      hs assess, hs init, hs adopt, hs provider, hs guru
   aliases   concepts
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -979,13 +1046,14 @@ hs kernel — the plumbing contract: NDJSON queries over stdio against a warm sn
   hs kernel [OP ['{"arg": …}']]            the plumbing contract: NDJSON queries over stdio (hello summary items item atlas
                                            pins providers verify) against a warm snapshot; with OP, one answer (docs/haystack/kernel.md)
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      serve: answers requests until stopped
   needs     kernel hello, summary, items, item, atlas, pins, providers, verify
 
   examples  hs kernel summary
             hs kernel items '{"state":"open"}'
   see also  hs mcp, hs capabilities
+  near      hs explain, hs run, hs support, hs profile, hs state
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -996,13 +1064,14 @@ hs mcp — an MCP server over stdio: read, order and run the project
 
   hs mcp [--grant read,register,note]    MCP server over stdio: read, order and run the project
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      serve: answers requests until stopped
   needs     kernel items, atlas, verify
 
   examples  hs mcp
             hs mcp --grant read
   see also  hs kernel, hs capabilities
+  near      hs explain, hs run, hs support, hs profile, hs state
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1013,7 +1082,7 @@ hs capabilities — what this repository can do
 
   hs capabilities [--json]
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     kernel config
 
@@ -1021,6 +1090,7 @@ hs capabilities — what this repository can do
             hs capabilities --json
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs explain, hs run, hs support
+  near      hs kernel, hs mcp, hs profile, hs state
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1031,13 +1101,14 @@ hs explain — which definition of a capability wins, and why
 
   hs explain NAME [--json]                 which definition wins and why
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     kernel config
 
   examples  hs explain verify
             hs explain repo:test --json
   see also  hs capabilities, hs run, hs support
+  near      hs kernel, hs mcp, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the capability was found and explained
             1  no capability by that name
@@ -1051,13 +1122,14 @@ hs run — run a capability by name (also: hs NAME)
 
   hs run NAME [--input k=v]... [--json]    run a capability (also: hs NAME)
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      run: runs a named capability and leaves a receipt
   needs     no kernel operation yet
 
   examples  hs run verify
             hs run repo:test --json
   see also  hs capabilities, hs support, hs explain
+  near      hs kernel, hs mcp, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -1078,7 +1150,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
   hs support NAME --last [--json]
        the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     kernel config
 
@@ -1086,6 +1158,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
             hs support explain test
             hs support test --last
   see also  hs run, hs capabilities, hs repo
+  near      hs kernel, hs mcp, hs explain, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the last receipt is shown, or the task has not run here yet (receipt null)
             2  no support task by that name, or not a use of the command (a message on stderr)
@@ -1098,12 +1171,13 @@ hs profile — the repository's profile
 
   hs profile
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     kernel config
 
   examples  hs profile
   see also  hs state, hs capabilities
+  near      hs kernel, hs mcp, hs explain, hs run, hs support
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1114,13 +1188,14 @@ hs state — what hs keeps in <git-dir>/haystack, by class
 
   hs state [--json]                        what hs keeps in <git-dir>/haystack, by class: authority, evidence, cache, history, personal
 
-  group     plumbing
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     no kernel operation yet · beyond the kernel: state
 
   examples  hs state
             hs state --json
   see also  hs stats, hs support
+  near      hs kernel, hs mcp, hs capabilities, hs explain, hs run, hs profile
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the inventory was written
             2  hs failed (a message on stderr)

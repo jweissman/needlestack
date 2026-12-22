@@ -27,6 +27,7 @@ async function epicsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "epics",
   group: "workflow",
+  family: "register",
   order: 75,
   ids: { "": "epics.name" },
   mode: "show",

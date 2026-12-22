@@ -77,6 +77,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "proofs",
   group: "core",
+  family: "proof",
   order: 65,
   ids: { "": "specs.spec" },
   mode: "check",

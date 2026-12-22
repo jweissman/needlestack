@@ -139,6 +139,7 @@ async function nextRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "next",
   group: "core",
+  family: "status",
   order: 15,
   mode: "show",
   summary: "what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)",

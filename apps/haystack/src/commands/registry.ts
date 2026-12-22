@@ -15,7 +15,25 @@ export const GROUPS = {
   agents: "agents at work: profiles, work, cold tests, the warden and the steward",
   plumbing: "for programs: the kernel, the runner, MCP, capabilities by name",
 } as const;
+/** The directory a command's file is in. Help is by family, not by this. */
 export type Group = keyof typeof GROUPS;
+
+/** What a command is about (NS-662): the one word to look under. Help, the pages, docs/haystack/commands.md and the site list commands by these, in this order. */
+export const FAMILIES = {
+  status: "where things stand, and what to do about it",
+  register: "the work: items, the notes they come from, and the views of them",
+  proof: "the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them",
+  sprint: "work chosen and finished: the plan, sprints, missions, rulings, releases",
+  landing: "work in flight: lanes, their leases, landing them on trunk, CI",
+  repo: "the code and its history, looked at",
+  adoption: "starting, adopting and leaving hs",
+  programs: "for programs and agents: the kernel, MCP, support tasks and capabilities by name",
+} as const;
+export type Family = keyof typeof FAMILIES;
+
+/** The verbs that make or hold something, and the ones that undo them: each needs its other half (a command's `undo`). */
+export const DOING = ["add", "new", "adopt", "enqueue", "hold"];
+export const UNDOING = ["remove", "resume", "retire", "offboard"];
 
 /** What a command does at most. Writes are dry runs unless --apply, whatever the mode. */
 export const MODES = {
@@ -71,6 +89,7 @@ export interface Command {
   name: string;
   aliases?: string[];
   group: Group;
+  family: Family;
   mode: Mode;
   /** Where it sits among its group's commands in help (ascending); commands without one follow, by name. */
   order?: number;
@@ -93,8 +112,8 @@ export interface Command {
   see?: string[];
   /** One to three invocations that show it at work, in its page. */
   examples?: string[];
-  /** What undoes or leaves it, or why it has no opposite ("none: ..."). Said where an opposite exists or is deliberately absent. */
-  antonym?: string;
+  /** Its opposites (NS-662), by the word after the command ("" for the command itself): "COMMAND [WORD]: what that does", or "none: why it has none". */
+  undo?: Record<string, string>;
   /** For a listing (NS-663): where its --json keeps the ids, by the word after the command ("" for none). --ids prints those alone. */
   ids?: Record<string, string>;
   /** Present on plumbing commands only: their --json schema number and declared exit codes. */
@@ -203,15 +222,15 @@ export function porcelainLine(r: Registry): string {
   return `  hs help · ${porcelain(r).map((c) => c.name).join(" · ")}`;
 }
 
-/** `hs help` and `hs help all`: the porcelain first, then every listed command by area. */
+/** `hs help` and `hs help all`: the porcelain first, then every listed command by family. */
 export function helpAll(r: Registry, aliases: Record<string, string> = {}): string {
   const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", "", "start here — hs (or hs status) shows where things stand", ""];
   for (const c of porcelain(r)) out.push(`  ${c.name.padEnd(10)}${c.summary}`);
   out.push("");
-  for (const [g, about] of Object.entries(GROUPS)) {
-    const cmds = r.all.filter((c) => c.group === g && !c.hidden);
+  for (const [f, about] of Object.entries(FAMILIES)) {
+    const cmds = r.all.filter((c) => c.family === f && !c.hidden);
     if (!cmds.length) continue;
-    out.push(`${g} — ${about}`, "");
+    out.push(`${f} — ${about}`, "");
     for (const c of cmds) for (const l of c.usage) out.push(`  ${l}${c.experimental && l === c.usage[0] ? "   (experimental)" : ""}`);
     out.push("");
   }
@@ -238,21 +257,23 @@ export function helpFrozen(r: Registry): string {
 }
 
 /** `hs help COMMAND`: its page. */
-export function manPage(c: Command): string {
+export function manPage(c: Command, r: Registry): string {
+  const near = r.all.filter((x) => x.family === c.family && x !== c && !x.hidden && !c.see?.includes(x.name)).map((x) => `hs ${x.name}`);
   const made = c.reads?.length ? `kernel ${c.reads.join(", ")}` : "no kernel operation yet";
   return [
     `hs ${c.name} — ${c.summary}`,
     "",
     ...c.usage.map((l) => (l.startsWith(" ") ? `     ${l}` : `  hs ${l}`)),
     "",
-    `  group     ${c.group}${c.experimental ? " (experimental: may change or go; not for a required gate)" : ""}`,
+    `  family    ${c.family}: ${FAMILIES[c.family]}${c.experimental ? " (experimental: may change or go; not for a required gate)" : ""}`,
     `  mode      ${c.mode}: ${MODES[c.mode]}`,
     `  needs     ${made}${c.beyond?.length ? ` · beyond the kernel: ${c.beyond.join(", ")}` : ""}`,
     ...(c.examples?.length ? ["", ...c.examples.map((e, i) => `  ${(i ? "" : "examples").padEnd(10)}hs ${e}`)] : []),
     ...(c.ids ? [`  ids       --ids prints the ids alone, one a line${Object.keys(c.ids).some(Boolean) ? ` (${Object.keys(c.ids).map((w) => `hs ${c.name}${w && ` ${w}`}`).join(", ")})` : ""}; a command that takes ids reads them from stdin as -`] : []),
     ...(c.see?.length ? [`  see also  ${c.see.map((s) => `hs ${s}`).join(", ")}`] : []),
+    ...(near.length ? [`  near      ${near.join(", ")}`] : []),
     ...(c.aliases?.length ? [`  aliases   ${c.aliases.join(", ")}`] : []),
-    ...(c.antonym ? [`  antonym   ${c.antonym}`] : []),
+    ...Object.entries(c.undo ?? {}).map(([w, u], i) => `  ${(i ? "" : "undo").padEnd(10)}${w ? `${w} ↔ ` : ""}${u.startsWith("none:") ? u : `hs ${u}`}`),
     ...(c.plumbing
       ? [
           `  surface   plumbing: --json carries "schema": ${c.plumbing.schema}${c.plumbing.json === "ndjson" ? " on its final line (the receipt)" : " at the top level"}`,
@@ -270,12 +291,35 @@ export function manFaults(r: Registry): string[] {
     if (!c.summary?.trim()) faults.push(`${c.name}: no summary`);
     if (!c.usage?.length) faults.push(`${c.name}: no usage`);
     if (!(c.group in GROUPS)) faults.push(`${c.name}: no group`);
+    if (!(c.family in FAMILIES)) faults.push(`${c.name}: no family`);
     const ex = c.examples ?? [];
     if (ex.length < 1 || ex.length > 3) faults.push(`${c.name}: needs one to three examples (has ${ex.length})`);
     for (const e of ex) if (e !== c.name && !e.startsWith(`${c.name} `)) faults.push(`${c.name}: example "${e}" does not start with "${c.name}"`);
     if (!c.see?.length) faults.push(`${c.name}: no see-also`);
     for (const n of c.see ?? []) if (n !== "help" && !r.find(n)) faults.push(`${c.name}: see-also names ${n}, which is not a command`);
   }
+  return faults;
+}
+
+/** The other halves a listed command lacks (NS-662): a verb that makes something and names no undo, an undo that is not a use of any command, and a verb that undoes what nothing makes. */
+export function pairFaults(r: Registry): string[] {
+  const faults: string[] = [];
+  const undone = new Set<string>();
+  const listed = r.all.filter((c) => !c.hidden);
+  for (const c of listed) {
+    for (const v of DOING) if (takesWord(c, v) && !c.undo?.[v]) faults.push(`${c.name} ${v}: names no undo (what takes it back, or "none: why")`);
+    for (const [v, u] of Object.entries(c.undo ?? {})) {
+      if (v && !takesWord(c, v)) faults.push(`${c.name}: undo is given for ${v}, which its usage does not show`);
+      const [use, why] = [u.split(":")[0]!.trim(), u.slice(u.indexOf(":") + 1).trim()];
+      if (!u.includes(":") || !why) faults.push(`${c.name} ${v}: its undo does not say what happens, or why there is none`);
+      if (use === "none") continue;
+      const [name, word] = use.split(" ");
+      const other = r.find(name!);
+      if (!other || (word && !takesWord(other, word))) faults.push(`${c.name} ${v}: its undo, hs ${use}, is not a command`);
+      undone.add(use);
+    }
+  }
+  for (const c of listed) for (const v of UNDOING) if (takesWord(c, v) && !undone.has(`${c.name} ${v}`)) faults.push(`${c.name} ${v}: undoes something no command says it makes`);
   return faults;
 }
 
@@ -286,7 +330,7 @@ export function nearestCommands(r: Registry, word: string): string[] {
   return n ? [n] : [];
 }
 
-/** docs/haystack/commands.md: every listed command, by group, with its page (generated; scripts/gen-commands.ts). */
+/** docs/haystack/commands.md: every listed command, by family, with its page (generated; scripts/gen-commands.ts). */
 export function commandsDoc(r: Registry): string {
   const out = [
     "# Commands",
@@ -296,13 +340,13 @@ export function commandsDoc(r: Registry): string {
     "`hs help` lists these; `hs help NAME` prints a page. Mutations are dry runs unless `--apply` is given.",
     "",
   ];
-  for (const [g, about] of Object.entries(GROUPS)) {
-    const cmds = ordered(r.all.filter((c) => c.group === g && !c.hidden));
+  for (const [f, about] of Object.entries(FAMILIES)) {
+    const cmds = ordered(r.all.filter((c) => c.family === f && !c.hidden));
     if (!cmds.length) continue;
-    out.push(`## ${g}`, "", about, "");
+    out.push(`## ${f}`, "", about, "");
     for (const c of cmds) out.push(`- [\`hs ${c.name}\`](#hs-${c.name}): ${c.summary}`);
     out.push("");
   }
-  for (const c of ordered(r.all.filter((x) => !x.hidden))) out.push(`### hs ${c.name}`, "", "```", manPage(c), "```", "");
+  for (const c of ordered(r.all.filter((x) => !x.hidden))) out.push(`### hs ${c.name}`, "", "```", manPage(c, r), "```", "");
   return out.join("\n");
 }

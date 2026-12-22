@@ -34,6 +34,7 @@ async function guruRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "guru",
   group: "people",
+  family: "adoption",
   order: 40,
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

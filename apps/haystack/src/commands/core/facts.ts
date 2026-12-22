@@ -94,10 +94,12 @@ async function factsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "facts",
   group: "core",
+  family: "repo",
   order: 125,
   ids: { report: "reports.name" },
   mode: "write",
   summary: "the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now",
+  undo: { "": "none: it is a copy; delete facts.db and the next hs facts rebuilds it" },
   usage: [
     "facts [--json]                        what happened here, by table: rows, and the days they cover",
     "                                      (facts.db is brought up to date from hs's logs and git first; it runs no check)",
@@ -111,6 +113,5 @@ export const command: Command = {
   beyond: ["receipts", "readings", "landings", "register history", "GitHub Actions"],
   examples: ["facts", "facts report at-stake", "facts report failing-specs workflow=nightly.yml times=3 seconds=5"],
   see: ["stats", "measure", "landing", "ci"],
-  antonym: "none: it is a copy; delete facts.db and the next hs facts rebuilds it",
   run: factsRun,
 };

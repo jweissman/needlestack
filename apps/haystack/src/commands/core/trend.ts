@@ -24,6 +24,7 @@ async function trendRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "trend",
   group: "core",
+  family: "proof",
   order: 120,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias

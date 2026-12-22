@@ -48,6 +48,7 @@ async function releaseRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "release",
   group: "core",
+  family: "sprint",
   order: 150,
   // The most it does: dispatch release.yml with --apply, once every precondition holds. Without it, reads only.
   mode: "plan",

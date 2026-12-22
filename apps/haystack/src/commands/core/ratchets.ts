@@ -18,6 +18,7 @@ async function ratchetsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "ratchets",
   group: "core",
+  family: "proof",
   order: 80,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

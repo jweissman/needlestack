@@ -83,6 +83,7 @@ async function statsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "stats",
   group: "core",
+  family: "status",
   order: 20,
   mode: "show",
   summary: "where things stand: open work, flow, plan, blockers, the last gates",

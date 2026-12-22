@@ -12,6 +12,7 @@ async function verifyRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "verify",
   group: "core",
+  family: "proof",
   order: 10,
   mode: "check",
   summary: "the cheap first gate: register, pins, ratchets, boundaries (CI runs it first, with --pure)",

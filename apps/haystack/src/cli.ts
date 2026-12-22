@@ -45,7 +45,7 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
   // An unknown name exits 2, like an unknown flag (NS-474).
-  return c ? { text: manPage(c), code: 0 } : { text: unknownCommand(topic), code: 2 };
+  return c ? { text: manPage(c, COMMANDS), code: 0 } : { text: unknownCommand(topic), code: 2 };
 }
 
 /** A listing's ids alone, one a line (NS-663): its --json, read at the place it declares. */
@@ -140,7 +140,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) console.error(`\x1b[2mhs ${command.name}: ${((performance.now() - started) / 1000).toFixed(2)}s\x1b[0m`);
     if (code !== undefined) return code;
-    console.error(`hs: that is not a use of ${command.name}\n\n${manPage(command)}`);
+    console.error(`hs: that is not a use of ${command.name}\n\n${manPage(command, COMMANDS)}`);
     return 2;
   }
   const c = await call.context();

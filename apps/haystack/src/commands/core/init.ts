@@ -8,15 +8,16 @@ async function initRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "init",
   group: "core",
+  family: "adoption",
   order: 190,
   mode: "plan",
   summary: "what hs found here: one register, your tasks, CI (--apply keeps it)",
+  undo: { "": "adopt offboard: what to remove so plain Markdown and tests remain" },
   booleans: ["all-support", "wire-test"],
   usage: ["init [--apply] [--register PATH] [--all-support] [--wire-test] [--json]", "                --wire-test also puts hs verify first in your own check script (package.json); without it that line is only proposed"],
   beyond: ["files"],
   context: false,
   examples: ["init", "init --apply"],
   see: ["adopt", "verify", "tutor"],
-  antonym: "adopt offboard (what to remove so plain Markdown and tests remain)",
   run: initRun,
 };

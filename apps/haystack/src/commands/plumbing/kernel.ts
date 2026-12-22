@@ -21,6 +21,7 @@ async function kernelRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "kernel",
   group: "plumbing",
+  family: "programs",
   order: 10,
   mode: "serve",
   summary: "the plumbing contract: NDJSON queries over stdio against a warm snapshot",

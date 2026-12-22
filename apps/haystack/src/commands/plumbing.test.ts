@@ -58,7 +58,7 @@ const plumbing = COMMANDS.all.filter((c) => c.plumbing);
 test("the registry declares plumbing: a schema number and exits for each, and a plumbing command with --json cannot omit them", () => {
   expect(plumbing.map((c) => c.name).sort()).toEqual(["decide", "explain", "gate", "measure", "next", "pins", "ratchets", "repo", "run", "state", "stats", "support", "verify"]);
   expect(plumbingFaults(COMMANDS.all)).toEqual([]);
-  const base = { name: "newone", group: "plumbing", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
+  const base = { name: "newone", group: "plumbing", family: "proof", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
   expect(plumbingFaults([base])[0]).toContain("declares no schema number and exits");
   expect(plumbingFaults([{ ...base, plumbing: { schema: 0, json: "object", exits: { 0: "ok" } } }])[0]).toContain("schema must be a whole number");
   expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: {} } }])[0]).toContain("exits must be declared");
@@ -112,7 +112,7 @@ test("a failing check exits 1, a refused use exits 2, an unknown capability exit
 
 test("the page of a plumbing command (hs help NAME) shows its schema number and every exit code", () => {
   for (const c of plumbing) {
-    const page = manPage(c);
+    const page = manPage(c, COMMANDS);
     expect(page).toContain(`"schema": ${c.plumbing!.schema}`);
     for (const [code, what] of Object.entries(c.plumbing!.exits)) expect(page).toContain(`${code}  ${what}`);
   }

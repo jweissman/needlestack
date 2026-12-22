@@ -27,6 +27,7 @@ async function healthRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "health",
   group: "people",
+  family: "status",
   order: 10,
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

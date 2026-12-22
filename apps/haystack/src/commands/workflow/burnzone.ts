@@ -23,6 +23,7 @@ async function burnzoneRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "burnzone",
   group: "workflow",
+  family: "register",
   order: 100,
   ids: { "": "in.id" },
   mode: "show",

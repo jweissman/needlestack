@@ -38,6 +38,7 @@ export const command: Command = {
   name: "boundaries",
   aliases: ["boundary"],
   group: "core",
+  family: "proof",
   order: 150,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */

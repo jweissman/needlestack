@@ -4,6 +4,7 @@ import type { Command } from "../registry.ts";
 export const command: Command = {
   name: "streams",
   group: "workflow",
+  family: "register",
   order: 70,
   ids: { "": "streams.name" },
   mode: "show",

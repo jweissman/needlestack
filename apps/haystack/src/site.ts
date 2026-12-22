@@ -6,7 +6,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, posix } from "node:path";
-import { GROUPS, booleanFlags, manPage, type Call, type Command, type Registry } from "./commands/registry.ts";
+import { FAMILIES, booleanFlags, manPage, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { context, options } from "./commands/kit.ts";
 import { gitText } from "./git.ts";
 
@@ -104,10 +104,10 @@ function page(title: string, body: string, depth: number, frame: Frame): string 
 `;
 }
 
-/** The commands' index, by group, from the registry. */
+/** The commands' index, by family, from the registry. */
 export function commandsIndex(all: readonly Command[]): string {
-  const groups = Object.entries(GROUPS).map(([g, about]) => {
-    const cmds = all.filter((c) => c.group === g && !c.hidden);
+  const groups = Object.entries(FAMILIES).map(([g, about]) => {
+    const cmds = all.filter((c) => c.family === g && !c.hidden);
     if (!cmds.length) return "";
     const rows = cmds.map((c) => `<dt><a href="${c.name}.html">hs ${esc(c.name)}</a></dt><dd>${esc(c.summary)}</dd>`).join("");
     return `<section class="group"><h2>${esc(g)}</h2><p>${esc(about)}</p><dl class="commands">${rows}</dl></section>`;
@@ -116,8 +116,8 @@ export function commandsIndex(all: readonly Command[]): string {
 }
 
 /** One command's page: its man page, as `hs help NAME` prints it. */
-export function commandPage(c: Command): string {
-  return `<h1>hs ${esc(c.name)}</h1><p>${esc(c.summary)}</p><pre><code>${esc(manPage(c))}</code></pre><p><a href="index.html">All commands</a></p>`;
+export function commandPage(c: Command, commands: Registry): string {
+  return `<h1>hs ${esc(c.name)}</h1><p>${esc(c.summary)}</p><pre><code>${esc(manPage(c, commands))}</code></pre><p><a href="index.html">All commands</a></p>`;
 }
 
 const gitHead = (root: string) => gitText(root, "rev-parse", "--short", "HEAD") || "unknown";
@@ -141,7 +141,7 @@ export function pages(root: string, commands: Registry, opts: { live?: string; s
   }
   const all = commands.all;
   out.set("commands/index.html", page("Commands · haystack", commandsIndex(all), 1, frame));
-  for (const c of all.filter((x) => !x.hidden)) out.set(`commands/${c.name}.html`, page(`hs ${c.name} · haystack`, commandPage(c), 1, frame));
+  for (const c of all.filter((x) => !x.hidden)) out.set(`commands/${c.name}.html`, page(`hs ${c.name} · haystack`, commandPage(c, commands), 1, frame));
   return out;
 }
 

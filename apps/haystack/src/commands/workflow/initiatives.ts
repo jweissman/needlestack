@@ -32,6 +32,7 @@ async function initiativesRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "initiatives",
   group: "workflow",
+  family: "register",
   order: 76,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias

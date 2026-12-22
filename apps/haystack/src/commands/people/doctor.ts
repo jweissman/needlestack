@@ -27,6 +27,7 @@ async function doctorRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "doctor",
   group: "people",
+  family: "status",
   order: 20,
   mode: "check",
   hidden: true, // moved (NS-500): kept one release as an alias

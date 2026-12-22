@@ -14,6 +14,7 @@ async function attentionRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "attention",
   group: "workflow",
+  family: "status",
   order: 110,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias

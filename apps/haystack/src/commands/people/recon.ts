@@ -20,6 +20,7 @@ async function reconRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "recon",
   group: "people",
+  family: "repo",
   order: 50,
   mode: "show",
   summary: "a repository portrait: areas, tests, hotspots, largest, authorship",

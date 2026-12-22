@@ -4,6 +4,7 @@ import type { Command } from "../registry.ts";
 export const command: Command = {
   name: "metric",
   group: "core",
+  family: "proof",
   order: 110,
   mode: "plan",
   summary: "the old name for measure NAME: [metric.NAME] and metric add still work",

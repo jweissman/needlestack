@@ -41,11 +41,11 @@ if (import.meta.main) {
   const target = join(COMMANDS_DIR, "index.gen.ts");
   const text = render(commandFiles(COMMANDS_DIR));
   const { COMMANDS } = await import("../apps/haystack/src/commands/index.ts");
-  const { commandsDoc, manFaults } = await import("../apps/haystack/src/commands/registry.ts");
+  const { commandsDoc, manFaults, pairFaults } = await import("../apps/haystack/src/commands/registry.ts");
   const doc = commandsDoc(COMMANDS) + "\n";
   if (process.argv.includes("--check")) {
     const read = async (f: string) => ((await Bun.file(f).exists()) ? await Bun.file(f).text() : "");
-    const faults = manFaults(COMMANDS);
+    const faults = [...manFaults(COMMANDS), ...pairFaults(COMMANDS)];
     if ((await read(target)) !== text) faults.push("commands/index.gen.ts is stale: run `bun scripts/gen-commands.ts`");
     if ((await read(DOC)) !== doc) faults.push("docs/haystack/commands.md is stale: run `bun scripts/gen-commands.ts`");
     if (!faults.length) process.exit(0);

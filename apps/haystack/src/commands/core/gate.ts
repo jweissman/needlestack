@@ -25,6 +25,7 @@ async function gateRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "gate",
   group: "core",
+  family: "proof",
   order: 140,
   mode: "check",
   summary: "list the gates, or run one (verify is the default gate)",

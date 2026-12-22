@@ -15,6 +15,7 @@ async function mcpRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "mcp",
   group: "plumbing",
+  family: "programs",
   order: 30,
   mode: "serve",
   summary: "an MCP server over stdio: read, order and run the project",

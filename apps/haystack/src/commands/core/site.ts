@@ -26,10 +26,12 @@ async function siteRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "site",
   group: "core",
+  family: "repo",
   order: 95,
   mode: "write",
   booleans: ["serve"],
   summary: "the docs site: built to a directory, or served live and read-only on this machine",
+  undo: { "": "none: --serve stops with Ctrl-C and the built directory is plain files to delete" },
   usage: [
     "site [--out DIR]                      build the static site (the README, the docs, one page per command) into DIR (default site/)",
     "site --serve [--port N]               serve it, and the live pages (status, sprint, landing, lanes, register), on 127.0.0.1:4173 or the next free port",
@@ -38,6 +40,5 @@ export const command: Command = {
   beyond: ["git"],
   examples: ["site --serve", "site --serve --port 8080", "site --out public"],
   see: ["atlas", "doctor"],
-  antonym: "none: --serve stops with Ctrl-C and the built directory is plain files to delete",
   run: siteRun,
 };

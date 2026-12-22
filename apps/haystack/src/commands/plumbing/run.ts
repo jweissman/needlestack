@@ -12,6 +12,7 @@ async function runRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "run",
   group: "plumbing",
+  family: "programs",
   order: 60,
   mode: "run",
   summary: "run a capability by name (also: hs NAME)",

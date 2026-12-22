@@ -15,6 +15,7 @@ async function offboardRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "offboard",
   group: "core",
+  family: "adoption",
   order: 240,
   mode: "plan",
   hidden: true, // moved (NS-500): kept one release as an alias

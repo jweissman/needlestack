@@ -15,6 +15,7 @@ async function stateRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "state",
   group: "plumbing",
+  family: "programs",
   order: 90,
   mode: "show",
   summary: "what hs keeps in <git-dir>/haystack, by class",

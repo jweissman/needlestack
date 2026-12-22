@@ -27,6 +27,7 @@ async function domainsRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "domains",
   group: "core",
+  family: "repo",
   order: 155,
   ids: { "": "domains.module" },
   mode: "show",
