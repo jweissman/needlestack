@@ -1,0 +1,218 @@
+// What happened to a register item, from where a repository already keeps it (NS-680, docs/decisions/2026-12-21-a-warehouse-of-facts.md).
+//
+// Three sources the warehouse had not read. A provider's register at past commits: `hs facts refresh register` runs the provider there, in throwaway
+// worktrees, and keeps what changed from one to the next (the mirror of it is the source, as with GitHub). The commits whose subject names an item. And the
+// numbers a repository keeps in JSON files it commits: ratchet baselines, test timings.
+
+import type { Database } from "bun:sqlite";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { gitOk } from "./git.ts";
+import { commonDirOf } from "./gitmemo.ts";
+import { blobs, git, openOf, rowOf, sameRow, type Row, type Version } from "./history.ts";
+import { trunkOf } from "./lanes.ts";
+import { writeAtomic } from "./lock.ts";
+import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
+import { normalize, providerRows } from "./register.ts";
+import { prepareWorktree } from "./worktree.ts";
+
+interface Kept { version: 1; chain: Version[]; /** Commits at which the provider gave no register: not asked again. */ failed: string[] }
+
+export const registerMirror = (root: string, name: string): string | undefined => {
+  const common = commonDirOf(root);
+  return common && join(common, "haystack", "mirror", "register", `${name}.json.gz`);
+};
+const readKept = (path: string): Kept => {
+  try {
+    const k = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8")) as Kept;
+    if (k.version === 1) return k;
+  } catch {}
+  return { version: 1, chain: [], failed: [] };
+};
+/** The register's versions as its provider gave them, oldest first; none before the first refresh. */
+export const providedVersions = (root: string, name: string): Version[] => {
+  const path = registerMirror(root, name);
+  return path && existsSync(path) ? readKept(path).chain : [];
+};
+/** The providers the register is read through. */
+export const registerProviders = (register: HaystackConfig["register"]): string[] => (register?.sources ?? []).filter((s) => s.startsWith("provider:")).map((s) => s.slice("provider:".length));
+
+const TIMEOUT_MS = 120_000;
+async function shell(command: string, cwd: string, ms: number): Promise<string | undefined> {
+  const p = Bun.spawn(["sh", "-c", command], { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: ms, killSignal: "SIGKILL" });
+  const out = await new Response(p.stdout).text();
+  return (await p.exited) === 0 ? out : undefined;
+}
+
+/** What each new version changed, given every version's rows in order: those kept replayed, those just read whole. */
+function chained(order: { sha: string; at: string; subject: string }[], chain: Version[], read: Map<string, Map<string, Row>>): Version[] {
+  const out: Version[] = [];
+  const was = new Map<string, Row>(); // the kept chain, as far as it has been replayed
+  const known = new Map(chain.map((v) => [v.sha, v]));
+  let before = new Map<string, Row>();
+  for (const c of order) {
+    const old = known.get(c.sha);
+    if (old) {
+      for (const id of old.gone) was.delete(id);
+      for (const r of old.changed) was.set(r.id, r);
+    }
+    const now = old ? new Map(was) : read.get(c.sha)!;
+    const changed = [...now.values()].filter((r) => { const b = before.get(r.id); return !b || !sameRow(b, r); });
+    out.push({ ...c, changed, gone: [...before.keys()].filter((id) => !now.has(id)), open: openOf(now.values()), ...(out.length ? {} : { boundary: true }) });
+    before = now;
+  }
+  return out;
+}
+
+export interface Refreshed { ok: boolean; lines: string[] }
+
+/** Asks each provider of the register what it said at the newest `limit` trunk commits that touched its inputs, those not yet asked about. */
+export async function refreshRegister(root: string, config: HaystackConfig, limit = 50): Promise<Refreshed> {
+  const names = registerProviders(config.register);
+  if (!names.length) return { ok: true, lines: ["the register is read from files here, so its history is already in git: nothing to refresh"] };
+  const lines: string[] = [];
+  let ok = true;
+  for (const [name, p] of providersOf(config).filter(([n]) => names.includes(n))) {
+    const path = registerMirror(root, name);
+    if (!path) return { ok: false, lines: ["not a git repository, so hs keeps no history here"] };
+    const done = await refreshOne(root, config, name, p, path, limit);
+    ok &&= done.ok;
+    lines.push(...done.lines);
+  }
+  return { ok, lines };
+}
+
+async function refreshOne(root: string, config: HaystackConfig, name: string, p: ProviderConfig, path: string, limit: number): Promise<Refreshed> {
+  const kept = readKept(path);
+  const have = new Set([...kept.chain.map((v) => v.sha), ...kept.failed]);
+  const touching = p.inputs?.length ? ["--", ...p.inputs.map((i) => (i.startsWith("!") ? `:(exclude,glob)${i.slice(1)}` : `:(glob)${i}`))] : [];
+  const log = await git(root, ["log", "--first-parent", `-n${limit}`, "--format=%H%x09%cI%x09%s", trunkOf(root), ...touching]);
+  if (!log.ok) return { ok: false, lines: [`${name}: git log failed`] };
+  const window = log.out.split("\n").filter(Boolean).reverse().map((l) => { const [sha, at, ...s] = l.split("\t"); return { sha: sha!, at: at!, subject: s.join("\t") }; });
+  const wanted = window.filter((c) => !have.has(c.sha));
+  if (!wanted.length) return { ok: true, lines: [`${name}: the newest ${window.length} commits that could change the register are here already`] };
+  const began = performance.now();
+  const read = new Map<string, Map<string, Row>>();
+  const failed: string[] = [];
+  const temp = mkdtempSync(join(tmpdir(), "hs-register-"));
+  const workers = Math.min(4, Math.max(1, availableParallelism() >> 1), wanted.length);
+  let problem: string[] | undefined;
+  try {
+    // Each worker walks a run of neighbouring commits, so that a checkout changes few files.
+    const share = Math.ceil(wanted.length / workers);
+    await Promise.all(Array.from({ length: workers }, async (_, k) => {
+      const wt = join(temp, String(k));
+      const mine = wanted.slice(k * share, (k + 1) * share);
+      if (!mine.length) return;
+      if (!(await git(root, ["worktree", "add", "--detach", "-q", wt, mine[0]!.sha])).ok) return void (problem = ["could not add a worktree"]);
+      const ready = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
+      if (!ready.ok) return void (problem = ready.problem);
+      const links = (config.adopt?.link ?? []).flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
+      for (const c of mine) {
+        await git(wt, ["checkout", "-qf", "--detach", c.sha]);
+        await git(wt, ["clean", "-fdq", ...links]);
+        const text = await shell(p.command!, wt, p.timeout ?? TIMEOUT_MS);
+        const items = text === undefined ? undefined : readManifest(name, text, c.sha).items;
+        if (!items) failed.push(c.sha);
+        else read.set(c.sha, new Map(normalize((await providerRows("", `provider:${name}`, { [name]: items }))!, config.register).items.map((i) => [i.id, rowOf(i)])));
+      }
+    }));
+  } finally {
+    for (let k = 0; k < workers; k++) gitOk(root, "worktree", "remove", "--force", join(temp, String(k)));
+    rmSync(temp, { recursive: true, force: true });
+    gitOk(root, "worktree", "prune");
+  }
+  if (problem) return { ok: false, lines: [`${name}: a throwaway worktree could not be made ready: ${problem.join("; ")}`] };
+  const inWindow = new Set(window.map((c) => c.sha));
+  const order = [...kept.chain.filter((v) => !inWindow.has(v.sha)).map(({ sha, at, subject }) => ({ sha, at, subject })), ...window.filter((c) => read.has(c.sha) || kept.chain.some((v) => v.sha === c.sha))];
+  const chain = chained(order, kept.chain, read);
+  mkdirSync(dirname(path), { recursive: true });
+  await writeAtomic(path, gzipSync(JSON.stringify({ version: 1, chain, failed: [...kept.failed, ...failed] } satisfies Kept)));
+  return {
+    ok: read.size > 0,
+    lines: [
+      `${name}: read the register at ${read.size} commit${read.size === 1 ? "" : "s"} in ${((performance.now() - began) / 1000).toFixed(0)} s; ${chain.length} are kept, ${chain[0]?.at.slice(0, 10) ?? "none"} to ${chain.at(-1)?.at.slice(0, 10) ?? "none"}`,
+      ...(failed.length ? [`${name}: it gave no register at ${failed.length} of them (first ${failed[0]!.slice(0, 9)}); they are not asked again`] : []),
+    ],
+  };
+}
+
+const ID = /(?<![\w-])[A-Z][A-Z0-9]*-\d+(?![\w-])/g;
+/** The commits since `from` (all of them, without it) whose subject names an item, or anything that is written like one. */
+export async function namingCommits(root: string, from: string | undefined, to: string): Promise<[item: string, sha: string, at: string, subject: string][]> {
+  const log = await git(root, ["log", "--format=%H%x09%cI%x09%s", from ? `${from}..${to}` : to, "--"]);
+  return log.out.split("\n").flatMap((l) => {
+    const [sha, at, ...rest] = l.split("\t");
+    const subject = rest.join("\t");
+    return [...new Set(subject.match(ID) ?? [])].map((id): [string, string, string, string] => [id, sha!, at!, subject]);
+  });
+}
+
+/** Every number in a JSON value by its path; `.value` at an end is left out, since {"value": 3} is how a kept number is usually written. */
+export function numbersIn(v: unknown, at = "", out = new Map<string, number>()): Map<string, number> {
+  if (typeof v === "number") out.set(at.replace(/(^|\.)value$/, ""), v);
+  else if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v)) numbersIn(x, at ? `${at}.${k}` : k, out);
+  return out;
+}
+
+/** The committed JSON files whose numbers are kept over time: the ratchets' baselines and sources, and those [facts] numbers names. */
+export const numberFiles = (config: HaystackConfig): string[] =>
+  [...new Set([...Object.values(config.ratchet ?? {}).flatMap((r) => [r.baseline, r.source]).filter((p) => p?.endsWith(".json")) as string[], ...(config.facts?.numbers ?? [])])].sort();
+
+/** Brings item_commit and number_event up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
+export async function readTrunk(root: string, config: HaystackConfig, known: Map<string, { head: string }>): Promise<(db: Database, now: string) => void> {
+  const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkOf(root)])).out.trim();
+  if (!to) return () => {};
+  const since = new Map<string, boolean>();
+  const from = async (source: string) => {
+    const had = known.get(source)?.head;
+    if (!had) return undefined;
+    if (!since.has(had)) since.set(had, (await git(root, ["merge-base", "--is-ancestor", had, to])).ok);
+    return since.get(had) ? had : undefined;
+  };
+  const LOG = "git:log";
+  const start = await from(LOG);
+  const commits = start === to ? [] : await namingCommits(root, start, to);
+  const files = await Promise.all(numberFiles(config).map(async (file) => {
+    const source = `git:${file}`;
+    const had = await from(source);
+    if (had === to) return undefined;
+    const log = await git(root, ["log", "--reverse", "--format=%H%x09%cI", had ? `${had}..${to}` : to, "--", file]);
+    const versions = log.out.split("\n").filter(Boolean).map((l) => l.split("\t") as [string, string]);
+    const texts = versions.length ? await blobs(root, [...(had ? [had] : []), ...versions.map(([sha]) => sha)].map((sha) => `${sha}:${file}`), true) : [];
+    let was = new Map<string, number>();
+    const rows: [string, string, number | null, number | null, string, string][] = [];
+    const read = (text: string | undefined) => { try { return text === undefined ? new Map<string, number>() : numbersIn(JSON.parse(text)); } catch { return undefined; } };
+    if (had) was = read(texts.shift()) ?? was;
+    versions.forEach(([sha, at], k) => {
+      const now = read(texts[k]);
+      if (!now?.size) return; // not JSON at that commit, or a partial clone that does not hold it
+      for (const [name, value] of now) if (was.get(name) !== value) rows.push([file, name, was.get(name) ?? null, value, at, sha]);
+      for (const [name, value] of was) if (!now.has(name)) rows.push([file, name, value, null, at, sha]);
+      was = now;
+    });
+    return { source, fresh: !had, rows };
+  }));
+  return (db, now) => {
+    const keep = db.prepare("insert or replace into source values (?, ?, ?, ?)");
+    if (start !== to) {
+      if (!start) db.run("delete from item_commit");
+      const put = db.prepare("insert into item_commit values (?, ?, ?, ?, ?)");
+      for (const c of commits) put.run(LOG, ...c);
+      keep.run(LOG, 0, to, now);
+    }
+    const put = db.prepare("insert into number_event values (?, ?, ?, ?, ?, ?, ?)");
+    for (const f of files) {
+      if (!f) continue;
+      if (f.fresh) db.run("delete from number_event where source = ?", [f.source]);
+      for (const r of f.rows) put.run(f.source, ...r);
+      keep.run(f.source, 0, to, now);
+    }
+    // A file no longer named keeps nothing.
+    const named = new Set(numberFiles(config).map((f) => `git:${f}`));
+    for (const { source } of db.query("select distinct source from number_event").all() as { source: string }[]) if (!named.has(source)) db.run("delete from number_event where source = ?", [source]), db.run("delete from source where path = ?", [source]);
+  };
+}

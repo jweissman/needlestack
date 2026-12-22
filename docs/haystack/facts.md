@@ -13,9 +13,34 @@ hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
 hs facts query 'select name, count(*) n from ci_job where conclusion = $c group by name' c=failure
 ```
 
+## What happened to an item
+
+```sh
+hs facts report item id=NS-674             # filed, committed, landed, closed, its proofs' red runs in CI, and how it stands
+hs facts report broken-items               # items whose proof is red in CI now: since when, at which commit, what landed since it was green
+hs facts report item-times                 # items by the CI time of the specs that prove them, now and before
+hs facts report numbers-moved item=NS-674  # the kept numbers its commits moved
+```
+
+- **Changes of state** (`item_event`) come from the register's history in git. Where the register comes through a
+  [provider](providers.md), ask for them: `hs facts refresh register` runs the provider at the newest 50 trunk commits that touched its
+  inputs (`--commits N` for more), in throwaway worktrees made as `[adopt] link` and `setup` say, and keeps what changed from
+  one to the next. A commit is asked about once. A change is dated by the first commit read that shows it.
+- **Commits** (`item_commit`) are those on the trunk whose subject names an item, written like `NS-674`.
+- **Numbers** (`number_event`) are every move of a number in a JSON file committed here: the files your ratchets keep, and any you name:
+
+  ```toml
+  [facts]
+  numbers = ["test/timings.json"]
+  ```
+
+- **Proofs** (`proves`) join an item to its specs: its own pin, or a pin whose claim, spec or test names it.
+
+Only commits that are here are read. A partial clone (`--filter=blob:none`) knows the numbers of the versions it holds, and hs fetches no others.
+
 ## What GitHub said
 
-Only `hs facts refresh github` calls the network. It needs `GITHUB_TOKEN` or `GH_TOKEN`, and it records completed runs that
+Only `hs facts refresh github` calls the network itself. It needs `GITHUB_TOKEN` or `GH_TOKEN`, and it records completed runs that
 are not here yet: their jobs, the steps that failed, and the JUnit reports in artifacts named like `junit…`, `test-results…`
 or `test-report…`. GitHub deletes artifacts after some days, so what was recorded is kept under `<git dir>/haystack/mirror`.
 
@@ -31,6 +56,7 @@ A question can also name the current state of this checkout, and join it to the 
 | `item` | register item, with the capability it belongs to |
 | `capability` | capability of the atlas, with its section |
 | `pin` | proof of a pin: the claim, its spec and its test |
+| `proves` | item and spec that proves it, with the pin and test between them |
 | `ratchet` | ratchet, as last read; asking measures nothing |
 | `spec` | spec that a pin names or `hs proofs` has recorded: proved, failed or must run, and why |
 | `reads` | thing a recorded spec read: a `file`, or a `list` of names, whose path is then a GLOB pattern |

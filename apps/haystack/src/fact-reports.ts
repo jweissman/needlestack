@@ -117,6 +117,44 @@ left join spec s on s.file = h.spec left join pin p on p.spec = h.spec group by 
 union all select kind, id, trim(pri || ' ' || state), what from item where capability = $id and state <> 'closed'
 union all select 'pin', p.id, s.state, p.claim || ' → ' || p.spec from pin p left join spec s on s.file = p.spec where p.capability = $id`,
   },
+  item: {
+    description: "one register item from first to last ($id): its changes of state, the commits that name it, its landings, its proofs' red runs in CI, and its proofs as they stand",
+    sql: `with proof as (select distinct spec from proves where item = $id),
+said (at, what, says, sha) as (
+select at, case change when 'created' then 'filed ' || to_state when 'state' then from_state || ' → ' || to_state else change end, what, sha from item_event where item = $id
+union all select at, 'commit', subject, sha from item_commit where item = $id
+union all select l.at, 'landing ' || l.status, c.branch || coalesce(' (gate ' || round(l.gate_ms / 60000, 1) || ' min)', ''), l.head from landing_change c join landing l on l.key = c.landing where c.item = $id
+union all select r.at, 'red in CI', f.file || ' (' || f.failed || ' failed, ' || r.workflow || ')', r.sha from proof p join test_file f on f.file = p.spec join ci_run r on r.key = f.run where f.failed > 0
+union all select null, 'now ' || coalesce(s.state, 'unproved') || ' here', p.spec || ' › ' || p.test, null from proves p left join spec s on s.file = p.spec where p.item = $id
+union all select null, 'is ' || state || coalesce(' ' || pri, ''), what, null from item where id = $id)
+select coalesce(substr(datetime(at), 1, 16), 'now') at, what, says, substr(sha, 1, 9) sha from said order by said.at is null, datetime(said.at), what = 'commit' desc, what like 'is %' desc, what, says`,
+  },
+  "broken-items": {
+    description: "items with a proof that is red in CI since its last green run (of the last $runs): since when, at which commit, and what it last passed at",
+    params: { ...CI, runs: 60 },
+    sql: `with ${RECENT}, seen as (select f.file, r.at, r.sha, max(f.failed > 0) red from test_file f join recent r on r.key = f.run group by f.file, r.key),
+green as (select file, max(at) at, sha from seen where not red group by file),
+broke as (select s.file, min(s.at) at, s.sha, count(*) red_runs, g.sha passed_at from seen s left join green g on g.file = s.file where s.red and s.at > coalesce(g.at, '') group by s.file)
+select distinct i.id item, trim(i.pri || ' ' || i.state) state, b.file spec, substr(b.at, 1, 10) red_since, b.red_runs, substr(b.sha, 1, 9) first_red, coalesce(substr(b.passed_at, 1, 9), 'none seen') last_green,
+(select group_concat(distinct c.item) from item_commit c join item known on known.id = c.item where datetime(c.at) <= datetime(b.at) and datetime(c.at) > (select datetime(at) from green where file = b.file)) landed_between
+from broke b join proves p on p.spec = b.file join item i on i.id = p.item order by red_since, spec, item`,
+  },
+  "item-times": {
+    description: "items by the CI time of the specs that prove them: the mean of the last $recent runs beside the mean of the runs before, over $seconds seconds",
+    params: { ...CI, runs: 30, recent: 5, seconds: 1 },
+    sql: `with ${RECENT}, timed as (select key, row_number() over (order by at desc) n from recent where reports = 'kept'),
+one as (select f.file, t.n, sum(f.ms) ms from test_file f join timed t on t.key = f.run group by f.file, t.n),
+cost as (select file, avg(case when n <= $recent then ms end) now, avg(case when n > $recent then ms end) before from one group by file)
+select p.item, count(*) specs, round(sum(c.now) / 1000, 1) now_s, round(sum(c.before) / 1000, 1) before_s, max(p.spec) spec
+from (select distinct item, spec from proves) p join cost c on c.file = p.spec group by p.item having now_s > $seconds order by now_s desc, p.item`,
+  },
+  "numbers-moved": {
+    description: "kept numbers (ratchet baselines, timings) that commits naming an item moved in the last $days days, largest change first ($item and $file may be patterns)",
+    params: { item: "%", file: "%", days: 30, times: 1.2 },
+    sql: `select c.item, n.file, n.name, n.was, n.value now, round(n.value / nullif(n.was, 0), 2) times, substr(n.at, 1, 10) at, substr(n.sha, 1, 9) sha from number_event n join item_commit c on c.sha = n.sha
+where n.was is not null and n.value is not null and c.item in (select id from item) and c.item like $item and n.file like $file and n.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days')
+and (n.was = 0 or max(n.value / n.was, n.was / nullif(n.value, 0)) >= $times or n.value = 0) order by abs(n.value - n.was) desc, n.name, c.item`,
+  },
   "failing-pins": {
     description: "pins whose spec failed in at least $times of the last $runs runs, with the unclosed items of their capability",
     params: { ...CI, times: 2 },

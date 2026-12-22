@@ -32,7 +32,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
 const log = (name: string) => join(state, name);
 
 async function rows<T = any>(sql: string, register?: { sources: string[] }): Promise<T[]> {
-  const db = (await warehouse(root, register))!;
+  const db = (await warehouse(root, { register }))!;
   try {
     return db.query(sql).all() as T[];
   } finally {

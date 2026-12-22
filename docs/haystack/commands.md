@@ -428,17 +428,20 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
   hs facts [--json]                        what happened here, by table: rows, and the days they cover
                                            (facts.db is brought up to date from hs's logs and git first; it runs no check)
   hs facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;
-                                           what your changes put at stake, one capability whole, pins that keep failing in CI
+                                           what your changes put at stake, one capability whole, pins that keep failing in CI;
+                                           one item from first to last (item id=X-1), items whose proof is red (broken-items), what items cost and moved
                                            ([report.NAME] in .haystack adds one: sql, description, params)
   hs facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter
   hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
                                            their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)
+  hs facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it
+                                           (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next
 
   family    repo: the code and its history, looked at
   mode      write: changes files at once, without a dry run
   needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history, GitHub Actions
 
-  examples  hs facts
+  examples  hs facts report item id=NS-674
             hs facts report at-stake
             hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
   ids       --ids prints the ids alone, one a line (hs facts report); a command that takes ids reads them from stdin as -

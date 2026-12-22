@@ -333,6 +333,8 @@ export interface HaystackConfig {
   /** The repository's own words for hs commands: `morning = "stats attention"` (NS-327). The target is hs argv, never a shell line. */
   alias?: Record<string, string>;
   report?: Record<string, ReportConfig>;
+  /** NS-680: `numbers`: more JSON files, committed here, whose numbers `hs facts` keeps over time (test timings, say). A ratchet's own files are kept already. */
+  facts?: { numbers?: string[] };
   /** NS-328: `[support] dir = "…"`, where executable scripts are discovered (default script/). Moved out of `support` on read. */
   supportDir?: string;
   pin?: Record<string, Pin>;

@@ -4,7 +4,7 @@ import type { Call, Command } from "../registry.ts";
 
 /** The warehouse, brought up to date; says why when there is none. */
 async function opened(ctx: Awaited<ReturnType<Call["context"]>>) {
-  const db = await (await import("../../warehouse.ts")).warehouse(ctx.root, ctx.config.register);
+  const db = await (await import("../../warehouse.ts")).warehouse(ctx.root, ctx.config);
   if (!db) console.error("hs facts: not a git repository, so hs keeps no history here");
   return db;
 }
@@ -52,6 +52,18 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
 async function factsRun(call: Call): Promise<number | undefined> {
   const words = call.o.words.slice(2);
   if (call.action === "report" || call.action === "query") return memoUntilRun(() => question(call, call.action as "report" | "query", words));
+  if (call.action === "refresh" && words[0] === "register" && words.length === 1) {
+    const commits = one(call.o, "commits");
+    if (commits !== undefined && !/^[1-9]\d{0,3}$/.test(commits)) {
+      console.error("hs facts refresh register: --commits takes a number from 1 to 9999");
+      return 2;
+    }
+    const ctx = await call.context();
+    const done = await (await import("../../item-history.ts")).refreshRegister(ctx.root, ctx.config, commits ? Number(commits) : undefined);
+    if (call.json) console.log(JSON.stringify({ schema: 1, ...done }));
+    else for (const l of done.lines) console.log(l);
+    return done.ok ? 0 : 1;
+  }
   // The workflow is a word, not a flag: --workflow is hs ci's, and takes no value there, so the shared parser would drop one here.
   const [where, workflow, ...more] = words;
   if (more.length || (call.action && (call.action !== "refresh" || where !== "github"))) return undefined;
@@ -104,14 +116,17 @@ export const command: Command = {
     "facts [--json]                        what happened here, by table: rows, and the days they cover",
     "                                      (facts.db is brought up to date from hs's logs and git first; it runs no check)",
     "facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;",
-    "                                      what your changes put at stake, one capability whole, pins that keep failing in CI",
+    "                                      what your changes put at stake, one capability whole, pins that keep failing in CI;",
+    "                                      one item from first to last (item id=X-1), items whose proof is red (broken-items), what items cost and moved",
     "                                      ([report.NAME] in .haystack adds one: sql, description, params)",
     "facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter",
     "facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),",
     "                                      their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)",
+    "facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it",
+    "                                      (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next",
   ],
   beyond: ["receipts", "readings", "landings", "register history", "GitHub Actions"],
-  examples: ["facts", "facts report at-stake", "facts report failing-specs workflow=nightly.yml times=3 seconds=5"],
+  examples: ["facts report item id=NS-674", "facts report at-stake", "facts report failing-specs workflow=nightly.yml times=3 seconds=5"],
   see: ["stats", "measure", "landing", "ci"],
   run: factsRun,
 };

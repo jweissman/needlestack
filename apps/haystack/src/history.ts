@@ -68,8 +68,8 @@ export interface ItemHistory {
   preexisting?: boolean;
 }
 
-const same = (a: Row, b: Row) => a.state === b.state && a.disposition === b.disposition && (a.reason ?? "") === (b.reason ?? "") && EDITED.every((f) => (a[f] ?? "") === (b[f] ?? ""));
-const openOf = (rows: Iterable<Row>) => [...rows].filter((r) => r.kind !== "initiative" && r.state !== "closed").length;
+export const sameRow = (a: Row, b: Row) => a.state === b.state && a.disposition === b.disposition && (a.reason ?? "") === (b.reason ?? "") && EDITED.every((f) => (a[f] ?? "") === (b[f] ?? ""));
+export const openOf = (rows: Iterable<Row>) => [...rows].filter((r) => r.kind !== "initiative" && r.state !== "closed").length;
 
 /**
  * Pure: versions oldest → newest in, events and per-item history out. Work is the changes, not the whole register.
@@ -84,7 +84,7 @@ export function transitions(versions: Version[]): { events: RegisterEvent[]; ite
     for (const i of v.changed) {
       const was = prior.get(i.id);
       prior.set(i.id, i);
-      if (was && same(was, i)) continue;
+      if (was && sameRow(was, i)) continue;
       const base = { at: v.at, sha: v.sha, subject: v.subject, id: i.id, what: i.what, kind: i.kind };
       const h = items.get(i.id) ?? { firstSeen: v.at, lastChanged: v.at };
       h.lastChanged = v.at;
@@ -115,10 +115,11 @@ export function transitions(versions: Version[]): { events: RegisterEvent[]; ite
 /**
  * Each `sha:path` blob in one `git cat-file --batch` (a missing one is undefined): one process for the whole history,
  * not one per commit and source. A long register history read with one spawn each took minutes (NS-267).
+ * `here`: only those this clone holds. In a partial clone git would otherwise fetch each missing one from the network, one at a time.
  */
-export async function blobs(root: string, refs: string[]): Promise<(string | undefined)[]> {
+export async function blobs(root: string, refs: string[], here = false): Promise<(string | undefined)[]> {
   if (!refs.length) return [];
-  const proc = Bun.spawn(["git", "cat-file", "--batch"], { cwd: root, stdin: new Blob([refs.map((x) => `${x}\n`).join("")]), stdout: "pipe", stderr: "ignore" });
+  const proc = Bun.spawn(["git", "cat-file", "--batch"], { cwd: root, stdin: new Blob([refs.map((x) => `${x}\n`).join("")]), stdout: "pipe", stderr: "ignore", ...(here ? { env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } } : {}) });
   const out = Buffer.from(await new Response(proc.stdout).arrayBuffer());
   if ((await proc.exited) !== 0) return refs.map(() => undefined);
   const found: (string | undefined)[] = [];
@@ -230,7 +231,7 @@ function commitsOf(log: string, sources: string[]): Commit[] {
     .reverse();
 }
 
-async function git(root: string, args: string[]): Promise<{ ok: boolean; out: string }> {
+export async function git(root: string, args: string[]): Promise<{ ok: boolean; out: string }> {
   const proc = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore", stdin: "ignore" });
   const out = await new Response(proc.stdout).text();
   return { ok: (await proc.exited) === 0, out };
@@ -320,7 +321,7 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
       if (from + k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
       const parsed = sources.flatMap((s) => bySource.get(s) ?? []);
       const now = rowsOf(parsed, config, memo);
-      const changed = [...now.values()].filter((r) => !prior.has(r.id) || !same(prior.get(r.id)!, r));
+      const changed = [...now.values()].filter((r) => !prior.has(r.id) || !sameRow(prior.get(r.id)!, r));
       links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
       prior = now;
     }
@@ -379,7 +380,7 @@ async function readVersions(root: string, config: RegisterConfig, limit: number)
   const order = (xs: Iterable<Row>) => [...xs].map((r) => `${r.id}:${r.state}`).sort().join("\n");
   const material = (xs: Iterable<Row>) => [...xs].map((r) => JSON.stringify(r)).sort().join("\n");
   if (!versions.length || order(last.values()) !== order(rows) || material(last.values()) !== material(rows)) {
-    const whatChanged = rows.filter((r) => !last.has(r.id) || !same(last.get(r.id)!, r));
+    const whatChanged = rows.filter((r) => !last.has(r.id) || !sameRow(last.get(r.id)!, r));
     versions.push({ sha: "working", at: new Date().toISOString(), subject: "uncommitted changes", changed: versions.length ? whatChanged : rows, gone: versions.length ? gone : [], open: openOf(rows) });
   }
   return versions;

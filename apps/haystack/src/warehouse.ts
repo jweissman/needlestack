@@ -10,10 +10,11 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
-import { registerVersions, transitions } from "./history.ts";
+import { registerVersions, transitions, type Version } from "./history.ts";
+import { providedVersions, readTrunk, registerProviders } from "./item-history.ts";
 import { haystackDir, isPure } from "./state.ts";
 
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
@@ -29,6 +30,8 @@ create table landing (key text primary key, source text not null, at text, trunk
 create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
 create table landing_flake (landing text not null, source text not null, task text, file text, test text, load real);
 create table item_event (source text not null, item text, change text, from_state text, to_state text, at text, sha text, kind text, what text, subject text);
+create table item_commit (source text not null, item text, sha text, at text, subject text);
+create table number_event (source text not null, file text, name text, was real, value real, at text, sha text);
 create table ci_run (key text primary key, source text not null, run integer, attempt integer, workflow text, path text, event text, branch text, sha text, conclusion text,
   at text, completed_at text, observed_at text, reports text);
 create table ci_job (run text not null, source text not null, name text, conclusion text, started_at text, ms real, failed_steps text);
@@ -46,9 +49,13 @@ create index invocation_at on invocation (at);
 create index queue_entry on queue_event (entry, at);
 create index landing_item on landing_change (item);
 create index item_at on item_event (item, at);
+create index item_commit_item on item_commit (item, at);
+create index item_commit_sha on item_commit (sha);
+create index number_event_sha on number_event (sha);
+create index number_event_name on number_event (name, at);
 `;
 /** The tables that hold facts, in the order hs facts lists them. */
-export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "landing_flake", "item_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
+export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "landing_flake", "item_event", "item_commit", "number_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -141,15 +148,17 @@ function openOrRebuild(path: string): Database {
 }
 
 /** The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. */
-export async function warehouse(root: string, register?: HaystackConfig["register"]): Promise<Database | undefined> {
+export async function warehouse(root: string, config?: Pick<HaystackConfig, "register" | "ratchet" | "facts">): Promise<Database | undefined> {
   const path = warehousePath(root);
   const own = haystackDir(root);
   if (!path || !own) return undefined;
   const shared = join(path, "..");
   mkdirSync(shared, { recursive: true });
+  const register = config?.register;
   const versions = register ? await registerVersions(root, register) : [];
   const db = openOrRebuild(path);
   try {
+    const trunk = config && (await readTrunk(root, config as HaystackConfig, new Map((db.query("select path, head from source where path glob 'git:*'").all() as { path: string; head: string }[]).map((s) => [s.path, s]))));
     db.transaction(() => {
       const now = new Date().toISOString();
       const known = new Map((db.query("select path, bytes, head from source").all() as { path: string; bytes: number; head: string }[]).map((s) => [s.path, s]));
@@ -228,17 +237,17 @@ export async function warehouse(root: string, register?: HaystackConfig["registe
       }
 
       // The register's history is already cached by commit; its events are replaced whole when the last version moves.
-      const committed = versions.filter((v) => /^[0-9a-f]{7,40}$/.test(v.sha));
-      if (register) {
-        const source = "git:register";
+      const events = (source: string, committed: Version[]) => {
         const head = hash(JSON.stringify([register, committed.length, committed[0]?.sha, committed.at(-1)?.sha]));
-        if (known.get(source)?.head !== head) {
-          forget("item_event", source);
-          const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-          for (const e of transitions(committed).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
-          keep.run(source, 0, head, now);
-        }
-      }
+        if (known.get(source)?.head === head) return;
+        forget("item_event", source);
+        const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        for (const e of transitions(committed).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
+        keep.run(source, 0, head, now);
+      };
+      if (register) events("git:register", versions.filter((v) => /^[0-9a-f]{7,40}$/.test(v.sha)));
+      for (const name of registerProviders(register)) events(`provider:${name}`, providedVersions(root, name));
+      trunk?.(db, now);
     }).immediate();
     return db;
   } catch (e) {
