@@ -11,9 +11,22 @@ export const UNKNOWN = 3;
 export interface GateIO {
   /** Whether cargo can be run. */
   cargo: () => boolean;
-  /** Runs a command in the repository, streaming its output; resolves to its exit code. */
-  run: (argv: string[]) => Promise<number>;
+  /** Runs a command in the repository, streaming its output; resolves to its exit code and what it printed. */
+  run: (argv: string[]) => Promise<{ code: number; out: string }>;
   log: (line: string) => void;
+}
+
+/** Failing cases repeated by name at most: the rest are in the output above. */
+const NAMED = 5;
+
+/** The cases a comparison marked ✗, each with its first difference on one line. */
+export function failing(out: string): string[] {
+  const lines = out.split("\n");
+  return lines.flatMap((l, k) => {
+    if (!l.startsWith("✗")) return [];
+    const why = lines.slice(k + 1).find((next) => !next.startsWith("    not compared"));
+    return [`${l.slice(1).trim().replace(/\s+/g, " ")}${why?.startsWith("    ") ? `: ${why.trim()}` : ""}`];
+  });
 }
 
 export async function parityGate(root: string, io: GateIO): Promise<number> {
@@ -31,9 +44,14 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
   const failed: string[] = [];
   for (const [k, argv] of steps.entries()) {
     io.log(`parity: running ${argv.map((a, i) => (i === 0 ? a.split("/").pop() : a)).join(" ")}`);
-    const code = await io.run(argv);
+    const { code, out } = await io.run(argv);
     if (code !== 0) {
-      failed.push(["build", "kernel parity", "porcelain parity", "native reads"][k]!);
+      const step = ["build", "kernel parity", "porcelain parity", "native reads"][k]!;
+      failed.push(step);
+      // A gate keeps "(fail)" lines however far back they are (NS-389), and only the last few of the rest: a case named above 1,800 passing ones was lost.
+      const cases = failing(out);
+      for (const c of cases.slice(0, NAMED)) io.log(`(fail) ${step}: ${c}`);
+      if (cases.length > NAMED) io.log(`(fail) ${step}: ${cases.length - NAMED} more`);
       if (k === 0) break; // nothing to compare without a binary
     }
   }
@@ -49,7 +67,16 @@ if (import.meta.main) {
   const root = join(import.meta.dir, "..");
   process.exitCode = await parityGate(root, {
     cargo: () => Bun.which("cargo") !== null,
-    run: async (argv) => (await Bun.spawn(argv, { cwd: root, stdout: "inherit", stderr: "inherit" }).exited),
+    run: async (argv) => {
+      const p = Bun.spawn(argv, { cwd: root, stdout: "pipe", stderr: "inherit" });
+      const decoder = new TextDecoder();
+      let out = "";
+      for await (const chunk of p.stdout) {
+        process.stdout.write(chunk);
+        out += decoder.decode(chunk, { stream: true });
+      }
+      return { code: await p.exited, out };
+    },
     log: (l) => console.log(l),
   });
 }

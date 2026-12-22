@@ -9,7 +9,7 @@ const root = join(import.meta.dir, "..");
 function io(codes: (argv: string[]) => number, cargo = true) {
   const ran: string[][] = [];
   const log: string[] = [];
-  const stub: GateIO = { cargo: () => cargo, run: async (argv) => (ran.push(argv), codes(argv)), log: (l) => log.push(l) };
+  const stub: GateIO = { cargo: () => cargo, run: async (argv) => (ran.push(argv), { code: codes(argv), out: "" }), log: (l) => log.push(l) };
   return { stub, ran, log };
 }
 
@@ -50,4 +50,13 @@ test("a build that fails compares nothing; no cargo is unknown (distinct code), 
   expect(await parityGate("/r", none.stub)).toBe(UNKNOWN);
   expect(none.ran).toHaveLength(0);
   expect(none.log.join("\n")).toContain("unknown");
+});
+
+test("a failed comparison names its cases on (fail) lines, which a gate keeps however much passes after them (NS-703)", async () => {
+  const said: string[] = [];
+  const suite = "✓ orchard        24 of 24\n✗ widget-repo    23 of 24\n    not compared: ratchet:t (reads x)\n    notes {\"all\":true}: $.result.total: 1 ≠ 2\n✓ needlestack    24 of 24\n";
+  const run = async (argv: string[]) => (argv.includes("--suite") ? { code: 1, out: suite } : { code: 0, out: "" });
+  expect(await parityGate("/r", { cargo: () => true, run, log: (l) => said.push(l) })).toBe(1);
+  expect(said).toContain('(fail) kernel parity: widget-repo 23 of 24: notes {"all":true}: $.result.total: 1 ≠ 2');
+  expect(said.filter((l) => l.startsWith("(fail)"))).toHaveLength(1);
 });
