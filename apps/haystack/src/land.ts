@@ -6,6 +6,7 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/.
 
+import { selfArgv } from "./self.ts";
 import type { Excuses, Flake } from "./flakes.ts";
 import { entering } from "./observation.ts";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -311,8 +312,7 @@ export function registerDriver(root: string, config: RunContext["config"], dir: 
   if (!sources.length) return [];
   const attributes = join(dir, "register-attributes");
   writeFileSync(attributes, `${sources.map((s) => `/${s.replace(/^\.?\//, "")} merge=hs-register`).join("\n")}\n`);
-  const cli = join(import.meta.dir, "cli.ts");
-  return ["-c", `core.attributesFile=${attributes}`, "-c", `merge.hs-register.name=hs register merge`, "-c", `merge.hs-register.driver=${sq(process.execPath)} ${sq(cli)} register merge %O %A %B`];
+  return ["-c", `core.attributesFile=${attributes}`, "-c", `merge.hs-register.name=hs register merge`, "-c", `merge.hs-register.driver=${selfArgv().map(sq).join(" ")} register merge %O %A %B`];
 }
 
 /** Put one change on top of the integration head; leaves the worktree clean either way. */

@@ -126,7 +126,9 @@ test("docs/haystack/plumbing.md names every plumbing command", () => {
 
 test("hs's own porcelain does not read another hs command's prose: the files that start hs are known, and none parses what it prints", () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") ? [join(dir, e.name)] : []));
-  const starters = files(SRC).filter((f) => /join\([^)]*"cli\.ts"\)/.test(readFileSync(f, "utf8"))).map((f) => f.slice(SRC.length + 1)).sort();
-  // land: git's merge driver (hs register merge, no stdout read). A new starter must be added here after review.
-  expect(starters).toEqual(["land.ts"]);
+  const starters = files(SRC).filter((f) => /\bselfArgv\(\)/.test(readFileSync(f, "utf8"))).map((f) => f.slice(SRC.length + 1)).sort();
+  // Every file that starts hs does so by selfArgv (self.ts; e2e/binary.e2e.test.ts holds that). A new starter must be added here after review.
+  // land: git's merge driver (hs register merge, no stdout read). release: the gate's exit code decides; its last line is only quoted.
+  // adopt and shadow: exit codes and --json.
+  expect(starters).toEqual(["adopt.ts", "commands/core/release.ts", "land.ts", "shadow.ts"]);
 });

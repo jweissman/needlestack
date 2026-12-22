@@ -315,7 +315,7 @@ export async function observe(ctx: import("./execute.ts").RunContext, opts: { ru
 /** NS-356: observe one revision for adoption: the provider check, hs verify (accepting on a pass) and the native gate. */
 export async function observeAdoption(ctx: import("./execute.ts").RunContext): Promise<AdoptionObservation> {
   const { checkProvider } = await import("./providercheck.ts");
-  const { selfArgv } = await import("./adopt.ts");
+  const { selfArgv } = await import("./self.ts");
   const { acceptedSnapshot } = await import("./facts.ts");
   const { toolVersion } = await import("./version.ts");
   const name = ctx.config.adopt?.provider ?? Object.keys(ctx.config.provider ?? {}).find((n) => ctx.config.provider![n]!.command);

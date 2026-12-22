@@ -16,11 +16,7 @@ import { localState } from "./ledger.ts";
 import { isPure } from "./state.ts";
 import { pinnable, toolVersion } from "./version.ts";
 import { gitOk, gitRaw, gitText } from "./git.ts";
-
-/** The hs running now, to run again as a child: a compiled hs is its own executable (its entry is embedded). */
-export function selfArgv(): string[] {
-  return Bun.main.startsWith("/$bunfs/") || /^[A-Z]:[\\/]~BUN[\\/]/.test(Bun.main) ? [process.execPath] : [process.execPath, Bun.main];
-}
+import { selfArgv } from "./self.ts";
 
 export const CENSUS = "ratchets/haystack-census.json";
 export const SKELETON = "scripts/haystack-provider.ts";

@@ -1,7 +1,7 @@
+import { selfArgv } from "../../self.ts";
 import { collecting } from "../../observation.ts";
 // hs release (NS-499): the ceremony. What the next release holds, its preconditions, and --apply to dispatch release.yml.
 
-import { join } from "node:path";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -19,7 +19,6 @@ async function releaseRun(call: Call): Promise<number | undefined> {
     return 2;
   }
   const ctx = collecting(await call.context());
-  const cli = join(import.meta.dir, "../../cli.ts");
   const p = await R.plan(ctx.root, ctx.config, {
     version: one(o, "version"),
     hotfix: o.flags.has("hotfix"),
@@ -27,7 +26,7 @@ async function releaseRun(call: Call): Promise<number | undefined> {
     gate: o.flags.has("gate") || o.flags.has("apply"),
     gh,
     async runGate() {
-      const r = Bun.spawnSync([process.execPath, cli, "--root", ctx.root, "gate", "release"], { cwd: ctx.root, stdout: "pipe", stderr: "pipe", maxBuffer: 64 * 1024 * 1024 });
+      const r = Bun.spawnSync([...selfArgv(), "--root", ctx.root, "gate", "release"], { cwd: ctx.root, stdout: "pipe", stderr: "pipe", maxBuffer: 64 * 1024 * 1024 });
       const last = (r.stdout.toString() + r.stderr.toString()).trim().split("\n").filter(Boolean).at(-1) ?? "";
       return { ok: r.exitCode === 0, detail: r.exitCode === 0 ? "hs gate release holds" : `hs gate release exited ${r.exitCode}: ${last.slice(0, 160)}` };
     },
