@@ -164,6 +164,7 @@ requires = ["lint", "ratchet: *_haystack", "boundary: layers"]
 # pass, and the type ratchets read only each app's entry: so the whole suite and the whole typecheck, too.
 [gate.land]
 description = "A lane lands: register and atlas lint clean, pins and ratchets hold, no boundary crossed, every test passes, no type error anywhere, hs and hsr agree"
+mode = "fail-fast"  # a failed landing says so at the first requirement that fails (NS-682)
 requires = ["lint", "pins", "repo:test", "ratchets", "boundaries", "repo:check", "repo:parity"]
 
 [gate.release]

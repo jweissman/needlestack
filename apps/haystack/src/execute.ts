@@ -1,7 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
-import { type Excuses, type Flake, passAlone } from "./flakes.ts";
+import { type Excuses, failedTests, type Flake, passAlone } from "./flakes.ts";
 import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
 import { commandForm, commandText, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent, type RunStatus } from "../../../packages/protocol/src/index.ts";
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
@@ -87,6 +87,16 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
       return { hit: pass.hit, output: pass.hit.output, globs };
     }
     const lines: string[] = [];
+    const alone = (file: string, heard: (e: RunEvent) => void = () => {}) => execute(ctx, gateWords({ run: `gate-${gateName}-${task.alone}-${Date.now().toString(36)}`, capability: `repo:${task.alone}`, args: [file], origin: "requested" }), heard);
+    const only = task.alone ? ctx.excuses?.only?.get(name) : undefined;
+    if (only?.length) {
+      let receipt: Receipt | undefined;
+      for (const file of only) {
+        receipt = await alone(file, (e) => void (e.kind === "output" && e.message !== undefined && lines.push(e.message)));
+        if (receipt.status !== "passed") break;
+      }
+      return { receipt, output: lines.join("\n"), globs };
+    }
     const receipt = await execute(ctx, { run: `gate-${gateName}-${name}-${Date.now().toString(36)}`, capability: `repo:${name}`, origin: "requested" }, (e) => {
       if (e.kind === "output" && e.message !== undefined) lines.push(e.message);
     });
@@ -94,9 +104,9 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
     if (pass && receipt.status === "passed") keepPass(ctx.root, name, pass.digest, ctx.revision, lines.slice(-KEPT_LINES).join("\n").slice(-KEPT_CHARS));
     let flakes: Flake[] | undefined;
     if (receipt.status === "failed" && ctx.excuses && task.alone) {
-      const alone = async (file: string) => (await execute(ctx, gateWords({ run: `gate-${gateName}-${task.alone}-${Date.now().toString(36)}`, capability: `repo:${task.alone}`, args: [file], origin: "requested" }), () => {})).status === "passed";
-      flakes = await passAlone(ctx.root, name, output, ctx.excuses, alone);
+      flakes = await passAlone(ctx.root, name, output, ctx.excuses, async (file) => (await alone(file)).status === "passed");
       if (flakes) ctx.excuses.found.push(...flakes);
+      else ctx.excuses.failed?.set(name, [...new Set((failedTests(output) ?? []).map((f) => f.file))]);
     }
     return { receipt, output, globs, ...(flakes ? { flakes } : {}) };
   };

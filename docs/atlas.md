@@ -86,6 +86,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a failed repo:test in a landing names the failing test with its error, not only bun's summary → apps/haystack/src/land.test.ts › `a failed repo:test names the failing test (NS-389) > the landing's output and receipt keep the (fail) line and its error, though the last lines are bun's summary`
   - pin: a test that fails in a landing's suite and passes when its file runs alone is recorded as a flake with the load, and does not fail the batch → apps/haystack/src/flakes.test.ts › `NS-656: a landing runs a failed test file once alone; one that passes is a flake with its load, not a failure`
   - pin: the failure stands when the file fails alone, the batch changed it, or too many failed → apps/haystack/src/flakes.test.ts › `NS-656: the failure stands when the file fails alone, the batch changed it, too many failed, or no task runs one`
+  - pin: a lane that fails alone in its batch is compared with trunk on its failed test files, not on the whole gate → apps/haystack/src/flakes.test.ts › `NS-682: a lane that fails alone is compared with trunk on its failed files, not on the whole gate`
   - pin: a new commit on a landed lane shows it ahead again → apps/haystack/src/landed-lanes.test.ts › landed lanes (NS-258) > a new commit on a landed lane shows it ahead again
 
 ### D. Adoption

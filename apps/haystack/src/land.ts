@@ -24,6 +24,8 @@ import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 
 const trunkGates = new Map<string, GateResult>();
+/** A suite with more failed files than this is asked of trunk whole. */
+const MOST_ASKED = 10;
 
 export type Strategy = "rebase-ff" | "squash" | "merge";
 export const STRATEGIES: Strategy[] = ["rebase-ff", "squash", "merge"];
@@ -545,11 +547,13 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     }
     // The gate sees a batch exactly as it would land: run it in the integration worktree.
     // When the batch changes .haystack the gate is the integration head's, and what it loosens from trunk's is recorded (NS-388).
-    const judge = async (h: string, failFast = false): Promise<{ gate: GateResult; change?: ConfigChange }> => {
+    // With `asked`, only those of its requirements: what one failed lane has to be compared with (NS-682).
+    const judge = async (h: string, failFast = false, asked?: { requires: string[]; files: Map<string, string[]> }): Promise<{ gate: GateResult; change?: ConfigChange }> => {
       const { cfg, found } = await assess(h);
-      const { name, gate: g } = landGate(cfg);
+      const { name, gate: whole } = landGate(cfg);
+      const g = asked ? { ...whole, requires: whole.requires.filter((r) => asked.requires.includes(r)) } : whole;
       // A test file the batch itself changes is judged as it ran.
-      const excuses: Excuses = { changed: new Set(git(wt, "diff", "--name-only", from, h).split("\n")), found: flakes };
+      const excuses: Excuses = { changed: new Set(git(wt, "diff", "--name-only", from, h).split("\n")), found: flakes, failed: failedFiles, only: asked?.files };
       const run = () => runGate({ ...ctx, root: wt, excuses, config: { ...cfg, gate: { ...cfg.gate, [name]: g } }, revision: h.slice(0, 12) }, name, { failFast });
       const timed = async () => {
         const t0 = performance.now();
@@ -569,6 +573,18 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       }
       return { gate: result, change: found };
     };
+    const failedFiles = new Map<string, string[]>();
+    /**
+     * What to ask trunk after a lane alone in its batch failed (NS-682): the requirements it failed, a suite by the files that failed in it, and not
+     * a ratchet read from that suite. Undefined when trunk was never asked any of it, or a file is new with the lane: the lane is to blame.
+     */
+    const toAsk = (g: GateResult) => {
+      const failed = g.requirements.filter((r) => !r.passed && !r.notRun).map((r) => r.requirement);
+      const tasks = failed.filter((r) => r.trim().startsWith("repo:"));
+      const files = new Map([...failedFiles].map(([task, fs]) => [task, fs.filter((f) => ok(root, "cat-file", "-e", `${from}:${f}`))] as const).filter(([task]) => failedFiles.get(task)!.length && failedFiles.get(task)!.length <= MOST_ASKED));
+      const requires = (tasks.length ? tasks : failed).filter((r) => files.get(r.trim().slice("repo:".length))?.length !== 0);
+      return { requires, files };
+    };
     const trial = async (cs: ChangeResult[], total: number): Promise<{ head: string; proposed: string[]; warnings: string[]; gate?: GateResult; change?: ConfigChange }> => {
       git(wt, "reset", "--hard", "--quiet", from);
       for (const c of cs) if (stack(wt, c, baseOf(c), strategy, driver).status !== "stacked") return { head: from, proposed: [], warnings: [] };
@@ -586,14 +602,24 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
     if (gate && !gate.passed && head !== from) {
       const key = `${commonDir(root)}@${from}`;
       let t = trunkGates.get(key);
-      if (!t) {
+      const alone = results.filter((c) => c.status === "stacked").length === 1 ? toAsk(gate) : undefined;
+      if (!t && alone) {
+        const { requires, files } = alone;
+        const whole = landGate((await assess(from)).cfg).gate.requires;
+        if (requires.some((r) => whole.includes(r))) {
+          git(wt, "reset", "--hard", "--quiet", from);
+          console.error(`asking ${trunk}@${from.slice(0, 8)} only what the lane failed: ${requires.map((r) => (files.get(r.trim().slice(5)) ? `${r} (${files.get(r.trim().slice(5))!.join(", ")})` : r)).join(", ")}`);
+          gateRuns++;
+          t = (await judge(from, true, alone)).gate;
+        }
+      } else if (!t) {
         git(wt, "reset", "--hard", "--quiet", from);
         console.error(`gating ${trunk}@${from.slice(0, 8)} alone, before looking for a branch to blame`);
         gateRuns++;
         t = (await judge(from, true)).gate;
         trunkGates.set(key, t);
       }
-      if (!t.passed) trunkGate = t;
+      if (t && !t.passed) trunkGate = t;
     }
     if (gate && !gate.passed && !trunkGate) {
       // Bisect: `good` only grows on a passing gate, so what lands is exactly what was last gated.

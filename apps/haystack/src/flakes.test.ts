@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,4 +82,32 @@ test("NS-656: changing the task that may excuse a failure is a change to the lan
   const { config } = await repo("exit 0");
   const looser = { ...config, support: { ...config.support, file: { ...config.support!.file!, command: "true" } } };
   expect(configChange(config, looser).loosened).toEqual(["repo:test (file)"]);
+});
+
+test("NS-682: a lane that fails alone is compared with trunk on its failed files, not on the whole gate", async () => {
+  const said: string[] = [];
+  const err = spyOn(console, "error").mockImplementation((...a) => void said.push(a.join(" ")));
+  try {
+    // Fails alone on trunk too: the lane is not to blame.
+    const broken = await repo("exit 1");
+    await lane(broken, "b.txt");
+    expect((await land(broken, ["NS-7"], { dryRun: true })).trunkGate?.passed).toBe(false);
+    expect(said.filter((l) => l.startsWith("asking main@"))).toEqual([expect.stringMatching(/only what the lane failed: repo:test \(t\.test\.ts\)$/)]);
+    // Passes alone on trunk: the lane broke it, though the suite whole would have failed there.
+    const blamed = await repo("[ ! -f b.txt ]");
+    await lane(blamed, "b.txt");
+    const l = await land(blamed, ["NS-7"], { dryRun: true });
+    expect(l.trunkGate).toBeUndefined();
+    expect(l.status).toBe("gate-failed");
+    // A failed file trunk does not have is the lane's own: trunk is asked nothing.
+    said.length = 0;
+    const fresh = await repo("exit 1");
+    writeFileSync(join(fresh.root, "suite.sh"), `[ -f n.test.ts ] || exit 0\necho n.test.ts:; echo "(fail) new"; echo " 9 pass"; echo " 1 fail"; exit 1\n`);
+    sh(fresh.root, "commit", "--quiet", "-am", "suite");
+    await lane(fresh, "n.test.ts");
+    expect((await land(fresh, ["NS-7"], { dryRun: true })).trunkGate).toBeUndefined();
+    expect(said.filter((l) => /^(asking|gating) main@/.test(l))).toEqual([]);
+  } finally {
+    err.mockRestore();
+  }
 });

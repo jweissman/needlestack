@@ -17,6 +17,10 @@ export interface Flake {
 export interface Excuses {
   changed: ReadonlySet<string>;
   found: Flake[];
+  /** The files whose tests failed, by task, where the run named them all (NS-682). */
+  failed?: Map<string, string[]>;
+  /** Judge a task by these files alone, each run by itself: whether trunk fails what a lane failed needs no more (NS-682). */
+  only?: Map<string, string[]>;
 }
 
 /** More failed files than this is a broken batch or a broken machine, not a flake. */
