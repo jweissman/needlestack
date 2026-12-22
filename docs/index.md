@@ -136,6 +136,7 @@ historical is input only.
 | [The needle language](design/2026-12-03-needle-language.md) | A closed language of the project's nouns |
 | [`.hs` and needle-lang](design/2026-12-03-hs-script-and-needle-lang.md) | The repository as objects; plays and policies |
 | [hs academy](design/2026-12-03-academy.md) | Speculative: the same system pointed at teaching |
+| [Kyrie's inner loop](design/2026-12-21-kyrie-inner-loop.md) | How hs is used in Kyrie, what its register, pins and ratchets cost to check, and what would make that near-instant |
 
 ## Reading documents correctly
 
