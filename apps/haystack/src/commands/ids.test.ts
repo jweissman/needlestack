@@ -14,7 +14,7 @@ const hs = (args: string[], stdin = "") => {
   const p = Bun.spawnSync([process.execPath, CLI, "--root", root, ...args], { cwd: root, stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
-const REGISTER = "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | the lamp flickers | defect | open | P1 | lamp |\n| T-2 | wind the clock | requirement | open | P2 | clock |\n| T-3 | done | defect | closed | P2 | lamp |\n";
+const REGISTER = "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | the hall lamp flickers | defect | open | P1 | lamp |\n| T-2 | wind the clock | requirement | open | P2 | clock |\n| T-3 | done | defect | closed | P2 | lamp |\n";
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "hs-ids-"));
@@ -59,12 +59,12 @@ test("--ids where there are none is refused, and says where it works", () => {
 });
 
 test("register add gives a script the new id alone, whatever it reads like", () => {
-  const dry = hs(["register", "add", "--what", "the lamp flickers", "--ids"]);
-  expect(dry).toMatchObject({ code: 0, out: "T-4\n", err: expect.stringContaining("T-1: the lamp flickers") });
+  const dry = hs(["register", "add", "--what", "the hall lamp flickers", "--ids"]);
+  expect(dry).toMatchObject({ code: 0, out: "T-4\n", err: expect.stringContaining("reads like open item T-1") });
   expect(readFileSync(join(root, "r.md"), "utf8")).toBe(REGISTER);
-  const made = JSON.parse(hs(["register", "add", "--what", "the lamp flickers", "--apply", "--json"]).out);
+  const made = JSON.parse(hs(["register", "add", "--what", "the hall lamp flickers", "--apply", "--json"]).out);
   expect(made).toMatchObject({ schema: 1, applied: true, id: "T-4" });
-  expect(readFileSync(join(root, "r.md"), "utf8")).toContain("| T-4 | the lamp flickers |");
+  expect(readFileSync(join(root, "r.md"), "utf8")).toContain("| T-4 | the hall lamp flickers |");
   writeFileSync(join(root, "r.md"), REGISTER);
 });
 

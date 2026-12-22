@@ -12,6 +12,14 @@ delete process.env.HAYSTACK_PROGRESS;
 // A suite run as a heavy task (NS-542) inherits the slot its parent holds; tests take and test slots of their own.
 delete process.env.HAYSTACK_SLOT;
 
+// A child started without `env` gets the environment bun was started with, not the one set above (bun 1.4.4), so a test that forgot it
+// reached the machine's own embedding server and passed only where one runs (CI at c1f2b16, 2026-12-22). Every spawn here inherits process.env.
+for (const f of ["spawn", "spawnSync"] as const) {
+  const real = Bun[f] as (...a: unknown[]) => unknown;
+  const sealed = (cmd: unknown, options?: object) => (Array.isArray(cmd) ? real(cmd, { env: process.env, ...options }) : real({ env: process.env, ...(cmd as object) }));
+  (Bun as unknown as Record<string, unknown>)[f] = sealed;
+}
+
 // Every test run gets its own temp dir, removed when the run ends (NS-147): temp repos, lanes
 // (lanesHome follows tmpdir), actor workspaces and pin runs no longer pile up in the system temp dir.
 // Spawned commands inherit it when a test passes process.env through.
