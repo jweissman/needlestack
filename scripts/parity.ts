@@ -48,7 +48,7 @@ async function run(command: string, root: string, requests: typeof REQUESTS, ext
   const [bin, ...rest] = argv;
   const kernelAt = rest.indexOf("kernel");
   const args = kernelAt >= 0 ? [...rest.slice(0, kernelAt), "--root", root, ...rest.slice(kernelAt)] : [...rest, "--root", root];
-  const p = Bun.spawn([bin!, ...args], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined, ...extra } });
+  const p = Bun.spawn([bin!, ...args], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off", ...extra } });
   p.stdin.write(requests.map((r, k) => JSON.stringify({ id: k + 1, ...r })).join("\n") + "\n");
   p.stdin.end();
   const out = await new Response(p.stdout).text();
@@ -115,7 +115,7 @@ const HS = [process.execPath, join(REPO, "apps/haystack/src/cli.ts")];
 export function adopted(example: string): string {
   const root = mkdtempSync(join(tmpdir(), `parity-${example}-`));
   cpSync(join(REPO, "examples", example), root, { recursive: true });
-  const sh = (argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+  const sh = (argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
   const commit = () => (sh(["git", "add", "-A"]), sh(["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "parity"]));
   sh(["git", "init", "-q"]);
   commit();
@@ -205,7 +205,7 @@ export const LISTS: string[][] = [
  * (NS-391): a held census, one that lost an ID, one not yet written, and one that was committed and is gone.
  */
 export function censusShapes(): [string, string][] {
-  const env = { ...process.env, HAYSTACK_TELEMETRY: undefined };
+  const env = { ...process.env, HAYSTACK_TELEMETRY: "off" };
   const sh = (root: string, argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env });
   const commit = (root: string) => (sh(root, ["git", "add", "-A"]), sh(root, ["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "parity"]));
   const hs = (root: string, ...args: string[]) => sh(root, [...HS, "--root", root, ...args]);
@@ -329,7 +329,7 @@ export function lintShapes(): [string, string][] {
  * one whose dates are past, one closed, and one with no streams declared.
  */
 export function sprintShapes(): [string, string][] {
-  const env = { ...process.env, HAYSTACK_TELEMETRY: undefined };
+  const env = { ...process.env, HAYSTACK_TELEMETRY: "off" };
   const sh = (root: string, argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env });
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   const make = (start: string, end: string, closed = false, streams = true) => {
@@ -353,7 +353,7 @@ export function sprintShapes(): [string, string][] {
  * pin (the front door hands that one over). Each shape is a repository the front door answers or hands over without a different word.
  */
 export function showShapes(): [string, string][] {
-  const env = { ...process.env, HAYSTACK_TELEMETRY: undefined };
+  const env = { ...process.env, HAYSTACK_TELEMETRY: "off" };
   const sh = (root: string, argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env });
   const make = (broken: boolean) => {
     const root = adopted("orchard");
@@ -399,7 +399,7 @@ export const SIDE_BY_SIDE = Math.max(1, Math.floor(cpus().length / 2));
 
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
   const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ["needlestack", REPO]];
-  const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: undefined };
+  const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: "off" };
   const go = async (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
     const p = Bun.spawn(argv, { cwd: root, env: { ...env, ...extra }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });

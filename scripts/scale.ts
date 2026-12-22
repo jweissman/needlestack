@@ -74,7 +74,7 @@ export function time(root: string, tries = 2): Record<string, number> {
     let best = Infinity;
     for (let t = 0; t < tries; t++) {
       const at = performance.now();
-      Bun.spawnSync([process.execPath, HS, "--root", root, ...c], { cwd: root, stdout: "ignore", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });
+      Bun.spawnSync([process.execPath, HS, "--root", root, ...c], { cwd: root, stdout: "ignore", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
       best = Math.min(best, performance.now() - at);
     }
     out[c.join(" ")] = Math.round(best);
