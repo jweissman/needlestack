@@ -6,6 +6,7 @@
 // A file it does not stat, a test edited in place, can move the proof counts without moving the key, so an entry also
 // expires after TTL_MS; HAYSTACK_FRESH=1 skips it.
 
+import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ export const TTL_MS = 30_000;
 const FILE = "stats-cache.json";
 const SCHEMA = 4;
 /** Local state that changes with every run and is not something the report reads. */
-const SKIP = new Set([FILE, "facts.db", "facts.db-journal", "mirror", "receipts-archive.ndjson", "proofs.json.gz", "proofs.ndjson", "cache.json", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
+const SKIP = new Set([FILE, INVOCATIONS, EARLIER, "facts.db", "facts.db-journal", "mirror", "receipts-archive.ndjson", "proofs.json.gz", "proofs.ndjson", "cache.json", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
 
 function stamp(path: string): string {
   try {
