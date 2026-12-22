@@ -40,7 +40,7 @@ repository that has never heard of needlestack.
 ## 1. Install, then look before configuring anything
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.10/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.11/install.sh | sh
 hs --version                        # the version and revision; pin it in CI (docs/release.md)
 cd your-repo
 hs stats

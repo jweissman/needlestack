@@ -2,6 +2,88 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.11 (2026-12-22)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.11/install.sh | sh`
+
+### Enhancements
+
+- NS-401: Count real invocations: the front door (and hs-ts) appends one local line per command (argv shape, native or…
+- NS-543: A large-tree performance check: a generated register of about 3,000 rows and 7,000 input files, with budgets…
+- NS-645: The status read budget NS-609 set is not met yet: first hs stats --json after a register edit 133-144 ms…
+- NS-656: Track tests that are flaky under load: the land gate retries a failed test file once alone and, if it then…
+- NS-657: `hs register add` can print only the new id (--json or --quiet), so scripts never pick up a look-alike's id…
+- NS-658: The warehouse: <git common dir>/haystack/facts.db (bun:sqlite), a projection built from the stores hs already…
+- NS-659: GitHub mirrored as point-in-time facts: one collector (hs facts refresh github) records workflow runs, jobs…
+- NS-660: Questions of the warehouse: hs facts lists tables, rows and freshness; hs facts query SQL runs one statement…
+- NS-661: A pin or spec already proved at the same inputs is looked up, not run: every run, local or CI, records (spec…
+- NS-662: Commands live in families: every command in the registry declares its family (the noun it is about), its…
+- NS-663: Commands compose: every listing takes --ids (ids only, one a line) and every command that takes ids reads…
+- NS-664: Hold startup itself, not only lines: a measure of what an everyday read loads and takes when it falls through…
+- NS-665: The repository's current state is parsed once, not once per process: rows of the register, pins, ratchet…
+- NS-667: A proof lookup reads only files that changed: hs proofs shares the per-file size, mtime and inode memo hs…
+- NS-668: hs proofs can run only the specs that are due: an opt-in for a person's inner loop, never for CI or a…
+- NS-669: The warehouse answers about now, not only history: tables for items, capabilities, pins, ratchets, specs and…
+
+### Fixes
+
+- NS-666: A command that only reads asks git for the worktree's status twice: once for the revision, once for its…
+
+### Friction
+
+- NS-670: The landing gate's parity step compares its repositories one after another: 1,841 comparisons took 2m57s to…
+
+Commits since v0.3.10:
+
+- bc27627 Startup is read against its platform's own baseline: a limit set on a Mac refused v0.3.11 on Linux, where nothing was slower
+- cb7210e S-17's retro, its three actions placed, and the census
+- 9451007 Baselines after S-17's last landings
+- 706b4ef Land NS-670 NS-543 NS-645: close their register items
+- 80f6fab A child a test starts inherits the preload's environment: without it a test reached the machine's own embedding server, passed here and failed in CI
+- 2903677 NS-670: the parity gate compares its repositories side by side: 47 s instead of three minutes
+- 359edc0 NS-543: read_times holds the largest adopter's size too: 3,000 rows and 7,000 input files, and the first stats --json after an edit
+- 77351c7 NS-645: a mission's gate no longer asks git for scripts: the first stats --json after an edit takes 78 ms installed
+- 3264dce NS-645: stats --json keeps its health meter with the rest of the report
+- c1f2b16 Register NS-670 and take it into S-17
+- be444cf Land NS-664 NS-663 NS-657 NS-401 NS-656 NS-662: close their register items
+- cef06c2 NS-662: the help test looks for a listed status command, not for the status family's heading
+- eb4bb5c A test's spinning writers stop after 15 s: a suite cut short left eight of them holding the machine for hours
+- c9ad0e4 NS-662: commands live in families: help and the pages list them by what they are about, each names its other half, and a test fails when one is missing
+- 2c81259 NS-656: a test file that fails a landing's suite runs once alone; if it passes it is a flake, recorded with the load, and the batch lands
+- b8ef07d NS-401: the invocation log is not something hs stats reads: writing it no longer discards the kept answer
+- a5ed75d NS-401: count the commands really run, by shape and by who answered, and add them up in the warehouse: hs facts report commands
+- 9ed505c NS-663, NS-657: commands compose: --ids prints a listing's ids alone, - takes ids from stdin, and register add --ids gives a script the new id
+- 74f68f6 NS-664: hs starts in half the time, and startup is held by itself: the binary carries bytecode, and the release gate bounds startup and what loads with it
+- e9233fc The line bound goes to 35,000, with the owner: its purpose is thin TypeScript over a fast Rust and SQL layer, which startup and read times hold
+- f70a897 Baselines after NS-667, NS-668 and NS-669
+- 33114fc Land NS-669: close its register item
+- fafcede NS-669: questions about now: the register, atlas, ratchets, recorded reads and changed files as tables, filled for the question that names them
+- 79eec06 The proofs test puts back what its runs without CI recorded: it failed on main in CI, where the next test read them
+- f5c0a9f Land NS-668: close its register item
+- 357a1a3 NS-668: hs proofs due runs only the specs not proved, for a person's inner loop: never in CI, and only after ten full runs that were right
+- 68ee30c The warehouse reopened for current state: the Kyrie lead's hunch tested on nine questions; NS-669 filed
+- 8ca5cd0 Land NS-667: close its register item
+- d78d1cf NS-667: a proof lookup reads only files that changed: hs proofs shares the per-file hash memo
+- 7156c07 The Kyrie inner-loop audit; NS-667 and NS-668 filed; baselines after NS-661
+- 3b13cdf Land NS-661: close its register item
+- 8bb4fd5 NS-661: hs proofs: a spec's reads are recorded, and which specs and pins are proved at these files is looked up; nothing is skipped yet, and every run reports what a lookup would have got wrong
+- 8e13ff1 NS-661 measured before building: a spec's reads can be recorded, isolated runs only, and what that would save on Kyrie
+- 6ebc9c0 S-17: baselines after NS-666
+- d7e6289 Land NS-666: close its register item
+- bd5dd20 NS-666: hs pins and hs ratchets ask git for the status once, and again only after something they ran
+- f42bf75 S-17: NS-665 measured and closed unbuilt, NS-666 filed (git status asked twice), source_lines bound raised once to 30,200
+- c0e23f0 S-17: baselines after NS-660
+- 554d1a8 Land NS-660: close its register item
+- 6d3103d NS-660: questions of the warehouse: hs facts report NAME and hs facts query SQL, read-only, with what the answer cannot see
+- 8edf1ce Land NS-659: close its register item
+- fbe00aa The fail-fast gate-order test sets its recorded times, so load cannot tie the instant task with the 100 ms one (follows NS-655)
+- f2453b7 NS-659: GitHub mirrored as point-in-time facts: hs facts refresh github records runs, jobs, failed steps and JUnit results
+- 40d1590 S-17: baselines after NS-658; NS-665 added (current state parsed once, not once per process)
+- 5a6778f Land NS-658: close its register item
+- 614738e NS-658: the warehouse: facts.db holds receipts, readings, landings, queue events and register history as a projection
+- 4f3a970 Plan S-17 by hand: a warehouse of facts, proofs looked up before they run, commands that compose (NS-658..664)
+- c1f858c Close S-16 (v0.3.10, 9 of 13; needle retired); S-17 drafted by hs sprint cycle, to plan by hand around Kyrie
+
 ## v0.3.10 (2026-12-17)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.10/install.sh | sh`
