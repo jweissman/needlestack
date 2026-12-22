@@ -1,6 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
+import { existsSync } from "node:fs";
 import { type Excuses, failedTests, type Flake, passAlone } from "./flakes.ts";
 import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
 import { commandForm, commandText, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent, type RunStatus } from "../../../packages/protocol/src/index.ts";
@@ -17,7 +18,7 @@ import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
 import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord } from "./measure.ts";
-import { isDefect, isWork, readRegister } from "./register.ts";
+import { expandSources, isDefect, isWork, readRegister } from "./register.ts";
 import { gitText } from "./git.ts";
 
 export interface RunContext {
@@ -35,6 +36,8 @@ export interface RunContext {
   tasks?: Map<string, Promise<TaskRun>>;
   /** Set by a landing: a test file that fails a suite may pass alone, and is then a flake (flakes.ts, NS-656). */
   excuses?: Excuses;
+  /** The .haystack text `config` came from, empty without one (NS-696): an acceptance names its digest. */
+  configText?: string;
 }
 
 /** What one run of a support task left: its receipt (none when the cache answered) and its output, stdout and stderr together. */
@@ -944,6 +947,27 @@ export const lintObservation = (ctx: RunContext, r: { errors: unknown[]; warning
   at,
   execution: "ran",
 });
+
+/**
+ * The register as this command read it (NS-695): every configured source with how much of it was read, and for a provider which result
+ * its rows came from. Every rule over the register cites this one observation, so "no open P0" says over what it was established.
+ */
+export function registerObservation(ctx: RunContext, facts: Facts, at: string): Observation {
+  const { items, faults, partial } = facts.register;
+  const count = new Map<string, number>();
+  for (const i of items) count.set(i.source, (count.get(i.source) ?? 0) + 1);
+  const sources = expandSources(ctx.root, ctx.config.register?.sources).map((source) => {
+    const n = count.get(source) ?? 0;
+    if (source.startsWith("provider:")) {
+      const p = facts.providers.find((x) => `provider:${x.provider}` === source);
+      return { source, items: n, read: p?.items && !p.faults.length ? "whole" : "not read", ...(p ? { result: { revision: p.revision, at: p.at, ...(p.input ? { input: p.input } : {}) } } : {}) };
+    }
+    const lost = partial.find((x) => x.source === source);
+    return { source, items: n, read: lost ? "not read" : existsSync(`${ctx.root}/${source}`) ? "whole" : "never written", ...(lost ? { why: lost.why } : {}) };
+  });
+  const whole = !faults.length && !partial.length && sources.every((s) => s.read !== "not read");
+  return { id: "register", value: { items: items.length, coverage: whole ? "whole" : "partial", sources, ...(faults.length ? { faults } : {}) }, sources: sources.map((s) => s.source), revision: ctx.revision, at, execution: "ran" };
+}
 
 /** Boundaries: an import that crosses a line not in the baseline, or a knot of files that grew. All, or the one named. */
 export async function boundariesVerdict(ctx: RunContext, rule: string, at: string, prefix = "", only?: string) {

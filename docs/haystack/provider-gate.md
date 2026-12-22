@@ -202,7 +202,7 @@ Open an issue on jweissman/needlestack with:
 - the failing command;
 - its `--json` output;
 - `.git/haystack/providers/NAME.attempt.json`;
-- `snapshot.json`, from the same directory.
+- `accepted.json`, from the same directory.
 
 These say what hs read and why. Don't edit hs's state by hand to get past a
 fault: report it.

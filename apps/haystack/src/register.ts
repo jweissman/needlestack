@@ -575,7 +575,7 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   for (const source of expandSources(root, config.sources)) {
     if (source.startsWith("provider:")) {
       const got = await providerRows(root, source, provided);
-      if (!got) unread.push(provided ? `${source}: the provider gave no items` : `${source}: no items yet; hs verify runs the provider`);
+      if (!got) unread.push(provided ? `${source}: the provider gave no items` : `${source}: ${await unavailable(root, source)}; hs verify runs the provider`);
       rows.push(...(got ?? []));
       continue;
     }
@@ -601,6 +601,13 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   facts.faults.push(...unread);
   facts.partial = partial;
   return facts;
+}
+
+/** Why a read has no items from a provider (NS-698): it never ran, its last run was at fault, or what was accepted cannot be read. */
+async function unavailable(root: string, source: string): Promise<string> {
+  const { selectProviders } = await import("./providers.ts");
+  const s = selectProviders(root, [source.slice("provider:".length)])[0]!;
+  return s.fault ?? "it gave no items list";
 }
 
 export interface Selection {

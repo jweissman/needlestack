@@ -7,51 +7,59 @@ import { haystackDir } from "./ledger.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
 import { headOf } from "./execute.ts";
 import { youngEnough } from "./measure.ts";
-import { acceptedResults, readableResults, providerKey, providersOf, setFreshener } from "./providers.ts";
+import { providerKey, providersOf, selectProviders, setFreshener, type ProviderConfig, type ProviderResult } from "./providers.ts";
 
-/** What a read said about a provider it could not bring up to date (NS-520), for `--json` to carry. */
+/** What a read says of a provider whose result is not an accepted one of the current inputs (NS-520, NS-697), for `--json` to carry. */
 export interface StaleNote {
   provider: string;
   snapshot_revision: string;
   reason: string;
+  /** Whether verify accepted what is shown, or it is only the last run's. */
+  basis: "accepted" | "provisional";
+  /** Its declared inputs against the ones it was made from; unknown when it declares none to compare. */
+  inputs: "match" | "changed" | "unknown";
 }
-const staleNotes: StaleNote[] = [];
-export const staleNote = (): StaleNote | undefined => staleNotes[0];
-function freshenProviders(root: string, config?: HaystackConfig): Promise<void> {
-  const once = async () => {
-    if (!root || !haystackDir(root)) return;
-    const cfg = config ?? (await readHaystackConfig(root).catch(() => undefined));
-    if (!cfg) return;
-    const accepted = readableResults(root, providersOf(cfg).map(([name]) => name));
-    const passed = acceptedResults(root);
-    for (const [name, p] of providersOf(cfg)) {
-      const unjudged = accepted.get(name);
-      // NS-692: which of the two a read shows is always said.
-      if (unjudged && !passed.has(name)) {
-        if (staleNotes.some((note) => note.provider === name)) continue;
-        const reason = "verify has not passed here yet, so nothing is accepted";
-        staleNotes.push({ provider: name, snapshot_revision: unjudged.revision, reason });
-        console.error(`hs: provider ${name}: ${reason}; showing its last run, at ${unjudged.revision}. hs verify runs it again.`);
-        continue;
-      }
-      if (!p.inputs?.length && !p.cache_ttl) continue;
-      const saved = accepted.get(name);
-      if (!saved?.input) continue;
-      // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
-      // whole check (Kyrie: ~170 ms), so the full revision is asked only when a provider must re-run (NS-530).
-      // HEAD from git's files when it is the snapshot's own revision (no process, NS-550); git's short form otherwise.
-      const savedHead = saved.revision.replace(/\+dirty$/, "");
-      const full = headShaFromFiles(root);
-      const head = full && savedHead.length >= 7 && full.startsWith(savedHead) ? savedHead : (headOf(root) ?? "worktree");
-      const same = (await providerKey(root, name, p, head)) === saved.input;
-      if (same && youngEnough(saved.at, p)) continue;
-      if (staleNotes.some((note) => note.provider === name && note.snapshot_revision === saved.revision)) continue;
-      const reason = same ? `it is older than its cache_ttl, ${p.cache_ttl}` : "inputs changed since verify accepted this snapshot";
-      staleNotes.push({ provider: name, snapshot_revision: saved.revision, reason });
-      console.error(`hs: provider ${name} is stale (${reason}); showing the accepted result at ${saved.revision}. Run hs verify to judge current inputs.`);
-    }
-  };
-  return once();
+/** By provider, as the last read found each: a later read in the same process replaces it, so a server never repeats an old one. */
+const notes = new Map<string, StaleNote>();
+const said = new Set<string>();
+export const staleNotes = (): StaleNote[] => [...notes.values()];
+export const staleNote = (): StaleNote | undefined => staleNotes()[0];
+
+const NOT_PASSED = "verify has not passed here yet, so nothing is accepted";
+
+async function freshenProviders(root: string, config?: HaystackConfig): Promise<void> {
+  if (!root || !haystackDir(root)) return;
+  const cfg = config ?? (await readHaystackConfig(root).catch(() => undefined));
+  if (!cfg) return;
+  const declared = new Map(providersOf(cfg));
+  for (const { provider: name, basis, result } of selectProviders(root, [...declared.keys()])) {
+    notes.delete(name);
+    if (!result || basis === "unavailable") continue;
+    const p = declared.get(name)!;
+    const same = await sameInputs(root, name, p, result);
+    const old = same === true && !youngEnough(result.at, p);
+    if (basis === "accepted" && !old && same !== false) continue;
+    const why = old ? `it is older than its cache_ttl, ${p.cache_ttl}` : same === false ? "inputs changed since " : "";
+    const reason = basis === "accepted" ? (old ? why : `${why}verify accepted this snapshot`) : `${NOT_PASSED}${why ? `; ${old ? why : `${why}that run`}` : ""}`;
+    notes.set(name, { provider: name, snapshot_revision: result.revision, reason, basis, inputs: same === undefined ? "unknown" : same ? "match" : "changed" });
+    const words = basis === "accepted"
+      ? `hs: provider ${name} is stale (${reason}); showing the accepted result at ${result.revision}. Run hs verify to judge current inputs.`
+      : `hs: provider ${name}: ${reason}; showing its last run, at ${result.revision}. hs verify runs it again.`;
+    if (!said.has(words)) console.error(words);
+    said.add(words);
+  }
+}
+
+/** Whether a result was made from the inputs as they are now; undefined when there is nothing to compare. */
+async function sameInputs(root: string, name: string, p: ProviderConfig, saved: ProviderResult): Promise<boolean | undefined> {
+  if ((!p.inputs?.length && !p.cache_ttl) || !saved.input) return undefined;
+  // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
+  // whole check (Kyrie: ~170 ms), so the full revision is asked only when a provider must re-run (NS-530).
+  // HEAD from git's files when it is the snapshot's own revision (no process, NS-550); git's short form otherwise.
+  const savedHead = saved.revision.replace(/\+dirty$/, "");
+  const full = headShaFromFiles(root);
+  const head = full && savedHead.length >= 7 && full.startsWith(savedHead) ? savedHead : (headOf(root) ?? "worktree");
+  return (await providerKey(root, name, p, head)) === saved.input;
 }
 
 setFreshener(freshenProviders);

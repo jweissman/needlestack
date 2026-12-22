@@ -475,8 +475,9 @@ export function normalizeHaystackConfig(config: HaystackConfig): HaystackConfig 
   return config;
 }
 
-export async function readHaystackConfig(root: string): Promise<HaystackConfig> {
-  return normalizeHaystackConfig(await parseToml<HaystackConfig>(root, ".haystack"));
+/** `text`: the file's own text when the caller has read it, so what is parsed is what the caller names (NS-696). */
+export async function readHaystackConfig(root: string, text?: string): Promise<HaystackConfig> {
+  return normalizeHaystackConfig(text === undefined ? await parseToml<HaystackConfig>(root, ".haystack") : (Bun.TOML.parse(text) as HaystackConfig));
 }
 
 /** The nearest directory at or above `start` holding `marker` (like git finding .git); `start` when there is none. */

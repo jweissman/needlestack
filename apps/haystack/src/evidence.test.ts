@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { renderComment } from "./ci.ts";
-import { outcomeOf, reasons, tally, when } from "./evidence.ts";
+import { judgeTrace, outcomeOf, reasons, tally, when } from "./evidence.ts";
 import { verify, type RunContext } from "./execute.ts";
 import { runGate } from "./gate.ts";
 import { read as readLedger } from "./ledger.ts";
@@ -188,4 +188,70 @@ test("one outcome table maps outcome and cause to receipt status, exit code, CI 
   expect(outcomeRow("unknown", ["broke"])).toEqual({ status: "unknown", exit: 1, ci: "unknown", kernel: "unknown" });
   expect(outcomeRow("unknown", ["config"])).toEqual({ status: "unknown", exit: 1, ci: "misconfigured", kernel: "unknown" });
   expect(outcomeRow("unknown", ["blocked"])).toEqual({ status: "unknown", exit: 1, ci: "not run", kernel: "unknown" });
+});
+
+test("a register rule cites the register it was judged over, whichever way it goes, and every id it cites is there (NS-695)", async () => {
+  const rows = (...r: string[]) => writeFileSync(join(root, "register.md"), ["| id | what | kind | state | pri |", "| --- | --- | --- | --- | --- |", ...r, ""].join("\n"));
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+  const cfg = config({}, { register: { sources: ["register.md", "never.md"] }, gate: { g: { requires: ["register: no open P0", "register: no open P2"] } } });
+  const judged = async () => {
+    const e = (await runGate(ctx(cfg), "g")).evidence!;
+    const ids = new Set(e.observations.map((o) => o.id));
+    expect(e.verdicts.every((v) => v.evidence.length > 0 && v.evidence.every((id) => ids.has(id)))).toBe(true);
+    const seen = e.observations.filter((o) => o.id === "register");
+    expect(seen).toHaveLength(1); // one read, cited by every rule over it
+    return { verdicts: e.verdicts.map((v) => [v.outcome, v.witnesses]), seen: seen[0]!.value as { items: number; coverage: string; faults?: string[]; sources: { source: string; read: string }[] } };
+  };
+  // Holds over a register wholly read; fails with the items that show it.
+  const some = await judged();
+  expect(some.verdicts).toEqual([["holds", undefined], ["fails", ["X-1"]]]);
+  expect(some.seen).toMatchObject({ items: 1, coverage: "whole", sources: [{ source: "register.md", items: 1, read: "whole" }, { source: "never.md", items: 0, read: "never written" }] });
+  // An empty register read whole is no fault.
+  rows();
+  const none = await judged();
+  expect([none.verdicts, none.seen.items, none.seen.coverage]).toEqual([[["holds", undefined], ["holds", undefined]], 0, "whole"]);
+  // Unknown over one that could not be wholly read, and the observation says which part.
+  rows("| X-1 | a thing | defect | open | P2 |");
+  git("add", "register.md");
+  git("commit", "-qm", "register");
+  rmSync(join(root, "register.md"));
+  const lost = await judged();
+  expect(lost.verdicts).toEqual([["unknown", undefined], ["unknown", undefined]]);
+  expect(lost.seen).toMatchObject({ coverage: "partial" });
+  expect(lost.seen.sources[0]).toMatchObject({ source: "register.md", read: "not read", why: "missing" });
+});
+
+test("a support task that ran is cited, whether it passed or failed (NS-695)", async () => {
+  const cfg = config({}, { support: { ok: { command: "true" }, bad: { command: "exit 3" } }, gate: { g: { requires: ["repo:ok", "repo:bad"] } } });
+  const e = (await runGate(ctx(cfg), "g")).evidence!;
+  expect(e.verdicts.map((v) => [v.outcome, v.evidence])).toEqual([["holds", ["repo:ok"]], ["fails", ["repo:bad"]]]);
+  expect(e.observations.find((o) => o.id === "repo:bad")).toMatchObject({ execution: "ran", value: { status: "failed", exit_code: 3 } });
+});
+
+test("a fail-fast gate is judged again from its trace: refusal first is unknown, failure first is failed (NS-699)", async () => {
+  // A ratchet no run has measured is unknown; the task fails. Collect sees both; fail-fast sees only the first to run.
+  const cfg = (mode: string) => config({ lost: { command: "exit 3", compare: "nonincreasing", baseline: "low.json" } }, { support: { bad: { command: "exit 1" } }, gate: { g: { mode, requires: ["ratchets", "repo:bad"] } } });
+  const run = async (mode: string, order: number[]) => {
+    const g = await runGate(ctx(cfg(mode)), "g", { order });
+    const e = JSON.parse(JSON.stringify(g.evidence!)) as NonNullable<typeof g.evidence>; // as a receipt carries it
+    const again = judgeTrace(e.verdicts.length, e.trace!);
+    // Nothing is run: the trace alone gives the same outcomes, the same blockers and the same answer.
+    expect(again.requirements.map((r) => r.outcome)).toEqual(e.verdicts.map((v) => v.outcome));
+    expect(again.requirements.map((r) => (r.blockedBy === undefined ? undefined : e.verdicts[r.blockedBy]!.rule))).toEqual(g.requirements.map((r) => r.blockedBy));
+    expect(again.outcome).toBe(outcomeOf(e.verdicts));
+    return [again.outcome, e.trace!.ran.map((r) => r.position)];
+  };
+  expect(await run("fail-fast", [0, 1])).toEqual(["unknown", [0]]);
+  expect(await run("fail-fast", [1, 0])).toEqual(["fails", [1]]);
+  expect(await run("collect", [0, 1])).toEqual(["fails", [0, 1]]);
+  expect(await run("collect", [1, 0])).toEqual(["fails", [1, 0]]);
+});
+
+test("a trace that could not have happened is refused, not judged (NS-699)", () => {
+  const step = (position: number, outcome: "holds" | "fails" | "unknown") => ({ position, outcome });
+  // The same requirement written twice is two positions.
+  expect(judgeTrace(2, { mode: "fail-fast", ran: [step(1, "fails")] }).requirements).toEqual([{ position: 0, outcome: "unknown", blockedBy: 1 }, { position: 1, outcome: "fails" }]);
+  expect(() => judgeTrace(2, { mode: "fail-fast", ran: [step(0, "fails"), step(1, "holds")] })).toThrow("runs on after requirement 1");
+  expect(() => judgeTrace(2, { mode: "collect", ran: [step(0, "holds")] })).toThrow("requirement 2 was not run");
+  expect(() => judgeTrace(1, { mode: "collect", ran: [step(0, "holds"), step(0, "holds")] })).toThrow("twice");
 });

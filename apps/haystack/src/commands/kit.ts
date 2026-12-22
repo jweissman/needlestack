@@ -93,8 +93,8 @@ export function inputs(o: Options): Record<string, string> {
  * The repository's .haystack, or, before there is one, what `hs init` would propose: hs reads a repository the
  * day it arrives (its register in its own words, its own support wrapper), and says once where that came from.
  */
-export async function configOf(root: string, quiet = false): Promise<HaystackConfig> {
-  if (await Bun.file(`${root}/.haystack`).exists()) return withScripts(root, await readHaystackConfig(root));
+export async function configOf(root: string, quiet = false, text?: string): Promise<HaystackConfig> {
+  if (text !== undefined || (await Bun.file(`${root}/.haystack`).exists())) return withScripts(root, await readHaystackConfig(root, text));
   const { phase } = await import("../phase.ts");
   const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)), true);
   if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
@@ -103,10 +103,14 @@ export async function configOf(root: string, quiet = false): Promise<HaystackCon
 
 export async function context(root: string, fresh = false, quiet = false): Promise<RunContext> {
   let revision: string | undefined;
+  // Read once: an acceptance names the text this command was configured by (NS-696).
+  const file = Bun.file(`${root}/.haystack`);
+  const text = (await file.exists()) ? await file.text() : undefined;
   return {
+    configText: text ?? "",
     fresh: fresh || process.env.HAYSTACK_FRESH === "1",
     root,
-    config: await configOf(root, quiet),
+    config: await configOf(root, quiet, text),
     runner: process.env.HAYSTACK_RUNNER ?? `local:${userInfo().username}`,
     // Asked of git the first time something reads it: most reading commands never do (NS-331).
     get revision() {
@@ -265,8 +269,8 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       return 0;
     }
     if (json) {
-      const stale = (await import("../staleness.ts")).staleNote();
-      console.log(JSON.stringify({ schema: READS_SCHEMA, items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}), ...(stale ? { stale } : {}) }, null, 2));
+      const stale = (await import("../staleness.ts")).staleNotes();
+      console.log(JSON.stringify({ schema: READS_SCHEMA, items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}), ...(stale.length ? { stale: stale[0], providers: stale } : {}) }, null, 2));
     } else {
       // A terminal cuts a line at its width; a pipe and --json never do.
       const cols = process.stdout.isTTY ? process.stdout.columns : undefined;

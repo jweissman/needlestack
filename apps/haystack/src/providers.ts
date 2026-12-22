@@ -235,7 +235,7 @@ function readRatchets(name: string, list: unknown, faults: string[]): { ratchets
 
 /** The items a `provider:NAME` source names, as reads see them (reading runs nothing). */
 export function providedItems(root: string, name: string): ProvidedItem[] | undefined {
-  return readableResults(root, [name]).get(name)?.items;
+  return selectProviders(root, [name])[0]!.result?.items;
 }
 
 // A linked worktree has a .git pointer file, not a directory. Keep provider memory beside the receipt ledger in the
@@ -253,7 +253,14 @@ export const acceptedManifestPath = (root: string) => localState(root, "provider
 export const attemptPath = (accepted: string) => accepted.replace(/\.json$/, ".attempt.json");
 
 /** The accepted manifest as read once: the generation and the file each provider's result lives in (relative to providers/). */
-export function readAcceptedManifest(root: string): { generation: string; providers: Record<string, string> } | undefined {
+export interface AcceptedManifest {
+  generation: string;
+  providers: Record<string, string>;
+  /** NS-696: what was accepted, by whom and under which configuration (facts.ts AcceptedSnapshot), published with the rows it counts. Absent only in one an older hs wrote. */
+  snapshot?: unknown;
+}
+
+export function readAcceptedManifest(root: string): AcceptedManifest | undefined {
   try {
     const m = JSON.parse(readFileSync(acceptedManifestPath(root), "utf8"));
     if (m?.schema !== 2 || typeof m.generation !== "string" || !m.providers || typeof m.providers !== "object") return undefined;
@@ -265,9 +272,8 @@ export function readAcceptedManifest(root: string): { generation: string; provid
 }
 
 /** Every accepted result of one generation: the manifest is opened once. A file it names that cannot be read leaves that provider out. */
-export function acceptedResults(root: string): Map<string, ProviderResult> {
+export function acceptedResults(root: string, m = readAcceptedManifest(root)): Map<string, ProviderResult> {
   const out = new Map<string, ProviderResult>();
-  const m = readAcceptedManifest(root);
   if (!m) return out;
   for (const [name, file] of Object.entries(m.providers)) {
     try {
@@ -280,10 +286,10 @@ export function acceptedResults(root: string): Map<string, ProviderResult> {
 /**
  * Publishes results as the accepted ones: each is written once into a new generation directory, then one manifest
  * naming that generation (the providers not given keep the file the current manifest names) replaces the old one by
- * rename. A crash before the rename leaves the previous generation whole. Superseded generations older than `grace`
+ * rename. `snapshot`, what is said of them, is in that manifest, so a reader never sees one without the other (NS-696). A crash before the rename leaves the previous generation whole. Superseded generations older than `grace`
  * ms (readers that opened the old manifest may still be reading it) are removed; one the manifest names never is.
  */
-export function publishAccepted(root: string, results: ProviderResult[], grace = 60_000): string {
+export function publishAccepted(root: string, results: ProviderResult[], grace = 60_000, snapshot: unknown = null): string {
   const dir = localState(root, "providers");
   const generation = `gen-${Date.now().toString(36)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   mkdirSync(join(dir, generation), { recursive: true });
@@ -294,7 +300,7 @@ export function publishAccepted(root: string, results: ProviderResult[], grace =
     providers[r.provider] = file;
   }
   const next = join(dir, `accepted.json.${generation}.next`);
-  writeFileSync(next, JSON.stringify({ schema: 2, generation, providers }));
+  writeFileSync(next, JSON.stringify({ schema: 2, generation, providers, snapshot }));
   renameSync(next, acceptedManifestPath(root));
   sweepGenerations(root, grace);
   return generation;
@@ -328,26 +334,42 @@ export function lastAttempt(root: string, name: string): ProviderResult | undefi
 }
 
 /**
- * What reads show of each provider: the accepted result, and where none was ever accepted, the last run's when it has no fault (NS-692). Such a run lists
- * whole rows and has lost no identity its census holds; a pin that does not hold says nothing against them. Once verify has accepted a result, only its
- * next pass replaces it (NS-394, NS-584). An accepted result that cannot be read back is a fault, not "none yet": nothing stands in for it.
+ * What an ordinary read shows of one provider, and on what basis (NS-698). The cases, in order:
+ *
+ *   accepted      the manifest names a result for it that can be read, even when a newer run exists (NS-394, NS-584)
+ *   unavailable   the manifest cannot be read, or the result it names cannot: a fault, never "none yet", and nothing stands in for it
+ *   provisional   nothing was ever accepted for it, and its last run has no fault, zero items included (NS-692)
+ *   unavailable   otherwise: it has not run here, or its last run had a fault
+ *
+ * Only the last run is kept, so a faulty run after a whole one leaves nothing to show until something is accepted.
  */
-export function readableResults(root: string, names: string[]): Map<string, ProviderResult> {
-  const out = acceptedResults(root);
+export interface Selected {
+  provider: string;
+  basis: "accepted" | "provisional" | "unavailable";
+  result?: ProviderResult;
+  /** When unavailable: whether what was kept cannot be read, the last run was at fault, or there is none; and that in words. */
+  why?: "unreadable" | "faulty" | "never run";
+  fault?: string;
+}
+
+export function selectProviders(root: string, names: string[]): Selected[] {
   const manifest = readAcceptedManifest(root);
-  if (!manifest && existsSync(acceptedManifestPath(root))) return out;
-  for (const name of names) {
-    if (out.has(name) || manifest?.providers[name]) continue;
-    const last = lastAttempt(root, name);
-    if (last && !last.faults.length) out.set(name, last);
-  }
-  return out;
+  const broken = !manifest && existsSync(acceptedManifestPath(root));
+  const accepted = acceptedResults(root, manifest);
+  return names.map((provider): Selected => {
+    if (broken) return { provider, basis: "unavailable", why: "unreadable", fault: "what verify accepted cannot be read (providers/accepted.json)" };
+    const result = accepted.get(provider);
+    if (result) return { provider, basis: "accepted", result };
+    if (manifest?.providers[provider]) return { provider, basis: "unavailable", why: "unreadable", fault: `the accepted result cannot be read (providers/${manifest.providers[provider]})` };
+    const last = lastAttempt(root, provider);
+    if (!last) return { provider, basis: "unavailable", why: "never run", fault: "no items yet" };
+    return last.faults.length ? { provider, basis: "unavailable", why: "faulty", fault: `its last run had a fault: ${last.faults[0]}` } : { provider, basis: "provisional", result: last };
+  });
 }
 
 /** What reads show of each provider (no fault), for readers that must not run anything (health, stats): one generation. */
 export function lastProvided(root: string, config: { provider?: Record<string, ProviderConfig> }): ProviderResult[] {
-  const accepted = readableResults(root, providersOf(config).map(([name]) => name));
-  return providersOf(config).flatMap(([name]) => (accepted.has(name) ? [accepted.get(name)!] : []));
+  return selectProviders(root, providersOf(config).map(([name]) => name)).flatMap((s) => (s.result ? [s.result] : []));
 }
 
 export interface ProviderRun {

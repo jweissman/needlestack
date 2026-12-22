@@ -2,8 +2,8 @@
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
 import { commandText } from "../../../packages/protocol/src/index.ts";
-import { boundariesVerdict, checkPins, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
-import { envelope, outcomeOf, type Cause, type Envelope, type Observation, type Outcome } from "./evidence.ts";
+import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
+import { envelope, judgeTrace, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
 import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,6 +25,8 @@ export interface RequirementResult {
   /** Why it does not hold, and the smallest next commands (NS-324). */
   causes?: Cause[];
   next?: string[];
+  /** The items that show it does not hold (NS-695). */
+  witnesses?: string[];
   /** Fail-fast: never run, because this earlier requirement did not hold ("blocked by REQ"). Never a pass. */
   notRun?: boolean;
   blockedBy?: string;
@@ -130,14 +132,17 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     return { passed, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] };
   }
   if (head === "register") {
-    const { items, faults, partial } = (await factsOf(ctx)).register;
+    const facts = await factsOf(ctx);
+    const { items, faults, partial } = facts.register;
+    // NS-695: whichever way it goes, the verdict cites the register it was judged over.
+    const observations = [registerObservation(ctx, facts, at)];
     try {
       const bad = registerRule(arg, items);
       // A source committed before and unreadable now: the absence is not known, whatever lint requires (NS-421). Items found are still failures.
-      if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore) };
+      if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore), observations };
       // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.
-      if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"] };
-      return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`) };
+      if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"], observations };
+      return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) };
     } catch (e) {
       return misconfigured((e as Error).message);
     }
@@ -160,16 +165,18 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
       return { passed: true, detail: [], observations: [{ id: req, value: why, sources: [commandText(task.command), ...(t.globs ?? [])], revision: ctx.revision, at, execution: "reused", reused: why }], next: [`hs run ${req} --fresh`] };
     }
     const r = t.receipt;
+    // NS-695: a task that ran is an observation too: what ran, and how it ended.
+    const ranIt = (execution: "ran" | "error", more: Partial<Observation> = {}): Observation[] => [{ id: req, value: { status: r.status, ...(r.exit_code === undefined ? {} : { exit_code: r.exit_code }), run: r.run }, sources: [commandText(task.command), ...(t.globs ?? [])], revision: ctx.revision, at, execution, ...more }];
     // A refused support task never ran: the authority was absent, not the product wrong (NS-324).
-    if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"] };
-    if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [commandText(task.command)], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };
+    if (r.status === "refused") return { passed: false, detail: [String((r.outputs as { reason?: string }).reason ?? "refused")], outcome: "unknown", causes: ["unauthorized"], observations: ranIt("error", { error: "refused", cause: "unauthorized" }) };
+    if (r.status === "passed") return { passed: true, detail: [], next: [`hs run ${req}`], observations: ranIt("ran"), ...(t.again ? { observations: [{ id: req, value: "run earlier in this gate", sources: [commandText(task.command)], revision: ctx.revision, at, execution: "reused" as const, reused: "its run earlier in this gate" }] } : {}) };
     // NS-656: only a landing excuses, and it says which tests and at what load.
     if (t.flakes) return { passed: true, detail: [], observations: [{ id: req, value: `${t.flakes.length} failed in the suite and passed alone: ${t.flakes.map((f) => `${f.file} › ${f.test}`).join(", ")}`, sources: [commandText(task.command), commandText(ctx.config.support[task.alone!]!.command)], revision: ctx.revision, at, execution: "ran" }], next: [`hs run ${req}`] };
     // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
     // NS-601: the last stderr lines say why (npm prints its banner on stdout and the real error on stderr); stdout's tail only when stderr said nothing.
     const { tail = [], fails = [], stderr = [] } = r.outputs as { tail?: string[]; fails?: string[]; stderr?: string[] };
     const said = (stderr.some((l) => l.trim()) ? stderr : tail).filter((l) => l.trim());
-    return { passed: false, detail: [...fails, ...said.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`] };
+    return { passed: false, detail: [...fails, ...said.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`], observations: ranIt("ran") };
   }
   return misconfigured(requirementProblem(req, EMPTY) ?? `unknown requirement "${req}"`);
 }
@@ -234,7 +241,7 @@ export function runOrder(reqs: string[], times: Record<string, number>, tie = 10
 }
 
 /** Runs each requirement (sequential: checks share the cache file and the machine) in `runOrder`; the result lists them as declared. `failFast` overrides the gate's mode (a bisect trial needs only pass or fail). */
-export async function runGate(ctx: RunContext, name: string, opts: { failFast?: boolean; /** False for a read that must leave nothing behind: the envelope is not kept (NS-521). */ keep?: boolean } = {}): Promise<GateResult> {
+export async function runGate(ctx: RunContext, name: string, opts: { failFast?: boolean; /** False for a read that must leave nothing behind: the envelope is not kept (NS-521). */ keep?: boolean; /** The order to run them in, by position, instead of the one recorded times give (a test's). */ order?: number[] } = {}): Promise<GateResult> {
   ctx = entering(ctx);
   const gate = gates(ctx.config)[name];
   if (!gate) throw new Error(`no gate named ${name} (gates: ${Object.keys(gates(ctx.config)).join(", ")})`);
@@ -243,7 +250,6 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
   const requirements: RequirementResult[] = [];
   const mode = opts.failFast ? "fail-fast" : (gate.mode ?? "collect");
   if (mode !== "collect" && mode !== "fail-fast") throw new Error(`gate ${name}: mode must be "fail-fast" or "collect", not "${mode}"`);
-  let blocker: string | undefined;
   const progress = gateProgress(name);
   const gateStarted = performance.now();
   const declared = gate.requires ?? [];
@@ -251,22 +257,28 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
   const times = readTimes(file);
   const timed: Record<string, number> = {};
   const ran = new Map<number, RequirementResult>();
-  for (const i of runOrder(declared, times, mode === "fail-fast" ? 40 : 1000)) {
+  const trace: Trace = { mode, ran: [] };
+  for (const i of opts.order ?? runOrder(declared, times, mode === "fail-fast" ? 40 : 1000)) {
     const req = declared[i]!;
-    if (blocker) {
-      ran.set(i, { requirement: req, passed: false, detail: [`blocked by ${blocker}`], outcome: "unknown", causes: ["blocked"], notRun: true, blockedBy: blocker });
-      continue;
-    }
     const ended = progress?.(req.trim());
     const began = performance.now();
     const r = await requirement(ctx, req.trim(), name);
     ended?.(r);
     // A task that really ran leaves its time for the next gate's ordering; one answered from a cache says nothing about its cost.
     if (req.trim().startsWith("repo:") && !r.observations?.some((o) => o.execution === "reused")) timed[`${TIMES}${req.trim()}`] = Math.round(performance.now() - began);
-    ran.set(i, { requirement: req, ...r, outcome: r.outcome ?? (r.passed ? "holds" : "fails") });
-    if (mode === "fail-fast" && !r.passed) blocker = req.trim();
+    const outcome = r.outcome ?? (r.passed ? "holds" : "fails");
+    ran.set(i, { requirement: req, ...r, outcome });
+    trace.ran.push({ position: i, outcome });
+    if (mode === "fail-fast" && outcome !== "holds") break;
   }
-  requirements.push(...declared.map((_, i) => ran.get(i)!));
+  // NS-699: judged from the trace, as a replay of it is.
+  for (const t of judgeTrace(declared.length, trace).requirements) {
+    if (t.blockedBy === undefined) requirements.push(ran.get(t.position)!);
+    else {
+      const blocker = declared[t.blockedBy]!.trim();
+      requirements.push({ requirement: declared[t.position]!, passed: false, detail: [`blocked by ${blocker}`], outcome: "unknown", causes: ["blocked"], notRun: true, blockedBy: blocker });
+    }
+  }
   if (file && Object.keys(timed).length) {
     try {
       mkdirSync(join(file, ".."), { recursive: true });
@@ -283,10 +295,11 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
     rule: r.requirement,
     outcome: r.outcome!,
     evidence: (r.observations ?? []).map((o) => o.id),
+    ...(r.witnesses?.length ? { witnesses: r.witnesses } : {}),
     explanation: r.passed ? [] : r.detail.length ? r.detail : ["failed"],
     ...(r.passed ? {} : { causes: r.causes ?? (r.outcome === "fails" ? (["product"] as Cause[]) : ["broke" as Cause]), ...(r.next?.length ? { next: r.next } : {}) }),
   }));
-  const evidence = envelope(ctx.revision, observations, verdicts);
+  const evidence: Envelope = { ...envelope(ctx.revision, observations, verdicts), trace };
   if (opts.keep !== false) (await import("./facts.ts")).keepEvidence(ctx.root, name === "verify" ? "verify" : `gate:${name}`, evidence);
   // Only the verify gate's passing verdict accepts a provider snapshot (facts.ts acceptSnapshot, NS-394); any other gate leaves it.
   if (opts.keep !== false && ctx.config.provider) (await import("./facts.ts")).acceptSnapshot(ctx.root, await factsOf(ctx), name, outcomeOf(verdicts));

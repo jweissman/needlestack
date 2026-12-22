@@ -58,10 +58,39 @@ export interface Verdict {
   evidence: string[];
   /** Why, in words; empty when it holds. */
   explanation: string[];
+  /** The ids that show it does not hold, when it is a claim about items (NS-695). */
+  witnesses?: string[];
   /** Each distinct cause when it does not hold: "product" only when the software itself is wrong (NS-324). */
   causes?: Cause[];
   /** The smallest commands that would move it: re-run one check, look at one boundary. */
   next?: string[];
+}
+
+/** The requirements a gate ran, in the order it ran them, by their place in its list (names may repeat) (NS-699). */
+export interface Trace {
+  mode: "fail-fast" | "collect";
+  ran: { position: number; outcome: Outcome }[];
+}
+
+/** What a trace establishes for each declared requirement. A blocked one was not run: unknown, naming the one that stopped the gate. */
+export type Traced = { position: number; outcome: Outcome; blockedBy?: number };
+
+/**
+ * Judges a gate from its trace alone, running nothing: the same function that judged it when it ran. In fail-fast mode the first requirement that does not
+ * hold blocks every one not yet run, so the order decides whether a refusal is a failure or only an unknown.
+ */
+export function judgeTrace(count: number, trace: Trace): { requirements: Traced[]; outcome: Outcome } {
+  const stop = trace.mode === "fail-fast" ? trace.ran.findIndex((s) => s.outcome !== "holds") : -1;
+  if (stop >= 0 && stop !== trace.ran.length - 1) throw new Error(`the trace runs on after requirement ${trace.ran[stop]!.position + 1} stopped a fail-fast gate`);
+  const ran = new Map(trace.ran.map((s) => [s.position, s.outcome]));
+  if (ran.size !== trace.ran.length || [...ran.keys()].some((p) => p < 0 || p >= count)) throw new Error("the trace names a requirement twice, or one the gate does not have");
+  const requirements = Array.from({ length: count }, (_, position): Traced => {
+    const outcome = ran.get(position);
+    if (outcome) return { position, outcome };
+    if (stop < 0) throw new Error(`requirement ${position + 1} was not run, and nothing blocked it`);
+    return { position, outcome: "unknown", blockedBy: trace.ran[stop]!.position };
+  });
+  return { requirements, outcome: outcomeOf(requirements) };
 }
 
 export interface Envelope {
@@ -72,6 +101,8 @@ export interface Envelope {
   inputs?: string;
   observations: Observation[];
   verdicts: Verdict[];
+  /** For a gate: what it ran and in what order, which `judgeTrace` judges again (NS-699). */
+  trace?: Trace;
 }
 
 /** Fails if any verdict fails; otherwise unknown if any is unknown; otherwise holds. */

@@ -1,6 +1,6 @@
 import { collecting } from "./observation.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -82,10 +82,12 @@ test("a provider that fails is a fault every reader sees in the same command", a
 test("a read-only lint, after a snapshot with items was accepted, calls the lost items an error, not a beginning (Kyrie, PR #2)", async () => {
   expect((await verify(context())).failures).toEqual([]);
   const { lint } = await import("./lint.ts");
+  // What verify accepted is named by the manifest; the result it names is gone.
   const { localState } = await import("./ledger.ts");
-  rmSync(localState(root, "providers"), { recursive: true, force: true });
+  const { readAcceptedManifest } = await import("./providers.ts");
+  rmSync(localState(root, `providers/${readAcceptedManifest(root)!.generation}`), { recursive: true });
   const r = await lint(root, config());
-  expect(r.errors.find((e) => e.rule === "missing-source")?.message).toContain("the accepted snapshot held 2 items");
+  expect(r.errors.find((e) => e.rule === "missing-source")?.message).toContain("the accepted result cannot be read");
 });
 
 // NS-316 (Kyrie's N2): configured provider data fails closed.
@@ -273,7 +275,7 @@ test("identity is authored: a pin whose claim and proof move keeps its ID, and i
 });
 
 // NS-394: one acceptance rule. Only the verify gate's passing verdict accepts a provider snapshot.
-const snapshotFile = () => join(root, ".git", "haystack", "snapshot.json");
+const snapshotFile = () => join(root, ".git", "haystack", "providers", "accepted.json");
 
 test("a non-verify gate that passes does not accept a provider snapshot", async () => {
   const g = await runGate(context(), "lintFirst");
@@ -298,7 +300,7 @@ test("only the verify gate's passing verdict accepts: a failed verify leaves the
   expect(acceptSnapshot(root, facts, "verify", "unknown")).toBeUndefined();
   expect(existsSync(snapshotFile())).toBe(false);
   expect((await verify(context())).failures).toEqual([]);
-  expect(JSON.parse(readFileSync(snapshotFile(), "utf8")).by).toBe("verify");
+  expect(JSON.parse(readFileSync(snapshotFile(), "utf8")).snapshot.by).toBe("verify");
 });
 
 test("verify says how long a slow provider took, or that its kept answer was reused (NS-694)", async () => {
@@ -344,4 +346,148 @@ test("a read keys a provider as its run did, its environment and age included (N
     if (was === undefined) delete process.env.NS298_TOWN;
     else process.env.NS298_TOWN = was;
   }
+});
+
+// The kernel review's points 1, 3 and 4 (docs/design/2026-12-22-haystack-kernel-review.md).
+const red = (...ids: string[]) => provider({ items: ids.map(item), pins: [{ ...pin("travel/gold"), holds: false }] });
+const green = (...ids: string[]) => provider({ items: ids.map(item), pins: [pin("travel/gold")] });
+
+test("one selection, with its basis: provisional, unavailable with its fault, accepted beside a newer attempt, and a whole empty provider (NS-698)", async () => {
+  const { lastAttempt, selectProviders } = await import("./providers.ts");
+  const { readRegister } = await import("./register.ts");
+  // The provider's own body does not count runs, so this one does.
+  const counted = (write: () => void) => {
+    write();
+    writeFileSync(join(root, "provide.sh"), `echo run >> runs.log\n${readFileSync(join(root, "provide.sh"), "utf8")}`);
+  };
+  const read = async () => {
+    const before = runs();
+    const [s] = selectProviders(root, ["specs"]);
+    const reg = await readRegister(root, config().register);
+    expect(runs()).toBe(before); // a read never runs the provider
+    expect(reg.items.map((i) => i.id)).toEqual((s!.result?.items ?? []).map((i) => i.id));
+    return [s!.basis, reg.items.map((i) => i.id), s!.fault];
+  };
+  expect(await read()).toEqual(["unavailable", [], "no items yet"]);
+  counted(() => red("MG-1", "MG-2"));
+  await verify(context());
+  expect(await read()).toEqual(["provisional", ["MG-1", "MG-2"], undefined]);
+  counted(() => provider({ summary: { items: 9 }, items: [item("MG-1")], pins: [] }));
+  await verify(context());
+  const [basis, ids, fault] = await read();
+  expect([basis, ids]).toEqual(["unavailable", []]);
+  expect(fault).toStartWith("its last run had a fault: ");
+  counted(() => green("MG-1", "MG-2"));
+  expect((await verify(context())).failures).toEqual([]);
+  expect(await read()).toEqual(["accepted", ["MG-1", "MG-2"], undefined]);
+  // A newer run at fault takes nothing away, and its fault is still there to read.
+  counted(() => provider({ summary: { items: 9 }, items: [item("MG-3")], pins: [] }));
+  await verify(context());
+  expect(await read()).toEqual(["accepted", ["MG-1", "MG-2"], undefined]);
+  expect(lastAttempt(root, "specs")!.faults).not.toEqual([]);
+  // The accepted result cannot be read: a fault, and the last run does not stand in for it.
+  const { readAcceptedManifest } = await import("./providers.ts");
+  const file = readAcceptedManifest(root)!.providers.specs!;
+  writeFileSync(join(root, ".git/haystack/providers", file), "{ torn");
+  expect(await read()).toEqual(["unavailable", [], `the accepted result cannot be read (providers/${file})`]);
+  writeFileSync(snapshotFile(), "{ torn");
+  expect(await read()).toEqual(["unavailable", [], "what verify accepted cannot be read (providers/accepted.json)"]);
+});
+
+test("a provider with no items is an empty register, not one that could not be read (NS-698)", async () => {
+  const { selectProviders } = await import("./providers.ts");
+  const { readRegister } = await import("./register.ts");
+  const read = async () => [selectProviders(root, ["specs"])[0]!.basis, (await readRegister(root, config().register)).faults];
+  provider({ items: [], pins: [{ ...pin("travel/gold"), holds: false }] });
+  await verify(context());
+  expect(await read()).toEqual(["provisional", []]);
+  provider({ items: [], pins: [pin("travel/gold")] });
+  await verify(context());
+  expect(await read()).toEqual(["accepted", []]);
+});
+
+test("a read of a result nothing accepted says whether its inputs changed since, and shows the same rows (NS-697)", async () => {
+  const { freshenProvided } = await import("./providers.ts");
+  const { staleNotes } = await import("./staleness.ts");
+  const { readRegister } = await import("./register.ts");
+  const cfg = { ...config(), provider: { specs: { command: "sh provide.sh", inputs: ["fold.txt"] } } } as unknown as HaystackConfig;
+  // The revision as a command carries it: git's short form.
+  const short = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root }).stdout.toString().trim();
+  const asked = (): RunContext => ({ ...context(), config: cfg, revision: short });
+  const read = async (c = cfg) => {
+    await freshenProvided(root, c);
+    const n = staleNotes()[0];
+    return [n?.basis, n?.inputs, (await readRegister(root, c.register)).items.map((i) => i.id)];
+  };
+  writeFileSync(join(root, "fold.txt"), "one\n");
+  red("MG-1", "MG-2");
+  await verify(asked());
+  expect(await read()).toEqual(["provisional", "match", ["MG-1", "MG-2"]]);
+  writeFileSync(join(root, "fold.txt"), "two\n");
+  expect(await read()).toEqual(["provisional", "changed", ["MG-1", "MG-2"]]);
+  expect(staleNotes()[0]!.reason).toBe("verify has not passed here yet, so nothing is accepted; inputs changed since that run");
+  // One that declares no inputs has nothing to compare.
+  expect(await read(config())).toEqual(["provisional", "unknown", ["MG-1", "MG-2"]]);
+  // Accepted and unchanged says nothing; changed says so.
+  green("MG-1", "MG-2");
+  await verify(asked());
+  expect(await read()).toEqual([undefined, undefined, ["MG-1", "MG-2"]]);
+  writeFileSync(join(root, "fold.txt"), "three\n");
+  expect(await read()).toEqual(["accepted", "changed", ["MG-1", "MG-2"]]);
+});
+
+test("rows and what is said of them are one publication: a verify stopped before or after its rename leaves them agreeing (NS-696)", async () => {
+  const { acceptedSnapshot } = await import("./facts.ts");
+  const { lastProvided } = await import("./providers.ts");
+  const both = () => [lastProvided(root, config())[0]?.items?.length, acceptedSnapshot(root)?.providers[0]!.items];
+  expect(both()).toEqual([undefined, undefined]);
+  // The first publication, over a record an older hs left beside it.
+  mkdirSync(join(root, ".git/haystack"), { recursive: true });
+  writeFileSync(join(root, ".git/haystack/snapshot.json"), JSON.stringify({ schema: 1, providers: [{ items: 40 }] }));
+  green("MG-1", "MG-2");
+  expect((await verify(context())).failures).toEqual([]);
+  expect(both()).toEqual([2, 2]);
+  expect(existsSync(join(root, ".git/haystack/snapshot.json"))).toBe(false);
+  // Stopped after the results are written, before the manifest is renamed over: the previous acceptance, whole.
+  green("MG-1", "MG-2", "MG-3");
+  const fs = await import("node:fs");
+  const was = readFileSync(snapshotFile(), "utf8");
+  rmSync(snapshotFile());
+  mkdirSync(join(snapshotFile(), "held"), { recursive: true }); // a rename cannot replace a directory that holds something
+  expect(await verify(context()).then(() => "ran", () => "stopped")).toBe("stopped");
+  rmSync(snapshotFile(), { recursive: true });
+  fs.writeFileSync(snapshotFile(), was);
+  expect(both()).toEqual([2, 2]);
+  // Stopped after the rename, before the old record is removed: the new one, whole, whatever that record says.
+  expect((await verify(context())).failures).toEqual([]);
+  writeFileSync(join(root, ".git/haystack/snapshot.json"), was);
+  expect(both()).toEqual([3, 3]);
+  // A verify that fails changes neither.
+  red("MG-1");
+  expect((await verify(context())).failures).not.toEqual([]);
+  expect(both()).toEqual([3, 3]);
+});
+
+test("an acceptance names the configuration the command read, not the file as it is when it is written (NS-696)", async () => {
+  const { acceptedSnapshot } = await import("./facts.ts");
+  const { context: contextOf } = await import("./commands/kit.ts");
+  const { setDigest } = await import("./providers.ts");
+  const text = `atlas = "atlas.md"\n\n[register]\nsources = ["provider:specs"]\n\n[provider.specs]\ncommand = "sh provide.sh"\n`;
+  writeFileSync(join(root, ".haystack"), text);
+  green("MG-1");
+  // The provider edits .haystack while verify runs.
+  writeFileSync(join(root, "provide.sh"), `echo '# edited' >> .haystack\n${readFileSync(join(root, "provide.sh"), "utf8")}`);
+  expect((await verify(collecting<RunContext>(await contextOf(root)))).failures).toEqual([]);
+  expect(readFileSync(join(root, ".haystack"), "utf8")).not.toBe(text);
+  expect(acceptedSnapshot(root)!.config).toBe(setDigest([text]));
+});
+
+test("a register rule cites which result of a provider its rows came from (NS-695)", async () => {
+  green("MG-1");
+  const cfg = { ...config(), gate: { g: { requires: ["register: no open P0", "register: no open P1"] } } } as unknown as HaystackConfig;
+  const g = await runGate({ ...context(), config: cfg }, "g");
+  const seen = g.evidence!.observations.filter((o) => o.id === "register");
+  expect(seen).toHaveLength(1);
+  expect(seen[0]!.value).toMatchObject({ items: 1, coverage: "whole", sources: [{ source: "provider:specs", items: 1, read: "whole", result: { revision: expect.any(String), at: expect.any(String) } }] });
+  expect(g.evidence!.verdicts.map((v) => v.evidence)).toEqual([["register"], ["register"]]);
 });

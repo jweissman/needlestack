@@ -98,6 +98,13 @@ mode = "collect"                          # or "fail-fast"; optional, collect is
   in the terminal, `--json` (`notRun`, `blockedBy`; the verdict is `unknown` with cause
   `blocked`) and the receipt. Work that did not run never makes a gate pass, and it is not
   counted as a failure. Providers still hydrate once, before the first requirement.
+- **What a verdict cites.** Each verdict names the observations it was judged over, by id, in the
+  same envelope. Every register rule cites one `register` observation: the configured sources, how
+  much of each was read, and which provider result was used; a failing one also names the items that
+  show it (`witnesses`). A `repo:` task that ran is an observation too.
+- **The order is evidence.** The envelope's `trace` lists what ran, in order, by position in
+  `requires`. In a `fail-fast` gate the order decides the answer: an unknown first is unknown, a
+  failure first is failed. The verdicts can be judged again from the trace without running anything.
 - **`haystack gate NAME`** runs one gate and reports each requirement's verdict; it exits
   non-zero if the gate fails. **`haystack gate`** lists the gates.
 - **`verify` is a gate:** if `[gate.verify]` is not defined, it means

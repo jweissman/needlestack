@@ -26,7 +26,7 @@ export interface Store {
 }
 
 export const STORES: Store[] = [
-  { path: "snapshot.json", class: "authority", version: 1, what: "the accepted facts: providers, register, atlas, at a revision" },
+  { path: "snapshot.json", class: "authority", version: 1, what: "what was accepted, as an hs before 0.3.16 kept it; now in providers/accepted.json, and removed by the next passing verify (NS-696)" },
   { path: "evidence", class: "evidence", version: 1, what: "the last envelope of each check (verify), with its observations" },
   { path: "providers", class: "evidence", version: 1, what: "each provider's last result and attempt" },
   { path: "cache.json", class: "cache", version: 1, what: "check results, reused while their declared inputs are unchanged" },

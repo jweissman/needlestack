@@ -34,7 +34,7 @@ describe("the adoption candidate, from a fresh clone", () => {
   const read = (path: string) => Bun.file(join(clone, path)).text();
   const write = (path: string, text: string) => Bun.write(join(clone, path), text);
   const state = (root: string, path: string) => join(git(root, "rev-parse", "--absolute-git-dir").stdout.toString().trim(), "haystack", path);
-  const snapshot = (root = clone) => JSON.parse(readFileSync(state(root, "snapshot.json"), "utf8"));
+  const snapshot = (root = clone) => JSON.parse(readFileSync(state(root, "providers/accepted.json"), "utf8")).snapshot;
 
   beforeAll(async () => {
     origin = fixture({}, "magpie");

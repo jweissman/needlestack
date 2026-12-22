@@ -11,7 +11,7 @@ import { observing } from "./observation.ts";
 // first for another to see the items ("pins before lint"), and a provider runs once however many ask. Read-only views
 // (stats, health) keep reading the last kept result and never run a provider.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { headOf } from "./head.ts";
@@ -21,7 +21,7 @@ import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -36,6 +36,8 @@ export interface Facts {
   /** What each provider printed, with its input digest: the attempted snapshot. */
   outputs: ProviderOutput[];
   created: string;
+  /** sha256 of .haystack as this command read it (NS-696): an edit made while it runs is not what it judged by. */
+  config: string;
 }
 
 export interface FactsContext {
@@ -48,6 +50,8 @@ export interface FactsContext {
   /** The observation policy (observation.ts): a read never starts a provider, whoever built the context. */
   policy?: "collect" | "observe";
   run?: boolean;
+  /** The .haystack text `config` was parsed from, empty without one. */
+  configText?: string;
 }
 
 const memo = new WeakMap<FactsContext, Map<boolean, Promise<Facts>>>();
@@ -66,12 +70,22 @@ export function hydrate(ctx: FactsContext, run: ProviderRun["run"], fresh = !!ct
   return facts;
 }
 
+/** The digest of the .haystack text the command read; of the file as it is now when the caller did not carry it. */
+function configDigest(ctx: FactsContext): string {
+  let text = ctx.configText;
+  try {
+    text ??= readFileSync(`${ctx.root}/.haystack`, "utf8");
+  } catch {}
+  return text ? setDigest([text]) : "";
+}
+
 async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean): Promise<Facts> {
+  const config = configDigest(ctx);
   if (ctx.reuseOnly || observing(ctx)) {
     const saved = new Map(lastProvided(ctx.root, ctx.config).map((result) => [result.provider, result]));
-    const providers = await Promise.all(providersOf(ctx.config).map(async ([name, config]): Promise<ProviderResult> => {
+    const providers = await Promise.all(providersOf(ctx.config).map(async ([name, declared]): Promise<ProviderResult> => {
       const prior = saved.get(name);
-      const key = await providerKey(ctx.root, name, config, ctx.revision);
+      const key = await providerKey(ctx.root, name, declared, ctx.revision);
       if (prior && !prior.faults.length && (key ? prior.input === key : prior.revision === ctx.revision)) return prior;
       return { provider: name, revision: ctx.revision, at: new Date().toISOString(), pins: [], proofs: {}, faults: [`provider ${name}: no accepted result for current inputs`] };
     }));
@@ -79,7 +93,7 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
     const caps = Object.fromEntries(providers.map((result) => [result.provider, result.capabilities]));
     const register = await readRegister(ctx.root, ctx.config.register, providers.length ? provided : undefined);
     const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, caps);
-    return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs: [], created: new Date().toISOString() };
+    return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs: [], created: new Date().toISOString(), config };
   }
   // NS-694: git status answers while the provider runs, not before it: together they take as long as the longer.
   const asked = providersOf(ctx.config).length ? prefetch(ctx.root, statusJob) : undefined;
@@ -104,7 +118,7 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
   const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
   // Attempted: kept as each provider's attempt. Accepted only when the command's verdict passes (acceptFacts).
   const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config, false);
-  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs, created: new Date().toISOString() };
+  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs, created: new Date().toISOString(), config };
 }
 
 /**
@@ -125,6 +139,7 @@ export interface AcceptedSnapshot {
   providers: { name: string; schema: 1; input?: string; items: number; pins: number; capabilities: number; item_set: string; pin_set: string; capability_set: string; at: string }[];
 }
 
+/** Where an hs before NS-696 kept the snapshot, in a second write: read only while the manifest beside it is one that hs wrote. */
 const snapshotPath = (root: string) => localState(root, "snapshot.json");
 
 /**
@@ -143,15 +158,11 @@ export function acceptSnapshot(root: string, facts: Facts, gate: string, outcome
 function acceptFacts(root: string, facts: Facts, by: string): AcceptedSnapshot | undefined {
   if (!facts.providers.length || facts.providers.some((p) => p.faults.length) || !haystackDir(root)) return undefined;
   const t = toolVersion();
-  let config = "";
-  try {
-    config = setDigest([readFileSync(`${root}/.haystack`, "utf8")]);
-  } catch {}
   const snapshot: AcceptedSnapshot = {
     schema: 1,
     revision: facts.revision,
     tool: `${t.version}@${t.revision}`,
-    config,
+    config: facts.config,
     by,
     created: facts.created,
     accepted: new Date().toISOString(),
@@ -172,17 +183,16 @@ function acceptFacts(root: string, facts: Facts, by: string): AcceptedSnapshot |
       };
     }),
   };
-  // One generation: the results are written once, then one manifest names them (NS-608). The identity record follows.
-  publishAccepted(root, facts.providers);
-  const path = snapshotPath(root);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.next`, JSON.stringify(snapshot, null, 2));
-  renameSync(`${path}.next`, path);
+  // One generation, and one manifest naming it: that rename publishes the rows and what is said of them together (NS-608, NS-696).
+  publishAccepted(root, facts.providers, undefined, snapshot);
+  rmSync(snapshotPath(root), { force: true }); // an older hs kept it apart; nothing reads it once the manifest says it
   return snapshot;
 }
 
 /** The last accepted snapshot's identity, if any. */
 export function acceptedSnapshot(root: string): AcceptedSnapshot | undefined {
+  const manifest = readAcceptedManifest(root);
+  if (manifest && "snapshot" in manifest) return (manifest.snapshot as AcceptedSnapshot | null) ?? undefined;
   const p = snapshotPath(root);
   if (!existsSync(p)) return undefined;
   try {

@@ -246,4 +246,17 @@ format it likes (magpie's are `spec/limits.mag`). A manifest may list them as
 
 ## Reads and changed inputs
 
-A read that uses a provider's items (`hs register`, `atlas`, `stats` and the rest) compares the digest of the provider's declared `inputs` with the one its last result was made from. If they differ, hs re-runs that provider alone, answers from the fresh result, keeps it, and prints `hs: provider NAME: its inputs changed since the last snapshot; re-ran it (2.1s)` on stderr. If the re-run fails, the answer comes from the snapshot and says so (with `--json`, a top-level `stale`). The native `hsr` answers only where no provider is declared, and hands every other repository to hs.
+A read (`hs register`, `atlas`, `stats` and the rest) never runs a provider. What it shows of each one has a **basis**, chosen in this order (NS-698):
+
+| Basis | When | Shown |
+| --- | --- | --- |
+| `accepted` | `accepted.json` names a result that can be read | that result, even when a newer run exists |
+| `unavailable` | `accepted.json`, or the result it names, cannot be read | nothing, and the fault; the last run does not stand in for it |
+| `provisional` | verify has accepted nothing yet, and the last run had no fault | the last run's result (none is an empty register, not a fault) |
+| `unavailable` | the provider has not run here, or its last run had a fault | nothing, and which of the two |
+
+Whether the declared `inputs` changed since that result was made is said apart from its basis (NS-697): `match`, `changed`, or `unknown` when the provider declares none. An edit never changes the basis or the rows. A read says so on stderr when the result is not an accepted one of the current inputs, and `hs register --json` carries it as `providers`: `provider`, `basis`, `inputs`, `snapshot_revision` and `reason` for each (`stale` is the first of them).
+
+`accepted.json` also holds what was accepted: the counts and set digests of each provider, the revision, the tool, and the digest of `.haystack` as the command read it. One rename publishes the rows and that record together (NS-696), so `hs stats` never counts one acceptance while `hs register` lists another.
+
+The native `hsr` answers only where no provider is declared, and hands every other repository to hs.
