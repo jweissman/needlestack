@@ -24,7 +24,7 @@ pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> 
     static CLOSED: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?m)^_Closed on \d{4}-\d{2}-\d{2}").unwrap());
     static STREAM: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^## (\S+)(?:\s+[—-]\s+(.*))?$").unwrap());
+        LazyLock::new(|| Regex::new(r"^## (\S.*?)(?:\s+[—-]\s+(.*))?\s*$").unwrap());
     static ITEM: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)").unwrap());
     let dir = directory(config);
@@ -57,6 +57,8 @@ pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> 
                     ids.push(item[1].to_owned());
                 }
             }
+            // A heading of several words is a stream when items are under it, and prose when none are.
+            streams.retain(|(name, ids)| !ids.is_empty() || !name.contains(char::is_whitespace));
             Some(Sprint {
                 id: head[1].to_owned(),
                 path: Path::new(dir).join(name).to_string_lossy().into_owned(),

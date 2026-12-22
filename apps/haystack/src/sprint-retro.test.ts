@@ -23,6 +23,9 @@ test("answers: sections by question (whole or first sentence); an unknown headin
   expect(a.get(Q[2]!)).toBe("mostly\n- a");
   expect(a.has(Q[1]!)).toBe(false);
   expect(() => parseAnswers("## Something else\nx", Q)).toThrow(/not a question/);
+  // NS-684: a deeper heading answers too, and text under no question is refused, not dropped.
+  expect(parseAnswers("# Retro\n\n### What went well?\nfast\n#### detail\nmore\n", Q).get(Q[0]!)).toBe("fast\n#### detail\nmore");
+  expect(() => parseAnswers("### Went well\nfast\n", Q)).toThrow(/under no question: "### Went well"/);
   expect(actionsOf("prose\n- do x\n  - nested\n-\n- do y")).toEqual(["do x", "do y"]);
 });
 

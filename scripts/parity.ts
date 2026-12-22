@@ -338,7 +338,7 @@ export function sprintShapes(): [string, string][] {
     writeFileSync(register, readFileSync(register, "utf8").replace("| OR-10 | Adding zero fruit was silently allowed | defect | closed |", "| OR-10 | Adding zero fruit was silently allowed | defect | wontfix |"));
     if (streams) writeFileSync(join(root, ".haystack"), `${readFileSync(join(root, ".haystack"), "utf8")}\n[stream.work]\nabout = "the work"\nwhere = "state = open"\n`);
     mkdirSync(join(root, "docs/sprints"), { recursive: true });
-    const file = [`# Sprint S-1: ${start} → ${end}`, "", "## work — the work", "", "- [ ] **OR-2** P1 requirement: one", "- [x] **OR-9** P1 requirement: two", "- [ ] **OR-8** held", "- [ ] **OR-10** wontfix", "- [ ] **OR-99** not in the register", "", "## 🍎stand", "", "- [ ] **OR-5** a defect", "- [ ] **OR-6** another", "", "## Review", "", "- [ ] **OR-3** not a stream", ""].join("\n");
+    const file = [`# Sprint S-1: ${start} → ${end}`, "", "## work — the work", "", "- [ ] **OR-2** P1 requirement: one", "- [x] **OR-9** P1 requirement: two", "- [ ] **OR-8** held", "- [ ] **OR-10** wontfix", "- [ ] **OR-99** not in the register", "", "## 🍎stand", "", "- [ ] **OR-5** a defect", "- [ ] **OR-6** another", "", "## How we work", "", "prose", "", "## honest gates — said plainly", "", "- [ ] **OR-4** two words", "", "## Review", "", "- [ ] **OR-3** not a stream", ""].join("\n");
     writeFileSync(join(root, "docs/sprints/S-1.md"), closed ? `${file}\n_Closed on ${end}_\n` : file);
     sh(root, ["git", "add", "-A"]);
     sh(root, ["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", "commit", "-qm", "sprint"]);

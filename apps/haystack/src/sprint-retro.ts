@@ -322,21 +322,26 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 /** A heading names a question by its whole text, or by its first sentence (up to the first "?"). */
 const names = (heading: string, q: string) => norm(heading) === norm(q) || (q.includes("?") && norm(heading) === norm(q.slice(0, q.indexOf("?") + 1)));
 
-/** `## <question>` sections of an answers file. A heading that is not a question is an error: an answer is never dropped quietly. */
+/**
+ * The answers file's sections, each under a heading (`##` to `####`) that names a question. A `##` that names none is an error, and so is
+ * text before the first question, a `# title` aside: an answer is never dropped quietly (NS-684). A deeper heading that names none is part of its answer.
+ */
 export function parseAnswers(text: string, questions: string[]): Map<string, string> {
   const out = new Map<string, string>();
   let cur: string | undefined;
   let body: string[] = [];
   const flush = () => { if (cur !== undefined) out.set(cur, body.join("\n").trim()); };
+  const refuse = (what: string) => new Error(`the answers file has ${what}. The questions are:\n${questions.map((x) => `  ## ${x}`).join("\n")}`);
   for (const line of text.split("\n")) {
-    const h = /^## (.+?)\s*$/.exec(line);
-    if (h) {
+    const h = /^(#{2,4}) (.+?)\s*$/.exec(line);
+    const q = h && questions.find((x) => names(h[2]!, x));
+    if (h?.[1] === "##" && !q) throw refuse(`a section "${h[2]}" that is not a question`);
+    if (q) {
       flush();
-      const q = questions.find((x) => names(h[1]!, x));
-      if (!q) throw new Error(`the answers file has a section "${h[1]}" that is not a question. The questions are:\n${questions.map((x) => `  ## ${x}`).join("\n")}`);
       cur = q;
       body = [];
     } else if (cur !== undefined) body.push(line);
+    else if (line.trim() && !/^# /.test(line)) throw refuse(`text under no question: "${line.trim().slice(0, 60)}"`);
   }
   flush();
   return out;

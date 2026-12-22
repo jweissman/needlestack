@@ -75,3 +75,8 @@ test("a cycle: what was done, what carries over first in its stream, what is lef
   expect(frozen.closed).toBe("2026-12-07");
   expect(frozen.streams.map((x) => x.name)).toEqual(["q"]);
 });
+
+test("a sprint's heading may have several words: a stream when items are under it, prose when none are", () => {
+  const s = parseSprint("# Sprint S-3: 2026-12-01 → 2026-12-07\n\n## How we work\n\nprose\n\n## honest gates — said plainly\n\n- [ ] **D-1** x\n\n## empty\n", "x")!;
+  expect(s.streams).toEqual([{ name: "honest gates", about: "said plainly", ids: ["D-1"] }, { name: "empty", about: undefined, ids: [] }]);
+});
