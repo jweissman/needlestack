@@ -1,0 +1,214 @@
+// The warehouse (NS-658, docs/decisions/2026-12-21-a-warehouse-of-facts.md): what happened, kept in one SQLite file so
+// history can be joined and counted. It is a projection: the append-only stores and git are the source, every row names
+// its source, and deleting facts.db loses nothing. Only a command that asks a question of history opens it; everyday
+// reads (hs, next, register, stats) must not import this module, so they never load SQLite.
+
+import { Database } from "bun:sqlite";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { commonDirOf } from "./gitmemo.ts";
+import { registerVersions, transitions } from "./history.ts";
+import { haystackDir, isPure } from "./state.ts";
+
+export const SCHEMA = 1;
+export const FILE = "facts.db";
+/** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
+const HEAD = 256;
+
+const TABLES = `
+create table source (path text primary key, bytes integer not null, head text not null, read_at text not null);
+create table receipt (key text primary key, source text not null, run text, capability text, status text, revision text, runner text, origin text,
+  at text, inputs text, duration_ms real, execution text, ending text, exit_code integer, digest text);
+create table reading (key text primary key, source text not null, kind text, name text, at text, revision text, value real, holds integer, cached integer);
+create table queue_event (key text primary key, source text not null, entry text, kind text, at text, by text, from_state text, to_state text, reason text);
+create table landing (key text primary key, source text not null, at text, trunk text, status text, base text, head text, gate_runs integer, gate_passed integer, gate_ms real);
+create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
+create table item_event (source text not null, item text, change text, from_state text, to_state text, at text, sha text, kind text, what text, subject text);
+create index receipt_at on receipt (capability, at);
+create index reading_at on reading (kind, name, at);
+create index queue_entry on queue_event (entry, at);
+create index landing_item on landing_change (item);
+create index item_at on item_event (item, at);
+`;
+/** The tables that hold facts, in the order hs facts lists them. */
+export const FACT_TABLES = ["receipt", "reading", "queue_event", "landing", "landing_change", "item_event"] as const;
+
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+const num = (v: unknown) => (typeof v === "number" ? v : null);
+const bit = (v: unknown) => (typeof v === "boolean" ? Number(v) : null);
+
+interface Log {
+  file: string;
+  table: "receipt" | "reading" | "queue_event";
+  columns: number;
+  row(o: Record<string, any>): (string | number | null)[];
+}
+
+const receiptRow: Log["row"] = (o) => [
+  str(o.run), str(o.capability), str(o.status), str(o.revision), str(o.runner), str(o.origin), str(o.finished_at), str(o.inputs),
+  num(o.support?.duration_ms), str(o.support?.execution), str(o.support?.ending), num(o.support?.exit_code ?? o.digest?.exit_code), JSON.stringify(o.digest ?? {}),
+];
+/** The archive comes after receipts.ndjson: a line in both (a trim caught halfway) then belongs to the archive, which is never rewritten. */
+const LOGS: Log[] = [
+  { file: "receipts.ndjson", table: "receipt", columns: 13, row: receiptRow },
+  { file: "receipts-archive.ndjson", table: "receipt", columns: 13, row: receiptRow },
+  // Readings from before the rename are measures (measure.ts reads them so too).
+  { file: "readings.ndjson", table: "reading", columns: 7, row: (o) => [o.kind === "metric" ? "measure" : str(o.kind), str(o.name), str(o.at), str(o.revision), num(o.value), bit(o.holds), bit(o.cached)] },
+  { file: "landing-queue.ndjson", table: "queue_event", columns: 7, row: (o) => [str(o.id), str(o.kind), str(o.at), str(o.by), str(o.from), o.kind === "entry" ? "queued" : str(o.to), str(o.reason)] },
+];
+
+const hash = (s: string | Uint8Array) => new Bun.CryptoHasher("sha1").update(s).digest("hex");
+
+/** From byte `from` to the last whole line: a line still being written waits for the next refresh. */
+function tail(path: string, known?: { bytes: number; head: string }): { reset: boolean; text: string; bytes: number; head: string } {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const read = (at: number, n: number) => {
+      const b = Buffer.alloc(n);
+      let got = 0;
+      while (got < n) {
+        const r = readSync(fd, b, got, n - got, at + got);
+        if (!r) break;
+        got += r;
+      }
+      return b.subarray(0, got);
+    };
+    // The head is hashed over as many bytes as were there before, so a short log that grew is still the same log.
+    const same = known && known.bytes <= size && hash(read(0, Math.min(HEAD, known.bytes))) === known.head;
+    const from = same ? known.bytes : 0;
+    const fresh = read(from, size - from);
+    const whole = fresh.subarray(0, fresh.lastIndexOf(10) + 1);
+    const bytes = from + whole.length;
+    return { reset: !!known && !same, text: whole.toString("utf8"), bytes, head: hash(read(0, Math.min(HEAD, bytes))) };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export const warehousePath = (root: string): string | undefined => {
+  const common = isPure() ? undefined : commonDirOf(root);
+  return common && join(common, "haystack", FILE);
+};
+
+function open(path: string): Database {
+  const db = new Database(path, { create: true });
+  try {
+    db.run("pragma busy_timeout = 5000");
+    db.transaction(() => {
+      const v = (db.query("pragma user_version").get() as { user_version: number }).user_version;
+      if (v === SCHEMA) return;
+      for (const t of db.query("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all() as { name: string }[]) db.run(`drop table "${t.name}"`);
+      for (const s of TABLES.split(";")) if (s.trim()) db.run(s);
+      db.run(`pragma user_version = ${SCHEMA}`);
+    }).immediate();
+    return db;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+
+/** Opens it, and starts again from the sources when the file is not a database: it holds nothing they do not. */
+function openOrRebuild(path: string): Database {
+  try {
+    return open(path);
+  } catch (e) {
+    if (!["SQLITE_NOTADB", "SQLITE_CORRUPT"].includes((e as { code?: string }).code ?? "")) throw e;
+    for (const f of [path, `${path}-journal`]) rmSync(f, { force: true });
+    return open(path);
+  }
+}
+
+/** The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. */
+export async function warehouse(root: string, register?: HaystackConfig["register"]): Promise<Database | undefined> {
+  const path = warehousePath(root);
+  const own = haystackDir(root);
+  if (!path || !own) return undefined;
+  const shared = join(path, "..");
+  mkdirSync(shared, { recursive: true });
+  const versions = register ? await registerVersions(root, register) : [];
+  const db = openOrRebuild(path);
+  try {
+    db.transaction(() => {
+      const now = new Date().toISOString();
+      const known = new Map((db.query("select path, bytes, head from source").all() as { path: string; bytes: number; head: string }[]).map((s) => [s.path, s]));
+      const keep = db.prepare("insert or replace into source values (?, ?, ?, ?)");
+      const forget = (table: string, source: string) => db.run(`delete from ${table} where source = ?`, [source]);
+
+      // This worktree's own logs, and the clone's shared ones; another worktree's join when hs facts runs there.
+      const dirs = new Set([shared, own]);
+      const work = [...dirs].flatMap((dir) => LOGS.map((log) => ({ log, file: join(dir, log.file) }))).filter((w) => existsSync(w.file));
+      const read = work.map((w) => ({ ...w, ...tail(w.file, known.get(w.file)) }));
+      // Forget rewritten logs first: a line that moved to the archive is then taken from there.
+      for (const r of read) if (r.reset) forget(r.log.table, r.file);
+      for (const r of read) {
+        if (!r.reset && known.get(r.file)?.bytes === r.bytes) continue;
+        const put = db.prepare(`insert or replace into ${r.log.table} values (?, ?${", ?".repeat(r.log.columns)})`);
+        for (const line of r.text.split("\n")) {
+          if (!line) continue;
+          let o: unknown;
+          try {
+            o = JSON.parse(line);
+          } catch {
+            continue; // the views that read these logs skip a broken line too
+          }
+          if (o && typeof o === "object") put.run(hash(line), r.file, ...r.log.row(o as Record<string, any>));
+        }
+        keep.run(r.file, r.bytes, r.head, now);
+      }
+
+      const landings = join(shared, "landings");
+      const landing = db.prepare("insert or replace into landing values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      const change = db.prepare("insert into landing_change values (?, ?, ?, ?, ?, ?, ?)");
+      for (const name of existsSync(landings) ? readdirSync(landings) : []) {
+        const file = join(landings, name);
+        if (!name.endsWith(".json") || known.has(file)) continue; // a landing's receipt is written once
+        let l: Record<string, any>;
+        try {
+          l = JSON.parse(readFileSync(file, "utf8"));
+        } catch {
+          continue; // still being written: the next refresh takes it
+        }
+        const id = str(l.id) ?? basename(name, ".json");
+        const ms = Array.isArray(l.timing?.gateMs) ? l.timing.gateMs.reduce((n: number, x: number) => n + x, 0) : null;
+        landing.run(id, file, str(l.at), str(l.trunk), str(l.status), str(l.from), str(l.head), num(l.gateRuns), bit(l.gate?.passed), ms);
+        for (const c of Array.isArray(l.changes) ? l.changes : []) change.run(id, file, str(c.name), str(c.item), str(c.branch), num(c.commits), str(c.status));
+        keep.run(file, 0, "", now);
+      }
+
+      // The register's history is already cached by commit; its events are replaced whole when the last version moves.
+      const committed = versions.filter((v) => /^[0-9a-f]{7,40}$/.test(v.sha));
+      if (register) {
+        const source = "git:register";
+        const head = hash(JSON.stringify([register, committed.length, committed[0]?.sha, committed.at(-1)?.sha]));
+        if (known.get(source)?.head !== head) {
+          forget("item_event", source);
+          const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+          for (const e of transitions(committed).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
+          keep.run(source, 0, head, now);
+        }
+      }
+    }).immediate();
+    return db;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+
+export interface TableState {
+  table: string;
+  rows: number;
+  /** The oldest and newest time a row carries, or null when it holds none. */
+  from: string | null;
+  to: string | null;
+}
+
+export function tables(db: Database): TableState[] {
+  return FACT_TABLES.map((table) => {
+    const from = table === "landing_change" ? "landing_change c join landing l on l.key = c.landing" : table;
+    return { table, ...(db.query(`select count(*) rows, min(at) "from", max(at) "to" from ${from}`).get() as Omit<TableState, "table">) };
+  });
+}

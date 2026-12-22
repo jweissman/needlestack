@@ -117,7 +117,11 @@ export function record(root: string, r: Receipt): void {
     // Keep it bounded; trim rarely.
     if (Math.random() < 0.05) {
       const lines = readFileSync(path, "utf8").trim().split("\n");
-      if (lines.length > KEEP) writeFileSync(path, `${lines.slice(-KEEP).join("\n")}\n`);
+      if (lines.length > KEEP) {
+        // The trimmed receipts move to the archive, first, so a crash between the two writes repeats a line and loses none (NS-658).
+        appendFileSync(join(path, "..", "receipts-archive.ndjson"), `${lines.slice(0, -KEEP).join("\n")}\n`);
+        writeFileSync(path, `${lines.slice(-KEEP).join("\n")}\n`);
+      }
       forget(root, "ledger");
     }
   } catch {

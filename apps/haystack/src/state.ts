@@ -37,6 +37,8 @@ export const STORES: Store[] = [
   { path: "history.json", class: "cache", version: 1, what: "the register's committed history as changes per commit, so a command parses only commits it has not seen" },
   { path: "stats-cache.json", class: "cache", version: 1, what: "what hs stats computed, reused while HEAD, the refs and the files it reads are unchanged" },
   { path: "receipts.ndjson", class: "history", version: 1, what: "a digest of every command's receipt" },
+  { path: "receipts-archive.ndjson", class: "history", version: 1, what: "the receipts trimmed from receipts.ndjson, which keeps only the newest" },
+  { path: "facts.db", class: "projection", version: 1, what: "the warehouse: the logs, landings and register history as tables (hs facts), rebuilt when missing" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },
   { path: "landing-queue.ndjson", class: "history", version: 1, what: "the landing queue: entries and their state transitions, appended" },

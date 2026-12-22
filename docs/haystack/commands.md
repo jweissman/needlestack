@@ -21,6 +21,7 @@ the evidence: the register, the atlas and its pins, ratchets, measures, gates, b
 - [`hs ratchet`](#hs-ratchet): one ratchet: its definition, baseline and last reading; add, remove, run, --update
 - [`hs site`](#hs-site): the docs site: built to a directory, or served live and read-only on this machine
 - [`hs measure`](#hs-measure): pins, ratchets and measures with trends (cached by inputs)
+- [`hs facts`](#hs-facts): the warehouse: receipts, readings, landings and register history in one SQLite file
 - [`hs validate`](#hs-validate): run the proofs the pins about an item, capability or aspect claim, and record them
 - [`hs gate`](#hs-gate): list the gates, or run one (verify is the default gate)
 - [`hs boundaries`](#hs-boundaries): module boundaries: imports crossing a line, cycles, the largest knot
@@ -355,6 +356,25 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
             2  not a use of the command, or hs itself failed (a message on stderr, no receipt)
+```
+
+### hs facts
+
+```
+hs facts — the warehouse: receipts, readings, landings and register history in one SQLite file
+
+  hs facts [--json]                        what happened here, by table: rows, and the days they cover
+                                           (facts.db is brought up to date from hs's logs and git first; it runs no check)
+
+  group     core
+  mode      show: reads only
+  needs     no kernel operation yet · beyond the kernel: receipts, readings, landings, register history
+
+  examples  hs facts
+            hs facts --json
+  see also  hs stats, hs measure, hs landing
+  antonym   none: it is a copy; delete facts.db and the next hs facts rebuilds it
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
 ### hs validate
