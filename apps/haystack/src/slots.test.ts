@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { listSlots, slotsOff, withSlot } from "./slots.ts";
+import { leftovers, listSlots, slotsOff, withSlot } from "./slots.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
@@ -133,3 +133,27 @@ test("the wait line repeats at the given interval, not every poll", async () => 
   expect(waits).toBeGreaterThanOrEqual(2);
   expect(waits).toBeLessThanOrEqual(4);
 });
+
+test("hs support slots names what is still running from a run that was killed outright, and nothing once it ends (NS-671)", async () => {
+  const root = tmp("hs-slots-left-");
+  writeFileSync(join(root, "stay.ts"), 'await Bun.write("pid", String(process.pid));\nawait Bun.sleep(20_000);\n');
+  writeFileSync(join(root, ".haystack"), `[support.stay]\ncommand = ${JSON.stringify([process.execPath, "stay.ts"])}\npermissions = ["repository:read"]\n`);
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const run = Bun.spawn([process.execPath, BIN, "--root", root, "support", "stay"], { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  while (!existsSync(join(root, "pid")) || !readFileSync(join(root, "pid"), "utf8")) await sleep(20);
+  const pid = Number(readFileSync(join(root, "pid"), "utf8"));
+  const mine = () => leftovers().filter((l) => l.pid === pid);
+  try {
+    expect(mine()).toEqual([]);
+    const by = Number(Bun.spawnSync(["ps", "-o", "ppid=", "-p", String(pid)]).stdout.toString());
+    process.kill(by, "SIGKILL");
+    await run.exited;
+    await sleep(50);
+    expect(mine()).toMatchObject([{ pid, run: by, command: expect.stringContaining("stay.ts") }]);
+    expect(hs(root, {}, "support", "slots").out).toMatch(new RegExp(`still running from a run that is gone.*\\n(.*\\n)* {2}pid ${pid} `));
+  } finally {
+    process.kill(pid, "SIGKILL");
+  }
+  await sleep(50);
+  expect(mine()).toEqual([]);
+}, 20_000);

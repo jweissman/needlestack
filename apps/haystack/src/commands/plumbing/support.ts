@@ -55,8 +55,9 @@ async function supportRun(call: Call): Promise<number | undefined> {
     const slots = await import("../../slots.ts");
     const dir = slots.slotsDir(ctx.config.machine, ctx.root);
     const states = slots.listSlots(dir, slots.slotCount(ctx.config.machine));
+    const left = slots.leftovers();
     if (call.json) {
-      console.log(JSON.stringify({ schema: 1, dir, off: slots.slotsOff(), slots: states.map((x) => ({ slot: x.slot, held: x.held, ...(x.holder ?? {}), alive: x.alive ?? null })) }, null, 2));
+      console.log(JSON.stringify({ schema: 1, dir, off: slots.slotsOff(), slots: states.map((x) => ({ slot: x.slot, held: x.held, ...(x.holder ?? {}), alive: x.alive ?? null })), leftovers: left }, null, 2));
       return 0;
     }
     console.log(`machine slots in ${dir}${slots.slotsOff() ? " (not taken here: CI or --pure)" : ""}`);
@@ -64,6 +65,8 @@ async function supportRun(call: Call): Promise<number | undefined> {
       const h = x.holder;
       console.log(!x.held ? `  slot ${x.slot}  free` : !h ? `  slot ${x.slot}  held (holder unreadable)` : `  slot ${x.slot}  held by ${h.task} in ${h.root}  pid ${h.pid}${h.host ? ` on ${h.host}` : ""}  for ${slots.span(Date.now() - h.started)}  ${x.alive === undefined ? "alive: unknown (other host)" : x.alive ? "alive" : "DEAD (cleared by the next run that waits)"}`);
     }
+    if (left.length) console.log(`still running from a run that is gone (kill PID ends one):`);
+    for (const l of left) console.log(`  pid ${l.pid}  for ${l.age}  ${l.command.slice(0, 160)}`);
     return 0;
   }
   if (action === "explain" && name) return explain(ctx, name, true);
@@ -91,7 +94,7 @@ export const command: Command = {
   order: 70,
   mode: "show",
   summary: "the repository's own tasks: support list, support explain NAME, support NAME --last, support slots",
-  usage: ["support NAME [ARGS]", "support slots [--json]", "  the machine's slots for heavy tasks: free or held, by which task in which checkout, for how long, and whether the holder is alive", "  run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)", "support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
+  usage: ["support NAME [ARGS]", "support slots [--json]", "  the machine's slots for heavy tasks: free or held, by which task in which checkout, for how long, and whether the holder is alive; and what still runs from a run that is gone", "  run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)", "support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
   booleans: ["last"],
   plumbing: { schema: SUPPORT_SCHEMA, json: "object", exits: { 0: "the last receipt is shown, or the task has not run here yet (receipt null)", 2: "no support task by that name, or not a use of the command (a message on stderr)" }, probe: ["support", "t", "--last"] },
   reads: ["config"],

@@ -6,7 +6,7 @@
 
 import { breakStale } from "./lock.ts";
 import { isPure } from "./state.ts";
-import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -84,6 +84,47 @@ export function listSlots(dir: string, count: number): SlotState[] {
     else out.push({ slot: k, file, held: true, holder: r.holder, alive: r.holder.host === hostname() ? isAlive(r.holder.pid) : undefined });
   }
   return out;
+}
+
+export interface Leftover {
+  pid: number;
+  /** The hs that ran the command it came from; it is gone. */
+  run: number;
+  /** How long it has been running, as ps writes it. */
+  age: string;
+  command: string;
+}
+
+/**
+ * Processes still running from a run whose hs is gone (NS-671). Every command hs runs carries HAYSTACK_RUN_BY, its hs's pid, and so does what that
+ * command starts; hs ends them all when it is stopped, but cannot when it is killed outright. Only named here, never killed: one may be a server
+ * somebody wants. Of an environment only that marker is read, and a program that hides its environment (macOS's own, such as sleep) is not seen.
+ */
+export function leftovers(): Leftover[] {
+  const ps = (...args: string[]) => Bun.spawnSync(["ps", ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" }).stdout.toString().split("\n");
+  const from = new Map<number, number>();
+  const note = (pid: number, text: string) => {
+    const run = Number(text.match(/(?:^|[\s\0])HAYSTACK_RUN_BY=(\d+)/)?.[1]);
+    if (run && pid !== process.pid && !isAlive(run)) from.set(pid, run);
+  };
+  try {
+    if (process.platform === "linux")
+      for (const pid of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
+        try {
+          note(Number(pid), readFileSync(`/proc/${pid}/environ`, "utf8"));
+        } catch {
+          // Another user's, or gone since.
+        }
+      }
+    else for (const l of ps("-xEww", "-o", "pid=,command=")) note(Number.parseInt(l, 10), l);
+    if (!from.size) return [];
+    return ps("-ww", "-o", "pid=,etime=,command=", "-p", [...from.keys()].join(",")).flatMap((l) => {
+      const m = l.match(/^\s*(\d+)\s+(\S+)\s+(.*)$/);
+      return m ? [{ pid: Number(m[1]), run: from.get(Number(m[1]))!, age: m[2]!, command: m[3]! }] : [];
+    });
+  } catch {
+    return []; // No ps: nothing can be named.
+  }
 }
 
 export const span = (ms: number) => {

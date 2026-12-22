@@ -1143,7 +1143,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
 
   hs support NAME [ARGS]
   hs support slots [--json]
-       the machine's slots for heavy tasks: free or held, by which task in which checkout, for how long, and whether the holder is alive
+       the machine's slots for heavy tasks: free or held, by which task in which checkout, for how long, and whether the holder is alive; and what still runs from a run that is gone
        run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)
   hs support list
   hs support explain NAME
