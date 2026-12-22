@@ -16,7 +16,7 @@ async function kanbanRun(call: Call): Promise<number | undefined> {
   if (o.flags.has("sprint") && !sp) throw new Error("no sprint running (hs sprint plan --apply)");
   const cols = board(facts.items, { by, streamOf: streams.length ? S.streamOf(streams, ctx.config.health) : undefined, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined });
   if (json) console.log(JSON.stringify(cols.map((c) => ({ title: c.title, cards: c.cards.map((i) => ({ id: i.id, what: i.what, state: i.state, pri: i.pri })) })), null, 2));
-  else console.log(`${sp ? `SPRINT ${sp.id}\n\n` : ""}${renderBoard(cols, { width: Math.min(process.stdout.columns || 110, 140), by, color: !!process.stdout.isTTY && !process.env.NO_COLOR, limit: Number(one(o, "limit") ?? 12) })}`);
+  else console.log(`${sp ? `SPRINT ${sp.id}\n\n` : ""}${renderBoard(cols, { width: Math.min(process.stdout.columns || 110, 140), by, color: (await import("../../style.ts")).colourOn(), limit: Number(one(o, "limit") ?? 12) })}`);
   return 0;
 }
 

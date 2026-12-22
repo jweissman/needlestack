@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { facetOf, health, renderHealth } from "./health.ts";
+import { facetOf, health, renderHealth, renderHealthColor } from "./health.ts";
 import type { Item } from "./register.ts";
 
 const item = (id: string, kind: string, state: string, pri = "P2", tags: string[] = []): Item => ({ id, what: id, kind, state, pri, needs: [], tags, owner: "agent" }) as unknown as Item;
@@ -74,4 +74,16 @@ test("NS-426: health counts a closed duplicate or wontfix feature as closed, not
   const closed = (id: string, disposition?: string) => ({ ...item(id, "feature", "closed"), ...(disposition ? { disposition } : {}) }) as Item;
   const h = health([closed("F-1"), closed("F-2", "duplicate"), closed("F-3", "wontfix"), closed("F-4", "delivered"), item("F-5", "feature", "open")]);
   expect(h.facets.features.says).toBe("2 of 3 delivered");
+});
+
+test("health leads with its parts, and the one number says what it covers and what it is not (NS-303)", () => {
+  const h = health([item("B-1", "defect", "open", "P1")]);
+  expect(h.coverage).toEqual({ judged: ["defects", "debt"], unknown: ["features", "cold"] });
+  const lines = renderHealth(h, "stand").split("\n");
+  expect(lines[0]).toBe("HEALTH  stand");
+  expect(lines[1]).toStartWith("  defects ");
+  expect(lines.at(-1)).toContain("an indicator from 2 of 4 parts (nothing to judge features or cold by), for this repository over time and not against another");
+  const colour = Bun.stripANSI(renderHealthColor(h, "stand"));
+  expect(colour.indexOf("Defects")).toBeLessThan(colour.indexOf(h.word.toUpperCase()));
+  expect(colour).toContain("an indicator from 2 of 4 parts");
 });

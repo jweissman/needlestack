@@ -45,6 +45,8 @@ export interface Health {
   score: number;
   word: "thriving" | "healthy" | "fair" | "strained" | "ailing" | "unknown";
   facets: Record<Part, FacetHealth>;
+  /** Which parts the score is made of, and which had nothing to judge them by (NS-303): a number without this says less than it seems to. */
+  coverage: { judged: Part[]; unknown: Part[] };
   /** Where pins and ratchets were read: verify's kept evidence at this clean HEAD, or the sources (NS-296). */
   read?: string;
 }
@@ -131,7 +133,7 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   const score = total ? Math.round(parts.reduce((n, p) => n + all[p].score * WEIGHTS[p], 0) / total) : 0;
   // A repository with no register is unknown, whatever its cold tests say.
   const word = live.length ? wordOf(score) : "unknown";
-  return { score, word, facets: all };
+  return { score, word, facets: all, coverage: { judged: parts, unknown: PARTS.filter((p) => !all[p].known) } };
 }
 
 /** A meter: ten cells, filled to the score. */
@@ -141,13 +143,18 @@ export function meter(score: number, width = 10, known = true): string {
   return `${"█".repeat(full)}${"░".repeat(width - full)}`;
 }
 
+/** What the one number is: this repository's own indicator, from the parts that could be judged. */
+export const indicatorOf = (h: Health) => `an indicator from ${h.coverage.judged.length} of ${PARTS.length} parts${h.coverage.unknown.length ? ` (nothing to judge ${h.coverage.unknown.join(" or ")} by)` : ""}, for this repository over time and not against another`;
+
 export function renderHealth(h: Health, name?: string): string {
   if (h.word === "unknown") return `HEALTH${name ? `  ${name}` : ""}  ${meter(0, 10, false)}   ?  no register to read yet (hs init finds or starts one)`;
-  const out = [`HEALTH${name ? `  ${name}` : ""}  ${meter(h.score)} ${String(h.score).padStart(3)}  ${h.word}`];
+  // NS-303: the parts first, since they say what is so; the number after, with what it covers and what it is not.
+  const out = [`HEALTH${name ? `  ${name}` : ""}`];
   for (const f of PARTS) {
     const x = h.facets[f];
     out.push(`  ${f.padEnd(9)} ${meter(x.score, 10, x.known)} ${x.known ? String(x.score).padStart(3) : "  ?"}  ${x.says}${x.top.length ? `  · ${x.top.join(" ")}` : ""}`);
   }
+  out.push(`  ${"overall".padEnd(9)} ${meter(h.score)} ${String(h.score).padStart(3)}  ${h.word}: ${indicatorOf(h)}`);
   if (h.read) out.push(`  read from ${h.read}`);
   return out.join("\n");
 }
@@ -263,7 +270,7 @@ export function renderHealthColor(h: Health, name?: string, o: { trend?: number[
   const c = scoreColor(h.score);
   const digits = bigNumber(String(h.score));
   const right = [`${bold(fg(c, h.word.toUpperCase()))}`, dim(`${name ?? ""} · ${when}`), o.trend && o.trend.length > 1 ? `${fg(c, spark(o.trend))} ${dim(`last ${o.trend.length}`)}` : dim("trend: one reading so far")];
-  const out = ["", ...digits.map((r, k) => `   ${bold(fg(c, r))}   ${right[k]}`), "", `   ${bar(h.score, W - 6)}`, ""];
+  const out = [""];
   for (const p of PARTS) {
     const x = h.facets[p];
     const look = FACET_LOOK[p];
@@ -271,6 +278,7 @@ export function renderHealthColor(h: Health, name?: string, o: { trend?: number[
     out.push(`   ${look.icon} ${pad(bold(fg(look.color, look.label)), 11)} ${bar(x.score, 24, x.known)} ${n}  ${x.known ? x.says : dim(x.says)}`);
     if (x.top.length) out.push(`      ${dim(`${p === "cold" ? "below the bar" : "weighs most"}: ${x.top.join(" ")}`)}`);
   }
+  out.push("", ...digits.map((r, k) => `   ${bold(fg(c, r))}   ${right[k]}`), "", `   ${bar(h.score, W - 6)}`, `   ${dim(indicatorOf(h))}`);
   if (o.explain) {
     out.push("", `   ${bold("How it is made")}`);
     for (const p of PARTS) out.push(`   ${pad(FACET_LOOK[p].label, 11)} ${dim(`${Math.round(WEIGHTS[p] * 100)}%`)}  ${dim(FACET_LOOK[p].counts)}`);

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRegister } from "../../register.ts";
+import { colourOn, paint } from "../../style.ts";
 import { one } from "../kit.ts";
 import type { Call } from "../registry.ts";
 
@@ -149,7 +150,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const held = prog.flatMap((p) => p.held);
     if (held.length) {
       const line = `  held: ${held.join(" ")} (held on purpose; not counted)`;
-      console.log(process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[2m${line}\x1b[22m` : line);
+      console.log(colourOn() ? paint("aside", line) : line);
     }
   }
   return 0;

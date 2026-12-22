@@ -12,7 +12,7 @@ async function healthRun(call: Call): Promise<number | undefined> {
   if (h.word !== "unknown") recordReading(ctx.root, { kind: "measure", name: "health", at: new Date().toISOString(), revision: ctx.revision, value: h.score, cached: false });
   const trend = series(readings(ctx.root, { kind: "measure", name: "health" }), 16).map((x) => x.value);
   const mission = await (await import("../../news.ts")).missionHead(ctx);
-  const color = process.stdout.isTTY && !process.env.NO_COLOR;
+  const color = (await import("../../style.ts")).colourOn();
   if (mission && !json) console.log(`${mission.line}\n`);
   console.log(
     json

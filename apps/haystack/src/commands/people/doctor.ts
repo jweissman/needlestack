@@ -10,7 +10,7 @@ async function doctorRun(call: Call): Promise<number | undefined> {
   const { findings, health } = await examine(ctx);
   const question = o.words.slice(1).join(" ").trim();
   if (json) return console.log(JSON.stringify({ findings, health }, null, 2)), findings.some((f) => f.verdict === "fail") ? 1 : 0;
-  const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
+  const color = (await import("../../style.ts")).colourOn();
   if (!question) console.log(color ? renderHealthColor(health, basename(ctx.root)) : renderHealth(health, basename(ctx.root)));
   console.log(`\n${renderFindings(findings, color)}`);
   if (question) {

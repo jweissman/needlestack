@@ -88,3 +88,15 @@ describe("hs", () => {
     expect(plain(forced)).toBe(run({}));
   });
 });
+
+test("one place decides whether output is coloured, so NO_COLOR and FORCE_COLOR mean the same everywhere (NS-329)", async () => {
+  const deciding: string[] = [];
+  for await (const f of new Bun.Glob("**/*.ts").scan({ cwd: import.meta.dir }))
+    if (!f.endsWith(".test.ts") && f !== "style.ts" && /(NO|FORCE)_COLOR/.test(await Bun.file(join(import.meta.dir, f)).text())) deciding.push(f);
+  expect(deciding).toEqual([]);
+  // Commands that draw their own colour ask it too.
+  const root = join(import.meta.dir, "../../../examples/orchard");
+  const shown = (env: Record<string, string>) => Bun.spawnSync([process.execPath, CLI, "--root", root, "register", "kanban"], { env: { ...process.env, HAYSTACK_TELEMETRY: "off", ...env } }).stdout.toString();
+  expect(shown({ FORCE_COLOR: "1", NO_COLOR: "" })).toContain("\x1b[");
+  expect(shown({ FORCE_COLOR: "1", NO_COLOR: "1" })).not.toContain("\x1b[");
+});

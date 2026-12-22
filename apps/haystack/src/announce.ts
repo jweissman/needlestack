@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { localState } from "./state.ts";
+import { colourOn, paint } from "./style.ts";
 
 const path = (root: string) => localState(root, "durations.json");
 
@@ -28,7 +29,7 @@ export function announce(root: string, key: string, what: string): () => void {
   const started = performance.now();
   const last = read(root)[key];
   const line = announcement(what, typeof last === "number" ? last : undefined);
-  console.error(process.stderr.isTTY && !process.env.NO_COLOR ? `\x1b[2m${line}\x1b[22m` : line);
+  console.error(colourOn(process.stderr) ? paint("aside", line) : line);
   return () => {
     try {
       const all = read(root);
