@@ -111,3 +111,24 @@ That is a question about what is true now. These are questions about what happen
 
 About 1,200 lines, one more store to migrate, and a mirror that grows: Kyrie's nightly is about 4 MB of XML before
 compression. The mirror needs a retention window.
+
+## Measured afterwards: current state is not kept (NS-665, 2026-12-21)
+
+NS-665 asked whether the parsed register, pins, ratchets and declared test names should be kept too, so that each process
+need not parse them again. It was to be dropped if it did not win on a provider-backed repository. On Kyrie at 12e5bf90f,
+with warm file caches:
+
+| What | Time |
+| --- | --- |
+| Kyrie's `scripts/haystack.ts verify` as it is | 217-265 ms, about 145 ms of it parsing feature files and spec names |
+| the same, with its feature files parsed once in the process | 145-149 ms |
+| pin rows from a kept SQLite copy, after a stat of all 1,021 files | 11-12 ms |
+| hs `lint`, `ratchets`, `pins` | 330-510 ms once warm |
+| of which hs reads files and parses JSON | 11-32 ms |
+| of which hs waits for git | 150-280 ms, mostly one or two `git status` at about 105 ms each |
+
+A kept copy is much faster than parsing, but parsing is not where hs spends its time: it could save hs about 30 ms a
+command. So hs does not keep current state, and point 3 stands. Two better changes came out of it: hs asks git for the
+status once in a command that only reads (NS-666), and a repository's own script can parse its files once per process.
+A test runner that isolates each file parses again in each, and that is where a kept copy could still pay; it would be the
+repository's own.
