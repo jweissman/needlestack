@@ -109,6 +109,25 @@ test("the register's committed history is in it, and follows new commits; an unc
   expect((await events()).at(-1)).toEqual({ item: "X-1", change: "state", from_state: "open", to_state: "closed" });
 });
 
+test("NS-688: the register's whole history is in it, however many commits, and a new commit is added without reading the old again", async () => {
+  const register = { sources: ["register.md"] };
+  const text = (k: number) => `| id | what | kind | state |\n| --- | --- | --- | --- |\n| X-1 | a thing | defect | open |\n| Y-${k} | another | defect | open |\n`;
+  const commit = (k: number, from = "") => `commit refs/heads/main\ncommitter t <t@t> ${1_700_000_000 + k} +0000\ndata 1\nc${from}\nM 100644 inline register.md\ndata ${text(k).length}\n${text(k)}\n`;
+  git("symbolic-ref", "HEAD", "refs/heads/main");
+  const load = (stream: string) => expect(Bun.spawnSync(["git", "fast-import", "--quiet", "--force"], { cwd: root, stdin: Buffer.from(stream) }).exitCode).toBe(0);
+  load(Array.from({ length: 230 }, (_, k) => commit(k)).join(""));
+  const filed = () => rows("select count(*) n, strftime('%s', min(at)) first, sum(item = 'X-1') x from item_event where change = 'created'", register);
+  expect(await filed()).toEqual([{ n: 231, first: "1700000000", x: 1 }]);
+  load(commit(230, "\nfrom refs/heads/main^0"));
+  const { forget } = await import("./gitmemo.ts");
+  forget(root, "");
+  expect(await filed()).toEqual([{ n: 232, first: "1700000000", x: 1 }]);
+  // A history that was rewritten is read again, whole.
+  load(commit(0).replace("commit refs/heads/main\n", "reset refs/heads/main\n\ncommit refs/heads/main\n"));
+  forget(root, "");
+  expect(await filed()).toEqual([{ n: 2, first: "1700000000", x: 1 }]);
+});
+
 test("deleted, damaged or written by another schema, it is rebuilt from its sources", async () => {
   writeFileSync(log("receipts.ndjson"), range(0, 3));
   const path = warehousePath(root)!;

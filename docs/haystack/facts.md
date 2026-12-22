@@ -3,7 +3,7 @@
 `hs facts` keeps this clone's history in one SQLite file, so it can be counted and joined. The logs, git and the mirror
 of GitHub are the source; the file is a copy, brought up to date each time you ask and safe to delete
 ([decision](../decisions/2026-12-21-a-warehouse-of-facts.md)). Everyday commands (`hs`, `next`, `register`, `stats`)
-never open it.
+never open it. The register's history is the trunk's, from its first commit (the newest 2,000 that changed it, where there are more).
 
 ```sh
 hs facts                                            # the tables, their columns, and the days they cover

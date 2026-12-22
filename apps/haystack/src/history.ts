@@ -331,6 +331,30 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
   return links;
 }
 
+/** The most commits a first read of the whole history takes: older ones are left out, and the oldest read is then a baseline. */
+const WHOLE = 2000;
+
+/**
+ * The register at `to` and at the commits before it that changed it, oldest first: all of them, or those after `from`, whose own rows then come first
+ * as the baseline (NS-688). Where `readVersions` keeps a window for the views that open on every command, this is read once and added to. The first
+ * parent is followed, so a register that changed on two branches is not seen going back and forth.
+ */
+export async function versionsTo(root: string, config: RegisterConfig, to: string, from?: string, most = WHOLE): Promise<Version[]> {
+  const sources = expandSources(root, config.sources);
+  if (!sources.length) return [];
+  const log = await git(root, ["log", ...(from ? [] : [`-n${most}`]), "--first-parent", "-m", "--format=%x1e%H%x09%cI%x09%s", "--name-only", from ? `${from}..${to}` : to, "--", ...sources]);
+  const commits = log.ok ? commitsOf(log.out, sources) : [];
+  if (!commits.length) return [];
+  if (!from) return (await parseCommits(root, sources, config, commits)).map((l, k) => (k === 0 && commits.length === most ? { ...l, boundary: true } : l));
+  const texts = await blobs(root, sources.map((s) => `${from}:${s}`));
+  const rows = rowsOf(sources.flatMap((s, k) => parseRegister(texts[k] ?? "", s)), config, new Map());
+  const base: Version = { sha: from, at: commits[0]!.at, subject: "", changed: [...rows.values()], gone: [], open: openOf(rows.values()), boundary: true };
+  return [base, ...(await parseCommits(root, sources, config, commits, { sha: from, rows }))];
+}
+
+/** What rows read from git depend on besides the text: a change of it means reading them again. */
+export const registerKey = (root: string, config: RegisterConfig): string => keyOf(expandSources(root, config.sources), config);
+
 async function readVersions(root: string, config: RegisterConfig, limit: number): Promise<Version[]> {
   // A glob source reads the files it names today; history before a file existed is not asked for.
   const sources = expandSources(root, config.sources);

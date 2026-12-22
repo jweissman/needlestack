@@ -10,8 +10,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
-import { registerVersions, transitions, type Version } from "./history.ts";
-import { providedVersions, readTrunk, registerProviders } from "./item-history.ts";
+import { providedVersions, putEvents, readTrunk, registerProviders } from "./item-history.ts";
 import { FACT_TABLES } from "./fact-tables.ts";
 import { haystackDir, isPure } from "./state.ts";
 
@@ -166,7 +165,6 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
   const shared = join(path, "..");
   mkdirSync(shared, { recursive: true });
   const register = config?.register;
-  const versions = register ? await registerVersions(root, register) : [];
   const db = openOrRebuild(path);
   try {
     const trunk = config && (await readTrunk(root, config as HaystackConfig, new Map((db.query("select path, head from source where path glob 'git:*'").all() as { path: string; head: string }[]).map((s) => [s.path, s]))));
@@ -247,17 +245,16 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
         }
       }
 
-      // The register's history is already cached by commit; its events are replaced whole when the last version moves.
-      const events = (source: string, committed: Version[]) => {
-        const head = hash(JSON.stringify([register, committed.length, committed[0]?.sha, committed.at(-1)?.sha]));
-        if (known.get(source)?.head === head) return;
+      // A provider's versions are replaced whole when the last one moves; what git holds of the register is read with the trunk, and added to.
+      for (const name of registerProviders(register)) {
+        const source = `provider:${name}`;
+        const kept = providedVersions(root, name);
+        const head = hash(JSON.stringify([register, kept.length, kept[0]?.sha, kept.at(-1)?.sha]));
+        if (known.get(source)?.head === head) continue;
         forget("item_event", source);
-        const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        for (const e of transitions(committed).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
+        putEvents(db, source, kept);
         keep.run(source, 0, head, now);
-      };
-      if (register) events("git:register", versions.filter((v) => /^[0-9a-f]{7,40}$/.test(v.sha)));
-      for (const name of registerProviders(register)) events(`provider:${name}`, providedVersions(root, name));
+      }
       trunk?.(db, now);
     }).immediate();
     return db;

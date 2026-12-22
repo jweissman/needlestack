@@ -12,7 +12,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
 import { commonDirOf } from "./gitmemo.ts";
-import { blobs, git, openOf, rowOf, sameRow, type Row, type Version } from "./history.ts";
+import { blobs, git, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
 import { trunkOf } from "./lanes.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
@@ -179,7 +179,13 @@ export function numbersIn(v: unknown, at = "", out = new Map<string, number>()):
 export const numberFiles = (config: HaystackConfig): string[] =>
   [...new Set([...Object.values(config.ratchet ?? {}).flatMap((r) => [r.baseline, r.source]).filter((p) => p?.endsWith(".json")) as string[], ...(config.facts?.numbers ?? [])])].sort();
 
-/** Brings the trunk's commits, the files they changed, the items they name and the numbers they moved up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
+/** Adds the events of a register's versions to the warehouse. */
+export function putEvents(db: Database, source: string, versions: Version[]): void {
+  const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  for (const e of transitions(versions).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
+}
+
+/** Brings the trunk's commits, the files they changed, the items they name, what happened to the register's items and the numbers they moved up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
 export async function readTrunk(root: string, config: HaystackConfig, known: Map<string, { head: string }>): Promise<(db: Database, now: string) => void> {
   const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkOf(root)])).out.trim();
   if (!to) return () => {};
@@ -191,6 +197,12 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     return since.get(had) ? had : undefined;
   };
   const LOG = "git:log";
+  // The register's source also remembers what its rows were read with: "<commit> <key>".
+  const REGISTER = "git:register";
+  const [read, key] = known.get(REGISTER)?.head.split(" ") ?? [];
+  const wanted = config.register ? registerKey(root, config.register) : "";
+  const had = key === wanted && read && (await git(root, ["merge-base", "--is-ancestor", read, to])).ok ? read : undefined;
+  const versions = !config.register || had === to ? [] : await versionsTo(root, config.register, to, had);
   const start = await from(LOG);
   const commits = start === to ? [] : await trunkCommits(root, start, to);
   const files = await Promise.all(numberFiles(config).map(async (file) => {
@@ -228,6 +240,11 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
       }
       keep.run(LOG, 0, to, now);
     }
+    if (!config.register || had !== to) {
+      if (!had) db.run("delete from item_event where source = ?", [REGISTER]);
+      putEvents(db, REGISTER, versions.map((v) => ({ ...v, sha: v.sha.slice(0, 7) })));
+      if (config.register) keep.run(REGISTER, 0, `${to} ${wanted}`, now);
+    }
     const put = db.prepare("insert into number_event values (?, ?, ?, ?, ?, ?, ?)");
     for (const f of files) {
       if (!f) continue;
@@ -236,7 +253,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
       keep.run(f.source, 0, to, now);
     }
     // A file no longer named keeps nothing.
-    const wanted = new Set(numberFiles(config).map((f) => `git:${f}`));
-    for (const { source } of db.query("select distinct source from number_event").all() as { source: string }[]) if (!wanted.has(source)) db.run("delete from number_event where source = ?", [source]), db.run("delete from source where path = ?", [source]);
+    const still = new Set(numberFiles(config).map((f) => `git:${f}`));
+    for (const { source } of db.query("select distinct source from number_event").all() as { source: string }[]) if (!still.has(source)) db.run("delete from number_event where source = ?", [source]), db.run("delete from source where path = ?", [source]);
   };
 }
