@@ -301,6 +301,15 @@ export interface AssessConfig {
   lanes?: Record<string, string>;
 }
 
+/** [report.NAME] (NS-660): a named question of the warehouse, for `hs facts report NAME`. */
+export interface ReportConfig {
+  description?: string;
+  /** One SELECT over the warehouse's tables; a parameter is `$name`. */
+  sql: string;
+  /** A value for each parameter the caller may leave out. */
+  params?: Record<string, string | number>;
+}
+
 export interface HaystackConfig {
   repository?: { profile?: string };
   register?: RegisterConfig;
@@ -321,6 +330,7 @@ export interface HaystackConfig {
   machine?: { slots?: number; dir?: string };
   /** The repository's own words for hs commands: `morning = "stats attention"` (NS-327). The target is hs argv, never a shell line. */
   alias?: Record<string, string>;
+  report?: Record<string, ReportConfig>;
   /** NS-328: `[support] dir = "…"`, where executable scripts are discovered (default script/). Moved out of `support` on read. */
   supportDir?: string;
   pin?: Record<string, Pin>;

@@ -241,6 +241,7 @@ export async function warehouse(root: string, register?: HaystackConfig["registe
 export interface TableState {
   table: string;
   rows: number;
+  columns: string[];
   /** The oldest and newest time a row carries, or null when it holds none. */
   from: string | null;
   to: string | null;
@@ -257,6 +258,7 @@ const AT: Partial<Record<(typeof FACT_TABLES)[number], string>> = {
 export function tables(db: Database): TableState[] {
   return FACT_TABLES.map((table) => {
     const from = AT[table] ?? table;
-    return { table, ...(db.query(`select count(*) rows, min(at) "from", max(at) "to" from ${from}`).get() as Omit<TableState, "table">) };
+    const columns = (db.query(`select name from pragma_table_info(?)`).all(table) as { name: string }[]).map((c) => c.name).filter((c) => c !== "source");
+    return { table, columns, ...(db.query(`select count(*) rows, min(at) "from", max(at) "to" from ${from}`).get() as Omit<TableState, "table" | "columns">) };
   });
 }

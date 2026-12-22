@@ -37,6 +37,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 | [Boundaries](haystack/boundaries.md) | Architecture as a check |
 | [Domains](haystack/domains.md) | A boundary's modules with open work, violations, churn and a stated risk |
 | [Maps](haystack/maps.md) | The atlas and what is placed where |
+| [The warehouse](haystack/facts.md) | History and CI in one place, and how to ask about them |
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
 | [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |
 | [Epics](haystack/epics.md) | Named selectors over the register: coverage by effective state, uncovered items, overlaps, `epic` as a field |

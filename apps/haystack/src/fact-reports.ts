@@ -1,0 +1,123 @@
+// Questions of the warehouse (NS-660, docs/decisions/2026-12-21-a-warehouse-of-facts.md point 5): one SELECT, asked on a
+// read-only connection. Read-only is not enough by itself: SQLite would still ATTACH another file, VACUUM INTO a new one,
+// drop a second statement without a word and read a parameter nobody gave as null. So each is refused here, by name.
+
+import { Database } from "bun:sqlite";
+import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
+
+export class QuestionError extends Error {}
+
+/** The SQL with its strings, quoted names and comments blanked, same length: what is left is the statement itself. */
+function bare(sql: string): string {
+  return sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => " ".repeat(m.length));
+}
+
+export const parametersOf = (sql: string): string[] => [...new Set([...bare(sql).matchAll(/\$([a-z_]\w*)/gi)].map((m) => m[1]!))];
+
+export type Value = string | number;
+export interface Answer { columns: string[]; rows: Record<string, unknown>[] }
+
+/** One SELECT's answer. Throws QuestionError, in words, for anything else. */
+export function ask(path: string, sql: string, params: Record<string, Value> = {}): Answer {
+  const code = bare(sql).trim().replace(/;\s*$/, "");
+  if (!/^(select|with|values)\b/i.test(code)) throw new QuestionError("a question is one SELECT (it may start with WITH or VALUES)");
+  if (code.includes(";")) throw new QuestionError("one statement at a time");
+  if (/[?@]|(^|[^:]):[a-z_]/i.test(code)) throw new QuestionError("write a parameter as $name");
+  const wanted = parametersOf(sql);
+  const missing = wanted.filter((n) => params[n] === undefined);
+  if (missing.length) throw new QuestionError(`no value for ${missing.map((n) => `$${n}`).join(", ")} (give ${missing.map((n) => `${n}=VALUE`).join(" ")})`);
+  const extra = Object.keys(params).filter((n) => !wanted.includes(n));
+  if (extra.length) throw new QuestionError(`the question has no $${extra[0]}${wanted.length ? ` (it takes ${wanted.join(", ")})` : ""}`);
+  const db = new Database(path, { readonly: true });
+  try {
+    const q = db.query(sql);
+    const rows = q.all(Object.fromEntries(wanted.map((n) => [`$${n}`, params[n]!])) as never) as Record<string, unknown>[];
+    return { columns: [...q.columnNames], rows };
+  } catch (e) {
+    throw new QuestionError((e as Error).message);
+  } finally {
+    db.close();
+  }
+}
+
+/** `name=value` words. A value that is a whole number or a decimal is a number, so it compares as one. */
+export function given(words: string[]): Record<string, Value> {
+  return Object.fromEntries(words.map((w) => {
+    const m = /^([a-z_]\w*)=([\s\S]*)$/i.exec(w);
+    if (!m) throw new QuestionError(`"${w}" is not NAME=VALUE`);
+    return [m[1]!, /^-?\d+(\.\d+)?$/.test(m[2]!) ? Number(m[2]) : m[2]!];
+  }));
+}
+
+/** The last $runs recorded runs of a workflow (its file, "%" for any). Every CI report starts from these. */
+const RECENT = "recent as (select key, at, sha, reports from ci_run where path like '%' || $workflow order by at desc limit $runs)";
+const CI = { workflow: "%", runs: 14 };
+
+/** What hs asks out of the box; a repository's [report.NAME] of the same name wins. */
+export const REPORTS: Record<string, ReportConfig> = {
+  "failing-specs": {
+    description: "spec files that failed in at least $times of the last $runs runs and take over $seconds seconds",
+    params: { ...CI, times: 3, seconds: 0 },
+    sql: `with ${RECENT} select f.file, count(distinct f.run) failed_runs, round(max(f.ms) / 1000, 1) slowest_s, substr(max(r.at), 1, 10) last_failed
+from test_file f join recent r on r.key = f.run where f.failed > 0 group by f.file
+having failed_runs >= $times and slowest_s > $seconds order by failed_runs desc, slowest_s desc`,
+  },
+  "red-jobs": {
+    description: "jobs that failed in at least $times of the last $runs runs, and whether each kept test results",
+    params: { ...CI, times: 3 },
+    sql: `with ${RECENT} select j.name job, count(distinct j.run) red_runs, substr(max(r.at), 1, 10) last_red
+from ci_job j join recent r on r.key = j.run where j.conclusion = 'failure' group by j.name having red_runs >= $times order by red_runs desc, job`,
+  },
+  "slower-specs": {
+    description: "spec files whose fastest of the last $recent runs is over $factor times their slowest in the runs before, and over $seconds seconds",
+    params: { ...CI, recent: 3, factor: 2, seconds: 2 },
+    sql: `with ${RECENT}, timed as (select key, at, row_number() over (order by at desc) n from recent where reports = 'kept'),
+one as (select f.file, t.n, sum(f.ms) ms from test_file f join timed t on t.key = f.run group by f.file, t.n)
+select file, round(max(case when n > $recent then ms end) / 1000, 1) before_s, round(min(case when n <= $recent then ms end) / 1000, 1) now_s
+from one group by file having count(case when n <= $recent then 1 end) = $recent and now_s > $seconds and now_s > $factor * before_s order by now_s - before_s desc`,
+  },
+  flakes: {
+    description: "tests that both passed and failed at the same commit",
+    params: { ...CI, runs: 100 },
+    sql: `with ${RECENT}, bad as (select f.file, c.name, r.sha from test_case c join test_file f on f.id = c.test_file join recent r on r.key = f.run where c.status = 'failed')
+select b.file, b.name test, count(distinct b.sha) commits from bad b where exists
+(select 1 from recent r join test_file f on f.run = r.key and f.file = b.file join test_case c on c.test_file = f.id where r.sha = b.sha and c.name = b.name and c.status = 'passed')
+group by b.file, b.name order by commits desc, b.file`,
+  },
+  "failing-gates": {
+    description: "gates and support tasks here by how often they failed, with their usual time",
+    params: { times: 1 },
+    sql: `select capability, count(*) runs, sum(status = 'failed') failed, round(avg(case when execution = 'ran' then duration_ms end) / 1000, 1) mean_s, substr(max(at), 1, 10) last_run
+from receipt group by capability having failed >= $times order by failed desc, capability`,
+  },
+};
+
+export function reportsOf(own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> {
+  return { ...REPORTS, ...own };
+}
+
+/** What an answer cannot show: how old the CI facts are, and which runs kept no test results. Empty when no CI is mirrored. */
+export function caveats(path: string, workflow = "%", runs = 1e9): string[] {
+  const { rows } = ask(path, "select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow order by at desc limit $runs)", { workflow, runs });
+  const r = rows[0] as { n: number; seen: string; first: string; last: string; blind: number };
+  if (!r.n) return [workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`];
+  const { rows: silent } = ask(path, `select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
+and key in (select key from ci_run where path like '%' || $workflow order by at desc limit $runs)`, { workflow, runs });
+  return [
+    `CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${r.seen.slice(0, 16).replace("T", " ")} UTC`,
+    ...(r.blind ? [`${r.blind} of them kept no test results, so a failing test there is not seen`] : []),
+    ...(silent[0]!.n ? [`${silent[0]!.n} failed with every published test passing: a job that failed published no report (hs facts report red-jobs)`] : []),
+  ];
+}
+
+const cell = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "string" ? v.replace(/[\x00-\x1f\x7f-\x9f]/g, " ") : String(v));
+
+/** A plain table: numbers to the right, columns as wide as they need, up to `most` rows. */
+export function table(a: Answer, most = 40): string[] {
+  if (!a.rows.length) return ["no rows"];
+  const shown = a.rows.slice(0, most).map((r) => a.columns.map((c) => cell(r[c])));
+  const right = a.columns.map((c) => a.rows.every((r) => r[c] === null || typeof r[c] === "number"));
+  const width = a.columns.map((c, i) => Math.max(c.length, ...shown.map((r) => r[i]!.length)));
+  const line = (r: string[]) => `  ${r.map((v, i) => (right[i] ? v.padStart(width[i]!) : v.padEnd(width[i]!))).join("  ")}`.trimEnd();
+  return [line(a.columns), ...shown.map(line), ...(a.rows.length > most ? [`  … ${a.rows.length - most} more (--json has them all)`] : [])];
+}

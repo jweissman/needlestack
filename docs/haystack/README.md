@@ -14,6 +14,7 @@ Start here. Each of these is useful without the others.
 | [pins](pins.md) | each claim about the product tied to the test that proves it, so the feature list checks itself |
 | [ratchets](ratchets.md) | a number that may only get better from today: a count, a floor, a size, or zero |
 | [boundaries](boundaries.md) | which parts of the code may import which, held on every push |
+| [the warehouse](facts.md) | what happened here and in CI, in one SQLite file; named questions, your own SQL |
 | [measures, gates and tasks](measures.md) | numbers with history; one landing rule everywhere; your own commands by name |
 
 ## Adopting a repository that has its own tools
