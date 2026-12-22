@@ -42,7 +42,8 @@ export function options(args: string[], booleans: Iterable<string> = []): Option
     }
     const push = (v: string) => values.set(key, [...(values.get(key) ?? []), v]);
     if (inline !== undefined) push(inline);
-    else if (!BOOLEAN.has(key) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("--")) push(args[++i]!);
+    // --version asks for hs's own, unless a version follows it: hs release --version 1.2.0 names one (NS-676).
+    else if ((!BOOLEAN.has(key) || (key === "version" && /^v?\d+\.\d/.test(args[i + 1] ?? ""))) && args[i + 1] !== undefined && !args[i + 1]!.startsWith("--")) push(args[++i]!);
     else flags.add(key);
   }
   return { values, flags, words };

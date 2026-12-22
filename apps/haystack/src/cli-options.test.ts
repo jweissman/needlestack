@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { options } from "./commands/kit.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,4 +40,10 @@ test("the hs wrapper does not load a repository's .env into hs or its support ta
 
 test("the compiled hs is built without .env autoload (NS-473)", async () => {
   expect(await Bun.file("scripts/build-hs.ts").text()).toContain("--no-compile-autoload-dotenv");
+});
+
+test("--version followed by a version names it, as hs release's help writes it; alone it asks for hs's own (NS-676)", () => {
+  expect(options(["release", "--version", "1.2.0", "--apply"]).values.get("version")).toEqual(["1.2.0"]);
+  expect(options(["release", "--version=1.2.0"]).values.get("version")).toEqual(["1.2.0"]);
+  for (const argv of [["--version"], ["release", "--version", "--json"], ["--version", "release"]]) expect(options(argv).flags.has("version")).toBe(true);
 });
