@@ -149,7 +149,7 @@ Without the driver, git calls the second case a conflict too, since the rows are
 - **Markdown in the repository** suits a team whose triage travels with the code: a change of state is reviewed in the pull request that earns it.
 - **Keep your issue tracker** when people outside the repository file and triage there, when discussion on an item matters more than its row, or when
   one item is changed by several people a day. Give hs its items through a [provider](providers.md): the tracker stays the authority, hs reads it, and
-  `hs register set` refuses unless the provider says how to write back. A worked GitHub issues provider is NS-532.
+  `hs register set` refuses unless the provider says how to write back. [examples/issues](../../examples/issues/README.md) does it for GitHub.
 - **Not both for the same items.** Two lists that must agree will not.
 
 **Notes** are the step before an item: `hs note -m "…"` writes raw friction to

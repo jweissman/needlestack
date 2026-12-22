@@ -203,12 +203,13 @@ const CODE_REPORTS = ["code-risk", "found-by", "defect-life", "hot-files", "chan
 /** One report as a table, an id linked to its item and a path left as text. Its own settings are fields, and only those it declares are passed on. */
 async function reportSection(commands: Registry, root: string, name: string, query: URLSearchParams, form = false): Promise<string> {
   const list = await alone(() => run(commands, root, ["facts", "report", "--json"]));
-  const known = list.code ? undefined : (JSON.parse(list.out) as { reports: { name: string; description: string; params: Record<string, unknown> }[] }).reports.find((r) => r.name === name);
+  const known = list.code ? undefined : (JSON.parse(list.out) as { reports: { name: string; description: string; params: Record<string, unknown>; needs: string[] }[] }).reports.find((r) => r.name === name);
   if (!known) return `<h1>${esc(name)}</h1><p>No such report. <a href="/reports">Reports</a></p>`;
-  const values = Object.entries(known.params).map(([k, v]) => [k, (query.get(k) ?? String(v ?? "")).slice(0, 200)] as const);
+  const values = [...known.needs.map((n) => [n, ""] as const), ...Object.entries(known.params)].map(([k, v]) => [k, (query.get(k) ?? String(v ?? "")).slice(0, 200)] as const);
   const head = form
     ? `<h1>${esc(name)}</h1><p>${esc(known.description)}</p>${values.length ? `<form method="get">${values.map(([k, v]) => `<label>${esc(k)} <input name="${esc(k)}" value="${esc(v)}"></label> `).join("")}<button>ask</button></form>` : ""}`
     : `<h2><a href="/reports/${name}">${esc(name)}</a></h2><p>${esc(known.description)}</p>`;
+  if (values.some(([k, v]) => v === "" && known.needs.includes(k))) return head; // nothing to ask yet
   const r = await alone(() => run(commands, root, ["facts", "report", name, ...values.filter(([, v]) => v !== "").map(([k, v]) => `${k}=${v}`), "--json"]));
   if (r.code) return `${head}<pre>${esc(r.err)}</pre>`;
   const { columns, rows } = JSON.parse(r.out) as { columns: string[]; rows: Record<string, unknown>[] };

@@ -108,5 +108,9 @@ test("every report is a page, its settings are fields, and what a register says 
   const hostile = await (await get(`/reports/defect-life?by=${encodeURIComponent('"><script>x</script>')}`)).text();
   expect(hostile).not.toContain("<script>x");
   expect(await (await get(`/reports/item?id=${encodeURIComponent("--apply")}`)).text()).toContain('value="--apply"');
+  // A setting with no default is an empty field, not an error.
+  const unasked = await (await get("/reports/item")).text();
+  expect(unasked).toContain('name="id" value=""');
+  expect(unasked).not.toContain("no value for");
   expect(await (await get("/reports/nothing-here")).text()).toContain("No such report");
 }, 60_000);

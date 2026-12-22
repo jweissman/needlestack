@@ -18,9 +18,9 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
   const [first, ...rest] = words;
   if (!first) {
     if (how === "query") return undefined;
-    const list = Object.entries(all).map(([name, r]) => ({ name, description: r.description ?? "", params: r.params ?? {} }));
+    const list = Object.entries(all).map(([name, r]) => ({ name, description: r.description ?? "", params: r.params ?? {}, needs: q.parametersOf(r.sql).filter((n) => r.params?.[n] === undefined) }));
     if (call.json) console.log(JSON.stringify({ schema: 1, reports: list }, null, 2));
-    else for (const r of list) console.log(`  ${r.name.padEnd(16)} ${r.description}${Object.keys(r.params).length ? `\n${" ".repeat(19)}${Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join(" ")}` : ""}`);
+    else for (const r of list) console.log(`  ${r.name.padEnd(16)} ${r.description}${r.needs.length + Object.keys(r.params).length ? `\n${" ".repeat(19)}${[...r.needs.map((n) => `${n}=…`), ...Object.entries(r.params).map(([k, v]) => `${k}=${v}`)].join(" ")}` : ""}`);
     return 0;
   }
   const report = how === "report" && Object.hasOwn(all, first) ? all[first] : undefined;
