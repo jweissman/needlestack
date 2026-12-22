@@ -12,9 +12,14 @@ export function headOf(root: string): string | null {
     const full = headShaFromFiles(root);
     const kept = full && keptHead(root);
     if (kept && kept.full === full) return kept.short;
-    return gitText(root, "rev-parse", "--short", "HEAD") ?? null;
+    const short = gitText(root, "rev-parse", "--short", "HEAD") ?? null;
+    if (full && short) answered.set(root, { full, short });
+    return short;
   });
 }
+
+/** What git itself answered in this process, by repository: the only short ids worth keeping. */
+const answered = new Map<string, { full: string; short: string }>();
 
 function keptHead(root: string): { full: string; short: string } | undefined {
   try {
@@ -25,11 +30,14 @@ function keptHead(root: string): { full: string; short: string } | undefined {
   }
 }
 
-/** Keeps HEAD's short id by its full one, after a run that asked for it; a run that cannot write keeps nothing. */
-export function keepHead(root: string, revision: string) {
+/**
+ * Keeps HEAD's short id by its full one, after a run that asked git for it; a run that cannot write keeps nothing.
+ * NS-703: a run's own revision is not that id. A landing names its worktree's commit by 12 characters, and keeping those made hs and hsr name one commit two ways.
+ */
+export function keepHead(root: string) {
   const full = headShaFromFiles(root);
-  const short = revision.replace(/\+dirty$/, "");
-  if (!haystackDir(root) || !full?.startsWith(short) || keptHead(root)?.full === full) return;
+  const short = answered.get(root)?.full === full ? answered.get(root)?.short : undefined;
+  if (!haystackDir(root) || !short || keptHead(root)?.full === full) return;
   try {
     const path = localState(root, "head.json");
     writeFileSync(`${path}.${process.pid}.tmp`, JSON.stringify({ full, short }));

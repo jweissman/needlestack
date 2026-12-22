@@ -1137,7 +1137,7 @@ export async function execute(ctx: RunContext, req: Request, emit: Emit, signal?
   // handed a context that explicitly observes (a read grant's tools, judge-only runs).
   const receipt = await executeOnce(entering(ctx), req, emit, signal);
   record(ctx.root, receipt);
-  keepHead(ctx.root, receipt.revision);
+  keepHead(ctx.root);
   return receipt;
 }
 
