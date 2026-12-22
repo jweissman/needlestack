@@ -174,3 +174,10 @@ where a query replaces code.
 atlas, so a kept copy would need a checkout in every key and a check that it is current. They are filled in memory, on the question's own
 connection, only when it names them. Filling the largest, 110,000 recorded reads of Kyrie's specs, takes about 0.1 s. A row does not carry its
 revision: the whole answer is of one checkout, and says which.
+
+## The line bound is raised; its purpose is the layering (the owner, 2026-12-21)
+
+The `source_lines` bound goes from 30,200 to 35,000, which replaces the figure in point 8. The owner's reason for a bound was never the count: it was to
+keep the TypeScript small enough that the fast work is written beneath it, in Rust and SQL, and TypeScript scripts high-level calls across
+that layer. A count does not measure this. So new work asks first whether its core is a query or a native read; the bound stays only as a
+far fence; and startup (NS-664) and `read_times` hold the speed itself.
