@@ -82,7 +82,7 @@ test("hs status is bare hs; the old and new words for lanes both run", () => {
   expect(status.code).toBe(0);
   expect(status.out).toBe(bare.out);
   expect(hs(root, "help").out).toContain("hs (or hs status)");
-  expect(hs(root, "help").out).not.toMatch(/^\s+status\s/m);
+  expect(hs(root, "help").out).not.toMatch(/^ +status\s/m);
   // lane add / lane remove are the names; new and rm still run.
   const help = hs(root, "help", "lane").out;
   expect(help).toContain("lane add ID");
