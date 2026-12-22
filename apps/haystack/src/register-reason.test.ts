@@ -31,7 +31,7 @@ test("NS-515: --reason accompanies a priority change, is kept in the state cell,
 test("NS-515: --reason alone is still refused, in words that name what to add", () => {
   const r = hs("register", "set", "A-1", "--reason", "why");
   expect(r.exitCode).not.toBe(0);
-  expect(r.stderr.toString()).toContain("give --state, --pri, --capability, --owner or --what");
+  expect(r.stderr.toString()).toContain("give --state, --pri, --capability, --owner, --what or --append");
 });
 
 test("NS-515: a format that cannot hold a reason says so plainly", () => {

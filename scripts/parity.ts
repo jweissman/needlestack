@@ -131,7 +131,7 @@ export function adopted(example: string): string {
 /** The bar for replacing hs's kernel: every repository shape we have, the same answers. */
 export async function suite(a: string, b: string): Promise<{ name: string; matched: number; total: number; notCompared: string[]; diffs: { req: string; diffs: string[] }[] }[]> {
   const made: string[] = [];
-  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ["needlestack", REPO]];
+  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...sprintShapes().slice(0, 1), ["needlestack", REPO]];
   made.push(...roots.filter(([n]) => n !== "needlestack").map(([, r]) => r));
   try {
     const out = [];
@@ -326,7 +326,7 @@ export function lintShapes(): [string, string][] {
 /**
  * Sprint boards (NS-350): orchard with streams declared and a running sprint that has every kind of line a board counts
  * (open, delivered, held, held under a held initiative, closed as won't-fix, an id the register lacks, a wide stream name),
- * one whose dates are past, one closed, and one with no streams declared.
+ * one whose dates are past, one closed, and one with no streams declared. The kernel suite runs on the first of them too.
  */
 export function sprintShapes(): [string, string][] {
   const env = { ...process.env, HAYSTACK_TELEMETRY: "off" };

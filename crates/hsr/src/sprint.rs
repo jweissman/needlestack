@@ -70,6 +70,11 @@ pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> 
         .max_by_key(|sprint| sprint.id[2..].parse::<u64>().unwrap_or_default())
 }
 
+/// isDelivered (register.ts): closed with no disposition, or a delivered one. A wontfix or duplicate is closed and not delivered.
+fn delivered(item: &Item) -> bool {
+    item.state == "closed" && item.disposition.as_deref().is_none_or(|d| d.is_empty() || d == "delivered")
+}
+
 pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Value {
     let sprint = running(root, config, today).map(|sprint| {
         let states: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item.state.as_str())).collect();
@@ -86,8 +91,9 @@ pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -
         let streams: Vec<_> = sprint.streams.into_iter().map(|(stream, ids)| {
             let planned: Vec<_> = ids.into_iter().filter(|id| !is_held(id)).collect();
             let total = planned.len();
+            let done = planned.iter().filter(|id| by_id.get(id.as_str()).is_some_and(|item| delivered(item))).count();
             let open: Vec<_> = planned.into_iter().filter(|id| states.get(id.as_str()) != Some(&"closed")).collect();
-            json!({"stream":stream,"done":total-open.len(),"total":total,"open":open})
+            json!({"stream":stream,"done":done,"total":total,"open":open})
         }).collect();
         json!({"id":sprint.id,"path":sprint.path,"start":sprint.start,"end":sprint.end,"streams":streams})
     });
@@ -129,10 +135,6 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
                             .and_then(|parent| by_id.get(parent))
                             .is_some_and(|parent| parent.state == "held")))
         })
-    };
-    // isDelivered and closedNotDelivered (register.ts): closed with no disposition, or a delivered one.
-    let delivered = |item: &Item| {
-        item.state == "closed" && item.disposition.as_deref().is_none_or(|d| d.is_empty() || d == "delivered")
     };
     let mut out = format!(
         "SPRINT {}  {} → {}  ({})\n",

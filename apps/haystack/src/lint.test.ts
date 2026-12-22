@@ -102,8 +102,8 @@ test("lint refuses a [land.merge] rule hs land would not run (NS-561)", async ()
   const found = async (m: Record<string, string>) => (await lint(root, { register: { sources: ["bugs.md"] }, land: { merge: m } })).errors.filter((e) => e.rule === "land-merge-rule").map((e) => e.message);
   expect(await found(merge)).toEqual([]);
   expect(await found({ a: "theirs", "b c": "lane", d: "merge-it %A" })).toEqual([
-    '[land.merge] "a" = "theirs": it is "union", "lane", "trunk", or a command given %O %A %B',
+    '[land.merge] "a" = "theirs": it is "union", "lane", "trunk", "make: COMMAND" for a file COMMAND writes, or a command given %O %A %B',
     '[land.merge] "b c": a path pattern as in .gitattributes, without blanks',
-    '[land.merge] "d" = "merge-it %A": it is "union", "lane", "trunk", or a command given %O %A %B',
+    '[land.merge] "d" = "merge-it %A": it is "union", "lane", "trunk", "make: COMMAND" for a file COMMAND writes, or a command given %O %A %B',
   ]);
 });

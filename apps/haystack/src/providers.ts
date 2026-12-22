@@ -327,12 +327,14 @@ export function lastAttempt(root: string, name: string): ProviderResult | undefi
 /**
  * What reads show of each provider: the accepted result, and where none was ever accepted, the last run's when it has no fault (NS-692). Such a run lists
  * whole rows and has lost no identity its census holds; a pin that does not hold says nothing against them. Once verify has accepted a result, only its
- * next pass replaces it (NS-394, NS-584).
+ * next pass replaces it (NS-394, NS-584). An accepted result that cannot be read back is a fault, not "none yet": nothing stands in for it.
  */
 export function readableResults(root: string, names: string[]): Map<string, ProviderResult> {
   const out = acceptedResults(root);
+  const manifest = readAcceptedManifest(root);
+  if (!manifest && existsSync(acceptedManifestPath(root))) return out;
   for (const name of names) {
-    if (out.has(name)) continue;
+    if (out.has(name) || manifest?.providers[name]) continue;
     const last = lastAttempt(root, name);
     if (last && !last.faults.length) out.set(name, last);
   }
