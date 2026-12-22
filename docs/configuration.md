@@ -47,6 +47,7 @@ states = ["open", "active", "held", "closed"]
 
 [lanes]
 root = "../steady-lanes"         # where new lanes live; default <repo>.lanes beside the repository
+without = ["assets"]             # NS-563: paths a lane is made without (a sparse checkout); hs lane add --full has them all
 
 [support.test]                   # advertised as repo:test
 command = "bun test"
