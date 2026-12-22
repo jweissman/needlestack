@@ -15,3 +15,9 @@ register as empty.
    (NS-605). Measured on Kyrie (4,214 items, 1.8 MB of answer): a read after an edit takes 0.24 s and says it is stale; `hs verify` after an edit takes
    1.2 s, about half of it the provider; with nothing changed, 0.4 s. A protocol of changes could save at most that half, and would ask each adopter's provider to know everything a changed file touches. One
    missed dependency is a wrong fact that looks right. Ask again when a provider takes seconds.
+
+**Measured again the same day, with a profile (the owner asked why verify takes over a second).** Point 3's numbers hold, and their cause is now known.
+Of 1.25 s after an edit, 0.73 s is the provider, and 0.55 s of that is one function of Kyrie's own: `Haystack.kind` reads and parses the 223 KB
+`register-kinds.json` once for each of 2,558 rows. Reading it once, tried on a scratch clone, gives the same bytes and takes the provider from 763 to
+217 ms and `hs verify` from 1,247 to 676 ms. The decision stands, and more firmly: a protocol of changes would have been built around a repeated read.
+What is hs's own (0.24 s of git before the provider starts) is an item in S-21.
