@@ -24,9 +24,6 @@ export const MOVES: Move[] = [
   ...["shadow", "offboard"].map((t) => ({ host: "adopt", word: t, target: t })),
 ];
 
-/** The old names that are hidden aliases of a new home. */
-export const MOVED = MOVES.map((m) => m.target);
-
 /** The move these words ask for, if any: the host's own subcommands win (none of the moves collides with one). */
 export function moveOf(host: string, o: Options): Move | undefined {
   return MOVES.find((m) => m.host === host && (m.word ? o.words[1] === m.word : m.flag !== undefined && o.flags.has(m.flag)));

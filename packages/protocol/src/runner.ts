@@ -1,46 +1,9 @@
-// The runner protocol (docs/runner-protocol.md): newline-delimited JSON between a
-// coordinator and a Haystack runner. There is deliberately no shell method.
-
-export const PROTOCOL_VERSION = 1;
+// What a run emits and leaves: its events and its receipt. (The coordinator's side of the protocol left with needle.)
 
 export interface InputSpec {
   description: string;
   /** When present, any other value is refused. */
   values?: string[];
-}
-
-export interface CapabilityAd {
-  name: string;
-  description?: string;
-  permissions: string[];
-  intrinsic: boolean;
-  inputs?: Record<string, InputSpec>;
-}
-
-export interface Hello {
-  type: "hello";
-  protocol: number;
-  runner: string;
-  project: string;
-  revision: string;
-  capabilities: CapabilityAd[];
-  slots: number;
-  agents?: { name: string; description?: string; permissions: string[] }[];
-}
-
-export interface RunRequest {
-  type: "run";
-  id: string;
-  job?: string;
-  run: string;
-  capability: string;
-  revision?: string;
-  inputs?: Record<string, string>;
-}
-
-export interface CancelRequest {
-  type: "cancel";
-  run: string;
 }
 
 export type EventKind = "started" | "notice" | "output" | "finding" | "refused";
@@ -75,13 +38,6 @@ export interface Receipt {
   /** Present when the receipt was produced outside any coordinator request. */
   /** direct: someone ran hs; requested: a coordinator asked; observation: needle looked; mcp: an MCP client (run_capability) asked, with named inputs only (NS-517); agent: run inside an agent's copy, not project truth. */
   origin?: "direct" | "requested" | "observation" | "agent" | "mcp";
-}
-
-export type RunnerMessage = Hello | RunEvent | Receipt;
-export type CoordinatorMessage = RunRequest | CancelRequest;
-
-export function encode(message: RunnerMessage | CoordinatorMessage): string {
-  return `${JSON.stringify(message)}\n`;
 }
 
 /** Splits a byte stream into parsed NDJSON records. Malformed lines are surfaced, not dropped. */

@@ -11,12 +11,13 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
 import { withLock, writeAtomic } from "./lock.ts";
+import { fileHashes } from "./measure.ts";
 import { specResults, type TestEnd } from "./pins.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
 import { isPure } from "./state.ts";
 
-const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 1];
+const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 2];
 const TIMEOUT_MS = 30_000;
 const KEEP_MS = 90 * 86_400_000;
 
@@ -58,7 +59,12 @@ const sha = (b: string | Uint8Array) => new Bun.CryptoHasher("sha1").update(b).d
 /** The world as a spec's inputs see it, each looked at once. */
 class World {
   private seen = new Map<string, string>();
-  constructor(readonly root: string) {}
+  private hashes: ReturnType<typeof fileHashes>;
+  constructor(readonly root: string) {
+    this.hashes = fileHashes(root);
+  }
+  /** Keeps the hashes it took, so the next look reads only what changed. */
+  keep = () => this.hashes.keep();
   state(how: string, path: string): string {
     const key = `${how}${path}`;
     let s = this.seen.get(key);
@@ -73,8 +79,8 @@ class World {
         return sha([...new Bun.Glob(pattern).scanSync({ ...options, cwd: this.at(cwd) })].sort().join("\n"));
       }
       const at = this.at(path);
-      const st = statSync(at);
-      if (!st.isDirectory()) return st.isFile() ? sha(readFileSync(at)) : "special";
+      const st = statSync(at, { bigint: true });
+      if (!st.isDirectory()) return st.isFile() ? this.hashes.of(path, st) : "special";
       return how === "f" ? "dir" : sha((readdirSync(at, { recursive: how === "L" }) as string[]).sort().join("\n"));
     } catch (e) {
       return ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "") ? "absent" : "unreadable";
@@ -164,7 +170,9 @@ export function known(root: string, specs?: string[], also: string[] = []): { sp
   const store = load(root);
   const world = new World(root);
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
-  return { specs: names.map((s) => judge(world, store, s)), tests: (s) => (Object.hasOwn(store.specs, s) ? store.specs[s]!.tests : {}) };
+  const judged = names.map((s) => judge(world, store, s));
+  world.keep();
+  return { specs: judged, tests: (s) => (Object.hasOwn(store.specs, s) ? store.specs[s]!.tests : {}) };
 }
 
 /** The runs so far: how many specs they would have skipped, and which of those failed. */
@@ -241,6 +249,7 @@ export async function run(root: string, specs: string[], revision: string, slot?
         fresh.set(spec, { kept: { at, revision, ms: r?.ms ?? 0, ended, tests, ...(open ? { open } : {}) }, inputs });
       }
     }
+    world.keep();
     await keep(root, dir, fresh);
     const failed = [...fresh].filter(([, f]) => f.kept.ended === "failed").map(([s]) => s).sort();
     const would = before.filter((b) => b.state === "proved");

@@ -8,8 +8,8 @@
 
 import { counted, forget, snap } from "./gitmemo.ts";
 import { commonDirOf } from "./gitmemo.ts";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { type BigIntStats, appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type Command } from "../../../packages/protocol/src/index.ts";
@@ -86,6 +86,28 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   writeMemo(root, "inputs-files.json", () => ({ version: FILE_MEMO_VERSION, files: known }));
   writeSets<{ stat: string; key: string }>(root, "inputs-sets.json", (m) => ({ ...m, [setKey]: { stat: fingerprint, key } }));
   return key;
+}
+
+/**
+ * NS-667: the content hash of files as they are, from the same per-file memo: a file whose size, mtime and inode are as
+ * they were is not read. As git does, one written in the last two seconds is hashed and not kept: an edit within the
+ * clock's grain would look the same. `keep` writes what was learned.
+ */
+export function fileHashes(root: string): { of(path: string, st: BigIntStats): string; keep(): void } {
+  const memo = readMemo<{ version?: number; files?: Record<string, [string, string]> }>(root, "inputs-files.json");
+  const known = memo.version === FILE_MEMO_VERSION && memo.files ? memo.files : {};
+  let learned = false;
+  return {
+    of(path, st) {
+      const stamp = `${st.size}\0${st.mtimeNs}\0${st.ino}`;
+      const was = Object.hasOwn(known, path) ? known[path] : undefined;
+      if (was?.[0] === stamp) return was[1];
+      const sum = new Bun.CryptoHasher("sha256").update(readFileSync(isAbsolute(path) ? path : join(root, path))).digest("hex").slice(0, 32);
+      if (Date.now() - Number(st.mtimeMs) > 2000) (known[path] = [stamp, sum]), (learned = true);
+      return sum;
+    },
+    keep: () => void (learned && writeMemo(root, "inputs-files.json", () => ({ version: FILE_MEMO_VERSION, files: known }))),
+  };
 }
 
 /**

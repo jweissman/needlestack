@@ -58,18 +58,6 @@ export function mintName(family: string, taken: Set<string>): Named {
   return { name: `agent-${taken.size + 1}`, emoji: "🤖" };
 }
 
-/** An alliterative name built around an animal you asked for: "frog" → frisky-frog 🐸. */
-export function nameWithAnimal(animal: string, taken: Set<string>, family = "pal"): Named {
-  const match = ANIMALS.find(([a]) => a === animal.toLowerCase());
-  if (!match) throw new Error(`no animal "${animal}" (have: ${ANIMALS.map(([a, e]) => `${e} ${a}`).join(", ")})`);
-  const adjectives = adjectivesFor(match[0]);
-  for (let n = 0; n < adjectives.length * 4; n++) {
-    const name = `${adjectives[hash(`${family}:${animal}#${n}`) % adjectives.length]}-${match[0]}`;
-    if (!taken.has(name)) return { name, emoji: match[1] };
-  }
-  throw new Error(`every ${animal} name is taken`);
-}
-
 /** Does a name alliterate (adjective and animal share a first letter)? */
 export const alliterates = (name: string) => {
   const [adj, animal] = name.split("-");

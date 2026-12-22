@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cached, inputsKey, series, sparkline, type Reading } from "./measure.ts";
+import { cached, fileHashes, inputsKey, series, sparkline, type Reading } from "./measure.ts";
 
 test("inputs key follows file contents and the command, not timestamps", async () => {
   const root = mkdtempSync(join(tmpdir(), "measure-"));
@@ -168,6 +168,36 @@ test("two writers interleaved keep both entries, and a reader never sees a parti
     await writer;
     expect(reads).toBeGreaterThan(0);
     expect(readdirSync(dirPath).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("NS-667: a file's kept hash is used while its stat is the same, never after an edit, and one just written is not kept", () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    const path = join(root, "a.txt");
+    const at = (s: number) => utimesSync(path, new Date(Date.now() - s * 1000), new Date(Date.now() - s * 1000));
+    const memo = join(root, ".git", "haystack", "inputs-files.json");
+    const hash = () => {
+      const h = fileHashes(root);
+      const sum = h.of("a.txt", statSync(path, { bigint: true }));
+      h.keep();
+      return sum;
+    };
+    writeFileSync(path, "one");
+    const one = hash();
+    expect(existsSync(memo)).toBe(false);
+    at(60);
+    expect(hash()).toBe(one);
+    expect(JSON.parse(readFileSync(memo, "utf8")).files["a.txt"][1]).toBe(one);
+    // The kept answer is what is used: a mark put in the memo comes back.
+    writeFileSync(memo, readFileSync(memo, "utf8").replace(one, "kept"));
+    expect(hash()).toBe("kept");
+    writeFileSync(path, "two"); // the same size
+    expect(hash()).not.toBe("kept");
+    expect(hash()).not.toBe(one);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
