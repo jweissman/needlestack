@@ -54,8 +54,8 @@ export interface Health {
 }
 
 export interface HealthSignals {
-  /** Pins in the atlas, and how many of them hold. */
-  pins?: { total: number; holding: number };
+  /** Pins in the atlas, how many of them hold, and how many of those because their tests ran here and passed (left out: all of them). */
+  pins?: { total: number; holding: number; ran?: number };
   /** Ratchets by status: regressed ones are debt. */
   ratchets?: { status?: string }[];
   /** Initiatives (initiatives.ts) missed in each of the last two closed sprints: each counts as a slipped ratchet does (10 of debt load). */
@@ -97,13 +97,17 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   const candidates = roles ? of("features").filter((i) => i.state !== "closed" && i.state !== "held" && !committed(i, c!)).length : 0;
   const delivered = promised.filter(isDelivered).length;
   const share = promised.length ? delivered / promised.length : 1;
-  const proven = signals.pins && signals.pins.total ? signals.pins.holding / signals.pins.total : undefined;
+  // A pin that only names a test there is has shown nothing (NS-750): what ran here, or is seen to be broken, is judged.
+  const pins = signals.pins?.total ? signals.pins : undefined;
+  const ran = pins?.ran ?? pins?.holding ?? 0;
+  const judged = pins ? ran + (pins.total - pins.holding) : 0;
+  const proven = judged ? ran / judged : undefined;
   const fOpen = open(promised);
   const f: FacetHealth = {
     score: Math.floor(100 * (proven === undefined ? share : 0.6 * share + 0.4 * proven)),
     known: promised.length > 0,
     says: promised.length
-      ? `${delivered} of ${promised.length} ${roles ? "promised " : ""}delivered${candidates ? ` · ${candidates} candidate${candidates === 1 ? "" : "s"} not counted` : ""}${signals.pins?.total ? ` · ${signals.pins.holding}/${signals.pins.total} pins hold` : ""}`
+      ? `${delivered} of ${promised.length} ${roles ? "promised " : ""}delivered${candidates ? ` · ${candidates} candidate${candidates === 1 ? "" : "s"} not counted` : ""}${pins ? ` · ${pins.holding}/${pins.total} pins hold${ran < pins.holding ? ` (${ran || "none"} ran here, ${pins.holding - ran} by name only)` : ""}` : ""}`
       : "nothing promised yet",
     open: fOpen.length,
     top: heaviest(fOpen),
@@ -194,28 +198,26 @@ export async function projectHealth(root: string, config: import("../../../packa
     .catch(() => 0);
   const { coldFacet } = await import("./cold.ts");
   const cold = coldFacet(root, config);
-  // Verify's own evidence, when it was taken at this clean HEAD: the same verdicts, never read twice (NS-296).
-  const facts = await import("./facts.ts");
-  const kept = facts.keptEvidence(root, "verify");
-  const { revisionOf } = await import("./execute.ts");
-  const head = kept && !kept.revision.endsWith("+dirty") ? await revisionOf(root) : undefined;
-  if (kept && head === kept.revision) {
-    const pinSeen = kept.observations.filter((o) => o.id.startsWith("pin:"));
-    const ratchets = kept.observations
-      .filter((o) => o.id.startsWith("ratchet:"))
-      .map((o) => ({ status: o.execution === "error" ? "unknown" : (o.value as { status?: string } | undefined)?.status }));
-    const pins = { total: pinSeen.length, holding: pinSeen.filter((o) => o.value === true).length };
-    const h = health(items, { pins, ratchets, untriaged, cold, commitments, missedInitiatives }, (config as { health?: HealthConfig }).health);
-    return { ...h, read: `verify's evidence at ${kept.revision}`, items };
-  }
-  // Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
+  // Pins are read as they stand now, so that a run since the last verify counts (NS-750). Provided pins count from their last saved result: health reads, it never runs a provider (NS-270).
   const { asPins, lastProvided } = await import("./providers.ts");
+  const facts = await import("./facts.ts");
   const pins = await facts
     .readAtlas(root, config, items)
     .then(async ({ atlas }) => checkAtlasPins(root, atlas, (await import("./execute.ts")).revisionNow(root)))
     .then((rs) => [...rs, ...asPins(lastProvided(root, config))])
-    .then((rs) => ({ total: rs.length, holding: rs.filter((r) => r.holds).length }))
+    .then((rs) => ({ total: rs.length, holding: rs.filter((r) => r.holds).length, ran: rs.filter((r) => r.holds && r.proof !== "reference").length }))
     .catch(() => undefined);
+  // Verify's own evidence, when it was taken at this clean HEAD: the ratchets' verdicts, never read twice (NS-296).
+  const kept = facts.keptEvidence(root, "verify");
+  const { revisionOf } = await import("./execute.ts");
+  const head = kept && !kept.revision.endsWith("+dirty") ? await revisionOf(root) : undefined;
+  if (kept && head === kept.revision) {
+    const ratchets = kept.observations
+      .filter((o) => o.id.startsWith("ratchet:"))
+      .map((o) => ({ status: o.execution === "error" ? "unknown" : (o.value as { status?: string } | undefined)?.status }));
+    const h = health(items, { pins, ratchets, untriaged, cold, commitments, missedInitiatives }, (config as { health?: HealthConfig }).health);
+    return { ...h, read: `verify's evidence at ${kept.revision}`, items };
+  }
   // A ratchet has slipped when its latest reading is past its baseline the wrong way.
   const ratchets = Object.entries(config.ratchet ?? {}).map(([name, r]) => {
     const last = series(readings(root, { kind: "ratchet", name })).at(-1)?.value;

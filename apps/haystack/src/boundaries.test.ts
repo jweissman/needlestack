@@ -126,3 +126,19 @@ test("--mermaid draws the module graph: bands, an allowed edge, a dotted red cro
   updateBaseline(root, b, await checkBoundary(root, "m", b), true);
   expect(await run()).toContain('-.->|"1 ✗"|');
 });
+
+test("a boundary says how much it leaves unjudged, and one that reads nothing has passed nothing (NS-754)", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const root = mkdtempSync(`${(await import("node:os")).tmpdir()}/hs-unjudged-`);
+  try {
+    mkdirSync(`${root}/src`);
+    for (const [f, t] of [["a.ts", 'import "./b.ts";\nimport "./c.ts";\n'], ["b.ts", "export {};\n"], ["c.ts", "export {};\n"]] as const) writeFileSync(`${root}/src/${f}`, t);
+    const r = await checkBoundary(root, "layers", { modules: { one: "src/a.ts", two: "src/b.ts" }, allow: { one: ["two"], two: [] } } as never);
+    expect(r).toMatchObject({ edges: 2, unjudged: { imports: 1, files: 1 }, status: "held" });
+    expect(renderBoundary(r)).toContain("2 imports, 1 of them not judged: 1 file is in no module");
+    const none = await checkBoundary(root, "parts", { modules: { one: "src/a.ts" }, files: [] } as never);
+    expect(renderBoundary(none)).toBe("· boundary parts: names parts and judges none (it reads no files)");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

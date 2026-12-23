@@ -128,7 +128,11 @@ export function coldFacet(root: string, config: RunContext["config"], now = new 
   if (!scored.length) return { score: 0, known: false, says: `${regimes.length} journey${regimes.length === 1 ? "" : "s"} declared, none tried in the last ${WINDOW_DAYS} days`, top: [] };
   const score = Math.round((scored.reduce((n, s) => n + s.score!, 0) / scored.length) * 100);
   const failing = st.filter((s) => !s.passes).map((s) => s.regime);
-  return { score, known: true, says: `${st.filter((s) => s.passes).length} of ${regimes.length} journeys pass${scored.length < regimes.length ? ` · ${regimes.length - scored.length} not tried in the last ${WINDOW_DAYS} days` : ""}`, top: failing.slice(0, 3) };
+  // The day of the oldest try the score rests on, and the journeys it leaves out: a score says what it is of (NS-755).
+  const last = regimes.flatMap((r) => reports.filter((x) => x.regime === r.name).map((x) => x.at).sort().at(-1) ?? []).sort()[0]?.slice(0, 10);
+  const judged = all.filter(advisoryOnly).map((r) => standing(r.name, reports, 0.8, now));
+  const aside = judged.length ? ` · not counted, as only a model judges ${judged.length === 1 ? "it" : "them"}: ${judged.map((s) => `${s.regime} (${s.score === undefined ? `not tried in the last ${WINDOW_DAYS} days` : s.passes ? "passes" : "fails"})`).join(", ")}` : "";
+  return { score, known: true, says: `${st.filter((s) => s.passes).length} of ${regimes.length} journeys pass${scored.length < regimes.length ? ` · ${regimes.length - scored.length} not tried in the last ${WINDOW_DAYS} days` : ""}${last ? `, tried ${last}` : ""}${aside}`, top: failing.slice(0, 3) };
 }
 
 /** A gate requirement: `cold >= 0.8` (every regime) or `cold: NAME >= 0.8`. */

@@ -14,6 +14,8 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./state.ts";
 import type { RunContext } from "./execute.ts";
 import type { Frame } from "./frame.ts";
+import { notesPath } from "./notes.ts";
+import { expandSources } from "./register.ts";
 import { gitRaw } from "./git.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
@@ -37,6 +39,8 @@ export interface Upkeep {
   since: string;
   commits: number;
   haystackOnly: { count: number; share: number; commits: string[] };
+  /** Commits that touch only hs's files and the pages hs is worked through: the register, notes, sprints, missions. */
+  keeping: { count: number; share: number };
   pinChurn: { count: number; commits: string[] };
   gate: { failures: number; falseFailures: number; revisions: string[] };
 }
@@ -53,9 +57,13 @@ export async function upkeep(ctx: RunContext, days = 90, now = new Date()): Prom
   const pinLines = (sha: string) => PIN_LINE.test(diff(sha));
   const haystackOnly = commits.filter((c) => c.files.every((f) => own.has(f) || (f === atlas && pinLines(c.sha) && !proseChanged(git, c.sha, atlas))));
   const pinChurn = commits.filter((c) => c.files.includes(atlas ?? "\0") && c.files.every((f) => !SOURCE.test(f) || TEST.test(f)) && PIN_GONE.test(diff(c.sha)));
+  const pages = [...expandSources(root, config.register?.sources), notesPath(config.register), (config as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints", config.missions?.register, config.missions?.dir, atlas].filter((p): p is string => !!p);
+  const kept = (f: string) => own.has(f) || pages.some((p) => f === p || f.startsWith(`${p}/`));
+  const keeping = commits.filter((c) => c.files.length && c.files.every(kept)).length;
   return {
     since,
     commits: commits.length,
+    keeping: { count: keeping, share: commits.length ? Math.round((keeping / commits.length) * 100) : 0 },
     haystackOnly: { count: haystackOnly.length, share: commits.length ? Math.round((haystackOnly.length / commits.length) * 100) : 0, commits: haystackOnly.map((c) => c.ref) },
     pinChurn: { count: pinChurn.length, commits: pinChurn.map((c) => c.ref) },
     gate: falseFailures(root, since),
@@ -101,6 +109,7 @@ export function upkeepFrame(u: Upkeep, name: string): Frame {
     about: `${name} · since ${u.since} · ${u.commits} commit${u.commits === 1 ? "" : "s"}`,
     aspects: [
       { name: "haystack-only", value: `${u.haystackOnly.count} (${u.haystackOnly.share}%) edits that changed only Haystack's files`, lines: u.haystackOnly.commits.slice(0, 5) },
+      { name: "keeping", value: `${u.keeping.count} (${u.keeping.share}%) edits that changed only those or the pages the work is kept in: the register, notes, sprints, missions` },
       { name: "pin-churn", value: `${u.pinChurn.count} pins removed or rewritten with no source change but tests and docs`, lines: u.pinChurn.commits.slice(0, 5) },
       { name: "false-failures", value: `${u.gate.falseFailures} of ${u.gate.failures} failed verifies then passed at the same clean revision`, lines: u.gate.revisions.slice(0, 5).map((r) => `cried wolf at ${r}`) },
     ],

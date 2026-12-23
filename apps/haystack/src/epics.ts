@@ -13,7 +13,7 @@
 import type { Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
-import { issuesIn, isWork, itemSelector, type Item } from "./register.ts";
+import { closedNotDelivered, issuesIn, isWork, itemSelector, type Item } from "./register.ts";
 
 /** An item's fields as a selector reads them, apart from the two worked out over the whole register (`stream`, `epic`). */
 export function baseFields(i: Item, health?: HealthConfig): Fields {
@@ -84,13 +84,15 @@ export interface EpicRow {
   active: number;
   held: number;
   closed: number;
-  /** closed / total, 0–100, rounded; an empty epic is 0. */
+  /** Of the closed, those that were not delivered: a wontfix, a duplicate, superseded (NS-753). */
+  refused: number;
+  /** Delivered, of what was not refused: 0–100, rounded; 0 where nothing is left. */
   percent: number;
 }
 
 export interface EpicsReport {
   epics: EpicRow[];
-  totals: { work: number; open: number; active: number; held: number; closed: number; percent: number; covered: number };
+  totals: { work: number; open: number; active: number; held: number; closed: number; refused: number; percent: number; covered: number };
   /** Work items in no epic. */
   uncovered: string[];
   /** Work items in two or more epics, with the epics. */
@@ -101,26 +103,29 @@ export interface EpicsReport {
 export function epicsReport(items: Item[], epics: Epic[], membership: (i: Item) => string[]): EpicsReport {
   const byId = new Map(items.map((i) => [i.id, i]));
   const work = items.filter(isWork);
-  const rows = new Map<string, EpicRow>(epics.map((e) => [e.name, { name: e.name, about: e.about, where: e.where, total: 0, open: 0, active: 0, held: 0, closed: 0, percent: 0 }]));
+  const rows = new Map<string, EpicRow>(epics.map((e) => [e.name, { name: e.name, about: e.about, where: e.where, total: 0, open: 0, active: 0, held: 0, closed: 0, refused: 0, percent: 0 }]));
   const uncovered: string[] = [];
   const overlaps: EpicsReport["overlaps"] = [];
-  const totals = { work: work.length, open: 0, active: 0, held: 0, closed: 0, percent: 0, covered: 0 };
+  const totals = { work: work.length, open: 0, active: 0, held: 0, closed: 0, refused: 0, percent: 0, covered: 0 };
   for (const i of work) {
     const s = effectiveState(i, byId);
+    const refused = Number(closedNotDelivered(i));
     totals[s]++;
+    totals.refused += refused;
     const in_ = membership(i);
     for (const n of in_) {
-      const r = rows.get(n) ?? rows.set(n, { name: n, total: 0, open: 0, active: 0, held: 0, closed: 0, percent: 0 }).get(n)!;
+      const r = rows.get(n) ?? rows.set(n, { name: n, total: 0, open: 0, active: 0, held: 0, closed: 0, refused: 0, percent: 0 }).get(n)!;
       r.total++;
       r[s]++;
+      r.refused += refused;
     }
     if (!in_.length) uncovered.push(i.id);
     else totals.covered++;
     if (in_.length > 1) overlaps.push({ id: i.id, epics: in_ });
   }
   const pct = (c: number, t: number) => (t ? Math.round((100 * c) / t) : 0);
-  for (const r of rows.values()) r.percent = pct(r.closed, r.total);
-  totals.percent = pct(totals.closed, totals.work);
+  for (const r of rows.values()) r.percent = pct(r.closed - r.refused, r.total - r.refused);
+  totals.percent = pct(totals.closed - totals.refused, totals.work - totals.refused);
   return { epics: [...rows.values()], totals, uncovered, overlaps };
 }
 

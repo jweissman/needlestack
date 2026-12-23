@@ -724,7 +724,7 @@ hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false
 
   examples  hs upkeep
             hs upkeep --days 30 --json
-  words     haystack-only (hs upkeep --number haystack-only), pin-churn (hs upkeep --number pin-churn), false-failures (hs upkeep --number false-failures)
+  words     haystack-only (hs upkeep --number haystack-only), keeping, pin-churn (hs upkeep --number pin-churn), false-failures (hs upkeep --number false-failures)
   see also  hs stats, hs trend
   near      hs repo, hs site, hs facts, hs domains, hs recon
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed

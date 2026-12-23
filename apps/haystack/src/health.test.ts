@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { facetOf, health, renderHealth, renderHealthColor } from "./health.ts";
 import type { Item } from "./register.ts";
 
@@ -103,4 +106,34 @@ test("NS-744: debt nobody recorded is not tracked, never 100; what is recorded a
   // One promise not kept is not 100.
   const many = Array.from({ length: 400 }, (_, i) => item(`F-${i}`, "feature", i ? "closed" : "open"));
   expect(health(many).facets.features.score).toBe(99);
+});
+
+test("a pin that only names a test there is shows nothing: it is said, and counts neither way; one that ran and failed counts at once (NS-750)", () => {
+  const items = [item("A-1", "feature", "closed")];
+  const says = (pins: { total: number; holding: number; ran?: number }) => { const f = health(items, { pins }).facets.features; return [f.says.replace("1 of 1 delivered · ", ""), f.score]; };
+  expect(says({ total: 4, holding: 4, ran: 0 })).toEqual(["4/4 pins hold (none ran here, 4 by name only)", 100]);
+  expect(says({ total: 4, holding: 4, ran: 1 })).toEqual(["4/4 pins hold (1 ran here, 3 by name only)", 100]);
+  expect(says({ total: 4, holding: 4, ran: 4 })).toEqual(["4/4 pins hold", 100]);
+  // Nothing that ran holds: the three only named do not cover for it.
+  expect(says({ total: 4, holding: 3, ran: 0 })).toEqual(["3/4 pins hold (none ran here, 3 by name only)", 60]);
+});
+
+test("a failure recorded after verify passed is in the next hs health (NS-750)", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-health-"));
+  try {
+    const put = (p: string, s: string) => (mkdirSync(join(root, p, ".."), { recursive: true }), writeFileSync(join(root, p), s));
+    put(".haystack", '[repository]\nprofile = "bun"\n[register]\nsources = ["r.md"]\n[atlas]\nsource = "atlas.md"\n');
+    put("r.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| A-1 | adds | feature | closed | P2 | core |\n");
+    put("atlas.md", "# Atlas\n\n## App\n\n### Core\n\n- `core` Sums\n  - pin: it adds → a.test.ts › `adds`\n");
+    put("a.test.ts", 'import { expect, test } from "bun:test";\ntest("adds", () => expect(1).toBe(2));\n');
+    const run = (...a: string[]) => Bun.spawnSync(a, { cwd: root, env: { ...process.env, NO_COLOR: "1" }, stdout: "pipe", stderr: "pipe" }).stdout.toString();
+    const hs = (...a: string[]) => run(process.execPath, join(import.meta.dir, "../../../bin/hs"), ...a);
+    run("git", "init", "-q"), run("git", "add", "-A"), run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+    expect(hs("verify")).toContain("✓ verify passed");
+    expect(hs("health")).toContain("1/1 pins hold (none ran here, 1 by name only)");
+    hs("pins", "--run");
+    expect(hs("health")).toContain("0/1 pins hold");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

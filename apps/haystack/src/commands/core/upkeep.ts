@@ -13,7 +13,7 @@ async function upkeepRun(call: Call): Promise<number | undefined> {
   const numbers: Record<string, number> = { "haystack-only": u.haystackOnly.share, "pin-churn": u.pinChurn.count, "false-failures": u.gate.falseFailures };
   if (n && !(n in numbers)) throw new Error(`--number is ${Object.keys(numbers).join(", ")}`);
   if (n || json) console.log(n ? numbers[n] : JSON.stringify(u, null, 2));
-  else show(U.upkeepFrame(u, basename(ctx.root)), command);
+  else return show(U.upkeepFrame(u, basename(ctx.root)), command, call.action);
   return 0;
 }
 
@@ -27,7 +27,7 @@ export const command: Command = {
   usage: ["upkeep [--days N] [--json] [--number haystack-only|pin-churn|false-failures]", "                                      what Haystack costs to keep: haystack-only edits (%), pin churn, false gate failures"],
   asks: ["trunk_commit", "file_change"],
   examples: ["upkeep", "upkeep --days 30 --json"],
-  aspects: { "haystack-only": "upkeep --number haystack-only", "pin-churn": "upkeep --number pin-churn", "false-failures": "upkeep --number false-failures" },
+  aspects: { "haystack-only": "upkeep --number haystack-only", keeping: "here", "pin-churn": "upkeep --number pin-churn", "false-failures": "upkeep --number false-failures" },
   see: ["stats", "trend"],
   run: upkeepRun,
 };

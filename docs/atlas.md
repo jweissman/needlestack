@@ -74,7 +74,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a time that was not given is never a zero → apps/haystack/src/mirror.test.ts › `a time that was not given is never a zero, and what was kept before that was said is not taken for one (NS-737)` (NS-737)
   - pin: each look at GitHub is kept, and only a whole one of the runs asked about makes an answer newer → apps/haystack/src/mirror.test.ts › `each look at GitHub is kept, also one that finds nothing new; only a whole one of the runs asked about makes an answer newer (NS-738)` (NS-738)
   - pin: a spec file is called red and slow each night only when every night is known → apps/haystack/src/nightly-reports.test.ts › `what is not known is said, and never guessed: a time not given, two that disagree, an earlier attempt's report, a file not reported` (NS-740)
-  - pin: an open item's age is the day it was filed, or a bound that says so → apps/haystack/src/flow-reports.test.ts › `an open item has the day it was filed, or the latest day it can have been: the first commit naming it, or a later number of its series (NS-745)` (NS-745)
+  - pin: an open item's age is the day it was filed, or a bound that says so → apps/haystack/src/flow-reports.test.ts › `an open item has the day it was filed, or the latest day it can have been: there when the history begins, or named by a commit; a number is only a guess (NS-745, NS-751)`
   - pin: a week the register's history does not reach is unknown, never zero → apps/haystack/src/flow-reports.test.ts › `weeks count real openings and closings, are at least so many where the history begins in them, and unknown before it (NS-67)` (NS-67)
   - pin: a command that hung or was killed is found afterwards → apps/haystack/src/invocations.test.ts › `a command that is killed is found by the next one, once, with neither a time nor a code (NS-746)` (NS-746)
   - pin: every hs command named in hs's own text and docs exists → apps/haystack/src/commands/registry.test.ts › `NS-746: every hs command named in hs's own text and docs exists: a command, an idea, or a task of this repository` (NS-746)
@@ -186,6 +186,8 @@ nest further (####); a capability is a list line naming its id in backticks.
 ### E. Health and the fleet
 - `health` One meter from three facets of the register (defects, features, debt) (docs/decisions/2026-12-03-each-tool-alone.md)
   - pin: an item's kind or hashtag puts it in one facet → apps/haystack/src/health.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
+  - pin: a failure recorded after verify passed is in the next hs health → apps/haystack/src/health.test.ts › `a failure recorded after verify passed is in the next hs health (NS-750)`
+  - pin: opened less closed is what the work not closed changed by → apps/haystack/src/flow-reports.test.ts › `opened less closed is what not closed changed by, with work held, reopened and closed from held (NS-751)`
   - pin: roles are read from the register, and only committed work is promised → apps/haystack/src/health.test.ts › `roles are read from what the register says: observations, candidates, commitments; only committed work is promised (NS-302)`
   - pin: the meter weighs defects by priority, features by delivery and proof, debt with slipped ratchets; nothing to read is unknown → apps/haystack/src/health.test.ts › `health: open defects by priority, features delivered and proven, debt with slipped ratchets; unknown when there is nothing to read`
 

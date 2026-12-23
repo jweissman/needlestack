@@ -35,6 +35,10 @@ export interface History {
   /** Commits of the register source examined, and whether the cap cut the walk short. */
   examined: number;
   capped: boolean;
+  /** Versions this partial clone does not hold. */
+  absent?: number;
+  /** Set where the clone is cut short: what it says of the beginning is the latest it can have been. */
+  shallow?: boolean;
   events: Change[];
   landings: { id: string; at: string; head: string; status: string; closed: boolean }[];
   lanes: { id: string; branch: string; created: string; landed?: boolean }[];
@@ -191,6 +195,7 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
     examined: commits.length - absent,
     ...(absent ? { absent } : {}),
     capped: commits.length >= HISTORY_COMMITS,
+    ...(git(root, ["rev-parse", "--is-shallow-repository"]).trim() === "true" ? { shallow: true } : {}),
     events,
     landings,
     lanes,
@@ -214,6 +219,8 @@ export function renderRegisterHistory(h: History): string {
     else if (e.event === "removed") out.push(`  removed    ${at}  ${e.subject}`);
     else out.push(`  changed    ${at}  ${e.changes.map((c) => (c.field === "reason" && !c.from && c.to ? cut(c.to) : `${c.field} ${cut(c.from)} → ${cut(c.to)}`)).join("; ")}  (${cut(e.subject, 50)})`);
   }
+  if (h.absent) out.push(`  ?          ${h.absent} version${h.absent === 1 ? "" : "s"} of the register are not in this partial clone, so these days may be late: hs facts refresh register fetches them`);
+  if (h.shallow) out.push("  ?          this clone is shallow, so what it added first may be older: git fetch --unshallow has the rest");
   for (const l of h.landings) out.push(`  ${l.closed ? "closed by" : "proposed by (not closed)"} landing ${l.id}  ${day(l.at)}  ${l.head.slice(0, 7)}  ${l.status}`);
   for (const l of h.lanes) out.push(`  lane       ${l.id}  ${l.branch}  ${day(l.created)}${l.landed ? "  landed" : ""}`);
   if (h.commits.length || h.files.length) out.push("  cited in");

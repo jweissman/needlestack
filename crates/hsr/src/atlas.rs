@@ -474,6 +474,7 @@ fn parse(atlas: &mut Atlas, source: &str, text: &str) {
 struct Tally {
     items: usize,
     closed: usize,
+    refused: usize,
     defects: usize,
     wanted: usize,
     urgent: usize,
@@ -489,6 +490,7 @@ impl Tally {
         self.items += 1;
         if item.state == "closed" {
             self.closed += 1;
+            self.refused += usize::from(item.disposition.as_deref().is_some_and(|d| d != "delivered"));
             return;
         }
         self.defects += usize::from(matches!(item.kind.as_str(), "defect" | "friction"));
@@ -500,6 +502,7 @@ impl Tally {
     fn add(&mut self, other: &Self) {
         self.items += other.items;
         self.closed += other.closed;
+        self.refused += other.refused;
         self.defects += other.defects;
         self.wanted += other.wanted;
         self.urgent += other.urgent;
@@ -515,6 +518,7 @@ impl Tally {
             items: self.items,
             open: self.items - self.closed,
             closed: self.closed,
+            refused: self.refused,
             defects: self.defects,
             wanted: self.wanted,
             urgent: self.urgent,
@@ -574,6 +578,7 @@ pub struct Rollup {
     items: usize,
     open: usize,
     closed: usize,
+    refused: usize,
     defects: usize,
     wanted: usize,
     urgent: usize,

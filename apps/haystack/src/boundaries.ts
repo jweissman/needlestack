@@ -58,6 +58,8 @@ export interface BoundaryResult {
   name: string;
   files: number;
   edges: number;
+  /** Imports it says nothing of, since one side is in no module, and how many files are in none (NS-754). */
+  unjudged: { imports: number; files: number };
   /** Module → module → how many file imports. */
   graph: Record<string, Record<string, number>>;
   violations: string[];
@@ -324,6 +326,7 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
     name,
     files: fileGraph.size,
     edges: edges.length,
+    unjudged: { imports: edges.filter((e) => !e.a || !e.b).length, files: new Set(edges.flatMap((e) => [...(e.a ? [] : [e.from]), ...(e.b ? [] : [e.to])])).size },
     graph,
     violations: violations.sort(),
     fresh,
@@ -351,8 +354,10 @@ export function updateBaseline(root: string, b: BoundaryConfig, r: BoundaryResul
 }
 
 export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): string {
+  // It names parts and reads no file: nothing was judged, so nothing passed.
+  if (!r.files && !r.edges && r.status === "held") return `· boundary ${r.name}: names parts and judges none (it reads no files)`;
   const mark = r.status === "regressed" ? "✗" : r.status === "improved" ? "↓" : "✓";
-  const out = [`${mark} boundary ${r.name}: ${r.violations.length} violation${r.violations.length === 1 ? "" : "s"} (${r.fresh.length} new, ${r.fixed.length} fixed) · largest knot ${r.knot.size} file${r.knot.size === 1 ? "" : "s"}${r.knot.baseline !== undefined ? ` (baseline ${r.knot.baseline})` : ""} · ${r.files} files, ${r.edges} imports`];
+  const out = [`${mark} boundary ${r.name}: ${r.violations.length} violation${r.violations.length === 1 ? "" : "s"} (${r.fresh.length} new, ${r.fixed.length} fixed) · largest knot ${r.knot.size} file${r.knot.size === 1 ? "" : "s"}${r.knot.baseline !== undefined ? ` (baseline ${r.knot.baseline})` : ""} · ${r.files} files, ${r.edges} imports${r.unjudged.imports ? `, ${r.unjudged.imports} of them not judged: ${r.unjudged.files} file${r.unjudged.files === 1 ? " is" : "s are"} in no module` : ""}`];
   out.push("", "  modules (→ imports, with counts; ✗ crosses a line):");
   for (const [a, tos] of Object.entries(r.graph).sort())
     out.push(`    ${a.padEnd(12)} → ${Object.entries(tos).sort().map(([b, n]) => `${r.crossing.includes(`${a}>${b}`) ? "✗ " : ""}${b} ${n}`).join(" · ")}`);

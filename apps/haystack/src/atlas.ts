@@ -13,7 +13,7 @@
 // paths such as `experience/viewport/zoom`.
 
 import type { Capability as ProvidedCapability } from "../../../packages/provider/src/index.ts";
-import type { Item } from "./register.ts";
+import { closedNotDelivered, type Item } from "./register.ts";
 import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
 import { parsePin, type AtlasPin } from "./pin-syntax.ts";
 
@@ -55,6 +55,8 @@ export interface Rollup {
   items: number;
   open: number;
   closed: number;
+  /** Of the closed, those not delivered: a wontfix, a duplicate, superseded (NS-753). */
+  refused: number;
   defects: number;
   wanted: number;
   urgent: number;
@@ -260,6 +262,7 @@ function tally(mine: Item[], capIds: string[], all: Item[] | Set<string>): Rollu
     items: mine.length,
     open: open.length,
     closed: mine.length - open.length,
+    refused: mine.filter(closedNotDelivered).length,
     defects: open.filter(isDefect).length,
     wanted: open.filter(isWanted).length,
     urgent: open.filter((i) => URGENT.test(i.pri)).length,
@@ -349,6 +352,8 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
 // ---------------------------------------------------------------------------
 
 const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 8)).padEnd(8, "·") : "········");
+/** What was delivered, of what was not refused. */
+const done = (r: Rollup): [number, number] => [r.closed - r.refused, r.items - r.refused];
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 function summary(r: Rollup): string {
@@ -357,6 +362,7 @@ function summary(r: Rollup): string {
   if (r.defects) parts.push(`${r.defects} defect${r.defects === 1 ? "" : "s"}`);
   if (r.wanted) parts.push(`${r.wanted} wanted`);
   if (r.urgent) parts.push(`${r.urgent} P0/P1`);
+  if (r.refused) parts.push(`${r.refused} refused`);
   return parts.join(" · ");
 }
 
@@ -380,7 +386,7 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     const name = n.depth === 0 ? n.title.toUpperCase() : n.title;
     const head = `${indent}${n.label}. ${name}${n.emoji ? ` ${n.emoji}` : ""}`;
     const here = n.direct.length ? ` · ${n.direct.length} filed here${n.key ? ` as ${n.key}` : ""}` : "";
-    out.push(`${padTo(cut(head, 54), 54)} ${bar(n.rollup.closed, n.rollup.items)} ${`${n.rollup.closed}/${n.rollup.items}`.padStart(6)}  ${summary(n.rollup)}${here}`);
+    out.push(`${padTo(cut(head, 54), 54)} ${bar(...done(n.rollup))} ${done(n.rollup).join("/").padStart(6)}  ${summary(n.rollup)}${here}`);
     if (n.depth === 0 && n.description) out.push(`${indent}   ${cut(n.description, 90)}`);
     if (opts.items)
       for (const i of n.direct.filter((i) => !opts.open || i.state !== "closed"))
@@ -389,7 +395,7 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;
       const ci2 = c.status ? `${indent}   ${c.status === "met" ? "✓" : "○"} ${c.id} ${c.status}` : ci;
-      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${`${c.rollup.closed}/${c.rollup.items}`.padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${pinCount(c)}`);
+      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${done(c.rollup).join("/").padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${pinCount(c)}`);
       if (opts.items) for (const p of [...(c.pins ?? []), ...(c.provided ?? [])]) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
       if (opts.items)
         for (const i of c.items.filter((i) => !opts.open || i.state !== "closed"))

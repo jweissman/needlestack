@@ -15,6 +15,9 @@ export interface Recon {
   authorship: { commits: number; agent: number; human: number; agents: Record<string, number> };
 }
 
+/** A commit that says an agent wrote it, or wrote it with someone. */
+const BY_AGENT = /^Written by agent:(\S+)|^Co-Authored-By:\s*(Claude|Codex|Copilot|Cursor|Gemini|Devin|Aider)\b/im;
+
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|tests|__tests__)\//;
 const SOURCE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/;
 
@@ -60,16 +63,17 @@ export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
     if (t + f) markerCounts.push({ path: p, count: t + f });
   }
 
-  // Authorship: commits whose message records an agent were written by an agent.
+  // Authorship: commits whose message records an agent were written by one, or with one.
   const log = git(root, "log", `--since=${windowDays}.days`, "--format=%H%x1f%B%x1e");
   const commits = log.split("\x1e").map((c) => c.trim()).filter(Boolean);
   const agents: Record<string, number> = {};
   let agent = 0;
   for (const c of commits) {
-    const m = /Written by agent:(\S+)/.exec(c);
-    if (m) {
+    const m = BY_AGENT.exec(c);
+    const who = m && (m[1] ?? m[2])!.toLowerCase();
+    if (who) {
       agent++;
-      agents[m[1]!] = (agents[m[1]!] ?? 0) + 1;
+      agents[who] = (agents[who] ?? 0) + 1;
     }
   }
 

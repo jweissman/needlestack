@@ -43,7 +43,7 @@ async function portrait(call: Call) {
   const head = git(ctx.root, "rev-parse", "--short", "HEAD").out || null;
   const t = trunkOf(ctx.root, ctx.config.land?.trunk);
   let domains: { module: string; risk: number; class: string }[] = [];
-  const boundaries: { name: string; status: string; violations: number }[] = [];
+  const boundaries: { name: string; status: string; violations: number; judged: number; imports: number }[] = [];
   const all = ctx.config.boundary ?? {};
   const D = await import("../../domains.ts");
   const pick = D.pickBoundary(all, undefined);
@@ -55,7 +55,7 @@ async function portrait(call: Call) {
   const B = await import("../../boundaries.ts");
   for (const [name, b] of Object.entries(all)) {
     const br = await B.checkBoundary(ctx.root, name, b);
-    boundaries.push({ name, status: br.status, violations: br.violations.length });
+    boundaries.push({ name, status: br.status, violations: br.violations.length, judged: br.edges - br.unjudged.imports, imports: br.edges });
   }
   return {
     project: { name: basename(ctx.root), branch: t.branch, head, dirty },
@@ -83,10 +83,12 @@ function frame(p: Portrait): Frame {
   if (!p.hotspots.length) aspects[2]!.value = `none (last ${p.window_days}d)`;
   if (p.risk.length > 1) aspects.push({ name: "riskiest", value: p.risk.slice(0, 3).map((r) => r.component) });
   if (p.domains.length) aspects.push({ name: "domains", value: p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `risk ${d.risk}`}`) });
-  if (p.boundaries.length) {
+  // One that reads no files names parts and judges none.
+  const judging = p.boundaries.filter((b) => b.imports);
+  if (judging.length) {
     const v = p.boundaries.reduce((n, b) => n + b.violations, 0);
     const bad = p.boundaries.some((b) => b.status === "regressed");
-    aspects.push({ name: "boundaries", mark: bad ? "✗" : "✓", value: `${p.boundaries.map((b) => b.name).join(", ")}${bad ? ": new violations" : v ? ` (${v} known, none new)` : ""}` });
+    aspects.push({ name: "boundaries", mark: bad ? "✗" : "✓", value: `${judging.map((b) => (b.judged < b.imports ? `${b.name} (judges ${Math.floor((100 * b.judged) / b.imports)}% of imports)` : b.name)).join(", ")}${bad ? ": new violations" : v ? ` (${v} known, none new)` : ""}` });
   }
   const t = p.trunk;
   aspects.push({ name: "trunk", value: t.upstream ? `${t.trunk} ${t.ahead} ahead, ${t.behind} behind ${t.upstream}` : `${t.trunk ?? "no trunk"}: no upstream` });

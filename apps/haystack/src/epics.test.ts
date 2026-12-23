@@ -38,7 +38,7 @@ test("coverage: each epic by effective state and percent, totals, uncovered (ini
   // The initiative rows read as epics: members are the items whose `initiative` names them; a held one holds its children.
   expect(r.epics.find((e) => e.name === "I-1")).toMatchObject({ total: 1, open: 1 });
   expect(r.epics.find((e) => e.name === "I-2")).toMatchObject({ total: 1, held: 1, open: 0 });
-  expect(r.totals).toEqual({ work: 7, open: 3, active: 1, held: 1, closed: 2, percent: 29, covered: 5 });
+  expect(r.totals).toEqual({ work: 7, open: 3, active: 1, held: 1, closed: 2, refused: 0, percent: 29, covered: 5 });
   expect(r.uncovered).toEqual(["N-1", "N-2"]);
   expect(r.overlaps).toEqual([{ id: "B-1", epics: ["landing", "ux", "I-1"] }]);
 });
@@ -81,4 +81,11 @@ test("lint: uncovered work is one warning once an epic is declared, with a count
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("work that was refused is not work that was done: it is counted apart and is in no percentage (NS-753)", () => {
+  const it = (id: string, disposition?: string, state = "closed") => ({ ...items.find((i) => i.kind !== "initiative")!, id, state, initiative: "I-1", ...(disposition ? { disposition } : {}) }) as (typeof items)[number];
+  const of = (...xs: (typeof items)[number][]) => epicsReport(xs, [{ name: "I-1" }], () => ["I-1"]).epics[0]!;
+  expect(of(it("X-1", "wontfix"), it("X-2", "duplicate"))).toMatchObject({ total: 2, closed: 2, refused: 2, percent: 0 });
+  expect(of(it("X-1", "wontfix"), it("X-2"), it("X-3", undefined, "open"))).toMatchObject({ total: 3, closed: 2, refused: 1, percent: 50 });
 });

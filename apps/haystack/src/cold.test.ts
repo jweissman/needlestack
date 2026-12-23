@@ -35,7 +35,10 @@ test("cold reports feed a gate (cold >= 0.8) and a fifth of the health meter", (
   expect(coldRule("cold: adopt >= 0.9", root, config, now)?.ok).toBe(false);
   expect(coldRule("not a cold rule", root, config, now)).toBeNull();
   const facet = coldFacet(root, config, now);
-  expect(facet).toMatchObject({ known: true, score: 80 });
+  expect(facet).toMatchObject({ known: true, score: 80, says: "1 of 1 journeys pass, tried 2026-12-19" });
+  // A journey only a model judges is out of the score, and is named (NS-755).
+  const both = { cold: { adopt: { prompt: "p", criteria: ["file x"] }, read: { prompt: "p", criteria: ["judge: right?"] } } } as never;
+  expect(coldFacet(root, both, now)).toMatchObject({ score: 80, says: "1 of 1 journeys pass, tried 2026-12-19 · not counted, as only a model judges it: read (not tried in the last 21 days)" });
   // In the meter: a weak cold result pulls a clean register down; with no regimes the other parts share its weight.
   const items = [{ id: "A-1", what: "x", kind: "feature", state: "closed", pri: "P2", needs: [], tags: [] }] as unknown as Item[];
   expect(health(items).score).toBe(100);

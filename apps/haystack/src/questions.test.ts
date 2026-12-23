@@ -218,7 +218,7 @@ test("questions.md: flow: lanes, what landed, what waits, untriaged notes, tidy,
   expect(old.out).toContain("half the open items are at least");
   const ages = hs(lineOf(21, 1));
   expect(ages.code, ages.err).toBe(0);
-  expect(ages.out).toContain("filed");
+  expect(ages.out).toContain("present");
 });
 
 test("questions.md: evidence: ratchets, a trend, and the identity census", () => {
