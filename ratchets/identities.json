@@ -878,6 +878,7 @@
     "ci/verify-gates-on-lint-errors",
     "ci/verify-is-the-default-gate-run-requirement-by-requirement",
     "ci/what-a-killed-run-left-running-is-named",
+    "ci/what-changed-is-measured-from-origin-s-main-while-the-local-one-only-lags",
     "ci/what-is-so-now-is-answered-without-a-warehouse",
     "cli/a-brief-on-an-item-a-path-or-some-words-gives-the-source-of-every-line",
     "cli/a-command-that-reads-the-register-starts-no-git-process",
