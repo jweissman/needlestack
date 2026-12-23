@@ -21,11 +21,70 @@ function sh(cwd: string, ...args: string[]) {
 
 test("NS-656: a run's failed tests are named with their files, or not at all", () => {
   const run = "x/a.test.ts:\n(pass) fine\n(fail) d > slow one [5.00ms]\nerror: no\n\nx/b.spec.ts:\n(fail) other\n\n 4 pass\n 2 fail\n";
-  expect(failedTests(run)).toEqual([{ file: "x/a.test.ts", test: "d > slow one" }, { file: "x/b.spec.ts", test: "other" }]);
+  expect(failedTests(run)).toEqual([{ file: "x/a.test.ts", test: "d > slow one", why: "error: no" }, { file: "x/b.spec.ts", test: "other" }]);
   expect(failedTests("(fail) no file\n 1 fail\n")).toBeUndefined();
   expect(failedTests(run.replace("2 fail", "3 fail"))).toBeUndefined(); // one it could not name
   expect(failedTests(`${run} 1 error\n`)).toBeUndefined(); // an error outside any test
   expect(failedTests("x/a.test.ts:\n 3 pass\n 0 fail\n")).toBeUndefined();
+});
+
+test("NS-723: a failed test carries the error, what was expected and received, and where, on one line", () => {
+  // As bun 1.4 prints it, from the run that failed on NS-717.
+  const run = `apps/x/check.test.ts:
+error: not this one, its test passed
+(pass) fine [1.00ms]
+191 |   expect(here.timings.provider_ms).toBe(1);
+192 |   expect(here.timings.total_ms).toBeGreaterThanOrEqual(here.timings.provider_ms);
+                                      ^
+error: expect(received).toBeGreaterThanOrEqual(expected)
+
+Expected: >= 118
+Received: 117
+
+      at <anonymous> (/w/apps/x/check.test.ts:192:33)
+(fail) the parts add up [285.48ms]
+(fail) says nothing [1.00ms]
+
+ 1 pass
+ 2 fail
+`;
+  expect(failedTests(run)).toEqual([
+    { file: "apps/x/check.test.ts", test: "the parts add up", why: "error: expect(received).toBeGreaterThanOrEqual(expected) · Expected: >= 118 · Received: 117 · at check.test.ts:192" },
+    { file: "apps/x/check.test.ts", test: "says nothing" },
+  ]);
+  // From a real parallel run: a diff in place of Expected and Received, and a file's last error printed after its (fail) line.
+  const diff = `a.test.ts:
+3 | test("wrong a", () => expect({ a: 1 }).toEqual({ a: 2 }));
+error: expect(received).toEqual(expected)
+
+  {
+-   "a": 2,
++   "a": 1,
+  }
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/w/a.test.ts:3:69)
+(fail) wrong a [21.31ms]
+(fail) contains [0.03ms]
+error: expect(received).toContain(expected)
+
+Expected to contain: "bell"
+Received: "the lamp"
+
+
+b.test.ts:
+(pass) fine
+
+ 1 pass
+ 2 fail
+`;
+  expect(failedTests(diff)!.map((f) => f.why)).toEqual([
+    'error: expect(received).toEqual(expected) · - "a": 2, · + "a": 1, · at a.test.ts:3',
+    'error: expect(received).toContain(expected) · Expected to contain: "bell" · Received: "the lamp"',
+  ]);
+  expect(failedTests(run.replace("Received: 117", `Received: ${"x".repeat(9000)}`))![0]!.why!.length).toBe(400);
 });
 
 /** A repository whose suite fails t.test.ts; the run alone does what `alone` says. */
@@ -33,7 +92,7 @@ async function repo(alone: string, files = ["t.test.ts"], alonePart = `alone = "
   const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-flake-")));
   sh(root, "init", "--quiet", "-b", "main");
   for (const f of files) writeFileSync(join(root, f), "\n");
-  writeFileSync(join(root, "suite.sh"), `${files.map((f) => `echo "${f}:"; echo "(fail) late [9.00ms]"`).join("\n")}\necho " 9 pass"; echo " ${files.length} fail"; exit 1\n`);
+  writeFileSync(join(root, "suite.sh"), `${files.map((f) => `echo "${f}:"; echo "error: too late"; echo "(fail) late [9.00ms]"`).join("\n")}\necho " 9 pass"; echo " ${files.length} fail"; exit 1\n`);
   writeFileSync(join(root, "alone.sh"), `${alone}\n`);
   writeFileSync(join(root, "tests.json"), `{"value":${9 + files.length}}\n`);
   writeFileSync(
@@ -58,10 +117,11 @@ test("NS-656: a landing runs a failed test file once alone; one that passes is a
   const l = await land(ctx, ["NS-7"]);
   expect(l.status).toBe("landed"); // the ratchet on passing tests holds too: the excused test counts
   expect(l.gateRuns).toBe(1);
-  expect(l.flakes).toEqual([{ task: "test", file: "t.test.ts", test: "late", load: expect.any(Number) }]);
+  expect(l.flakes).toEqual([{ task: "test", file: "t.test.ts", test: "late", load: expect.any(Number), why: "error: too late" }]);
   expect(renderLanding(l)).toContain("flake: t.test.ts › late failed in repo:test at a load of ");
+  expect(renderLanding(l)).toContain("error: too late");
   using db = (await warehouse(ctx.root))!;
-  expect(db.query("select file, test, load from landing_flake").all()).toEqual([{ file: "t.test.ts", test: "late", load: l.flakes![0]!.load }]);
+  expect(db.query("select file, test, load, why from landing_flake").all()).toEqual([{ file: "t.test.ts", test: "late", load: l.flakes![0]!.load, why: "error: too late" }]);
 });
 
 test("NS-656: the failure stands when the file fails alone, the batch changed it, too many failed, or no task runs one", async () => {

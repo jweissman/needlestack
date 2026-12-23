@@ -89,8 +89,9 @@ select b.file, b.name test, count(distinct b.sha) commits from bad b where exist
 group by b.file, b.name order by commits desc, b.file`,
   },
   "landing-flakes": {
-    description: "tests that failed in a landing's suite here and passed alone, with the load per core they failed at",
-    sql: `select f.file, f.test, count(*) times, min(f.load) lowest_load, max(f.load) highest_load, substr(max(l.at), 1, 10) last_seen
+    description: "tests that failed in a landing's suite here and passed alone, with the load per core they failed at and what the last one said",
+    sql: `select f.file, f.test, count(*) times, min(f.load) lowest_load, max(f.load) highest_load, substr(max(l.at), 1, 10) last_seen,
+  (select w.why from landing_flake w join landing k on k.key = w.landing where w.file = f.file and w.test = f.test and w.why is not null order by k.at desc limit 1) why
 from landing_flake f join landing l on l.key = f.landing group by f.file, f.test order by times desc, last_seen desc`,
   },
   "failing-gates": {

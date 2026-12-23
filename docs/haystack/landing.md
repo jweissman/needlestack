@@ -422,7 +422,7 @@ shell = true
 permissions = ["repository:read"]
 ```
 
-When the suite fails in a landing's gate, each failed file then gets one run by itself. If they all pass, the requirement holds and every such test is recorded in the landing's receipt and printed: `flake: FILE › TEST failed in repo:test at a load of 2.4 per core and passed alone`. `hs facts report landing-flakes` counts them, with the loads they failed at, so a test that keeps doing it is seen and fixed.
+When the suite fails in a landing's gate, each failed file then gets one run by itself. If they all pass, the requirement holds and every such test is recorded in the landing's receipt and printed: `flake: FILE › TEST failed in repo:test at a load of 2.4 per core and passed alone`. `hs facts report landing-flakes` counts them, with the loads they failed at, so a test that keeps doing it is seen and fixed. The error the test gave, what it expected and received, and where, is kept with it on one line (NS-723).
 
 - The failure stands when a file fails alone, when more than three files failed, when an error happened outside any test, or when the run's output does not name every failure with its file (bun's output is what hs reads).
 - **A test file the batch changed is never excused.** A new test that only passes alone is the batch's own fault.

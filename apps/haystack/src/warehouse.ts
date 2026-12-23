@@ -16,7 +16,7 @@ import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 8;
+export const SCHEMA = 9;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
@@ -30,7 +30,7 @@ create table invocation (key text primary key, source text not null, at text, co
 create table queue_event (key text primary key, source text not null, entry text, kind text, at text, by text, from_state text, to_state text, reason text);
 create table landing (key text primary key, source text not null, at text, trunk text, status text, base text, head text, gate_runs integer, gate_passed integer, gate_ms real);
 create table landing_change (landing text not null, source text not null, name text, item text, branch text, commits integer, status text);
-create table landing_flake (landing text not null, source text not null, task text, file text, test text, load real);
+create table landing_flake (landing text not null, source text not null, task text, file text, test text, load real, why text);
 create table item_event (source text not null, item text, change text, from_state text, to_state text, at text, sha text, kind text, what text, subject text);
 create table item_commit (source text not null, item text, sha text, at text, subject text, leads integer);
 create table trunk_commit (source text not null, sha text, at text, subject text);
@@ -200,7 +200,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
 
       const landings = join(shared, "landings");
       const landing = db.prepare("insert or replace into landing values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      const flake = db.prepare("insert into landing_flake values (?, ?, ?, ?, ?, ?)");
+      const flake = db.prepare("insert into landing_flake values (?, ?, ?, ?, ?, ?, ?)");
       const change = db.prepare("insert into landing_change values (?, ?, ?, ?, ?, ?, ?)");
       for (const name of existsSync(landings) ? readdirSync(landings) : []) {
         const file = join(landings, name);
@@ -215,7 +215,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
         const ms = Array.isArray(l.timing?.gateMs) ? l.timing.gateMs.reduce((n: number, x: number) => n + x, 0) : null;
         landing.run(id, file, str(l.at), str(l.trunk), str(l.status), str(l.from), str(l.head), num(l.gateRuns), bit(l.gate?.passed), ms);
         for (const c of Array.isArray(l.changes) ? l.changes : []) change.run(id, file, str(c.name), str(c.item), str(c.branch), num(c.commits), str(c.status));
-        for (const f of Array.isArray(l.flakes) ? l.flakes : []) flake.run(id, file, str(f.task), str(f.file), str(f.test), num(f.load));
+        for (const f of Array.isArray(l.flakes) ? l.flakes : []) flake.run(id, file, str(f.task), str(f.file), str(f.test), num(f.load), str(f.why));
         keep.run(file, 0, "", now);
       }
 

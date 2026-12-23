@@ -11,6 +11,8 @@ export interface Flake {
   test: string;
   /** The machine's one-minute load per core when the suite ended. */
   load: number;
+  /** What failed, on one line: the error, what was expected and received, and where (NS-723); absent when the run did not say. */
+  why?: string;
 }
 
 /** A gate run that may retry (a landing's): the files its batch changed, which are never excused, and the flakes found so far. */
@@ -34,22 +36,51 @@ const HEADER = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?):\s*$/;
  * The tests a bun run says failed, each with its file; or undefined when they cannot all be told: a failure under no file's header, an error outside
  * any test, or a count that is not the run's own (`N fail`). Pure.
  */
-export function failedTests(output: string): { file: string; test: string }[] | undefined {
-  const failed: { file: string; test: string }[] = [];
+export function failedTests(output: string): { file: string; test: string; why?: string }[] | undefined {
+  const failed: { file: string; test: string; why?: string }[] = [];
+  let said: string[] = []; // since the last test's result: bun prints a failure's error before its (fail) line
+  let last: (typeof failed)[number] | undefined; // the result just read, when it was a failure
+  // A file's last error can also come after its (fail) line (the two are written to different streams): it is that failure's when it has none.
+  const settle = () => {
+    const why = last && !last.why ? whyFailed(said) : undefined;
+    if (why) last!.why = why;
+    last = undefined;
+    said = [];
+  };
   let file: string | undefined;
   let count: number | undefined;
   for (const line of output.split("\n")) {
     const header = HEADER.exec(line)?.[1];
     if (header) file = header;
+    if (header || /^\s*\d+ (pass|fail)\s*$/.test(line)) settle();
+    if (/^\((pass|skip|todo)\) /.test(line)) (said = []), (last = undefined);
     const test = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?\s*$/.exec(line)?.[1];
     if (test) {
       if (!file) return undefined;
-      failed.push({ file, test });
-    }
+      const why = whyFailed(said);
+      last = { file, test, ...(why ? { why } : {}) };
+      failed.push(last);
+      said = [];
+    } else said.push(line);
     if (/^\s*[1-9]\d* errors?\s*$/.test(line)) return undefined;
     count = Number(/^\s*(\d+) fail\s*$/.exec(line)?.[1] ?? count);
   }
   return failed.length && failed.length === count ? failed : undefined;
+}
+
+const MOST_WHY = 400;
+
+/** The error, what was expected and received, and the first place in a test file, as one line; undefined when no error was printed. */
+function whyFailed(lines: string[]): string | undefined {
+  const isError = (l: string) => /^\s*\w*[eE]rror: /.test(l);
+  const at = lines.findIndex(isError);
+  if (at < 0) return undefined;
+  const next = lines.findIndex((l, i) => i > at && isError(l)); // another test's, when the two streams crossed
+  const rest = lines.slice(at + 1, next < 0 ? undefined : next).map((l) => l.trim());
+  const place = rest.map((l) => /^at .*?([^/\s(]+\.(?:test|spec)\.[cm]?[jt]sx?:\d+)/.exec(l)?.[1]).find(Boolean);
+  const parts = [lines[at]!.trim(), ...rest.filter((l) => /^(Expected|Received)\b|^[-+] {2,}\S/.test(l)).map((l) => l.replace(/^([-+]) +/, "$1 ")), ...(place ? [`at ${place}`] : [])];
+  const why = parts.join(" · ");
+  return why.length > MOST_WHY ? `${why.slice(0, MOST_WHY - 1)}…` : why;
 }
 
 /** The failed tests as flakes when every one of their files passes a run of its own; undefined when the failure stands. */

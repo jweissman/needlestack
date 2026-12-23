@@ -1019,7 +1019,7 @@ export function renderLanding(l: Landing): string {
   for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x))).lines) lines.push(`  gate: ${f}`);
   if (l.prepare?.ok) lines.push(`  ${l.prepare.line}`);
   if (l.stalled?.length) lines.push(`  the machine stalled: every failing test timed out together (${l.stalled[0]}), so the gate ran again`);
-  for (const f of l.flakes ?? []) lines.push(`  flake: ${f.file} › ${f.test} failed in repo:${f.task} at a load of ${f.load} per core and passed alone (hs facts report landing-flakes)`);
+  for (const f of l.flakes ?? []) lines.push(`  flake: ${f.file} › ${f.test} failed in repo:${f.task} at a load of ${f.load} per core and passed alone (hs facts report landing-flakes)`, ...(f.why ? [`    ${f.why}`] : []));
   if (l.gateRuns > 1) lines.push(`  bisected: the gate ran ${l.gateRuns} times`);
   if (l.receipt) lines.push(`  receipt → ${l.receipt}`);
   else if (l.dryRun) lines.push(`  dry run: nothing moved, closed or recorded`);
