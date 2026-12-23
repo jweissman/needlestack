@@ -53,19 +53,6 @@ export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<v
   say([`${list.length} ratchets`, ...capped(lines, "hs ratchets lists all"), "hs ratchet NAME shows one; hs ratchets runs them"]);
 }
 
-/** hs trend: what has readings to trend. */
-export async function trendOverview(ctx: RunContext): Promise<void> {
-  const { readings, series } = await import("../measure.ts");
-  const names = [...new Set([...Object.keys(ctx.config.ratchet ?? {}).map((n) => ["ratchet", n]), ...Object.keys(ctx.config.measure ?? {}).map((n) => ["measure", n])].map(([k, n]) => `${k} ${n}`))];
-  if (!names.length) return say(["nothing to trend: no ratchets or measures declared"]);
-  const lines = names.map((kn) => {
-    const [kind, name] = kn.split(" ") as ["ratchet" | "measure", string];
-    const n = series(readings(ctx.root, { kind, name }), 30).length;
-    return `${kn.padEnd(30)} ${n ? `${n} reading${n === 1 ? "" : "s"}` : "no readings yet"}`;
-  });
-  say([...capped(lines, "hs measure lists all"), "hs trend NAME shows one's readings by revision; hs measure takes new readings"]);
-}
-
 /** hs validate: what can be validated, and the usage. */
 export async function validateOverview(ctx: RunContext): Promise<void> {
   const { atlasPins } = await import("../pins.ts");
@@ -76,7 +63,7 @@ export async function validateOverview(ctx: RunContext): Promise<void> {
   const withPins = items.filter((i) => i.capability && caps.has(i.capability)).length;
   if (!pins.length) return say(["nothing to validate: no atlas pin claims anything yet", "hs validate ITEM|CAPABILITY|ASPECT|all runs the proofs the pins claim"]);
   const lines = [...caps].map(([c, n]) => `${c.padEnd(24)} ${n} pin${n === 1 ? "" : "s"}`);
-  say([`${pins.length} pins over ${caps.size} capabilities${withPins ? `, ${withPins} register items reach them` : ""}`, ...capped(lines, "hs atlas shows all"), "hs validate ITEM|CAPABILITY|ASPECT|all runs those proofs and records them for hs verify"]);
+  say([`${pins.length} pins over ${caps.size} capabilities${withPins ? `, ${withPins} register items reach them` : ""}`, ...capped(lines, "hs atlas --all shows all"), "hs validate ITEM|CAPABILITY|ASPECT|all runs those proofs and records them for hs verify"]);
 }
 
 /** hs adopt: where adoption stands, and the next step. */

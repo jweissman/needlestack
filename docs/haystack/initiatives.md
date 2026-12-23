@@ -30,8 +30,8 @@ or **missed**. Run `hs measure` at sprint start to keep a baseline.
 
 ## Where it acts
 
-- **`hs sprint initiatives [--sprint S-N] [--json]`** lists each initiative's delta in the running sprint against its target:
-  start value, value now, delta, the delta needed. A separate command rather than a `hs sprint` subcommand, because it
+- **`hs sprint initiatives [--sprint S-N] [--json]`** says how many are met and names those missed or unknown; `--all` lists
+  each initiative's delta in the running sprint against its target: start value, value now, delta, the delta needed. A separate command rather than a `hs sprint` subcommand, because it
   needs no streams and is read on its own (and `hs sprint` is the ceremony). `hs sprint cycle` prints the same lines.
 - **`hs sprint cycle --apply` refuses to close** while an initiative is missed or unknown, naming it, the start value, the
   value now and the delta it needed. `--force --reason R` closes anyway; the reason is recorded in the sprint's file, in

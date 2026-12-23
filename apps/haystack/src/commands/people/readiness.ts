@@ -203,7 +203,7 @@ async function refuse(said: string[], known: string[], under: string, was?: stri
   const { nearest } = await import("../../requirements.ts");
   const bad = said.at(-1)!;
   const near = [...new Set([nearest(bad, known), ...known.filter((k) => bad.length > 2 && k.includes(bad))])].filter(Boolean).slice(0, 4);
-  const takes = under ? known.join(" · ") : `${WORDS.join(" · ")}, or a capability's name (hs atlas lists them)`;
+  const takes = under ? known.join(" · ") : `${WORDS.join(" · ")}, or a capability's name (hs atlas --all lists them)`;
   console.error(`hs: hs readiness ${under}does not take "${bad}"${near.length ? ` (did you mean ${near.join(", ")}?)` : ""}\n  ${takes ? `it takes: ${takes}` : "it takes no more words"}${was ? `\n  ${bad}: ${was}` : ""}\n  hs help readiness is its page`);
   return 2;
 }

@@ -133,7 +133,12 @@ test("hs decisions lists the records newest first, with what each supersedes; on
     "docs/decisions/2026-11-01-old.md": "# 2026-11-01: the old way\n\n_Status: decision record._\n",
     "docs/decisions/2026-12-01-new.md": "# 2026-12-01: the new way\n\n_Status: decision record. It supersedes NS-75 (pal modules) and the old way._\n",
   });
-  const out = hs(root, "decisions").out;
+  // The front page is dates and titles; --all has what each supersedes, and the file's name (NS-766).
+  const front = hs(root, "decisions").out;
+  expect(front.indexOf("2026-12-01  the new way")).toBeLessThan(front.indexOf("2026-11-01  the old way"));
+  expect(front).toContain("1 of them replace an earlier one");
+  expect(hs(root, "decisions", "supersedes").out).toContain("the new way → NS-75");
+  const out = hs(root, "decisions", "--all").out;
   expect(out.indexOf("the new way")).toBeLessThan(out.indexOf("the old way"));
   expect(out).toContain("2026-12-01  the new way  (supersedes NS-75 (pal modules) and the old way)");
   const j = JSON.parse(hs(root, "decisions", "--json").out);

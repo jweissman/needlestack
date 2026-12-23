@@ -122,7 +122,9 @@ test("hs initiatives: the running sprint's delta against its target, as text and
   const j = JSON.parse((await hs("initiatives", "--json")).stdout);
   expect(j.sprint).toBe("S-1");
   expect(j.initiatives[0]).toMatchObject({ initiative: "lean", verdict: "met", start: 1000, now: 970, needed: -20 });
-  const text = (await hs("initiatives")).stdout;
+  // The front page names the met ones (NS-766); --all says each in full.
+  expect((await hs("initiatives")).stdout).toContain("1 of 1 met");
+  const text = (await hs("initiatives", "--all")).stdout;
   expect(text).toContain("✓ lean (lines -2%) met: 1000 at the start of S-1, 970 now (-30); needed -20");
 });
 

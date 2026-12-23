@@ -62,7 +62,7 @@ without splitting the world into flags.
   release = "required"` (default `optional`) it also refuses until a `v*` tag cut from
   the sprint has a succeeded release run (`hs sprint retro` shows the release and the
   command that cuts one); `--no-release --reason R` closes without one, recorded.
-- **`hs register kanban`** is the board; `--sprint` shows only the sprint's cards.
+- **`hs register kanban`** is the register by column, the most urgent of each; `--all` draws the board, and a column's name lists it. `--sprint` shows only the sprint's cards.
 
 ## hs next knows your plan
 
@@ -96,7 +96,7 @@ a queue, entries that unblock the most open rows (by `needs`) come first, then r
 
 ## The burnzone
 
-`hs register burnzone` is the tranche an agent may work **with nobody watching**. An item
+`hs register burnzone` counts (and `ready` and `near` list) the tranche an agent may work **with nobody watching**. An item
 is in it when:
 - an agent owns it, and it is ready (its needs are closed, no lane works it);
 - it is not a P0 (stop-the-line items get a person's eye) and not a decision;

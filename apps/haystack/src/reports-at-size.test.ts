@@ -19,6 +19,14 @@ const LIMIT = 15;
 let root: string;
 
 const day = (n: number) => new Date(Date.now() - n * 86_400_000);
+/** What the list reports need besides (NS-766): rulings, streams, epics, and initiatives over readings of a sprint. */
+const NAMED = { decisions: 70, streams: 9, epics: 12, initiatives: 11 };
+const each = (n: number, of: (k: number) => string) => Array.from({ length: n }, (_, k) => of(k)).join("");
+const LISTS = [
+  each(NAMED.streams, (k) => `\n[stream.area-${k}]\nabout = "the work on part ${k} and what stands next to it"\nwhere = "capability = c${k + 180}"\n`),
+  each(NAMED.epics, (k) => `\n[epic.theme-${k}]\nabout = "what part ${k} should become"\nwhere = "capability = c${k + 170}"\n`),
+  each(NAMED.initiatives, (k) => `\n[measure.size-${k}]\ncommand = "echo 1"\n\n[initiative.lean-${k}]\nmeasure = "size-${k}"\nper_sprint = "-2%"\n`),
+].join("");
 const code = (n: number) => `src/part${n % 40}/file${n % SIZE.files}.ts`;
 const spec = (n: number) => `test/part${n % 40}/file${n % SIZE.specs}.test.ts`;
 
@@ -33,10 +41,12 @@ function history(): string {
     const at = Math.round(day(((SIZE.commits - n) * 60) / SIZE.commits).getTime() / 1000);
     out.push("commit refs/heads/main", `committer t <t@t> ${at} +0000`, `data ${subject.length}`, subject);
     if (!n) {
-      file(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n\n[ratchet.debt]\ncommand = "exit 9"\nbaseline = "debt.json"\n\n[boundary.components]\nfiles = []\nmodules = { low = ["src/part1*/**"], rest = ["src/**"] }\n');
+      file(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n\n[ratchet.debt]\ncommand = "exit 9"\nbaseline = "debt.json"\n\n[boundary.components]\nfiles = []\nmodules = { low = ["src/part1*/**"], rest = ["src/**"] }\n' + LISTS);
       file("atlas.md", `# Atlas\n\n## Parts\n\n${caps.join("\n")}\n`);
       for (let f = 0; f < SIZE.files; f++) file(code(f), `export const at = ${f};\n`);
       for (let s = 0; s < SIZE.specs; s++) file(spec(s), `test("holds ${s}", () => {});\n`);
+      for (let d = 0; d < NAMED.decisions; d++) file(`docs/decisions/${day(d).toISOString().slice(0, 10)}-ruling-${d}.md`, `# The way part ${d} is kept, decided after the trial of it\n\nIt supersedes the ruling before it.\n`);
+      file("docs/sprints/S-1.md", `# Sprint S-1: ${day(2).toISOString().slice(0, 10)} → ${day(-12).toISOString().slice(0, 10)}\n`);
     }
     if (n % 100 === 0) file("r.md", `| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n${rows(n / 100).join("\n")}\n`);
     if (n % 101 === 0) file("debt.json", `{"value": ${SIZE.commits - n}}\n`);
@@ -64,6 +74,7 @@ beforeAll(async () => {
     const at = day(SIZE.runs - n).toISOString();
     return JSON.stringify({ id: n + 1, attempt: 1, workflow: "ci", path: ".github/workflows/ci.yml", event: "push", branch: "main", sha: `${n % 7}`, conclusion: "failure", created_at: at, started_at: at, completed_at: at, observed_at: at, reports: "kept", jobs: Array.from({ length: 30 }, (_, j) => ({ id: j, name: `job ${j}`, conclusion: (j + n) % 5 ? "success" : "failure", started_at: at, completed_at: at, failed_steps: [] })) });
   });
+  writeFileSync(join(store, "readings.ndjson"), each(NAMED.initiatives, (k) => [3, 0].map((ago) => `${JSON.stringify({ kind: "measure", name: `size-${k}`, at: day(ago).toISOString(), revision: "a", value: 100 + ago, cached: false })}\n`).join("")));
   writeFileSync(join(store, "mirror/github/runs.ndjson"), `${runs.join("\n")}\n`);
   const inputs = Array.from({ length: SIZE.files }, (_, f) => ["f", code(f)]);
   const specs = Object.fromEntries(Array.from({ length: SIZE.specs }, (_, s) => [spec(s), { inputs: inputs.map((_, f) => f).filter((f) => (f + s) % 4), tests: {} }]));
@@ -102,7 +113,7 @@ test("every named question answers at an adopter's size (NS-713)", async () => {
 /** A front page (docs/design/2026-12-23-a-report-is-brief.md): one screen, whatever the size of the repository. */
 const SCREEN = { lines: 16, words: 160 };
 /** Reports over that, until they are cut. The list only gets shorter. */
-const TOO_LONG = ["atlas", "kanban", "punchlist", "tidy"];
+const TOO_LONG: string[] = [];
 /** Not reports: a text a person asked for by name (ideas), and servers and streams for programs. */
 const NOT_A_PAGE = ["ideas", "facts", "kernel", "mcp", "site"];
 

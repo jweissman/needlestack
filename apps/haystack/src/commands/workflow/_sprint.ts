@@ -26,8 +26,16 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const open = facts.items.filter((i) => i.state !== "closed" && i.kind !== "initiative");
     const out = streams.map((s) => ({ ...s, open: open.filter((i) => which(i) === s.name).length }));
     const unsorted = open.filter((i) => which(i) === S.UNSORTED);
-    if (json) console.log(JSON.stringify({ streams: out, unsorted: unsorted.map((i) => i.id) }, null, 2));
-    else {
+    const name = o.words[subject === "streams" ? 1 : 2];
+    const named = out.find((s) => s.name === name);
+    if (name !== undefined && !named && name !== S.UNSORTED) throw new Error(`hs streams does not take "${name}"\n  it takes: ${[...out.map((s) => s.name), S.UNSORTED].join(" · ")}`);
+    if (json) console.log(JSON.stringify({ streams: name === undefined ? out : named ? [named] : [], unsorted: named ? [] : unsorted.map((i) => i.id) }, null, 2));
+    else if (name !== undefined || !o.flags.has("all")) {
+      const L = await import("../../lists.ts");
+      const { show } = await import("../../frame.ts");
+      const words = [...out.map((s) => s.name), S.UNSORTED];
+      show(name === undefined ? L.streamsFrame(ctx.root, out, unsorted) : L.streamWord(ctx.root, name, named?.where, open.filter((i) => which(i) === name), o.flags.has("all")), { name: "streams", aspects: Object.fromEntries(words.map((w) => [w, "here"])) });
+    } else {
       for (const s of out) console.log(`${s.name.padEnd(14)} ${String(s.open).padStart(3)} open  ${s.about ?? ""}\n${" ".repeat(19)}where ${s.where}`);
       if (unsorted.length) console.log(`${S.UNSORTED.padEnd(14)} ${String(unsorted.length).padStart(3)} open  ${unsorted.slice(0, 12).map((i) => i.id).join(" ")}${unsorted.length > 12 ? " …" : ""}`);
     }

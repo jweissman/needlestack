@@ -129,7 +129,7 @@ hs                    # where things stand, in a few lines
 hs next               # up to four next steps, each with its reason
 hs verify             # the first gate
 hs register --where "kind = defect and pri <= P1"
-hs atlas              # the feature list, with the register rolled up onto it
+hs atlas              # where the work is on the feature list; hs atlas --all prints it whole
 hs landing enqueue A,B --batch --apply   # queue ready branches; hs landing run --apply gates and lands them
 hs landing            # the queue: what waits, what failed and why, with each next step
 hs lane add ID        # a working copy for one item; hs land --dry-run predicts its landing

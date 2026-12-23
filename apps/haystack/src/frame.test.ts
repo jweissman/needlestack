@@ -74,7 +74,7 @@ test("every word a command declares leads to a command there is", () => {
 });
 
 /** Reports that are not in the frame yet. Put one in it and take its name out; a new report starts in it. */
-const NOT_YET = ["atlas", "decisions", "ideas"];
+const NOT_YET = ["ideas"];
 
 test("the reports not in the frame are these, and only ever fewer", () => {
   const out = COMMANDS.all.filter((c) => c.mode === "show" && !c.hidden && !c.aspects).map((c) => c.name).sort();
@@ -106,7 +106,7 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("every aspect a report shows can be typed after it", async () => {
-  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness", "capabilities", "context", "domains", "explain", "guru", "handoffs", "plan", "profile", "state", "support", "tutor"];
+  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness", "capabilities", "context", "domains", "explain", "guru", "handoffs", "plan", "profile", "state", "support", "tutor", "atlas", "punchlist", "tidy", "kanban", "decisions", "epics", "streams", "trend", "baselines", "burnzone", "initiatives"];
   const typed = await Promise.all(
     framed.map(async (name) => {
       const r = await hs([name]);

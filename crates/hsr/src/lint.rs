@@ -557,7 +557,7 @@ fn epic_uncovered(config: &Value, facts: &Facts) -> Result<Option<String>, crate
     }
     let n = ids.len();
     Ok(Some(format!(
-        "{n} item{} in no epic ({}{}); hs epics lists them",
+        "{n} item{} in no epic ({}{}); hs epics uncovered lists them",
         if n == 1 { " is" } else { "s are" },
         ids[..n.min(5)].join(", "),
         if n > 5 { ", …" } else { "" }

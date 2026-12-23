@@ -131,5 +131,5 @@ export function epicsReport(items: Item[], epics: Epic[], membership: (i: Item) 
 
 /** The lint warning's text, for a set of work items in no epic. */
 export const uncoveredText = (ids: string[]): string | undefined =>
-  ids.length ? `${ids.length} item${ids.length === 1 ? " is" : "s are"} in no epic (${ids.slice(0, 5).join(", ")}${ids.length > 5 ? ", …" : ""}); hs epics lists them` : undefined;
+  ids.length ? `${ids.length} item${ids.length === 1 ? " is" : "s are"} in no epic (${ids.slice(0, 5).join(", ")}${ids.length > 5 ? ", …" : ""}); hs epics uncovered lists them` : undefined;
 

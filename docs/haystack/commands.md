@@ -262,16 +262,19 @@ hs lint — can every downstream tool read the register and atlas?
 ```
 hs atlas — the feature map with the register rolled up onto it
 
-  hs atlas [--items] [--open] [--depth N] [--json]
-                                           the feature map with the register rolled up onto it
+  hs atlas [--short | --json]              where the work is on the feature map: each part's delivered and open items (--short: one line)
+  hs atlas [NAME] [--all]                  one part of the map, or quiet (no item filed), unpinned (no test proves a claim), unmapped
+  hs atlas [--all] [--items] [--open] [--depth N]   the whole map, every heading and capability; --items with their items and pins
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      show: reads only
   needs     kernel atlas, items
 
   examples  hs atlas
+            hs atlas --all
             hs atlas --items --depth 2
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
+  words     quiet, unpinned, unmapped
   see also  hs pins, hs register, hs lint
   near      hs verify, hs proofs, hs pin, hs ratchets, hs ratchet, hs measure, hs validate, hs gate, hs boundaries
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -884,8 +887,10 @@ hs decide — every open question that needs a person's ruling, one line each; r
 ```
 hs decisions — the log of rulings: docs/decisions/, newest first, with what each supersedes
 
-  hs decisions [--grep PATTERN] [--json]   each record: date, title, what it supersedes
-  hs decisions NAME|DATE                  one record in full (a unique part of its name will do)
+  hs decisions [--grep PATTERN] [--json]   the newest records, by date and title
+  hs decisions [--all]                     every record: date, title, what it supersedes, file name
+  hs decisions supersedes [--all]          those that replace an earlier ruling
+  hs decisions NAME|DATE                   one record in full (a unique part of its name will do)
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
@@ -895,6 +900,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
             hs decisions --grep landing
             hs decisions 2026-12-09-haystack-alone
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
+  words     supersedes
   see also  hs decide
   near      hs release, hs mission, hs plan, hs sprint
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -907,7 +913,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
 
   hs sprint [--short | --json]
   hs sprint STREAM                         that stream's items alone
-  hs sprint streams                        the streams, and what each holds
+  hs sprint streams [NAME] [--all]         the streams, and what each holds (hs streams)
   hs sprint plan [--stream S] [--size N] [--apply]
   hs sprint add ID... --reason R [--apply]   work the plan did not list enters the running sprint under ## Added, with the date and why ([sprint] scope)
   hs sprint initiatives [--sprint S-N] [--json]   each initiative's measure at the sprint's start and now

@@ -75,7 +75,7 @@ test("lint: uncovered work is one warning once an epic is declared, with a count
     const loud = await lint(root, { ...base, epic: { landing: { where: "capability = landing" } } } as never);
     const w = loud.warnings.filter((x) => x.rule === "epic-uncovered");
     expect(w).toHaveLength(1);
-    expect(w[0]!.message).toBe("7 items are in no epic (X-2, X-3, X-4, X-5, X-6, …); hs epics lists them");
+    expect(w[0]!.message).toBe("7 items are in no epic (X-2, X-3, X-4, X-5, X-6, …); hs epics uncovered lists them");
     const bad = await lint(root, { ...base, epic: { landing: { where: "epic = a" } } } as never);
     expect(bad.errors.map((e) => e.rule)).toContain("epic-where");
   } finally {

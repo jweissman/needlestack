@@ -17,9 +17,9 @@ describe("journeys", () => {
     // The one P0 or P1 defect is in a capability, and the word the page shows lists it.
     expect((await f.hs("readiness", "broken")).stdout).toContain("open P0/P1:");
     const board = await f.hs("kanban");
-    expect(board.stdout).toContain("OPEN 6");
-    expect(board.stdout).toContain("HELD 1");
-    expect((await f.hs("kanban", "--by", "stream")).stdout).toMatch(/PRODUCT 5[\s\S]*QUALITY 4/);
+    expect(board.stdout).toMatch(/open +6 items/);
+    expect(board.stdout).toMatch(/held +1 item/);
+    expect((await f.hs("kanban", "--by", "stream")).stdout).toMatch(/product +5 items[\s\S]*quality +4 items/);
     // The doctor: nothing to fix; that no sprint is running is one of the checks behind `all`.
     const doctor = await f.hs("doctor");
     expect(doctor.code).toBe(0);

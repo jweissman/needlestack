@@ -139,7 +139,8 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
   const WHY = "initiative I-H is held";
 
   test("punchlist parks it with the reason (text and JSON)", async () => {
-    expect((await f.hs("punchlist")).stdout).toContain(`HELD, not ranked (1): H-0 (${WHY})`);
+    expect((await f.hs("punchlist")).stdout).toContain(`1 not ranked: H-0 (${WHY})`);
+    expect((await f.hs("punchlist", "--all")).stdout).toContain(`HELD, not ranked (1): H-0 (${WHY})`);
     const ranked = (await f.hs("punchlist", "--json")).json() as { item: { id: string } }[];
     expect(ranked.map((r) => r.item.id)).toEqual(["D-1"]);
   });
@@ -178,8 +179,8 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
     const ids = Object.fromEntries(board.map((c) => [c.title, c.cards.map((x) => x.id)]));
     expect(ids).toEqual({ open: ["D-1"], active: [], held: ["H-0"], closed: [] });
     const text = (await f.hs("kanban")).stdout;
-    expect(text).toMatch(/HELD 1/);
-    expect(text).toMatch(/OPEN 1/);
+    expect(text).toMatch(/held +1 item/);
+    expect(text).toMatch(/open +1 item/);
   });
 });
 

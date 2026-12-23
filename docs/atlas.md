@@ -256,6 +256,10 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hs domains opens with the parts and their open work; how they rank is behind a word → apps/haystack/src/reports-brief.test.ts › `hs domains opens with the parts and their open work; how they rank is behind a word, and a part's name opens it (NS-749)` (NS-749)
   - pin: hs doctor shows only what is not well and counts the rest → apps/haystack/src/reports-brief.test.ts › `hs doctor shows only what is not well, counts the rest, and lists every check or one by name (NS-749)` (NS-749)
   - pin: an empty report is one line that says how to start → apps/haystack/src/reports-brief.test.ts › `an empty report is one line that says how to start (NS-749)` (NS-749)
+  - pin: a list report is its first few, and every one of them is behind --all or a word → apps/haystack/src/lists.test.ts › `a long list shows its first few and how many more, and --all prints every one (NS-766)` (NS-766)
+  - pin: the atlas says where the work is in one screen, and a part of it opens by name → apps/haystack/src/lists.test.ts › `hs atlas says where the work is, a part of it opens by its name, and --all is the whole map (NS-766)` (NS-766)
+  - pin: an epic, a stream and a board column open by name → apps/haystack/src/lists.test.ts › `an epic, a stream and a column open by name, and a name there is none of is refused (NS-766)` (NS-766)
+  - pin: held numbers and unattended work are counted first and listed behind a word → apps/haystack/src/lists.test.ts › `held numbers and unattended work are counted on the front page and listed behind their word (NS-766)` (NS-766)
   - pin: needle names the missing file; hs reads the repository as init would → apps/haystack/src/hs-cli-guard.test.ts › a repository without configuration > hs reads the repository as init would (NS-5)
   - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
   - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`

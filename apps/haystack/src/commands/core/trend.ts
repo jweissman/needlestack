@@ -1,11 +1,21 @@
 import type { Call, Command } from "../registry.ts";
 
 async function trendRun(call: Call): Promise<number | undefined> {
-  const { json, action } = call;
+  const { o, json, action } = call;
   const ctx = await call.context();
   if (!action) {
-    await (await import("../_bare.ts")).trendOverview(ctx);
-    return 0;
+    const { readings, series, sparkline } = await import("../../measure.ts");
+    const all = [...Object.keys(ctx.config.ratchet ?? {}).map((n) => ["ratchet", n] as const), ...Object.keys(ctx.config.measure ?? {}).map((n) => ["measure", n] as const)].map(([kind, name]) => {
+      const values = series(readings(ctx.root, { kind, name }), 30).map((x) => x.value);
+      return { name, values, spark: values.length ? sparkline(values) : "" };
+    });
+    if (o.flags.has("all") && all.length) {
+      for (const s of all) console.log(`${s.name.padEnd(30)} ${s.values.length ? `${s.values.length} reading${s.values.length === 1 ? "" : "s"}` : "no readings yet"}`);
+      return 0;
+    }
+    const { show } = await import("../../frame.ts");
+    const page = (await import("../../lists.ts")).trendFrame(ctx.root, all);
+    return show(page, { name: "trend", aspects: Object.fromEntries(page.aspects.filter((a) => a.name !== "more").map((a) => [a.name, "here"])) });
   }
   const { readings, series, sparkline } = await import("../../measure.ts");
   const s = series(readings(ctx.root, { name: action }).filter((r) => r.kind !== "pin"), 30);
@@ -27,9 +37,13 @@ export const command: Command = {
   family: "proof",
   order: 120,
   mode: "show",
+  booleans: ["all"],
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "one ratchet's or measure's readings by revision",
-  usage: ["trend NAME                            one ratchet's or measure's readings by revision"],
+  usage: [
+    "trend [--all]                         each ratchet and measure: its readings in outline and the value now (--all: every one)",
+    "trend NAME [--json]                   one ratchet's or measure's readings by revision",
+  ],
   reads: ["readings"],
   run: trendRun,
 };

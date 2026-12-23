@@ -15,7 +15,9 @@ as uncovered or toward a total. An item may be in several epics (a declared one 
 
 ## `hs register epics [--json]`
 
-For each epic: its items by **effective state** (open, active, held, closed) and `closed / total` as a percentage
+The page is one screen: the epics with work left, most open first, as done of total and open; the finished ones counted;
+how many items no epic has and how many two have. `hs epics NAME`, `uncovered`, `overlaps` and `finished` list those.
+`--all` prints every epic in full. For each epic `--all` and `--json` give: its items by **effective state** (open, active, held, closed) and `closed / total` as a percentage
 (nothing excluded, held included). Held is effective: a held item, or an open one in a held initiative, counts as held.
 Then:
 
