@@ -28,7 +28,8 @@ heavy = true
 # leaves *.test.ts out): a stale pass that hides a failure costs more than a slow run. hs gate --fresh runs it anyway. The land
 # gate runs the suite on the integration head, whose files differ from every earlier run, so it never reuses a lane's pass.
 # NS-701: ** counts files git ignores too. These folders are in a person's checkout and not in a landing's, so a pass earned there was never found here.
-cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!dist/**", "!.needle/**", "!.claude/**"]
+# NS-719: nor does the count this task's own pass gives: recording it threw that pass away. The ratchet still compares the count each time.
+cache_inputs = ["**", "!.git/**", "!node_modules/**", "!target/**", "!dist/**", "!.needle/**", "!.claude/**", "!ratchets/tests_haystack.json"]
 # NS-656: a landing runs a failed test file once more by itself; if it passes, the failure is recorded as a flake and does not fail the batch.
 alone = "test_file"
 

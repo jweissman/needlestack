@@ -88,3 +88,13 @@ test("a folder left out of a gate's key holds nothing git tracks, so no change i
     expect(tracked.filter((f) => folders.some((d) => f.startsWith(d)))).toEqual([]);
   }
 });
+
+test("the one tracked file left out of the suite's key is the count its own pass gives, and no test reads it (NS-719)", async () => {
+  const count = "ratchets/tests_haystack.json";
+  const config = await readHaystackConfig(root);
+  const files = (config.support?.test?.cache_inputs ?? []).filter((g) => /^!/.test(g) && !g.endsWith("/**"));
+  expect(files).toEqual([`!${count}`]);
+  expect(config.ratchet?.tests_haystack).toMatchObject({ from: "repo:test", baseline: count });
+  const readers = Bun.spawnSync(["git", "grep", "-lF", "tests_haystack.json", "--", "*.ts"], { cwd: root }).stdout.toString().split("\n").filter(Boolean);
+  expect(readers).toEqual(["test/parity-gate.test.ts"]);
+});
