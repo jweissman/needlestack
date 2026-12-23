@@ -88,6 +88,13 @@ Only `hs facts refresh github` calls the network itself. It needs `GITHUB_TOKEN`
 are not here yet: their jobs, the steps that failed, and the JUnit reports in artifacts named like `junit…`, `test-results…`
 or `test-report…`. GitHub deletes artifacts after some days, so what was recorded is kept under `<git dir>/haystack/mirror`.
 
+`test_file.ms` is a file's time, and `timed` says how it is known: `suite` is the file's own, measured whole; `cases` is the sum of its cases, where
+the report gives the file none; empty is not known (also for reports kept before 2026-12-23, unless the time can only be the file's own). A time not
+given is empty, never 0. GitHub keeps reports by run, not by attempt: `earlier` is 1 for one made before the attempt it is listed with began.
+
+Each refresh is a row of `ci_poll`: when, what it asked for, how many runs it was shown and added, and whether it got them all. So "last refreshed" is
+when hs last looked, also when nothing was new.
+
 An answer about CI ends with what it cannot see: runs that kept no test results, and runs that failed though every
 published test passed. To see into those, have the failing job upload its report.
 
@@ -126,7 +133,8 @@ hs facts query "select id, what from item where pri = 'P1' and state = 'open'"
 These tables are read from the register, the atlas, the ratchets and the records of [`hs proofs`](proofs.md) each time a question names
 one, and are gone when it is answered. Nothing is kept, so nothing is out of date, and one lane never sees another's.
 A [provider](providers.md) whose inputs changed runs first, as it does for `hs pins`; an agent's tool may not start one, so it
-answers from the last accepted result and says at which revision that was.
+answers from the last accepted result and says at which revision that was. Where nothing was ever accepted, it answers from the
+provider's last run and calls it provisional.
 
 In a repository of 16,000 files, 4,214 items and 1,124 recorded specs `at-stake` answers in about 2 s and a brief in 1 to 1.6 s (2026-12-22).
 

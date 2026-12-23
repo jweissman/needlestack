@@ -4,8 +4,9 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deflateRawSync } from "node:zlib";
-import { junit, mirrorDir, readRuns, refreshGithub, unzip } from "./mirror.ts";
+import { deflateRawSync, gzipSync } from "node:zlib";
+import { caveats, reader } from "./fact-reports.ts";
+import { junit, mirrorDir, readRuns, readTests, refreshGithub, unzip } from "./mirror.ts";
 import { warehouse, warehousePath } from "./warehouse.ts";
 
 const made: string[] = [];
@@ -89,14 +90,71 @@ beforeEach(() => {
 
 test("a report gives each file its own time, not its cases' sum, and each case its status and whole name", () => {
   expect(junit("r", XML)).toEqual([
-    { report: "r", file: "test/slow.test.ts", ms: 16500, cases: [{ name: 'a > b > says "x > y" & stops', status: "passed", ms: 1 }] },
-    { report: "r", file: "test/red.test.ts", ms: 2000, cases: [{ name: "breaks", status: "failed", ms: 1500 }, { name: "later", status: "skipped", ms: 0 }] },
+    { report: "r", file: "test/slow.test.ts", ms: 16500, timed: "suite", cases: [{ name: 'a > b > says "x > y" & stops', status: "passed", ms: 1 }] },
+    { report: "r", file: "test/red.test.ts", ms: 2000, timed: "suite", cases: [{ name: "breaks", status: "failed", ms: 1500 }, { name: "later", status: "skipped", ms: 0 }] },
   ]);
   // Another runner's report, with no suite named for the file.
   // bun gives a nested test's groups innermost first; it is named as bun prints it and as a pin names it, outermost first (NS-672).
   const nested = '<testsuites><testsuite name="n.test.ts" file="n.test.ts"><testsuite name="out"><testsuite name="mid"><testcase name="leaf" classname="mid &gt; out" file="n.test.ts" /></testsuite><testcase name="flat" classname="out" file="n.test.ts" /></testsuite><testcase name="top" classname="" file="n.test.ts" /></testsuite></testsuites>';
   expect(junit("r", nested)[0]!.cases.map((c) => c.name)).toEqual(["out > mid > leaf", "out > flat", "top"]);
-  expect(junit("r", '<testsuite name="S"><testcase classname="pkg.S" name="a" time="0.5"/><testcase classname="pkg.S" name="b" time="0.25"/></testsuite>')).toMatchObject([{ file: "pkg.S", ms: 750 }]);
+  expect(junit("r", '<testsuite name="S"><testcase classname="pkg.S" name="a" time="0.5"/><testcase classname="pkg.S" name="b" time="0.25"/></testsuite>')).toMatchObject([{ file: "pkg.S", ms: 750, timed: "cases" }]);
+});
+
+test("a time that was not given is never a zero, and what was kept before that was said is not taken for one (NS-737)", async () => {
+  const one = (suite: string, time = ' time="6"') => junit("r", `<testsuites><testsuite name="a.ts" file="a.ts"${suite}><testcase name="c" file="a.ts"${time}><failure/></testcase></testsuite></testsuites>`).map((f) => [f.ms, f.timed, f.cases[0]!.ms])[0];
+  expect(one("")).toEqual([6000, "cases", 6000]);
+  expect(one(' time=""')).toEqual([6000, "cases", 6000]);
+  expect(one(' time="0"')).toEqual([0, "suite", 6000]);
+  expect(one(' time="5.001"')).toEqual([5001, "suite", 6000]);
+  expect(one("", "")).toEqual([null, null, null]);
+  // As they were kept until now: a 0 for a time not given, and nothing said of how it was known.
+  const old = join(root, "old.json.gz");
+  const cases = [{ name: "c", status: "failed", ms: 6000 }];
+  writeFileSync(old, gzipSync(JSON.stringify([0, 6000, 7000].map((ms) => ({ report: "r", file: "a.ts", ms, cases })))));
+  expect(readTests(old).map((f) => [f.ms, f.timed])).toEqual([[0, undefined], [6000, undefined], [7000, "suite"]]);
+});
+
+test("a run tried again keeps the newest report of each name, and says which were made before that try (NS-737)", async () => {
+  answers["/actions/runs?"] = { workflow_runs: [{ ...run(20), run_attempt: 2, run_started_at: "2026-12-20T10:00:00Z" }] };
+  answers["/actions/runs/20/attempts/2/jobs"] = { jobs: [] };
+  const made = (id: number, name: string, created_at: string) => ({ id, name, created_at, expired: false });
+  answers["/actions/runs/20/artifacts"] = { artifacts: [made(5, "junit-b", "2026-12-20T10:30:00Z"), made(1, "junit-a", "2026-12-20T08:30:00Z"), made(4, "junit-b", "2026-12-20T08:30:00Z")] };
+  answers["/actions/artifacts/5/zip"] = zip({ "junit.xml": '<testsuite name="b.ts" file="b.ts" time="1"><testcase name="c" file="b.ts" time="1"/></testsuite>' });
+  expect((await refresh()).ok).toBe(true);
+  expect(await rows("select distinct report, earlier from test_file order by report")).toEqual([{ report: "junit-a/junit.xml", earlier: 1 }, { report: "junit-b/junit.xml", earlier: 0 }]);
+  expect(calls.some((c) => c.includes("/artifacts/4/"))).toBe(false);
+});
+
+test("each look at GitHub is kept, also one that finds nothing new; only a whole one of the runs asked about makes an answer newer (NS-738)", async () => {
+  const day = (d: number) => ({ now: new Date(`2026-12-${d}T10:00:00Z`) });
+  const said = async (workflow = "%") => {
+    (await warehouse(root))!.close();
+    const from = reader(warehousePath(root)!);
+    try {
+      return caveats(from, workflow).filter((l) => /refresh/.test(l)).map((l) => l.replace(/^CI: .*, last/, "last"));
+    } finally {
+      from.close();
+    }
+  };
+  await refresh(day(21));
+  expect(await said()).toEqual(["last refreshed 2026-12-21 10:00 UTC"]);
+  await refresh(day(22));
+  expect(await said()).toEqual(["last refreshed 2026-12-22 10:00 UTC"]);
+  answers["/actions/workflows/nightly.yml/runs"] = answers["/actions/runs?"];
+  await refresh({ ...day(23), workflow: "nightly.yml" });
+  expect([await said(), await said("nightly.yml")]).toEqual([["last refreshed 2026-12-22 10:00 UTC"], ["last refreshed 2026-12-23 10:00 UTC"]]);
+  await refresh({ ...day(24), event: "schedule" }); // only some of the runs
+  expect(await said()).toEqual(["last refreshed 2026-12-22 10:00 UTC"]);
+  delete answers["/actions/runs?"];
+  expect((await refresh(day(25))).ok).toBe(false);
+  expect(await said()).toEqual(["last refreshed 2026-12-22 10:00 UTC", "the refresh of 2026-12-25 10:00 UTC did not get all it asked for"]);
+  expect(await rows("select workflow, event, asked, listed, added, reaches, whole from ci_poll order by at")).toEqual([
+    { workflow: null, event: null, asked: 30, listed: 2, added: 2, reaches: "2026-12-19T08:00:00Z", whole: 1 },
+    { workflow: null, event: null, asked: 30, listed: 2, added: 0, reaches: "2026-12-19T08:00:00Z", whole: 1 },
+    { workflow: "nightly.yml", event: null, asked: 30, listed: 2, added: 0, reaches: "2026-12-19T08:00:00Z", whole: 1 },
+    { workflow: null, event: "schedule", asked: 30, listed: 2, added: 0, reaches: "2026-12-19T08:00:00Z", whole: 1 },
+    { workflow: null, event: null, asked: 30, listed: 0, added: 0, reaches: null, whole: 0 },
+  ]);
 });
 
 test("a zip is read by its directory; one that claims too much or is no zip is refused", () => {

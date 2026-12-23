@@ -2,7 +2,7 @@
 // both, so that naming a table loads no SQLite.
 
 /** The tables that hold facts, in the order hs facts lists them. */
-export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "landing_flake", "item_event", "item_commit", "trunk_commit", "file_change", "number_event", "pin_event", "ci_run", "ci_job", "test_file", "test_case"] as const;
+export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "landing", "landing_change", "landing_flake", "item_event", "item_commit", "trunk_commit", "file_change", "number_event", "pin_event", "ci_run", "ci_job", "ci_poll", "test_file", "test_case"] as const;
 
 export const CURRENT = {
   /** components, epics, tags and needs hold several words; facet, stream and epics are worked out as `hs register --where` does. */

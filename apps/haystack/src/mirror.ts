@@ -30,8 +30,32 @@ export interface Run {
   reports: Reports;
   jobs: Job[];
 }
-/** One spec file in one report. Its own time, not its cases' sum: a file can spend it all loading. */
-export interface TestFile { report: string; file: string; ms: number; cases: { name: string; status: "passed" | "failed" | "skipped"; ms: number }[] }
+/**
+ * One spec file in one report. `timed` says how its time is known (NS-737): "suite" is the file's own, measured whole, since a file can spend it all
+ * loading; "cases" is its cases' sum, where the report gives the file none; null is no time at all. A report kept before it was said has no `timed`.
+ * `earlier`: the run was tried again, and this report was made before that attempt began.
+ */
+export interface TestFile {
+  report: string;
+  file: string;
+  ms: number | null;
+  timed?: "suite" | "cases" | null;
+  earlier?: true;
+  cases: { name: string; status: "passed" | "failed" | "skipped"; ms: number | null }[];
+}
+
+/** A look at GitHub: what was asked for, and whether all of it came. One that finds nothing new still says how things stood then (NS-738). */
+export interface Poll {
+  at: string;
+  workflow: string | null;
+  event: string | null;
+  /** The most runs asked for, how many were listed, how many of those were new, and when the oldest listed was made. */
+  asked: number;
+  listed: number;
+  added: number;
+  reaches: string | null;
+  whole: boolean;
+}
 
 /** A report bigger than this, unpacked, is not read: a zip can claim anything. */
 const MAX_REPORT = 200 * 1024 * 1024;
@@ -43,7 +67,10 @@ export const mirrorDir = (root: string): string | undefined => {
   return common && join(common, "haystack", "mirror", "github");
 };
 export const testsFile = (dir: string, r: { id: number; attempt: number }) => join(dir, "tests", `${r.id}-${r.attempt}.json.gz`);
-export const readTests = (path: string): TestFile[] => JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
+/** A report kept before `timed` was: a time that is not its cases' sum was the file's own. One that is, or a 0, may have been either. */
+export const readTests = (path: string): TestFile[] =>
+  (JSON.parse(gunzipSync(readFileSync(path)).toString("utf8")) as TestFile[]).map((f) =>
+    f.timed !== undefined || !f.ms || Math.abs(f.ms - f.cases.reduce((n, c) => n + (c.ms ?? 0), 0)) < 0.001 ? f : { ...f, timed: "suite" });
 
 /** The files of a zip archive, by its central directory; stored or deflated, as GitHub makes them. */
 export function unzip(zip: Buffer): { name: string; text: () => string }[] {
@@ -79,10 +106,10 @@ const unxml = (t: string) =>
  * outermost first: bun writes a nested test's classname innermost first ("mid > out"), so where the suites around it say so, their order is used (NS-672).
  */
 export function junit(report: string, xml: string): TestFile[] {
-  const files = new Map<string, TestFile & { own?: number }>();
+  const files = new Map<string, TestFile & { own?: number | null }>();
   const of = (file: string) => files.get(file) ?? files.set(file, { report, file, ms: 0, cases: [] }).get(file)!;
   const attrs = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1]!, unxml(m[2]!)]));
-  const ms = (t?: string) => (Number.isFinite(Number(t)) ? Number(t) * 1000 : 0);
+  const ms = (t?: string) => (t?.trim() && Number.isFinite(Number(t)) ? Number(t) * 1000 : null);
   const around: string[] = [];
   for (const m of xml.matchAll(/<\/testsuite>|<testsuite\s((?:[^>"]|"[^"]*")*)>|<testcase\s((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
     if (m[0] === "</testsuite>") {
@@ -102,7 +129,11 @@ export function junit(report: string, xml: string): TestFile[] {
     const name = group && group !== a.name ? `${group} > ${a.name}` : a.name ?? "";
     of(a.file ?? a.classname ?? report).cases.push({ name: plain(name), status: /<(failure|error)\b/.test(body) ? "failed" : /<skipped\b/.test(body) ? "skipped" : "passed", ms: ms(a.time) });
   }
-  return [...files.values()].map(({ own, ...f }) => ({ ...f, ms: own ?? f.cases.reduce((n, c) => n + c.ms, 0) }));
+  return [...files.values()].map(({ own, ...f }) => {
+    if (typeof own === "number") return { ...f, ms: own, timed: "suite" };
+    const sum = f.cases.every((c) => c.ms !== null) && f.cases.length ? f.cases.reduce((n, c) => n + c.ms!, 0) : null;
+    return { ...f, ms: sum, timed: sum === null ? null : "cases" };
+  });
 }
 
 /** The runs recorded so far, the last observation of each attempt winning. */
@@ -164,29 +195,37 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
   const known = readRuns(dir);
   const lines: string[] = [];
   const failed: string[] = [];
+  const asked = opts.runs ?? 30;
+  const at = (opts.now ?? new Date()).toISOString();
+  const poll = (listed: { created_at?: string }[], added: number) =>
+    appendFileSync(join(dir, "polls.ndjson"), `${JSON.stringify({ at, workflow: opts.workflow ?? null, event: opts.event ?? null, asked, listed: listed.length, added, reaches: listed.map((r) => r.created_at ?? "").sort()[0] || null, whole: !failed.length } satisfies Poll)}\n`);
   try {
     const from = opts.workflow ? `/actions/workflows/${encodeURIComponent(opts.workflow)}/runs` : "/actions/runs";
-    const listed = await paged(`${from}?status=completed${opts.event ? `&event=${encodeURIComponent(opts.event)}` : ""}`, "workflow_runs", opts.runs ?? 30);
+    const listed = await paged(`${from}?status=completed${opts.event ? `&event=${encodeURIComponent(opts.event)}` : ""}`, "workflow_runs", asked);
     const fresh = listed.filter((r) => !known.has(`${r.id}-${r.run_attempt}`));
     const done = await pool(fresh, 4, async (r): Promise<Run | undefined> => {
       try {
         const [jobs, artifacts] = await Promise.all([paged(`/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs"), paged(`/actions/runs/${r.id}/artifacts`, "artifacts")]);
         const published = artifacts.filter((a) => REPORTS.test(a.name));
-        const live = published.filter((a) => !a.expired);
+        // An artifact belongs to the run, not to one try of it. Of one name the newest counts: a second try writes its own over the first's.
+        const newest = new Map<string, any>();
+        for (const a of published.filter((a) => !a.expired)) if (!((newest.get(a.name)?.created_at ?? "") > (a.created_at ?? ""))) newest.set(a.name, a);
+        const live = [...newest.values()];
+        const earlier = (a: any) => r.run_attempt > 1 && !!a.created_at && !!r.run_started_at && Date.parse(a.created_at) < Date.parse(r.run_started_at);
         const tests: TestFile[] = [];
         let unreadable = 0;
         // A report that will not come is an error and the run is asked for again; one that came and cannot be read never will be.
         await pool(live, 4, async (a) => {
           const zip = Buffer.from(await (await call(`/actions/artifacts/${a.id}/zip`, 60_000)).arrayBuffer());
           try {
-            for (const f of unzip(zip)) if (f.name.endsWith(".xml")) tests.push(...junit(`${plain(a.name)}/${plain(f.name)}`, f.text()));
+            for (const f of unzip(zip)) if (f.name.endsWith(".xml")) tests.push(...junit(`${plain(a.name)}/${plain(f.name)}`, f.text()).map((t) => (earlier(a) ? { ...t, earlier: true as const } : t)));
           } catch {
             unreadable++;
           }
         });
         const run: Run = {
           id: r.id, attempt: r.run_attempt, workflow: plain(r.name), path: plain(r.path), event: plain(r.event), branch: plain(r.head_branch), sha: plain(r.head_sha), conclusion: plain(r.conclusion),
-          created_at: r.created_at, started_at: r.run_started_at ?? null, completed_at: r.updated_at, observed_at: (opts.now ?? new Date()).toISOString(),
+          created_at: r.created_at, started_at: r.run_started_at ?? null, completed_at: r.updated_at, observed_at: at,
           reports: unreadable ? "unreadable" : tests.length ? "kept" : published.length && !live.length ? "expired" : "none published",
           jobs: jobs.map((j) => ({ id: j.id, name: plain(j.name), conclusion: plain(j.conclusion), started_at: j.started_at ?? null, completed_at: j.completed_at ?? null, failed_steps: ((j.steps ?? []) as any[]).filter((s) => s.conclusion === "failure").map((s) => plain(s.name)) })),
         };
@@ -204,6 +243,7 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
       }
     });
     const kept = done.filter((r) => r !== undefined);
+    poll(listed, kept.length);
     lines.push(`recorded ${kept.length} new run${kept.length === 1 ? "" : "s"} of ${listed.length} looked at from github:${repo}`);
     for (const why of ["none published", "expired", "unreadable"] as const) {
       const n = kept.filter((r) => r.reports === why).length;
@@ -211,6 +251,7 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
     }
   } catch (e) {
     failed.push((e as Error).message);
+    poll([], 0);
   }
   if (failed.length) lines.push(`could not record: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? `; and ${failed.length - 3} more` : ""} (the next refresh asks again)`);
   const pulls = await refreshPulls(root, { env, fetch: send as never, now: opts.now });

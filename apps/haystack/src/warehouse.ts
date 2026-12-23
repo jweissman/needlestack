@@ -17,7 +17,7 @@ import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 11;
+export const SCHEMA = 12;
 export const FILE = "facts.db";
 const TABLES = `
 create table blob_lines (blob text primary key, lines integer not null) without rowid;
@@ -39,7 +39,8 @@ create table pin_event (source text not null, file text, capability text, was in
 create table ci_run (key text primary key, source text not null, run integer, attempt integer, workflow text, path text, event text, branch text, sha text, conclusion text,
   at text, completed_at text, observed_at text, reports text);
 create table ci_job (run text not null, source text not null, name text, conclusion text, started_at text, ms real, failed_steps text);
-create table test_file (id integer primary key, run text not null, source text not null, report text, file text, ms real, failed integer);
+create table test_file (id integer primary key, run text not null, source text not null, report text, file text, ms real, timed text, failed integer, earlier integer);
+create table ci_poll (key text primary key, source text not null, at text, workflow text, event text, asked integer, listed integer, added integer, reaches text, whole integer);
 create table test_case (test_file integer not null, name text, status text, ms real);
 create index ci_run_at on ci_run (path, at);
 create index ci_job_run on ci_job (run);
@@ -74,7 +75,7 @@ const bit = (v: unknown) => (typeof v === "boolean" ? Number(v) : null);
 
 interface Log {
   file: string;
-  table: "receipt" | "reading" | "queue_event" | "invocation";
+  table: "receipt" | "reading" | "queue_event" | "invocation" | "ci_poll";
   columns: number;
   row(o: Record<string, any>): (string | number | null)[];
 }
@@ -93,6 +94,7 @@ const LOGS: Log[] = [
   { file: INVOCATIONS, table: "invocation", columns: 6, row: invocationRow },
   { file: EARLIER, table: "invocation", columns: 6, row: invocationRow },
   { file: "landing-queue.ndjson", table: "queue_event", columns: 7, row: (o) => [str(o.id), str(o.kind), str(o.at), str(o.by), str(o.from), o.kind === "entry" ? "queued" : str(o.to), str(o.reason)] },
+  { file: join("mirror", "github", "polls.ndjson"), table: "ci_poll", columns: 8, row: (o) => [str(o.at), str(o.workflow), str(o.event), num(o.asked), num(o.listed), num(o.added), str(o.reaches), bit(o.whole)] },
 ];
 
 const hash = (s: string | Uint8Array) => new Bun.CryptoHasher("sha1").update(s).digest("hex");
@@ -278,7 +280,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
       const have = new Map((db.query("select key, observed_at from ci_run").all() as { key: string; observed_at: string }[]).map((r) => [r.key, r.observed_at]));
       const runRow = db.prepare("insert into ci_run values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       const jobRow = db.prepare("insert into ci_job values (?, ?, ?, ?, ?, ?, ?)");
-      const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, failed) values (?, ?, ?, ?, ?, ?)");
+      const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, timed, failed, earlier) values (?, ?, ?, ?, ?, ?, ?, ?)");
       const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
       const log = join(mirror, "runs.ndjson");
       for (const [key, r] of readRuns(mirror)) {
@@ -297,7 +299,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
         runRow.run(key, log, r.id, r.attempt, r.workflow, r.path, r.event, r.branch, r.sha, r.conclusion, r.created_at, r.completed_at, r.observed_at, reports);
         for (const j of r.jobs) jobRow.run(key, log, j.name, j.conclusion, j.started_at, j.started_at && j.completed_at ? Date.parse(j.completed_at) - Date.parse(j.started_at) : null, JSON.stringify(j.failed_steps));
         for (const t of results) {
-          const id = fileRow.run(key, tests, t.report, t.file, t.ms, t.cases.filter((c) => c.status === "failed").length).lastInsertRowid;
+          const id = fileRow.run(key, tests, t.report, t.file, t.ms, t.timed ?? null, t.cases.filter((c) => c.status === "failed").length, Number(t.earlier ?? false)).lastInsertRowid;
           for (const c of t.cases) caseRow.run(id, c.name, c.status, c.ms);
         }
       }

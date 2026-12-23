@@ -9,7 +9,7 @@ import { makeTables, relationsOf, warehouse, warehousePath } from "./warehouse.t
 export type { Value };
 export type Asked = Answer & { notes: string[] };
 
-const CI = ["ci_run", "ci_job", "test_file", "test_case"];
+const CI = ["ci_run", "ci_job", "ci_poll", "test_file", "test_case"];
 
 export interface Question { sql: string; params?: Record<string, Value> }
 

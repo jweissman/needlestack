@@ -303,8 +303,13 @@ export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9): 
   if (!r.n) return [workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`];
   const { rows: silent } = from.ask(`select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
 and key in (select key from ci_run where path like '%' || $workflow order by at desc limit $runs)`, { workflow, runs });
+  // A look counts when it asked for these runs, whatever set them off, and got all it asked for; a mirror from before looks were kept has its runs' own times.
+  const looks = `select max(at) at from ci_poll where (workflow is null or $workflow like '%' || workflow) and event is null and whole = $whole`;
+  const [whole, partly] = [1, 0].map((w) => (from.ask(looks, { workflow, whole: w }).rows[0] as { at: string | null }).at);
+  const seen = whole && whole > r.seen ? whole : r.seen;
   return [
-    `CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${r.seen.slice(0, 16).replace("T", " ")} UTC`,
+    `CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${seen.slice(0, 16).replace("T", " ")} UTC`,
+    ...(partly && partly > seen ? [`the refresh of ${partly.slice(0, 16).replace("T", " ")} UTC did not get all it asked for`] : []),
     ...(r.blind ? [`${r.blind} of them kept no test results, so a failing test there is not seen`] : []),
     ...(silent[0]!.n ? [`${silent[0]!.n} failed with every published test passing: a job that failed published no report (hs facts report red-jobs)`] : []),
   ];
