@@ -66,6 +66,9 @@ export interface Readiness {
   unplaced: Line[];
   debt: Debt;
   newcomers: { known: boolean; says: string; failing: string[] };
+  /** Open defects, and what was asked for: open and delivered, whether or not a capability claims it. */
+  defects: { open: number };
+  features: { open: number; delivered: number };
   /** Items in the register at all: none, and there is nothing to judge. */
   items: number;
   /** What the rows cannot show, such as a provider's result that is old. */
@@ -86,8 +89,10 @@ export async function readiness(context: RunContext): Promise<Readiness> {
     // The same tables hs facts gives anyone (NS-764).
     { sql: "select path, count(*) numbers, max(gated) gated from held group by path order by path" },
     { sql: "select * from journey" },
+    report(ctx, "readiness-count"),
   ]);
-  const [rows, unplaced, debtItems, slipped, count, held, journey] = answers as [Asked, Asked, Asked, Asked, Asked, Asked, Asked];
+  const [rows, unplaced, debtItems, slipped, count, held, journey, facets] = answers as [Asked, Asked, Asked, Asked, Asked, Asked, Asked, Asked];
+  const of = (name: string) => Number(facets.rows[0]?.[name] ?? 0);
   const capabilities = (rows.rows as unknown as (Omit<Capability, "urgent_ids" | "failing_ids" | "open_ids"> & Record<"urgent_ids" | "failing_ids" | "open_ids", string | null>)[]).map(
     (r): Capability => ({ ...r, urgent_ids: words(r.urgent_ids), failing_ids: words(r.failing_ids), open_ids: words(r.open_ids) }),
   );
@@ -116,6 +121,8 @@ export async function readiness(context: RunContext): Promise<Readiness> {
     unplaced: unplaced.rows as unknown as Line[],
     debt,
     newcomers: { known: cold.known, says: cold.says, failing: cold.top },
+    defects: { open: of("defects") },
+    features: { open: of("features"), delivered: of("delivered") },
     items: Number(count.rows[0]?.n ?? 0),
     notes: rows.notes.filter((n) => !n.startsWith("current state:") && !n.startsWith("a provider's ratchets")),
   };
@@ -153,27 +160,45 @@ export function debtSays(d: Debt): string[] {
   ];
 }
 
-/** The whole report: every state a word, with a few of its capabilities. */
+/** The share that is ready, or why there is none. */
+const shareOf = (r: Readiness) => (r.share === undefined ? "nothing asked for yet" : `${r.share}% ready`);
+export const ICONS = { defects: "🐞", features: "✨", debt: "🧱", capabilities: "🧭" } as const;
+
+/** hs readiness --short: the number and three counts, for a prompt or a status line. */
+export const brief = (r: Readiness) => (r.items ? `${shareOf(r)}  ${ICONS.defects} ${r.defects.open}  ${ICONS.features} ${r.features.open}  ${ICONS.debt} ${r.debt.recorded || !r.debt.numbers ? r.debt.open.length : `${r.debt.numbers} held`}` : NO_REGISTER);
+
+/** The report: one number, and what is open. What each part means is on the page its word opens. */
 export function overview(r: Readiness, about: string): Frame {
   if (!r.items) return { name: "READINESS", about: NO_REGISTER, aspects: [] };
+  const { defects, features, debt, counts } = r;
+  const states = (["broken", "unproven", "partial", "unbegun"] as const).filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`);
+  return {
+    name: "READINESS",
+    about: `${shareOf(r)}  ${about}`,
+    aspects: [
+      { name: "defects", icon: ICONS.defects, value: defects.open ? `${defects.open} open` : "none open" },
+      { name: "features", icon: ICONS.features, value: `${features.open || "none"} open, ${features.delivered} delivered` },
+      { name: "debt", icon: ICONS.debt, value: debt.tracked ? [debt.open.length ? `${debt.open.length} open` : debt.recorded ? "none open" : "none filed", ...(debt.numbers ? [`${plural(debt.numbers, "number")} held in baselines`] : []), ...(debt.slipped.length ? [`${plural(debt.slipped.length, "ratchet")} slipped`] : [])] : "not tracked" },
+      ...(r.asked_for ? [{ name: "capabilities", icon: ICONS.capabilities, value: [`${r.ready} of ${r.asked_for} ready`, ...states] }] : []),
+    ],
+    after: r.notes,
+  };
+}
+
+/** Every state a word, with what it means and a few of its capabilities. */
+export function states(r: Readiness, about: string): Frame {
   const few = (ids: string[], n = 3) => (ids.length ? `${ids.slice(0, n).join(" ")}${ids.length > n ? " …" : ""}` : "");
   const wide = String(Math.max(...Object.values(r.counts), r.unplaced.length)).length + 2;
   const say = (n: number, meaning: string, ids = "") => `${String(n).padEnd(wide)}${meaning}${ids ? `: ${ids}` : ""}`;
   const ready = r.capabilities.filter((c) => c.state === "ready");
   return {
-    name: "READINESS",
+    name: "READINESS capabilities",
     about: `${headline(r)}  ${about}`,
+    lede: [`${PIN_IS}${ready.length ? `; those of the ready: ${heldBy(ready).join(", ")}` : ""}`],
     aspects: [
-      ...STATES.map((s) => ({
-        name: s,
-        value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))),
-        ...(s === "ready" ? { lines: [`${PIN_IS}${ready.length ? `; theirs: ${heldBy(ready).join(", ")}` : ""}`] } : {}),
-      })),
+      ...STATES.map((s) => ({ name: s, value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))) })),
       ...(r.unplaced.length ? [{ name: "unplaced", value: say(r.unplaced.length, `${r.unplaced.length === 1 ? "item" : "items"} no capability claims, so not judged here`) }] : []),
-      { name: "debt", value: debtSays(r.debt), ...(r.debt.tracked ? { lines: ["a ratchet holds a number so that it may only get better"] } : {}) },
-      { name: "newcomers", value: r.newcomers.says },
-      { name: "more", value: "hs readiness WORD lists a word on the left · hs readiness CAPABILITY opens one" },
     ],
-    after: r.notes,
+    after: ["hs readiness WORD lists one of these · hs readiness NAME opens a capability"],
   };
 }

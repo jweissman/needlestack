@@ -110,9 +110,9 @@ test("every aspect a report shows can be typed after it", async () => {
     framed.map(async (name) => {
       const r = await hs([name]);
       expect({ name, code: r.code, err: r.err }).toMatchObject({ name, code: 0 });
-      // Readiness is led by the mission's line (NS-434), and a piped next is its steps alone (NS-491).
-      if (name !== "next") expect(r.out).toMatch(new RegExp(`${name === "readiness" ? "\\n" : "^"}${name.toUpperCase()}(?: S-1)? {2}\\S`));
-      const aspects = [...r.out.split("\n\n").at(name === "readiness" ? 1 : 0)!.matchAll(/^ {2}([a-z][a-z-]*) +\S/gm)].map((m) => m[1]!);
+      // A piped next is its steps alone (NS-491).
+      if (name !== "next") expect(r.out).toMatch(new RegExp(`^${name.toUpperCase()}(?: S-1)? {2}\\S`));
+      const aspects = [...r.out.split("\n\n")[0]!.matchAll(/^ {2}(?:\p{Emoji_Presentation} )?([a-z][a-z-]*) +\S/gmu)].map((m) => m[1]!);
       // Stats' opening sentence is prose.
       return aspects.filter((w) => w !== "more" && !(name === "stats" && w === "no") && !(name === "mission" && w === "mission")).map((w) => [name, w]);
     }),

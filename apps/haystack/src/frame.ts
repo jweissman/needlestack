@@ -8,6 +8,8 @@ export type Mark = "✓" | "✗" | "?";
 export interface Aspect {
   /** The word to type after the command to see it in full. */
   name: string;
+  /** One emoji before the name, for a report short enough to be read at a glance: all of its aspects have one, or none. */
+  icon?: string;
   mark?: Mark;
   /** What is so: one phrase, or parts, which wrap between themselves. */
   value: string | string[];
@@ -63,7 +65,9 @@ const wordsBeyond = (f: Frame, c?: Pick<Worded, "aspects">) => Object.keys(c?.as
 export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
   const say = on.colour ? inline : (s: string) => s;
   const as = (role: Role, s: string) => (on.colour ? paint(role, s) : s);
-  const pad = Math.max(8, f.wide ?? 0, ...f.aspects.map((a) => a.name.length)) + 1;
+  const iconed = f.aspects.some((a) => a.icon);
+  const lead = (a: Aspect) => (iconed ? `${a.icon ?? ""}${" ".repeat(3 - Bun.stringWidth(a.icon ?? ""))}` : "");
+  const pad = Math.max(8, f.wide ?? 0, ...f.aspects.map((a) => a.name.length)) + 1 + (iconed ? 3 : 0);
   const room = on.columns ? on.columns - pad - 2 : Infinity;
   const under = " ".repeat(pad + 2);
   const fit = (v: string | string[], width = room) => wrap(v, width).map(say);
@@ -73,7 +77,7 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
   for (const a of f.aspects) {
     const mark = a.mark ? `${as(ROLE[a.mark], a.mark)} ` : "";
     const [first, ...rest] = fit(a.value, a.mark ? room - 2 : room);
-    out.push(`  ${as(command?.aspects && a.name in command.aspects ? "id" : "aside", a.name)}${" ".repeat(pad - a.name.length)}${mark}${first}`.trimEnd());
+    out.push(`  ${lead(a)}${as(command?.aspects && a.name in command.aspects ? "id" : "aside", a.name)}${" ".repeat(pad - a.name.length - (iconed ? 3 : 0))}${mark}${first}`.trimEnd());
     for (const l of rest) out.push(`${under}${a.mark ? "  " : ""}${l}`);
     for (const l of a.lines ?? []) out.push(...fit(l).map((x) => `${under}${x}`));
   }

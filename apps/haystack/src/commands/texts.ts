@@ -57,6 +57,15 @@ export const TOPICS: Record<string, string> = {
 
   see       hs atlas
   used by   items (--capability NAME), and pins, which prove what is claimed under it`,
+  states: `states — where a capability stands in hs readiness; the first that fits
+
+  broken    an open P0 or P1 defect is in it, or a pin of it does not hold
+  quiet     no item asks for anything there
+  unbegun   items ask for it, and none is delivered
+  partial   something is delivered, and something is still open
+  unproven  all of it is delivered, and no pin holds it (hs help pin)
+  ready     all of it is delivered, and its pins hold
+  see       hs readiness capabilities · hs readiness broken`,
   evidence: `evidence — what a check saw, kept with the revision it saw it at
 
   see       hs proofs, hs gate NAME
@@ -118,7 +127,7 @@ export const TOPICS: Record<string, string> = {
   declare   heavy = true beside a task in .haystack; slots = 2 under [machine] for a machine that can take two`,
 };
 /** Other spellings of a topic. */
-const SAME: Record<string, string> = { newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", defects: "defect", features: "feature", newcomers: "cold", capabilities: "capability", tasks: "task", items: "item", claims: "claim", proven: "proof", receipts: "receipt", main: "trunk", batches: "batch", baselines: "baseline", slots: "slot" };
+const SAME: Record<string, string> = { broken: "states", quiet: "states", unbegun: "states", partial: "states", unproven: "states", ready: "states", newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", defects: "defect", features: "feature", newcomers: "cold", capabilities: "capability", tasks: "task", items: "item", claims: "claim", proven: "proof", receipts: "receipt", main: "trunk", batches: "batch", baselines: "baseline", slots: "slot" };
 export const topicOf = (word: string): string | undefined => TOPICS[SAME[word] ?? word];
 
 export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)

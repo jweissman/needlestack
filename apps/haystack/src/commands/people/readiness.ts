@@ -9,9 +9,9 @@ import type { Call, Command } from "../registry.ts";
 type Context = Awaited<ReturnType<Call["context"]>>;
 
 /** The words that are not a capability's name, each with its own view. */
-const WORDS = ["ready", "unproven", "partial", "broken", "unbegun", "quiet", "unplaced", "debt", "newcomers"];
-/** What hs health's parts were called, and where each is read now. */
-const WAS: Record<string, string> = { defects: "hs register --kind defect --state open (hs readiness broken: what the urgent ones break)", features: "hs atlas", cold: "hs readiness newcomers" };
+const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven", "partial", "broken", "unbegun", "quiet", "unplaced", "newcomers"];
+/** What a part of hs health was called, and where it is read now. */
+const WAS: Record<string, string> = { cold: "hs readiness newcomers" };
 /** How many of a list are shown before --all. */
 const MOST = 20;
 const WHAT = 90;
@@ -150,7 +150,11 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   // The trend is kept for each reading of the whole report.
   const { readings, recordReading, series } = await import("../../measure.ts");
   if (word === undefined && r.share !== undefined) recordReading(ctx.root, { kind: "measure", name: "readiness", at: new Date().toISOString(), revision: ctx.revision, value: r.share, cached: false });
-  const mission = word === undefined ? await (await import("../../news.ts")).missionHead(ctx) : null;
+  if (o.flags.has("short")) {
+    if (word !== undefined || json) return refuse([word ?? "--json"], [], "--short ");
+    return console.log(R.brief(r)), 0;
+  }
+  const mission = word === undefined && json ? await (await import("../../news.ts")).missionHead(ctx) : null;
 
   let frame: Frame;
   let data: object;
@@ -165,6 +169,16 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   } else if (state) {
     frame = await listOf(r, state, about, whole);
     data = { state, capabilities: r.capabilities.filter((c) => c.state === state) };
+  } else if (word === "capabilities") {
+    frame = R.states(r, about);
+    data = { counts: r.counts, capabilities: r.capabilities };
+  } else if (word === "defects" || word === "features") {
+    const { askedAll, report: ask } = await import("../../asking.ts");
+    const read = (await import("../../observation.ts")).observed(ctx);
+    const items = (await askedAll(read, [ask(read, "readiness-open", { facet: word })]))![0]!.rows as unknown as Line[];
+    const none = `none open${word === "features" ? `, ${r.features.delivered} delivered` : ""}`;
+    frame = { name: `READINESS ${word}`, about, lede: [items.length ? `${items.length} open, the most pressing first` : none], aspects: [], after: cut(items, itemLine, `readiness ${word}`, whole) };
+    data = { facet: word, items };
   } else if (word === "debt") {
     frame = await debtView(r, about, whole || part !== undefined);
     data = { debt: r.debt };
@@ -182,7 +196,6 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
     frame = only(frame, part);
   }
   if (json) return console.log(JSON.stringify({ schema: 1, ...(mission ? { mission } : {}), ...data }, null, 2)), 0;
-  if (mission) console.log(`${mission.line}\n`);
   // Only what is shown is painted as a word to type; the frame offers any other word it is told of, so none is.
   const typed = Object.fromEntries(frame.aspects.filter((a) => a.name !== "more").map((a) => [a.name, ""]));
   console.log(draw(frame, { name: word === undefined || state ? "readiness" : `readiness ${word}`, aspects: typed }, { colour: colourOn(), columns: process.stdout.isTTY ? process.stdout.columns : undefined }));
@@ -206,17 +219,16 @@ export const command: Command = {
   order: 10,
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["all"],
+  booleans: ["all", "short"],
   // --ids: each listing's own (a state's word lists capabilities).
-  ids: { "": "capabilities.id", ...Object.fromEntries(WORDS.slice(0, 6).map((s) => [s, "capabilities.id"])), unplaced: "unplaced.id", debt: "debt.open.id" },
-  summary: "what of the feature map is ready: each capability's state, the debt and where it is kept, newcomers",
+  ids: { "": "capabilities.id", ...Object.fromEntries(["capabilities", ...WORDS.slice(4, 10)].map((s) => [s, "capabilities.id"])), defects: "items.id", features: "items.id", unplaced: "unplaced.id", debt: "debt.open.id" },
+  summary: "how ready the project is: defects, features and debt open, and how much of the feature map is ready",
   usage: [
-    "readiness [--json]                    each capability in one state (ready, unproven, partial, broken, unbegun, quiet), counted,",
-    "                                      with the debt and where it is kept, and whether newcomers get anywhere (reads only)",
-    "readiness [WORD] [PART] [--all] [--json]   one state's capabilities, or debt, unplaced or newcomers; a capability's name opens it",
-    "                                      (--all: the whole of a long list)",
+    "readiness [--short | --json]          the share of capabilities that are ready, and the defects, features and debt open (--short: one line)",
+    "readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, unproven,",
+    "                                      partial, broken, unbegun, quiet), unplaced, newcomers; a capability's name opens it (--all: the whole list)",
   ],
-  examples: ["readiness", "readiness broken", "readiness debt"],
+  examples: ["readiness", "readiness --short", "readiness defects"],
   see: ["atlas", "stats", "next"],
   aspects: Object.fromEntries(WORDS.map((w) => [w, ""])),
   asks: ["item", "capability", "pin", "ratchet", "held", "journey"],

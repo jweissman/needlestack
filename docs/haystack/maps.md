@@ -47,7 +47,8 @@ debt with an address.
 
 ## Readiness
 
-`hs readiness` puts each capability of the feature map in one state, the first that fits, and counts them:
+`hs readiness` says how ready the project is in one number, and what is open: defects, features, debt. `--short` is one line. The number is
+the share of capabilities that are ready, of those anything was asked of. Each capability is in one state, the first that fits:
 
 | State | Rule |
 | --- | --- |
@@ -58,8 +59,8 @@ debt with an address.
 | unproven | all it was asked for is delivered, and no pin holds it |
 | ready | all it was asked for is delivered, and its pins hold |
 
-Every word on the page opens: `hs readiness broken` lists those capabilities with what put each there, and
-`hs readiness NAME` opens one, with its pins and the next move. There is no score and no adjective
+Every word on the page opens: `hs readiness capabilities` counts the states, `hs readiness broken` lists those capabilities with what put each there, and
+`hs readiness NAME` opens one, with its pins and the next move. Nothing is weighed or blended
 ([design](../design/2026-12-23-readiness.md)). `hs health` is an old name for it.
 
 **Try it:** `hs readiness` in examples/orchard.

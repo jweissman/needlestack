@@ -30,19 +30,17 @@ There is no blended score and no adjective.
 defect does not change the state, and is counted beside it. A pin that holds because its test ran is told apart from one that only names a test there is: `ready` says
 how many of its pins ran at these inputs.
 
+The owner on the first version: "this should be a brief report; just print defects/features/debt", with a short form of the number and its counts. So:
+
 ```
-READINESS  9 of 26 capabilities are ready  needlestack · main @ b8f6d871
-  ready      9   delivered, and pinned: register ci boundaries cold …
-  unproven   10  delivered, and nothing holds it: runner lobby postbox …
-  partial    7   …
-  broken     0
-  unbegun    0
-  quiet      4   in the map, and no item asks for it
-  unplaced   14  items no capability claims, so this report does not judge them
-  debt       3 items · 9 held numbers in 5 baselines, 0 slipped
-  newcomers  2 of 2 journeys pass
-  more       hs readiness ready · unproven · …   (or a capability's name)
+READINESS  47% ready  needlestack · main @ b8f6d871
+  🐞 defects      none open
+  ✨ features     5 open, 371 delivered
+  🧱 debt         1 open · 35 numbers held in baselines
+  🧭 capabilities 11 of 23 ready · 8 unproven · 4 partial
 ```
+
+`--short` is `47% ready  🐞 0  ✨ 5  🧱 1`. What a state means, the items no capability claims and the newcomers are on the pages the words open, not here.
 
 - **Every word opens.** `hs readiness broken` lists those capabilities, the worst first, each with what put it there (the item or the pin). `hs readiness landing` opens one
   capability: its state and why, what is open, its pins and by what they hold, and the one thing that would move it to the next state.

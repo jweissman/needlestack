@@ -34,6 +34,16 @@ order by instr('broken partial unbegun unproven ready quiet', state), p0 desc, u
     sql: `select id, pri, state, kind, what from item where coalesce(capability, '') not in (select id from capability) and ((${ASKED}) or (${DEFECT}))
 order by state = 'closed', coalesce(nullif(upper(pri), ''), 'P9'), length(id), id`,
   },
+  "readiness-count": {
+    description: "how many defects are open, and of what was asked for how much is open and how much delivered",
+    sql: `select (select count(*) from item where ${DEFECT}) defects, count(case when state <> 'closed' then 1 end) features, count(case when state = 'closed' then 1 end) delivered from item where ${ASKED}`,
+  },
+  "readiness-open": {
+    description: "what is open of one facet ($facet: defects or features), as readiness counts it, the most pressing first",
+    params: { facet: "defects" },
+    sql: `select id, pri, state, kind, what from item where state <> 'closed' and (($facet = 'defects' and ${DEFECT}) or ($facet = 'features' and ${ASKED}))
+order by coalesce(nullif(upper(pri), ''), 'P9'), length(id), id`,
+  },
   "readiness-debt": {
     description: "the items of the debt facet, the open ones first",
     sql: `select id, pri, state, what, state not in ('closed', 'held') open from item where facet = 'debt' order by open desc, coalesce(nullif(upper(pri), ''), 'P9'), length(id), id`,

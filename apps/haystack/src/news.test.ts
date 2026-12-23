@@ -80,13 +80,13 @@ test("news: --days widens the window; --json has one key per section and the lin
   expect(j.mission.view.id).toBe("m1-alpha-r1");
 });
 
-test("the mission line heads stats, attention, readiness, in text and as a mission field in json", async () => {
+test("the mission line heads stats and attention in text, and is a mission field in the json of both and of readiness", async () => {
   fixture();
-  // hs stats shows the mission as its readiness gate, the one bar (NS-485); attention and readiness lead with the line.
+  // hs stats shows the mission as its readiness gate, the one bar (NS-485); attention leads with the line, and readiness, a brief report, keeps it for json (NS-764).
   expect((await hs("stats")).stdout.split("\n")[2]).toMatch(/^ {2}ready +(?:[█░]+ \d+\/\d+ targets hold · )?mission keen-otter/);
   for (const cmd of ["stats", "attention", "readiness"]) {
     const t = await hs(cmd);
-    if (cmd !== "stats") expect(t.stdout.split("\n")[0]).toMatch(/^mission m1-alpha-r1 keen-otter · /);
+    if (cmd === "attention") expect(t.stdout.split("\n")[0]).toMatch(/^mission m1-alpha-r1 keen-otter · /);
     const j = JSON.parse((await hs(cmd, "--json")).stdout);
     expect(j.mission.line).toMatch(/^mission m1-alpha-r1 /);
   }
