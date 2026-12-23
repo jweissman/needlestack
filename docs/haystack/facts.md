@@ -24,6 +24,8 @@ hs repo nightly                              # confirmed, or cannot tell and why
 hs facts report slow-reds workflow=nightly.yml runs=3 seconds=5     # the same rows alone
 ```
 
+`unfinished` lists the commands of hs that never finished here: they hung, or someone stopped or killed them.
+
 `item-ages` and `weekly-flow` are what `hs stats register` shows: each open item's day, or the latest day it can have been opened on (`how`: filed,
 named by a commit, or numbered below one that was), and each week's openings and closings, null for a week the register's history does not reach.
 

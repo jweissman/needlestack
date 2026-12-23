@@ -22,7 +22,7 @@ the same lines as strings.
 
 ## The mission line elsewhere
 
-When `.haystack` has `[missions]` and one mission is active, `hs stats`, `hs stats attention`, `hs stats health` (and `hs publish`, which moved with needle: `bun apps/needle/src/from-hs/cli.ts publish`)
+When `.haystack` has `[missions]` and one mission is active, `hs stats`, `hs stats attention`, `hs stats health`
 start with the mission line, and their `--json` carries it as a `mission` field (the same object `hs mission --json`
 gives). Without `[missions]`, or with no single active mission, their output is byte-identical to before.
 

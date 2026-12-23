@@ -1,5 +1,7 @@
 # Roadmap and open decisions
 
+_Status: history. The plan of November 2026; needle's parts were retired on 2026-12-17 ([decision](decisions/2026-12-17-retire-needle.md)). What is planned now is in the [mission](missions.md) and the sprint files._
+
 _Status: implementation sequence, not a commitment to every later phase._
 
 The project should grow by completing vertical loops rather than building each

@@ -18,7 +18,7 @@ import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { expandAlias } from "./aliases.ts";
 import { IDEAS, START, topicOf } from "./commands/texts.ts";
-import { noteInvocation, shapeOf } from "./invocations.ts";
+import { noteInvocation, noteStart, shapeOf } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
 import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
@@ -137,9 +137,15 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       call = { ...call, o: { ...call.o, words }, action: words[1], name: words[2] };
     }
     const started = performance.now();
-    const code = await (call.o.flags.has("ids") ? idsOnly(command, call) : command.run(call));
-    // Its time counts from the start of the process: that is what a native answer would save.
-    if (command.mode !== "serve") noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
+    const noted = command.mode !== "serve";
+    if (noted) noteStart(root, shapeOf(command, call.o));
+    let code: number | undefined;
+    try {
+      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : command.run(call));
+    } finally {
+      // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
+      if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
+    }
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {

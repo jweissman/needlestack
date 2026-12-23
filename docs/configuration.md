@@ -1,16 +1,10 @@
 # Configuration sketch
 
-_Status: file-format sketch. See [Haystack](haystack.md) and
-[Space Needle](space-needle.md) for component responsibilities._
-
-Needlestack begins with two files because local capability and remote
-coordination have different owners and lifetimes.
-
 ## `.haystack`
 
 `.haystack` describes what the repository can reliably do. It contains named
-support tasks, pins, ratchets, and the landing entry point. A local user, a local
-runner, or Space Needle should address the same task by the same name.
+support tasks, pins, ratchets, and the landing entry point. A person, CI and an
+agent address the same task by the same name.
 
 The eventual resolution order is expected to be:
 
@@ -22,19 +16,6 @@ The eventual resolution order is expected to be:
 The CLI must be able to explain the selected implementation before this
 resolution mechanism is added. Hidden precedence would make agent execution
 hard to audit.
-
-## `Needlefile`
-
-`Needlefile` gives Space Needle the repository's stable identity, provider
-connections, desired posture, and available runner advertisements. Secrets do
-not belong in it; connection names refer to credentials held by the relevant
-Space Needle or runner installation.
-
-The initial postures are:
-
-- `observe`: synchronize and report;
-- `recommend`: propose work and landing plans;
-- `dispatch`: start approved agent work under configured policy.
 
 ## Implemented sections (2026-11-30)
 
@@ -101,29 +82,7 @@ proves them, and `hs lint` warns where effects go beyond the task's own permissi
 undeclared). A receipt for a task with effects records `capability.effects` and
 `capability.definition`, the digest of the task definition used (the same as `version`).
 
-`Needlefile`:
-
-```toml
-[runner.local]
-kind = "local"
-command = "hs serve --stdio"
-
-[pilot.test]
-kind = "deterministic"
-
-[pilot.local]                    # any OpenAI-compatible endpoint with tool calling
-kind = "local-model"
-endpoint = "http://127.0.0.1:1234/v1"
-model = "openai/gpt-oss-20b"
-max_steps = 6
-
-[schedule.daily-support]         # local time; read authority only
-cron = "0 9 * * *"
-run = "verify"                   # or: task = "summarize open defects", pilot = "local"
-```
-
-`NEEDLE_PILOT_ENDPOINT`, `NEEDLE_PILOT_MODEL` and `NEEDLE_PILOT_KEY` override a
-model pilot without editing the Needlefile. `HAYSTACK_TELEMETRY` is a spool path,
+`HAYSTACK_TELEMETRY` is a spool path,
 an HTTP URL, or `off`.
 
 On a terminal, register ids in hs's text output are links to their row (an OSC 8

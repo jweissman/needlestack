@@ -76,7 +76,7 @@ const NEEDS: Record<string, Record<string, string>> = { item: { id: "K-7" }, cap
 
 const CLI = new URL("./cli.ts", import.meta.url).pathname;
 /** What only this machine's own runs and landings, or this branch, would say. Any other answer with nothing in it was not a trial. */
-const MAY_BE_EMPTY = ["landing-flakes", "failing-gates", "commands", "gate-cost", "ratchets-moved"];
+const MAY_BE_EMPTY = ["landing-flakes", "failing-gates", "commands", "unfinished", "gate-cost", "ratchets-moved"];
 
 test("every named question answers at an adopter's size (NS-713)", async () => {
   const wrong: string[] = [];

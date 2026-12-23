@@ -41,7 +41,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 | [The warehouse](haystack/facts.md) | History and CI in one place, and how to ask about them |
 | [The brief before work](haystack/context.md) | What is known of an item, a path or some words, for people and agents |
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
-| [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |
+| [Work](haystack/work.md) | Streams, sprints, the burnzone |
 | [Epics](haystack/epics.md) | Named selectors over the register: coverage by effective state, uncovered items, overlaps, `epic` as a field |
 | [Initiatives](haystack/initiatives.md) | Standing deltas per sprint over a measure: judged at sprint close, a forced close needs a reason, two misses weigh on health |
 | [Missions](haystack/missions.md) | The unit of agentic work: goal, targets as a gate, scope, status and ETA from evidence |
@@ -80,7 +80,7 @@ where they say so.
 | [2026-12-03: apps, packages and streams](decisions/2026-12-03-layout-and-streams.md) | Apps never import apps (a boundary in `hs verify`); work streams; sprints from `hs sprint plan` |
 | [2026-12-03: each tool alone](decisions/2026-12-03-each-tool-alone.md) | Haystack knows, needle acts, pals talk; federation is read-only in hs; debt is a facet |
 | [2026-12-03: the steward](decisions/2026-12-03-the-steward.md) | Haystack's agent with a pal's face (frozen as a face; hs keeps its named-command core) |
-| [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Nominations (`READY: ID`) and `hs intake` (moved with needle: `bun apps/needle/src/from-hs/cli.ts intake`) |
+| [2026-12-02: pals propose, Haystack disposes](decisions/2026-12-02-pals-propose.md) | Nominations (`READY: ID`) and `intake` (retired with needle, tag `needle-final`) |
 | [2026-12-02: what runs where](decisions/2026-12-02-local-models.md) | Embeddings shortlist, local model, frontier review; measured |
 | [2026-12-02: retro and sprints](decisions/2026-12-02-retro-and-sprints.md) | A smaller toolset, steering paused, three sprints |
 | [2026-12-01: lanes and landing](decisions/2026-12-01-landing.md) | Trunk-based, rebase-ff by default, lanes latch onto existing worktrees (NS-24) |
@@ -121,7 +121,7 @@ historical is input only.
 | [Local-first operation](local-first.md) | Product invariant |
 | [First vertical slice](vertical-slice.md) | Target story, older |
 | [Architecture](architecture.md), [roadmap](roadmap.md), [repository intelligence](repository-intelligence.md) | Early sketches; see their status lines |
-| [Runner protocol](runner-protocol.md) | Implemented over stdio (`hs serve --stdio`) and HTTP for agent jobs; other transports proposed |
+| [Runner protocol](runner-protocol.md) | Retired with needle (tag `needle-final`) |
 | [Strategic review](2026-12-03-strategic-review.md) and [project FAQ](project-faq.md) | Outside input and rationale |
 
 ## Frozen: needle

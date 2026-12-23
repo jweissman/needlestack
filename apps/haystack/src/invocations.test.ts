@@ -1,10 +1,10 @@
 // NS-401: each command leaves its shape in this clone, never what was typed, and the warehouse counts them.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EARLIER, INVOCATIONS, noteInvocation } from "./invocations.ts";
+import { EARLIER, INVOCATIONS, noteInvocation, noteStart, RUNNING } from "./invocations.ts";
 
 let root = "";
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "HAYSTACK_TELEMETRY")) as Record<string, string>;
@@ -48,6 +48,34 @@ test("hs facts report commands counts them, with who answered", () => {
   const { rows } = JSON.parse(hs(["facts", "report", "commands", "--json"]).out);
   expect(rows[0]).toEqual({ command: "sprint", runs: 3, native: 1, typescript_ms: 400, typescript_s: 0.8 });
   expect(rows.map((r: { command: string }) => r.command)).toContain("register --grep --state");
+});
+
+test("a command that is killed is found by the next one, once, with neither a time nor a code (NS-746)", async () => {
+  const running = join(root, ".git", "haystack", RUNNING);
+  // A command that waits: its provider sleeps.
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n\n[support.wait]\ncommand = "sleep 30"\n');
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, "run", "repo:wait"], { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "ignore", env });
+  for (let i = 0; i < 200 && !(existsSync(running) && readdirSync(running).includes(String(p.pid))); i++) await Bun.sleep(25);
+  // While it runs it is not called unfinished.
+  hs(["register"]);
+  expect(readdirSync(running)).toEqual([String(p.pid)]);
+  p.kill("SIGKILL");
+  await p.exited;
+  const { rows } = JSON.parse(hs(["facts", "report", "unfinished", "--json"]).out);
+  expect(rows).toEqual([{ started_utc: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d$/), command: "run", usually_s: null }]);
+  hs(["register"]);
+  expect(lines().filter((l) => l.code === null)).toHaveLength(1);
+  expect(readdirSync(running)).toEqual([]);
+  // One that fails with an error is finished: it has its code.
+  hs(["register", "--where", "nonsense ~~~"]);
+  expect(lines().at(-1)).toMatchObject({ command: "register", code: 2 });
+}, 20_000);
+
+test("noting a start fails no command: with no state here it leaves nothing", () => {
+  const bare = mkdtempSync(join(tmpdir(), "hs-bare-"));
+  noteStart(bare, { command: "x", flags: "" });
+  expect(readdirSync(bare)).toEqual([]);
+  rmSync(bare, { recursive: true, force: true });
 });
 
 test("the log starts again when it is long, and the one before it is kept", () => {

@@ -332,3 +332,26 @@ test("NS-744: every idea hs names is explained by hs help WORD, WORD help and WO
   expect(hs("cold", "run")).toMatchObject({ code: 2, err: expect.stringContaining("hs help cold explains it") });
   expect(hs("lane", "help").out).toBe(hs("lane", "--help").out);
 });
+
+test("NS-746: every hs command named in hs's own text and docs exists: a command, an idea, or a task of this repository", async () => {
+  const top = join(COMMANDS_DIR, "../../../..");
+  // The words that follow "hs" as its verb in a sentence, not as a command. A name added here is a decision.
+  const prose = new Set("and cannot catches counterpart did does failed fails has holds is it itself keeps never on passed proposes reads reuses runs servers sorts stricter tried was watches writes".split(" "));
+  // Aliases and extensions that the docs make up to explain [alias] and extensions.
+  const example = new Set(["morning", "open", "colours", "acme", "ruby"]);
+  const known = (w: string) => !!COMMANDS.find(w) || !!topicOf(w) || prose.has(w) || ["help", "version", "status", "test"].includes(w) || example.has(w);
+  const ghosts: string[] = [];
+  let read = 0;
+  const look = async (glob: string, named: RegExp) => {
+    for (const f of [...new Bun.Glob(glob).scanSync(top)].filter((f) => !f.includes(".test.") && !/\/\d{4}-|^docs\/register/.test(f)).sort()) {
+      const text = await Bun.file(join(top, f)).text();
+      if (/^_Status: history\./m.test(text)) continue; // it says what was
+      read++;
+      text.split("\n").forEach((l, i) => { for (const m of l.matchAll(named)) if (!known(m[1]!)) ghosts.push(`${f}:${i + 1} hs ${m[1]}`); });
+    }
+  };
+  await look("apps/haystack/src/**/*.ts", /(?:[(:`"'·]|next +)\s*\\?`?hs ([a-z][a-z-]+)/g);
+  for (const g of ["README.md", "CLAUDE.md", "docs/*.md", "docs/haystack/**/*.md"]) await look(g, /(?:[`"]|^\s*(?:\$ )?|&& |bin\/)(?:hs|haystack) ([a-z][a-z-]+)/g);
+  expect(read).toBeGreaterThan(200); // a pattern that finds no file would hold for ever
+  expect(ghosts).toEqual([]);
+});

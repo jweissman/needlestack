@@ -8,8 +8,7 @@ hs site --serve [--port N]     serve it, and the live pages, on 127.0.0.1
 ```
 
 On start it prints one line, `hs site: serving <repo> at http://127.0.0.1:4173 (read-only; Ctrl-C stops)`. The default
-port is 4173; if it is taken, the next free one is used and the line says so. (`hs serve` is the runner over stdio, a
-different thing.)
+port is 4173; if it is taken, the next free one is used and the line says so.
 
 | Page | What it shows |
 | --- | --- |

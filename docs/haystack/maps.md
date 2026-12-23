@@ -59,8 +59,7 @@ labelled by what it counts:
 
 A part with nothing to judge does not count, and the meter says how to have it judged; debt
 that nobody ever recorded is "not tracked", not 100. A repository with no register is
-**unknown**, never "thriving". `hs stats` opens with the meter, `hs fleet` shows
-it per repository, and the pals read it from the shelf.
+**unknown**, never "thriving". `hs stats health` shows the meter.
 
 **Try it:** `hs stats health` in examples/orchard shows 71, healthy. OR-5 (a P1
 defect) weighs most.

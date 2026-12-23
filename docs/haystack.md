@@ -107,7 +107,7 @@ A landed lane is done, not deleted. A lane's branch keeps its own commits
 (`rebase-ff` cherry-picks them, `squash` and `merge` make new ones), so after a
 successful landing `hs land` records on the lane which landing took it, the
 trunk commit, and the branch tip that landed. `hs lane list` then shows the
-lane as `+0 landed`, and `hs warden` does not propose landing it again. Only
+lane as `+0 landed`, and it is not proposed for landing again. Only
 lanes that were stacked into a landing that moved trunk are marked: a culprit,
 a conflict, a deferred lane, a dry run and a failed gate leave the lane as it
 was. Commits added after the landing count as ahead again, and the next landing
@@ -131,15 +131,6 @@ each lane records its path.
 
 Haystack does not decide project priority. It executes the requested operation
 and reports interference, unmet preconditions, and results.
-
-## Runner mode
-
-`serve` (moved with needle: `bun apps/needle/src/from-hs/cli.ts serve --stdio`) exposes advertised capabilities through the runner protocol. A
-runner reports its project, revision/workspace, capabilities, constraints, and
-current occupancy. It can accept authenticated jobs or poll a coordinator.
-
-Runner mode is quiescent by default. General chat may be supplied as job
-context, but informal messages do not become commands without coordination.
 
 ## Notices and telemetry
 

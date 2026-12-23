@@ -195,7 +195,7 @@ promised. Initiatives frame work and have no role. `hs stats` tallies open items
 
 | Term | What it is | Example |
 | --- | --- | --- |
-| **worker** | A Haystack process that runs capabilities. It has no model of its own. | `serve` (needle's runner), `listen` (the actor), both now in `apps/needle/src/from-hs` |
+| **worker** | A Haystack process that runs capabilities. It has no model of its own. | `serve` (needle's runner), `listen` (the actor), both retired with needle (tag `needle-final`) |
 | **agent** | A language-model session that needle started and tracks. It is backed by a coding CLI that runs in a disposable copy of the repository. | 🦋 earnest-butterfly is `agent:claude`, which runs `claude -p` |
 | **pilot** | A model that chooses capabilities for a needle task. It has no hands of its own. | `pilot:local` (gpt-oss-20b), `pilot:test` (deterministic) |
 | **pal** | A named character that wakes, chats and posts. It takes no actions. | 🐸 jolly-frog |

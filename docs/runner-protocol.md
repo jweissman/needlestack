@@ -1,8 +1,6 @@
 # Runner protocol
 
-_Status: implemented over stdio (`hs serve --stdio`: hello, run, events, receipts,
-cancel, authority checks) and over HTTP for agent jobs (`hs listen`). Other
-transports in this document are still proposals._
+_Status: history. This was needle's part, retired on 2026-12-17 ([decision](decisions/2026-12-17-retire-needle.md)); the code is at the tag `needle-final`._
 
 The protocol connects a coordinator to a Haystack runner. It should work over
 stdio, a local socket, or an authenticated network stream without changing the

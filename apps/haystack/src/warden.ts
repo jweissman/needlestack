@@ -1,4 +1,4 @@
-// The burnzone and the fire warden.
+// The burnzone.
 //
 // The burnzone is the tranche of the register an agent may work with nobody watching. An item is in it when:
 //   - an agent owns it and it is ready (its needs are closed, nothing works it);
@@ -7,14 +7,6 @@
 //   - it says enough to check: it names a file or a place, or its capability has pins, or a judge waits for it.
 // Everything else is "near", with the one thing that keeps it out, so grooming knows what to fix.
 // There are no flags in the burnzone: an item lands behind the same gates as any other, or not at all.
-//
-// The fire warden keeps the work moving. One round reads what is already there and says, in order, what to do next
-// (hs warden). With --apply it does the first few itself, all of them hs commands:
-//   1. the base must be green (verify), or nothing else happens;
-//   2. a sprint must be running (hs sprint plan --apply), and an ended one cycled (hs sprint cycle);
-//   3. lanes that carry work land oldest first, highest priority first; lanes far behind trunk are named;
-//   4. each stream keeps `per` lanes going, from the burnzone, sprint items first.
-// It is a composition of hs's own views: doctor, sprint, lanes, burnzone. A local model can run it from one line.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";

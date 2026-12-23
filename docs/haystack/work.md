@@ -113,31 +113,6 @@ Everything else is **near**, with the one thing that keeps it out:
 That makes the burnzone a grooming tool too: on needlestack, 58 items were one
 sentence away from it.
 
-## The fire warden
-
-> **Moved.** `warden`, `work`, `agent`, `agents`, `steward`, `evolve` and `listen` left hs with needle ([decision](../decisions/2026-12-16-agent-commands-leave-hs.md)); the code is in `apps/needle/src/from-hs`, run with `bun apps/needle/src/from-hs/cli.ts warden`. For what to do next, use `hs next`.
-
-`hs warden` is one round of keeping the work moving. It says, in order, what to
-do next:
-1. **The base must be green.** If verify fails, that is the only step.
-2. **A sprint must be running,** and an ended one cycled.
-3. **Traffic.** Lanes that carry work land one at a time, highest priority first,
-   then oldest, and the gate decides each. Leftover lanes (closed items) are for
-   a person to remove. Lanes far behind trunk are named for a person to rebase or
-   drop. Evolution worktrees wait for review.
-4. **A lane per stream,** from the burnzone, sprint items first.
-
-`hs warden --apply` runs the first safe steps itself (`--max N`), all of them
-`hs` commands. The warden is a composition of hs's own views (doctor, sprint,
-lanes, burnzone), so an agent driving it needs almost nothing. This one line
-was enough for a local model (codex on gpt-oss-20b) on 2026-12-03:
-
-> You are the fire warden for this repository. Run `bun bin/hs warden`, then
-> `bun bin/hs register burnzone`, and write a plan for a person in at most eight lines.
-
-It ran both, and returned an accurate plan: three lanes to remove, an item per
-stream with its reason, and what blocks the rest.
-
 ## Guidelines for long-horizon, unattended work
 
 - **No flags for the burnzone.** An item lands behind the same gates as any
@@ -150,15 +125,6 @@ stream with its reason, and what blocks the rest.
 - **Every attempt leaves a receipt.** A failure says why in its own words; the
   next brief carries a rejection's reason (NS-203).
 - **People decide, agents work:** directions, P0s, protected capabilities and
-  stale lanes are always a person's call. The warden only names them.
+  stale lanes are always a person's call.
 - **Measure the hand-offs.** A note each time a person steps in (`hs handoffs`)
   is how we learn what the burnzone can safely hold.
-
-## What a local model can and cannot do here (2026-12-03)
-
-- **Drive:** yes. Running hs commands and reading their output works well, and
-  that is all the warden needs.
-- **Edit real files through codex:** not yet. gpt-oss-20b loses its patch in a
-  tool-call shape codex doesn't read (NS-253). Until that is fixed, `hs work`
-  on the local profile gets stuck on files of any size, and the frontier profile
-  does the edits.

@@ -35,7 +35,7 @@ hs landing retire Q-3f9a1c --reason "superseded by #42" --apply   # give an entr
   never dropped quietly, and a transition that does not follow is not applied.
 - **Order** is enqueue order. `--reason` records why an entry sits where it does.
 - **Read only where it should be.** `queue` reads. `enqueue`, `hold`, `resume` and `retire` are dry runs unless `--apply`, and
-  `hs steward`'s read grant reaches only the reads. The MCP server has a `landing_queue` read tool and no way to
+  a read grant (`hs mcp --grant read`) reaches only the reads. The MCP server has a `landing_queue` read tool and no way to
   enqueue. `hs stats` adds one line (`landing  2 queued · 1 held`) only when something waits. Enqueueing, running
   and landing are separate grants.
 

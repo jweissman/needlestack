@@ -137,6 +137,13 @@ from landing_flake f join landing l on l.key = f.landing group by f.file, f.test
     sql: `select capability, count(*) runs, sum(status = 'failed') failed, round(avg(case when execution = 'ran' then duration_ms end) / 1000, 1) mean_s, substr(max(at), 1, 10) last_run
 from receipt group by capability having failed >= $times order by failed desc, capability`,
   },
+  unfinished: {
+    description: "commands of hs that never finished here in the last $days days: they hung, or were stopped or killed; and what the same command usually takes",
+    params: { days: 30 },
+    sql: `select strftime('%Y-%m-%d %H:%M', at) started_utc, command || coalesce((select ' ' || group_concat('--' || value, ' ') from json_each('["' || replace(nullif(flags, ''), ' ', '","') || '"]')), '') command,
+(select round(avg(ms) / 1000, 1) from invocation u where u.command = i.command and u.flags = i.flags and u.code is not null) usually_s
+from invocation i where code is null and at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $days || ' days') order by at desc`,
+  },
   commands: {
     description: "the commands run here in the last $days days, by the time spent in those the TypeScript hs answered",
     params: { days: 30 },
