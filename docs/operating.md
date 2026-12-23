@@ -12,6 +12,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
 1. **Plan by hand.** `hs sprint cycle --apply` writes a draft plan, usually far too long. Cut it to about 10 items
    under 2 to 4 themes, each theme a single word (`## gates — what it means`). A theme name with a space silently
    merges into the section above it.
+   First read what an adopter's own CI says of hs: `bun scripts/adopter-runs.ts jweissman/kyrie` prints a line for each recent
+   shadow run and whatever did not hold. That job is green even when a step fails, so its tick says nothing (NS-722).
 2. **Unplanned work** enters with `hs sprint add ID --reason "why" --apply` (scope is strict: only sprint items land
    and close).
 3. **Lanes.** Each item, or a few small related ones, gets a lane: `hs lane add NAME --item NS-n`, which creates a
