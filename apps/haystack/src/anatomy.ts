@@ -24,9 +24,12 @@ export interface Failure {
 }
 
 /** The last readings of this process, so a verdict's one-line words can be said with the claim and the detail behind them. */
-const seen = { pins: new Map<string, PinResult>(), ratchets: new Map<string, RatchetResult>() };
+const seen = { pins: new Map<string, PinResult>(), ratchets: new Map<string, RatchetResult>(), places: new Map<string, string>() };
 export const notePins = (pins: PinResult[]) => void pins.forEach((p) => seen.pins.set(p.name, p));
 export const noteRatchets = (rs: RatchetResult[]) => void rs.forEach((r) => seen.ratchets.set(r.name, r));
+
+/** NS-720: where the repository still names an ID that disappeared (FILE:LINE), so its source is not searched for by hand. */
+export const notePlace = (id: string, place: string) => void seen.places.set(id, place);
 
 const first = (s: string) => s.split("\n")[0]!;
 
@@ -61,10 +64,10 @@ export function censusNext(g: { ids: string[]; more: number; path: string }): st
   return [`restore ${few ? g.ids.join(", ") : "the missing IDs"} in ${few && g.ids.length === 1 ? "its" : "their"} source`, `or retire ${few && g.ids.length === 1 ? "it" : "them"} by removing ${few && g.ids.length === 1 ? "it" : "them"} from ${g.path}`];
 }
 
-const SHOWN = 3;
+export const SHOWN = 3;
 
 function censusFailures(g: NonNullable<ReturnType<typeof censusGone>>): Failure[] {
-  const out: Failure[] = g.ids.slice(0, SHOWN).map((id) => ({ mark: "✗" as const, claim: `${id} disappeared from provider ${g.provider}`, id: `census ${g.path}` }));
+  const out: Failure[] = g.ids.slice(0, SHOWN).map((id) => ({ mark: "✗" as const, claim: `${id} disappeared from provider ${g.provider}`, id: `census ${g.path}`, ...(seen.places.has(id) ? { reason: `still named at ${seen.places.get(id)}` } : {}) }));
   const rest = g.ids.length - SHOWN + g.more;
   if (rest > 0) out.push({ mark: "✗", claim: `+${rest} more disappeared from provider ${g.provider}`, id: `census ${g.path}` });
   return out;

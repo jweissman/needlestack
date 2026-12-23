@@ -486,7 +486,7 @@ export interface Responsibility {
 export function responsibilitiesOf(r: Readiness, config: { support?: Record<string, unknown>; land?: { queue_support?: string }; landing?: { external?: { command?: unknown } } } = {}): Responsibility[] {
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const window = r.observed.length >= r.need;
-  const seen = `${r.observed.length} of ${r.need} revisions observed`;
+  const seen = window ? `${r.observed.length} revisions observed (${r.need} needed)` : `${r.observed.length} of ${r.need} revisions observed`;
   const integrity: string[] = [];
   if (r.providerFailures.length) integrity.push(`the provider failed its check at ${n(r.providerFailures.length, "revision")}`);
   if (r.nondeterministic.length) integrity.push(`the provider was nondeterministic at ${n(r.nondeterministic.length, "revision")}`);

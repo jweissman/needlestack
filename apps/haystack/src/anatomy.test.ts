@@ -121,6 +121,12 @@ test("a census ID that disappears reads as a register failure with restore and r
     expect(r.out).toContain("next: restore R9-05 in its source  ·  or retire it by removing it from ratchets/haystack-census.json");
     expect(r.out).not.toContain("hs verify\n");
     expect(r.out).not.toContain("next: hs verify");
+    expect(r.out).not.toContain("still named");
+    // NS-720: an ID whose tag was dropped may still be named; the failure says where. The census itself is not such a place.
+    await Bun.write(join(root, "fights.feature"), "Feature: fights\n\n  Scenario: a hard fight is told as one (R9-05)\n  Scenario: not this one (R9-051)\n");
+    git("add", "-A");
+    git("commit", "-qm", "three");
+    expect(hs(root, "verify").out).toContain("still named at fights.feature:3");
     const p = hs(root, "pins");
     expect(p.out).toContain("R9-05 disappeared from provider native");
     expect(p.out).not.toContain("next: hs verify");

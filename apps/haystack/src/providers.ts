@@ -17,6 +17,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
+import { notePlace, SHOWN } from "./anatomy.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { cached, ruleKey } from "./measure.ts";
@@ -513,6 +514,12 @@ export function readCensus(root: string, path: string): Census | undefined {
 
 const MOST = 12;
 
+/** NS-720: the first tracked line outside the census that still names an ID, as FILE:LINE. Asked only when an ID is gone. */
+function stillNamed(root: string, id: string, census: string): string | undefined {
+  const r = Bun.spawnSync(["git", "grep", "-nIwF", "-m1", "-e", id, "--", ".", `:(exclude)${census}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  return r.stdout.toString().match(/^(.+?:\d+):/)?.[1];
+}
+
 /** Every census ID the provider no longer gives is a fault, by name; new IDs are noted as added. */
 function takeCensus(root: string, path: string, r: ProviderResult) {
   let census: Census | undefined;
@@ -532,6 +539,10 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
     const have = new Set(now[what]);
     const held = new Set(census[what] ?? []);
     const gone = [...held].filter((id) => !have.has(id));
+    for (const id of gone.slice(0, SHOWN)) {
+      const place = stillNamed(root, id, path);
+      if (place) notePlace(id, place);
+    }
     if (gone.length)
       r.faults.push(`provider ${r.provider}: ${gone.length} ${what} in ${path} are missing: ${gone.slice(0, MOST).join(", ")}${gone.length > MOST ? ` and ${gone.length - MOST} more` : ""} (retire one by removing it from the census)`);
     r.added[what] = now[what].filter((id) => !held.has(id));

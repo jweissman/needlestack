@@ -153,6 +153,7 @@ test("a census that lacks what the provider gives is not ready, says how much, a
   const integrity = () => by(json(readiness(root).out), "provider-integrity");
   expect(integrity().status).toBe("ready");
   expect(integrity().reasons.join("\n")).not.toContain("the census does not hold");
+  expect(by(json(readiness(root).out), "quasi-static-gate").reasons[0]).toContain("5 revisions observed (5 needed)"); // NS-721: never "131 of 5"
 
   // The provider's identities grew after the census was written: the same as a census that lacks one it gives.
   const path = `${root}/${(await Bun.file(`${root}/.haystack`).text()).match(/^census = "([^"]+)"/m)![1]}`;
