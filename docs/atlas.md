@@ -228,6 +228,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: needle names the missing file; hs reads the repository as init would → apps/haystack/src/hs-cli-guard.test.ts › a repository without configuration > hs reads the repository as init would (NS-5)
   - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)
   - pin: MCP answers are short by default and whole on request → apps/haystack/src/mcp.test.ts › `answers are short by default and whole on request; grep's matches are never cut (NS-164)`
+  - pin: hidden commands are counted and watched as listed ones are, in what no plumbing gives and in what each asks → apps/haystack/src/commands/asks.test.ts › `hidden commands are counted and watched as listed ones are: each is run here, and the porcelain gaps count it` (NS-758)
   - pin: a brief on an item, a path or some words gives the source of every line → apps/haystack/src/context.test.ts › `every row has a source, and the answer to nothing says so` (NS-366)
   - pin: each thing an agent may write over MCP has its own grant, and none approves a config change → apps/haystack/src/mcp.test.ts › `the front door: a brief and an assessment read; each thing an agent may write has its own grant (NS-366)`
   - pin: haystack note writes raw intake outside the register → apps/haystack/src/hs-cli-guard.test.ts › haystack note > raw intake is written at once, outside the register, and counted until triaged (NS-62)

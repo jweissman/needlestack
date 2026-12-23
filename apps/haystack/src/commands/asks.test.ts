@@ -17,7 +17,7 @@ const TABLES = [...Object.keys(CURRENT), ...FACT_TABLES] as string[];
 const tablesOf = (sql: string) => TABLES.filter((t) => new RegExp(`\\b(?:from|join|in)\\s+${t}\\b|\\bfrom\\s[^()]*?,\\s*${t}\\b`, "i").test(sql.replace(/'[^']*'/g, "''")) && !new RegExp(`(?:\\bwith|,)\\s*${t}\\s*(?:\\([^)]*\\))?\\s+as\\s`, "i").test(sql));
 
 /** Every way a command is run here: the reads an adopter's clone is timed with, and those that ask only when told more. */
-const RUNS = [...READS.map((r) => r.replace("ITEM", "A-1").replace("FILE", "src/lamp.ts").replace("WORDS", "lamp flickers often")), "repo", "repo hotspots", "sprint plan", "domains", "news", "health", "doctor", "handoffs", "explain verify", "trend", "epics", "streams", "burnzone", "kanban", "decisions", "initiatives", "lease", "baselines", "site"]
+const RUNS = [...READS.map((r) => r.replace("ITEM", "A-1").replace("FILE", "src/lamp.ts").replace("WORDS", "lamp flickers often")), "repo", "repo hotspots", "sprint plan", "domains", "news", "health", "doctor", "handoffs", "explain verify", "trend", "epics", "streams", "burnzone", "kanban", "decisions", "initiatives", "lease", "baselines", "site", "metric", "shadow", "offboard", "tidy", "attention"]
   .filter((r) => r && !r.startsWith("facts"));
 const asked = new Map<string, Set<string>>();
 
@@ -52,5 +52,16 @@ test("a command asks the database for the tables it says, and for no other", () 
 test("no table is both asked for and read by the command's own code, and fewer commands read for themselves, never more", () => {
   expect(COMMANDS.all.flatMap((c) => (c.facts ?? []).filter((f) => c.asks?.includes(f)).map((f) => `${c.name}: ${f}`))).toEqual([]);
   // Lower this when a command moves onto questions (docs/design/2026-12-23-silver-first-architecture.md, step 1).
-  expect(COMMANDS.all.filter((c) => !c.hidden && c.facts?.length).length).toBeLessThanOrEqual(23);
+  // 31 with the hidden ones counted (NS-758); it was 23 of the listed ones alone.
+  expect(COMMANDS.all.filter((c) => c.facts?.length).length).toBeLessThanOrEqual(31);
 });
+
+// NS-758: a command hidden from help is still one hs sends people to by name, so it is held to the same account as a listed one.
+test("hidden commands are counted and watched as listed ones are: each is run here, and the porcelain gaps count it", async () => {
+  const run = new Set(RUNS.map((r) => COMMANDS.find(r.split(" ")[0]!)?.name));
+  expect(COMMANDS.all.filter((c) => c.hidden && !run.has(c.name)).map((c) => c.name)).toEqual([]);
+  const gaps = await new Response(Bun.spawn(["bun", join(SRC, "../../../scripts/porcelain-gaps.ts"), "--list"], { stdout: "pipe" }).stdout).text();
+  expect(gaps.trim().split("\n").map((l) => l.split(":")[0]!).sort()).toEqual(COMMANDS.all.filter((c) => c.beyond?.length).map((c) => c.name).sort());
+  expect(COMMANDS.all.some((c) => c.hidden && c.beyond?.length)).toBe(true);
+});
+

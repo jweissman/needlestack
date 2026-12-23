@@ -52,7 +52,7 @@ test("each command says what it is made of: kernel operations, tables of facts a
   for (const c of COMMANDS.all) {
     for (const f of [...(c.asks ?? []), ...(c.facts ?? [])]) expect({ command: c.name, table: tables.includes(f) ? f : `no table ${f}` }).toEqual({ command: c.name, table: f });
     for (const a of c.acts ?? []) expect(ACTS).toContain(a);
-    if (!c.hidden && !c.reads?.length && !c.asks?.length && !c.facts?.length && !c.acts?.length && !c.beyond?.length) bare.push(c.name);
+    if (!c.reads?.length && !c.asks?.length && !c.facts?.length && !c.acts?.length && !c.beyond?.length) bare.push(c.name);
     // Only a command that shows and does nothing else may leave its acts out.
     if (["write", "run", "land"].includes(c.mode)) expect({ command: c.name, acts: (c.acts ?? []).length > 0 }).toEqual({ command: c.name, acts: true });
   }
