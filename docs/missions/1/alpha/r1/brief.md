@@ -56,3 +56,7 @@ hs loading Kyrie's bunfig preload, in the compiled release too (NS-466), and pro
 - Outside trials (NS-310, which follow m1).
 - Issue #10's P3 wishlist, until Kyrie ranks it.
 - Anything needle or pals.
+
+**How it ended (2026-12-23).** The targets held and 14 of 15 items closed. The goal was not met: Kyrie runs hs from a release, and hs's check
+agrees with Kyrie's own, but as an optional check. Whether it becomes required is the Kyrie lead's decision (NS-334)
+([decision](../../../../decisions/2026-12-23-backlog-burndown.md)).
