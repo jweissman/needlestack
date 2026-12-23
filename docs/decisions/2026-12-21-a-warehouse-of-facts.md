@@ -181,3 +181,6 @@ The `source_lines` bound goes from 30,200 to 35,000, which replaces the figure i
 keep the TypeScript small enough that the fast work is written beneath it, in Rust and SQL, and TypeScript scripts high-level calls across
 that layer. A count does not measure this. So new work asks first whether its core is a query or a native read; the bound stays only as a
 far fence; and startup (NS-664) and `read_times` hold the speed itself.
+
+**2026-12-23.** 37,000, from a reading of 35,291 at the S-30 close. The release was the first thing to say that the bound was crossed, two landings after it
+was; a landing should say so (NS-762).
