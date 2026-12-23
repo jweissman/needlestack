@@ -112,7 +112,8 @@ export const command: Command = {
   undo: { new: "none: a mission ends when hs mission advance opens the next" },
   usage: [
     "mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA",
-    "mission list | show ID [--json]       the mission register; one mission as it stands",
+    "mission list [--json]                 the mission register",
+    "mission show ID [--json]              one mission as it stands",
     "mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]",
     "                                      a planned mission: its register row and a brief skeleton (dry run without --apply)",
     "mission advance [--revision] [--force --reason R] [--apply]",

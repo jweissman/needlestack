@@ -760,7 +760,8 @@ hs update — replace the installed hs with the newest release, checked, both fi
 hs mission — the active mission: goal, targets, scope, status and ETA; list, show, new, advance
 
   hs mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA
-  hs mission list | show ID [--json]       the mission register; one mission as it stands
+  hs mission list [--json]                 the mission register
+  hs mission show ID [--json]              one mission as it stands
   hs mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]
                                            a planned mission: its register row and a brief skeleton (dry run without --apply)
   hs mission advance [--revision] [--force --reason R] [--apply]
@@ -786,7 +787,7 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
 ```
 hs note — write down a raw complaint or observation for triage
 
-  hs note -m TEXT [--as NAME]              write down a raw complaint or observation for triage
+  hs note [-m] TEXT [--as NAME]              write down a raw complaint or observation for triage
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      write: changes files at once, without a dry run
@@ -899,6 +900,8 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
 hs sprint — the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one
 
   hs sprint [--json]
+  hs sprint STREAM                         that stream's items alone
+  hs sprint streams                        the streams, and what each holds
   hs sprint plan [--stream S] [--size N] [--apply]
   hs sprint add ID... --reason R [--apply]   work the plan did not list enters the running sprint under ## Added, with the date and why ([sprint] scope)
   hs sprint initiatives [--sprint S-N] [--json]   each initiative's measure at the sprint's start and now

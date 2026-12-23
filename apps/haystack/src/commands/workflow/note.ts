@@ -27,7 +27,7 @@ export const command: Command = {
   summary: "write down a raw complaint or observation for triage",
   undo: { "": "notes triage: takes it off the intake, onto an item or none" },
   flags: ["m"],
-  usage: ["note -m TEXT [--as NAME]              write down a raw complaint or observation for triage"],
+  usage: ["note [-m] TEXT [--as NAME]              write down a raw complaint or observation for triage"],
   acts: ["write files"],
   examples: ["note -m \"lint is slow on a large register\""],
   see: ["notes", "register"],

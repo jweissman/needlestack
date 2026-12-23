@@ -7,6 +7,7 @@ async function guruRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
   // The project lead (guru.ts): critical paths for free; --sketch asks a frontier model for a plan over them.
+  if (o.words.length > 1 && !o.flags.has("sketch")) return console.error("hs guru: a question is asked with --sketch (a frontier model answers it)"), 2;
   const { criticalPaths, renderPaths, sketch } = await import("../../guru.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const paths = criticalPaths(facts.items, Number(one(o, "limit") ?? 5));
@@ -39,6 +40,7 @@ export const command: Command = {
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["sketch"],
+  words: ["[QUESTION]"], // after --sketch
   summary: "critical paths through the register (--sketch asks a frontier model: experimental)",
   flags: ["limit"],
   usage: ["guru [--sketch [QUESTION]] [--model M] [--json]", "                                      critical paths through the register; --sketch: a frontier model's plan (inference)"],

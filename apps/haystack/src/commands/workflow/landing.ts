@@ -99,6 +99,7 @@ export const command: Command = {
   booleans: ["batch", "all", "watch", "accept-config", "needs-ci"],
   summary: "the queue of changes waiting to land: queue, enqueue, batches, hold, resume, retire, run, history",
   undo: { enqueue: "landing retire: takes it out of the queue for good", hold: "landing resume: puts it back in the queue" },
+  words: ["enqueue REF..."], // with spaces as well as commas
   usage: [
     "landing queue [--all] [--grep PATTERN] [--json]        the queue in order: id, state, refs at exact SHAs, tags, age, reason",
     "                                      with [landing.external] declared, also the queue kept elsewhere and what needs a person (read only)",

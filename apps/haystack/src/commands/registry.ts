@@ -118,6 +118,8 @@ export interface Command {
   booleans?: string[];
   /** Flags it reads that its usage lines do not show (NS-467). Every flag it accepts is in `usage`, `booleans` or here; any other is refused before it runs. */
   flags?: string[];
+  /** Words it takes that its usage lines do not show, each written as a usage line would after the name (NS-763). Any other is refused before it runs. */
+  words?: string[];
   /**
    * The words of its report (docs/design/2026-12-23-terminal-frame.md): each can be typed after the command. "here" opens that
    * part of the report alone, "" is a report of its own that the command answers, and anything else is the command that does ("facts report code-risk").

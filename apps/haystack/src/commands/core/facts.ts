@@ -62,10 +62,6 @@ async function tableAsked(call: Call, table: string): Promise<number | undefined
     console.error(`hs facts: no table "${table}": ${all.join(", ")} (or report, query, refresh)`);
     return 2;
   }
-  if (o.words.length > 2) {
-    console.error(`hs facts ${table}: "${o.words[2]}" is no word of it: a condition is --where "FIELD = VALUE"`);
-    return 2;
-  }
   const { askSql } = await import("../../table-sql.ts");
   const list = (flag: string) => {
     const said = one(o, flag)?.split(",").map((f) => f.trim()).filter(Boolean);

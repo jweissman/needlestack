@@ -16,6 +16,7 @@ import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
+import { unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { IDEAS, START, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart, shapeOf } from "./invocations.ts";
@@ -42,6 +43,11 @@ async function help(words: string[], root: string): Promise<{ text: string; code
     const aliases = await readHaystackConfig(root).then((c) => c.alias ?? {}, () => ({}));
     return { text: helpAll(COMMANDS, aliases), code: 0 };
   }
+  // hs help COMMAND WORD is that command's page where WORD is one of its own; any other word is refused and not dropped (NS-763).
+  const more = first === "help" ? words.slice(2) : [];
+  const about = COMMANDS.find(topic);
+  const stray = more.length ? (about ? unknownWord(about, more) : `hs: hs help ${topic} does not take "${more[0]}"`) : undefined;
+  if (stray) return { text: stray, code: 2 };
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
   if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
@@ -139,6 +145,12 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       const words = withIds(call.o.words, await Bun.stdin.text());
       if (words.length < call.o.words.length) return 0;
       call = { ...call, o: { ...call.o, words }, action: words[1], name: words[2] };
+    }
+    // So is a word it has no place for (NS-763): it would be answered as if it were not there.
+    const stray = unknownWord(command, call.o.words.slice(1));
+    if (stray) {
+      console.error(stray);
+      return 2;
     }
     const noted = command.mode !== "serve";
     if (noted) noteStart(root, shapeOf(command, call.o));

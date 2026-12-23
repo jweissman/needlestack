@@ -30,7 +30,7 @@ export const command: Command = {
   booleans: ["why"],
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "open defects and friction in work order",
-  usage: ["punchlist [--kind K] [--why] [--json] open defects and friction in work order: P0s, then severity × impact"],
+  usage: ["punchlist [--kind K] [--why] [--json]  open defects and friction in work order: P0s, then severity × impact"],
   reads: ["items", "atlas"],
   facts: ["item_event"],
   run: punchlistRun,
