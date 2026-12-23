@@ -41,7 +41,7 @@ export const command: Command = {
     "                                      (alone: the item this lane is for, or its commits lead with)",
   ],
   reads: ["items", "atlas", "pins"],
-  facts: ["item", "item_commit", "file_change", "landing_change", "lane", "import", "file", "doc", "term"],
+  asks: ["item", "item_commit", "pin", "proves", "file", "file_change", "import", "reads", "landing", "landing_change", "lane", "doc", "term"],
   examples: ["context NS-366", "context apps/haystack/src/land.ts", "context landing refused config"],
   see: ["register", "facts", "assess"],
   run: contextRun,

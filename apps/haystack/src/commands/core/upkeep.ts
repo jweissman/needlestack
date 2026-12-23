@@ -22,7 +22,7 @@ export const command: Command = {
   mode: "show",
   summary: "what Haystack costs to keep: haystack-only edits, pin churn, false failures",
   usage: ["upkeep [--days N] [--json] [--number haystack-only|pin-churn|false-failures]", "                                      what Haystack costs to keep: haystack-only edits (%), pin churn, false gate failures"],
-  facts: ["trunk_commit", "file_change"],
+  asks: ["trunk_commit", "file_change"],
   examples: ["upkeep", "upkeep --days 30 --json"],
   see: ["stats", "trend"],
   run: upkeepRun,

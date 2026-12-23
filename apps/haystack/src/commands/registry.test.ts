@@ -49,14 +49,14 @@ test("each command says what it is made of: kernel operations, tables of facts a
   const tables = [...Object.keys(CURRENT), ...FACT_TABLES] as string[];
   const bare: string[] = [];
   for (const c of COMMANDS.all) {
-    for (const f of c.facts ?? []) expect({ command: c.name, table: tables.includes(f) ? f : `no table ${f}` }).toEqual({ command: c.name, table: f });
+    for (const f of [...(c.asks ?? []), ...(c.facts ?? [])]) expect({ command: c.name, table: tables.includes(f) ? f : `no table ${f}` }).toEqual({ command: c.name, table: f });
     for (const a of c.acts ?? []) expect(ACTS).toContain(a);
-    if (!c.hidden && !c.reads?.length && !c.facts?.length && !c.acts?.length && !c.beyond?.length) bare.push(c.name);
+    if (!c.hidden && !c.reads?.length && !c.asks?.length && !c.facts?.length && !c.acts?.length && !c.beyond?.length) bare.push(c.name);
     // Only a command that shows and does nothing else may leave its acts out.
     if (["write", "run", "land"].includes(c.mode)) expect({ command: c.name, acts: (c.acts ?? []).length > 0 }).toEqual({ command: c.name, acts: true });
   }
   expect(bare).toEqual(["ideas"]); // the built-in ideas: nothing of the repository
-  expect(manPage(COMMANDS.find("next")!, COMMANDS)).toContain("needs     kernel summary, items · facts receipt, lane, queue_event, note, question");
+  expect(manPage(COMMANDS.find("next")!, COMMANDS)).toContain("needs     kernel summary, items\n  tables    receipt, lane, queue_event, note, question: hs facts TABLE gives the same; this command reads them itself");
   expect(manPage(COMMANDS.find("lane")!, COMMANDS)).toContain("does      make worktrees");
 });
 

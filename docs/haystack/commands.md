@@ -128,7 +128,8 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items · facts receipt, lane, queue_event, note, question
+  needs     kernel summary, items
+  tables    receipt, lane, queue_event, note, question: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs next
@@ -151,7 +152,8 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items, sprint · facts item_event, receipt · no plumbing gives health
+  needs     kernel summary, items, sprint · no plumbing gives health
+  tables    item_event, receipt: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs stats
             hs stats register
@@ -176,7 +178,8 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
 
   family    repo: the code and its history, looked at
   mode      run: runs a named capability and leaves a receipt
-  needs     kernel config, items · facts trunk_commit, file, import
+  needs     kernel config, items · facts file, file_change, item, item_commit, pin
+  tables    trunk_commit, import: hs facts TABLE gives the same; this command reads them itself
   does      move branches
 
   examples  hs repo
@@ -235,7 +238,8 @@ hs lint — can every downstream tool read the register and atlas?
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel items, atlas · facts finding
+  needs     kernel items, atlas
+  tables    finding: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs lint
             hs lint --strict --json
@@ -278,7 +282,8 @@ hs pins — the atlas pins: whether each claim's proof holds (--run runs them)
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins · facts spec
+  needs     kernel pins
+  tables    spec: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs pins
@@ -305,7 +310,8 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins · facts spec, reads, changed
+  needs     kernel pins
+  tables    spec, reads, changed: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs proofs
@@ -403,7 +409,7 @@ hs site — the docs site: built to a directory, or served live and read-only on
 
   family    repo: the code and its history, looked at
   mode      write: changes files at once, without a dry run
-  needs     facts trunk_commit
+  tables    trunk_commit: hs facts TABLE gives the same; this command reads them itself
   does      write files
 
   examples  hs site --serve
@@ -486,7 +492,8 @@ hs validate — run the proofs the pins about an item, capability or aspect clai
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins · facts spec
+  needs     kernel pins
+  tables    spec: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs validate NS-326
@@ -529,7 +536,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     facts import
+  tables    import: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs boundaries
             hs boundaries layers --json
@@ -551,7 +558,8 @@ hs release — the release: what it would hold, its version and preconditions; -
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
-  needs     kernel items, config · facts trunk_commit, ci_run
+  needs     kernel items, config
+  tables    trunk_commit, ci_run: hs facts TABLE gives the same; this command reads them itself
   does      ask GitHub
 
   examples  hs release
@@ -573,7 +581,8 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
 
   family    repo: the code and its history, looked at
   mode      show: reads only
-  needs     kernel items, config · facts import, file_change
+  needs     kernel items, config
+  tables    import, file_change: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs domains
             hs domains --mermaid
@@ -594,7 +603,8 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel atlas, items, pins, readings · facts changed
+  needs     kernel atlas, items, pins, readings
+  tables    changed: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs ci --base main
             hs ci --workflow
@@ -612,7 +622,8 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
 
   family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel atlas, pins · facts changed, receipt
+  needs     kernel atlas, pins
+  tables    changed, receipt: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs assess --base main
             hs assess --run --json
@@ -631,7 +642,7 @@ hs init — what hs found here: one register, your tasks, CI (--apply keeps it)
 
   family    adoption: starting, adopting and leaving hs
   mode      plan: reads; writes only with --apply
-  needs     facts file
+  tables    file: hs facts TABLE gives the same; this command reads them itself
   does      write files
 
   examples  hs init
@@ -662,7 +673,7 @@ hs adopt — adopt a repository's own control plane through a provider: the plan
 
   family    adoption: starting, adopting and leaving hs
   mode      plan: reads; writes only with --apply
-  needs     facts file
+  tables    file: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares, make worktrees, write files
 
   examples  hs adopt provider --command "bun test"
@@ -795,7 +806,8 @@ hs plan — size a piece of work, find its register rows, propose the missing on
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
-  needs     kernel items, atlas · facts trunk_commit, file_change, doc
+  needs     kernel items, atlas
+  tables    trunk_commit, file_change, doc: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs plan "landing queue that survives a crash"
@@ -841,7 +853,8 @@ hs decide — every open question that needs a person's ruling, one line each; r
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
-  needs     kernel items · facts note, decision, question
+  needs     kernel items
+  tables    note, decision, question: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs decide
             hs decide D1 --ruling "ship it" --apply
@@ -862,7 +875,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      show: reads only
-  needs     facts decision
+  tables    decision: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs decisions
             hs decisions --grep landing
@@ -887,7 +900,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
-  needs     kernel items, sprint, notes
+  needs     kernel items, sprint, notes · facts item, item_commit, item_event
 
   examples  hs sprint
             hs sprint plan --size 6
@@ -941,7 +954,7 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
-  needs     facts lease
+  tables    lease: hs facts TABLE gives the same; this command reads them itself
   does      move branches, write files
 
   examples  hs lease list
@@ -964,7 +977,7 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      land: moves trunk
-  needs     facts lane, landing
+  tables    lane, landing: hs facts TABLE gives the same; this command reads them itself
   does      move branches, make worktrees, run what .haystack declares
 
   examples  hs land --dry-run
@@ -1001,7 +1014,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, batches, ho
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
-  needs     facts queue_event, landing, lane, item
+  tables    queue_event, landing, lane, item: hs facts TABLE gives the same; this command reads them itself
   does      move branches
 
   examples  hs landing queue
@@ -1026,7 +1039,7 @@ hs context — the brief before work on an item, a path or some words: its proof
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel items, atlas, pins · facts item, item_commit, file_change, landing_change, lane, import, file, doc, term
+  needs     kernel items, atlas, pins · facts item, item_commit, pin, proves, file, file_change, import, reads, landing, landing_change, lane, doc, term
 
   examples  hs context NS-366
             hs context apps/haystack/src/land.ts
@@ -1082,7 +1095,8 @@ hs recon — a repository portrait: areas, tests, hotspots, largest, authorship
 
   family    repo: the code and its history, looked at
   mode      show: reads only
-  needs     facts trunk_commit, file_change, file
+  needs     facts trunk_commit, file_change
+  tables    file: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs recon
             hs recon --days 90
@@ -1216,7 +1230,7 @@ hs run — run a capability by name (also: hs NAME)
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      run: runs a named capability and leaves a receipt
-  needs     facts receipt
+  tables    receipt: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs run verify

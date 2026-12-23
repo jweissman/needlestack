@@ -1,6 +1,6 @@
 // The command registry (NS-295): every hs command is a plain object with the same metadata, so the CLI, help,
 // the steward and the warden read one list instead of each keeping its own. A command says what it is made of:
-// `reads` names the kernel operations (docs/haystack/kernel.md) whose answers it composes, `facts` the tables that hold
+// `reads` names the kernel operations (docs/haystack/kernel.md) whose answers it composes, `asks` the tables it asks the database for, `facts` those that hold
 // what else it shows (hs facts TABLE gives the same), `acts` what it does besides showing, and `beyond` what it shows that no
 // plumbing gives yet: a gap, counted by the porcelain_gaps ratchet (docs/decisions/2026-12-22-questions-and-commands.md).
 
@@ -102,7 +102,9 @@ export interface Command {
   usage: string[];
   /** The kernel operations whose answers it is made of. */
   reads?: Op[];
-  /** The tables of facts (fact-tables.ts) that hold what else it shows, whether or not it reads them there. */
+  /** The tables of facts (fact-tables.ts) it asks the database for. A test runs the command and compares (NS-733). */
+  asks?: string[];
+  /** The tables that hold what else it shows, though it reads that with code of its own. A command moved onto questions loses these. */
   facts?: string[];
   /** What it does besides showing. */
   acts?: (typeof ACTS)[number][];
@@ -267,7 +269,7 @@ export function helpFrozen(r: Registry): string {
 /** `hs help COMMAND`: its page. */
 export function manPage(c: Command, r: Registry): string {
   const near = r.all.filter((x) => x.family === c.family && x !== c && !x.hidden && !c.see?.includes(x.name)).map((x) => `hs ${x.name}`);
-  const made = [c.reads?.length ? `kernel ${c.reads.join(", ")}` : "", c.facts?.length ? `facts ${c.facts.join(", ")}` : "", c.beyond?.length ? `no plumbing gives ${c.beyond.join(", ")}` : ""].filter(Boolean).join(" · ");
+  const made = [c.reads?.length ? `kernel ${c.reads.join(", ")}` : "", c.asks?.length ? `facts ${c.asks.join(", ")}` : "", c.beyond?.length ? `no plumbing gives ${c.beyond.join(", ")}` : ""].filter(Boolean).join(" · ");
   return [
     `hs ${c.name} — ${c.summary}`,
     "",
@@ -275,7 +277,8 @@ export function manPage(c: Command, r: Registry): string {
     "",
     `  family    ${c.family}: ${FAMILIES[c.family]}${c.experimental ? " (experimental: may change or go; not for a required gate)" : ""}`,
     `  mode      ${c.mode}: ${MODES[c.mode]}`,
-    `  needs     ${made || "nothing of the repository"}`,
+    ...(made || !c.facts?.length ? [`  needs     ${made || "nothing of the repository"}`] : []),
+    ...(c.facts?.length ? [`  tables    ${c.facts.join(", ")}: hs facts TABLE gives the same; this command reads them itself`] : []),
     ...(c.acts?.length ? [`  does      ${c.acts.join(", ")}`] : []),
     ...(c.examples?.length ? ["", ...c.examples.map((e, i) => `  ${(i ? "" : "examples").padEnd(10)}hs ${e}`)] : []),
     ...(c.ids ? [`  ids       --ids prints the ids alone, one a line${Object.keys(c.ids).some(Boolean) ? ` (${Object.keys(c.ids).map((w) => `hs ${c.name}${w && ` ${w}`}`).join(", ")})` : ""}; a command that takes ids reads them from stdin as -`] : []),

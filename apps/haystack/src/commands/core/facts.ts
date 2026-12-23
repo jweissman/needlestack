@@ -168,7 +168,7 @@ export const command: Command = {
     "facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it",
     "                                      (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next",
   ],
-  facts: ["receipt", "reading", "landing", "item_event", "trunk_commit", "ci_run"],
+  asks: ["receipt", "reading", "landing", "item_event", "trunk_commit", "ci_run"],
   acts: ["ask GitHub"],
   examples: ["facts item --where \"state = open\" --by epic", "facts report item id=NS-674", "facts report failing-specs workflow=nightly.yml times=3 seconds=5"],
   see: ["stats", "measure", "landing", "ci"],
