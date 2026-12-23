@@ -77,3 +77,14 @@ test("every test file that skips itself without hsr is run by the parity gate an
   const out = inputs.filter((g) => g.startsWith("!")).map((g) => new Bun.Glob(g.slice(1)));
   for (const f of NEED_HSR) expect(out.some((g) => g.match(f))).toBe(false);
 });
+
+test("a folder left out of a gate's key holds nothing git tracks, so no change in a commit is hidden from it (NS-701)", async () => {
+  const support = (await readHaystackConfig(root)).support ?? {};
+  const tracked = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root }).stdout.toString().split("\0").filter(Boolean);
+  expect(tracked.length).toBeGreaterThan(0);
+  for (const task of ["test", "parity"]) {
+    const folders = (support[task]?.cache_inputs ?? []).filter((g) => /^![^*{]+\/\*\*$/.test(g)).map((g) => g.slice(1, -2));
+    expect(folders).toContain(".claude/");
+    expect(tracked.filter((f) => folders.some((d) => f.startsWith(d)))).toEqual([]);
+  }
+});
