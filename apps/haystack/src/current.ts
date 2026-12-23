@@ -22,16 +22,10 @@ import { asksOf } from "./pin-syntax.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import { termsOf } from "./terms.ts";
-import { lineCounts } from "./warehouse.ts";
+import { lineCounts, relationsOf } from "./warehouse.ts";
 import { readNotes } from "./notes.ts";
 import { readDecisions } from "./decisions.ts";
 import { readSprints, valuesOf, viewOf } from "./sprint.ts";
-
-/**
- * The tables a question reads: a name after `from`, `join` or `in`, or after a comma of a `from`. A column of the same name is not one: `spec` is a
- * column of three tables, and filling the table it also names took 1.5 s at Kyrie's size (NS-709).
- */
-export const namesIn = (sql: string): Name[] => (Object.keys(CURRENT) as Name[]).filter((t) => new RegExp(`\\b(?:from|join|in)\\s+["\\[]?${t}\\b|\\bfrom\\b(?:(?!\\b(?:select|where|group|order|union|on)\\b)[^()])*,\\s*["\\[]?${t}\\b`, "i").test(sql));
 
 /** The repository's parts: [boundary.components], else the first boundary with edges, as `hs domains` chooses. */
 export function componentsOf(config: RunContext["config"]): BoundaryConfig | undefined {
@@ -68,16 +62,17 @@ function lineCounter(root: string) {
   return { of, keep: () => kept?.keep() };
 }
 
-/** What a read that may not start a provider sees: each one's last accepted result, and at which revision. */
+/** What a read that may not start a provider sees: each one's accepted result, else its last run, which nothing has accepted yet (NS-739); and at which revision. */
 async function accepted(root: string, config: RunContext["config"]) {
   const register = await readRegister(root, config.register);
-  const { atlas, providers, stale } = await readAtlas(root, config, register.items);
-  return { register, atlas, says: providers.length ? providers.map((p) => `provider ${p.provider}: as accepted at ${p.revision}`) : stale ? [stale] : [] };
+  const { atlas, providers, stale, provisional } = await readAtlas(root, config, register.items);
+  return { register, atlas, says: providers.length ? providers.map((p) => `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}`) : stale ? [stale] : [] };
 }
 
-/** The current tables a question names: `fill` makes them on its connection, `notes` say what they cannot show. */
-export async function current(context: RunContext, sql: string): Promise<{ fill(db: Database): void; notes: string[] }> {
-  const wanted = new Set(namesIn(sql));
+/** The current tables these questions read: `fill` makes them on its connection, `notes` say what they cannot show. */
+export async function current(context: RunContext, ...questions: string[]): Promise<{ fill(db: Database): void; notes: string[] }> {
+  const sql = questions.join("\n");
+  const wanted = new Set(questions.flatMap((q) => relationsOf(q).now));
   if (!wanted.size) return { fill() {}, notes: [] };
   const rows = Object.fromEntries([...wanted].map((t) => [t, [] as unknown[][]])) as Record<Name, unknown[][]>;
   const { root, config, revision } = context;

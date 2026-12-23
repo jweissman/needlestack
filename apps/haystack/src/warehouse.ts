@@ -4,26 +4,24 @@
 // reads (hs, next, register, stats) must not import this module, so they never load SQLite.
 
 import { Database } from "bun:sqlite";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { providedVersions, putEvents, readTrunk, registerProviders } from "./item-history.ts";
-import { FACT_TABLES } from "./fact-tables.ts";
+import { checked, QuestionError } from "./fact-reports.ts";
+import { CURRENT, FACT_TABLES, type Name } from "./fact-tables.ts";
 import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 10;
+export const SCHEMA = 11;
 export const FILE = "facts.db";
-/** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
-const HEAD = 256;
-
 const TABLES = `
 create table blob_lines (blob text primary key, lines integer not null) without rowid;
-create table source (path text primary key, bytes integer not null, head text not null, read_at text not null);
+create table source (path text primary key, bytes integer not null, head text not null, read_at text not null, stat text);
 create table receipt (key text primary key, source text not null, run text, capability text, status text, revision text, runner text, origin text,
   at text, inputs text, duration_ms real, execution text, ending text, exit_code integer, digest text);
 create table reading (key text primary key, source text not null, kind text, name text, at text, revision text, value real, holds integer, cached integer);
@@ -99,31 +97,27 @@ const LOGS: Log[] = [
 
 const hash = (s: string | Uint8Array) => new Bun.CryptoHasher("sha1").update(s).digest("hex");
 
-/** From byte `from` to the last whole line: a line still being written waits for the next refresh. */
-function tail(path: string, known?: { bytes: number; head: string }): { reset: boolean; text: string; bytes: number; head: string } {
-  const fd = openSync(path, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const read = (at: number, n: number) => {
-      const b = Buffer.alloc(n);
-      let got = 0;
-      while (got < n) {
-        const r = readSync(fd, b, got, n - got, at + got);
-        if (!r) break;
-        got += r;
-      }
-      return b.subarray(0, got);
-    };
-    // The head is hashed over as many bytes as were there before, so a short log that grew is still the same log.
-    const same = known && known.bytes <= size && hash(read(0, Math.min(HEAD, known.bytes))) === known.head;
-    const from = same ? known.bytes : 0;
-    const fresh = read(from, size - from);
-    const whole = fresh.subarray(0, fresh.lastIndexOf(10) + 1);
-    const bytes = from + whole.length;
-    return { reset: !!known && !same, text: whole.toString("utf8"), bytes, head: hash(read(0, Math.min(HEAD, bytes))) };
-  } finally {
-    closeSync(fd);
-  }
+interface Cursor { bytes: number; head: string; stat: string | null }
+
+/**
+ * What a log holds past what was read of it, to its last whole line: a line still being written waits for the next refresh. A log that has not
+ * been touched is not read. One that has is checked over all that was read of it, so that adding to the warehouse gives what rebuilding it
+ * would, however the log was changed (NS-734); the logs are at most a few megabytes, and a start that matches says nothing of the rest.
+ */
+function tail(path: string, known?: Cursor): (Cursor & { reset: boolean; text: string }) | undefined {
+  // Asked before the read: a write during it changes this, and the next refresh looks again.
+  const s = statSync(path, { bigint: true });
+  const stat = [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(" ");
+  if (known?.stat === stat) return undefined;
+  const all = readFileSync(path);
+  const same = !!known && known.bytes <= all.length && hash(all.subarray(0, known.bytes)) === known.head;
+  const bytes = all.lastIndexOf(10) + 1;
+  return { reset: !!known && !same, text: all.toString("utf8", same ? known.bytes : 0, bytes), bytes, head: hash(all.subarray(0, bytes)), stat };
+}
+
+/** The tables of what happened, with nothing in them. */
+export function makeTables(db: Database): void {
+  for (const s of TABLES.split(";")) if (s.trim()) db.run(s);
 }
 
 export const warehousePath = (root: string): string | undefined => {
@@ -139,7 +133,7 @@ function open(path: string): Database {
       const v = (db.query("pragma user_version").get() as { user_version: number }).user_version;
       if (v === SCHEMA) return;
       for (const t of db.query("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all() as { name: string }[]) db.run(`drop table "${t.name}"`);
-      for (const s of TABLES.split(";")) if (s.trim()) db.run(s);
+      makeTables(db);
       db.run(`pragma user_version = ${SCHEMA}`);
     }).immediate();
     return db;
@@ -180,6 +174,34 @@ export function lineCounts(root: string): { known: Map<string, number>; found: M
   return { known, found, keep };
 }
 
+let plans: Database | undefined;
+
+/**
+ * The tables a question reads, as SQLite itself compiles it over empty ones: a table's name in a string, a comment, an alias or a column is not
+ * a table (NS-736, NS-709). The plan opens each table, or an index of it, by the page it starts on. A name SQLite does not know is its error.
+ */
+export function relationsOf(sql: string): { history: string[]; now: Name[] } {
+  checked(sql);
+  if (!plans) {
+    plans = new Database(":memory:");
+    makeTables(plans);
+    for (const [t, columns] of Object.entries(CURRENT)) plans.run(`create temp table ${t} (${columns})`);
+  }
+  let steps: { opcode: string; p2: number; p3: number }[];
+  try {
+    steps = plans.query(`explain ${sql}`).all() as typeof steps;
+  } catch (e) {
+    throw new QuestionError((e as Error).message);
+  }
+  const at = (db: number, schema: string) => {
+    const pages = new Set(steps.filter((s) => s.opcode === "OpenRead" && s.p3 === db).map((s) => s.p2));
+    if (!pages.size) return [];
+    const all = plans!.query(`select tbl_name, rootpage from ${schema} order by rowid`).all() as { tbl_name: string; rootpage: number }[];
+    return [...new Set(all.filter((r) => pages.has(r.rootpage)).map((r) => r.tbl_name))];
+  };
+  return { history: at(0, "main.sqlite_master"), now: at(1, "temp.sqlite_master") as Name[] };
+}
+
 /** The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. */
 export async function warehouse(root: string, config?: Pick<HaystackConfig, "register" | "ratchet" | "facts">): Promise<Database | undefined> {
   const path = warehousePath(root);
@@ -193,20 +215,25 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
     const trunk = config && (await readTrunk(root, config as HaystackConfig, new Map((db.query("select path, head from source where path glob 'git:*'").all() as { path: string; head: string }[]).map((s) => [s.path, s]))));
     db.transaction(() => {
       const now = new Date().toISOString();
-      const known = new Map((db.query("select path, bytes, head from source").all() as { path: string; bytes: number; head: string }[]).map((s) => [s.path, s]));
-      const keep = db.prepare("insert or replace into source values (?, ?, ?, ?)");
+      const known = new Map((db.query("select path, bytes, head, stat from source").all() as (Cursor & { path: string })[]).map((s) => [s.path, s]));
+      const keep = db.prepare("insert or replace into source values (?, ?, ?, ?, ?)");
       const forget = (table: string, source: string) => db.run(`delete from ${table} where source = ?`, [source]);
 
       // This worktree's own logs, and the clone's shared ones; another worktree's join when hs facts runs there.
       const dirs = new Set([shared, own]);
-      const work = [...dirs].flatMap((dir) => LOGS.map((log) => ({ log, file: join(dir, log.file) }))).filter((w) => existsSync(w.file));
-      const read = work.map((w) => ({ ...w, ...tail(w.file, known.get(w.file)) }));
-      // Forget rewritten logs first: a line that moved to the archive is then taken from there.
-      for (const r of read) if (r.reset) forget(r.log.table, r.file);
-      for (const r of read) {
-        if (!r.reset && known.get(r.file)?.bytes === r.bytes) continue;
+      const work = [...dirs].flatMap((dir) => LOGS.map((log) => ({ log, file: join(dir, log.file) })));
+      const gone = work.filter((w) => known.has(w.file) && !existsSync(w.file));
+      const there = work.filter((w) => existsSync(w.file));
+      const first = there.map((w) => ({ ...w, was: known.has(w.file), now: tail(w.file, known.get(w.file)) }));
+      // A line can be in two logs, and is kept once: where one of them was rewritten or is gone, all that fill its table are read again.
+      const again = new Set([...gone, ...first.filter((r) => r.now?.reset)].map((r) => r.log.table));
+      for (const w of [...gone, ...first.filter((r) => r.was)]) if (again.has(w.log.table)) forget(w.log.table, w.file);
+      for (const w of gone) db.run("delete from source where path = ?", [w.file]);
+      for (const r of first) {
+        const got = again.has(r.log.table) ? tail(r.file) : r.now;
+        if (!got) continue;
         const put = db.prepare(`insert or replace into ${r.log.table} values (?, ?${", ?".repeat(r.log.columns)})`);
-        for (const line of r.text.split("\n")) {
+        for (const line of got.text.split("\n")) {
           if (!line) continue;
           let o: unknown;
           try {
@@ -216,14 +243,20 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
           }
           if (o && typeof o === "object") put.run(hash(line), r.file, ...r.log.row(o as Record<string, any>));
         }
-        keep.run(r.file, r.bytes, r.head, now);
+        keep.run(r.file, got.bytes, got.head, now, got.stat);
       }
 
       const landings = join(shared, "landings");
       const landing = db.prepare("insert or replace into landing values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       const flake = db.prepare("insert into landing_flake values (?, ?, ?, ?, ?, ?, ?)");
       const change = db.prepare("insert into landing_change values (?, ?, ?, ?, ?, ?, ?)");
-      for (const name of existsSync(landings) ? readdirSync(landings) : []) {
+      const receipts = new Set(existsSync(landings) ? readdirSync(landings) : []);
+      for (const file of known.keys()) {
+        if (dirname(file) !== landings || receipts.has(basename(file))) continue;
+        for (const t of ["landing", "landing_change", "landing_flake"]) forget(t, file);
+        db.run("delete from source where path = ?", [file]);
+      }
+      for (const name of receipts) {
         const file = join(landings, name);
         if (!name.endsWith(".json") || known.has(file)) continue; // a landing's receipt is written once
         let l: Record<string, any>;
@@ -237,19 +270,20 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
         landing.run(id, file, str(l.at), str(l.trunk), str(l.status), str(l.from), str(l.head), num(l.gateRuns), bit(l.gate?.passed), ms);
         for (const c of Array.isArray(l.changes) ? l.changes : []) change.run(id, file, str(c.name), str(c.item), str(c.branch), num(c.commits), str(c.status));
         for (const f of Array.isArray(l.flakes) ? l.flakes : []) flake.run(id, file, str(f.task), str(f.file), str(f.test), num(f.load), str(f.why));
-        keep.run(file, 0, "", now);
+        keep.run(file, 0, "", now, null);
       }
 
       // The mirror of CI: a run attempt is recorded once, and its test results are in a file of their own.
       const mirror = mirrorDir(root)!;
-      const have = new Set((db.query("select key from ci_run").all() as { key: string }[]).map((r) => r.key));
+      const have = new Map((db.query("select key, observed_at from ci_run").all() as { key: string; observed_at: string }[]).map((r) => [r.key, r.observed_at]));
       const runRow = db.prepare("insert into ci_run values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       const jobRow = db.prepare("insert into ci_job values (?, ?, ?, ?, ?, ?, ?)");
       const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, failed) values (?, ?, ?, ?, ?, ?)");
       const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
       const log = join(mirror, "runs.ndjson");
       for (const [key, r] of readRuns(mirror)) {
-        if (have.has(key)) continue;
+        if (have.get(key) === r.observed_at) continue;
+        if (have.has(key)) for (const s of ["delete from test_case where test_file in (select id from test_file where run = ?)", "delete from test_file where run = ?", "delete from ci_job where run = ?", "delete from ci_run where key = ?"]) db.run(s, [key]);
         const tests = testsFile(mirror, r);
         let results: ReturnType<typeof readTests> = [];
         let reports: string = r.reports;
@@ -276,7 +310,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
         if (known.get(source)?.head === head) continue;
         forget("item_event", source);
         putEvents(db, source, kept);
-        keep.run(source, 0, head, now);
+        keep.run(source, 0, head, now, null);
       }
       trunk?.(db, now);
     }).immediate();

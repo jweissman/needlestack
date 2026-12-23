@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Run, TestFile } from "./mirror.ts";
-import { ask, caveats, given, parametersOf, REPORTS, table } from "./fact-reports.ts";
+import { ask, caveats, given, parametersOf, reader, REPORTS, table } from "./fact-reports.ts";
 import { warehouse, warehousePath } from "./warehouse.ts";
 
 let root: string;
@@ -80,13 +80,21 @@ test("the shipped reports find the spec that keeps failing, the one that got slo
   expect(report("failing-gates")).toEqual([]);
 });
 
+const notesOn = (workflow: string) => {
+  const from = reader(path);
+  try {
+    return caveats(from, workflow);
+  } finally {
+    from.close();
+  }
+};
 test("an answer about CI says how old it is, and which runs it cannot see into", () => {
-  expect(caveats(path, "nightly.yml")).toEqual([
+  expect(notesOn("nightly.yml")).toEqual([
     "CI: 6 runs, 2026-12-01 to 2026-12-06, last refreshed 2026-12-07 10:00 UTC",
     "1 of them kept no test results, so a failing test there is not seen",
     "2 failed with every published test passing: a job that failed published no report (hs facts report red-jobs)",
   ]);
-  expect(caveats(path, "deploy.yml")).toEqual(["no runs of deploy.yml are mirrored here: hs facts refresh github deploy.yml"]);
+  expect(notesOn("deploy.yml")).toEqual(["no runs of deploy.yml are mirrored here: hs facts refresh github deploy.yml"]);
 });
 
 test("hs facts report and query answer from the command line; a repository's report is one more", () => {

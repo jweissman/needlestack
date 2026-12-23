@@ -21,7 +21,7 @@ import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, selectProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
@@ -209,15 +209,17 @@ const providedPins = (results: ProviderResult[]) => results.flatMap((r) => r.pin
  * The atlas for a view that must not run anything (hs atlas, publish, health, MCP): the accepted provider results,
  * their capabilities and pins, and a word when those are older than HEAD or the last attempt failed.
  */
-export async function readAtlas(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
+export async function readAtlas(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[]; provisional: string[] }> {
   // The atlas is read and parsed once per request and register read (NS-609), so what is made from it can be shared too.
   return snap(root, `atlas\0${idOf(config)}\0${items.length}\0${items.map((i) => `${i.id}:${i.state}`).join(",")}`, () => readAtlasNow(root, config, items));
 }
 
-async function readAtlasNow(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[] }> {
+async function readAtlasNow(root: string, config: HaystackConfig, items: Parameters<typeof loadAtlas>[2]): Promise<{ atlas: Atlas; stale?: string; providers: ProviderResult[]; provisional: string[] }> {
   counted("atlas");
   await freshenProvided(root, config);
-  const results = lastProvided(root, config);
+  const selected = selectProviders(root, providersOf(config).map(([name]) => name));
+  const results = selected.flatMap((s) => (s.result ? [s.result] : []));
+  const provisional = selected.filter((s) => s.basis === "provisional").map((s) => s.provider);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
   const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));
   const providers = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command);
@@ -228,10 +230,10 @@ async function readAtlasNow(root: string, config: HaystackConfig, items: Paramet
     const accepted = results.find((r) => r.provider === name);
     const attempt = lastAttempt(root, name);
     if (!accepted) words.push(`provider ${name} has no accepted result yet: hs verify runs it`);
-    else if (head && !head.startsWith(accepted.revision.replace(/\+dirty$/, "")) && !accepted.revision.startsWith(head)) words.push(`provider ${name}: accepted at ${accepted.revision.slice(0, 7)}, HEAD is ${head.slice(0, 7)} (stale)`);
+    else if (head && !head.startsWith(accepted.revision.replace(/\+dirty$/, "")) && !accepted.revision.startsWith(head)) words.push(`provider ${name}: ${provisional.includes(name) ? "last run, never accepted," : "accepted"} at ${accepted.revision.slice(0, 7)}, HEAD is ${head.slice(0, 7)} (stale)`);
     if (attempt && attempt.faults.length && attempt.at > (accepted?.at ?? "")) words.push(`provider ${name}: the last attempt failed: ${attempt.faults[0]}`);
   }
-  return { atlas, stale: words.join("; ") || undefined, providers: results };
+  return { atlas, stale: words.join("; ") || undefined, providers: results, provisional };
 }
 
 const evidencePath = (root: string, name: string) => localState(root, "evidence", `${name.replace(/[^\w.-]+/g, "_")}.json`);

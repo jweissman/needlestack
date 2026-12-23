@@ -237,7 +237,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     return { source, table, fresh: !had, rows };
   }));
   return (db, now) => {
-    const keep = db.prepare("insert or replace into source values (?, ?, ?, ?)");
+    const keep = db.prepare("insert or replace into source (path, bytes, head, read_at) values (?, ?, ?, ?)");
     if (start !== to) {
       if (!start) for (const t of ["item_commit", "trunk_commit", "file_change"]) db.run(`delete from ${t}`);
       const put = db.prepare("insert into trunk_commit values (?, ?, ?, ?)");

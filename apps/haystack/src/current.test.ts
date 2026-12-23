@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { context } from "./commands/kit.ts";
-import { current, namesIn } from "./current.ts";
+import { current } from "./current.ts";
 import { ask, REPORTS } from "./fact-reports.ts";
 import { sealed } from "./observation.ts";
 import { FILE as PROOFS, run, VERSION } from "./proofs.ts";
-import { tables, warehouse, warehousePath } from "./warehouse.ts";
+import { relationsOf, tables, warehouse, warehousePath } from "./warehouse.ts";
 
 let root = "";
 const put = (path: string, text: string) => {
@@ -134,7 +134,10 @@ test("a read that may not start a provider answers from the accepted result, and
       return [ask(warehousePath(root)!, "select id from item", {}, now.fill).rows, now.notes.slice(1)];
     };
     expect(await ids(sealed(await context(root)))).toEqual([[], [expect.stringContaining("native has no accepted result yet")]]);
-    const v = Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, "verify"], { cwd: root });
+    const hs = (...a: string[]) => Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, ...a], { cwd: root });
+    hs("facts", "item", "--ids"); // a person's question runs the provider, and accepts nothing
+    expect(await ids(sealed(await context(root)))).toEqual([[{ id: "K-1" }], [expect.stringMatching(/^provider native: provisional, from its last run at \w{7}/)]]);
+    const v = hs("verify");
     expect(v.exitCode, v.stdout.toString()).toBe(0);
     native("K-2");
     expect(await ids(sealed(await context(root)))).toEqual([[{ id: "K-1" }], [expect.stringMatching(/^provider native: as accepted at \w{7}/)]]);
@@ -146,7 +149,7 @@ test("a read that may not start a provider answers from the accepted result, and
 }, 20_000);
 
 test("only the tables a question names are read; history alone reads none of them", async () => {
-  expect(namesIn("select f.file from test_file f join pin p on p.spec = f.file")).toEqual(["pin"]);
+  expect(relationsOf("select f.file from test_file f join pin p on p.spec = f.file")).toEqual({ history: ["test_file"], now: ["pin"] });
   expect(await current(await context(root), "select * from item_event")).toMatchObject({ notes: [] });
   const out = Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, "facts", "query", "select id from capability order by id"], { cwd: root }).stdout.toString();
   expect(out).toStartWith("  id\n  clock\n  lamp\n  · current state: this checkout at ");
@@ -175,8 +178,8 @@ test("a repository whose specs read two million files between them is still aske
 });
 
 test("a column that shares a table's name does not fill the table", () => {
-  expect(namesIn("select spec, item from pin p join proves v on v.pin = p.id order by item")).toEqual(["pin", "proves"]);
-  expect(namesIn("with x (spec) as (select 1) select i.id from item i, capability c where i.id in lane")).toEqual(["item", "capability", "lane"]);
+  expect(relationsOf("select p.spec, item from pin p join proves v on v.pin = p.id order by item").now).toEqual(["pin", "proves"]);
+  expect(relationsOf("with x (spec) as (select 1) select i.id from item i, capability c where i.id in (select item from lane)").now).toEqual(["item", "capability", "lane"]);
 });
 
 test("a file's lines are counted once for its content, and counted again when it changes, staged or not (NS-727)", async () => {

@@ -2,7 +2,8 @@
 // was appended, right after a trim or a rewrite, rebuilt when lost, and never opened by an everyday read.
 
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -80,6 +81,68 @@ test("a rewritten log replaces its rows; a broken line and a number are passed o
   expect(await rows("select kind, value, cached from reading")).toEqual([{ kind: "measure", value: 3, cached: 0 }]);
   writeFileSync(log("readings.ndjson"), 'not json\n7\n{"kind":"pin","name":"bun","at":"2026-12-02T00:00:00Z","revision":"b","holds":true,"cached":true}\n');
   expect(await rows("select kind, name, holds from reading")).toEqual([{ kind: "pin", name: "bun", holds: 1 }]);
+});
+
+/** Every table's rows as they read, whatever order they came in; a run's results by the run, since their own numbers are only for joining. */
+async function everything(): Promise<Record<string, string[]>> {
+  const db = (await warehouse(root))!;
+  try {
+    const of = (sql: string) => db.query(sql).all().map((r) => JSON.stringify(r)).sort();
+    return { ...Object.fromEntries(FACT_TABLES.filter((t) => !t.startsWith("test_")).map((t) => [t, of(`select * from ${t}`)])), tests: of("select f.run, f.report, f.file, f.ms, f.failed, c.name, c.status, c.ms case_ms from test_file f left join test_case c on c.test_file = f.id") };
+  } finally {
+    db.close();
+  }
+}
+
+test("bringing it up to date gives what rebuilding it gives, however a source was changed (NS-734)", async () => {
+  // The first line is longer than any prefix worth comparing, so only a look at all of it tells the two readings apart.
+  const readings = (v: number) => `${JSON.stringify({ kind: "ratchet", name: "x".repeat(400), at: "2026-12-01T00:00:00Z", revision: "a", value: 0 })}\n${JSON.stringify({ kind: "ratchet", name: "target", at: "2026-12-01T00:00:01Z", revision: "a", value: v })}\n`;
+  const file = log("readings.ndjson");
+  const swap = (path: string, text: string) => (writeFileSync(`${path}.new`, text), renameSync(`${path}.new`, path));
+  const land = (n: number) => writeFileSync(join(state, "landings", `land-${n}.json`), JSON.stringify({ id: `land-${n}`, at: "2026-12-03T00:00:00Z", status: "landed", changes: [{ name: "a", item: "X-1", commits: 1 }], flakes: [{ file: "a.test.ts", test: "t" }] }));
+  const mirror = join(state, "mirror", "github");
+  mkdirSync(join(mirror, "tests"), { recursive: true });
+  const observed = (at: string, status: string) => {
+    writeFileSync(join(mirror, "tests", "1-1.json.gz"), gzipSync(JSON.stringify([{ report: "j", file: "a.test.ts", ms: 1, cases: [{ name: "t", status, ms: 1 }] }])));
+    appendFileSync(join(mirror, "runs.ndjson"), `${JSON.stringify({ id: 1, attempt: 1, workflow: "n", path: "n.yml", event: "schedule", branch: "main", sha: "1", conclusion: "failure", created_at: at, started_at: null, completed_at: at, observed_at: at, reports: "kept", jobs: [{ id: 1, name: "j", conclusion: "failure", failed_steps: [] }] })}\n`);
+  };
+  const target = async () => (await rows("select value from reading where name = 'target'"))[0]?.value;
+  const steps: [string, () => void, unknown?][] = [
+    ["first written", () => writeFileSync(file, readings(1)), 1],
+    ["replaced by one as long, with the same start", () => swap(file, readings(2)), 2],
+    ["written over in place, as long, its time put back", () => {
+      const { atime, mtime } = statSync(file);
+      writeFileSync(file, readings(3));
+      utimesSync(file, atime, mtime);
+    }, 3],
+    ["added to", () => appendFileSync(file, `${JSON.stringify({ kind: "ratchet", name: "more", at: "2026-12-02T00:00:00Z", value: 1 })}\n`), 3],
+    ["a replacement caught halfway", () => writeFileSync(file, readings(4).slice(0, -20)), undefined],
+    ["and finished", () => writeFileSync(file, readings(4)), 4],
+    ["cut short", () => writeFileSync(file, readings(4).split("\n")[0] + "\n"), undefined],
+    ["deleted", () => rmSync(file), undefined],
+    ["a line in the log and in the archive", () => (writeFileSync(log("receipts.ndjson"), range(0, 6)), writeFileSync(log("receipts-archive.ndjson"), range(0, 4)))],
+    ["the archive deleted", () => rmSync(log("receipts-archive.ndjson"))],
+    ["invocations moved aside", () => writeFileSync(log("invocations.ndjson"), '{"at":"2026-12-01T00:00:00Z","command":"next"}\n')],
+    ["and begun again", () => (renameSync(log("invocations.ndjson"), log("invocations-earlier.ndjson")), writeFileSync(log("invocations.ndjson"), '{"at":"2026-12-02T00:00:00Z","command":"stats"}\n'))],
+    ["two landings", () => (land(1), land(2))],
+    ["one deleted", () => rmSync(join(state, "landings", "land-1.json"))],
+    ["a CI run", () => observed("2026-12-04T00:00:00Z", "failed")],
+    ["observed again", () => observed("2026-12-05T00:00:00Z", "passed")],
+  ];
+  for (const [what, change, value] of steps) {
+    change();
+    const kept = await everything();
+    if (steps.findIndex((s) => s[0] === what) < 8) expect([what, await target()]).toEqual([what, value]);
+    // Put aside, not lost: the next step goes on from the file that was brought here step by step.
+    const [path, aside] = [warehousePath(root)!, join(root, "aside.db")];
+    renameSync(path, aside);
+    const rebuilt = await everything();
+    renameSync(aside, path);
+    expect({ what, ...kept }).toEqual({ what, ...rebuilt });
+  }
+  const last = await everything();
+  expect([last.receipt!.length, last.invocation!.length, last.landing!.length, last.landing_flake!.length, last.tests!.length]).toEqual([6, 2, 1, 1, 1]);
+  expect(last.tests![0]).toContain('"passed"');
 });
 
 test("landings join to the items they carried, and the queue's steps are kept", async () => {
@@ -162,7 +225,7 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   expect(uses(/\/proof-texts\.ts"/)).toEqual(["proofs.ts"]);
   expect(uses(/\/proofs\.ts"/)).toEqual(["commands/core/proofs.ts", "commands/index.gen.ts", "current.ts"]);
   expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "current.ts"]);
-  expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts"]);
+  expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "warehouse.ts"]);
   expect(uses(/\/current\.ts"/)).toEqual(["asking.ts"]);
   // A command that shows a fact asks there, when it runs; the ones people type all day ask nothing.
   expect(uses(/\/asking\.ts"/)).toEqual(["commands/core/facts.ts", "commands/core/repo.ts", "commands/workflow/_sprint.ts", "context.ts", "trunk-changes.ts"]);

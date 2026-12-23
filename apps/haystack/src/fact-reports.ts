@@ -18,29 +18,64 @@ export const parametersOf = (sql: string): string[] => [...new Set([...bare(sql)
 export type Value = string | number;
 export interface Answer { columns: string[]; rows: Record<string, unknown>[] }
 
-/** One SELECT's answer, over the file and what `fill` puts beside it (current.ts). Throws QuestionError, in words, for anything else. */
-export function ask(path: string, sql: string, params: Record<string, Value> = {}, fill?: (db: Database) => void): Answer {
+/** Refuses what is not one read-only question. The words of a string or a comment are not looked at. */
+export function checked(sql: string): void {
   const code = bare(sql).trim().replace(/;\s*$/, "");
   if (!/^(select|with|values)\b/i.test(code)) throw new QuestionError("a question is one SELECT (it may start with WITH or VALUES)");
   if (code.includes(";")) throw new QuestionError("one statement at a time");
   if (/[?@]|(^|[^:]):[a-z_]/i.test(code)) throw new QuestionError("write a parameter as $name");
-  const wanted = parametersOf(sql);
-  const missing = wanted.filter((n) => params[n] === undefined);
-  if (missing.length) throw new QuestionError(`no value for ${missing.map((n) => `$${n}`).join(", ")} (give ${missing.map((n) => `${n}=VALUE`).join(" ")})`);
-  const extra = Object.keys(params).filter((n) => !wanted.includes(n));
-  if (extra.length) throw new QuestionError(`the question has no $${extra[0]}${wanted.length ? ` (it takes ${wanted.join(", ")})` : ""}`);
+}
+
+export interface Reader {
+  ask(sql: string, params?: Record<string, Value>): Answer;
+  close(): void;
+}
+
+/**
+ * One connection, read-only by its mode and by a pragma, that sees one state of the file from its first question to its last: what is committed
+ * meanwhile is for the next reader (NS-735). `fill` makes the tables of what is so now beside it, once for all its questions.
+ */
+export function reader(path: string, fill?: (db: Database) => void): Reader {
   const db = new Database(path, path === ":memory:" ? undefined : { readonly: true }); // in memory: a question of what is so now alone
   try {
     db.run("pragma busy_timeout = 5000"); // another question may be bringing the file up to date (NS-715)
+    db.run("begin");
+    db.query("select count(*) from main.sqlite_master").get(); // a transaction's state is that of its first read
     fill?.(db);
     db.run("pragma query_only = on"); // the tables beside the file could be written otherwise
-    const q = db.query(sql);
-    const rows = q.all(Object.fromEntries(wanted.map((n) => [`$${n}`, params[n]!])) as never) as Record<string, unknown>[];
-    return { columns: [...q.columnNames], rows };
   } catch (e) {
-    throw new QuestionError((e as Error).message);
-  } finally {
+    if (db.inTransaction) db.run("rollback");
     db.close();
+    throw new QuestionError((e as Error).message);
+  }
+  return {
+    // Ended here: a statement still in memory keeps a closed connection, and with it a transaction's lock, until it is collected.
+    close: () => (db.run("rollback"), db.close()),
+    ask(sql, params = {}) {
+      checked(sql);
+      const wanted = parametersOf(sql);
+      const missing = wanted.filter((n) => params[n] === undefined);
+      if (missing.length) throw new QuestionError(`no value for ${missing.map((n) => `$${n}`).join(", ")} (give ${missing.map((n) => `${n}=VALUE`).join(" ")})`);
+      const extra = Object.keys(params).filter((n) => !wanted.includes(n));
+      if (extra.length) throw new QuestionError(`the question has no $${extra[0]}${wanted.length ? ` (it takes ${wanted.join(", ")})` : ""}`);
+      try {
+        const q = db.query(sql);
+        const rows = q.all(Object.fromEntries(wanted.map((n) => [`$${n}`, params[n]!])) as never) as Record<string, unknown>[];
+        return { columns: [...q.columnNames], rows };
+      } catch (e) {
+        throw new QuestionError((e as Error).message);
+      }
+    },
+  };
+}
+
+/** One question, with a reader of its own. */
+export function ask(path: string, sql: string, params: Record<string, Value> = {}, fill?: (db: Database) => void): Answer {
+  const r = reader(path, fill);
+  try {
+    return r.ask(sql, params);
+  } finally {
+    r.close();
   }
 }
 
@@ -262,11 +297,11 @@ from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
 export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });
 
 /** What an answer cannot show: how old the CI facts are, and which runs kept no test results. Empty when no CI is mirrored. */
-export function caveats(path: string, workflow = "%", runs = 1e9): string[] {
-  const { rows } = ask(path, "select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow order by at desc limit $runs)", { workflow, runs });
+export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9): string[] {
+  const { rows } = from.ask("select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow order by at desc limit $runs)", { workflow, runs });
   const r = rows[0] as { n: number; seen: string; first: string; last: string; blind: number };
   if (!r.n) return [workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`];
-  const { rows: silent } = ask(path, `select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
+  const { rows: silent } = from.ask(`select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
 and key in (select key from ci_run where path like '%' || $workflow order by at desc limit $runs)`, { workflow, runs });
   return [
     `CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${r.seen.slice(0, 16).replace("T", " ")} UTC`,

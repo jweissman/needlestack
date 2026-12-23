@@ -39,9 +39,9 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
 }
 
 /** Asks, and prints the rows with what they cannot show. */
-async function answer(call: Call, ctx: Context, sql: string, params: Record<string, string | number>, report?: string, about = sql, dense = false): Promise<number> {
+async function answer(call: Call, ctx: Context, sql: string, params: Record<string, string | number>, report?: string, dense = false): Promise<number> {
   const { asked } = await import("../../asking.ts");
-  const got = await asked(ctx, sql, params, about);
+  const got = await asked(ctx, sql, params);
   if (!got) return console.error("hs facts: not a git repository, so hs keeps no history here"), 1;
   const { notes, ...rows } = got;
   if (call.json) console.log(JSON.stringify({ schema: 1, ...(report ? { report } : {}), params, ...rows, notes }, null, 2));
@@ -81,7 +81,7 @@ async function tableAsked(call: Call, table: string): Promise<number | undefined
     } catch (e) {
       throw e instanceof q.QuestionError ? e : new q.QuestionError((e as Error).message);
     }
-    return await answer(call, await call.context(), sql, {}, undefined, `select * from ${table}`, !list("fields"));
+    return await answer(call, await call.context(), sql, {}, undefined, !list("fields"));
   } catch (e) {
     if (!(e instanceof q.QuestionError)) throw e;
     console.error(`hs facts ${table}: ${e.message}`);
