@@ -409,6 +409,23 @@ fn pin_proofs_need_typescript(root: &Path, source: &str, atlas: &Atlas) -> bool 
     })
 }
 
+/// The keys hs reads, written from the TypeScript types (NS-708; scripts/gen-config-keys.ts).
+static KNOWN: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../packages/protocol/src/config-keys.json"))
+        .expect("config-keys.json is JSON")
+});
+
+fn unknown_key(config: &Value, keys: &Value) -> bool {
+    let (Some(config), Some(keys)) = (config.as_object(), keys.as_object()) else {
+        return false;
+    };
+    config.iter().any(|(key, under)| {
+        keys.get(key)
+            .or_else(|| keys.get("*"))
+            .is_none_or(|next| unknown_key(under, next))
+    })
+}
+
 /// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door
 /// hands lint over whenever one could fire, so it never answers differently. The parity shapes (scripts/parity.ts) hold this.
 pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> bool {
@@ -435,6 +452,10 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
         || entries_with("pin", &["command"])
         || entries_with("measure", &["command"])
         || entries_with("ratchet", &["command", "from", "pattern", "plus"])
+        || unknown_key(config, &KNOWN)
+        || table("ratchet").is_some_and(|table| {
+            table.values().any(|r| r.get("baseline").is_some_and(|b| !b.is_string()))
+        })
     {
         return true;
     }

@@ -18,6 +18,7 @@ import { statusZ } from "./gitmemo.ts";
 import { listLanes, trunkOf } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { collecting, observed, observing } from "./observation.ts";
+import { asksOf } from "./pin-syntax.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import { termsOf } from "./terms.ts";
@@ -74,7 +75,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     const pins: unknown[][] = [];
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
-      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id]);
+      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim)]);
     }
     rows.pin?.push(...pins);
     if (wanted.has("term")) {

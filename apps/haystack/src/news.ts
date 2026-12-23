@@ -98,7 +98,7 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const d = decisionsOf(items);
   if (d.count) news.decision = { count: d.count, ...(d.first ? { first: d.first } : {}), line: `needs a decision: ${d.count} (${d.human} owned by a human, ${d.held} held P0/P1); first ${d.first!.id} ${cut(d.first!.what)}` };
 
-  const trunk = (ctx.config as { landing?: { trunk_status?: unknown } }).landing?.trunk_status;
+  const trunk = ctx.config.landing?.trunk_status;
   if (typeof trunk === "string" && trunk.trim()) news.trunk = { status: trunk, line: `trunk: ${trunk}` };
 
   news.lines = [news.mission, news.riskiest, news.initiatives, news.landed, news.decision, news.trunk].filter((s): s is { line: string } => !!s).map((s) => s.line).slice(0, NEWS_MAX);

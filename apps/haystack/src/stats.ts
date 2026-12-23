@@ -93,6 +93,7 @@ const emptyEvidence = (): EvidenceHealth => ({
   fragile: { count: 0, rows: [] },
   gone: { count: 0, rows: [] },
   unproven: { count: 0, rows: [] },
+  shallow: { count: 0, rows: [] },
   unowned: { count: 0, rows: [] },
   age: { last_verify: null, last_receipt: null, pins: 0, unrecorded: { count: 0, rows: [] } },
 });

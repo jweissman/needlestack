@@ -446,8 +446,19 @@ export interface HaystackConfig {
     /** NS-490: `hs landing run` removes a landed lane (worktree and branch) once it has nothing trunk lacks. */
     tidy?: boolean;
   };
+  /** Work streams, each a selector over the register (hs sprint): an item is in the first whose `where` picks it. */
+  stream?: Record<string, { about?: string; where?: string }>;
+  /** Cold trials (hs cold): a newcomer's task in a fixture repository, and what counts as done. Reports are kept in cold_dir. */
+  cold?: Record<string, { about?: string; fixture?: string; profile?: string; prompt?: string; criteria?: string[]; timeout?: number }>;
+  cold_dir?: string;
+  /** The limits hs doctor holds, and where its model answers. */
+  doctor?: { initiatives?: number; review_days?: number; open_budget?: number; endpoint?: string; model?: string };
+  /** Capabilities no agent takes unattended (default security). */
+  burnzone?: { protect?: string[] };
+  /** The file that lists specs held out on purpose (default test/quarantine.json). */
+  pins?: { quarantine?: string };
   /** NS-541: a queue kept elsewhere that `hs landing` shows beside its own. Read only; nothing hs does writes to it. */
-  landing?: { external?: { command?: Command; shell?: boolean; /** seconds; default 30 */ timeout?: number } };
+  landing?: { /** What hs news says of the trunk. */ trunk_status?: string; external?: { command?: Command; shell?: boolean; /** seconds; default 30 */ timeout?: number } };
   /** Which register kinds count toward each facet of `hs health` (defaults: defect/friction, feature/requirement, debt). */
   health?: { defects?: string[]; features?: string[]; debt?: string[] };
   /** Module boundaries: which parts may import which, and cycles; a ratchet over the set of violations (hs boundaries). */

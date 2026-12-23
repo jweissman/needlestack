@@ -121,7 +121,7 @@ export const LIMITS: Limits = { initiatives: 3, review_days: 2, open_budget: 120
 
 /** The owner's limits, from [doctor] in .haystack, over the defaults. */
 export function limitsOf(config: RunContext["config"]): Limits {
-  const d = ((config as { doctor?: Partial<Limits> }).doctor ?? {}) as Partial<Limits>;
+  const d = (config.doctor ?? {}) as Partial<Limits>;
   const n = (v: unknown, dflt: number) => (typeof v === "number" && v >= 0 ? v : dflt);
   return { initiatives: n(d.initiatives, LIMITS.initiatives), review_days: n(d.review_days, LIMITS.review_days), open_budget: n(d.open_budget, LIMITS.open_budget) };
 }
@@ -174,7 +174,7 @@ export function renderFindings(fs: Finding[], color = false): string {
 
 /** Where the doctor thinks: a local OpenAI-compatible endpoint by default (LM Studio), never required. */
 export function mindOf(config: RunContext["config"], env = process.env): { endpoint: string; model: string } {
-  const d = (config as { doctor?: { endpoint?: string; model?: string } }).doctor ?? {};
+  const d = config.doctor ?? {};
   return { endpoint: env.HAYSTACK_MODEL_ENDPOINT ?? d.endpoint ?? "http://127.0.0.1:1234/v1", model: env.HAYSTACK_MODEL ?? d.model ?? "openai/gpt-oss-20b" };
 }
 

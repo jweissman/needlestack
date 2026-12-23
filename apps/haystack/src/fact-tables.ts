@@ -8,7 +8,8 @@ export const CURRENT = {
   /** components, epics, tags and needs hold several words; facet, stream and epics are worked out as `hs register --where` does. */
   item: "id, pri, state, kind, capability, components, stream, facet, epics, tags, needs, initiative, owner, section, source, line, what",
   capability: "id, title, section, status",
-  pin: "capability, spec, test, provider, claim, id",
+  /** asks: what the claim is about, by its words: limit, agreement, budget, condition or presence. */
+  pin: "capability, spec, test, provider, claim, id, asks",
   /** Which specs prove an item. how: id (the pin is the item's own) or named (the pin's claim, spec or test names it). */
   proves: "item, pin, spec, test, how",
   /** baseline: the file its held value is kept in. */

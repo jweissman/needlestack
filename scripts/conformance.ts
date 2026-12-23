@@ -18,7 +18,12 @@ const FILE = join(HOME, "conformance/cases.json");
 const HS = [process.execPath, join(HOME, "apps/haystack/src/cli.ts")];
 
 /** One question: the words after hs, or a kernel request; and its answer. */
-export type Case = { argv: string[]; exit: number; stdout: string[] } | { request: { op: string; args?: Record<string, unknown> }; response: unknown };
+export type Case = { argv: string[]; exit: number; stdout: string[] } | { request: { op: string; args?: Record<string, unknown> }; response: unknown } | Judgement;
+
+/** Texts put in a file of conformance/repo: `add` at its end (a new file where there is none), or `put` where `take` was; null takes the file away. */
+export type Given = Record<string, { add: string } | { take: string; put: string } | null>;
+/** NS-398: the repository changed so, and how verify then judges it. Nothing here is measured: a reading is a file, or `cat` of one. */
+export interface Judgement { judge: string; given: Given; outcome: string; verdicts: unknown[] }
 
 const NATIVE: string[][] = native.commands;
 /** What is asked of the command line: every native command, each filter with a value it takes and one it does not, and items by id. */
@@ -37,6 +42,35 @@ export const ASKED: { op: string; args?: Record<string, unknown> }[] = [
   { op: "items", args: { where: "kind = defect and state = open" } },
 ];
 
+const gate = (requires: string, more = "") => ({ add: `\n[gate.verify]\nrequires = [${requires}]\n${more}` });
+const held = (compare: string, baseline: string | null, now: string | null) => ({ ".haystack": { add: `\n[ratchet.crates]\ncommand = ["cat", "crates.txt"]\nbaseline = "crates.json"\ncompare = "${compare}"\n` }, ...(baseline ? { "crates.json": { add: `{ "value": ${baseline} }\n` } } : {}), ...(now ? { "crates.txt": { add: `${now}\n` } } : {}) });
+const twoLaws = { "src/core/basket.ts": { add: 'import { receipt } from "../ui/receipt";\nexport const r = receipt;\n' }, "test/basket.test.ts": { take: "a total is a sum", put: "a sum" } };
+/** What verify is asked to judge: each way a rule holds, fails or cannot tell, and what a gate makes of several. */
+export const JUDGED: Pick<Judgement, "judge" | "given">[] = [
+  { judge: "nothing is wrong", given: {} },
+  { judge: "two items share an id", given: { "docs/register.md": { add: "| C-1 | Said twice | defect | open | P2 | basket |  |  |  |\n" } } },
+  { judge: "the register's file is gone", given: { "docs/register.md": null } },
+  { judge: "a pin's test is renamed", given: { "test/basket.test.ts": { take: "a total is a sum", put: "a sum" } } },
+  { judge: "a pin's spec is gone", given: { "test/basket.test.ts": null } },
+  { judge: "a pin's test is skipped", given: { "test/basket.test.ts": { take: 'test("a total is a sum"', put: 'test.skip("a total is a sum"' } } },
+  { judge: "the core imports the ui", given: { "src/core/basket.ts": twoLaws["src/core/basket.ts"] } },
+  { judge: "a number is at its baseline", given: held("nonincreasing", "3", "3") },
+  { judge: "a number is better than its baseline", given: held("nonincreasing", "3", "2") },
+  { judge: "a number that may only fall rose", given: held("nonincreasing", "3", "4") },
+  { judge: "a number that may only rise fell", given: held("nondecreasing", "3", "2") },
+  { judge: "a number has no baseline yet", given: held("nonincreasing", null, "3") },
+  { judge: "what counts a number says none", given: held("nonincreasing", "3", "many") },
+  { judge: "what counts a number fails", given: held("nonincreasing", "3", null) },
+  { judge: "a number's baseline is written where its file is named", given: { ".haystack": { add: '\n[ratchet.crates]\nsource = "crates.json"\nbaseline = 3\n' }, "crates.json": { add: '{ "n": 4 }\n' } } },
+  { judge: "a check has a key nobody reads", given: { ".haystack": { add: '\n[ratchet.crates]\nsource = "crates.json"\nmax = 3\n' }, "crates.json": { add: '{ "n": 4 }\n' } } },
+  { judge: "two rules fail at once", given: twoLaws },
+  { judge: "a gate stops at its first failure", given: { ...twoLaws, ".haystack": gate('"lint", "pins", "boundaries", "register: no open P0"', 'mode = "fail-fast"\n') } },
+  { judge: "a gate collects every failure", given: { ...twoLaws, ".haystack": gate('"lint", "pins", "boundaries", "register: no open P0"', 'mode = "collect"\n') } },
+  { judge: "a gate wants no open P1, and one is", given: { ".haystack": gate('"register: no open P1"') } },
+  { judge: "a gate names a rule there is not", given: { ".haystack": gate('"register"') } },
+  { judge: "a gate asks only what holds", given: { ...twoLaws, ".haystack": gate('"lint", "register: no open P0"') } },
+];
+
 /** What the contract has to ask, and `cases` does not: each native command, each filter, each kernel operation. */
 export function missing(cases: Case[]): string[] {
   const argv = cases.flatMap((c) => ("argv" in c ? [c.argv] : []));
@@ -45,6 +79,7 @@ export function missing(cases: Case[]): string[] {
     ...NATIVE.filter((n) => !argv.some((a) => a.join(" ") === n.join(" "))).map((n) => `hs ${n.join(" ")}`),
     ...native.filters.filter((f) => !argv.some((a) => a.includes(f))).map((f) => `hs register ${f}`),
     ...OPS.filter((op) => !ops.has(op)).map((op) => `kernel ${op}`),
+    ...["holds", "fails", "unknown"].filter((o) => !cases.some((c) => "judge" in c && c.outcome === o)).map((o) => `verify to judge that it ${o}`),
   ];
 }
 
@@ -69,11 +104,39 @@ function own(response: unknown): unknown {
   return r;
 }
 
+function change(root: string, given: Given) {
+  for (const [path, how] of Object.entries(given)) {
+    const file = join(root, path);
+    const was = existsSync(file) ? readFileSync(file, "utf8") : "";
+    if (how === null) rmSync(file);
+    else if ("add" in how) writeFileSync(file, was + how.add);
+    else if (was.split(how.take).length !== 2) throw new Error(`conformance: ${path} does not hold ${JSON.stringify(how.take)} once`);
+    else writeFileSync(file, was.replace(how.take, () => how.put));
+  }
+}
+
+/** Asks an implementation how it judges each changed repository. */
+export async function judgements(bin: string[], asked: Pick<Judgement, "judge" | "given">[]): Promise<Judgement[]> {
+  return Promise.all(asked.map(async ({ judge, given }) => {
+    const { root, done } = fixture();
+    try {
+      change(root, given);
+      const p = Bun.spawn([...bin, "--root", root, "kernel"], { cwd: root, env: envOf(), stdin: new Blob([`${JSON.stringify({ id: 0, op: "verify", args: { tasks: false } })}\n`]), stdout: "pipe", stderr: "ignore" });
+      const said = JSON.parse((await new Response(p.stdout).text()).trim().replaceAll(root, "<root>") || "null");
+      return { judge, given, outcome: said?.result?.outcome ?? `error: ${said?.error?.message ?? "no answer"}`, verdicts: said?.result?.verdicts ?? [] };
+    } finally {
+      done();
+    }
+  }));
+}
+
+// A front door hands over what it does not answer, as it does when installed.
+const envOf = () => ({ ...process.env, TZ: "UTC", NO_COLOR: "1", HAYSTACK_TELEMETRY: "off", HAYSTACK_OFFLINE: "1", HS_FALLBACK: join(HOME, "bin/hs") });
+
 /** Asks an implementation every question. `bin` is its command line; `bin kernel` answers requests on stdin. */
 export async function answers(bin: string[], asked: { argv: string[][]; requests: { op: string; args?: Record<string, unknown> }[] }): Promise<Case[]> {
   const { root, done } = fixture();
-  // A front door hands over what it does not answer, as it does when installed.
-  const env = { ...process.env, TZ: "UTC", NO_COLOR: "1", HAYSTACK_TELEMETRY: "off", HAYSTACK_OFFLINE: "1", HS_FALLBACK: join(HOME, "bin/hs") };
+  const env = envOf();
   const ask = async (argv: string[], stdin?: string) => {
     const p = Bun.spawn([...bin, "--root", root, ...argv], { cwd: root, env, stdin: stdin === undefined ? "ignore" : new Blob([stdin]), stdout: "pipe", stderr: "ignore" });
     return { stdout: await new Response(p.stdout).text(), exit: await p.exited };
@@ -91,14 +154,15 @@ export async function answers(bin: string[], asked: { argv: string[][]; requests
   }
 }
 
-export const nameOf = (c: Case) => ("argv" in c ? `hs ${c.argv.join(" ")}` : `kernel ${c.request.op}${c.request.args ? ` ${JSON.stringify(c.request.args)}` : ""}`);
+export const nameOf = (c: Case) => ("judge" in c ? `judge: ${c.judge}` : "argv" in c ? `hs ${c.argv.join(" ")}` : `kernel ${c.request.op}${c.request.args ? ` ${JSON.stringify(c.request.args)}` : ""}`);
 export const readCases = (): Case[] => (existsSync(FILE) ? (JSON.parse(readFileSync(FILE, "utf8")).cases as Case[]) : []);
 
 /** The cases an implementation answers otherwise, each with the first place it differs. */
 export async function differs(bin: string[], cases: Case[]): Promise<{ name: string; at: string }[]> {
   const { differences } = await import("./parity.ts");
   const got = await answers(bin, { argv: cases.flatMap((c) => ("argv" in c ? [c.argv] : [])), requests: cases.flatMap((c) => ("request" in c ? [c.request] : [])) });
-  const by = new Map(got.map((c) => [nameOf(c), c]));
+  got.push(...(await judgements(bin, cases.flatMap((c) => ("judge" in c ? [c] : [])))));
+  const by = new Map<string, Case>(got.map((c) => [nameOf(c), c]));
   return cases.flatMap((c) => {
     const d = differences(c, by.get(nameOf(c)));
     return d.length ? [{ name: nameOf(c), at: d[0]! }] : [];
@@ -108,7 +172,7 @@ export async function differs(bin: string[], cases: Case[]): Promise<{ name: str
 if (import.meta.main) {
   const at = process.argv.indexOf("--bin");
   if (process.argv.includes("--update")) {
-    const cases = await answers(HS, { argv: ARGV, requests: ASKED });
+    const cases = [...(await answers(HS, { argv: ARGV, requests: ASKED })), ...(await judgements(HS, JUDGED))];
     writeFileSync(FILE, `${JSON.stringify({ about: "The contract of hs and hsr over conformance/repo; written by bun scripts/conformance.ts --update (docs/haystack/kernel.md)", cases }, null, 1)}\n`);
     console.log(`conformance: wrote ${cases.length} cases`);
   } else {

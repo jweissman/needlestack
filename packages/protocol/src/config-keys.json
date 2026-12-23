@@ -1,0 +1,303 @@
+{
+ "repository": {
+  "profile": true
+ },
+ "register": {
+  "intake": true,
+  "sources": true,
+  "states": {
+   "*": true
+  },
+  "kinds": true,
+  "homes": {
+   "*": true
+  },
+  "adapter": true,
+  "prefixes": true,
+  "census": true
+ },
+ "missions": {
+  "register": true,
+  "dir": true,
+  "phases": true,
+  "brief": true,
+  "asks": true
+ },
+ "sprint": {
+  "dir": true,
+  "days": true,
+  "scope": true,
+  "retro": {
+   "questions": true,
+   "required": true,
+   "release": true,
+   "support": true
+  }
+ },
+ "assess": {
+  "timings": true,
+  "ceiling": true,
+  "lanes": {
+   "*": true
+  }
+ },
+ "plan": {
+  "advisor": true,
+  "command": true,
+  "inputs": true,
+  "timeout": true,
+  "urgent": true
+ },
+ "epic": {
+  "*": {
+   "about": true,
+   "where": true
+  }
+ },
+ "initiative": {
+  "*": {
+   "about": true,
+   "measure": true,
+   "per_sprint": true
+  }
+ },
+ "atlas": {
+  "source": true,
+  "aliases": {
+   "*": true
+  },
+  "kinds": true
+ },
+ "punchlist": {
+  "kinds": true
+ },
+ "support": {
+  "*": {
+   "cache_env": true,
+   "cache_ttl": true,
+   "description": true,
+   "script": true,
+   "command": true,
+   "shell": true,
+   "permissions": true,
+   "permissions_inferred": true,
+   "permissions_why": true,
+   "effects": true,
+   "effects_inferred": true,
+   "effects_why": true,
+   "inputs": {
+    "*": true
+   },
+   "cache_inputs": true,
+   "heavy": true,
+   "alone": true,
+   "timeout": true
+  }
+ },
+ "machine": {
+  "slots": true,
+  "dir": true
+ },
+ "alias": {
+  "*": true
+ },
+ "report": {
+  "*": {
+   "description": true,
+   "sql": true,
+   "params": {
+    "*": true
+   }
+  }
+ },
+ "facts": {
+  "numbers": true
+ },
+ "supportDir": true,
+ "pin": {
+  "*": {
+   "cache_env": true,
+   "cache_ttl": true,
+   "description": true,
+   "command": true,
+   "shell": true,
+   "inputs": true,
+   "timeout": true
+  }
+ },
+ "provider": {
+  "*": {
+   "cache_env": true,
+   "cache_ttl": true,
+   "description": true,
+   "command": true,
+   "patch": true,
+   "inputs": true,
+   "timeout": true,
+   "census": true,
+   "tighten": true
+  }
+ },
+ "adopt": {
+  "provider": true,
+  "oracle": true,
+  "mutations": {
+   "*": {
+    "declared": {
+     "file": true,
+     "line": true,
+     "locator": true,
+     "json": true
+    },
+    "stricter": true
+   }
+  },
+  "link": true,
+  "setup": true,
+  "revisions": true,
+  "explained": {
+   "*": true
+  }
+ },
+ "ratchet": {
+  "*": {
+   "cache_env": true,
+   "cache_ttl": true,
+   "description": true,
+   "command": true,
+   "shell": true,
+   "from": true,
+   "pattern": true,
+   "plus": true,
+   "source": true,
+   "directions": {
+    "*": true
+   },
+   "slack": true,
+   "baseline": true,
+   "compare": true,
+   "inputs": true,
+   "timeout": true
+  }
+ },
+ "measure": {
+  "*": {
+   "cache_env": true,
+   "cache_ttl": true,
+   "description": true,
+   "command": true,
+   "shell": true,
+   "unit": true,
+   "inputs": true,
+   "timeout": true
+  }
+ },
+ "metric": {
+  "*": {
+   "cache_env": true,
+   "cache_ttl": true,
+   "description": true,
+   "command": true,
+   "shell": true,
+   "unit": true,
+   "inputs": true,
+   "timeout": true
+  }
+ },
+ "gate": {
+  "*": {
+   "description": true,
+   "requires": true,
+   "mode": true,
+   "fresh": true
+  }
+ },
+ "lanes": {
+  "root": true,
+  "without": true
+ },
+ "land": {
+  "support": true,
+  "trunk": true,
+  "clone_under_mb": true,
+  "strategy": true,
+  "gate": true,
+  "batch": true,
+  "link": true,
+  "setup": true,
+  "merge": {
+   "*": true
+  },
+  "offload": true,
+  "trunk_status": true,
+  "ci_status": true,
+  "ci_poll": true,
+  "ci_timeout": true,
+  "reverts_days": true,
+  "queue_support": true,
+  "publish": true,
+  "tidy": true
+ },
+ "stream": {
+  "*": {
+   "about": true,
+   "where": true
+  }
+ },
+ "cold": {
+  "*": {
+   "about": true,
+   "fixture": true,
+   "profile": true,
+   "prompt": true,
+   "criteria": true,
+   "timeout": true
+  }
+ },
+ "cold_dir": true,
+ "doctor": {
+  "initiatives": true,
+  "review_days": true,
+  "open_budget": true,
+  "endpoint": true,
+  "model": true
+ },
+ "burnzone": {
+  "protect": true
+ },
+ "pins": {
+  "quarantine": true
+ },
+ "landing": {
+  "trunk_status": true,
+  "external": {
+   "command": true,
+   "shell": true,
+   "timeout": true
+  }
+ },
+ "health": {
+  "defects": true,
+  "features": true,
+  "debt": true
+ },
+ "boundary": {
+  "*": {
+   "modules": {
+    "*": true
+   },
+   "allow": {
+    "*": true
+   },
+   "files": true,
+   "ignore": true,
+   "types": true,
+   "baseline": true,
+   "language": true,
+   "roots": true,
+   "capabilities": {
+    "*": true
+   }
+  }
+ }
+}

@@ -71,3 +71,18 @@ function splitUnquoted(text: string, seps: string): string[] {
   }
   return parts;
 }
+
+/**
+ * What a claim asks (NS-210), read from its words: `limit` (something never happens, is refused, or is all there is), `agreement` (two things say
+ * the same), `budget` (it stays within an amount), `condition` (what happens when something is so), and `presence` (something is there or works).
+ * A claim is a sentence, so its words already say this; a kind written beside each pin would be one more thing to keep true.
+ */
+export const ASKS = ["limit", "agreement", "budget", "condition", "presence"] as const;
+export type Asks = (typeof ASKS)[number];
+const WORDS: [Asks, RegExp][] = [
+  ["limit", /\b(never|no|not|nothing|nobody|none|neither|nor|only|without|cannot|\w+n't|refus\w+|reject\w*|forbid\w*|den(y|ies|ied))\b/],
+  ["agreement", /\b(same|match(es)?|agrees?|parity|exactly|equals?|identical|byte for byte|as git does)\b/],
+  ["budget", /\b(within|at most|at least|budget|faster|slower|under \d\S*|\d+ ?(ms|s|mb|kb))\b/],
+  ["condition", /\b(when|if|unless|until|after|before|fail\w*|errors?|missing|stale|gone)\b/],
+];
+export const asksOf = (claim: string): Asks => WORDS.find(([, words]) => words.test(claim.toLowerCase().replaceAll("\u2019", "'")))?.[0] ?? "presence";

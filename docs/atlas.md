@@ -22,6 +22,8 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `haystack` Capabilities, pins, ratchets, metrics, cache, stats, atlas, punchlist
   - pin: a deleted register row, atlas pin line or capability fails verify by name once `[register] census` holds it; new IDs pass and `--update` records them; removing the ID from the census retires it → apps/haystack/src/identities.test.ts › `the identity census: a vanished item, pin or capability fails by name; new ones pass; retirement is a person's edit; unconfigured changes nothing`
   - pin: a verdict over a set cites that the whole set was read: an unread held value is observed beside the ratchets verdict, not in it, a register read with faults and (by pins:ran) a never-run pin are unknown with their cause → apps/haystack/src/wholeset.test.ts › `a held value with no command is observed beside the ratchets verdict, never in it; with a command it is judged as before`; apps/haystack/src/wholeset.test.ts › `a register rule over a register hs could not wholly read is unknown; over a whole one it is as before`; apps/haystack/src/wholeset.test.ts › `a pin held by reference is labelled reference and holds; pins:ran makes it unknown, cause never run; a passing run is runner`
+  - pin: a key hs does not read is named, never passed over → apps/haystack/src/lint.test.ts › `a key hs does not read is named with those it does; a baseline that is not a file is an error (NS-708)` (NS-708)
+  - pin: each way a rule holds, fails or cannot tell is written down, and both implementations judge it the same → test/conformance.test.ts › hs answers every case of the contract as it is written (NS-398)
   - pin: atlas pins are checked quasi-statically → apps/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
   - pin: ratchets move only in their permitted direction → apps/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
   - pin: a command that only reads asks git for the status once, and again only after something it ran → apps/haystack/src/status-once.test.ts › `hs pins and hs ratchets ask git for the status once, and again only after something they ran`
@@ -226,6 +228,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 - `runner` The runner protocol and its transports
 - `repo` Repository setup — git, layout, install
   - pin: reads repository capabilities → packages/protocol/src/config.test.ts › reads repository capabilities
+  - pin: hs repo push sends nothing without --apply, and refuses a dirty tree → apps/haystack/src/repo-cmd.test.ts › `hs repo push: a dry run names the commits ahead and pushes nothing; --apply pushes; dirty is refused` (NS-210)
 
 ### B. Trust
 - `security` Authority, sandboxing and credentials

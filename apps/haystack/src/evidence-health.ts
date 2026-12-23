@@ -8,6 +8,7 @@ import { effectiveOf } from "./effective.ts";
 import { keptEvidence, readAtlas } from "./facts.ts";
 import { read as readLedger } from "./ledger.ts";
 import { readings } from "./measure.ts";
+import { asksOf } from "./pin-syntax.ts";
 import { checkAtlasPins, atlasPins, runName } from "./pins.ts";
 import { readRegister } from "./register.ts";
 
@@ -22,6 +23,8 @@ export interface EvidenceHealth {
   gone: { count: number; rows: { pin: string; proof: string; why: string }[] };
   /** Open items whose capability has no pin at all: nothing executable could prove them. */
   unproven: { count: number; rows: { id: string; pri?: string; capability: string }[] };
+  /** Capabilities whose pins all say only that something is there (NS-210): none says what must not happen, or what happens when it fails. */
+  shallow: { count: number; rows: { capability: string; pins: number }[] };
   /** Open P0, P1 and P2 items with no owner. */
   unowned: { count: number; rows: { id: string; pri: string }[] };
   age: {
@@ -74,6 +77,8 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
     return true; // unplaced: lint's unmapped-capability says so; it is not an evidence gap
   };
   const unprovenRows = open.filter((i) => i.capability && !hasPin(i.capability)).map((i) => ({ id: i.id, ...(i.pri ? { pri: i.pri } : {}), capability: i.capability! }));
+  const asked = Map.groupBy(pins, (p) => p.capability);
+  const shallowRows = [...asked].filter(([, own]) => own.every(({ pin }) => asksOf(pin.claim) === "presence")).map(([capability, own]) => ({ capability, pins: own.length })).sort((a, b) => b.pins - a.pins || a.capability.localeCompare(b.capability));
   const unownedRows = open.filter((i) => /^P[012]$/i.test(i.pri ?? "") && !i.owner).map((i) => ({ id: i.id, pri: i.pri!.toUpperCase() }));
 
   const kept = keptEvidence(root, "verify");
@@ -87,6 +92,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
     fragile: { count: fragileRows.length, rows: fragileRows },
     gone: { count: goneRows.length, rows: goneRows },
     unproven: { count: unprovenRows.length, rows: unprovenRows },
+    shallow: { count: shallowRows.length, rows: shallowRows },
     unowned: { count: unownedRows.length, rows: unownedRows },
     age: {
       last_verify: kept ? { at: kept.created, revision: kept.revision } : null,
@@ -110,6 +116,7 @@ export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; 
   part("fragile     ", e.fragile.count, e.fragile.rows.map((r) => `${r.kind} ${r.proof} proves ${r.pins.length}: ${r.pins.slice(0, 2).join(", ")}${r.pins.length > 2 ? ", …" : ""}`), `(no file or test proves ${FRAGILE_AT}+ pins)`);
   part("proof gone  ", e.gone.count, e.gone.rows.map((r) => `${r.pin}: ${r.proof} (${r.why})`), "(every pin's test is there)");
   part("no pin      ", e.unproven.count, e.unproven.rows.map((r) => `${r.id}${r.pri ? ` ${r.pri}` : ""} (${r.capability})`), "(every open item's capability has a pin)");
+  part("no limit    ", e.shallow.count, e.shallow.rows.map((r) => `${r.capability}: ${r.pins === 1 ? "its one pin says" : `its ${r.pins} pins say`} only what is there, not what must not happen`), "(every pinned capability has a claim about a limit or a failure)");
   part("no owner    ", e.unowned.count, e.unowned.rows.map((r) => `${r.id} ${r.pri}`), "(every open P0-P2 has an owner)");
   const ago = (at: string) => `${Math.max(0, Math.floor((now.getTime() - Date.parse(at)) / 86_400_000))}d ago`;
   const a = e.age;

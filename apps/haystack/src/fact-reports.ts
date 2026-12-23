@@ -234,6 +234,11 @@ each as (select n.capability, coalesce(b.n, 0) pins_then, n.n pins_now, coalesce
 both as (select 0 o, '(all)' capability, sum(pins_then) pins_then, sum(pins_now) pins_now, sum(closed) closed from each having count(*) > 0 union all select 1, * from each where closed > 0 or pins_then <> pins_now)
 select capability, pins_then, pins_now, pins_now - pins_then gained, closed, closed - (pins_now - pins_then) behind from both order by o, behind desc, capability`,
   },
+  "pins-ask": {
+    description: "what each capability's pins ask, by the words of their claims: limits (never, only, refuses), agreements, budgets, conditions, and plain presence; those with only presence come first",
+    sql: `select capability, count(*) pins, sum(asks = 'limit') limits, sum(asks = 'agreement') agreements, sum(asks = 'budget') budgets, sum(asks = 'condition') conditions, sum(asks = 'presence') presence
+from (select distinct capability, id, asks from pin) group by capability order by presence = pins desc, 1.0 * presence / pins desc, pins desc, capability`,
+  },
   "ratchets-moved": {
     description: "the kept numbers this branch moves against the trunk, and which way: a ratchet's is tighter or looser, and the trunk takes only tighter",
     sql: `select m.file, m.name, m.was, m.value now, r.name ratchet, case when r.name is null then '' when m.was is null then 'new' when m.value is null then 'gone' when m.value = m.was then 'same'

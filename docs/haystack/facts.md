@@ -96,7 +96,7 @@ A question can also name the current state of this checkout, and join it to the 
 | --- | --- |
 | `item` | register item, with its capability, components, stream, facet and epics |
 | `capability` | capability of the atlas, with its section |
-| `pin` | proof of a pin: the claim, its spec and its test |
+| `pin` | proof of a pin: the claim, what it asks, its spec and its test |
 | `proves` | item and spec that proves it, with the pin and test between them |
 | `ratchet` | ratchet, as last read; asking measures nothing |
 | `spec` | spec that a pin names or `hs proofs` has recorded: proved, failed or must run, and why |

@@ -17,7 +17,7 @@ const base = {
   lanes: { in_flight: [] },
   queue: { landing: 0, queued: 0, blocked: [] },
   notes: { untriaged: 2, oldest: null },
-  evidence: { schema: 1, fragile: { count: 3, rows: [] }, gone: { count: 0, rows: [] }, unproven: { count: 0, rows: [] }, unowned: { count: 5, rows: [] }, age: { last_verify: null, last_receipt: null, pins: 10, unrecorded: { count: 4, rows: [] } } },
+  evidence: { schema: 1, fragile: { count: 3, rows: [] }, gone: { count: 0, rows: [] }, unproven: { count: 0, rows: [] }, shallow: { count: 0, rows: [] }, unowned: { count: 5, rows: [] }, age: { last_verify: null, last_receipt: null, pins: 10, unrecorded: { count: 4, rows: [] } } },
 } as unknown as Stats;
 
 test("the opening sentence says what is in flight, what is blocked and what is next", () => {

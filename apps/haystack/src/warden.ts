@@ -49,7 +49,7 @@ const HAS_EXAMPLE = /["'`][^"'`]{3,}["'`]|→|->|e\.g\.|for example|so '[^']+'/i
 
 export async function burnzone(ctx: RunContext): Promise<{ in: Burnable[]; near: Near[] }> {
   const { items } = await readRegister(ctx.root, ctx.config.register);
-  const protect = new Set((ctx.config as { burnzone?: { protect?: string[] } }).burnzone?.protect ?? ["security"]);
+  const protect = new Set(ctx.config.burnzone?.protect ?? ["security"]);
   const lanes = await listLanes(ctx.root).catch(() => [] as LaneView[]);
   const worked = new Set(lanes.map((l) => l.item ?? l.id));
   const lift = sprintLift(ctx.root, ctx.config);

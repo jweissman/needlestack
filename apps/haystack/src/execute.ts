@@ -440,7 +440,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   // snapshot (facts.ts), so a projected atlas reads the same register every other requirement reads.
   const facts = await factsOf(ctx, run);
   const atlas = facts.atlas;
-  const quarantine = (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine;
+  const quarantine = ctx.config.pins?.quarantine;
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, ctx.revision, quarantine);
   const files = (proofs: { file: string }[] | undefined) => [...new Set((proofs ?? []).map((p) => p.file))];
   const proved = new Map(atlasPins(atlas).map(({ pin }) => [pin.id, files(pin.proofs)]));

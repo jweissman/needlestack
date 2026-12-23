@@ -1405,6 +1405,813 @@
      ]
     }
    }
+  },
+  {
+   "judge": "nothing is wrong",
+   "given": {},
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "two items share an id",
+   "given": {
+    "docs/register.md": {
+     "add": "| C-1 | Said twice | defect | open | P2 | basket |  |  |  |\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: docs/register.md:11: duplicate id C-1 (first at docs/register.md:6)"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "the register's file is gone",
+   "given": {
+    "docs/register.md": null
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: docs/register.md: docs/register.md was committed (last at 015a1298) and is gone; restore it (git checkout 015a1298 -- docs/register.md) or point [register] sources at its new path"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a pin's test is renamed",
+   "given": {
+    "test/basket.test.ts": {
+     "take": "a total is a sum",
+     "put": "a sum"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "fails",
+     "explanation": [
+      "pin: receipt/a-total-is-a-sum-c-2 does not hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a pin's spec is gone",
+   "given": {
+    "test/basket.test.ts": null
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "fails",
+     "explanation": [
+      "pin: basket/adding-a-fruit-counts-it does not hold",
+      "pin: receipt/a-total-is-a-sum-c-2 does not hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a pin's test is skipped",
+   "given": {
+    "test/basket.test.ts": {
+     "take": "test(\"a total is a sum\"",
+     "put": "test.skip(\"a total is a sum\""
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "fails",
+     "explanation": [
+      "pin: receipt/a-total-is-a-sum-c-2 does not hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "the core imports the ui",
+   "given": {
+    "src/core/basket.ts": {
+     "add": "import { receipt } from \"../ui/receipt\";\nexport const r = receipt;\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "fails",
+     "explanation": [
+      "boundary: layers: src/core/basket.ts -> src/ui/receipt.ts crosses a line (hs boundaries layers)",
+      "boundary: layers: src/ui/receipt.ts -> src/core/basket.ts crosses a line (hs boundaries layers)"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a number is at its baseline",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nonincreasing\"\n"
+    },
+    "crates.json": {
+     "add": "{ \"value\": 3 }\n"
+    },
+    "crates.txt": {
+     "add": "3\n"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a number is better than its baseline",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nonincreasing\"\n"
+    },
+    "crates.json": {
+     "add": "{ \"value\": 3 }\n"
+    },
+    "crates.txt": {
+     "add": "2\n"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a number that may only fall rose",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nonincreasing\"\n"
+    },
+    "crates.json": {
+     "add": "{ \"value\": 3 }\n"
+    },
+    "crates.txt": {
+     "add": "4\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "fails",
+     "explanation": [
+      "ratchet: crates regressed 3 → 4 (nonincreasing)"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a number that may only rise fell",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nondecreasing\"\n"
+    },
+    "crates.json": {
+     "add": "{ \"value\": 3 }\n"
+    },
+    "crates.txt": {
+     "add": "2\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "fails",
+     "explanation": [
+      "ratchet: crates regressed 3 → 2 (nondecreasing)"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a number has no baseline yet",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nonincreasing\"\n"
+    },
+    "crates.txt": {
+     "add": "3\n"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "what counts a number says none",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nonincreasing\"\n"
+    },
+    "crates.json": {
+     "add": "{ \"value\": 3 }\n"
+    },
+    "crates.txt": {
+     "add": "many\n"
+    }
+   },
+   "outcome": "unknown",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "unknown",
+     "explanation": [
+      "ratchet: crates could not be measured (command printed no number)"
+     ],
+     "causes": [
+      "broke"
+     ]
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "what counts a number fails",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\nbaseline = \"crates.json\"\ncompare = \"nonincreasing\"\n"
+    },
+    "crates.json": {
+     "add": "{ \"value\": 3 }\n"
+    }
+   },
+   "outcome": "unknown",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "unknown",
+     "explanation": [
+      "ratchet: crates could not be measured (cat: crates.txt: No such file or directory)"
+     ],
+     "causes": [
+      "broke"
+     ]
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a number's baseline is written where its file is named",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\nsource = \"crates.json\"\nbaseline = 3\n"
+    },
+    "crates.json": {
+     "add": "{ \"n\": 4 }\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: .haystack [ratchet.crates]: ratchet crates: baseline is the file its held value is kept in, not 3"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a check has a key nobody reads",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\nsource = \"crates.json\"\nmax = 3\n"
+    },
+    "crates.json": {
+     "add": "{ \"n\": 4 }\n"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "two rules fail at once",
+   "given": {
+    "src/core/basket.ts": {
+     "add": "import { receipt } from \"../ui/receipt\";\nexport const r = receipt;\n"
+    },
+    "test/basket.test.ts": {
+     "take": "a total is a sum",
+     "put": "a sum"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "fails",
+     "explanation": [
+      "pin: receipt/a-total-is-a-sum-c-2 does not hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "fails",
+     "explanation": [
+      "boundary: layers: src/core/basket.ts -> src/ui/receipt.ts crosses a line (hs boundaries layers)",
+      "boundary: layers: src/ui/receipt.ts -> src/core/basket.ts crosses a line (hs boundaries layers)"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a gate stops at its first failure",
+   "given": {
+    "src/core/basket.ts": {
+     "add": "import { receipt } from \"../ui/receipt\";\nexport const r = receipt;\n"
+    },
+    "test/basket.test.ts": {
+     "take": "a total is a sum",
+     "put": "a sum"
+    },
+    ".haystack": {
+     "add": "\n[gate.verify]\nrequires = [\"lint\", \"pins\", \"boundaries\", \"register: no open P0\"]\nmode = \"fail-fast\"\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "lint",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "fails",
+     "explanation": [
+      "receipt/a-total-is-a-sum-c-2 does not hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "unknown",
+     "explanation": [
+      "blocked by pins"
+     ],
+     "causes": [
+      "blocked"
+     ]
+    },
+    {
+     "rule": "register: no open P0",
+     "outcome": "unknown",
+     "explanation": [
+      "blocked by pins"
+     ],
+     "causes": [
+      "blocked"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a gate collects every failure",
+   "given": {
+    "src/core/basket.ts": {
+     "add": "import { receipt } from \"../ui/receipt\";\nexport const r = receipt;\n"
+    },
+    "test/basket.test.ts": {
+     "take": "a total is a sum",
+     "put": "a sum"
+    },
+    ".haystack": {
+     "add": "\n[gate.verify]\nrequires = [\"lint\", \"pins\", \"boundaries\", \"register: no open P0\"]\nmode = \"collect\"\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "lint",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "fails",
+     "explanation": [
+      "receipt/a-total-is-a-sum-c-2 does not hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "fails",
+     "explanation": [
+      "layers: src/core/basket.ts -> src/ui/receipt.ts crosses a line (hs boundaries layers)",
+      "layers: src/ui/receipt.ts -> src/core/basket.ts crosses a line (hs boundaries layers)"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "register: no open P0",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a gate wants no open P1, and one is",
+   "given": {
+    ".haystack": {
+     "add": "\n[gate.verify]\nrequires = [\"register: no open P1\"]\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register: no open P1",
+     "outcome": "fails",
+     "explanation": [
+      "C-1 P1 defect open: Adding zero apples is allowed"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a gate names a rule there is not",
+   "given": {
+    ".haystack": {
+     "add": "\n[gate.verify]\nrequires = [\"register\"]\n"
+    }
+   },
+   "outcome": "unknown",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "unknown",
+     "explanation": [
+      "unknown register rule \"\" (no open P0|P1|<kind> [in <capability>])"
+     ],
+     "causes": [
+      "config"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a gate asks only what holds",
+   "given": {
+    "src/core/basket.ts": {
+     "add": "import { receipt } from \"../ui/receipt\";\nexport const r = receipt;\n"
+    },
+    "test/basket.test.ts": {
+     "take": "a total is a sum",
+     "put": "a sum"
+    },
+    ".haystack": {
+     "add": "\n[gate.verify]\nrequires = [\"lint\", \"register: no open P0\"]\n"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "lint",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "register: no open P0",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
   }
  ]
 }

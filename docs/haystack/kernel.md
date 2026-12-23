@@ -6,9 +6,14 @@ give the same answers.
 
 **The answers are written down** (NS-384): [conformance/cases.json](../../conformance/cases.json) holds what is asked of a small repository
 ([conformance/repo](../../conformance/repo)) and the exact answer, with its exit code. It covers every native command, each of their filters and every
-operation below; a test fails when one has no case. An implementation passes when `bun scripts/conformance.ts --bin PATH` says so. A change to
-an answer is a change to this file: make it with `--update` and read the diff. [scripts/parity.ts](../../scripts/parity.ts) then asks both
+operation below; a test fails when one has no case. An implementation passes when `bun scripts/conformance.ts --bin PATH` says so. A change to an
+answer is a change to this file: make it with `--update` and read the diff. [scripts/parity.ts](../../scripts/parity.ts) then asks both
 implementations the same questions of many other repositories and compares them with each other.
+
+**So are the judgements** (NS-398). A case with `judge` says how that repository is changed (`given`: a text added to a file, put in place of
+another, or the file gone) and what `verify` then answers, rule by rule: a pin renamed or skipped, a number that rose, one that could not be read,
+a gate that stops at its first failure and one that collects them all. Judging stays inside the implementation. No operation takes readings from its
+caller: a verdict must cite what was read, and a caller could hand in what was not.
 
 ## The wire
 

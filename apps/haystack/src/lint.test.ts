@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { normalizeHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { lint, renderLint } from "./lint.ts";
 
 let root: string;
@@ -117,4 +118,20 @@ test("lint refuses a cache rule hs could not follow (NS-298)", async () => {
     ".haystack [measure.n] cache_env alone keeps nothing: declare inputs (the files the command reads) or cache_ttl beside it",
     ".haystack [support.t] a support task is reused only by the files it reads: declare cache_inputs beside cache_env or cache_ttl",
   ]);
+});
+
+test("a key hs does not read is named with those it does; a baseline that is not a file is an error (NS-708)", async () => {
+  writeFileSync(join(root, "bugs.md"), HISTORY);
+  const config = (text: string) => normalizeHaystackConfig(Bun.TOML.parse(`[register]\nsources = ["bugs.md"]\nprefixes = ["OR", "PG", "SS"]\n${text}`) as HaystackConfig);
+  const said = async (text: string) => { const r = await lint(root, config(text)); return [...r.errors, ...r.warnings].filter((i) => /unknown-key|ratchet-baseline/.test(i.rule)).map((i) => `${i.level} ${i.where}: ${i.message}`); };
+  expect(await said('[gate.land]\nrequires = ["lint"]\nstrategy = "fail-fast"\n')).toEqual(["warning .haystack [gate.land]: strategy is not read by hs, so it changes nothing; keys here: description, requires, mode, fresh"]);
+  expect(await said('[ratchets.x]\ncommand = "true"\n')).toEqual(["warning .haystack: ratchets is not read by hs, so it changes nothing; there is no such table"]);
+  expect(await said("[ratchet.x]\nsource = 'n.json'\nbaseline = 3\n")).toEqual(["error .haystack [ratchet.x]: ratchet x: baseline is the file its held value is kept in, not 3"]);
+  // Names are the repository's own, and the old spellings are still read.
+  expect(await said('[support]\ndir = "tools"\n[metric.any]\ncommand = "true"\n[alias]\nmorning = "stats"\n[land.merge]\n"*.md" = "union"\n[stream.a]\nwhere = "kind = defect"\n')).toEqual([]);
+});
+
+test("the keys hs knows are those its types name: bun scripts/gen-config-keys.ts writes them", async () => {
+  const { FILE, generated } = await import("../../../scripts/gen-config-keys.ts");
+  expect(await Bun.file(FILE).text()).toBe(await generated());
 });

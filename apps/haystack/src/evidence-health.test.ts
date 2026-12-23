@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { evidenceHealth, proofLine, renderEvidenceHealth } from "./evidence-health.ts";
+import { asksOf } from "./pin-syntax.ts";
 
 // NS-212: a fixture repository, no network, nothing run.
 
@@ -76,4 +77,18 @@ test("the human view shows at most five rows and says how to see the rest", asyn
   expect(short).toContain("+2 more (--full)");
   expect(short).not.toContain("T-6");
   expect(renderEvidenceHealth(e, { full: true })).toContain("T-6");
+});
+
+test("a capability whose pins say only what is there is named; one claim about a limit is enough (NS-210)", async () => {
+  const config = { register: { sources: ["register.md"] }, atlas: { source: "atlas.md" } } as HaystackConfig;
+  expect((await evidenceHealth(root, config)).shallow).toEqual({ count: 1, rows: [{ capability: "alpha", pins: 5 }] });
+  writeFileSync(join(root, "atlas.md"), "## I. Things\n### A. Pinned\n- `alpha` Alpha\n  - pin: first → test/a.test.ts › one\n  - pin: it never spins twice → test/a.test.ts › two\n");
+  const e = await evidenceHealth(root, config);
+  expect(e.shallow.count).toBe(0);
+  expect(renderEvidenceHealth(e)).toContain("every pinned capability has a claim about a limit or a failure");
+});
+
+test("what a claim asks is read from its words", () => {
+  const asks: Record<string, string> = { "a worker can't push": "limit", "hs shadow changes nothing": "limit", "hs and hsr answer the same": "agreement", "a read answers within 50 ms": "budget", "a missing file is named": "condition", "the board shows columns by state": "presence", "the note is kept": "presence" };
+  for (const [claim, kind] of Object.entries(asks)) expect([claim, asksOf(claim)] as string[]).toEqual([claim, kind]);
 });

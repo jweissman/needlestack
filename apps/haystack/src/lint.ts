@@ -2,6 +2,7 @@
 // Errors break something — a reader, the plan, the punchlist, a gate.
 // Warnings are things a tool will silently ignore or guess about.
 
+import configKeys from "../../../packages/protocol/src/config-keys.json";
 import { EFFECTS, commandForm, commandText, type CacheRule, type Command, landPublishProblem, mergeRuleFault, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { discoverScripts, isBuiltin, supportDir } from "./support-scripts.ts";
 import { effectsUncovered } from "./capabilities.ts";
@@ -41,6 +42,19 @@ const SEVERITY = /^(S[0-3]|critical|major|minor|trivial|blocker|high|medium|low|
 const IMPACT = /^(high|medium|med|low|\d+(\.\d+)?)$/i;
 const PRIORITY = /^P[0-3]$/;
 
+type Keys = true | { [key: string]: Keys };
+const KNOWN = configKeys as Keys;
+
+/** The keys of a configuration that no type of it has, in order of their tables; what is under one is not looked at. */
+function unknownKeys(value: unknown, keys: Keys, at: string[] = []): { table: string; key: string; known: string[] }[] {
+  if (keys === true || typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.entries(value).flatMap(([key, under]) => {
+    const next = Object.hasOwn(keys, key) ? keys[key]! : keys["*"];
+    if (next !== undefined) return unknownKeys(under, next, [...at, key]);
+    return under === undefined ? [] : [{ table: at.join("."), key, known: at.length ? Object.keys(keys) : [] }];
+  });
+}
+
 /** With `provided` (the command's snapshot, facts.ts) provider sources read those items, not the last saved ones. */
 export async function lint(root: string, config: HaystackConfig, provided?: Provided, snapshot?: Atlas): Promise<LintResult> {
   const issues: LintIssue[] = [];
@@ -49,6 +63,9 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const verifyGate = config.gate?.verify?.requires;
   if (verifyGate && config.boundary && Object.keys(config.boundary).length && !verifyGate.some((r) => /^boundar(y|ies)\b/.test(r.trim())))
     add("warning", ".haystack [gate.verify]", "verify-drops-boundaries", `[gate.verify] replaces the default verify and does not require boundaries; add "boundaries" so ${Object.keys(config.boundary).join(", ")} stay checked`);
+  // NS-708: a key hs does not read changes nothing, and the check it was meant for passes without a word.
+  for (const u of unknownKeys(config, KNOWN)) add("warning", `.haystack${u.table ? ` [${u.table}]` : ""}`, "unknown-key", `${u.key} is not read by hs, so it changes nothing; ${u.known.length ? `keys here: ${u.known.join(", ")}` : "there is no such table"}`);
+  for (const [name, r] of Object.entries(config.ratchet ?? {})) if (r.baseline !== undefined && typeof r.baseline !== "string") add("error", `.haystack [ratchet.${name}]`, "ratchet-baseline", `ratchet ${name}: baseline is the file its held value is kept in, not ${JSON.stringify(r.baseline)}`);
   // NS-490: [land] publish names a step (only "push"), never a command.
   const landProblem = landPublishProblem(config.land);
   if (landProblem) add("error", ".haystack [land]", "land-publish", landProblem);
@@ -156,7 +173,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
         for (const p of gateProblems(config, atlasPinIds)) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
   };
   // NS-410: a stream's selector must parse, name only fields items have, and not use `stream`.
-  for (const [name, st] of Object.entries((config as { stream?: Record<string, { where?: string }> }).stream ?? {})) {
+  for (const [name, st] of Object.entries(config.stream ?? {})) {
     try {
       itemSelector(st.where ?? "", { inStream: true });
     } catch (e) {

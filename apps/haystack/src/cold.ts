@@ -60,7 +60,7 @@ export interface ColdReport {
 }
 
 export const WINDOW_DAYS = 21;
-export const coldDir = (config: RunContext["config"]) => (config as { cold_dir?: string }).cold_dir ?? "docs/cold";
+export const coldDir = (config: RunContext["config"]) => config.cold_dir ?? "docs/cold";
 
 export function regimesOf(config: RunContext["config"]): ColdRegime[] {
   const raw = (config as { cold?: Record<string, Omit<ColdRegime, "name">> }).cold ?? {};
