@@ -1,5 +1,6 @@
 // hs plan (NS-336): size a piece of work, find its register rows, propose the missing ones as a dry run. Reads only.
 
+import { show } from "../../frame.ts";
 import { readRegister } from "../../register.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -9,8 +10,7 @@ async function planRun(call: Call): Promise<number | undefined> {
   const text = o.words.slice(1).join(" ").replace(/\s+/g, " ").trim();
   if (!text) {
     // Bare, like the other overviews: one line on how to use it, exit 0.
-    console.log('hs plan "what you mean to do": sizes it, ranks the register rows that cover it, proposes the missing ones (a dry run), and ends on a next step');
-    return 0;
+    return show({ name: "PLAN", about: 'nothing to size yet: hs plan "what you mean to do" finds its register rows and the next step', aspects: [] }, command);
   }
   const days = one(o, "days") ? Number(one(o, "days")) : undefined;
   if (days !== undefined && !(days > 0)) throw new Error("--days: expected a number of days above 0");
@@ -31,6 +31,7 @@ export const command: Command = {
   family: "sprint",
   order: 15,
   mode: "show",
+  aspects: {},
   examples: ['plan "landing queue that survives a crash"', 'plan "faster stats" --verbose'],
   see: ["register", "next", "atlas", "sprint"],
   summary: "size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next",

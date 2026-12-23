@@ -1,10 +1,11 @@
-// hs tutor: how to get more out of Haystack in this repository. It looks at which of Haystack's widgets the
+// hs tutor: how to get more out of Haystack in this repository. It looks at which of Haystack's parts the
 // repository already uses and teaches the next one, with a snippet made from this repository (its own test
 // command, its own top-level directories), why it helps, and how to check it took. Read-only: it suggests.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
+import type { Frame } from "./frame.ts";
 import { readRegister } from "./register.ts";
 
 export interface Lesson {
@@ -55,14 +56,28 @@ export async function lessons(ctx: RunContext): Promise<Lesson[]> {
   ];
 }
 
-export function renderLessons(ls: Lesson[], all = false): string {
-  const known = ls.filter((l) => l.learned).length;
+/** The one to take up next, and how many are in use (NS-749). */
+export function tutorFrame(ls: Lesson[], about: string): Frame {
+  const known = ls.filter((l) => l.learned);
+  const [next, ...later] = ls.filter((l) => !l.learned);
+  if (!next) return { name: "TUTOR", about: `${about} · all ${ls.length} parts of hs that tutor knows are in use: nothing to take up`, aspects: [] };
+  return {
+    name: "TUTOR",
+    about: `${about} · ${known.length} of ${ls.length} parts of hs in use`,
+    aspects: [
+      ...(known.length ? [{ name: "in-use", value: known.map((l) => l.widget) }] : []),
+      { name: "next", value: `${next.widget}: ${next.why}`, lines: [...next.try.split("\n").map((x) => `  ${x}`), `check: ${next.check}`] },
+      ...(later.length ? [{ name: "later", value: later.map((l) => l.widget) }] : []),
+    ],
+    after: later.length ? ["Each with what to add: hs tutor all"] : [],
+  };
+}
+
+/** Every lesson not yet taken up, with what to add: hs tutor all. */
+export function renderLessons(ls: Lesson[]): string {
   const next = ls.filter((l) => !l.learned);
-  const out = [`TUTOR  this repository uses ${known} of ${ls.length} of Haystack's widgets: ${ls.filter((l) => l.learned).map((l) => l.widget).join(", ") || "none yet"}`, ""];
-  for (const l of all ? next : next.slice(0, 2)) {
-    out.push(`  ▸ ${l.widget}: ${l.why}`, "", ...l.try.split("\n").map((x) => `      ${x}`), "", `    check: ${l.check}`, "");
-  }
-  if (!next.length) out.push("  Every widget is in use. hs doctor keeps an eye on them; hs academy (soon) teaches the rest.");
-  else if (!all && next.length > 2) out.push(`  ${next.length - 2} more: hs tutor all`);
-  return out.join("\n");
+  const out = [`TUTOR  ${ls.length - next.length} of ${ls.length} parts of hs in use`, ""];
+  for (const l of next) out.push(`  ▸ ${l.widget}: ${l.why}`, "", ...l.try.split("\n").map((x) => `      ${x}`), "", `    check: ${l.check}`, "");
+  if (!next.length) out.push("  All are in use.");
+  return out.join("\n").trimEnd();
 }

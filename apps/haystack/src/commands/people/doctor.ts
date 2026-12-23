@@ -5,15 +5,22 @@ async function doctorRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
   // The health manager (doctor.ts): checks on this Haystack and the project; a question gets an answer from them.
-  const { consult, examine, mindOf, renderFindings } = await import("../../doctor.ts");
-  const { overview, summaryOf } = await import("../../readiness.ts");
+  const { consult, doctorFrame, examine, mindOf, renderFindings } = await import("../../doctor.ts");
+  const { summaryOf } = await import("../../readiness.ts");
   const { draw } = await import("../../frame.ts");
   const { findings, readiness } = await examine(ctx);
-  const question = o.words.slice(1).join(" ").trim();
-  if (json) return console.log(JSON.stringify({ findings, readiness: summaryOf(readiness) }, null, 2)), findings.some((f) => f.verdict === "fail") ? 1 : 0;
+  const word = o.words.slice(1).join(" ").trim();
+  const failed = findings.some((f) => f.verdict === "fail") ? 1 : 0;
+  if (json) return console.log(JSON.stringify({ findings, readiness: summaryOf(readiness) }, null, 2)), failed;
   const color = (await import("../../style.ts")).colourOn();
-  if (!question) console.log(draw(overview(readiness, basename(ctx.root)), undefined, { colour: color, columns: process.stdout.isTTY ? process.stdout.columns : undefined }));
-  console.log(`\n${renderFindings(findings, color)}`);
+  // `all`, or one check by its name, is the findings in full; anything else is a question for a model.
+  const named = findings.filter((f) => f.check === word);
+  if (word === "all" || named.length) return console.log(renderFindings(word === "all" ? findings : named, color)), failed;
+  const question = word;
+  // Each check's name is a word to type.
+  const words = { name: "doctor", aspects: Object.fromEntries(findings.map((f) => [f.check, "here"])) };
+  const front = draw(doctorFrame(findings, basename(ctx.root)), words, { colour: color, columns: process.stdout.isTTY ? process.stdout.columns : undefined });
+  console.log(front);
   if (question) {
     const mind = mindOf(ctx.config);
     try {
@@ -22,7 +29,7 @@ async function doctorRun(call: Call): Promise<number | undefined> {
       console.log(`\n  🩺 I can't think just now (${(e as Error).message}); the findings above are what I know. [doctor] endpoint and model in .haystack choose my mind.`);
     }
   }
-  return findings.some((f) => f.verdict === "fail") ? 1 : 0;
+  return failed;
 }
 
 export const command: Command = {
@@ -33,7 +40,7 @@ export const command: Command = {
   mode: "check",
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "checks on this hs and the project; a question is answered from them by a local model",
-  usage: ["doctor [QUESTION] [--json]            the health manager: checks on this hs and the project (exit 1 on a failure);", "                                      a question is answered from the findings by a local model ([doctor] endpoint)"],
+  usage: ["doctor [QUESTION] [--json]            the health manager: what is not well with this hs and the project (exit 1 on a failure);", "doctor all|CHECK                      every check, or one by its name", "                                      a question is answered from the findings by a local model ([doctor] endpoint)"],
   reads: ["items"],
   asks: ["item", "capability", "pin", "ratchet", "held", "journey"],
   beyond: ["environment"],

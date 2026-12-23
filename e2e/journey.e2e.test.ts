@@ -20,10 +20,11 @@ describe("journeys", () => {
     expect(board.stdout).toContain("OPEN 6");
     expect(board.stdout).toContain("HELD 1");
     expect((await f.hs("kanban", "--by", "stream")).stdout).toMatch(/PRODUCT 5[\s\S]*QUALITY 4/);
-    // The doctor: nothing to fix, and it says that no sprint is running.
+    // The doctor: nothing to fix; that no sprint is running is one of the checks behind `all`.
     const doctor = await f.hs("doctor");
     expect(doctor.code).toBe(0);
-    expect(doctor.stdout).toContain("streams are declared but no sprint is running");
+    expect(doctor.stdout).toContain("nothing to fix now");
+    expect((await f.hs("doctor", "all")).stdout).toContain("streams are declared but no sprint is running");
     // Asked something with no mind to think with, it says so and keeps its findings.
     expect((await f.hs("doctor", "what first?")).stdout).toContain("I can't think just now");
     // The guru: the season calendar is a person's decision at the head of the longest chain.
@@ -32,8 +33,8 @@ describe("journeys", () => {
     expect(guru.stdout).toMatch(/▶ OR-3 +P1 +person/);
     // The tutor: every widget but the sprint and the pals is in use, and it teaches the sprint next.
     const tutor = await f.hs("tutor");
-    expect(tutor.stdout).toContain("uses 9 of 10");
-    expect(tutor.stdout).toContain("▸ sprint");
+    expect(tutor.stdout).toContain("9 of 10 parts of hs in use");
+    expect(tutor.stdout).toMatch(/next +sprint: /);
   });
 
   test("the gates hold, then catch regressions: a count, an existence test at zero, and a boundary", async () => {

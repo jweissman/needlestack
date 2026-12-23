@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { show } from "../../frame.ts";
 import { readRegister } from "../../register.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -7,12 +8,14 @@ async function guruRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
   // The project lead (guru.ts): critical paths for free; --sketch asks a frontier model for a plan over them.
-  if (o.words.length > 1 && !o.flags.has("sketch")) return console.error("hs guru: a question is asked with --sketch (a frontier model answers it)"), 2;
-  const { criticalPaths, renderPaths, sketch } = await import("../../guru.ts");
+  const all = call.action === "all" && !o.flags.has("sketch");
+  if (o.words.length > 1 && !o.flags.has("sketch") && !all) return console.error("hs guru: a question is asked with --sketch (a frontier model answers it)"), 2;
+  const { criticalPaths, guruFrame, renderPaths, sketch } = await import("../../guru.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const paths = criticalPaths(facts.items, Number(one(o, "limit") ?? 5));
   if (json && !o.flags.has("sketch")) return console.log(JSON.stringify(paths, null, 2)), 0;
-  if (!o.flags.has("sketch")) return console.log(renderPaths(paths)), 0;
+  if (all) return console.log(renderPaths(paths)), 0;
+  if (!o.flags.has("sketch")) return show(guruFrame(paths, basename(ctx.root)), command);
   const { readiness, summaryOf } = await import("../../readiness.ts");
   const { plan } = await import("../../plan.ts");
   const S = await import("../../sprint.ts");
@@ -44,7 +47,8 @@ export const command: Command = {
   words: ["[QUESTION]"], // after --sketch
   summary: "critical paths through the register (--sketch asks a frontier model: experimental)",
   flags: ["limit"],
-  usage: ["guru [--sketch [QUESTION]] [--model M] [--json]", "                                      critical paths through the register; --sketch: a frontier model's plan (inference)"],
+  aspects: { all: "here" },
+  usage: ["guru all                               every step of each chain", "guru [--sketch [QUESTION]] [--model M] [--json]", "                                      critical paths through the register; --sketch: a frontier model's plan (inference)"],
   reads: ["items"],
   examples: ["guru", "guru --json"],
   see: ["next", "register", "recon"],

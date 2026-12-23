@@ -7,6 +7,7 @@
 // the parentheses may also name the agent's profile (agent:local) and the
 // handoff kind outright (nudge, re-brief, correct, rewrite).
 
+import { listed, type Frame } from "./frame.ts";
 import type { Note } from "./notes.ts";
 
 export const HANDOFF_KINDS = ["nudge", "re-brief", "correct", "rewrite"] as const;
@@ -73,13 +74,19 @@ export function frictionReport(notes: Note[], taskKinds: Record<string, string> 
   return { handoffs, agentFriction, byAgent: count((h) => h.agent), byTask: count((h) => h.task), byKind };
 }
 
-export function renderFriction(r: FrictionReport): string {
-  const rows = (o: Record<string, number>) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${k.padEnd(20)} ${n}`);
-  return [
-    `handoffs (a person stepped in): ${r.handoffs.length}`,
-    "by agent:", ...rows(r.byAgent),
-    "by task kind:", ...rows(r.byTask),
-    "by handoff kind:", ...rows(r.byKind),
-    `agent friction (other notes, counted apart): ${r.agentFriction}`,
-  ].join("\n");
+/** How often a person stepped in, by agent, by the kind of work and by how (NS-749). `whole` cuts nothing. */
+export function frictionFrame(r: FrictionReport, about: string, whole = false): Frame {
+  const n = r.handoffs.length;
+  if (!n) return { name: "HANDOFFS", about: `none noted: when you step in on an agent, hs note -m "Handoff (AGENT, ITEM): what you did"`, aspects: [] };
+  const counts = (name: string, o: Record<string, number>) => ({ name, value: listed(Object.entries(o).filter(([, c]) => c).sort((a, b) => b[1] - a[1]), ([k, c]) => `${k} ${c}`, `handoffs ${name}`, { most: 4, whole }) });
+  return {
+    name: "HANDOFFS",
+    about: `${about} · a person stepped in on an agent's work ${n === 1 ? "once" : `${n} times`}`,
+    aspects: [
+      counts("agents", r.byAgent),
+      counts("work", r.byTask),
+      counts("how", r.byKind),
+      ...(r.agentFriction ? [{ name: "other", value: `${r.agentFriction} other note${r.agentFriction === 1 ? "" : "s"}, not counted here: hs notes` }] : []),
+    ],
+  };
 }

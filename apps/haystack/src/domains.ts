@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { checkBoundary, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { facetOf } from "./facets.ts";
+import { clause, listed, type Frame } from "./frame.ts";
 import type { Item } from "./register.ts";
 import { gitRaw } from "./git.ts";
 
@@ -201,6 +202,41 @@ export function renderDomains(r: DomainReport): string {
     out.push(`  ${d.module.padEnd(w)}  ${d.class.padEnd(5)}  ${String(d.risk).padStart(8)}  ${String(d.open.length).padStart(5)}  ${String(d.openDefects).padStart(7)}  ${String(d.urgent).padStart(5)}  ${String(d.openOther).padStart(5)}  ${String(d.violations).padStart(4)}  ${String(d.churn).padStart(5)}  ${String(d.lines).padStart(6)}`);
   out.push("", `  ${riskiestLine(r)}`);
   return out.join("\n");
+}
+
+const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+const openOf = (d: Domain) => [
+  d.open.length ? `${d.open.length} open` : "nothing open",
+  ...(d.urgent ? [counted(d.urgent, "P0/P1 defect")] : []),
+  ...(d.violations ? [counted(d.violations, "forbidden import")] : []),
+];
+
+/** The domains and their open work, most pressed first (NS-749); the table and how it ranks are behind `all`. */
+export function domainsFrame(r: DomainReport, about: string): Frame {
+  // `listed` says how many of a list show and what has the rest; its names become the aspects.
+  const names = listed(r.domains, (d) => d.module, "domains all");
+  const shown = r.domains.filter((d) => names.includes(d.module));
+  return {
+    name: "DOMAINS",
+    about: `${about} · ${counted(r.domains.length, "part")} of boundary ${r.boundary} · ${counted(r.openItems, "open item")}`,
+    aspects: shown.map((d) => ({ name: d.module, value: [...openOf(d), ...(d.class === "ok" ? [] : [d.class === "risk" ? "at risk" : "to watch"])] })),
+    after: [
+      ...names.filter((n) => n.startsWith("…")),
+      ...(r.unplaced.length ? [`Placed in none of them: ${counted(r.unplaced.length, "open item")}`] : []),
+      "The ranking and how it is worked out: hs domains all",
+    ],
+  };
+}
+
+/** One domain by its name: its open items, and what else is counted for it. */
+export function domainFrame(r: DomainReport, d: Domain, items: Item[]): Frame {
+  const what = new Map(items.map((i) => [i.id, i.what]));
+  return {
+    name: "DOMAINS",
+    about: `${d.module} · ${d.globs.join(" ")}`,
+    lede: [[...openOf(d), `${counted(d.churn, "commit")} in ${r.churnDays} days`, counted(d.lines, "line")].join(" · "), ...listed(d.open, (i) => `${i.id}  ${i.pri}  ${clause(what.get(i.id) ?? "", 60)}`, "domains all --json")],
+    aspects: [],
+  };
 }
 
 const nodeId = (m: string) => `m_${m.replace(/[^A-Za-z0-9_]/g, "_")}`;

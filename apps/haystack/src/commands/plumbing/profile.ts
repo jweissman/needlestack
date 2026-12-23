@@ -1,11 +1,12 @@
+import { show } from "../../frame.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function profileRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const p = ctx.config.repository?.profile;
-  console.log(p ?? "default");
-  if (!p && !call.json) console.log("(the repository's profile: the default until [repository] profile = \"NAME\" says otherwise)");
-  return 0;
+  // --json is the name alone, as it was; a script reads that.
+  if (call.json) return console.log(p ?? "default"), 0;
+  return show({ name: "PROFILE", about: p ?? "default: none is set ([repository] profile = \"NAME\" in .haystack names one)", aspects: [] }, command);
 }
 
 export const command: Command = {
@@ -16,6 +17,7 @@ export const command: Command = {
   mode: "show",
   summary: "the repository's profile",
   usage: ["profile"],
+  aspects: {},
   reads: ["config"],
   examples: ["profile"],
   see: ["state", "capabilities"],

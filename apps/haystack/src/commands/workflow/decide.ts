@@ -1,9 +1,22 @@
 // hs decide (NS-492): the questions that need a person's ruling, one line each; hs decide ID --ruling TEXT records one.
 
+import type { RunContext } from "../../execute.ts";
+import { clause, listed, show } from "../../frame.ts";
 import { grepOf, matches, need, partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const DECIDE_SCHEMA = 1;
+
+/** How old an item with no written date is: from when git first saw it, as hs stats dates items; "≥" where it was there when the history read began. */
+async function firstSeen(ctx: RunContext, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const { registerVersions, transitions } = await import("../../history.ts");
+  const { items } = transitions(await registerVersions(ctx.root, ctx.config.register));
+  return new Map(ids.flatMap((id) => {
+    const h = items.get(id);
+    return h ? [[id, `${h.preexisting ? "≥" : ""}${Math.max(0, Math.floor((Date.now() - Date.parse(h.firstSeen)) / 86_400_000))}d`] as const] : [];
+  }));
+}
 const also = (n: number) => `and ${n} more that nobody waits for: hs decide --all`;
 
 async function decideRun(call: Call): Promise<number | undefined> {
@@ -45,13 +58,28 @@ async function decideRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (json) console.log(JSON.stringify({ schema: DECIDE_SCHEMA, questions: qs.map(({ id, kind, question, where, age_days, holds }) => ({ id, kind, question, where, age_days, holds })), idle, ...(partial.length ? { partial } : {}) }, null, 2));
-  else if (!qs.length) console.log(`${partial.length ? "?" : "✓"} nothing needs a ruling${partialWords(partial)}${idle ? `\n  ${also(idle)}` : ""}`);
   else {
-    const w = Math.max(...qs.map((q) => q.where.length));
-    for (const q of qs) console.log(`  ${q.id.padEnd(4)} ${q.question}\n       ${q.where.padEnd(w)}  ${q.age_days === null ? "age unknown" : `${q.age_days}d`}${q.holds.length ? `  holds ${q.holds.join(" ")}` : ""}`);
-    if (partial.length) console.log(`\n  these are not all${partialWords(partial)}`);
-    if (idle) console.log(`\n  ${also(idle)}`);
-    console.log(`\n  hs decide ID --ruling TEXT [--apply]   (ID is ${qs[0]!.id}, an item, or a doc path)`);
+    // Alone, the first few; --all and --grep were asked for, and are whole.
+    const whole = !!grep || o.flags.has("all");
+    const since = await firstSeen(ctx, qs.filter((q) => q.kind === "item" && q.age_days === null).map((q) => q.where));
+    const w = Math.max(0, ...qs.map((q) => q.where.length));
+    const row = (q: (typeof qs)[number]) => {
+      const age = q.age_days === null ? (since.get(q.where) ?? "age unknown") : `${q.age_days}d`;
+      return `${q.id.padEnd(4)} ${clause(q.question, 72)}\n     ${q.where.padEnd(w)}  ${age}${q.holds.length ? `  holds ${q.holds.join(" ")}` : ""}`;
+    };
+    const n = qs.length;
+    show({
+      name: "DECIDE",
+      ...(n ? {} : { mark: partial.length ? ("?" as const) : ("✓" as const) }),
+      about: `${n ? `${n} question${n === 1 ? " waits" : "s wait"} for a ruling` : "nothing needs a ruling"}${partialWords(partial)}`,
+      lede: listed(qs, row, "decide --all", { most: 5, whole }).flatMap((x) => x.split("\n")),
+      aspects: [],
+      after: [
+        ...(n && partial.length ? [`These are not all${partialWords(partial)}`] : []),
+        ...(idle ? [also(idle)] : []),
+        ...(n ? [`Record one: hs decide ${qs[0]!.id} --ruling TEXT [--apply]`] : []),
+      ],
+    });
   }
   return 0;
 }

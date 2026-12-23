@@ -102,7 +102,7 @@ test("every named question answers at an adopter's size (NS-713)", async () => {
 /** A front page (docs/design/2026-12-23-a-report-is-brief.md): one screen, whatever the size of the repository. */
 const SCREEN = { lines: 16, words: 160 };
 /** Reports over that, until they are cut. The list only gets shorter. */
-const TOO_LONG = ["atlas", "capabilities", "explain", "kanban", "punchlist", "state", "tidy", "tutor"];
+const TOO_LONG = ["atlas", "kanban", "punchlist", "tidy"];
 /** Not reports: a text a person asked for by name (ideas), and servers and streams for programs. */
 const NOT_A_PAGE = ["ideas", "facts", "kernel", "mcp", "site"];
 

@@ -80,7 +80,7 @@ starting, adopting and leaving hs
 - [`hs adopt`](#hs-adopt): adopt a repository's own control plane through a provider: the plan, parity with its gate, and promotion
 - [`hs provider`](#hs-provider): check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing
 - [`hs update`](#hs-update): replace the installed hs with the newest release, checked, both files or neither
-- [`hs tutor`](#hs-tutor): which widgets this repository uses, and the next to adopt
+- [`hs tutor`](#hs-tutor): which parts of hs this repository uses, and the next to adopt
 - [`hs guru`](#hs-guru): critical paths through the register (--sketch asks a frontier model: experimental)
 - [`hs ideas`](#hs-ideas): the ideas: register, pin, ratchet, boundary, measure, gate, task
 
@@ -581,6 +581,7 @@ hs release — the release: what it would hold, its version and preconditions; -
 ```
 hs domains — a boundary's modules as domains: open work, violations, churn, lines, risk
 
+  hs domains all|MODULE                    the table with how it ranks; or one domain and its open items
   hs domains [--boundary NAME] [--mermaid [--markdown]] [--json]
                                            each module of a boundary with the open items placed in it (by cited files, then
                                            capability), its violations, 30-day churn, lines and a stated risk; ranked
@@ -593,6 +594,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
   examples  hs domains
             hs domains --mermaid
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
+  words     all
   see also  hs boundaries, hs repo, hs recon
   near      hs site, hs facts, hs upkeep
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -716,6 +718,7 @@ hs provider — check a provider before adopting it: its manifest, its process, 
 ```
 hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false failures
 
+  hs upkeep [--all]                        --all: every commit behind a count
   hs upkeep [--days N] [--json] [--number haystack-only|pin-churn|false-failures]
                                            what Haystack costs to keep: haystack-only edits (%), pin churn, false gate failures
 
@@ -822,6 +825,7 @@ hs plan — size a piece of work, find its register rows, propose the missing on
 
   examples  hs plan "landing queue that survives a crash"
             hs plan "faster stats" --verbose
+  words     
   see also  hs register, hs next, hs atlas, hs sprint
   near      hs release, hs mission, hs decide, hs decisions
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1057,6 +1061,7 @@ hs context — the brief before work on an item, a path or some words: its proof
   examples  hs context NS-366
             hs context apps/haystack/src/land.ts
             hs context landing refused config
+  words     
   see also  hs register, hs facts, hs assess
   near      hs next, hs stats, hs readiness, hs handoffs
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1090,9 +1095,10 @@ hs readiness — how ready the project is: defects, features and debt open, and 
 ### hs tutor
 
 ```
-hs tutor — which widgets this repository uses, and the next to adopt
+hs tutor — which parts of hs this repository uses, and the next to adopt
 
-  hs tutor [all] [--json]                  which widgets this repository uses, and the next to adopt, with a snippet
+  hs tutor [--json]                        which parts of hs this repository uses, and the next to adopt, with a snippet
+  hs tutor all|in-use|next|later           every lesson not yet taken up; or one part of the report
 
   family    adoption: starting, adopting and leaving hs
   mode      show: reads only
@@ -1100,6 +1106,7 @@ hs tutor — which widgets this repository uses, and the next to adopt
 
   examples  hs tutor
             hs tutor all
+  words     in-use, next, later, all
   see also  hs init, hs next, hs ideas
   near      hs assess, hs adopt, hs provider, hs update, hs guru
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1110,6 +1117,7 @@ hs tutor — which widgets this repository uses, and the next to adopt
 ```
 hs guru — critical paths through the register (--sketch asks a frontier model: experimental)
 
+  hs guru all                               every step of each chain
   hs guru [--sketch [QUESTION]] [--model M] [--json]
                                            critical paths through the register; --sketch: a frontier model's plan (inference)
 
@@ -1119,6 +1127,7 @@ hs guru — critical paths through the register (--sketch asks a frontier model:
 
   examples  hs guru
             hs guru --json
+  words     all
   see also  hs next, hs register, hs recon
   near      hs assess, hs init, hs adopt, hs provider, hs update, hs tutor, hs ideas
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1129,6 +1138,7 @@ hs guru — critical paths through the register (--sketch asks a frontier model:
 ```
 hs recon — a repository portrait: areas, tests, hotspots, largest, authorship
 
+  hs recon [--all]                         --all: every list in full
   hs recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship
 
   family    repo: the code and its history, looked at
@@ -1158,6 +1168,7 @@ hs handoffs — times a person stepped in on an agent's work, per agent and task
 
   examples  hs handoffs
             hs handoffs --count
+  words     agents, work, how, other
   see also  hs notes, hs stats
   near      hs next, hs context, hs readiness
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1224,6 +1235,7 @@ hs mcp — an MCP server over stdio: read, order and run the project
 hs capabilities — what this repository can do
 
   hs capabilities [--json]
+  hs capabilities all|built-in|repository      one a line, with what each may do
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
@@ -1232,6 +1244,7 @@ hs capabilities — what this repository can do
   examples  hs capabilities
             hs capabilities --json
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
+  words     built-in, repository, all
   see also  hs explain, hs run, hs support
   near      hs kernel, hs mcp, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -1245,6 +1258,7 @@ hs capabilities — what this repository can do
 hs explain — which definition of a capability wins, and why
 
   hs explain NAME [--json]                 which definition wins and why
+  hs explain all                           every capability that can be explained
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
@@ -1252,6 +1266,7 @@ hs explain — which definition of a capability wins, and why
 
   examples  hs explain verify
             hs explain repo:test --json
+  words     all
   see also  hs capabilities, hs run, hs support
   near      hs kernel, hs mcp, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -1303,6 +1318,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
   examples  hs support list
             hs support explain test
             hs support test --last
+  words     
   see also  hs run, hs capabilities, hs repo
   near      hs kernel, hs mcp, hs explain, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -1322,6 +1338,7 @@ hs profile — the repository's profile
   needs     kernel config
 
   examples  hs profile
+  words     
   see also  hs state, hs capabilities
   near      hs kernel, hs mcp, hs explain, hs run, hs support
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1332,7 +1349,8 @@ hs profile — the repository's profile
 ```
 hs state — what hs keeps in <git-dir>/haystack, by class
 
-  hs state [--json]                        what hs keeps in <git-dir>/haystack, by class: authority, evidence, cache, history, personal
+  hs state [--json]                        what hs keeps in <git-dir>/haystack, by kind, and what may be deleted
+  hs state authority|evidence|cache|history|personal|projection|other   the files of one kind, each with what it is
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
@@ -1340,6 +1358,7 @@ hs state — what hs keeps in <git-dir>/haystack, by class
 
   examples  hs state
             hs state --json
+  words     authority, evidence, cache, history, personal, projection, other
   see also  hs stats, hs support
   near      hs kernel, hs mcp, hs capabilities, hs explain, hs run, hs profile
   surface   plumbing: --json carries "schema": 1 at the top level

@@ -80,7 +80,7 @@ test("words find items, documents and files whatever their number or case, and s
 
 test("every row has a source, and the answer to nothing says so", async () => {
   for (const c of [await brief("K-3"), await brief("src"), await brief("kettle", "oven")]) for (const p of c.parts) for (const r of p.rows) expect([p.part, r.id, !!r.source]).toEqual([p.part, r.id, true]);
-  expect(renderContext(await brief("submarine"))).toStartWith("nothing here speaks of submarine");
+  expect(renderContext(await brief("submarine"))).toStartWith("CONTEXT  nothing here speaks of submarine");
   expect(brief("K-99")).rejects.toThrow("no item K-99");
   expect(brief("the")).rejects.toThrow("nothing to look for");
 });

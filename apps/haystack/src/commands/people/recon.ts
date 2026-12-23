@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { show } from "../../frame.ts";
+import { listed, show } from "../../frame.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -10,15 +10,17 @@ async function reconRun(call: Call): Promise<number | undefined> {
   const r = await recon(ctx, one(o, "days") ? Number(one(o, "days")) : undefined);
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
+    // A long list shows its first few; its word, or --all, the rest (NS-749).
+    const few = <T,>(name: string, all: T[], line: (x: T) => string, most: number) => listed(all, line, "recon --all", { most, whole: o.flags.has("all") || action === name });
     return show({
       name: "RECON",
       about: `${basename(ctx.root)} · last ${r.window_days}d`,
       aspects: [
         { name: "files", value: [`${r.files.tracked} tracked files`, `${r.markers.todo} TODO`, `${r.markers.fixme} FIXME`] },
         { name: "tests", value: `${r.tests.files} test files for ${r.tests.source_files} source files (${r.tests.ratio})` },
-        { name: "areas", value: r.files.by_area.map((a) => `${a.area} ${a.files}${a.tests ? ` (${a.tests} tests)` : ""}`) },
-        { name: "hotspots", value: r.hotspots.length ? r.hotspots.map((h) => `${h.path} ×${h.commits}`) : "none" },
-        { name: "largest", value: r.largest.map((l) => `${l.path} ${l.lines}`) },
+        { name: "areas", value: few("areas", r.files.by_area, (a) => `${a.area} ${a.files}${a.tests ? ` (${a.tests} tests)` : ""}`, 4) },
+        { name: "hotspots", value: r.hotspots.length ? few("hotspots", r.hotspots, (h) => `${h.path} ×${h.commits}`, 3) : "none" },
+        { name: "largest", value: few("largest", r.largest, (l) => `${l.path} ${l.lines} lines`, 2) },
         { name: "authorship", value: [`${r.authorship.commits} commits`, `${r.authorship.agent} by agents${Object.keys(r.authorship.agents).length ? ` (${Object.entries(r.authorship.agents).map(([a, n]) => `${a} ${n}`).join(", ")})` : ""}`, `${r.authorship.human} other`] },
       ],
     }, command, action);
@@ -33,7 +35,7 @@ export const command: Command = {
   order: 50,
   mode: "show",
   summary: "a repository portrait: areas, tests, hotspots, largest, authorship",
-  usage: ["recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship"],
+  usage: ["recon [--all]                         --all: every list in full", "recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship"],
   asks: ["trunk_commit", "file_change"],
   facts: ["file"],
   examples: ["recon", "recon --days 90"],

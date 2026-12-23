@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./state.ts";
 import type { RunContext } from "./execute.ts";
-import type { Frame } from "./frame.ts";
+import { clause, listed, type Frame } from "./frame.ts";
 import { notesPath } from "./notes.ts";
 import { expandSources } from "./register.ts";
 import { gitRaw } from "./git.ts";
@@ -103,15 +103,17 @@ export function falseFailures(root: string, since = "0000"): Upkeep["gate"] {
   return { failures, falseFailures: wolf.size, revisions: [...wolf] };
 }
 
-export function upkeepFrame(u: Upkeep, name: string): Frame {
+/** `whole` lists every commit behind a count; alone, the newest two of each. */
+export function upkeepFrame(u: Upkeep, name: string, whole = false): Frame {
+  const few = (all: string[], line = (x: string) => clause(x, 60)) => listed(all, line, "upkeep --all", { most: 2, whole });
   return {
     name: "UPKEEP",
     about: `${name} · since ${u.since} · ${u.commits} commit${u.commits === 1 ? "" : "s"}`,
     aspects: [
-      { name: "haystack-only", value: `${u.haystackOnly.count} (${u.haystackOnly.share}%) edits that changed only Haystack's files`, lines: u.haystackOnly.commits.slice(0, 5) },
-      { name: "keeping", value: `${u.keeping.count} (${u.keeping.share}%) edits that changed only those or the pages the work is kept in: the register, notes, sprints, missions` },
-      { name: "pin-churn", value: `${u.pinChurn.count} pins removed or rewritten with no source change but tests and docs`, lines: u.pinChurn.commits.slice(0, 5) },
-      { name: "false-failures", value: `${u.gate.falseFailures} of ${u.gate.failures} failed verifies then passed at the same clean revision`, lines: u.gate.revisions.slice(0, 5).map((r) => `cried wolf at ${r}`) },
+      { name: "haystack-only", value: `${u.haystackOnly.count} (${u.haystackOnly.share}%) commits changed only hs's own files`, lines: few(u.haystackOnly.commits) },
+      { name: "keeping", value: `${u.keeping.count} (${u.keeping.share}%) changed only those or the work's pages: register, notes, sprints` },
+      { name: "pin-churn", value: `${u.pinChurn.count} pins removed or rewritten with no change but tests and docs`, lines: few(u.pinChurn.commits) },
+      { name: "false-failures", value: `${u.gate.falseFailures} of ${u.gate.failures} failed verifies then passed at the same clean revision`, lines: few(u.gate.revisions, (r) => `failed, then passed: ${r}`) },
     ],
   };
 }

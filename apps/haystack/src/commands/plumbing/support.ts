@@ -44,7 +44,7 @@ async function supportRun(call: Call): Promise<number | undefined> {
   const { action, name } = call;
   const ctx = collecting(await call.context());
   if (!action) {
-    (await import("../_bare.ts")).supportOverview(ctx);
+    (await import("../_bare.ts")).supportOverview(ctx, command);
     return 0;
   }
   if (action === "list") {
@@ -98,6 +98,7 @@ export const command: Command = {
   summary: "the repository's own tasks: support list, support explain NAME, support NAME --last, support slots",
   usage: ["support NAME [ARGS]", "support slots [--json]", "  the machine's slots for heavy tasks: free or held, by which task in which checkout, for how long, and whether the holder is alive; and what still runs from a run that is gone", "  run the task: [support.NAME] in .haystack, else an executable tracked file in script/ with a '# hs: DESCRIPTION' line (hs NAME is short for it unless a built-in has the name)", "support list", "support explain NAME", "support NAME --last [--json]", "  the last receipt for the task: what ran at which revision, its inputs, duration, whether cached, how it ended, the failure's tail and the next command"],
   booleans: ["last"],
+  aspects: {},
   plumbing: { schema: SUPPORT_SCHEMA, json: "object", exits: { 0: "the last receipt is shown, or the task has not run here yet (receipt null)", 2: "no support task by that name, or not a use of the command (a message on stderr)" }, probe: ["support", "t", "--last"] },
   reads: ["config"],
   examples: ["support list", "support explain test", "support test --last"],

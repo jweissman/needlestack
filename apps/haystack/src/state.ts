@@ -10,9 +10,10 @@
 //   personal    this person's working state: cursors, lanes, trials, logs
 //   projection  derived from the others for a view; rebuilt when missing
 
+import type { Frame } from "./frame.ts";
 import { gitDirOf } from "./gitmemo.ts";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, readdirSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 
 export type StateClass = "authority" | "evidence" | "cache" | "history" | "personal" | "projection";
 
@@ -143,17 +144,42 @@ export function inventory(root: string): { dir: string | undefined; stores: Stor
 
 const human = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
-export function renderInventory(i: ReturnType<typeof inventory>): string {
-  if (!i.dir) return isPure() ? "a pure run keeps no local state" : "not a git repository: hs keeps no local state here";
-  const out = [`Local state in ${i.dir}`, ""];
-  const order: StateClass[] = ["authority", "evidence", "cache", "history", "personal", "projection"];
-  for (const c of order) {
-    const of = i.stores.filter((s) => s.class === c && s.present);
-    if (!of.length) continue;
-    out.push(`${c}`);
-    for (const s of of) out.push(`  ${s.path.padEnd(20)} ${human(s.bytes).padStart(9)}  v${s.onDisk ?? s.version}${s.newer ? " (newer than this hs: read only)" : ""}  ${s.what}`);
+/** What each kind is, in the words of the front page; the files and how each is kept are behind the word. */
+export const KINDS: Record<StateClass, string> = {
+  authority: "what hs accepted as true",
+  evidence: "what was observed and judged, to explain a verdict",
+  cache: "results kept to be reused",
+  history: "what happened here; trends are read from it",
+  personal: "your own: lanes, cursors, logs",
+  projection: "built from the others, rebuilt when missing",
+};
+
+/** How much is kept, by kind, and what may be deleted (NS-749). With `word`, the files behind it. */
+export function stateFrame(i: ReturnType<typeof inventory>, root: string, word?: string): Frame {
+  if (!i.dir) return { name: "STATE", about: isPure() ? "a pure run keeps no local state" : "not a git repository: hs keeps no local state here", aspects: [] };
+  const where = relative(realpathSync(root), realpathSync(dirname(i.dir))) + `/${basename(i.dir)}`;
+  const kept = i.stores.filter((s) => s.present);
+  const total = (of: StoreState[]) => human(of.reduce((n, s) => n + s.bytes, 0));
+  if (word === "other") return { name: "STATE", about: `other · in ${where}, declared by no store of this hs`, aspects: [], after: i.undeclared.length ? i.undeclared : ["nothing"] };
+  if (word !== undefined) {
+    const of = kept.filter((s) => s.class === word);
+    return {
+      name: "STATE",
+      about: `${word} · ${of.length ? `${total(of)} in ${where}` : "nothing of this kind is kept here"}`,
+      aspects: [],
+      after: of.map((s) => `${s.path}  ${human(s.bytes)}  v${s.onDisk ?? s.version}${s.newer ? " (newer than this hs: read only)" : ""}  ${s.what}`),
+    };
   }
-  if (i.undeclared.length) out.push("", `not declared by any store: ${i.undeclared.join(", ")}`);
-  out.push("", "cache is always safe to delete; history and personal state are yours; authority is re-accepted by the next hs verify.");
-  return out.join("\n");
+  const aspects = (Object.keys(KINDS) as StateClass[]).flatMap((c) => {
+    const of = kept.filter((s) => s.class === c);
+    const newer = of.filter((s) => s.newer).length;
+    return of.length ? [{ name: c, value: [total(of), KINDS[c], ...(newer ? [`${newer} written by a newer hs: read only`] : [])] }] : [];
+  });
+  if (i.undeclared.length) aspects.push({ name: "other" as StateClass, value: [`${i.undeclared.length} file${i.undeclared.length === 1 ? "" : "s"} no store declares`] });
+  return {
+    name: "STATE",
+    about: kept.length ? `${total(kept)} kept by hs in ${where}` : `nothing is kept yet in ${where}: hs verify starts it`,
+    aspects,
+    ...(kept.length ? { after: ["The cache is always safe to delete; history and personal files are yours."] } : {}),
+  };
 }

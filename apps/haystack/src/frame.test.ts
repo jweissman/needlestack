@@ -74,7 +74,7 @@ test("every word a command declares leads to a command there is", () => {
 });
 
 /** Reports that are not in the frame yet. Put one in it and take its name out; a new report starts in it. */
-const NOT_YET = ["atlas", "capabilities", "context", "decisions", "domains", "explain", "guru", "handoffs", "ideas", "plan", "profile", "state", "support", "tutor"];
+const NOT_YET = ["atlas", "decisions", "ideas"];
 
 test("the reports not in the frame are these, and only ever fewer", () => {
   const out = COMMANDS.all.filter((c) => c.mode === "show" && !c.hidden && !c.aspects).map((c) => c.name).sort();
@@ -90,13 +90,14 @@ const hs = async (words: string[]) => {
 
 beforeAll(() => {
   const write = (p: string, t: string) => (mkdirSync(join(root, p, ".."), { recursive: true }), writeFileSync(join(root, p), t));
-  write(".haystack", '[register]\nsources = ["docs/register.md"]\n\n[stream.shop]\nwhere = "capability = shop"\n\n[missions]\nregister = "docs/missions.md"\ndir = "docs/missions"\n');
+  write(".haystack", '[register]\nsources = ["docs/register.md"]\n\n[support.hello]\ncommand = "echo hello"\npermissions = ["repository:read"]\n\n[boundary.parts]\nfiles = []\nmodules = { shop = ["src/**"], till = ["till/**"] }\nallow = { shop = ["till"] }\n\n[stream.shop]\nwhere = "capability = shop"\n\n[missions]\nregister = "docs/missions.md"\ndir = "docs/missions"\n');
   write("docs/register.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| A-1 | a dozen is a tenth off | defect | open | P1 | shop |\n| A-2 | a basket | requirement | closed | P2 | shop |\n");
   write("docs/missions.md", "| id | name | state | started | target |\n|---|---|---|---|---|\n| m1-alpha-r1 | calm-heron | active | 2026-12-01 | 2026-12-31 |\n");
   write("docs/missions/1/alpha/r1/brief.md", '---\ngoal: "A shop"\ntargets:\n  - "register: no open P0"\nepics: []\ninitiatives: []\nscope: "capability = shop"\n---\n\nProse.\n');
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   write("docs/sprints/S-1.md", `# Sprint S-1: ${day(-1)} → ${day(12)}\n\n## shop\n\n- [ ] **A-1** P1 defect: a dozen\n`);
   write("src/price.ts", "export const price = 1;\n");
+  write("docs/notes.md", "# Notes\n\n- 2026-12-20T10:00:00Z (ana) Handoff (bold-otter, A-1): rewrote it by hand\n- 2026-12-20T11:00:00Z (ana) the till is slow\n");
   const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root });
   git("init", "-q", "-b", "main");
   git("add", "-A");
@@ -105,7 +106,7 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("every aspect a report shows can be typed after it", async () => {
-  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness"];
+  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness", "capabilities", "context", "domains", "explain", "guru", "handoffs", "plan", "profile", "state", "support", "tutor"];
   const typed = await Promise.all(
     framed.map(async (name) => {
       const r = await hs([name]);

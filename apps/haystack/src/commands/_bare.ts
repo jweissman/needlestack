@@ -2,7 +2,9 @@
 // one trailing line to the deeper form. A file whose name starts with _ is not itself a command. Plain text only:
 // colour is applied at the edge (style.ts). Every overview reads and runs nothing.
 
+import { basename } from "node:path";
 import { catalog } from "../capabilities.ts";
+import { clause, listed, show, type Worded } from "../frame.ts";
 import type { RunContext } from "../execute.ts";
 import { readRegister } from "../register.ts";
 
@@ -102,17 +104,32 @@ export function providerOverview(ctx: RunContext): void {
   say([...lines, "hs provider check --name NAME runs one as hs will"]);
 }
 
-/** hs explain: the capabilities it can explain. */
-export function explainOverview(ctx: RunContext, json = false): void {
+/** hs explain: the capabilities it can explain (NS-749). */
+export function explainOverview(ctx: RunContext, json: boolean, whole: boolean, command: Worded): void {
   const caps = catalog(ctx.config);
   if (json) return console.log(JSON.stringify({ schema: 1, capabilities: caps.map((c) => ({ name: c.name, description: c.description })) }, null, 2));
-  const lines = caps.map((c) => `${c.name.padEnd(20)} ${c.description ?? ""}`.trimEnd());
-  say([`${caps.length} capabilities`, ...capped(lines, "hs capabilities lists all"), "hs explain NAME says which definition wins and why"]);
+  if (whole) return say(caps.map((c) => `${c.name.padEnd(20)} ${c.description ?? ""}`.trimEnd()));
+  const names = listed(caps, (c) => c.name, "explain all", { most: 7 });
+  show({
+    name: "EXPLAIN",
+    about: `${basename(ctx.root)} · which definition of a capability wins, and why`,
+    lede: [names.filter((n) => !n.startsWith("…")).join(" · "), ...names.filter((n) => n.startsWith("…")), `Open one by its name: hs explain ${caps[0]?.name ?? "NAME"}`],
+    aspects: [],
+  }, command);
 }
 
-/** hs support: the repository's tasks, as support list. */
-export function supportOverview(ctx: RunContext): void {
+/** hs support: the repository's tasks, the first of them; hs support list has them all. */
+export function supportOverview(ctx: RunContext, command: Worded): void {
   const tasks = Object.entries(ctx.config.support ?? {});
-  if (!tasks.length) return say(["no support tasks declared: [support.NAME] command = \"…\" in .haystack, or an executable script/NAME with a '# hs: …' line, gives the repository a task of its own"]);
-  say([...tasks.map(([n, t]) => `${n.padEnd(16)} ${t.description ?? ""}${t.script ? `  (from ${t.script})` : ""}`.trimEnd()), "hs NAME runs one; hs support NAME --last shows its last receipt"]);
+  const about = tasks.length
+    ? `${basename(ctx.root)} · ${tasks.length} task${tasks.length === 1 ? "" : "s"} of this repository's own`
+    : "no support tasks yet: [support.NAME] command = \"…\" in .haystack, or a script/NAME with a '# hs: …' line, makes one";
+  show({
+    name: "SUPPORT",
+    about,
+    aspects: [],
+    ...(tasks.length
+      ? { lede: listed(tasks, ([n, t]) => `${n.padEnd(14)}  ${clause(t.description ?? (t.script ? `from ${t.script}` : ""), 60)}`.trimEnd(), "support list"), after: ["Run one with hs NAME; hs support NAME --last shows how its last run ended."] }
+      : {}),
+  }, command);
 }

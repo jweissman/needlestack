@@ -1,5 +1,7 @@
 // hs domains (NS-435): a boundary's modules as domains, with open work, violations, churn, lines and a stated risk.
 
+import { basename } from "node:path";
+import { show } from "../../frame.ts";
 import { readRegister } from "../../register.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -20,7 +22,16 @@ async function domainsRun(call: Call): Promise<number | undefined> {
     const m = D.renderMermaid(report);
     console.log(o.flags.has("markdown") ? `\`\`\`mermaid\n${m}\n\`\`\`` : m);
   } else if (json) console.log(JSON.stringify(report, null, 2));
-  else console.log(D.renderDomains(report));
+  else if (call.action === "all") console.log(D.renderDomains(report));
+  else if (call.action !== undefined) {
+    const d = report.domains.find((x) => x.module === call.action);
+    if (!d) return console.error(`hs: no domain ${call.action}: ${report.domains.map((x) => x.module).join(" · ")}`), 2;
+    return show(D.domainFrame(report, d, facts.items));
+  } else {
+    // Each domain's name is a word to type.
+    const aspects = { ...command.aspects, ...Object.fromEntries(report.domains.map((d) => [d.module, "here"])) };
+    return show(D.domainsFrame(report, basename(ctx.root)), { name: command.name, aspects });
+  }
   return 0;
 }
 
@@ -33,7 +44,8 @@ export const command: Command = {
   mode: "show",
   booleans: ["mermaid", "markdown"],
   summary: "a boundary's modules as domains: open work, violations, churn, lines, risk",
-  usage: ["domains [--boundary NAME] [--mermaid [--markdown]] [--json]", "                                      each module of a boundary with the open items placed in it (by cited files, then", "                                      capability), its violations, 30-day churn, lines and a stated risk; ranked"],
+  aspects: { all: "here" },
+  usage: ["domains all|MODULE                    the table with how it ranks; or one domain and its open items", "domains [--boundary NAME] [--mermaid [--markdown]] [--json]", "                                      each module of a boundary with the open items placed in it (by cited files, then", "                                      capability), its violations, 30-day churn, lines and a stated risk; ranked"],
   reads: ["items", "config"],
   facts: ["import", "file_change"],
   examples: ["domains", "domains --mermaid"],

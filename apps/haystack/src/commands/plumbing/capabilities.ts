@@ -1,4 +1,6 @@
+import { basename } from "node:path";
 import { catalog } from "../../capabilities.ts";
+import { listed, show } from "../../frame.ts";
 import type { Call, Command } from "../registry.ts";
 
 /** 1 was never printed: before NS-469 --json was a bare array. */
@@ -8,9 +10,20 @@ async function capabilitiesRun(call: Call): Promise<number | undefined> {
   const { json } = call;
   const ctx = await call.context();
   const all = catalog(ctx.config);
-  if (json) console.log(JSON.stringify({ schema: CAPABILITIES_SCHEMA, capabilities: all }, null, 2));
-  else for (const c of all) console.log(`${c.name.padEnd(16)} ${c.permissions.join(",").padEnd(36)} ${c.description}`);
-  return 0;
+  if (json) return console.log(JSON.stringify({ schema: CAPABILITIES_SCHEMA, capabilities: all }, null, 2)), 0;
+  const word = call.action;
+  // A word lists them, one a line with what each may do; alone, their names by where they come from (NS-749).
+  const groups = { "built-in": all.filter((c) => !c.name.startsWith("repo:")), repository: all.filter((c) => c.name.startsWith("repo:")) };
+  if (word !== undefined) {
+    for (const c of word === "all" ? all : groups[word as keyof typeof groups]) console.log(`${c.name.padEnd(16)} ${c.permissions.join(",").padEnd(36)} ${c.description}`);
+    return 0;
+  }
+  return show({
+    name: "CAPABILITIES",
+    about: `${basename(ctx.root)} · ${all.length} that hs can run here by name`,
+    aspects: Object.entries(groups).flatMap(([name, of]) => (of.length ? [{ name, value: listed(of, (c) => c.name, `capabilities ${name}`, { most: 6 }) }] : [])),
+    after: ["Each with what it may do: hs capabilities all. What one is: hs explain NAME."],
+  }, command);
 }
 
 export const command: Command = {
@@ -21,7 +34,8 @@ export const command: Command = {
   ids: { "": "capabilities.name" },
   mode: "show",
   summary: "what this repository can do",
-  usage: ["capabilities [--json]"],
+  usage: ["capabilities [--json]", "capabilities all|built-in|repository      one a line, with what each may do"],
+  aspects: { "built-in": "here", repository: "here", all: "here" },
   plumbing: { schema: CAPABILITIES_SCHEMA, json: "object", exits: { 0: "the list was written", 2: "not a use of the command, or hs failed (a message on stderr)" } },
   reads: ["config"],
   examples: ["capabilities", "capabilities --json"],

@@ -1,11 +1,15 @@
+import { basename } from "node:path";
+import { show } from "../../frame.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function tutorRun(call: Call): Promise<number | undefined> {
   const { json, action } = call;
   const ctx = await call.context();
-  const { lessons, renderLessons } = await import("../../tutor.ts");
+  const { lessons, renderLessons, tutorFrame } = await import("../../tutor.ts");
   const ls = await lessons(ctx);
-  console.log(json ? JSON.stringify(ls, null, 2) : renderLessons(ls, action === "all"));
+  if (json) console.log(JSON.stringify(ls, null, 2));
+  else if (action === "all") console.log(renderLessons(ls));
+  else return show(tutorFrame(ls, basename(ctx.root)), command, action);
   return 0;
 }
 
@@ -15,8 +19,9 @@ export const command: Command = {
   family: "adoption",
   order: 30,
   mode: "show",
-  summary: "which widgets this repository uses, and the next to adopt",
-  usage: ["tutor [all] [--json]                  which widgets this repository uses, and the next to adopt, with a snippet"],
+  summary: "which parts of hs this repository uses, and the next to adopt",
+  usage: ["tutor [--json]                        which parts of hs this repository uses, and the next to adopt, with a snippet", "tutor all|in-use|next|later           every lesson not yet taken up; or one part of the report"],
+  aspects: { "in-use": "here", next: "here", later: "here", all: "here" },
   reads: ["config"],
   examples: ["tutor", "tutor all"],
   see: ["init", "next", "ideas"],

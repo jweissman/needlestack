@@ -1,6 +1,6 @@
 # Domains: where the work and the risk sit
 
-`hs domains [--boundary NAME] [--mermaid [--markdown]] [--json]` reads a boundary's modules as the project's domains
+`hs domains [all|MODULE] [--boundary NAME] [--mermaid [--markdown]] [--json]` reads a boundary's modules as the project's domains
 ([boundaries](boundaries.md)). Nothing new is declared. Without `--boundary` it uses the first boundary that has `allow`
 edges, and says so. It reads only; the design is
 [ways of working §4](../design/2026-12-09-ways-of-working.md#4-domains-and-the-architecture-map).
@@ -31,7 +31,8 @@ Each open item (state open or active; initiatives excluded) goes to a domain, by
 pressure = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10
 ```
 
-The formula is printed with every report. A domain is `risk` at 10 or more, `watch` at 4 or more, else `ok`. Domains
+`hs domains` lists the parts with their open work, `hs domains MODULE` one of them with its items, and
+`hs domains all` the table and the formula. A domain is `risk` at 10 or more, `watch` at 4 or more, else `ok`. Domains
 are ranked by pressure (ties: more violations, then name). The report ends with a line naming the most pressed domain and why;
 `riskiestLine` in `apps/haystack/src/domains.ts` returns it for `hs stats news`.
 

@@ -6,6 +6,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
+import { clause, listed, type Frame } from "./frame.ts";
 import { headline, readiness, STATES, summaryOf, type Readiness } from "./readiness.ts";
 import { readRegister } from "./register.ts";
 
@@ -180,6 +181,24 @@ export function programConstraints(
 
 const MARK: Record<Verdict, string> = { ok: "✓", warn: "!", fail: "✗", info: "·" };
 const COLOR: Record<Verdict, string> = { ok: "38;5;114", warn: "38;5;214", fail: "1;38;5;203", info: "38;5;110" };
+
+/** The front page (NS-749): only what is not well, then how many other checks are fine and the word that lists them all. */
+export function doctorFrame(fs: Finding[], about: string): Frame {
+  const unwell = fs.filter((f) => f.verdict === "fail" || f.verdict === "warn").sort((a, b) => Number(a.verdict !== "fail") - Number(b.verdict !== "fail"));
+  const fails = unwell.filter((f) => f.verdict === "fail").length;
+  const fine = fs.length - unwell.length;
+  // `listed` says how many of them show and what has the rest.
+  const lines = listed(unwell, (f) => f.check, "doctor all", { most: 6 });
+  const more = lines.filter((l) => l.startsWith("…"));
+  const counts = [fails ? `${fails} to fix now` : "nothing to fix now", ...(unwell.length > fails ? [`${unwell.length - fails} to look at`] : [])].join(", ");
+  return {
+    name: "DOCTOR",
+    ...(fails ? { mark: "✗" as const } : unwell.length ? {} : { mark: "✓" as const }),
+    about: `${about} · ${counts}`,
+    aspects: unwell.slice(0, lines.length - more.length).map((f) => ({ name: f.check, ...(f.verdict === "fail" ? { mark: "✗" as const } : {}), value: `${clause(f.says, 90)}${f.next ? `  → ${f.next}` : ""}` })),
+    after: [...more, ...(fine ? [`${fine} ${unwell.length ? "other checks are" : "checks are"} fine: hs doctor all`] : []), `Ask it: hs doctor "what should we do first?"`],
+  };
+}
 
 export function renderFindings(fs: Finding[], color = false): string {
   const paint = (code: string, s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);

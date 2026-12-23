@@ -4,6 +4,7 @@
 
 import { asked, report, type Value } from "./asking.ts";
 import type { RunContext } from "./execute.ts";
+import { clause, draw, wrap, type Surface } from "./frame.ts";
 import { gitRaw } from "./git.ts";
 import { leading } from "./item-history.ts";
 import { laneHere, readLanes, trunkTip } from "./lanes.ts";
@@ -70,17 +71,23 @@ export async function contextOf(ctx: RunContext, words: string[], top?: number):
   return { schema: 1, about, subject, asks: `hs facts report ${name} ${Object.entries(given).map(([k, v]) => `${k}=${quoted(v)}`).join(" ")}`, parts, notes: [...notes, ...a.notes] };
 }
 
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
-export function renderContext(c: Context): string {
-  const out: string[] = [];
-  if (!c.parts.length) out.push(`nothing here speaks of ${c.subject}`);
+/** The brief, in the frame: each part under its name, a row a line, and where each comes from. */
+export function renderContext(c: Context, on: Surface = {}): string {
+  const after: string[] = [];
   for (const p of c.parts) {
-    out.push(`${p.part}${p.whole > p.rows.length ? ` (${p.rows.length} of ${p.whole})` : ""}`);
+    after.push(p.part);
     // The subject itself is said whole; what is around it, in a line each.
     // A pin's id is a slug of its claim, so its line starts with its spec.
-    for (const r of p.rows) out.push(`  ${/^(pin|proof)$/.test(p.part) ? r.source : r.id}  ${c.about === "item" && p.part === "item" ? r.says : cut(r.says.replace(/\s+/g, " "), 130)}${r.source && r.source !== r.id && !/^(pin|proof)$/.test(p.part) ? `  (${r.source})` : ""}`);
+    const spec = /^(pin|proof)$/.test(p.part);
+    for (const r of p.rows) {
+      const says = c.about === "item" && p.part === "item" ? r.says : clause(r.says.replace(/\s+/g, " "), 100);
+      // A long row goes on further in than the next one starts.
+      const [first, ...rest] = wrap(`${spec ? r.source : r.id}  ${says}${r.source && r.source !== r.id && !spec ? `  (${r.source})` : ""}`, on.columns ? on.columns - 8 : Infinity);
+      after.push(`  ${first}`, ...rest.map((l) => `      ${l}`));
+    }
+    // The question brought only the first of them.
+    if (p.whole > p.rows.length) after.push(`  … ${p.whole - p.rows.length} more: hs context ${c.subject} --top ${p.whole}`);
   }
-  out.push("", ...c.notes.map((n) => `· ${n}`), `· asked: ${c.asks}`);
-  return out.join("\n");
+  after.push(...c.notes.map((n) => `· ${n}`), `· asked: ${c.asks}`);
+  return draw({ name: "CONTEXT", about: c.parts.length ? c.subject : `nothing here speaks of ${c.subject}`, aspects: [], after }, undefined, on);
 }
