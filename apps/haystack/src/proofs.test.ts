@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { specResults } from "./pins.ts";
-import { known, predictions, run } from "./proofs.ts";
+import { known, predictions, run, World } from "./proofs.ts";
 
 let root = "";
 const put = (path: string, text: string) => {
@@ -200,4 +200,30 @@ test("a report's tests are named as a pin names them, and one name shared by two
     "a.test.ts": { ms: 500, tests: { "out > in > it > x": "passed", "out > in > it > s": "skipped", "out > in > it > two": "failed" } },
     "b.test.ts": { ms: 0, tests: {} },
   });
+});
+
+test("a folder listed once answers every pattern as a scan of it would (NS-765)", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "hs-match-")));
+  try {
+    for (const f of ["a.ts", "src/a.ts", "src/b.test.ts", "src/deep/er/c.ts", "src/deep/c.md", "src/.hid/x.ts", "src/.env.ts", "srcs/z.ts", "docs/[x]/y.md"]) {
+      mkdirSync(join(dir, f, ".."), { recursive: true });
+      writeFileSync(join(dir, f), "");
+    }
+    const patterns = ["**/*.ts", "src/**/*.ts", "src/deep/**/*", "src/**", "src/deep/er/**/*.{ts,md}", "src/**/{.env,a}.ts", "src/**/[.]env.ts", "src/**/.hid/*.ts", "**/deep/*.md", "*.ts", "src/*.ts", "docs/\\[x\\]/**/*.md", "src/**/!(a).ts", "!src/**/*.ts", "none/**/*.ts", "./src/**/*.ts", "**/s*/**/*.ts"];
+    const options = [{}, { dot: false }, { dot: true }, { onlyFiles: false }, { absolute: true }];
+    // One world for all, so that a folder listed for one pattern answers the next; and in both orders, wide first and narrow first.
+    for (const order of [patterns, patterns.toReversed()]) {
+      const world = new World(dir);
+      for (const o of options) for (const p of order) {
+        const scanned = () => [...new Bun.Glob(p).scanSync({ ...o, cwd: dir })].sort();
+        let want: string[] | string;
+        try { want = scanned(); } catch (e) { want = (e as { code?: string }).code ?? "threw"; }
+        let got: string[] | string;
+        try { got = world.matching(dir, p, o).sort(); } catch (e) { got = (e as { code?: string }).code ?? "threw"; }
+        expect({ p, o, got }).toEqual({ p, o, got: want });
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

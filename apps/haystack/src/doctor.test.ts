@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { LIMITS, limitsOf, programConstraints } from "./doctor.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LIMITS, limitsOf, packsOf, programConstraints } from "./doctor.ts";
 
 test("program constraints: too many initiatives, work waiting on a person, and intake over budget are said, never gated (NS-307)", () => {
   const now = new Date("2026-12-07T12:00:00Z");
@@ -21,4 +24,21 @@ test("program constraints: too many initiatives, work waiting on a person, and i
   const calm = programConstraints(items.slice(1), { opened: [], closed: [] }, [], LIMITS, now);
   expect(calm.map((x) => x.verdict)).toEqual(["ok", "ok", "ok"]);
   expect(limitsOf({ doctor: { initiatives: 5 } } as never)).toEqual({ ...LIMITS, initiatives: 5 });
+});
+
+test("many packs with no index over them is said, with the command that writes one (NS-765)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-packs-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
+    const packs = join(dir, ".git/objects/pack");
+    for (let i = 0; i < 50; i++) writeFileSync(join(packs, `pack-${i}.pack`), "");
+    expect(packsOf(dir)).toBeUndefined();
+    writeFileSync(join(packs, "pack-50.pack"), "");
+    expect(packsOf(dir)).toMatchObject({ verdict: "warn", next: "git multi-pack-index write" });
+    expect(packsOf(dir)!.says).toStartWith("51 packs");
+    writeFileSync(join(packs, "multi-pack-index"), "");
+    expect(packsOf(dir)).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -3,7 +3,7 @@
 // notes), and says what to do about each. Asked a question (hs doctor "why are we strained?"), it answers in a
 // few lines from those findings, through a local model, and only from them. It takes no actions.
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
 import { projectHealth, type Health } from "./health.ts";
@@ -21,6 +21,22 @@ export interface Finding {
 
 const days = (a: string, b: Date) => Math.floor((b.getTime() - Date.parse(a)) / 86_400_000);
 
+const MANY_PACKS = 50; // git's own gc gathers packs past this many (gc.autoPackLimit)
+
+/**
+ * A clone that gathered many packs (a partial clone does, one for each fetch) makes every git command open each of them: on a real
+ * adopter's 1,827, git status took 0.6 s, and 0.1 s once one index covered them all (NS-765).
+ */
+export function packsOf(root: string): Finding | undefined {
+  const asked = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-path", "objects/pack"], { cwd: root, stderr: "ignore" });
+  const dir = asked.stdout.toString().trim();
+  if (asked.exitCode || !existsSync(dir)) return undefined;
+  const names = readdirSync(dir);
+  const packs = names.filter((n) => n.endsWith(".pack")).length;
+  if (packs <= MANY_PACKS || names.includes("multi-pack-index") || names.includes("multi-pack-index.d")) return undefined;
+  return { check: "git", verdict: "warn", says: `${packs} packs and no index over them: every git command opens each one, and hs waits for git`, next: "git multi-pack-index write" };
+}
+
 export async function examine(ctx: RunContext, now = new Date()): Promise<{ findings: Finding[]; health: Omit<Health, never> }> {
   const out: Finding[] = [];
   const add = (f: Finding) => out.push(f);
@@ -37,6 +53,9 @@ export async function examine(ctx: RunContext, now = new Date()): Promise<{ find
   );
   const { ledgerPath } = await import("./ledger.ts");
   if (!ledgerPath(ctx.root)) add({ check: "ledger", verdict: "warn", says: "not a git repository: readings and receipts have nowhere to live", next: "git init" });
+
+  const packs = packsOf(ctx.root);
+  if (packs) add(packs);
 
   // The gates: when verify last ran, and whether at HEAD.
   const { stats } = await import("./stats.ts");

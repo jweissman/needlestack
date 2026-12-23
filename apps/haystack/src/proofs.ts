@@ -64,7 +64,7 @@ function load(root: string): Store {
 const sha = (b: string | Uint8Array) => new Bun.CryptoHasher("sha1").update(b).digest("hex").slice(0, 20);
 
 /** The world as a spec's inputs see it, each looked at once. */
-class World {
+export class World {
   private seen = new Map<string, string>();
   private hashes: ReturnType<typeof fileHashes>;
   constructor(readonly root: string) {
@@ -91,7 +91,7 @@ class World {
     try {
       if (how === "g") {
         const [cwd, pattern, options] = JSON.parse(path) as [string, string, object];
-        return sha([...new Bun.Glob(pattern).scanSync({ ...options, cwd: this.at(cwd) })].sort().join("\n"));
+        return sha(this.matching(this.at(cwd), pattern, options).sort().join("\n"));
       }
       const at = this.at(path);
       const st = statSync(at, { bigint: true });
@@ -100,6 +100,28 @@ class World {
     } catch (e) {
       return ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "") ? "absent" : "unreadable";
     }
+  }
+  private folders = new Map<string, string[]>();
+  /**
+   * What Bun.Glob would find. The specs of a real adopter ask 68 patterns of the same few folders, and each walked them again: a folder is
+   * listed once and its patterns are matched against that (NS-765). Anything but a plain pattern with ** is scanned as it was. Where a match and a scan
+   * ever differed, the spec would run again, never be skipped.
+   */
+  matching(cwd: string, pattern: string, options: object): string[] {
+    const parts = pattern.split("/");
+    const from = parts.findIndex((p) => /[*?[{\\!]/.test(p));
+    const plain = parts[from] === "**" && !parts.some((p) => p === "" || /(^|[{,[])\./.test(p)) && Object.entries(options).every(([k, v]) => k === "dot" && v === false);
+    if (!plain) return [...new Bun.Glob(pattern).scanSync({ ...options, cwd })];
+    const base = parts.slice(0, from).join("/");
+    // A folder listed for another pattern holds this one's too.
+    let up = base;
+    while (up && !this.folders.has(`${cwd}\0${up}`)) up = up.includes("/") ? up.slice(0, up.lastIndexOf("/")) : "";
+    const at = this.folders.has(`${cwd}\0${up}`) ? up : base;
+    const key = `${cwd}\0${at}`;
+    let names = this.folders.get(key);
+    if (!names) this.folders.set(key, (names = [...new Bun.Glob(`${at ? `${at}/` : ""}**/*`).scanSync({ cwd })]));
+    const glob = new Bun.Glob(pattern);
+    return names.filter((n) => glob.match(n));
   }
   private read = new Map<string, string>();
   text(path: string): string {
@@ -317,13 +339,28 @@ class Changes {
   }
 }
 
-function judge(world: World, store: Store, changes: Changes, spec: string): Known {
+/**
+ * Which inputs are not as they were, each asked of the disk once and then known by its number: the specs of a real adopter name
+ * 18,000 inputs two million times, and a look through a map of long names for each was most of what a lookup cost (NS-765).
+ */
+function movedIn(world: World, store: Store): (input: number) => boolean {
+  const said = new Uint8Array(store.inputs.length); // 0 not asked, 1 as it was, 2 moved
+  return (i) => {
+    if (!said[i]) {
+      const [how, path, was] = store.inputs[i]!;
+      said[i] = world.state(how, path) === was ? 1 : 2;
+    }
+    return said[i] === 2;
+  };
+}
+
+function judge(world: World, store: Store, changes: Changes, moves: (input: number) => boolean, spec: string): Known {
   const k = Object.hasOwn(store.specs, spec) ? store.specs[spec]! : undefined;
   if (!existsSync(world.at(spec))) return { spec, state: "must run", why: "there is no such file" };
   if (!k) return { spec, state: "must run", why: "no recorded run" };
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
   if (k.open) return { spec, state: "must run", why: k.open, last };
-  const changed = k.inputs.map((i) => ({ i, input: store.inputs[i]! })).filter(({ input: [how, path, was] }) => world.state(how, path) !== was);
+  const changed = k.inputs.filter(moves).map((i) => ({ i, input: store.inputs[i]! }));
   const plain = changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : path));
   // What a change to code concerns is dear to work out: it is asked only when nothing else has settled that the spec must run (NS-732).
   const moved = [...plain, ...changed.filter(({ input: [how] }) => how === "m").flatMap(({ i, input: [, path] }) => (plain.length ? path : (changes.concern(i) ?? [])))];
@@ -337,7 +374,8 @@ export function known(root: string, specs?: string[], also: string[] = []): { sp
   const world = new World(root);
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
   const changes = new Changes(world, store);
-  const judged = names.map((s) => judge(world, store, changes, s));
+  const moves = movedIn(world, store);
+  const judged = names.map((s) => judge(world, store, changes, moves, s));
   changes.close();
   world.keep();
   return { specs: judged, tests: (s) => (Object.hasOwn(store.specs, s) ? store.specs[s]!.tests : {}) };

@@ -29,6 +29,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a command that only reads asks git for the status once, and again only after something it ran → apps/haystack/src/status-once.test.ts › `hs pins and hs ratchets ask git for the status once, and again only after something they ran`
   - pin: a spec is proved only while everything it read is as it was → apps/haystack/src/proofs.test.ts › `a spec that passed is proved while everything it read is as it was, and each way of reading is seen`
   - pin: a spec whose inputs cannot all be seen always runs → apps/haystack/src/proofs.test.ts › `a spec whose inputs cannot all be seen always runs, and says why`
+  - pin: a folder listed once answers every pattern as a scan of it would → apps/haystack/src/proofs.test.ts › `a folder listed once answers every pattern as a scan of it would (NS-765)`
   - pin: only specs that are due run, once ten full runs were right, and never in CI → apps/haystack/src/proofs.test.ts › `only specs that are due run, and only after ten full runs that were right: never in CI, nor for 30 days after a wrong one`
   - pin: a changed function makes due the specs that ran it and no other → apps/haystack/src/proofs-reach.test.ts › `a changed function unproves the specs that ran it and no other, though every spec loaded its module (NS-677)`
   - pin: a shared run proves a spec again and learns what it newly calls → apps/haystack/src/proofs-reach.test.ts › `a shared run proves a spec again, and learns what it newly calls (NS-678)`
@@ -208,6 +209,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the board shows columns by state with icons, urgent first → apps/haystack/src/ceremonies.test.ts › `the board: columns by state with icons, urgent first; by owner when asked`
   - pin: the doctor answers only from its findings → apps/haystack/src/ceremonies.test.ts › the doctor answers from its findings through a local model, and only says what they say
   - pin: the doctor says when the program spreads: initiatives over the limit, work waiting on a person, intake over budget → apps/haystack/src/doctor.test.ts › `program constraints: too many initiatives, work waiting on a person, and intake over budget are said, never gated (NS-307)`
+  - pin: the doctor says when a clone's many packs slow every git command, and what to run → apps/haystack/src/doctor.test.ts › `many packs with no index over them is said, with the command that writes one (NS-765)`
   - pin: the guru finds critical paths and labels a sketch as inference → apps/haystack/src/ceremonies.test.ts › `the guru: the longest chain of open needs per initiative, first step first, with a person's decisions; a sketch is labelled inference`
   - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
 
