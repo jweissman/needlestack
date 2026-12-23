@@ -132,6 +132,20 @@ export interface Pick {
   prevalence: number;
   score: number;
   why: string[];
+  /** NS-706: what says some of it may be done already, when something does. */
+  begun?: string;
+}
+
+/** Marks the picks that later commits or closed items already name, from the rows of the report `begun`. */
+export function markBegun(picks: Pick[], rows: { id: string; commits: number; last_commit: string | null; closed_items: string | null }[]): Pick[] {
+  const by = new Map(rows.map((r) => [r.id, r]));
+  return picks.map((p) => {
+    const r = by.get(p.id);
+    if (!r) return p;
+    const cited = r.closed_items?.split(" ") ?? [];
+    const last = r.last_commit ?? "";
+    return { ...p, begun: [r.commits ? `${r.commits} commit${r.commits === 1 ? "" : "s"} since it was filed name${r.commits === 1 ? "s" : ""} it, the last "${last.length > 70 ? `${last.slice(0, 69)}…` : last}"` : "", cited.length ? `closed ${cited.slice(0, 3).join(", ")}${cited.length > 3 ? ` and ${cited.length - 3} more` : ""} cite${cited.length === 1 ? "s" : ""} it` : ""].filter(Boolean).join("; ") };
+  });
 }
 
 export interface SprintSignals {
@@ -252,7 +266,7 @@ export function renderSprintFile(id: string, start: Date, config: HaystackConfig
     const about = streams.find((s) => s.name === name)?.about;
     out.push(`## ${name}${about ? ` — ${about}` : ""}`, "");
     if (exits[name]) out.push(`**Exit:** ${exits[name]}`, "");
-    for (const p of picks) out.push(`- [ ] **${p.id}** ${p.pri} ${p.kind}${p.for === "human" ? " · a person's" : ""}: ${p.what}  `, `  _${p.severity} × ${p.prevalence} = ${p.score}: ${p.why.join(", ")}_`);
+    for (const p of picks) out.push(`- [ ] **${p.id}** ${p.pri} ${p.kind}${p.for === "human" ? " · a person's" : ""}: ${p.what}  `, `  _${p.severity} × ${p.prevalence} = ${p.score}: ${p.why.join(", ")}_`, ...(p.begun ? [`  _look first at what is left: ${p.begun} → hs context ${p.id}_`] : []));
     out.push("");
   }
   return out.join("\n");

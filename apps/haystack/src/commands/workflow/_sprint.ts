@@ -38,7 +38,10 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const lookalikes = new Map<string, number>();
     for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
     const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
-    return S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
+    const picks = S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
+    // NS-706: what is planned as work is still work. Outside git there is no history to say so.
+    const { asked, report } = await import("../../asking.ts");
+    return S.markBegun(picks, ((await asked(ctx, report(ctx, "begun").sql))?.rows ?? []) as Parameters<typeof S.markBegun>[1]);
   };
   if (action === "plan") {
     const picks = await ranked();

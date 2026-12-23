@@ -9,8 +9,9 @@ import { contextOf, itemHere, renderContext, type Context } from "./context.ts";
 import { termsOf } from "./terms.ts";
 
 let root: string;
+let hour = 10; // each commit an hour after the last
 const git = (...a: string[]) => {
-  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdin: "ignore", stderr: "pipe" });
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdin: "ignore", stderr: "pipe", env: { ...process.env, GIT_COMMITTER_DATE: `2026-02-03T${hour}:00:00Z`, GIT_AUTHOR_DATE: `2026-02-03T${hour}:00:00Z` } });
   if (r.exitCode) throw new Error(r.stderr.toString());
 };
 const write = (path: string, text: string) => (mkdirSync(dirname(join(root, path)), { recursive: true }), writeFileSync(join(root, path), text));
@@ -18,6 +19,7 @@ const commit = (subject: string, files: Record<string, string>) => {
   for (const [p, t] of Object.entries(files)) write(p, t);
   git("add", "-A");
   git("commit", "-qm", subject);
+  hour++;
 };
 const brief = async (...words: string[]) => (await contextOf({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" }, words))!;
 const ids = (c: Context, part: string) => c.parts.find((p) => p.part === part)?.rows.map((r) => r.id) ?? [];
@@ -91,6 +93,17 @@ test("alone, it is about the item a branch's commits lead with; on the trunk not
   commit("K-4: tidied", { "src/oven.ts": "export const oven = 2;\n" });
   expect(await itemHere(await ctx())).toBe("K-4");
   git("checkout", "-q", "main");
+});
+
+test("a plan says which candidates later commits or closed items already name (NS-706)", async () => {
+  const plan = () => Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, "sprint", "plan"], { cwd: root, stdin: "ignore" }).stdout.toString();
+  write(".haystack", `${await Bun.file(join(root, ".haystack")).text()}\n[stream.all]\nwhere = "kind = requirement"\n`);
+  const text = plan();
+  expect(text).toContain('look first at what is left: 1 commit since it was filed names it, the last "K-3: first try" → hs context K-3');
+  expect(text.match(/look first/g)).toHaveLength(1); // nobody has begun K-4 on the trunk
+  write("docs/register.md", (await Bun.file(join(root, "docs/register.md")).text()).replace("| The oven heats evenly |", "| The oven heats evenly, which K-4 asked |"));
+  expect(plan()).toContain("look first at what is left: closed K-1 cites it → hs context K-4");
+  git("checkout", "-q", "--", ".");
 });
 
 test("a text's words: common ones left out, plurals as their singular", () => expect(termsOf("The caches, and which entries pass?")).toEqual(["cache", "entry", "pass"]));

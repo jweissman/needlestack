@@ -13,6 +13,8 @@ without splitting the world into flags.
   - Severity is priority, with defects weighted half again.
   - Prevalence is how widespread the problem is: other open items in the same
     area, look-alikes, what it unblocks, nominations, and notes that mention it.
+  - An item that commits since it was filed name, or that a closed item cites, says so on a line of its own (NS-706): look at what is left of it
+    ([`hs context`](context.md)) before planning it as work. `hs facts report begun` lists them all.
 - **People edit the file freely.** While it runs, its items rise in every plan.
 - **`hs sprint retro [S-N] [--answers FILE] [--apply] [--json]`** is the sprint's
   retro (default: the running sprint). It prints a report computed from what
