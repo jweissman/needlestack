@@ -2,6 +2,41 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.24 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.24/install.sh | sh`
+
+### Enhancements
+
+- NS-738: A refresh of the GitHub mirror that finds nothing new leaves no record, so 'last refreshed' is the newest…
+- NS-740: slow-reds: the spec files red and over 5,000 ms in each of the last three scheduled runs of a workflow, with…
+- NS-741: A copy of facts is tested by rebuilding it from its sources after each kind of change and comparing the two…
+
+### Fixes
+
+- NS-734: hs facts keeps old rows when a log is replaced by one of the same length and the same first 256 bytes.…
+- NS-735: Questions asked together (askedAll) each open facts.db again, and so do an answer's CI caveats, so one batch…
+- NS-736: Which tables a question needs is guessed from its words: select 'ci_run' as label makes a warehouse and adds…
+- NS-737: A JUnit suite with no time is recorded as 0 ms, the same as a measured zero: junit() gives 0, 0 and 5001 ms…
+- NS-739: A read that may not start a provider says 'as accepted at REV' of every provider's result, also of one…
+- NS-742: Commands that bring the warehouse up to date at once each add the same new commits: after one commit, three…
+- NS-743: hs repo hangs for ever: in a partial clone (git clone --filter=blob:none) git asks the remote for each old…
+- NS-744: hs does not explain itself: hs health gives debt 100 where nobody ever recorded any, and names cold tests…
+
+Commits since v0.3.23:
+
+- 24f94fc S-29's retro, its action NS-746, and NS-745 from the owner; baselines after the landing
+- 11be207 Land NS-743 NS-744: close their register items
+- aede682 NS-743 NS-744: no read waits for a remote, and hs explains its meter and its own words
+- e7dd965 File NS-743 and NS-744, both from the owner, and take them into S-29
+- a0b148c Baselines after S-29's landing: 16 more tests, 10 more identities
+- bbd979c Land NS-741 NS-742 NS-740 NS-737 NS-738 NS-734 NS-735 NS-736 NS-739: close their register items
+- 5cc70eb NS-741 NS-742: every copy of facts is held to what reading again says; commands at once no longer add a commit twice
+- 7eeb399 NS-740: the spec files red and slow in each of the last three nightlies, confirmed or not known and why, through every layer
+- 148c30c NS-737 NS-738: a test file's time says how it is known, a report says whose attempt it is, and each look at GitHub is kept
+- e0e6e22 NS-734 NS-735 NS-736 NS-739: adding to the warehouse equals rebuilding it, a batch of questions sees one state, and only what a question reads is loaded
+- 1b13383 Close S-28 on v0.3.23; plan S-29: the database's answers can be trusted
+
 ## v0.3.23 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.23/install.sh | sh`
