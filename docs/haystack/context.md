@@ -24,7 +24,7 @@ can ask it again or change it. `--top N` shows more of each part and `--json` ke
 ## As an agent's tool
 
 `hs mcp` offers `context` and `assess` (what this change affects and what proves it) beside the other reading tools. The server is one warm process, so a second question costs no start: on this repository
-(714 items, 2026-12-22) `register_show` answers in 3 ms, `atlas` in 7, a path's brief in about 100 and an item's in about 150. Each answer is read from the files as they are when it is
+(714 items, 2026-12-22) `register_show` answers in 3 ms, `atlas` in 7, a brief in about 180 (the first question of a session takes some 100 more). Each answer is read from the files as they are when it is
 asked, so an edit between two questions shows in the second. What writes is behind a grant of its own, given when a
 person starts the server:
 

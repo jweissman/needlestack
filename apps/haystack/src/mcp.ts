@@ -18,6 +18,7 @@ import { sprintLift } from "./sprint.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
 import { registryTools } from "./mcp-registry.ts";
+import { sealed } from "./observation.ts";
 import type { Registry } from "./commands/registry.ts";
 
 /** The registry's read commands become tools only when the caller passes the registry (hs mcp passes Call.commands). */
@@ -25,6 +26,8 @@ export interface McpOptions {
   grants: Grant[];
   version: string;
   commands?: Registry;
+  /** Makes the context a call is answered from (NS-707): a session outlives the commit and the .haystack it started with. */
+  context?: () => Promise<RunContext>;
 }
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
@@ -34,6 +37,8 @@ export const GRANTS = ["read", "register", "landing", "note"] as const;
 export type Grant = (typeof GRANTS)[number];
 
 const READ_ONLY = ["repository:read"];
+/** The tools that run or change something here. A note is only words. */
+const DOES = new Set(["run_capability", "register_add", "register_set", "landing_enqueue"]);
 
 interface Tool {
   name: string;
@@ -231,6 +236,20 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
   const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
   const fail = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
+  /**
+   * The tool as of now. Every call reads the revision and the configuration again, so a receipt names the commit it judged.
+   * What the session may do stays what it was when a person started it: once .haystack differs, the tools only read, and start
+   * no provider, or an agent could write itself a command and run it.
+   */
+  const current = async (name: string): Promise<Tool | undefined> => {
+    const now = await opts.context?.();
+    if (!now) return available.find((t) => t.name === name);
+    const same = now.configText === ctx.configText;
+    const tool = tools(same ? now : sealed(now), opts.grants, opts.commands).find((t) => t.name === name);
+    if (tool && !same && DOES.has(name)) return { ...tool, call: async () => { throw new Error(`.haystack changed since this server started, and what it may do was settled then: restart it to use ${name}`); } };
+    return tool;
+  };
+
   return async function handle(msg: { id?: unknown; method?: string; params?: any }): Promise<unknown> {
     const { id, method, params } = msg;
     if (id === undefined) return null;
@@ -244,7 +263,8 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
     if (method === "ping") return reply(id, {});
     if (method === "tools/list") return reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
     if (method === "tools/call") {
-      const tool = available.find((t) => t.name === params?.name);
+      const tool = await current(String(params?.name)).catch((e: Error) => e);
+      if (tool instanceof Error) return reply(id, { content: [{ type: "text", text: tool.message }], isError: true });
       if (!tool) return reply(id, { content: [{ type: "text", text: `no tool ${params?.name}` }], isError: true });
       try {
         const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };

@@ -214,3 +214,31 @@ test("the front door: a brief and an assessment read; each thing an agent may wr
   expect(await Bun.file(join(root, "docs/register.md")).text()).toContain("| W-3 | Widgets glow after they spin | requirement | closed |");
   expect(not.result.content[0].text).toBe("no tool landing_enqueue");
 });
+
+test("a long session answers for the commit and the files as they are, and does nothing under a changed .haystack (NS-707)", async () => {
+  const here = await mkdtemp(join(tmpdir(), "hs-mcp-warm-"));
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: here, stdin: "ignore" }).stdout.toString().trim();
+  const table = (rows: string) => `| ID | What | Kind | State | Pri |\n| --- | --- | --- | --- | --- |\n${rows}`;
+  await Bun.write(join(here, ".haystack"), '[register]\nsources = ["a.md"]\n');
+  await Bun.write(join(here, "a.md"), table("| A-1 | one | defect | open | P1 |\n"));
+  git("init", "-q", "-b", "main"), git("add", "-A"), git("commit", "-qm", "start");
+  const p = Bun.spawn([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", here, "mcp", "--grant", "read,register"], { cwd: here, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  try {
+    const lines = (async function* () { let rest = ""; for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) { const all = (rest + c).split("\n"); rest = all.pop()!; yield* all; } })();
+    const ask = async (name: string, args: Record<string, unknown> = {}) => (p.stdin.write(`${JSON.stringify(call(1, name, args))}\n`), p.stdin.flush(), JSON.parse((await lines.next()).value!));
+    const verify = async () => ask("run_capability", { name: "verify" });
+    expect(body(await verify()).revision).toBe(git("rev-parse", "--short", "HEAD"));
+    await Bun.write(join(here, "b.md"), table("| B-1 | two | defect | open | P1 |\n"));
+    git("add", "-A"), git("commit", "-qm", "A-1: more");
+    expect(body(await verify()).revision).toBe(git("rev-parse", "--short", "HEAD"));
+
+    await Bun.write(join(here, ".haystack"), '[register]\nsources = ["a.md", "b.md"]\n\n[support.mine]\ncommand = "touch ran"\npermissions = ["repository:read"]\n');
+    expect(body(await ask("context", { args: ["B-1"] })).subject).toBe("B-1"); // what is read is read from it
+    for (const [name, args] of [["run_capability", { name: "mine" }], ["register_set", { id: "A-1", state: "closed" }]] as const) expect((await ask(name, args)).result.content[0].text).toContain(".haystack changed since this server started");
+    expect(await Bun.file(join(here, "ran")).exists()).toBe(false);
+  } finally {
+    p.kill();
+    await p.exited;
+    await rm(here, { recursive: true, force: true });
+  }
+}, 20_000);
