@@ -870,7 +870,7 @@ export interface Verification {
 }
 
 /** A pin's failure in words; a provider's fault says what went wrong (a missing ID, a summary that disagrees). */
-export const pinReason = (p: PinResult) => `${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`;
+export const pinReason = (p: PinResult) => p.error ? `${p.name} was not judged: ${p.error}` : `${p.name} does not hold${p.name.startsWith("provider:") && p.detail?.length ? `: ${p.detail.join("; ")}` : ""}`;
 
 /**
  * The one judgment of a ratchet reading (NS-399): regressed fails, could-not-measure is unknown, everything else holds.

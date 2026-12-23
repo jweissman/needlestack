@@ -80,14 +80,14 @@ function pinFailure(line: string, dflt: Failure["mark"]): Failure[] {
 }
 
 function pinFailureOne(line: string, dflt: Failure["mark"]): Failure {
-  const m = line.match(/^(?:pin: )?(\S+) (does not hold|has a stale run|was never run)(?:: (.*))?$/s);
+  const m = line.match(/^(?:pin: )?(\S+) (does not hold|was not judged|has a stale run|was never run)(?:: (.*))?$/s);
   if (!m) return { mark: dflt, claim: line.replace(/^pin: /, "") };
   const [, name, how, rest] = m as unknown as [string, string, string, string | undefined];
   const p = seen.pins.get(name);
   // A pin with no claim of its own is its name: said once, not twice.
   const claim = p?.description || `pin ${name}`;
   const id = p?.description ? `pin ${name}` : undefined;
-  if (how !== "does not hold") return { mark: "?", claim, id, reason: `${how}${rest ? `: ${rest}` : ""}` };
+  if (how !== "does not hold" && !(how === "was not judged" && p)) return { mark: "?", claim, id, reason: `${how}${rest ? `: ${rest}` : ""}` };
   if (p) return { mark: p.error ? "?" : "✗", claim, id, reason: pinReasonWords(p.detail, p.error, p.proof) };
   return { mark: dflt, claim, id, ...(rest ? { reason: rest } : {}) };
 }

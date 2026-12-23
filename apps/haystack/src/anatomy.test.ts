@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pinReason } from "./execute.ts";
 import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/haystack");
@@ -176,4 +177,10 @@ test("a pin held only by a reference says so on hs pin NAME, and a spool write l
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("a pin that could not be judged says so and why, never that it does not hold", () => {
+  const unseen = { name: "bun", holds: false, detail: [], error: "not observed here; `hs pin bun --run` observes it" };
+  expect(pinReason(unseen)).toBe("bun was not judged: not observed here; `hs pin bun --run` observes it");
+  expect(pinReason({ name: "bun", holds: false, detail: [] })).toBe("bun does not hold");
 });
