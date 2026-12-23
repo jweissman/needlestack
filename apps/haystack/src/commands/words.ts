@@ -2,7 +2,8 @@
 // unknown flag is (NS-467): an answer to a question nobody asked, with exit 0, is worse than none.
 
 import { nearest } from "../requirements.ts";
-import type { Command } from "./registry.ts";
+import type { Options } from "./kit.ts";
+import { takesWord, type Command } from "./registry.ts";
 
 /** One place in a synopsis: the words it may be, or any word where it is a NAME. `rest`: it takes all that follow (free text, or ...). */
 interface Slot {
@@ -91,4 +92,11 @@ export function unknownWord(c: Command, words: string[]): string | undefined {
   const asked = /[=<>]/.test(bad) && c.usage.some((l) => l.includes("--where")) ? '\n  a condition is --where "FIELD = VALUE"' : "";
   const said = ["hs", c.name, ...before].join(" ");
   return `hs: ${said} does not take "${bad}"${near ? ` (did you mean ${near}?)` : ""}\n  ${known.length ? `it takes: ${known.join(" · ")}` : "it takes no more words"}${asked}\n  hs help ${c.name} is its page`;
+}
+
+/** What a run is noted as (invocations.ts): the command, the verb its usage teaches and the names of its flags, never what was typed (NS-401). */
+export function shapeOf(c: Command, o: Options): { command: string; flags: string } {
+  const verb = o.words[1];
+  const taught = verb && /^[a-z][a-z-]*$/.test(verb) && takesWord(c, verb);
+  return { command: taught ? `${c.name} ${verb}` : c.name, flags: [...new Set([...o.flags, ...o.values.keys()])].filter((f) => f !== "root").sort().join(" ") };
 }

@@ -6,8 +6,6 @@
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Options } from "./commands/kit.ts";
-import { takesWord, type Command } from "./commands/registry.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { isPure } from "./state.ts";
 
@@ -52,12 +50,6 @@ export function noteStart(root: string, shape: { command: string; flags: string 
     }
     writeFileSync(join(running, String(process.pid)), `${JSON.stringify({ at: new Date().toISOString(), ...shape, answered: "typescript", ms: null, code: null })}\n`);
   } catch {}
-}
-
-export function shapeOf(c: Command, o: Options): { command: string; flags: string } {
-  const verb = o.words[1];
-  const taught = verb && /^[a-z][a-z-]*$/.test(verb) && takesWord(c, verb);
-  return { command: taught ? `${c.name} ${verb}` : c.name, flags: [...new Set([...o.flags, ...o.values.keys()])].filter((f) => f !== "root").sort().join(" ") };
 }
 
 /** Keeps the line; never fails a command, and never makes the directory. */

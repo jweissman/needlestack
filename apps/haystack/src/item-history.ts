@@ -14,7 +14,7 @@ import { gitOk } from "./git.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
 import { blobs, fetchVersions, git, isPartial, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
-import { trunkTip } from "./lanes.ts";
+import { trunkTip } from "./git-trunk.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
 import { expandSources, normalize, providerRows } from "./register.ts";

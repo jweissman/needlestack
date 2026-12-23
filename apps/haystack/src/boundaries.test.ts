@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBoundary, importsOf, knots, mermaidBoundary, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
+import { checkBoundary, importsOf, knots, mermaidBoundary, moduleOf, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-bounds-"))));
@@ -142,3 +142,14 @@ test("a boundary says how much it leaves unjudged, and one that reads nothing ha
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("every file of hs is in a layer, so the layers judge every import; an unplaced file is named here (NS-754)", async () => {
+  const here = join(import.meta.dir, "../../..");
+  const layers = (Bun.TOML.parse(await Bun.file(join(here, ".haystack")).text()) as { boundary: { layers: BoundaryConfig } }).boundary.layers;
+  const unplaced = [...new Bun.Glob("apps/haystack/src/**/*.ts").scanSync({ cwd: here })].filter((f) => !f.endsWith(".test.ts") && !moduleOf(f, layers.modules));
+  expect(unplaced.sort()).toEqual([]);
+  expect((await checkBoundary(here, "layers", layers)).unjudged).toEqual({ imports: 0, files: 0 });
+  // The command surface is at the top: nothing under it may import it.
+  expect(Object.entries(layers.allow ?? {}).filter(([, may]) => may.includes("commands"))).toEqual([]);
+});
+
