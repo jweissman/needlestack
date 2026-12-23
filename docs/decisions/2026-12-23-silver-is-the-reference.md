@@ -42,3 +42,7 @@ that may not start a provider calls every result "accepted", also one that never
 
 Moving all modules into layer folders, a language of views over reports, keeping current tables between commands, and filling tables from Rust (NS-673).
 Parsing current state again costs about 30 ms a command on Kyrie, so none of these pays yet.
+
+**2026-12-23, corrected.** Two reads of a person's day do open the warehouse, since only history can answer them: `hs stats register` (the age and
+pace of the work, NS-745) and `hs repo` (its hotspots). Bare `hs`, `hs next`, `hs register`, `hs sprint` and plain `hs stats` still open none; a test
+holds that for all but `hs sprint`.

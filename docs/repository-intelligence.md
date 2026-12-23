@@ -1,5 +1,7 @@
 # Repository intelligence
 
+> **History.** Written for needle, which is retired ([decision](decisions/2026-12-17-retire-needle.md)); kept as it was. What is so now: [docs/haystack](haystack/README.md) and [the ontology](ontology.md).
+
 _Status: research direction; initial implementation should collect evidence
 before attempting broad inference._
 

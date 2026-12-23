@@ -629,7 +629,7 @@ export function explain(ctx: RunContext, name: string, json: boolean): number {
         `  permissions: ${c.permissions.join(", ") || "none"}`,
         ...(c.basis ? [`  basis:       ${c.basis.kind}: ${c.basis.why}`] : []),
         ...(c.effects_basis ? [`  effects:     ${c.effects ? c.effects.join(", ") : "undeclared"}`, `  effects from: ${c.effects_basis.kind}: ${c.effects_basis.why}`] : []),
-        ...(c.command ? [`  command:     ${commandText(c.command)}`] : []),
+        ...(c.command ? [`  command:     ${commandText(c.command)}`, "  enforced:    who may start it (the grant); what the command then does is declared, and hs does not confine it"] : []),
         ...(c.runs ? [`  runs:        ${c.runs}${c.provider ? `; built-in provider ${c.provider}` : ""}`] : []),
         ...Object.entries(c.inputs).map(([k, s]) => `  input ${k}: ${s.description}${s.values ? ` (${s.values.join(" | ")})` : ""}`),
       ].join("\n"),

@@ -333,6 +333,24 @@ test("NS-744: every idea hs names is explained by hs help WORD, WORD help and WO
   expect(hs("lane", "help").out).toBe(hs("lane", "--help").out);
 });
 
+test("NS-759: every term of the ontology and every noun a report heads a line with has a page", async () => {
+  const top = join(COMMANDS_DIR, "../../../..");
+  const terms = [...(await Bun.file(join(top, "docs/ontology.md")).text()).matchAll(/^\| \*\*([a-z ]+)\*\*/gm)].map((m) => m[1]!.replace("support task", "task"));
+  expect(terms).toContain("ratchet");
+  // Roles and people are explained where the ontology names them, and no command prints them as something to look up.
+  const inPlace = new Set(["agent", "person", "observation", "candidate", "commitment", "intrinsic"]);
+  const nouns = ["item", "trunk", "receipt", "initiative", "stream", "epic", "claim", "proof", "batch", "baseline", "census", "slot"];
+  for (const w of [...terms.filter((x) => !inPlace.has(x)), ...nouns]) expect([w, !!(COMMANDS.find(w) ?? topicOf(w))]).toEqual([w, true]);
+});
+
+test("NS-301: a task's authority is called declared wherever hs states it, since nothing confines its command", async () => {
+  const top = join(COMMANDS_DIR, "../../../..");
+  const hs = (...a: string[]) => Bun.spawnSync([join(top, "bin/hs"), ...a], { cwd: top }).stdout.toString();
+  expect(hs("explain", "repo:test")).toContain("enforced:    who may start it (the grant)");
+  expect(hs("explain", "verify")).not.toContain("enforced:"); // an intrinsic runs no command of the repository's
+  expect(await Bun.file(join(top, "apps/haystack/src/mcp.ts")).text()).toContain("declared, not enforced");
+});
+
 test("NS-746: every hs command named in hs's own text and docs exists: a command, an idea, or a task of this repository", async () => {
   const top = join(COMMANDS_DIR, "../../../..");
   // The words that follow "hs" as its verb in a sentence, not as a command. A name added here is a decision.

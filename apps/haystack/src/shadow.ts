@@ -288,7 +288,7 @@ export function renderShadow(r: ShadowReport): string {
   return out.join("\n");
 }
 
-/** Observes once: reads what hs init would, lints it, and with run times the repository's own read-only checks. */
+/** Observes once: reads what hs init would, lints it, and with run times the repository's own checks, those whose name and text say they only read. */
 export async function observe(ctx: import("./execute.ts").RunContext, opts: { run?: boolean; configured: boolean } = { configured: false }): Promise<ShadowObservation> {
   const { lint } = await import("./lint.ts");
   const { discover } = await import("./init.ts");
@@ -302,7 +302,7 @@ export async function observe(ctx: import("./execute.ts").RunContext, opts: { ru
   ];
   const checks: CheckTime[] = [];
   if (opts.run) {
-    // Only the repository's own read-only checks, by name: never a command hs made up.
+    // Only the repository's own checks that say they only read, by name: never a command hs made up.
     const CHECK = /^(test|tests|check|lint|typecheck|types|verify|ci)([:-].*)?$/;
     for (const [name, s] of Object.entries(ctx.config.support ?? {})) {
       if (!CHECK.test(name) || !s.permissions || s.permissions.some((p) => p !== "repository:read")) continue;

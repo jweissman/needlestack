@@ -54,7 +54,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 
 ## 4. The ontology
 
-- [Ontology](ontology.md): **governing.** Measures, ratchets, pins, gates; workers, agents, pilots, pals. Level 2 in the [precedence](#precedence).
+- [Ontology](ontology.md): **governing.** Measures, ratchets, pins, gates, authority, and who does the work. Level 2 in the [precedence](#precedence).
 - [Vision](vision.md): direction (level 3).
 - [Atlas](atlas.md) and [register](register.md): the feature map and the backlog. They are live data, not prose, and the register is not a governing document.
 
@@ -118,18 +118,17 @@ historical is input only.
 | [Haystack owns the work](design/2026-12-01-haystack-owns-the-work.md) | Accepted for lanes and landing; the agent ladder is held |
 | [Workstations](design/2026-12-01-workstations.md) | Accepted; agent-driving parts held |
 | [The shape of the tools](design/2026-11-30-shape-of-the-tools.md) | Historical: haystack, needle and pals as one design |
-| [Local-first operation](local-first.md) | Product invariant |
+| [Local-first operation](local-first.md) | History: written for needle; the invariant (useful with no cloud) still holds for hs |
 | [First vertical slice](vertical-slice.md) | Target story, older |
-| [Architecture](architecture.md), [roadmap](roadmap.md), [repository intelligence](repository-intelligence.md) | Early sketches; see their status lines |
+| [Architecture](architecture.md), [roadmap](roadmap.md), [repository intelligence](repository-intelligence.md) | History: early sketches |
 | [Runner protocol](runner-protocol.md) | Retired with needle (tag `needle-final`) |
 | [Strategic review](2026-12-03-strategic-review.md) and [project FAQ](project-faq.md) | Outside input and rationale |
 
-## Frozen: needle
+## History: needle and pals
 
 > needle is frozen with no new work ([decision, 2026-12-09](decisions/2026-12-09-haystack-alone.md)); pals is retired
-> ([decision, 2026-12-17](decisions/2026-12-17-retire-pals.md)). needle's code still runs and typechecks;
-> `bun run test:frozen` runs its tests. The pages are kept as they were; the pals pages below are historical (they
-> live at the `pals-final` tag where they were files).
+> ([decision, 2026-12-17](decisions/2026-12-17-retire-pals.md)). needle is retired too
+> ([decision, 2026-12-17](decisions/2026-12-17-retire-needle.md)): its code is at the `needle-final` tag and not here. The pages are kept as they were, as history.
 
 | Document | What it is |
 | --- | --- |

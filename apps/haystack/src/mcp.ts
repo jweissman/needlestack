@@ -4,7 +4,7 @@
 // when the server starts (--grant), not negotiated by the client.
 //
 // Grants:
-//   read      capabilities, register_list, register_show, plan (old name for next), punchlist, stats, landing_queue, run_capability (read-only),
+//   read      capabilities, register_list, register_show, plan (old name for next), punchlist, stats, landing_queue, run_capability (of what is declared to only read),
 //             and a tool for each command in the registry that only reads: next, decide, release, atlas, ... (mcp-registry.ts, NS-340)
 //   register  register_add and register_set (run_capability may run them too): edit the register's files here; nothing is committed
 //   landing   landing_enqueue: put changes in the landing queue. Never with an approval of a config change: that is a person's
@@ -195,7 +195,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
       : []),
     {
       name: "run_capability",
-      description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) with ${allowed.join(", ")} authority. Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
+      description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) that is declared to need no more than ${allowed.join(", ")} (declared, not enforced: a task's own command is not confined). Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
       inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
       call: async (a) => {
         const c = resolve(ctx.config, a.name);

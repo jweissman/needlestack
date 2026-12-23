@@ -1,5 +1,7 @@
 # Project FAQ and explanations
 
+> **History.** Written for needle, which is retired ([decision](decisions/2026-12-17-retire-needle.md)); kept as it was. What is so now: [docs/haystack](haystack/README.md) and [the ontology](ontology.md).
+
 _Status: living rationale and seed FAQ._
 
 This page begins the path from recurring `why` questions to durable project

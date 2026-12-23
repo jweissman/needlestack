@@ -66,9 +66,59 @@ export const TOPICS: Record<string, string> = {
   declare   [support.test] in .haystack, with its command
   run       hs test, or hs run repo:test
   see       hs support`,
+  item: `item — one thing that is wrong or wanted: a row of the register, with an id
+
+  add       hs register add --what "what you want, or what is wrong" --apply
+  see       hs register show ID; hs context ID before work on it
+  states    open, active, held, closed; closed may mean done, or refused with a reason (wontfix, duplicate)
+  kinds     defect, friction, debt, requirement, feature, direction, or your register's own`,
+  claim: `claim — one sentence that says what the product does, under a capability of the atlas
+
+  see       hs atlas --items
+  held by   a pin: the claim, and the test that proves it (hs help pin)`,
+  proof: `proof — why a claim may be believed: the test a pin names, passed at these files
+
+  see       hs pins; hs proofs (what each spec read, so an unchanged one need not run again)
+  says      ran and passed here · by reference (the test is there, and has not run here) · recorded elsewhere, by a provider`,
+  receipt: `receipt — what one run did, kept: the command, the revision, the result, how long, and why it failed
+
+  see       hs support NAME --last (a task) · hs landing history (landings) · the last line of a check
+  kept in   .git/haystack, on this machine alone (hs state)`,
+  trunk: `trunk — the branch that work lands on (main, unless [land] says another)
+
+  see       hs repo trunk (is its CI green?)
+  moved by  hs land, which checks a lane on top of it first, and hs repo push, which sends it to its remote`,
+  batch: `batch — changes that land together: stacked on the trunk and checked once
+
+  make      hs land LANE LANE, or hs landing enqueue REF REF --batch --apply
+  see       hs landing batches (which could go together)
+  fails     hs finds the one to blame, and lands the others`,
+  epic: `epic — a large piece of work: an item that others belong to, or [epic.NAME] in .haystack, which picks items by a rule
+
+  see       hs register epics`,
+  stream: `stream — a line of work that a sprint draws from: [stream.NAME] in .haystack picks its items by a rule
+
+  see       hs register streams; hs sprint STREAM`,
+  initiative: `initiative — a number to move a little each sprint, such as "2 percent fewer long files"
+
+  declare   [initiative.NAME] in .haystack, with a measure and per_sprint
+  see       hs sprint initiatives
+  misses    two sprints running count as debt`,
+  baseline: `baseline — the number or the list that a ratchet or a boundary is held to, in a file you commit
+
+  see       hs ratchets --baselines
+  moves     only the better way: hs ratchets --update; the other way takes a person (hs land --accept-config)`,
+  census: `census — the ids there have been (items, capabilities, pins), so that one that goes missing is noticed
+
+  kept in   ratchets/identities.json, or where .haystack says
+  retire    take the id out of that file, in the change that removes the thing`,
+  slot: `slot — a turn to run something heavy: one at a time on a machine, so that two test suites do not slow each other
+
+  see       hs support slots (who has it)
+  declare   heavy = true beside a task in .haystack; slots = 2 under [machine] for a machine that can take two`,
 };
 /** Other spellings of a topic. */
-const SAME: Record<string, string> = { newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", defects: "defect", features: "feature", newcomers: "cold", capabilities: "capability", tasks: "task" };
+const SAME: Record<string, string> = { newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", defects: "defect", features: "feature", newcomers: "cold", capabilities: "capability", tasks: "task", items: "item", claims: "claim", proven: "proof", receipts: "receipt", main: "trunk", batches: "batch", baselines: "baseline", slots: "slot" };
 export const topicOf = (word: string): string | undefined => TOPICS[SAME[word] ?? word];
 
 export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)
@@ -83,7 +133,8 @@ export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/
   gate       a named policy over all of these, the same locally and in CI             hs gate NAME
   task       your own commands by name, run alike by people, CI and agents            hs test · hs land X
 
-  Words, not commands: hs help cold · debt · defect · feature · capability · evidence · task
+  Words, not commands: hs help item · claim · proof · evidence · receipt · capability · defect · feature · debt · task
+                       hs help trunk · batch · epic · stream · initiative · baseline · census · slot · cold
 
   Built on them: hs stats health (defects, features, debt, newcomers) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
   Adopt one rung at a time: hs init → verify in CI → a ratchet → pins → a boundary → a gate → sprints (hs tutor says which)`;

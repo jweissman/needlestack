@@ -195,27 +195,24 @@ promised. Initiatives frame work and have no role. `hs stats` tallies open items
 
 | Term | What it is | Example |
 | --- | --- | --- |
-| **worker** | A Haystack process that runs capabilities. It has no model of its own. | `serve` (needle's runner), `listen` (the actor), both retired with needle (tag `needle-final`) |
-| **agent** | A language-model session that needle started and tracks. It is backed by a coding CLI that runs in a disposable copy of the repository. | 🦋 earnest-butterfly is `agent:claude`, which runs `claude -p` |
-| **pilot** | A model that chooses capabilities for a needle task. It has no hands of its own. | `pilot:local` (gpt-oss-20b), `pilot:test` (deterministic) |
-| **pal** | A named character that wakes, chats and posts. It takes no actions. | 🐸 jolly-frog |
+| **agent** | A language-model session that works in a lane. hs starts none: a person or another tool does, and hs gives it the brief, the lane and the gates. | Claude Code in `needlestack.lanes/words` |
+| **person** | Who decides what only a person may: a ruling, a config loosening, a release. | `hs land --accept-config` |
 
-Names and faces for all of these come from the naming library in `packages/postbox` (once shared with pals). A face does
-not make something a pal.
+Workers, pilots and pals were parts of needle, which is retired ([decision](decisions/2026-12-17-retire-needle.md)); the tags `needle-final` and `pals-final` hold them.
 
 ## Authority
 
 A capability's declared authority (`repository:read`, `register:write`…)
 describes its **effect on the product**: what it may change in the repository
-and the register. It is not a promise about the filesystem.
+and the register. It is not a promise about the filesystem. hs enforces **who may start** a capability (the grant), and
+declares the rest: a task's command is not confined, so a task is called *declared* read-only and never read-only (NS-301).
 
 Haystack's own bookkeeping is allowed under any authority:
 
 - the cache, receipts and readings under `.git/haystack/`;
-- lanes and stations;
-- needle's database in `.needle/`.
+- lanes and stations.
 
-A read-only check still records that it ran. An environment that forbids
+A check that only reads still records that it ran. An environment that forbids
 those writes, such as a read-only checkout, can run `lint` and `verify` but
 not checks that cache or keep history.
 
