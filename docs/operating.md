@@ -14,6 +14,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
    merges into the section above it.
    First read what an adopter's own CI says of hs: `bun scripts/adopter-runs.ts jweissman/kyrie` prints a line for each recent
    shadow run and whatever did not hold. That job is green even when a step fails, so its tick says nothing (NS-722).
+   Then time hs on their clone: `bun scripts/adopter-times.ts CLONE` runs every read command there and names the slow and the failing ones.
+   Read a few answers too: a command can be quick, exit 0 and say nothing of use (NS-729).
 2. **Unplanned work** enters with `hs sprint add ID --reason "why" --apply` (scope is strict: only sprint items land
    and close).
 3. **Lanes.** Each item, or a few small related ones, gets a lane: `hs lane add NAME --item NS-n`, which creates a

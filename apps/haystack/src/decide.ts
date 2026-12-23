@@ -4,7 +4,8 @@
 // Reads only; `rule` plans the write for one question, and the command applies it with --apply.
 
 import { existsSync, readdirSync } from "node:fs";
-import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
+import type { HaystackConfig, RegisterConfig } from "../../../packages/protocol/src/index.ts";
+import { gitRaw } from "./git.ts";
 import { type Item } from "./register.ts";
 
 export interface Question {
@@ -17,6 +18,8 @@ export interface Question {
   age_days: number | null;
   /** Ids of open items this blocks, when known. */
   holds: string[];
+  /** A direction with no owner that holds nothing up: it can be ruled on, and nobody waits for it (NS-731). */
+  idle?: true;
 }
 
 const cut = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -83,13 +86,29 @@ export async function docs(root: string): Promise<{ path: string; lines: string[
   return out;
 }
 
-/** What a person must rule on, in source order. Reads only. */
+/**
+ * The documents hs facts can speak of: those [facts] docs names, else design documents and decision records, else, where a repository has
+ * neither folder, every Markdown file git holds but the register and the atlas (NS-730: Kyrie keeps its own in doc/, and no brief named one).
+ */
+export async function documents(root: string, config: HaystackConfig): Promise<{ path: string; lines: string[] }[]> {
+  const named = config.facts?.docs;
+  if (!named && ["docs/design", "docs/decisions"].some((d) => existsSync(`${root}/${d}`))) return docs(root);
+  const globs = (named ?? ["**/*.md"]).map((g) => new Bun.Glob(g));
+  const own = new Set([...(config.register?.sources ?? []), config.atlas?.source]);
+  const paths = (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter((p) => p && !own.has(p) && globs.some((g) => g.match(p)));
+  const read = await Promise.all(paths.sort().map(async (path) => ({ path, text: await Bun.file(`${root}/${path}`).text().catch(() => undefined) })));
+  return read.flatMap(({ path, text }) => (text === undefined ? [] : [{ path, lines: text.split("\n") }]));
+}
+
+/** What a person must rule on, in source order; what nobody waits for comes last. Reads only. */
 export async function questions(root: string, config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {
   const qs: Omit<Question, "id">[] = [];
   const blocked = (id: string) => items.filter((i) => i.state !== "closed" && i.needs.includes(id)).map((i) => i.id);
   for (const i of items) {
     if (i.kind === "initiative" || (i.state !== "open" && i.state !== "active")) continue;
-    if (i.kind === "direction" || i.owner === "human") qs.push({ kind: "item", question: cut(i.what), where: i.id, age_days: ageOf(i.since, now), holds: blocked(i.id) });
+    if (i.kind !== "direction" && i.owner !== "human") continue;
+    const holds = blocked(i.id);
+    qs.push({ kind: "item", question: cut(i.what), where: i.id, age_days: ageOf(i.since, now), holds, ...(i.owner === "human" || holds.length ? {} : { idle: true as const }) });
   }
   const all = await docs(root);
   const cites = (path: string) => {
@@ -107,7 +126,8 @@ export async function questions(root: string, config: RegisterConfig, items: Ite
     const oldest = raw.map((n) => n.at).sort()[0];
     qs.push({ kind: "notes", question: `${raw.length} note${raw.length === 1 ? "" : "s"} to triage: hs notes`, where: "hs notes", age_days: ageOf(oldest, now), holds: [] });
   }
-  return qs.map((q, k) => ({ id: `D${k + 1}`, ...q }));
+  // The idle ones last, so that the others keep their numbers.
+  return [...qs.filter((q) => !q.idle), ...qs.filter((q) => q.idle)].map((q, k) => ({ id: `D${k + 1}`, ...q }));
 }
 
 /** Which question a word names: D3, an item ID, a doc path (its status question), or `path:line` (a bullet). */

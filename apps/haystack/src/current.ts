@@ -159,11 +159,11 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     rows.finding.push(...[...said.errors, ...said.warnings].map((f) => [f.level, f.rule, f.where, f.message]));
   }
   if (wanted.has("question") || wanted.has("doc") || wanted.has("term")) {
-    const { questions, docs, proposedLine, titleOf, dateIn } = await import("./decide.ts");
+    const { questions, documents, proposedLine, titleOf, dateIn } = await import("./decide.ts");
     const { items } = await readRegister(root, config.register);
-    if (wanted.has("question")) rows.question.push(...(await questions(root, config.register ?? {}, items, await readNotes(root, config.register))).map((q) => [q.id, q.kind, q.question, q.where, q.age_days, q.holds.join(" ")]));
+    if (wanted.has("question")) rows.question.push(...(await questions(root, config.register ?? {}, items, await readNotes(root, config.register))).filter((q) => !q.idle).map((q) => [q.id, q.kind, q.question, q.where, q.age_days, q.holds.join(" ")]));
     const ids = new Set(items.map((i) => i.id));
-    for (const d of wanted.has("doc") || wanted.has("term") ? await docs(root) : []) {
+    for (const d of wanted.has("doc") || wanted.has("term") ? await documents(root, config) : []) {
       found("document", d.path, titleOf(d.lines, d.path));
       if (!wanted.has("doc")) continue;
       const text = d.lines.join("\n");

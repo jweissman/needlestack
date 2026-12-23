@@ -323,13 +323,10 @@ function judge(world: World, store: Store, changes: Changes, spec: string): Know
   if (!k) return { spec, state: "must run", why: "no recorded run" };
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
   if (k.open) return { spec, state: "must run", why: k.open, last };
-  const moved: string[] = [];
-  for (const i of k.inputs) {
-    const [how, path, was] = store.inputs[i]!;
-    if (world.state(how, path) === was) continue;
-    const said = how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "m" ? changes.concern(i) : path;
-    if (said) moved.push(said);
-  }
+  const changed = k.inputs.map((i) => ({ i, input: store.inputs[i]! })).filter(({ input: [how, path, was] }) => world.state(how, path) !== was);
+  const plain = changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : path));
+  // What a change to code concerns is dear to work out: it is asked only when nothing else has settled that the spec must run (NS-732).
+  const moved = [...plain, ...changed.filter(({ input: [how] }) => how === "m").flatMap(({ i, input: [, path] }) => (plain.length ? path : (changes.concern(i) ?? [])))];
   if (moved.length) return { spec, state: "must run", why: `changed: ${moved[0]}${moved.length > 1 ? ` and ${moved.length - 1} more` : ""}`, last };
   return { spec, state: k.ended === "passed" ? "proved" : "failed", last };
 }

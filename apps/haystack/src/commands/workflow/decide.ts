@@ -4,6 +4,7 @@ import { grepOf, matches, need } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const DECIDE_SCHEMA = 1;
+const also = (n: number) => `and ${n} direction${n === 1 ? "" : "s"} with no owner that hold${n === 1 ? "s" : ""} nothing up: hs decide --all`;
 
 async function decideRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
@@ -14,7 +15,10 @@ async function decideRun(call: Call): Promise<number | undefined> {
   const { items } = await readRegister(ctx.root, ctx.config.register);
   const all = await D.questions(ctx.root, ctx.config.register ?? {}, items, await readNotes(ctx.root, ctx.config.register ?? {}));
   const grep = grepOf(o);
-  const qs = all.filter((q) => matches(grep, q.id, q.question, q.where));
+  const found = all.filter((q) => matches(grep, q.id, q.question, q.where));
+  // What nobody waits for is counted, and shown when it is asked for (NS-731: Kyrie has 462 directions, and none holds anything up).
+  const qs = grep || o.flags.has("all") ? found : found.filter((q) => !q.idle);
+  const idle = found.length - qs.length;
   if (action) {
     const q = D.find(all, action);
     if (!q) throw new Error(`no open question ${action}: hs decide lists them`);
@@ -40,11 +44,12 @@ async function decideRun(call: Call): Promise<number | undefined> {
     } else console.log(`dry run: ${r.description}\nre-run with --apply`);
     return 0;
   }
-  if (json) console.log(JSON.stringify({ schema: DECIDE_SCHEMA, questions: qs.map(({ id, kind, question, where, age_days, holds }) => ({ id, kind, question, where, age_days, holds })) }, null, 2));
-  else if (!qs.length) console.log("✓ nothing needs a ruling");
+  if (json) console.log(JSON.stringify({ schema: DECIDE_SCHEMA, questions: qs.map(({ id, kind, question, where, age_days, holds }) => ({ id, kind, question, where, age_days, holds })), idle }, null, 2));
+  else if (!qs.length) console.log(`✓ nothing needs a ruling${idle ? `\n  ${also(idle)}` : ""}`);
   else {
     const w = Math.max(...qs.map((q) => q.where.length));
     for (const q of qs) console.log(`  ${q.id.padEnd(4)} ${q.question}\n       ${q.where.padEnd(w)}  ${q.age_days === null ? "age unknown" : `${q.age_days}d`}${q.holds.length ? `  holds ${q.holds.join(" ")}` : ""}`);
+    if (idle) console.log(`\n  ${also(idle)}`);
     console.log(`\n  hs decide ID --ruling TEXT [--apply]   (ID is ${qs[0]!.id}, an item, or a doc path)`);
   }
   return 0;
@@ -57,7 +62,7 @@ export const command: Command = {
   order: 21,
   mode: "plan",
   summary: "every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)",
-  usage: ["decide [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only)", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
+  usage: ["decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);", "                                  --all: also the directions with no owner that hold nothing up", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
   plumbing: { schema: DECIDE_SCHEMA, json: "object", exits: { 0: "the questions were written (or a ruling planned or applied)", 2: "not a use of the command, or hs failed (a message on stderr)" } },
   examples: ["decide", "decide D1 --ruling \"ship it\" --apply"],
   see: ["decisions"],

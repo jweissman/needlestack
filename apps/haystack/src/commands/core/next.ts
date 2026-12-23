@@ -99,7 +99,7 @@ async function planOf(plan: PlanView | undefined, items: import("../../register.
 
 async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
   const notes = await (await import("../../notes.ts")).readNotes(ctx.root, ctx.config.register);
-  const qs = await (await import("../../decide.ts")).questions(ctx.root, ctx.config.register ?? {}, items, notes);
+  const qs = (await (await import("../../decide.ts")).questions(ctx.root, ctx.config.register ?? {}, items, notes)).filter((q) => !q.idle);
   if (!qs.length) return undefined;
   return { intent: "decide", command: "hs decide", why: `${qs.length} question${qs.length === 1 ? "" : "s"} need${qs.length === 1 ? "s" : ""} a ruling: ${cut(qs[0]!.question)}` };
 }

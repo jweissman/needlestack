@@ -134,3 +134,14 @@ test("a tool's cache in node_modules/.cache is no input: the sources it is made 
   put("made.txt", "b\n");
   expect(why()).toEqual({ ...all, sells: "changed: made.txt" });
 });
+
+test("once a file that is not code has changed, the code that changed is named and counted, not looked into (NS-732)", async () => {
+  put("sells.test.ts", `${T}import { readFileSync } from "node:fs";\nimport { Shop } from "./src/shop.ts";\ntest("a", () => { expect(readFileSync("made.txt", "utf8")).toBe("a\\n"); expect(Shop.sell(1)).toBe(9); });\n`);
+  put("made.txt", "a\n");
+  await Bun.sleep(5);
+  await run(root, SPECS, "r2");
+  edit("src/shop.ts", "return xs.length", "return xs.length + 0");
+  expect(why()).toEqual({ ...all, counts: "changed: src/shop.ts (static count)" });
+  put("made.txt", "b\n");
+  expect(why()).toEqual({ ...all, counts: "changed: src/shop.ts (static count)", sells: "changed: made.txt and 1 more" });
+});

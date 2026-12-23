@@ -50,7 +50,7 @@ union all select 8, 'attempt', substr(sha, 1, 9), subject, substr(sha, 1, 9), ju
 union all select 8, 'attempt', c.branch, 'a landing: ' || l.status, substr(l.head, 1, 9), julianday(l.at) from landing_change c join landing l on l.key = c.landing where c.item = $id and l.status <> 'landed'
 union all select 9, 'lane', id, branch, path, 0 from lane where item = $id
 union all select 10, 'named by', i.id, ${ROW("i")}, ${AT("i")}, i.state <> 'closed' from item i where ${NAMES("i.what", "$id")} and i.id <> $id
-union all select 11, 'document', path, title || case when proposed then ' (proposed)' else '' end, path, coalesce(julianday(date), 0) from doc where ${HOLDS("items", "$id")})
+union all select 11, 'document', path, title || case when proposed then ' (proposed)' else '' end, path, coalesce(julianday(date), length(replace(items, ' ', '')) - length(items)) from doc where ${HOLDS("items", "$id")})
 ${FIRST}`,
   },
   "context-path": {

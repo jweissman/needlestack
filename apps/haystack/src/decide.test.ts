@@ -83,3 +83,27 @@ test("a ruling on a direction item closes it with the ruling; on another item it
   expect(read("docs/register.md")).toMatch(/\| A-2 \| sign off the vendor — ruled \d{4}-\d{2}-\d{2}: approved \|/);
   expect(hs("decide", "nope", "--ruling", "x").code).not.toBe(0);
 });
+
+test("a direction with no owner that holds nothing up is counted apart, listed on request, and can still be ruled on (NS-731)", () => {
+  write("docs/register.md", `${REGISTER}| A-7 | a cloud of its own | direction | open | P2 | | |\n| A-8 | a second cloud | direction | open | P2 | human | |\n`);
+  expect(qs().map((x) => x.where)).not.toContain("A-7");
+  expect(qs().map((x) => x.where)).toContain("A-8");
+  expect(hs("decide").out).toContain("and 1 direction with no owner that holds nothing up: hs decide --all");
+  expect(hs("decide", "--all").out).toContain("a cloud of its own");
+  expect(hs("decide", "--grep", "cloud of").out).toContain("A-7");
+  expect(hs("next").out).toContain("8 questions need a ruling");
+  expect(hs("decide", "A-7", "--ruling", "no", "--apply").code).toBe(0);
+  expect(read("docs/register.md")).toMatch(/A-7 \| a cloud of its own.*closed/);
+});
+
+test("the documents a brief can name are the design notes and decisions, else every Markdown file but the register, or what [facts] docs says (NS-730)", async () => {
+  const { documents } = await import("./decide.ts");
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+  const paths = async (config: object) => (await documents(root, { register: { sources: ["docs/register.md"] }, ...config } as never)).map((d) => d.path);
+  write("guide/BIBLE.md", "# The bible\n");
+  git("add", "-A");
+  expect(await paths({})).toEqual(["docs/design/2026-12-05-shape.md", "docs/design/2026-12-06-done.md", "docs/decisions/2026-12-07-rule.md"]);
+  expect(await paths({ facts: { docs: ["guide/**"] } })).toEqual(["guide/BIBLE.md"]);
+  git("rm", "-rqf", "docs/design", "docs/decisions");
+  expect(await paths({})).toEqual(["docs/notes.md", "guide/BIBLE.md"]);
+});

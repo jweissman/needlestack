@@ -361,7 +361,7 @@ export interface HaystackConfig {
   alias?: Record<string, string>;
   report?: Record<string, ReportConfig>;
   /** NS-680: `numbers`: more JSON files, committed here, whose numbers `hs facts` keeps over time (test timings, say). A ratchet's own files are kept already. */
-  facts?: { numbers?: string[] };
+  facts?: { numbers?: string[]; /** NS-730: globs of the documents a brief can name; without it docs/design and docs/decisions, or every Markdown file where there is neither. */ docs?: string[] };
   /** NS-328: `[support] dir = "…"`, where executable scripts are discovered (default script/). Moved out of `support` on read. */
   supportDir?: string;
   pin?: Record<string, Pin>;

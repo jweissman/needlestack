@@ -111,7 +111,8 @@
   }
  },
  "facts": {
-  "numbers": true
+  "numbers": true,
+  "docs": true
  },
  "supportDir": true,
  "pin": {
