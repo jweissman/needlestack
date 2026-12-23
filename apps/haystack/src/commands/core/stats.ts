@@ -96,7 +96,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     else if (section === "all") console.log(render(s, now, undefined, words));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
     else {
-      console.error(`hs stats: no section "${section}": ${SECTIONS.join(", ")}, ${MOVES.filter((m) => m.host === "stats").map((m) => m.word).join(", ")} or all`);
+      console.error(`hs stats: no section "${section}": ${SECTIONS.join(", ")}, ${MOVES.filter((m) => m.host === "stats" && m.word !== "health").map((m) => m.word).join(", ")} or all`);
       return 2;
     }
   }
@@ -118,7 +118,7 @@ export const command: Command = {
   order: 20,
   mode: "show",
   summary: "where things stand: open work, flow, plan, blockers, the last gates",
-  usage: ["stats [SECTION] [--days N] [--full] [--short | --json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags"],
+  usage: ["stats [SECTION] [--days N] [--full] [--short | --json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|readiness|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags"],
   plumbing: { schema: STATS_SCHEMA, json: "object", exits: { 0: "the report was written", 2: "hs failed (a message on stderr)" } },
   booleans: ["full", "short"],
   reads: ["summary", "items", "sprint"],

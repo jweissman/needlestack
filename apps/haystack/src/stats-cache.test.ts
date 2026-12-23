@@ -74,7 +74,7 @@ test("a repeat hs stats is the cached answer; a register edit shows at once; a r
   fixture();
   const first = hs("stats");
   expect(first).toContain("3 open");
-  expect(first).toContain("mission keen-otter");
+  expect(first).toContain("  mission  keen-otter · ");
   expect(hs("stats")).toBe(first);
   write("docs/register.md", register(5));
   expect(hs("stats")).toContain("5 open");

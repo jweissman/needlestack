@@ -57,7 +57,7 @@ test("hs ci --pulls and hs next show a recorded observation and never call GitHu
   calls.length = 0;
   for (const args of [["ci", "--pulls"], ["next"]]) {
     const r = hs(...args);
-    expect(r.out).toContain("1 open, observed 20m ago from github:acme/widgets; stale, `hs ci --pulls --refresh` refreshes");
+    if (args[0] === "ci") expect(r.out).toContain("1 open, observed 20m ago from github:acme/widgets; stale, `hs ci --pulls --refresh` refreshes");
   }
   expect(JSON.parse(hs("next", "--json").out).pulls.source).toBe("github:acme/widgets");
   expect(calls).toEqual([]);

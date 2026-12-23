@@ -28,7 +28,7 @@ test("the next step: ranked work, else what blocks a landing, else a branch to l
   const idle = { ...busy, queue: { landing: 0, queued: 0, blocked: [] } };
   const ahead = (...branches: string[]) => ({ ...idle, lanes: { in_flight: [], unlanded: branches.map((branch) => ({ branch, ahead: 1 })) } }) as unknown as Stats;
   expect(nextStep(ahead("feat-x"))).toBe("hs land feat-x --dry-run");
-  expect(nextStep(ahead("a", "b"))).toBe("2 branches ahead of trunk: hs landing enqueue a,b --batch --apply");
+  expect(nextStep(ahead("a", "b"))).toBe("2 branches ahead of trunk: hs next");
   expect(nextStep(ahead())).toBeUndefined();
 });
 

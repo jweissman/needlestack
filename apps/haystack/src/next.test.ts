@@ -118,7 +118,7 @@ test("NS-589: a branch ahead of trunk gives hs land BRANCH --dry-run, and bare h
   const o = options();
   expect(o).toHaveLength(1);
   expect(o[0]).toMatchObject({ intent: "ship", command: "hs land feat-x --dry-run" });
-  expect(hs().out).toContain("next: hs land feat-x --dry-run");
+  expect(hs().out).toContain("  next     hs land feat-x --dry-run\n");
   expect(hs().out).not.toContain("nothing ready to start");
 });
 
@@ -136,7 +136,7 @@ test("NS-602: two or more unowned branches offer the batch (capped at five names
   expect(o[0]!.command).toMatch(/^hs landing enqueue (feat-\w,){4}feat-\w --batch --apply$/);
   expect(o[0]!.why).toContain("7 branches are ahead of trunk (and 2 more not named here)");
   expect(o[0]!.why).toContain("hs landing run --apply");
-  expect(hs().out).toMatch(/next: 7 branches ahead of trunk: hs landing enqueue .*,… --batch --apply/);
+  expect(hs().out).toContain("  next     7 branches ahead of trunk: hs next\n");
   for (const n of ["c", "d", "e", "f", "g"]) git(root, "branch", "-D", `feat-${n}`);
   expect(options()[0]!.command).toMatch(/^hs landing enqueue feat-\w,feat-\w --batch --apply$/);
 });

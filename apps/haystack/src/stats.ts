@@ -457,7 +457,8 @@ export function nextStep(s: Stats): string | undefined {
   if (s.next[0]) return `${s.next[0].id} ${s.next[0].what}`;
   if (s.queue.blocked[0]) return `resume or retire ${s.queue.blocked[0]} (hs next)`;
   const unl = s.lanes.unlanded ?? [];
-  if (unl.length > 1) return `${unl.length} branches ahead of trunk: hs landing enqueue ${unl.slice(0, 5).map((b) => b.branch).join(",")}${unl.length > 5 ? ",…" : ""} --batch --apply`;
+  // The command names every branch, so it is long: hs next says it whole.
+  if (unl.length > 1) return `${unl.length} branches ahead of trunk: hs next`;
   return unl[0] && `hs land ${unl[0].branch} --dry-run`;
 }
 

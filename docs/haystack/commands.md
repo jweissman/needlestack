@@ -150,7 +150,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
   hs stats [SECTION] [--days N] [--full] [--short | --json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)
                                            shows that part in full (reads only: never runs a gate)
-  hs stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags
+  hs stats news|attention|readiness|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
