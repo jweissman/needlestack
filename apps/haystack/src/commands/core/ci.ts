@@ -16,11 +16,13 @@ async function ciRun(call: Call): Promise<number | undefined> {
   const ci = await import("../../ci.ts");
   if (o.flags.has("workflow")) {
     const hs = (await Bun.file(`${root}/bin/hs`).exists()) ? "bun bin/hs" : "bunx hs";
+    const land = ctx.config.land?.gate ?? "land";
+    const yml = ci.workflow(hs, (await import("../../version.ts")).pinnable(), undefined, ctx.config.gate?.[land] ? land : undefined);
     if (!o.flags.has("apply")) {
-      console.log(`${ci.workflow(hs, (await import("../../version.ts")).pinnable())}\n# dry run: re-run with --apply to write .github/workflows/haystack.yml`);
+      console.log(`${yml}\n# dry run: re-run with --apply to write .github/workflows/haystack.yml`);
       return 0;
     }
-    return patchFile(root,".github/workflows/haystack.yml", ci.workflow(hs, (await import("../../version.ts")).pinnable()), "wrote .github/workflows/haystack.yml", o.flags.has("apply"));
+    return patchFile(root,".github/workflows/haystack.yml", yml, "wrote .github/workflows/haystack.yml", o.flags.has("apply"));
   }
   const { readAtlas } = await import("../../facts.ts");
   const { checkAtlasPins } = await import("../../pins.ts");
@@ -55,7 +57,7 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["workflow", "pulls", "refresh"],
   summary: "the pull request comment: touched pins, ratchet deltas, items since a base",
-  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment"],
+  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment"],
   reads: ["atlas", "items", "pins", "readings"],
   facts: ["changed"],
   examples: ["ci --base main", "ci --workflow"],

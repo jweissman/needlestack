@@ -820,16 +820,21 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   return 0;
 }
 
-/** A GitHub Actions workflow that gates on verify and keeps one comment current on each pull request. */
-/** The CI workflow; `pin` installs that exact revision of hs (NS-273: a required gate needs a pinned tool). */
-export function workflow(hs: string, pin?: string, manager: string | null = "bun"): string {
+/**
+ * A GitHub Actions workflow that gates each pull request and keeps one comment current on it. `pin` installs that exact revision of hs (NS-273: a
+ * required gate needs a pinned tool). `land` names the declared landing gate, so CI refuses what `hs land` would (NS-27); without one it is verify.
+ */
+export function workflow(hs: string, pin?: string, manager: string | null = "bun", land?: string): string {
   // The repository's own dependencies, its own way: hs itself needs only Bun (NS-289: a Python repository has no bun.lock).
   const deps: Record<string, string> = { bun: "bun install --frozen-lockfile", npm: "npm ci", pnpm: "npx pnpm install --frozen-lockfile", yarn: "npx yarn install --frozen-lockfile" };
   const depStep = manager && deps[manager] ? `      - run: ${deps[manager]}\n` : "";
   const install = pin
     ? `      - run: bun install --global github:jweissman/needlestack#${pin}   # hs, pinned (hs --version)\n`
     : "      - run: bun install --global github:jweissman/needlestack   # pin one with #REVISION (hs --version)\n";
-  return `# Haystack: the verify gate, and a pull request comment with touched pins,
+  const step = land
+    ? `      # What \`hs land\` requires, so a green pull request is one that can land.\n      - name: the land gate\n        run: ${hs} gate ${land} --pure`
+    : `      - name: verify\n        run: ${hs} verify --pure`;
+  return `# Haystack: the ${land ? "land" : "verify"} gate, and a pull request comment with touched pins,
 # ratchet deltas and register items. Written by \`${hs} ci --workflow --apply\`.
 name: haystack
 on:
@@ -845,8 +850,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-${depStep}${hs === "hs" ? install : ""}      - name: verify
-        run: ${hs} verify --pure
+${depStep}${hs === "hs" ? install : ""}${step}
       - name: report
         if: always()
         run: ${hs} ci --base origin/\${{ github.base_ref }} > haystack-ci.md || true

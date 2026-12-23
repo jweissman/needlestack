@@ -72,6 +72,16 @@ stacked, the register items it closed (or, when it did not land, proposed), the 
 committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
 (`at`); the receipt's `timing` (NS-612) records the slot wait, the candidate preparation and each gate attempt, in milliseconds. A receipt that cannot be read is skipped. Nothing is written.
 
+## The same gate in CI (NS-27)
+
+The workflow `hs ci --workflow` writes runs `hs gate land --pure` where a landing gate is declared (`[gate.land]`, or the one `[land] gate`
+names), and `hs verify --pure` where none is, so a pull request is not green in CI and then refused by `hs land` for a requirement CI never
+ran. It is the same requirements, not a landing: nothing is stacked on a newer trunk, no register item is closed, `[land] setup` and
+`offload` are not run, and a test that fails once fails (no flake retry).
+
+This repository's workflow is hand-kept beyond that. `repo:parity` needs a Rust build, which the `hsr` job has, so that job runs
+`scripts/parity-gate.ts` and the gate's job says `HS_PARITY_JOB=hsr` and does not build a second time. Both jobs must be required for a merge.
+
 ## Predicting a landing (NS-451)
 
 Before asking to land, a lane runs the landing gate's exact checks:

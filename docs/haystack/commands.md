@@ -604,7 +604,7 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
 
   hs ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
   hs ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them
-  hs ci --workflow [--apply]               a GitHub Action that gates on verify and posts that comment
+  hs ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      check: reads, runs checks, and exits 1 when one fails

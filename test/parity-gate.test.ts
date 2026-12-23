@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readHaystackConfig } from "../packages/protocol/src/config.ts";
-import { NEED_HSR, parityGate, UNKNOWN, type GateIO } from "../scripts/parity-gate.ts";
+import { elsewhere, NEED_HSR, parityGate, UNKNOWN, type GateIO } from "../scripts/parity-gate.ts";
 
 const root = join(import.meta.dir, "..");
 
@@ -63,15 +63,13 @@ test("a failed comparison names its cases on (fail) lines, which a gate keeps ho
   expect(said.filter((l) => l.startsWith("(fail)"))).toHaveLength(1);
 });
 
-test("every test file that skips itself without hsr is run by the parity gate and by CI's hsr job (NS-704)", async () => {
+test("every test file that skips itself without hsr is run by the parity gate, which CI's hsr job runs (NS-704)", async () => {
   const need: string[] = [];
   for await (const f of new Bun.Glob("{apps,packages,scripts,test}/**/*.test.ts").scan({ cwd: root })) {
     if (f.includes("node_modules")) continue;
     if (/skipIf\(!built\)/.test(await Bun.file(join(root, f)).text()) && f !== "test/parity-gate.test.ts") need.push(f);
   }
   expect(need.sort()).toEqual([...NEED_HSR].sort());
-  const ci = await Bun.file(join(root, ".github/workflows/haystack.yml")).text();
-  for (const f of NEED_HSR) expect(ci).toContain(f);
   // And a change to one of them is a change to what the gate's kept pass covers.
   const inputs = (await readHaystackConfig(root)).support?.parity?.cache_inputs ?? [];
   const out = inputs.filter((g) => g.startsWith("!")).map((g) => new Bun.Glob(g.slice(1)));
@@ -97,4 +95,15 @@ test("the one tracked file left out of the suite's key is the count its own pass
   expect(config.ratchet?.tests_haystack).toMatchObject({ from: "repo:test", baseline: count });
   const readers = Bun.spawnSync(["git", "grep", "-lF", "tests_haystack.json", "--", "*.ts"], { cwd: root }).stdout.toString().split("\n").filter(Boolean);
   expect(readers).toEqual(["test/parity-gate.test.ts"]);
+});
+
+test("CI runs the land gate, and the parity it requires once, by this script in the job that builds hsr (NS-27)", async () => {
+  const yml = Bun.YAML.parse(await Bun.file(join(root, ".github/workflows/haystack.yml")).text()) as { jobs: Record<string, { steps: { run?: string; env?: Record<string, string> }[] }> };
+  const steps = (job: string) => yml.jobs[job]!.steps;
+  const gate = steps("haystack").find((s) => s.run === "bun bin/hs gate land --pure")!;
+  expect(gate.env).toEqual({ HS_PARITY_JOB: "hsr" });
+  expect(steps("hsr").map((s) => s.run)).toContain("bun scripts/parity-gate.ts");
+  expect(steps("hsr").some((s) => s.env?.HS_PARITY_JOB)).toBe(false);
+  expect(elsewhere(gate.env!)).toContain("the hsr job");
+  expect(elsewhere({})).toBeUndefined();
 });

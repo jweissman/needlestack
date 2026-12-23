@@ -1,4 +1,4 @@
-# Haystack: the verify gate, and a pull request comment with touched pins,
+# Haystack: the land gate, and a pull request comment with touched pins,
 # ratchet deltas and register items. Written by `bun bin/hs ci --workflow --apply`.
 name: haystack
 on:
@@ -27,8 +27,12 @@ jobs:
       # Checked here too: the release gate's limit first met Linux in a release, and refused it (v0.3.11).
       - name: startup holds on Linux, by the release gate's limit
         run: bun scripts/startup.ts --hold
-      - name: verify
-        run: bun bin/hs verify --pure
+      # What `hs land` requires, so a green pull request is one that can land. Its repo:parity needs a Rust build, which the hsr job
+      # has: that job runs the same script, so it is not built and compared twice.
+      - name: the land gate
+        run: bun bin/hs gate land --pure
+        env:
+          HS_PARITY_JOB: hsr
       - name: report
         if: always() && github.event_name == 'pull_request'
         run: bun bin/hs ci --base origin/${{ github.base_ref }} > haystack-ci.md || true
@@ -52,13 +56,9 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --release --locked
       - run: cargo build --release --locked
-      - name: hsr answers the contract as it is written (NS-384)
-        run: bun scripts/conformance.ts --bin "$PWD/target/release/hsr"
-      - name: kernel parity
-        run: bun scripts/parity.ts --suite --b "$PWD/target/release/hsr kernel"
-      - name: porcelain parity, through the front door
-        run: bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"
-      - name: the tests that need hsr (NS-606, NS-619, NS-620, NS-704)
-        run: bun test --timeout 60000 test/native-truth.accept.test.ts test/lint-parity.accept.test.ts test/front-provider-scale.accept.test.ts
+      # The land gate's repo:parity, the one place CI runs it (NS-27): the contract, kernel and porcelain parity, the native reads
+      # (NS-632) and the tests that need hsr (NS-704). Its build finds the one above done.
+      - name: hs and hsr answer alike, as the land gate requires
+        run: bun scripts/parity-gate.ts
       - name: native is not slower than its hand-over, on the largest adopter's shape (NS-616)
         run: bun scripts/speed.ts "$PWD/target/release/hsr"

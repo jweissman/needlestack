@@ -72,6 +72,21 @@ describe("hs ci", () => {
     expect(yml).toContain("fetch-depth: 0");
   });
 
+  test("the workflow runs the land gate where one is declared, as hs ci --workflow writes it, and verify where none is (NS-27)", () => {
+    expect(workflow("hs", undefined, "bun", "land")).toContain("run: hs gate land --pure");
+    expect(workflow("hs", undefined, "bun", "land")).not.toContain("hs verify");
+    expect(workflow("hs")).toContain("run: hs verify --pure");
+    const written = (toml: string) => {
+      const root = mkdtempSync(join(tmpdir(), "hs-ci-gate-"));
+      writeFileSync(join(root, ".haystack"), toml);
+      Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+      return Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, "ci", "--workflow"], { cwd: root }).stdout.toString();
+    };
+    expect(written('[gate.land]\nrequires = ["lint"]\n')).toContain("hs gate land --pure");
+    expect(written('[land]\ngate = "ship"\n[gate.ship]\nrequires = ["lint"]\n')).toContain("hs gate ship --pure");
+    expect(written("")).toContain("hs verify --pure");
+  });
+
   test("the workflow installs the exact hs that wrote it; every receipt names its hs (NS-273)", () => {
     expect(workflow("hs", "8dc1b1a")).toContain("bun install --global github:jweissman/needlestack#8dc1b1a   # hs, pinned (hs --version)");
     expect(workflow("hs")).toContain("pin one with #REVISION (hs --version)");

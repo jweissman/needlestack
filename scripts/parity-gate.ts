@@ -68,9 +68,18 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
   return 0;
 }
 
+/**
+ * NS-27: CI runs the whole land gate in one job and this script in another, which holds the Rust build; the gate's job names that one in
+ * HS_PARITY_JOB and does not build and compare a second time. Set nowhere else: a landing looks for itself.
+ */
+export const elsewhere = (env: Record<string, string | undefined>): string | undefined =>
+  env.HS_PARITY_JOB ? `parity: not run here: the ${env.HS_PARITY_JOB} job of this workflow runs this script` : undefined;
+
 if (import.meta.main) {
   const root = join(import.meta.dir, "..");
-  process.exitCode = await parityGate(root, {
+  const said = elsewhere(process.env);
+  if (said) console.log(said);
+  else process.exitCode = await parityGate(root, {
     cargo: () => Bun.which("cargo") !== null,
     run: async (argv) => {
       const p = Bun.spawn(argv, { cwd: root, stdout: "pipe", stderr: "inherit" });
