@@ -42,6 +42,9 @@ Looked at the same day: NS-149 was already so (`hs atlas` shows pins beside open
 | NS-396 | one record behind ratchets, boundaries and the census: after the views, or closed as done by them |
 | NS-673 | not before 2026-12-29, and only for a measured need |
 
+Looked at, 2026-12-23: NS-396 is closed as done; NS-121 and NS-250 are refused, each with its reason in the register; NS-27 is a real gap (CI runs `verify`,
+which leaves out the land gate's typecheck). NS-100, NS-27 and NS-301 are in S-31.
+
 ## Kept, and not part of the burndown
 
 | Item | Why |
