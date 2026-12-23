@@ -1,7 +1,7 @@
 // The frame every report is drawn in (docs/design/2026-12-23-terminal-frame.md): a name, what it is about, and aspects
 // that are each a word to type next. A report is data; only this file pads, wraps and paints one.
 
-import { colourOn, inline, paint, type Role } from "./style.ts";
+import { colourOn, inline, paint, sparkline, type Role } from "./style.ts";
 
 export type Mark = "✓" | "✗" | "?";
 
@@ -30,6 +30,33 @@ export interface Frame {
   wide?: number;
   /** Lines after them. */
   after?: string[];
+  /** The one number a report is about, drawn large in place of its title at a terminal. A pipe gets the title. */
+  dial?: Dial;
+}
+
+export interface Dial {
+  /** 0 to 100. */
+  score: number;
+  /** What the number is of: "47% ready". */
+  says: string;
+  /** Whose number it is, and when. */
+  about: string;
+  /** The readings before this one, oldest first, and this one last. */
+  trend?: number[];
+}
+
+/** One word for a share of a hundred, the same bands wherever one is said (hs help readiness lists them). */
+export const wordFor = (score: number) => (score >= 85 ? "thriving" : score >= 70 ? "healthy" : score >= 55 ? "fair" : score >= 40 ? "strained" : "ailing");
+
+/** Digits three rows tall. */
+const BIG = [["█▀█", "█ █", "▀▀▀"], ["▀█ ", " █ ", "▀▀▀"], ["▀▀█", "█▀▀", "▀▀▀"], ["▀▀█", " ▀█", "▀▀▀"], ["█ █", "▀▀█", "  ▀"], ["█▀▀", "▀▀█", "▀▀▀"], ["█▀▀", "█▀█", "▀▀▀"], ["▀▀█", "  █", "  ▀"], ["█▀█", "█▀█", "▀▀▀"], ["█▀█", "▀▀█", "▀▀▀"]];
+const DIAL_TREND = 12;
+
+function drawDial(d: Dial, as: (role: Role, s: string) => string): string[] {
+  const role: Role = d.score >= 70 ? "pass" : d.score >= 40 ? "unknown" : "fail";
+  const trend = d.trend?.slice(-DIAL_TREND) ?? [];
+  const beside = [`${as(role, wordFor(d.score).toUpperCase())}  ${d.says}`, as("aside", d.about), trend.length > 1 ? `${as(role, sparkline(trend))} ${as("aside", `last ${trend.length}`)}` : ""];
+  return ["", ...beside.map((b, row) => `   ${as(role, [...String(d.score)].map((n) => BIG[Number(n)]![row]).join(" "))}    ${b}`.trimEnd()), ""];
 }
 
 /** A command as far as the frame goes: its name, and its words (commands/registry.ts `aspects`). */
@@ -73,6 +100,7 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
   const fit = (v: string | string[], width = room) => wrap(v, width).map(say);
   const [about, ...rest] = fit(f.about, room + pad - f.name.length - (f.mark ? 2 : 0));
   const out = [`${f.mark ? `${as(ROLE[f.mark], f.mark)} ` : ""}${as("heading", f.name)}  ${about}`, ...rest.map((l) => `${" ".repeat(f.name.length + 2)}${l}`)];
+  if (f.dial && on.columns) out.splice(0, out.length, ...drawDial(f.dial, as));
   for (const l of f.lede ?? []) out.push(...fit(l, room + pad).map((x) => `  ${x}`));
   for (const a of f.aspects) {
     const mark = a.mark ? `${as(ROLE[a.mark], a.mark)} ` : "";

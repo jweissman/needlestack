@@ -167,13 +167,14 @@ const shareOf = (r: Readiness) => (r.share === undefined ? "nothing asked for ye
 export const brief = (r: Readiness) => (r.items ? short(shareOf(r), `${ICONS.defects} ${r.defects.open}`, `${ICONS.features} ${r.features.open}`, `${ICONS.debt} ${r.debt.recorded || !r.debt.numbers ? r.debt.open.length : `${r.debt.numbers} held`}`) : NO_REGISTER);
 
 /** The report: one number, and what is open. What each part means is on the page its word opens. */
-export function overview(r: Readiness, about: string): Frame {
+export function overview(r: Readiness, about: string, at?: { project: string; now: Date; trend: number[] }): Frame {
   if (!r.items) return { name: "READINESS", about: NO_REGISTER, aspects: [] };
   const { defects, features, debt, counts } = r;
   const states = (["broken", "unproven", "partial", "unbegun"] as const).filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`);
   return {
     name: "READINESS",
     about: `${shareOf(r)}  ${about}`,
+    ...(at && r.share !== undefined ? { dial: { score: r.share, says: `${r.ready} of ${r.asked_for} capabilities ready`, about: `${at.project} · ${at.now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toLowerCase()}`, trend: at.trend } } : {}),
     aspects: [
       { name: "defects", icon: ICONS.defects, value: defects.open ? `${defects.open} open` : "none open" },
       { name: "features", icon: ICONS.features, value: `${features.open || "none"} open, ${features.delivered} delivered` },

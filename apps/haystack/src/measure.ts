@@ -11,6 +11,7 @@ import { commonDirOf } from "./gitmemo.ts";
 import { type BigIntStats, appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
+export { sparkline } from "./style.ts";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type CacheRule, type Command } from "../../../packages/protocol/src/index.ts";
 
@@ -436,12 +437,4 @@ export function series(rs: Reading[], limit = 12): { revision: string; value: nu
     .sort((a, b) => a.at.localeCompare(b.at))
     .slice(-limit)
     .map((r) => ({ revision: r.revision, value: r.value!, at: r.at }));
-}
-
-const BARS = "▁▂▃▄▅▆▇█";
-export function sparkline(values: number[]): string {
-  if (!values.length) return "";
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  return values.map((v) => (hi === lo ? BARS[3] : BARS[Math.round(((v - lo) / (hi - lo)) * (BARS.length - 1))])).join("");
 }

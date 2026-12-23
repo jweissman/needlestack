@@ -1070,6 +1070,7 @@ hs readiness — how ready the project is: defects, features and debt open, and 
   hs readiness [--short | --json]          the share of capabilities that are ready, and the defects, features and debt open (--short: one line)
   hs readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, unproven,
                                            partial, broken, unbegun, quiet), unplaced, newcomers; a capability's name opens it (--all: the whole list)
+                                           the word beside the number: thriving from 85, healthy from 70, fair from 55, strained from 40, else ailing
 
   family    status: where things stand, and what to do about it
   mode      show: reads only

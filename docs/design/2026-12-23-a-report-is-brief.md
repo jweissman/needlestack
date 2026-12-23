@@ -40,3 +40,9 @@ bound is named, with its count, in a list that only gets shorter. The other hold
 
 `--json`, `--ids`, exit codes, and what a pipe gets from `hs next` and `hs register`. A report that a script reads is a report with `--json`.
 What is taken off a front page moves to the page its word opens; nothing is dropped without saying where it went.
+
+## The number, large
+
+The owner liked one part of `hs health`: the score in large digits, with its word and the last readings beside it. It heads `hs readiness` at a
+terminal, over the share of capabilities that are ready, never over a blended score. The words and their bands are the old ones; the old readings are
+not carried over, since they measured something else. A pipe keeps the one-line title.

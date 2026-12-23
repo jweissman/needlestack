@@ -101,3 +101,12 @@ export function meter(percent: number, width = 10): string {
   const full = Math.round((percent / 100) * width);
   return `${"█".repeat(full)}${"░".repeat(width - full)}`;
 }
+
+const BARS = "▁▂▃▄▅▆▇█";
+/** A row of numbers as bars, from the least of them to the most. */
+export function sparkline(values: number[]): string {
+  if (!values.length) return "";
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  return values.map((v) => (hi === lo ? BARS[3] : BARS[Math.round(((v - lo) / (hi - lo)) * (BARS.length - 1))])).join("");
+}

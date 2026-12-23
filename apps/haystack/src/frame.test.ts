@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "./commands/index.ts";
 import { MOVES } from "./commands/moves.ts";
-import { clause, draw, dug, elapsed, listed, only, short, wrap, type Frame } from "./frame.ts";
+import { clause, draw, dug, elapsed, listed, only, short, wrap, type Frame, wordFor } from "./frame.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
 const f: Frame = {
@@ -137,4 +137,20 @@ test("a list shows its first few, how many more, and what prints them all; a tit
   expect(clause("a dozen of one fruit is a tenth off, and more", 38)).toBe("a dozen of one fruit is a tenth off…");
   expect(clause("short")).toBe("short");
   expect(Bun.stringWidth(short("47% ready", false, "🐞 0", "x".repeat(200)))).toBeLessThanOrEqual(80);
+});
+
+test("a report's one number is drawn large at a terminal, with its word, what it is of, and the last readings; a pipe gets the title (NS-766)", () => {
+  const f = { name: "READINESS", about: "47% ready", aspects: [{ name: "debt", value: "none" }], dial: { score: 47, says: "11 of 23 capabilities ready", about: "p · wed, dec 23", trend: [...Array(14)].map((_, n) => n) } };
+  expect(draw(f, undefined, { columns: 80 }).split("\n")).toEqual([
+    "",
+    "   █ █ ▀▀█    STRAINED  11 of 23 capabilities ready",
+    "   ▀▀█   █    p · wed, dec 23",
+    "     ▀   ▀    ▁▂▂▃▄▄▅▅▆▇▇█ last 12",
+    "",
+    "  debt     none",
+  ]);
+  expect(draw(f)).toStartWith("READINESS  47% ready\n");
+  // One reading is no trend.
+  expect(draw({ ...f, dial: { ...f.dial, trend: [47] } }, undefined, { columns: 80 })).not.toContain("last");
+  expect([100, 85, 84, 70, 55, 54, 40, 39, 0].map(wordFor)).toEqual(["thriving", "thriving", "healthy", "healthy", "fair", "strained", "strained", "ailing", "ailing"]);
 });
