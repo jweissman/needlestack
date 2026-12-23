@@ -214,8 +214,16 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
   const register = config?.register;
   const db = openOrRebuild(path);
   try {
-    const trunk = config && (await readTrunk(root, config as HaystackConfig, new Map((db.query("select path, head from source where path glob 'git:*'").all() as { path: string; head: string }[]).map((s) => [s.path, s]))));
-    db.transaction(() => {
+    // What git holds is read before the file is locked, so another command may add the same commits first: then they are read again, from where it
+    // got to (NS-742). After five times the trunk stays as the others left it: they are busy bringing it up to date.
+    const reached = () => db.query("select path, head from source where path glob 'git:*' order by path").all() as { path: string; head: string }[];
+    let from = reached();
+    let trunk = config && (await readTrunk(root, config as HaystackConfig, new Map(from.map((s) => [s.path, s]))));
+    const bring = db.transaction((last: boolean): boolean => {
+      if (trunk && JSON.stringify(reached()) !== JSON.stringify(from)) {
+        if (!last) return false;
+        trunk = undefined;
+      }
       const now = new Date().toISOString();
       const known = new Map((db.query("select path, bytes, head, stat from source").all() as (Cursor & { path: string })[]).map((s) => [s.path, s]));
       const keep = db.prepare("insert or replace into source values (?, ?, ?, ?, ?)");
@@ -315,7 +323,12 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
         keep.run(source, 0, head, now, null);
       }
       trunk?.(db, now);
-    }).immediate();
+      return true;
+    });
+    for (let left = 5; !bring.immediate(left === 0); left--) {
+      from = reached();
+      trunk = await readTrunk(root, config as HaystackConfig, new Map(from.map((s) => [s.path, s])));
+    }
     return db;
   } catch (e) {
     db.close();

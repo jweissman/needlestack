@@ -145,6 +145,25 @@ test("bringing it up to date gives what rebuilding it gives, however a source wa
   expect(last.tests![0]).toContain('"passed"');
 });
 
+test("commands that bring it up to date at once add each commit once (NS-742)", async () => {
+  const config = { register: { sources: ["register.md"] }, atlas: { source: "atlas.md" } } as never;
+  const write = (n: number) => {
+    writeFileSync(join(root, "register.md"), `| id | what | kind | state |\n| --- | --- | --- | --- |\n${Array.from({ length: n }, (_, i) => `| X-${i + 1} | a thing | defect | open |`).join("\n")}\n`);
+    writeFileSync(join(root, "atlas.md"), `# Atlas\n\n## I. House\n\n- \`lamp\` The lamp\n${Array.from({ length: n }, (_, i) => `  - pin: it lights ${i} → a.test.ts › \`lights ${i}\`\n`).join("")}`);
+    git("add", "-A");
+    git("commit", "-qm", `X-${n}: filed`);
+  };
+  const { forget } = await import("./gitmemo.ts");
+  for (const n of [1, 2]) {
+    write(n);
+    forget(root, "");
+    for (const db of await Promise.all([1, 2, 3].map(() => warehouse(root, config)))) {
+      expect(["trunk_commit", "item_commit", "item_event", "pin_event", "file_change"].map((t) => (db!.query(`select count(*) n from ${t}`).get() as { n: number }).n)).toEqual([n, n, n, n, 2 * n]);
+      db!.close();
+    }
+  }
+});
+
 test("landings join to the items they carried, and the queue's steps are kept", async () => {
   writeFileSync(join(state, "landings", "land-1.json"), JSON.stringify({ id: "land-1", at: "2026-12-03T00:00:00Z", trunk: "main", status: "landed", gateRuns: 2, gate: { passed: true }, timing: { gateMs: [10, 5] }, changes: [{ name: "a", item: "X-1", commits: 1, status: "stacked" }, { name: "b", commits: 2, status: "stacked" }] }));
   writeFileSync(join(state, "landings", "land-2.json"), "{ half");
