@@ -2,6 +2,33 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.23 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.23/install.sh | sh`
+
+### Enhancements
+
+- NS-729: Time every read command of hs on an adopter's clone when a sprint is planned, with a script that names the…
+
+### Fixes
+
+- NS-730: No brief names a document on Kyrie: the doc table reads only docs/design and docs/decisions, and Kyrie keeps…
+- NS-731: hs decide lists 462 questions on Kyrie and hs next points at them; every one is a direction with no owner…
+- NS-732: hs proofs takes 1.6 s on Kyrie when bun.lock has changed: it works out what each changed function concerns…
+- NS-733: What a command declares it reads (facts in the command registry) is written by hand and nothing checks it…
+
+Commits since v0.3.22:
+
+- 81666f5 S-28's retro; baselines after NS-733
+- 5a2a99c Land NS-733: close its register item
+- 0f1fea1 NS-733: the guard on SQLite's importers names the spy
+- b1af8c6 NS-733: the tables a command says it asks for are checked by running it
+- 3d527f6 Silver is the reference: the outside review, what we checked of it, and the new order; its gaps filed as NS-734 to NS-740
+- 05327f5 Silver first: a design note for an external architecture review; baselines after the kyrie-answers lane
+- e7e36dc Land NS-729 NS-730 NS-731 NS-732: close their register items
+- 019ee94 NS-729 NS-730 NS-731 NS-732: hs is timed on an adopter's clone, briefs name its documents, and nobody is asked what nobody waits for
+- 42f4787 Close S-27 on v0.3.22; plan S-28: what hs says on Kyrie is of use (NS-730 to 733 filed)
+
 ## v0.3.22 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.22/install.sh | sh`
