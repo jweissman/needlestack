@@ -2,9 +2,10 @@
 // part of the brief it is, what it is, what it says and the source to open and check. hs context picks the question and
 // prints it; hs facts report asks the same ones by name.
 //
-// Which files work will likely touch is a guess, and was measured as one: for the 150 items last worked on here (2026-12-22),
-// from history before each alone, the first eight files held one the work did change for 83% of them, and 40% of all it
-// changed. The items of the same capability alone gave 57% and 20%. A file made by the work cannot be guessed.
+// Which files work will likely touch is a guess, and was measured as one, on the 150 items last worked on, from the history before each alone.
+// Here (715 items, 900 files) the first eight held a file the work did change for 84% of items, and 40% of all it changed; in Kyrie (4,214 short
+// items, 16,000 files) for 40% and 19%. Shorter texts, more neighbours and other weights for a file's name did no better there. A file made by
+// the work cannot be guessed.
 
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
 
@@ -17,12 +18,15 @@ const HOLDS = (list: string, w: string) => `instr(' ' || coalesce(${list}, '') |
 /** Whether `text` names `w` as a word of its own: NS-36 is not in NS-366, nor a.ts in data.ts. */
 const NAMES = (text: string, w: string) => `(instr(${text}, ${w}) > 0 and ' ' || ${text} || ' ' glob '*[^A-Za-z0-9_-]' || ${w} || '[^A-Za-z0-9_-]*')`;
 
+/** The commits that are an item's own: those whose subject starts with it, or names it and at most one other. A list of ten items is a summary, not work on each. */
+const OWN = "own as materialized (select item, sha, at, subject from item_commit where leads or sha in (select sha from item_commit group by sha having count(*) <= 2))";
 /** Files work on the words of `asked` likely touches: those changed for the ten worked items most like them (`boost` weighs an item i), and those the words name. */
-const GUESS = (boost: string, but = "''") => `rare as materialized (select t.kind, t.term, ln(1.0 * n.n / count(*)) r from term t join (select kind, count(*) n from (select distinct kind, id from term) group by kind) n on n.kind = t.kind group by t.kind, t.term),
+const GUESS = (boost: string, but = "''") => `${OWN},
+rare as materialized (select t.kind, t.term, ln(1.0 * n.n / count(*)) r from term t join (select kind, count(*) n from (select distinct kind, id from term) group by kind) n on n.kind = t.kind group by t.kind, t.term),
 size as materialized (select t.id, sqrt(sum(r * r)) n from term t join rare on rare.kind = t.kind and rare.term = t.term where t.kind = 'item' group by t.id),
 alike as materialized (select t.id, sum(r * r) w from asked cross join rare on rare.kind = 'item' and rare.term = asked.term cross join term t on t.kind = 'item' and t.term = asked.term group by t.id),
-near as materialized (select i.id, a.w / size.n * ${boost} w from alike a join size on size.id = a.id join item i on i.id = a.id where i.id <> ${but} and i.id in (select item from item_commit where leads) order by w desc limit 10),
-guess as (select g.path, sum(g.w) w, group_concat(g.id, ', ') ids from (select f.path, near.id, near.w / (select sum(w) from near) w from near join item_commit c on c.item = near.id and c.leads join file_change f on f.sha = c.sha group by f.path, near.id
+near as materialized (select i.id, a.w / size.n * ${boost} w from alike a join size on size.id = a.id join item i on i.id = a.id where i.id <> ${but} and i.id in (select item from own) order by w desc limit 10),
+guess as (select g.path, sum(g.w) w, group_concat(g.id, ', ') ids from (select f.path, near.id, near.w / (select sum(w) from near) w from near join own c on c.item = near.id join file_change f on f.sha = c.sha group by f.path, near.id
 union all select t.id, null, 0.05 * sum(r) from asked join term t on t.kind = 'file' and t.term = asked.term join rare on rare.kind = t.kind and rare.term = t.term group by t.id) g join file on file.path = g.path and file.kind in ('code', 'test') group by g.path)`;
 const WHY = "coalesce('changed for ' || guess.ids, 'its name has these words')";
 
@@ -32,12 +36,12 @@ export const CONTEXT_REPORTS: Record<string, ReportConfig> = {
     params: { top: 8 },
     sql: `with me as (select id, pri, state, kind, what, source, line, capability, needs from item where id = $id), asked as (select term from term where kind = 'item' and id = $id),
 ${GUESS(`(case when i.capability = (select capability from me) then 1.5 else 1 end) * (case when ${NAMES("(select what from me)", "i.id")} or ${NAMES("i.what", "$id")} then 3 else 1 end)`, "$id")},
-mine as (select f.path, count(*) commits, substr(f.sha, 1, 9) sha, max(f.at) from item_commit c join file_change f on f.sha = c.sha where c.item = $id and c.leads group by f.path),
+mine as (select f.path, count(*) commits, substr(f.sha, 1, 9) sha, max(f.at) from own c join file_change f on f.sha = c.sha where c.item = $id group by f.path),
 said (n, part, id, says, source, weight) as (
 select 1, 'item', id, ${ROW("me")}, ${AT("me")}, 0 from me
 union all select 2, 'needs', i.id, ${ROW("i")}, ${AT("i")}, i.state <> 'closed' from item i, me where ${HOLDS("me.needs", "i.id")}
 union all select 3, 'holds up', i.id, ${ROW("i")}, ${AT("i")}, 0 from item i where ${HOLDS("i.needs", "$id")} and i.state <> 'closed'
-union all select 4, 'proof', v.pin, p.claim || coalesce(' (' || s.state || ')', ''), v.spec, 0 from (select distinct pin, spec from proves where item = $id) v join (select distinct id, claim from pin) p on p.id = v.pin left join spec s on s.file = v.spec
+union all select 4, 'proof', v.pin, p.claim, v.spec, 0 from (select distinct pin, spec from proves where item = $id) v join (select distinct id, claim from pin) p on p.id = v.pin
 union all select 5, 'specs of ' || me.capability, p.spec, count(distinct p.id) || case count(distinct p.id) when 1 then ' pin: ' else ' pins, one is: ' end || min(p.claim), p.spec, count(distinct a.term) + count(distinct p.id) / 100.0
 from me join pin p on p.capability = me.capability left join term t on t.kind = 'pin' and t.id = p.id left join asked a on a.term = t.term where not exists (select 1 from proves where item = $id) group by p.spec
 union all select 6, 'touched', path, commits || case commits when 1 then ' commit' else ' commits' end, sha, commits from mine
@@ -54,6 +58,7 @@ ${FIRST}`,
     params: { top: 8 },
     sql: `with here as (select path, kind, component, lines from file where path = $path or substr(path, 1, length($path) + 1) = $path || '/'),
 edge as materialized (select distinct from_path f, to_path t from import),
+${OWN},
 done as (select distinct f.sha from file_change f join here on here.path = f.path),
 size as (select sha, count(*) files from file_change where sha in (select sha from done) group by sha),
 spec_of (spec, how, w) as (
@@ -67,7 +72,7 @@ union all select 2, 'imported by', f, 'imports ' || group_concat(t, ', '), f, co
 union all select 3, 'imports', t, 'for ' || group_concat(f, ', '), t, count(*) from edge join here on here.path = f where t not in (select path from here) group by t
 union all select 4, 'spec', o.spec, max(o.how) || coalesce('; proves: ' || min(p.claim), ''), o.spec, sum(o.w) from spec_of o left join (select spec, min(claim) claim from pin group by spec) p on p.spec = o.spec group by o.spec
 union all select 5, 'changes with', f.path, 'in ' || count(*) || ' commits', substr(max(f.sha), 1, 9), sum(1.0 / size.files) from size join file_change f on f.sha = size.sha join file on file.path = f.path and file.kind = 'code' where size.files <= 20 and f.path not in (select path from here) group by f.path having count(*) > 1
-union all select 6, 'changed for', i.id, ${ROW("i")}, substr(c.sha, 1, 9), max(julianday(c.at)) from done join item_commit c on c.sha = done.sha and c.leads join item i on i.id = c.item group by i.id
+union all select 6, 'changed for', i.id, ${ROW("i")}, substr(c.sha, 1, 9), max(julianday(c.at)) from done join own c on c.sha = done.sha join item i on i.id = c.item group by i.id
 union all select 7, 'open work', i.id, ${ROW("i")}, ${AT("i")}, 0 from item i where i.state <> 'closed' and ${NAMES("i.what", "$path")}
 union all select 8, 'document', path, title, path, coalesce(julianday(date), 0) from doc where ${NAMES("text", "$path")})
 ${FIRST}`,

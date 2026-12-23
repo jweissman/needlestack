@@ -200,11 +200,12 @@ export function putEvents(db: Database, source: string, versions: Version[]): vo
 export async function readTrunk(root: string, config: HaystackConfig, known: Map<string, { head: string }>): Promise<(db: Database, now: string) => void> {
   const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkOf(root)])).out.trim();
   if (!to) return () => {};
+  // Usually nothing moved, and then git is asked nothing more: whether a commit is its own ancestor took 250 ms in a clone with 1,131 packs (NS-709).
   const since = new Map<string, boolean>();
   const from = async (source: string) => {
     const had = known.get(source)?.head;
     if (!had) return undefined;
-    if (!since.has(had)) since.set(had, (await git(root, ["merge-base", "--is-ancestor", had, to])).ok);
+    if (!since.has(had)) since.set(had, had === to || (await git(root, ["merge-base", "--is-ancestor", had, to])).ok);
     return since.get(had) ? had : undefined;
   };
   const LOG = "git:log";
@@ -212,7 +213,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
   const REGISTER = "git:register";
   const [read, key] = known.get(REGISTER)?.head.split(" ") ?? [];
   const wanted = config.register ? registerKey(root, config.register) : "";
-  const had = key === wanted && read && (await git(root, ["merge-base", "--is-ancestor", read, to])).ok ? read : undefined;
+  const had = key === wanted && read && (read === to || await git(root, ["merge-base", "--is-ancestor", read, to]).then((r) => r.ok)) ? read : undefined;
   const versions = !config.register || had === to ? [] : await versionsTo(root, config.register, to, had);
   const start = await from(LOG);
   const commits = start === to ? [] : await trunkCommits(root, start, to);

@@ -14,12 +14,19 @@ can ask it again or change it. `--top N` shows more of each part and `--json` ke
 
 ## How far to trust it
 
-- **`likely` is a guess.** It ranks the files changed for the ten finished items whose words are most like yours, then those whose names hold your words. Measured on
-  the 150 items last worked on in this repository, using only the history before each: the first eight files held one that the work did change for 83% of items, and 40% of
-  all the files it changed. The weights were chosen on those same items, so expect somewhat less elsewhere. A file that does not exist yet is never named.
+- **`likely` is a guess.** It ranks the files changed for the ten worked items whose words are most like yours, then those whose names hold your words. It was measured on the
+  150 items last worked on in two repositories, using only the history before each, by whether its first eight files held one the work did change:
+
+  | Repository | Items that got a right file | Share of all changed files named |
+  | --- | --- | --- |
+  | needlestack: 715 items of a sentence or two, 900 files | 84% | 40% |
+  | a game: 4,214 items of a few words, 16,000 files | 40% | 19% |
+
+  The weights were chosen on the first. The more an item says, the better the guess. A file that does not exist yet is never named.
 - **A path's specs** are those named for it (`land.test.ts` for `land.ts`), those that [`hs proofs run`](proofs.md) recorded reading it, and those that changed with it. A spec
   that only reaches it through other files may be missing. The gate decides what passes, not this list.
-- **Commits count when their subject starts with an item's id**, as `NS-366: …`. A repository that writes subjects otherwise gets fewer lines under `touched`, `likely` and `changed for`.
+- **A commit is an item's own** when its subject starts with the item's id, or names it and at most one other. A subject that lists ten items is a summary, and
+  counts for none under `touched`, `likely` and `changed for`.
 
 ## As an agent's tool
 

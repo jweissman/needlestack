@@ -210,7 +210,7 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
   const integration = real(integrationDir(root));
   for (const w of opts.claimedAhead ? [] : worktrees(root)) {
     if (known.has(real(w.path)) || real(w.path).startsWith(`${integration}/`)) continue;
-    const base = tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
+    const base = opts.uncounted ? "" : tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
     views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
   }
   for (const v of opts.uncounted ? [] : views) {

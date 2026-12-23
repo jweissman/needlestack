@@ -26,7 +26,11 @@ import { readNotes } from "./notes.ts";
 import { readDecisions } from "./decisions.ts";
 import { readSprints, valuesOf, viewOf } from "./sprint.ts";
 
-export const namesIn = (sql: string): Name[] => (Object.keys(CURRENT) as Name[]).filter((t) => new RegExp(`(?<![.\\w])${t}\\b`, "i").test(sql));
+/**
+ * The tables a question reads: a name after `from`, `join` or `in`, or after a comma of a `from`. A column of the same name is not one: `spec` is a
+ * column of three tables, and filling the table it also names took 1.5 s at Kyrie's size (NS-709).
+ */
+export const namesIn = (sql: string): Name[] => (Object.keys(CURRENT) as Name[]).filter((t) => new RegExp(`\\b(?:from|join|in)\\s+["\\[]?${t}\\b|\\bfrom\\b(?:(?!\\b(?:select|where|group|order|union|on)\\b)[^()])*,\\s*["\\[]?${t}\\b`, "i").test(sql));
 
 /** The repository's parts: [boundary.components], else the first boundary with edges, as `hs domains` chooses. */
 export function componentsOf(config: RunContext["config"]): BoundaryConfig | undefined {
@@ -61,7 +65,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   const ctx = collecting(context);
   /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
-  const found = (kind: string, id: string, text: string) => void rows.term?.push(...termsOf(text).map((t) => [kind, id, t]));
+  const found = (kind: string, id: string, text: string) => { if (rows.term) for (const t of termsOf(text)) rows.term.push([kind, id, t]); };
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
     const { register, atlas, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1)) }));
     notes.push(...says);
@@ -71,13 +75,13 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     const parts = componentsOf(config);
     if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
-    rows.item?.push(...register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what]));
+    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what]);
     const pins: unknown[][] = [];
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
       for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim)]);
     }
-    rows.pin?.push(...pins);
+    if (rows.pin) rows.pin = pins;
     if (wanted.has("term")) {
       for (const i of register.items) found("item", i.id, i.what);
       for (const [id, claim] of new Map(pins.map((p) => [p[5] as string, p[4] as string]))) found("pin", id, claim);
@@ -105,7 +109,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     const all = [...(await measureRatchets(observed({ ...context, revision, config: { ...config, provider: undefined } }))), ...(await providedRatchets(ctx))];
     rows.ratchet.push(...all.map((r) => [r.name, r.status, r.reading, r.baseline, r.compare, r.file ?? config.ratchet?.[r.name]?.baseline ?? config.ratchet?.[r.name]?.source, r.detail]));
   }
-  rows.reads?.push(...recordedReads(root).rows());
+  const reads = wanted.has("reads") ? recordedReads(root).read() : undefined;
   if (wanted.has("changed")) {
     // Two trees compared, then the one status this command has asked for: git walks the files once.
     const how = new Map<string, string>();
@@ -122,7 +126,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   }
   if (wanted.has("import"))
     for (const [name, b] of Object.entries(config.boundary ?? {}) as [string, BoundaryConfig][])
-      if (b.files?.length !== 0) rows.import.push(...(await importGraph(root, b)).map((e) => [e.from, e.to, e.a, e.b, name]));
+      if (b.files?.length !== 0) for (const e of await importGraph(root, b)) rows.import.push([e.from, e.to, e.a, e.b, name]);
   rows.note?.push(...(wanted.has("note") ? await readNotes(root, config.register) : []).map((n) => [n.at, n.author, n.triaged, n.line, n.text]));
   if (wanted.has("lane")) {
     const states = new Map((await readRegister(root, config.register)).items.map((i) => [i.id, i.state as string]));
@@ -190,11 +194,22 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     notes,
     fill: (db) => db.transaction(() => {
       for (const t of wanted) {
+        if (t === "reads") continue;
         db.run(`create temp table ${t} (${CURRENT[t]})`);
         const put = db.prepare(`insert into temp.${t} values (${CURRENT[t].replace(/\w+/g, "?")})`);
         for (const r of rows[t]) put.run(...(r.map((v) => v ?? null) as string[]));
       }
-      if (wanted.has("reads")) db.run("create index temp.reads_path on reads (path)");
+      if (reads) {
+        // A view over what is kept: who read a path is looked up, and the pairs are never written out.
+        db.run("create temp table read_spec (id integer primary key, spec)");
+        db.run("create temp table read_thing (how, path, specs)");
+        const spec = db.prepare("insert into temp.read_spec values (?, ?)");
+        reads.specs.forEach((s, id) => spec.run(id, s));
+        const thing = db.prepare("insert into temp.read_thing values (?, ?, ?)");
+        for (const [how, path, by] of reads.things) thing.run(how, path, JSON.stringify(by));
+        db.run("create index temp.read_thing_path on read_thing (path)");
+        db.run("create temp view reads as select s.spec, t.how, t.path from read_thing t, json_each(t.specs) j join read_spec s on s.id = j.value");
+      }
       if (wanted.has("term")) db.run("create index temp.term_of on term (kind, term, id)");
     })(),
   };

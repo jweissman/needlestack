@@ -9,7 +9,7 @@ import { context } from "./commands/kit.ts";
 import { current, namesIn } from "./current.ts";
 import { ask, REPORTS } from "./fact-reports.ts";
 import { sealed } from "./observation.ts";
-import { run } from "./proofs.ts";
+import { FILE as PROOFS, run, VERSION } from "./proofs.ts";
 import { tables, warehouse, warehousePath } from "./warehouse.ts";
 
 let root = "";
@@ -151,4 +151,30 @@ test("only the tables a question names are read; history alone reads none of the
   const out = Bun.spawnSync([process.execPath, new URL("./cli.ts", import.meta.url).pathname, "--root", root, "facts", "query", "select id from capability order by id"], { cwd: root }).stdout.toString();
   expect(out).toStartWith("  id\n  clock\n  lamp\n  · current state: this checkout at ");
   expect(readFileSync(join(root, "r.md"), "utf8")).toBe(REGISTER);
+});
+
+test("a repository whose specs read two million files between them is still asked by path, in a moment (NS-709)", async () => {
+  const big = realpathSync(mkdtempSync(join(tmpdir(), "hs-reads-")));
+  try {
+    Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: big, stdin: "ignore" });
+    writeFileSync(join(big, ".haystack"), "");
+    const store = join(big, ".git/haystack", PROOFS);
+    mkdirSync(join(store, ".."), { recursive: true });
+    const inputs = Array.from({ length: 2000 }, (_, i) => ["f", `src/${i}.ts`]);
+    const all = inputs.map((_, i) => i);
+    const specs = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`t${i}.test.ts`, { inputs: i ? all : all.slice(1), tests: {} }]));
+    writeFileSync(store, gzipSync(JSON.stringify({ version: VERSION, inputs, specs }), { level: 1 }));
+    const sql = "select count(*) n, min(spec) first from reads where path = $path";
+    const now = await current(await context(big), sql);
+    const began = performance.now();
+    expect(ask(":memory:", sql, { path: "src/0.ts" }, now.fill).rows).toEqual([{ n: 999, first: "t1.test.ts" }]);
+    expect(performance.now() - began).toBeLessThan(1500); // written out pair by pair it took over 2 s, and before that it never answered
+  } finally {
+    rmSync(big, { recursive: true, force: true });
+  }
+});
+
+test("a column that shares a table's name does not fill the table", () => {
+  expect(namesIn("select spec, item from pin p join proves v on v.pin = p.id order by item")).toEqual(["pin", "proves"]);
+  expect(namesIn("with x (spec) as (select 1) select i.id from item i, capability c where i.id in lane")).toEqual(["item", "capability", "lane"]);
 });

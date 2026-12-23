@@ -346,8 +346,11 @@ export function known(root: string, specs?: string[], also: string[] = []): { sp
   return { specs: judged, tests: (s) => (Object.hasOwn(store.specs, s) ? store.specs[s]!.tests : {}) };
 }
 
-/** What each recorded spec read, as rows (spec, how, path), and whether its record says everything. A list of names is a GLOB pattern over paths. */
-export function recordedReads(root: string): { of(spec: string): "whole" | "partial" | "none"; rows(): string[][] } {
+/**
+ * What the recorded specs read: each thing read (how, path) with the specs that read it, by their place in `specs`; and whether a spec's record says
+ * everything. A list of names is a GLOB pattern over paths. Kept folded, as the store has it: Kyrie's 18,000 things read by 1,124 specs are 2.1 million pairs (NS-709).
+ */
+export function recordedReads(root: string): { of(spec: string): "whole" | "partial" | "none"; read(): { specs: string[]; things: [how: string, path: string, by: number[]][] } } {
   const { specs, inputs } = load(root);
   const listed = ([how, path]: Input): string => {
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
@@ -356,7 +359,12 @@ export function recordedReads(root: string): { of(spec: string): "whole" | "part
   const row = inputs.map((i) => (i[0] === "v" || i[0] === "q" ? undefined : i[0] === "f" || i[0] === "m" ? ["file", i[1]] : ["list", listed(i)]));
   return {
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
-    rows: () => Object.entries(specs).flatMap(([s, k]) => k.inputs.flatMap((i) => (row[i] ? [[s, ...row[i]!]] : []))),
+    read: () => {
+      const by: number[][] = inputs.map(() => []);
+      const names = Object.keys(specs);
+      names.forEach((s, at) => { for (const i of specs[s]!.inputs) by[i]!.push(at); });
+      return { specs: names, things: row.flatMap((r, i): [string, string, number[]][] => (r && by[i]!.length ? [[r[0]!, r[1]!, by[i]!]] : [])) };
+    },
   };
 }
 
