@@ -1290,7 +1290,7 @@ export function planPromotion(root: string, r: import("./shadow.ts").Readiness, 
     oracle: opts.keepOracle ? "kept for an overlap" : "retired from hs's job",
   };
   add(RECEIPT, "the adoption receipt: the window, the evidence and the hs that promoted it", `${JSON.stringify(receipt, null, 2)}\n`);
-  return { ready: true, disposition: r.disposition, files, notes: ["the census is not touched: promotion never widens or updates it", "making the job required is a branch-protection setting: hs does not change it"] };
+  return { ready: true, disposition: r.disposition, files, notes: [...(r.unheld ? [`run hs ratchets --update and commit the census with this change: it does not hold ${r.unheld}, and hs verify passes when one of them is lost`] : []), "the census is not touched: promotion never widens or updates it", "making the job required is a branch-protection setting: hs does not change it"] };
 }
 
 export function renderPromotion(p: Promotion, applied = false): string {

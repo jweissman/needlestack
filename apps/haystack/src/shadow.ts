@@ -55,6 +55,8 @@ export interface AdoptionObservation {
   accepted: boolean;
   /** The accepted identity sets: counts and digests. */
   ids?: { items: number; pins: number; capabilities: number; sets: string };
+  /** NS-718: identities the provider gives that its census file does not hold: hs verify passes when one of them is lost. */
+  unheld?: { items: number; pins: number; capabilities: number };
   /**
    * NS-582: the exact identities this observation was made under, as short digests ("none" when absent). The revision
    * is the observation's own; the hs version is also in `tool`, the whole .haystack digest in `config`. Absent on
@@ -318,6 +320,7 @@ export async function observeAdoption(ctx: import("./execute.ts").RunContext): P
   const { selfArgv } = await import("./self.ts");
   const { acceptedSnapshot } = await import("./facts.ts");
   const { toolVersion } = await import("./version.ts");
+  const { factsOf } = await import("./execute.ts");
   const name = ctx.config.adopt?.provider ?? Object.keys(ctx.config.provider ?? {}).find((n) => ctx.config.provider![n]!.command);
   const command = name ? ctx.config.provider?.[name]?.command : undefined;
   if (!command) throw new Error("hs shadow --adoption needs a provider: hs adopt provider plans one");
@@ -337,6 +340,7 @@ export async function observeAdoption(ctx: import("./execute.ts").RunContext): P
   const snap = acceptedSnapshot(ctx.root);
   const accepted = v.exit === 0 && !!snap && ctx.revision.startsWith(snap.revision.replace(/\+dirty$/, ""));
   const p = snap?.providers.find((x) => x.name === name);
+  const added = (await factsOf(ctx)).providers.find((x) => x.provider === name)?.added;
   const t = toolVersion();
   const censusFile = name ? ctx.config.provider?.[name]?.census : undefined;
   const censusText = censusFile && existsSync(`${ctx.root}/${censusFile}`) ? readFileSync(`${ctx.root}/${censusFile}`, "utf8") : undefined;
@@ -355,6 +359,7 @@ export async function observeAdoption(ctx: import("./execute.ts").RunContext): P
     },
     accepted,
     ...(p ? { ids: { items: p.items, pins: p.pins, capabilities: p.capabilities, sets: `${p.item_set}|${p.pin_set}|${p.capability_set}` } } : {}),
+    ...(added ? { unheld: { items: added.items.length, pins: added.pins.length, capabilities: added.capabilities?.length ?? 0 } } : {}),
   };
 }
 
@@ -381,8 +386,16 @@ export interface Readiness {
   window?: WindowCompat;
   /** NS-534: what the latest parity run in the window ran of the required cases; absent when there was no run. */
   completeness?: Completeness;
+  /** NS-718: what the latest observation's census did not hold, in words; absent when it held everything or was not asked. */
+  unheld?: string;
   blockers: string[];
   disposition: string;
+}
+
+/** "764 items and 128 pins", or nothing when the census holds every identity. */
+function unheldWords(u: AdoptionObservation["unheld"]): string | undefined {
+  const parts = (["items", "pins", "capabilities"] as const).filter((k) => u?.[k]).map((k) => `${u![k]} ${u![k] === 1 ? { items: "item", pins: "pin", capabilities: "capability" }[k] : k}`);
+  return parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " and $1") : undefined;
 }
 
 /**
@@ -452,8 +465,9 @@ export function gateReadiness(all: ShadowObservation[], parity: import("./adopt.
     if (unseen.length) blockers.push(`acceptance never observed: ${unseen.join(", ")}`);
     if (disagreeing.length) blockers.push(`acceptance not agreeing in the latest run: ${disagreeing.join(", ")}`);
   }
+  const unheld = unheldWords(obs.at(-1)?.adoption!.unheld);
   const disposition = blockers.length ? `not ready: ${blockers[0]}${blockers.length > 1 ? ` (and ${blockers.length - 1} more)` : ""}` : `no known blocker: ${observed.length} revisions agree with the native gate and every acceptance case agreed; promotion is a person's decision (hs adopt promote)`;
-  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), ...(compat.kept || compat.dropped ? { window: compat } : {}), blockers, disposition, ...(stricter.length ? { stricter } : {}) };
+  return { days, need, observed, missing, disagreements, falseFailures, falsePasses, nondeterministic, providerFailures, rejected, identityChanges, tools, configs, cases, ...(completeness ? { completeness } : {}), ...(compat.kept || compat.dropped ? { window: compat } : {}), blockers, disposition, ...(stricter.length ? { stricter } : {}), ...(unheld ? { unheld } : {}) };
 }
 
 /** NS-581: readiness is not one verdict: what hs is trusted with is several responsibilities, each at its own stage. */
@@ -489,6 +503,11 @@ export function responsibilitiesOf(r: Readiness, config: { support?: Record<stri
       ? { status: "blocked" as const, reasons: integrity }
       : trial([...windowNote, ...(r.stricter ?? []).map((x) => `hs holds a stricter census than the native gate (declared, ${x.case}): ${x.why}`), r.identityChanges.length ? `identities changed at ${n(r.identityChanges.length, "revision")}: ${r.identityChanges.map((c) => c.what).join("; ")}` : "no identity changed between observed revisions"], "the provider is deterministic and its snapshots were accepted at every observed revision")
     : { status: "blocked" as const, reasons: ["no revision observed yet: hs shadow --adoption observes one"] };
+  // NS-718: a census that is out of date protects only the identities it holds, so this is not yet to be relied on.
+  if (r.unheld && prov.status !== "blocked") {
+    prov.status = "trial-ready";
+    prov.reasons.unshift(`the census does not hold ${r.unheld}: losing one of them passes hs verify; hs ratchets --update adds them`);
+  }
   const gate = r.blockers.length
     ? r.blockers.map((b) => (b.startsWith("parity incomplete:") && r.completeness ? `parity incomplete: ${r.completeness.run}/${r.completeness.required} cases run; not run: ${r.completeness.not_run.join(", ")}` : b))
     : [`no known blocker: ${seen}, every acceptance case agreed with the native gate (promotion is a person's decision: hs adopt promote)`];

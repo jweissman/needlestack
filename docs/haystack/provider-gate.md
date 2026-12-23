@@ -175,6 +175,10 @@ it is `ready`, `trial-ready` or `blocked`, and why; the gate is `ready` only whe
 is never `ready` from this evidence, and an external queue (`[landing.external]`) keeps it `blocked`: hs observes that
 queue and lands nothing through it.
 
+A census protects only the identities it holds. When the provider gives items, pins or capabilities the census file lacks,
+"provider and census integrity" is `trial-ready` at most and says how many (NS-718): losing one of those passes
+`hs verify`. `hs ratchets --update` adds them; `hs adopt promote` asks for it in its notes. It is not a blocker.
+
 The observation window is bound to exact identities (NS-582). Each `hs shadow --adoption` records the hs version, the
 provider's and the native oracle's digests, the census file's digest and the `.haystack` digest, beside the revision.
 The report compares every observation in the window with the latest one and says which it keeps and which it drops:

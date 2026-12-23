@@ -147,3 +147,30 @@ describe("NS-581 acceptance: the active gate is never ready while the observatio
     expect(by(ok, "active-landing").status).not.toBe("ready");
   }, 300_000);
 });
+
+test("a census that lacks what the provider gives is not ready, says how much, and promotion asks for the update (NS-718)", async () => {
+  const root = observed(COMMAND_MUTATIONS, 4);
+  const integrity = () => by(json(readiness(root).out), "provider-integrity");
+  expect(integrity().status).toBe("ready");
+  expect(integrity().reasons.join("\n")).not.toContain("the census does not hold");
+
+  // The provider's identities grew after the census was written: the same as a census that lacks one it gives.
+  const path = `${root}/${(await Bun.file(`${root}/.haystack`).text()).match(/^census = "([^"]+)"/m)![1]}`;
+  const census = await Bun.file(path).json();
+  const kept = census.items.slice(1);
+  await Bun.write(path, JSON.stringify({ ...census, items: kept }));
+  sh(root, "commit", "-qam", "an item the census does not hold");
+  expect(hs(root, "shadow", "--adoption").code).toBe(0);
+
+  const r = readiness(root);
+  expect(json(r.out).blockers).toEqual([]); // it is said, and it does not block the gate
+  expect(r.code).toBe(0);
+  expect(integrity().status).toBe("trial-ready");
+  expect(integrity().reasons[0]).toContain("the census does not hold 1 item: losing one of them passes hs verify");
+  expect(hs(root, "adopt", "promote").all).toContain("run hs ratchets --update and commit the census with this change: it does not hold 1 item");
+
+  hs(root, "ratchets", "--update");
+  sh(root, "commit", "-qam", "the census holds it");
+  hs(root, "shadow", "--adoption");
+  expect(integrity().status).toBe("ready");
+}, 240_000);
