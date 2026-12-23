@@ -27,6 +27,9 @@ Closing one is not forgetting it: `hs register show ID` gives the reason, and `h
 | NS-84 | small: a pin in .haystack may name its capability |
 | NS-294 | find why once, then pass the environment explicitly wherever it matters |
 
+Looked at the same day: NS-149 was already so (`hs atlas` shows pins beside open items), and the cause of NS-294 was found and handled in
+`test/setup.ts` when another test hit it. NS-84 is refused: there is one such pin here, and the atlas is where a claim belongs.
+
 ## Taken on next: look at what is left, then do it or close it
 
 | Item | What to settle |
