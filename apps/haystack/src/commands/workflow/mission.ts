@@ -82,7 +82,7 @@ async function missionRun(call: Call): Promise<number | undefined> {
     const row = await M.activeRow(ctx.root, m);
     const { brief } = await M.readBrief(ctx.root, m, row);
     const { runGate } = await import("../../gate.ts");
-    const gate = await runGate(M.withMissionGate(ctx, row.id, brief.targets), "mission");
+    const gate = await runGate(M.withMissionGate(ctx, row.id, brief), "mission");
     const held = gate.passed;
     if (!held && !force) {
       out(call, { refused: true, from: row.id, to: plan.id, failures: gate.failures }, `refused: the mission gate does not hold for ${row.id}\n${gate.failures.map((f) => `  ${f}`).join("\n")}\n  hs gate mission shows each target; --force --reason TEXT advances anyway, and records why`);
@@ -118,6 +118,7 @@ export const command: Command = {
     "                                      a planned mission: its register row and a brief skeleton (dry run without --apply)",
     "mission advance [--revision] [--force --reason R] [--apply]",
     "                                      the next phase (or revision) once `hs gate mission` holds; --force records why it did not",
+    "                                      it runs that gate, dry run too (the checks its targets name: minutes where one is a test suite)",
   ],
   reads: ["mission"],
   booleans: ["force", "revision"],

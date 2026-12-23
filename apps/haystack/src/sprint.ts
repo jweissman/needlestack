@@ -239,21 +239,6 @@ export function readSprints(root: string, config: HaystackConfig): Sprint[] {
     .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)));
 }
 
-export interface SprintWindow { id: string; from: Date; to: Date }
-
-/**
- * The closed sprints as they ran, latest first (NS-691): each ends at its tag, or without one at the end of the day it
- * says it closed on, and starts where the one before it ended.
- */
-export function closedWindows(root: string, config: HaystackConfig): SprintWindow[] {
-  const tags = new Map((gitText(root, "for-each-ref", "--format=%(refname:lstrip=2) %(*committerdate:iso-strict)%(committerdate:iso-strict)", "refs/tags/sprint") ?? "").split("\n").map((l) => l.split(" ") as [string, string]));
-  const ends = readSprints(root, config)
-    .filter((s) => s.closed)
-    .map((s) => ({ id: s.id, start: new Date(`${s.start}T00:00:00Z`), to: new Date(tags.get(`sprint/${s.id}`) ?? `${s.closed}T23:59:59Z`) }))
-    .sort((a, b) => a.to.getTime() - b.to.getTime());
-  return ends.map((s, k) => ({ id: s.id, from: ends[k - 1]?.to ?? s.start, to: s.to })).reverse();
-}
-
 /** The sprint running today, if any. */
 export function currentSprint(root: string, config: HaystackConfig, now = new Date()): Sprint | undefined {
   const today = now.toISOString().slice(0, 10);

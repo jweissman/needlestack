@@ -224,6 +224,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: held items are parked: never offered, still listed → apps/haystack/src/plan.test.ts › plan > held items, and items in a held initiative, are never offered but stay listed
   - pin: items without an owner are never offered to agents → apps/haystack/src/plan.test.ts › plan > items without an owner are never offered to agents
   - pin: a failed agent attempt goes to a person before any retry → apps/haystack/src/plan.test.ts › plan > a failed agent attempt sends the item to a person before any retry
+  - pin: a mission's ETA is its scope left over the pace at which scope items closed by the week, and says what it is from; unknown only where nothing of it was seen to close → apps/haystack/src/missions.test.ts › `the ETA is what is left over the pace at which scope items closed, by the week, with what it is from (NS-756)` (NS-756)
+  - pin: a mission's target may ask that nothing in its scope is open, and targets that say nothing of the scope are remarked on, not failed → apps/haystack/src/missions.test.ts › `a target may ask that nothing in the scope is open; a mission whose targets do not is told, and not failed (NS-756)` (NS-756)
 - `cli` The hs command line, its MCP and the native front door
   - pin: needle names the missing file; hs reads the repository as init would → apps/haystack/src/hs-cli-guard.test.ts › a repository without configuration > hs reads the repository as init would (NS-5)
   - pin: haystack mcp reads and orders the register → apps/haystack/src/mcp.test.ts › reads and orders the register (NS-66)

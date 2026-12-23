@@ -18,7 +18,7 @@ import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
 import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord } from "./measure.ts";
-import { expandSources, isDefect, isWork, readRegister } from "./register.ts";
+import { expandSources, isDefect, isWork, readRegister, type Item } from "./register.ts";
 import { gitText } from "./git.ts";
 
 export interface RunContext {
@@ -36,6 +36,8 @@ export interface RunContext {
   tasks?: Map<string, Promise<TaskRun>>;
   /** Set by a landing: a test file that fails a suite may pass alone, and is then a flake (flakes.ts, NS-656). */
   excuses?: Excuses;
+  /** The work items of the mission whose targets are being judged, picked from the register (NS-756). */
+  inScope?: (items: Item[]) => Promise<Item[]>;
   /** The .haystack text `config` came from, empty without one (NS-696): an acceptance names its digest. */
   configText?: string;
 }

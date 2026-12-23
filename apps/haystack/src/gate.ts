@@ -137,7 +137,12 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     // NS-695: whichever way it goes, the verdict cites the register it was judged over.
     const observations = [registerObservation(ctx, facts, at)];
     try {
-      const bad = registerRule(arg, items);
+      // NS-756: the goal's own rule: nothing left of what the mission took on.
+      const scoped = /^no open in scope$/i.test(arg.trim());
+      if (scoped && !ctx.inScope) return misconfigured(`"register: ${arg}" judges a mission's scope: name it among a mission's targets`);
+      const picked = scoped ? await ctx.inScope!(items) : [];
+      if (scoped && !picked.length) return { passed: false, detail: ["the mission's scope has no items, so nothing of it is shown to be closed"], outcome: "unknown", causes: ["unread"], next: ["hs mission scope"], observations };
+      const bad = scoped ? picked.filter((i) => i.state !== "closed") : registerRule(arg, items);
       // A source committed before and unreadable now: the absence is not known, whatever lint requires (NS-421). Items found are still failures.
       if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore), observations };
       // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.

@@ -1,7 +1,7 @@
 // Missions (docs/design/2026-12-09-ways-of-working.md section 1): status and ETA from evidence, the mission gate,
 // and the writes (`new`, `advance`). The register, ids, briefs and lint are in mission-register.ts.
 // Status is never typed in: targets are judged by the ordinary gate machinery, scope is read from the register,
-// velocity from its history in git.
+// velocity from its history: the weeks of the `weekly-flow` question, asked of the scope alone (NS-756).
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,10 @@ import type { RunContext } from "./execute.ts";
 import type { Aspect, Frame, Mark } from "./frame.ts";
 import { runGate } from "./gate.ts";
 import { notObserved } from "./observation.ts";
-import { registerVersions, transitions } from "./history.ts";
+import { reader } from "./fact-reports.ts";
+import { FLOW_REPORTS } from "./flow-reports.ts";
+import { registerVersions } from "./history.ts";
+import { putEvents } from "./item-history.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import {
   briefOf, briefPathOf, missionId, missionsOf, MISSION_COLUMNS, NAME, parseBrief, parseMissionId, readAsks, readMissionRegister, REGISTER_INTRO, renderBrief, TABLE_HEADER, rowLine,
@@ -17,14 +20,14 @@ import {
 } from "./mission-register.ts";
 import type { PlanView } from "./next-plan.ts";
 import { isDefect, isWork, tables, type Item } from "./register.ts";
-import { closedWindows, itemPicker, type SprintWindow } from "./sprint.ts";
+import { itemPicker } from "./sprint.ts";
+import { makeTables } from "./warehouse.ts";
 import { mintName } from "../../../packages/postbox/src/names.ts";
 
 const DAY = 86_400_000;
-/** How many sprints of velocity are read. */
-export const SPRINTS_READ = 3;
-/** Fewer sprints of observed history than this and the ETA is unknown. */
-export const MIN_HISTORY = 2;
+/** How many weeks of pace are read; a year back for the last closing (NS-756). */
+const PACE_WEEKS = 3;
+const WEEKS_ASKED = 53;
 
 export type Status = "on track" | "at risk" | "off track" | "unknown";
 
@@ -58,11 +61,15 @@ export interface MissionView {
   /** The supported slice of [plan], when the command that reads the mission asked for the plan. */
   slice?: { name: string; total: number; open: number; defects: string[] };
   scope: { selector?: string; total: number; closed: number; open: number; note?: string };
-  /** `sprints` names the closed sprints counted (NS-691); without it they are windows of `[sprint] days`. */
-  velocity: { sprint_days: number; observed_sprints: number; per_sprint: number[]; sprints?: string[] };
-  /** Sprints to go, a range; null when unknown (see eta_why). */
+  /** NS-756: what of the scope closed, by week, latest first, and over how many days of the register's history. */
+  velocity: { days: number; closed: number; per_week: number[] };
+  /** Days to go: at the best week's pace, and at the pace of them all; null when unknown (see eta_why). */
   eta: { min: number; max: number } | null;
   eta_why?: string;
+  /** What the ETA is based on, in words. */
+  eta_from?: string;
+  /** Said, never failed: no target judges the scope, so every target can hold and the goal be missed (NS-756). */
+  remark?: string;
   status: Status;
   why: string;
   line: string;
@@ -76,17 +83,24 @@ export interface MissionReport {
   mission: MissionView | null;
 }
 
-function sprintDays(ctx: RunContext): number {
-  const d = (ctx.config as { sprint?: { days?: number } }).sprint?.days;
-  return typeof d === "number" && d > 0 ? d : 14;
+/** The work items a mission took on: its brief's `scope` selector or, for a repository's own brief (NS-572), what its asks name. */
+function scopeOf(ctx: RunContext, brief: Brief, items: Item[], asks?: { items: string[] }[]): Item[] {
+  const work = items.filter(isWork);
+  if (brief.scope) return work.filter(itemPicker(brief.scope, ctx.config));
+  const asked = new Set(asks?.flatMap((a) => a.items));
+  return work.filter((i) => asked.has(i.id));
 }
 
 /** A run context with the mission's targets as an ad-hoc gate named `mission` (an own [gate.mission] is replaced while it runs). */
-export function withMissionGate(ctx: RunContext, id: string, targets: string[]): RunContext {
+export function withMissionGate(ctx: RunContext, id: string, brief: Brief, targets = brief.targets): RunContext {
   // Copied by its descriptors: `{ ...config }` would read config.support, which looks for the repository's scripts (NS-645).
   const config = Object.defineProperties({} as RunContext["config"], Object.getOwnPropertyDescriptors(ctx.config));
   config.gate = { ...ctx.config.gate, mission: { description: `the targets of mission ${id}`, requires: targets } };
-  return { ...ctx, config };
+  const inScope = async (items: Item[]) => {
+    const dir = missionsOf(ctx.config)?.asks;
+    return scopeOf(ctx, brief, items, !brief.scope && dir ? await readAsks(ctx.root, dir, items) : undefined);
+  };
+  return { ...ctx, config, inScope };
 }
 
 export async function readBrief(root: string, m: Missions, row: MissionRow): Promise<{ path: string; brief: Brief }> {
@@ -115,39 +129,60 @@ export function requireMissions(ctx: RunContext): Missions {
   return m;
 }
 
-/** "3–4 sprints", "3 sprints", "unknown". */
-export const etaText = (eta: MissionView["eta"]): string => (!eta ? "unknown" : eta.min === eta.max ? `${eta.max} ${eta.max === 1 ? "sprint" : "sprints"}` : `${eta.min}–${eta.max} sprints`);
+/** "3–4 days", "1 day", "5–7 weeks", "unknown". */
+export const etaText = (eta: MissionView["eta"]): string => {
+  if (!eta) return "unknown";
+  const [unit, per] = eta.max < 14 ? ["day", 1] : ["week", 7];
+  const [min, max] = [Math.ceil(eta.min / per), Math.ceil(eta.max / per)];
+  return min === max ? many(max, unit) : `${min}–${max} ${unit}s`;
+};
 
-/** The one line other reports will lead with (NS-434): `mission m22-beta-r3 keen-otter · on track · ETA 3–4 sprints · 14/31 scope`. */
+/** The one line other reports will lead with (NS-434): `mission m22-beta-r3 keen-otter · on track · ETA 3–4 days · 14/31 scope`. */
 export const missionLine = (v: Pick<MissionView, "id" | "name" | "status" | "eta" | "scope">): string =>
   `mission ${v.id}${v.name ? ` ${v.name}` : ""} · ${v.status} · ETA ${etaText(v.eta)} · ${v.scope.closed}/${v.scope.total} scope`;
 
+/** One week of the scope's history, as `weekly-flow` counts it (flow-reports.ts). */
+export interface PaceWeek { closed: number; days: number }
+
+const many = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
 /**
- * Pure. Velocity is scope items closed per sprint, over the last SPRINTS_READ sprints that history covers, read from
- * observed transitions only: an item first seen already closed was not closed by anyone we watched (NS-428).
- * NS-691: a sprint is one that was closed, from the close before it to its own; where fewer than MIN_HISTORY are on
- * record, sprints are windows of the configured length ending now. The ETA is remaining / velocity as a min-max range over the
- * sprints that closed anything; unknown below MIN_HISTORY sprints of history, or when none closed anything.
+ * Pure. NS-756: the pace at which scope items closed, by the week, latest first: sprints here last hours, so closings per sprint left the ETA
+ * unknown in a week of hundreds. The weeks counted go back to the oldest of the last three that closed one, or to the latest that did;
+ * a quiet week after it counts. The ETA is what is left over that pace (max), or over the best week's (min). Unknown only where nothing of
+ * the scope was seen to close.
  */
-export function forecast(o: { remaining: number; closes: Date[]; firstSeen?: Date; now: Date; days: number; /** Closed sprints, latest first. */ sprints?: SprintWindow[] }): { per_sprint: number[]; observed: number; days: number; sprints?: string[]; eta: MissionView["eta"]; why?: string } {
-  // Only sprints history covers from their start: one it begins inside would count as slow.
-  const closed = (o.sprints ?? []).filter((w) => o.firstSeen && w.from >= o.firstSeen && w.to <= o.now).slice(0, SPRINTS_READ);
-  const real = closed.length >= MIN_HISTORY;
-  const span = o.firstSeen ? Math.max(0, o.now.getTime() - o.firstSeen.getTime()) : 0;
-  const observed = real ? closed.length : Math.min(SPRINTS_READ, Math.floor(span / (o.days * DAY)));
-  const windows = real ? closed : Array.from({ length: observed }, (_, k) => ({ from: new Date(o.now.getTime() - (k + 1) * o.days * DAY), to: new Date(o.now.getTime() - k * o.days * DAY) }));
-  const per = windows.map((w) => o.closes.filter((d) => d > w.from && d <= w.to).length);
-  const said = {
-    per_sprint: per,
-    observed,
-    days: real ? Math.max(0.1, Math.round(closed.reduce((n, w) => n + (w.to.getTime() - w.from.getTime()), 0) / closed.length / DAY * 10) / 10) : o.days,
-    ...(real ? { sprints: closed.map((w) => w.id) } : {}),
-  };
-  if (o.remaining === 0) return { ...said, eta: { min: 0, max: 0 } };
-  if (observed < MIN_HISTORY) return { ...said, eta: null, why: `fewer than ${MIN_HISTORY} sprints of history (${observed} observed)` };
-  const live = per.filter((n) => n > 0);
-  if (!live.length) return { ...said, eta: null, why: "no scope item closed in the sprints observed (zero velocity)" };
-  return { ...said, eta: { min: Math.ceil(o.remaining / Math.max(...live)), max: Math.ceil(o.remaining / Math.min(...live)) } };
+export function pace(o: { remaining: number; weeks: PaceWeek[] }): { velocity: MissionView["velocity"]; eta: MissionView["eta"]; why?: string } {
+  const known = o.weeks.filter((w) => w.days > 0);
+  const recent = known.slice(0, PACE_WEEKS).findLastIndex((w) => w.closed > 0);
+  const at = recent >= 0 ? recent : known.findIndex((w) => w.closed > 0);
+  const used = known.slice(0, at >= 0 ? at + 1 : PACE_WEEKS);
+  const velocity = { days: used.reduce((n, w) => n + w.days, 0), closed: used.reduce((n, w) => n + w.closed, 0), per_week: used.map((w) => w.closed) };
+  if (o.remaining === 0) return { velocity, eta: { min: 0, max: 0 } };
+  if (at < 0) return { velocity, eta: null, why: known.length ? "nothing of the scope was seen to close" : "the register has no history here to date a closing by" };
+  const best = Math.max(...used.filter((w) => w.closed > 0).map((w) => w.closed / w.days));
+  return { velocity, eta: { min: Math.ceil(o.remaining / best), max: Math.ceil((o.remaining * velocity.days) / velocity.closed) } };
+}
+
+/**
+ * The scope's weeks, asked of the register's history. The question is put to tables made here from git, not to the warehouse on disk: a mission
+ * is read where hs may keep nothing (--pure, the kernel), and reads the same there.
+ */
+async function weeksOf(ctx: RunContext, items: Item[], ids: string[]): Promise<PaceWeek[]> {
+  const versions = await registerVersions(ctx.root, ctx.config.register);
+  const from = reader(":memory:", (db) => {
+    makeTables(db);
+    // What is open now, of which the question counts back: the columns it reads of `item`.
+    db.run("create temp table item (id text, state text, kind text)");
+    const put = db.prepare("insert into temp.item values (?, ?, ?)");
+    for (const i of items) put.run(i.id, i.state, i.kind);
+    putEvents(db, "git", versions);
+  });
+  try {
+    return from.ask(FLOW_REPORTS["weekly-flow"]!.sql, { weeks: WEEKS_ASKED, ids: JSON.stringify(ids) }).rows.map((r) => ({ closed: Number(r.closed ?? 0), days: Number(r.days ?? 0) }));
+  } finally {
+    from.close();
+  }
 }
 
 /**
@@ -155,14 +190,14 @@ export function forecast(o: { remaining: number; closes: Date[]; firstSeen?: Dat
  * lower end is past it. unknown: no target, or no ETA. A target that regressed this sprint would also be off track;
  * that is not judged here, because reading it needs the previous sprint's gate result, which hs does not keep.
  */
-export function judge(eta: MissionView["eta"], target: string | undefined, now: Date, days: number): { status: Status; why: string } {
+export function judge(eta: MissionView["eta"], target: string | undefined, now: Date): { status: Status; why: string } {
   if (!target) return { status: "unknown", why: "the brief names no target date" };
   if (!eta) return { status: "unknown", why: "there is no ETA to compare with the target" };
   const end = Date.parse(`${target}T23:59:59Z`);
   if (Number.isNaN(end)) return { status: "unknown", why: `target "${target}" is not a date (YYYY-MM-DD)` };
-  const by = (sprints: number) => new Date(now.getTime() + sprints * days * DAY).toISOString().slice(0, 10);
-  if (now.getTime() + eta.max * days * DAY <= end) return { status: "on track", why: `the ETA's upper end (${by(eta.max)}) is within the target ${target}` };
-  if (now.getTime() + eta.min * days * DAY > end) return { status: "off track", why: `even the ETA's lower end (${by(eta.min)}) is past the target ${target}` };
+  const by = (days: number) => new Date(now.getTime() + days * DAY).toISOString().slice(0, 10);
+  if (now.getTime() + eta.max * DAY <= end) return { status: "on track", why: `the ETA's upper end (${by(eta.max)}) is within the target ${target}` };
+  if (now.getTime() + eta.min * DAY > end) return { status: "off track", why: `even the ETA's lower end (${by(eta.min)}) is past the target ${target}` };
   return { status: "at risk", why: `the ETA range ${by(eta.min)} to ${by(eta.max)} straddles the target ${target}` };
 }
 
@@ -174,7 +209,7 @@ const staticTarget = (req: string): boolean => req.trim().startsWith("register:"
  * target is the verdict a recorded gate left for it at this revision and these inputs (the last verify, or the mission gate),
  * or unknown, naming the command that records one. No boundary, pin, lint or measure runs to print a headline.
  */
-async function recordedTargets(ctx: RunContext, row: MissionRow, targets: string[]): Promise<TargetView[]> {
+async function recordedTargets(ctx: RunContext, row: MissionRow, brief: Brief): Promise<TargetView[]> {
   const { keptEvidence } = await import("./facts.ts");
   const { revisionNow } = await import("./execute.ts");
   const { worktreeDigest, inputsChanged } = await import("./worktree.ts");
@@ -183,8 +218,9 @@ async function recordedTargets(ctx: RunContext, row: MissionRow, targets: string
     .map((n) => keptEvidence(ctx.root, n))
     .filter((e): e is NonNullable<typeof e> => !!e && e.revision === revision && (!revision.endsWith("+dirty") || (e.inputs !== undefined && !inputsChanged(e.inputs, worktreeDigest(ctx.root)))))
     .sort((a, b) => b.created.localeCompare(a.created));
+  const { targets } = brief;
   const live = targets.filter(staticTarget);
-  const judged = live.length ? (await runGate({ ...withMissionGate(ctx, row.id, live), run: false }, "mission", { keep: false })).requirements : [];
+  const judged = live.length ? (await runGate({ ...withMissionGate(ctx, row.id, brief, live), run: false }, "mission", { keep: false })).requirements : [];
   return targets.map((t): TargetView => {
     if (staticTarget(t)) {
       const r = judged.find((x) => x.requirement === t)!;
@@ -207,44 +243,35 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
   if (!id && !m.brief) throw new Error(`${row.id} is not a mission id (m<N>-<phase>-r<k>)`);
 
   let targets: TargetView[] = [];
-  if (brief.targets.length && o.recorded) targets = await recordedTargets(ctx, row, brief.targets);
+  if (brief.targets.length && o.recorded) targets = await recordedTargets(ctx, row, brief);
   else if (brief.targets.length) {
-    const g = await runGate({ ...withMissionGate(ctx, row.id, brief.targets), run: o.run ?? false }, "mission", { keep: o.keep });
+    const g = await runGate({ ...withMissionGate(ctx, row.id, brief), run: o.run ?? false }, "mission", { keep: o.keep });
     targets = g.requirements.map((r) => ({ requirement: r.requirement, outcome: r.outcome ?? (r.passed ? "holds" : "fails"), detail: r.detail }));
   }
 
   // Scope: epics will select it; until they exist, `scope` in the front matter is a selector in the --where language.
-  const work = items.filter(isWork);
   let scope: MissionView["scope"] = { total: 0, closed: 0, open: 0 };
   const asks = m.asks ? await readAsks(ctx.root, m.asks, items) : undefined;
-  const asked = new Set(asks?.flatMap((a) => a.items));
-  const inScope = brief.scope ? work.filter(itemPicker(brief.scope, ctx.config)) : work.filter((i) => asked.has(i.id));
-  if (!brief.scope && asks) {
-    scope = { total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length, note: "the items its asks name" };
-  } else if (brief.scope) {
-    scope = { selector: brief.scope, total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length };
-  } else scope.note = brief.epics.length ? "epics are named but not read yet (they arrive with NS-435's epics); add `scope:` to the brief until then" : "the brief has no scope selector";
-  const ids = new Set(inScope.map((i) => i.id));
+  const inScope = scopeOf(ctx, brief, items, asks);
+  const counts = { total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length };
+  if (!brief.scope && asks) scope = { ...counts, note: "the items its asks name" };
+  else if (brief.scope) scope = { selector: brief.scope, ...counts };
+  else scope.note = brief.epics.length ? "epics are named but not read yet (they arrive with NS-435's epics); add `scope:` to the brief until then" : "the brief has no scope selector";
 
-  const days = sprintDays(ctx);
-  let closes: Date[] = [];
-  let firstSeen: Date | undefined;
-  if (scope.total) {
-    const versions = await registerVersions(ctx.root, ctx.config.register);
-    firstSeen = versions[0] ? new Date(versions[0].at) : undefined;
-    closes = transitions(versions)
-      .events.filter((e) => e.change === "state" && e.to === "closed" && e.from !== "closed" && ids.has(e.id))
-      .map((e) => new Date(e.at));
-  }
   const state = new Map(items.map((i) => [i.id, i.state]));
   // Its own brief has no front matter to give a goal: its heading says what it is.
   const own = m.brief ? /^#\s+(.+)$/m.exec(brief.prose)?.[1]?.trim() : undefined;
   const planned = o.plan?.slice;
   const members = planned ? items.filter((i) => planned.members.includes(i.id) && i.state !== "closed") : [];
   const slice = planned && { name: planned.name, total: planned.members.length, open: members.length, defects: members.filter((i) => isDefect(i) && planned.gate.pri.includes(i.pri)).map((i) => i.id) };
-  const f = forecast({ remaining: scope.open, closes, firstSeen, now, days, sprints: scope.total ? closedWindows(ctx.root, ctx.config) : [] });
+  const f = pace({ remaining: scope.open, weeks: scope.total ? await weeksOf(ctx, items, inScope.map((i) => i.id)) : [] });
   const target = brief.target ?? (row.target || undefined);
-  const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now, f.days);
+  const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now);
+  // A mission days old has little of its own behind the pace: say how old it is.
+  const age = row.started ? Math.floor((now.getTime() - Date.parse(`${row.started}T00:00:00Z`)) / DAY) : NaN;
+  const young = age >= 0 && age < f.velocity.days ? `; the mission is ${age ? `${many(age, "day")} old` : "new today"}` : "";
+  const from = f.eta && scope.open ? `${scope.open} left; ${f.velocity.closed} of the scope closed in ${many(f.velocity.days, "day")}${young}` : undefined;
+  const unjudged = scope.total > 0 && !brief.targets.some((t) => /^register:\s*no open in scope$/i.test(t.trim()));
   const held = targets.filter((t) => t.outcome === "holds").length;
   const view: Omit<MissionView, "line"> = {
     id: row.id,
@@ -263,9 +290,11 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
     ...(asks ? { asks: { total: asks.length, recent: asks.slice(0, ASKS_SHOWN).map((a) => ({ date: a.date, title: a.title, path: a.path, items: a.items.length, open: a.items.filter((x) => state.get(x) !== "closed") })) } } : {}),
     ...(slice ? { slice } : {}),
     scope,
-    velocity: { sprint_days: f.days, observed_sprints: f.observed, per_sprint: f.per_sprint, ...(f.sprints ? { sprints: f.sprints } : {}) },
+    velocity: f.velocity,
     eta: f.eta,
     ...(f.why ? { eta_why: f.why } : {}),
+    ...(from ? { eta_from: from } : {}),
+    ...(unjudged ? { remark: 'no target judges the scope: add "register: no open in scope"' } : {}),
     ...verdict,
   };
   return { ...view, line: missionLine(view) };
@@ -290,14 +319,14 @@ export function missionFrame(v: MissionView): Frame {
   if (v.goal) aspects.push({ name: "goal", value: v.goal });
   aspects.push({ name: "brief", value: v.brief });
   if (v.forced) aspects.push({ name: "forced", value: `advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}` });
-  aspects.push({ name: "targets", ...(v.targets.length ? { mark: v.targets.some((t) => t.outcome === "fails") ? "✗" as const : v.holding.held === v.holding.total ? "✓" as const : "?" as const } : {}), value: v.targets.length ? `${v.holding.held}/${v.holding.total} hold` : "none: the brief lists no targets, so the mission gate holds vacuously", lines: v.targets.map(said) });
+  aspects.push({ name: "targets", ...(v.targets.length ? { mark: v.targets.some((t) => t.outcome === "fails") ? "✗" as const : v.holding.held === v.holding.total ? "✓" as const : "?" as const } : {}), value: `${v.targets.length ? `${v.holding.held}/${v.holding.total} hold` : "none: the brief lists no targets, so the mission gate holds vacuously"}${v.remark ? `; ${v.remark}` : ""}`, lines: v.targets.map(said) });
   aspects.push({ name: "scope", value: `${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}` });
   if (v.slice) aspects.push({ name: "slice", value: `${v.slice.name}: ${v.slice.open} open of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}` });
   if (v.asks) aspects.push({ name: "asks", value: `${v.asks.total}${v.asks.recent.length ? ", newest first" : ""}`, lines: v.asks.recent.map((a) => `${a.date}  ${a.title}: ${!a.items ? "names no item" : a.open.length ? `${a.open.length} open of ${a.items}: ${few(a.open)}` : `all ${a.items} closed`}`) });
   if (v.epics.length) aspects.push({ name: "epics", value: v.epics.join(", ") });
   if (v.initiatives.length) aspects.push({ name: "initiatives", value: v.initiatives.join(", ") });
-  aspects.push({ name: "velocity", value: v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprints ? `${v.velocity.sprints.join(", ")}; about ${v.velocity.sprint_days} days each` : `${v.velocity.sprint_days}-day sprints`})` : `none observed yet (${v.velocity.sprint_days}-day sprints)` });
-  aspects.push({ name: "eta", value: `${etaText(v.eta)}${v.eta_why ? ` (${v.eta_why})` : ""}` });
+  aspects.push({ name: "velocity", value: v.velocity.closed ? `${v.velocity.closed} of the scope closed in ${many(v.velocity.days, "day")} (by week, latest first: ${v.velocity.per_week.join(", ")})` : "nothing of the scope seen to close" });
+  aspects.push({ name: "eta", value: `${etaText(v.eta)}${v.eta_why ?? v.eta_from ? ` (${v.eta_why ?? v.eta_from})` : ""}` });
   aspects.push({ name: "status", value: `${v.status}: ${v.why}` });
   return {
     name: "MISSION",

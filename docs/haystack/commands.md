@@ -766,6 +766,7 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
                                            a planned mission: its register row and a brief skeleton (dry run without --apply)
   hs mission advance [--revision] [--force --reason R] [--apply]
                                            the next phase (or revision) once `hs gate mission` holds; --force records why it did not
+                                           it runs that gate, dry run too (the checks its targets name: minutes where one is a test suite)
 
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply

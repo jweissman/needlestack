@@ -6,8 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { forecast, judge } from "./missions.ts";
-import { closedWindows } from "./sprint.ts";
+import { etaText, judge, pace } from "./missions.ts";
 import { lint } from "./lint.ts";
 import { lintMissions, parseBrief } from "./mission-register.ts";
 
@@ -70,30 +69,27 @@ const hs = async (...args: string[]) => {
   return { code: await p.exited, stdout, stderr };
 };
 
-test("pure: forecast reads observed history only, as a range; judge compares it with the target", () => {
+test("the ETA is what is left over the pace at which scope items closed, by the week, with what it is from (NS-756)", () => {
+  const w = (closed: number, days = 7) => ({ closed, days });
+  // Three weeks, 9 closed in 21 days, the best 4 in a week: 5 left is 9 days at the best and 12 at the pace of them all.
+  expect(pace({ remaining: 5, weeks: [w(4), w(3), w(2), w(9)] })).toEqual({ velocity: { days: 21, closed: 9, per_week: [4, 3, 2] }, eta: { min: 9, max: 12 } });
+  // One week of closings is enough, however few sprints were closed in it; weeks before the scope was worked on do not count against it.
+  expect(pace({ remaining: 5, weeks: [w(18), w(0), w(0)] })).toMatchObject({ velocity: { days: 7, per_week: [18] }, eta: { min: 2, max: 2 } });
+  // A history two days old is two days, not a week.
+  expect(pace({ remaining: 4, weeks: [w(2, 2)] })).toMatchObject({ velocity: { days: 2 }, eta: { min: 4, max: 4 } });
+  // Nothing closed lately: from the latest week that did. Nothing ever: unknown, with that reason.
+  expect(pace({ remaining: 2, weeks: [w(0), w(0), w(0), w(0), w(2)] })).toMatchObject({ velocity: { days: 35, closed: 2 }, eta: { min: 7, max: 35 } });
+  expect(pace({ remaining: 2, weeks: [w(0), w(0)] })).toMatchObject({ eta: null, why: "nothing of the scope was seen to close" });
+  expect(pace({ remaining: 2, weeks: [] })).toMatchObject({ eta: null, why: expect.stringContaining("no history") });
+  expect(pace({ remaining: 0, weeks: [] }).eta).toEqual({ min: 0, max: 0 });
+  expect([etaText({ min: 1, max: 1 }), etaText({ min: 9, max: 12 }), etaText({ min: 30, max: 40 }), etaText(null)]).toEqual(["1 day", "9–12 days", "5–6 weeks", "unknown"]);
   const now = new Date("2026-12-09T12:00:00Z");
-  const at = (ago: number) => new Date(now.getTime() - ago * DAY);
-  // 14-day sprints, 3 sprints of history: 4, 3, 2 closed, latest first; 5 left.
-  const closes = [at(1), at(2), at(3), at(4), at(15), at(16), at(17), at(30), at(31)];
-  const f = forecast({ remaining: 5, closes, firstSeen: at(45), now, days: 14 });
-  expect(f.per_sprint).toEqual([4, 3, 2]);
-  expect(f.eta).toEqual({ min: 2, max: 3 });
-  // Under two sprints of history, or no closes, the ETA is unknown, never invented.
-  expect(forecast({ remaining: 5, closes, firstSeen: at(20), now, days: 14 }).eta).toBeNull();
-  expect(forecast({ remaining: 5, closes: [], firstSeen: at(45), now, days: 14 })).toMatchObject({ eta: null, why: expect.stringContaining("zero velocity") });
-  expect(forecast({ remaining: 0, closes: [], firstSeen: undefined, now, days: 14 }).eta).toEqual({ min: 0, max: 0 });
-  // NS-691: closed sprints are counted as they ran, whatever `days` says; one that history begins inside is left out.
-  const w = (id: string, from: number, to: number) => ({ id, from: at(from), to: at(to) });
-  const sprints = [w("S-4", 2.5, 0.5), w("S-3", 3.5, 2.5), w("S-2", 5, 3.5), w("S-1", 60, 5)];
-  const g = forecast({ remaining: 5, closes, firstSeen: at(6), now, days: 14, sprints });
-  expect(g).toMatchObject({ per_sprint: [2, 1, 1], observed: 3, days: 1.5, sprints: ["S-4", "S-3", "S-2"], eta: { min: 3, max: 5 } });
-  expect(forecast({ remaining: 5, closes, firstSeen: at(45), now, days: 14, sprints: [sprints[0]!] })).toMatchObject({ days: 14, per_sprint: [4, 3, 2] });
   const t = (n: number) => new Date(now.getTime() + n * DAY).toISOString().slice(0, 10);
-  expect(judge({ min: 2, max: 3 }, t(70), now, 14).status).toBe("on track");
-  expect(judge({ min: 2, max: 3 }, t(35), now, 14).status).toBe("at risk");
-  expect(judge({ min: 2, max: 3 }, t(20), now, 14).status).toBe("off track");
-  expect(judge({ min: 2, max: 3 }, undefined, now, 14).status).toBe("unknown");
-  expect(judge(null, t(70), now, 14).status).toBe("unknown");
+  expect(judge({ min: 28, max: 42 }, t(70), now).status).toBe("on track");
+  expect(judge({ min: 28, max: 42 }, t(35), now).status).toBe("at risk");
+  expect(judge({ min: 28, max: 42 }, t(20), now).status).toBe("off track");
+  expect(judge({ min: 28, max: 42 }, undefined, now).status).toBe("unknown");
+  expect(judge(null, t(70), now).status).toBe("unknown");
 });
 
 test("the brief's front matter: goal, targets, epics, initiatives, target date, scope and a recorded force", () => {
@@ -137,26 +133,28 @@ test("hs mission: the active mission with targets, scope, velocity, ETA and on-t
     targets: [{ requirement: "register: no open P0 in runtime", outcome: "holds" }],
     holding: { held: 1, total: 1 },
     scope: { total: 14, closed: 9, open: 5 },
-    velocity: { sprint_days: 14, observed_sprints: 3, per_sprint: [4, 3, 2] },
-    eta: { min: 2, max: 3 },
+    // The last three weeks closed 4, none and 3 of the scope, in 21 days: 5 left is 9 days at the best week, 15 at the pace of them all.
+    velocity: { days: 21, closed: 7, per_week: [4, 0, 3] },
+    eta: { min: 9, max: 15 },
+    eta_from: "5 left; 7 of the scope closed in 21 days",
     status: "on track",
   });
-  expect(m.line).toBe("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 sprints · 9/14 scope");
+  expect(m.line).toBe("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope");
   const text = await hs("mission");
-  expect(text.stdout).toContain("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 sprints · 9/14 scope");
+  expect(text.stdout).toContain("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope");
   expect(text.stdout).toContain("✓ register: no open P0 in runtime");
   // Off track and at risk follow the target date.
-  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-20) }));
+  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-5) }));
   expect(JSON.parse((await hs("mission", "--json")).stdout).mission.status).toBe("off track");
-  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-35) }));
+  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-12) }));
   expect(JSON.parse((await hs("mission", "--json")).stdout).mission.status).toBe("at risk");
 });
 
-test("status is unknown with little history, and with no target; the ETA is never invented", async () => {
+test("status is unknown where nothing of the scope was seen to close, and the ETA is never invented", async () => {
   fixture({ history: "shallow", target: day(-70) });
   const { mission: m } = JSON.parse((await hs("mission", "--json")).stdout);
   expect(m).toMatchObject({ eta: null, status: "unknown", scope: { total: 14, closed: 9 } });
-  expect(m.eta_why).toContain("fewer than 2 sprints");
+  expect(m.eta_why).toBe("nothing of the scope was seen to close");
   const none = await hs("mission", "list", "--json");
   expect(JSON.parse(none.stdout).missions.map((x: { id: string; state: string }) => `${x.id} ${x.state}`)).toEqual(["m1-alpha-r1 done", "m1-alpha-r2 active"]);
   expect(JSON.parse((await hs("mission", "show", "m1-alpha-r1", "--json")).stdout).mission).toMatchObject({ id: "m1-alpha-r1", state: "done" });
@@ -268,17 +266,22 @@ test("the kernel op mission answers what hs mission --json prints", async () => 
   expect(JSON.parse((await new Response(q.stdout).text()).trim())).toMatchObject({ ok: false, error: { code: "not_found" } });
 });
 
-test("closed sprints end at their tag, or at the end of the day they say they closed on (NS-691)", () => {
-  fixture();
-  const file = (n: number, start: string, closed?: string) => write(`docs/sprints/S-${n}.md`, `# Sprint S-${n}: ${start} → 2026-12-30\n${closed ? `\n_Closed on ${closed}._\n` : ""}`);
-  file(1, "2026-12-01", "2026-12-03");
-  file(2, "2026-12-03", "2026-12-03");
-  file(3, "2026-12-03");
-  git(["add", "-A"], "2026-12-03T10:00:00Z");
-  git(["commit", "-q", "-m", "sprints"], "2026-12-03T10:00:00Z");
-  git(["tag", "sprint/S-1"]);
-  expect(closedWindows(root, {} as never).map((s) => [s.id, s.from.toISOString(), s.to.toISOString()])).toEqual([
-    ["S-2", "2026-12-03T10:00:00.000Z", "2026-12-03T23:59:59.000Z"],
-    ["S-1", "2026-12-01T00:00:00.000Z", "2026-12-03T10:00:00.000Z"],
-  ]);
+test("a target may ask that nothing in the scope is open; a mission whose targets do not is told, and not failed (NS-756)", async () => {
+  fixture({ target: day(-70) });
+  // Every target holds with five of the scope open: said, and the gate still holds.
+  const before = JSON.parse((await hs("mission", "--json")).stdout).mission;
+  expect(before).toMatchObject({ holding: { held: 1, total: 1 }, remark: 'no target judges the scope: add "register: no open in scope"' });
+  expect((await hs("mission")).stdout).toContain("no target judges the scope");
+  expect((await hs("gate", "mission")).code).toBe(0);
+  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-70), targets: ["register: no open in scope"] }));
+  const after = JSON.parse((await hs("mission", "--json")).stdout).mission;
+  expect(after.remark).toBeUndefined();
+  expect(after.targets).toMatchObject([{ requirement: "register: no open in scope", outcome: "fails" }]);
+  expect(after.targets[0].detail).toHaveLength(5);
+  const gate = await hs("gate", "mission");
+  expect(gate.code).toBe(1);
+  expect(gate.stdout).toContain("R-14");
+  write("docs/register.md", register(14));
+  expect((await hs("gate", "mission")).code).toBe(0);
+  expect((await lint(root, await readHaystackConfig(root))).errors).toEqual([]);
 });

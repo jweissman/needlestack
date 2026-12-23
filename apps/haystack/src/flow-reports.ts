@@ -27,25 +27,26 @@ from dated where state not in ('closed', 'held') and kind <> 'initiative' order 
    * An item reopened is opened again. What was there when the register's history begins was not opened then, nor closed.
    * A week that history does not reach has no openings or closings (null, never 0); in the one where it begins they are at least so many.
    * What was open at a week's end is counted back from what is open now. `in_commits` needs only git: the items that a commit's subject led with.
+   * `ids`, a JSON list, asks it of those items alone, as a mission does of its scope (NS-756); `days` is how much of the week the history covers.
    */
   "weekly-flow": {
-    description: "the last $weeks weeks, newest first: items opened (reopened among them) and closed, those not closed at the week's end and how many of them were held, the median days from filed to closed, and items that a commit led with (known: whole, part or none of the week is in the register's history)",
-    params: { weeks: 6 },
+    description: "the last $weeks weeks, newest first: items (or those of $ids) opened (reopened among them) and closed, those not closed at the week's end and how many of them were held, the median days from filed to closed, and items that a commit led with (known: whole, part or none of the week is in the register's history, and days: how many of them are)",
+    params: { weeks: 6, ids: "" },
     sql: `with recursive week(k, a, b) as (select 0, date('now', '-6 days'), date('now', '+1 day') union all select k + 1, date(a, '-7 days'), a from week where k + 1 < $weeks),
 start as (select sha from item_event where change = 'created' order by datetime(at), rowid limit 1),
-moved as materialized (select item, change, from_state, to_state, datetime(at) at, change = 'created' and sha = (select sha from start) there from item_event where kind <> 'initiative' and change in ('created', 'state')),
-began as (select date(min(at)) d from moved),
+moved as materialized (select item, change, from_state, to_state, datetime(at) at, change = 'created' and sha = (select sha from start) there from item_event where kind <> 'initiative' and change in ('created', 'state') and ($ids = '' or item in (select value from json_each(nullif($ids, ''))))),
+began as (select date(min(datetime(at))) d from item_event where kind <> 'initiative' and change in ('created', 'state')),
 born as materialized (select item, min(at) at from moved where change = 'created' group by item having max(there) = 0),
 shut as materialized (select m.item, m.at, julianday(m.at) - julianday(b.at) days from moved m left join born b on b.item = m.item where not m.there and m.to_state = 'closed' and coalesce(m.from_state, '') <> 'closed'),
-now_open as (select count(*) n, coalesce(sum(state = 'held'), 0) held from item where state <> 'closed' and kind <> 'initiative'),
+now_open as (select count(*) n, coalesce(sum(state = 'held'), 0) held from item where state <> 'closed' and kind <> 'initiative' and ($ids = '' or id in (select value from json_each(nullif($ids, ''))))),
 said as (select w.*, case when w.a > d then 'whole' when w.b > d then 'part' else 'none' end known from week w cross join began)
-select a week, known, case when known <> 'none' then (select count(*) from moved where not there and at >= a and at < b and (change = 'created' or from_state = 'closed')) end opened,
+select a week, known, case when known <> 'none' then cast(julianday(b) - julianday(max(a, (select d from began))) as int) end days, case when known <> 'none' then (select count(*) from moved where not there and at >= a and at < b and (change = 'created' or from_state = 'closed')) end opened,
   case when known <> 'none' then (select count(*) from moved where not there and at >= a and at < b and change = 'state' and from_state = 'closed') end reopened,
   case when known <> 'none' then (select count(*) from shut where at >= a and at < b) end closed,
   case when known <> 'none' then (select n from now_open) - (select coalesce(sum((to_state <> 'closed') - coalesce(from_state <> 'closed', 0)), 0) from moved where at >= b) end open_at_end,
   case when known <> 'none' then (select held from now_open) - (select coalesce(sum((to_state = 'held') - coalesce(from_state = 'held', 0)), 0) from moved where at >= b) end held_at_end,
   (select round(avg(days), 1) from (select days, row_number() over (order by days) n, count(*) over () all_of from shut where at >= a and at < b and days is not null) where n in ((all_of + 1) / 2, (all_of + 2) / 2)) median_days_to_close,
-  (select count(distinct item) from item_commit where leads and datetime(at) >= a and datetime(at) < b) in_commits
+  (select count(distinct item) from item_commit where leads and datetime(at) >= a and datetime(at) < b and ($ids = '' or item in (select value from json_each(nullif($ids, ''))))) in_commits
 from said order by k`,
   },
 };

@@ -11,7 +11,7 @@ async function gateRun(call: Call): Promise<number | undefined> {
     const M = await import("../../missions.ts");
     const row = await M.activeRow(ctx.root, M.requireMissions(ctx));
     const { brief } = await M.readBrief(ctx.root, M.requireMissions(ctx), row);
-    return runCapability(M.withMissionGate(ctx, row.id, brief.targets), "gate", { ...o, values: new Map([...o.values, ["input", ["name=mission"]]]) });
+    return runCapability(M.withMissionGate(ctx, row.id, brief), "gate", { ...o, values: new Map([...o.values, ["input", ["name=mission"]]]) });
   }
   if (name === "mission" && !ctx.config.missions && !ctx.config.gate?.mission) throw new Error("missions are not configured: add [missions] to .haystack, and a mission to it (hs mission new N --apply)");
   // NS-693: this judges the lane as it is; what a landing refuses is told only by stacking it on trunk.

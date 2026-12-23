@@ -243,8 +243,9 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   expect(uses(/^import (?!type\b).*from "bun:sqlite"/m)).toEqual(["ask-spy.preload.ts", "fact-reports.ts", "proof-texts.ts", "warehouse.ts"]);
   expect(uses(/\/proof-texts\.ts"/)).toEqual(["proofs.ts"]);
   expect(uses(/\/proofs\.ts"/)).toEqual(["commands/core/proofs.ts", "commands/index.gen.ts", "current.ts"]);
-  expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "current.ts"]);
-  expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "warehouse.ts"]);
+  // missions.ts puts one question to tables it makes in memory from git's history (NS-756): it never opens the warehouse on disk.
+  expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "current.ts", "missions.ts"]);
+  expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "missions.ts", "warehouse.ts"]);
   expect(uses(/\/current\.ts"/)).toEqual(["asking.ts"]);
   // A command that shows a fact asks there, when it runs; bare hs and hs stats ask nothing: a section or --json does.
   expect(uses(/\/asking\.ts"/)).toEqual(["commands/core/_nightly.ts", "commands/core/facts.ts", "commands/core/repo.ts", "commands/core/stats.ts", "commands/workflow/_sprint.ts", "context.ts", "trunk-changes.ts"]);

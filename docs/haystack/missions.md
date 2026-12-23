@@ -66,6 +66,10 @@ scope: "capability = runtime"  # see below
 ---
 ```
 
+**Targets on the goal.** Every check can hold while the mission's own work is still open. `register: no open in scope`, a target
+only a mission can name, fails while anything in the scope is not closed; `hs mission` remarks on a mission with no such target,
+and fails nothing for it (NS-756).
+
 **Scope.** The design takes a mission's scope from its epics. Epics do not exist yet, so for now `scope` is a selector
 in the same language as `hs register --where` (and `[stream.*] where`); the work items it picks are the scope.
 `epics` and `initiatives` are read and shown, never judged. When epics arrive they replace `scope`.
@@ -95,19 +99,18 @@ All of it is computed from evidence; none of it is typed in.
 
 - **Targets:** each requirement judged by the gate machinery; holding / total.
 - **Scope progress:** scope items closed / all.
-- **Velocity:** scope items closed per sprint over the last three sprints, read from the register's history in git.
-  A sprint is one that was closed, from the close before it to its own (its `sprint/S-n` tag, or the day its file says),
-  so sprints that last a day are counted as they ran. With fewer than two closed sprints on record, it is a window of
-  `[sprint] days` ending now. Only observed transitions count: an item that was already
-  closed the first time hs saw it was closed by nobody hs watched (NS-428).
-- **ETA:** remaining scope divided by velocity, as a range of whole sprints (min is the best sprint's rate, max the
-  worst sprint that closed anything). It is `unknown` with fewer than two sprints of history, or when no scope item
-  closed in the sprints observed. It is never guessed.
+- **Velocity:** what of the scope closed, by the week, over the register's history in git: the `weekly-flow` question
+  (`hs facts report weekly-flow`), asked of the scope's items alone. The weeks counted go back to the oldest of the last
+  three that closed one, or to the latest that did. Only observed closings count: an item that was already closed when
+  the history begins was not closed by anyone we watched.
+- **ETA:** what is left of the scope over that pace, in days or weeks: at the best week's pace (the lower end) and at the
+  pace of all the weeks counted (the upper). It says what it is from: how much closed in how many days, and how old the
+  mission is when it is younger than that. It is `unknown` only when nothing of the scope was ever seen to close.
 - **Status:** `on track` when the ETA's upper end is within the brief's `target`; `at risk` when the range straddles
   it; `off track` when even the lower end is past it; `unknown` when there is no target or no ETA.
 
 Not judged yet: a target that regressed this sprint makes a mission off track in the design. Hs keeps no previous
 sprint's gate result to compare with, so that rule is left out rather than guessed.
 
-The one-line form, `mission m1-alpha-r2 keen-otter · on track · ETA 2–3 sprints · 9/14 scope`, is the line the
+The one-line form, `mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope`, is the line the
 other reports will lead with (a later item); `hs stats`, `attention`, `health` and `publish` do not show it yet.

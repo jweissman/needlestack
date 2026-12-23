@@ -12,7 +12,7 @@ export function gates(config: HaystackConfig): Record<string, Gate> {
 }
 
 
-/** `no open P0|P1|<kind> [in <capability>]`: the register rule a gate may require. */
+/** `no open P0|P1|<kind> [in <capability>]`: the register rule a gate may require. A mission's targets may also say `no open in scope` (NS-756). */
 export const REGISTER_RULE = /^no open (\S+)(?: in (\S+))?$/i;
 
 /** The shapes of the requirements a higher layer owns (`cold >= 0.8`, `health >= 70`), registered by gate.ts's rule(). */
@@ -69,7 +69,7 @@ export function requirementProblem(req: string, have: Declared): string | undefi
     }
     case "register":
       try {
-        return REGISTER_RULE.test(arg.trim()) ? undefined : `unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>])`;
+        return REGISTER_RULE.test(arg.trim()) || /^no open in scope$/i.test(arg.trim()) ? undefined : `unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>], or no open in scope)`;
       } catch (e) {
         return (e as Error).message;
       }
