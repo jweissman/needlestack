@@ -9,6 +9,7 @@ targets:
   - "register: no open defect in landing"
   - "register: no open defect in adopt"
   - "register: no open P1 in adopt"
+  - "register: no open in scope"
 epics: []
 initiatives: []
 target: 2027-01-19
