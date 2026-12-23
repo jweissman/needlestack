@@ -5,7 +5,7 @@
 // is kept in facts.db, which lanes share, and nothing can be out of date.
 
 import type { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { allCapabilities, placer } from "./atlas.ts";
 import { pickBoundary, place as placeItems } from "./domains.ts";
@@ -20,6 +20,7 @@ import { CURRENT, type Name } from "./fact-tables.ts";
 import { collecting, observed, observing } from "./observation.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
+import { termsOf } from "./terms.ts";
 import { readNotes } from "./notes.ts";
 import { readDecisions } from "./decisions.ts";
 import { readSprints, valuesOf, viewOf } from "./sprint.ts";
@@ -57,7 +58,10 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   const { root, config, revision } = context;
   const notes = [`current state: this checkout at ${revision.replace(/^(\w{9})\w+/, "$1")}`];
   const ctx = collecting(context);
-  if (["item", "capability", "pin", "spec", "proves"].some((t) => wanted.has(t as Name))) {
+  /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
+  const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
+  const found = (kind: string, id: string, text: string) => void rows.term?.push(...termsOf(text).map((t) => [kind, id, t]));
+  if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
     const { register, atlas, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1)) }));
     notes.push(...says);
     const place = placer(atlas, config.atlas?.aliases);
@@ -73,6 +77,10 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
       for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id]);
     }
     rows.pin?.push(...pins);
+    if (wanted.has("term")) {
+      for (const i of register.items) found("item", i.id, i.what);
+      for (const [id, claim] of new Map(pins.map((p) => [p[5] as string, p[4] as string]))) found("pin", id, claim);
+    }
     if (wanted.has("proves")) {
       const ids = new Set(register.items.map((i) => i.id));
       for (const [, spec, test, , claim, id] of pins as string[][]) {
@@ -117,7 +125,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   rows.note?.push(...(wanted.has("note") ? await readNotes(root, config.register) : []).map((n) => [n.at, n.author, n.triaged, n.line, n.text]));
   if (wanted.has("lane")) {
     const states = new Map((await readRegister(root, config.register)).items.map((i) => [i.id, i.state as string]));
-    rows.lane.push(...(await listLanes(root)).map((l) => [l.id, l.item, l.item && states.get(l.item), l.branch, l.ahead, l.behind, l.done, l.created, l.kind, l.path]));
+    rows.lane.push(...(await listLanes(root, { uncounted: !["ahead", "behind", "done"].some(seen) })).map((l) => [l.id, l.item, l.item && states.get(l.item), l.branch, l.ahead, l.behind, l.done, l.created, l.kind, l.path]));
   }
   rows.decision?.push(...(wanted.has("decision") ? await readDecisions(root) : []).map((d) => [d.name, d.date, d.title, d.supersedes, d.path]));
   if (wanted.has("finding")) {
@@ -125,12 +133,14 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     const said = observing(ctx) ? await lint(root, config) : await lintFacts(ctx);
     rows.finding.push(...[...said.errors, ...said.warnings].map((f) => [f.level, f.rule, f.where, f.message]));
   }
-  if (wanted.has("question") || wanted.has("doc")) {
+  if (wanted.has("question") || wanted.has("doc") || wanted.has("term")) {
     const { questions, docs, proposedLine, titleOf, dateIn } = await import("./decide.ts");
     const { items } = await readRegister(root, config.register);
     if (wanted.has("question")) rows.question.push(...(await questions(root, config.register ?? {}, items, await readNotes(root, config.register))).map((q) => [q.id, q.kind, q.question, q.where, q.age_days, q.holds.join(" ")]));
     const ids = new Set(items.map((i) => i.id));
-    for (const d of wanted.has("doc") ? await docs(root) : []) {
+    for (const d of wanted.has("doc") || wanted.has("term") ? await docs(root) : []) {
+      found("document", d.path, titleOf(d.lines, d.path));
+      if (!wanted.has("doc")) continue;
       const text = d.lines.join("\n");
       rows.doc.push([d.path, titleOf(d.lines, d.path), dateIn(d.path), proposedLine(d.lines) >= 0 ? 1 : 0, [...new Set(text.match(/[A-Za-z][\w]*-\d+/g) ?? [])].filter((w) => ids.has(w)).join(" "), text]);
     }
@@ -142,14 +152,19 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     rows.lease.push(...all.map((l) => [l.lane, l.prefix, l.from, l.to, seen.get(l.prefix)!.filter((n) => n >= l.from && n <= l.to).length, live.includes(l) ? 1 : 0, l.at]));
   }
   if (wanted.has("sprint_item")) for (const s of readSprints(root, config)) for (const t of s.streams) rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
-  if (wanted.has("file")) {
+  if (wanted.has("file") || wanted.has("term")) {
     const parts = componentsOf(config);
+    const lined = seen("lines");
     for (const path of (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) {
+      found("file", path, path.split("/").slice(-2).join(" "));
+      if (!wanted.has("file")) continue;
       const kind = kindOf(path);
       let lines: number | null = null;
       try {
         // Only what is read by people and compilers is counted: a data file can be huge, and its lines say nothing.
-        if (kind !== "data") {
+        if (!lined) {
+          if (!existsSync(join(root, path))) continue;
+        } else if (kind !== "data") {
           const text = readFileSync(join(root, path));
           lines = 0;
           for (let at = text.indexOf(10); at >= 0; at = text.indexOf(10, at + 1)) lines++;
@@ -179,6 +194,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
         for (const r of rows[t]) put.run(...(r.map((v) => v ?? null) as string[]));
       }
       if (wanted.has("reads")) db.run("create index temp.reads_path on reads (path)");
+      if (wanted.has("term")) db.run("create index temp.term_of on term (kind, term, id)");
     })(),
   };
 }

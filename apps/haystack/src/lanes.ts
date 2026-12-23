@@ -50,6 +50,8 @@ export interface LaneView extends Lane {
 }
 
 export interface LaneOptions {
+  /** Only which lanes there are: no git is asked how far each is ahead or behind. */
+  uncounted?: boolean;
   trunk?: string;
   /** Isolated clones below this many MB, worktrees at or above. */
   cloneUnderMb?: number;
@@ -211,7 +213,7 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
     const base = tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
     views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
   }
-  for (const v of views) {
+  for (const v of opts.uncounted ? [] : views) {
     if (!existsSync(v.path)) {
       v.missing = true;
       continue;

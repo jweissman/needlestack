@@ -1,0 +1,36 @@
+# The brief before work
+
+`hs context` says what is known about a thing before you change it (NS-366). It takes one of three subjects:
+
+```sh
+hs context NS-366                      # an item: what it needs, its proofs, the files it will likely touch, earlier attempts
+hs context apps/haystack/src/land.ts   # a committed file or folder: who imports it, its specs, what it was changed for
+hs context landing refused config      # words: the items, pins, documents and files that hold them
+hs context                             # the item this lane is for, or that its commits lead with
+```
+
+Each line ends with its source: a register line, a file or a commit. The last line names the [question of the facts](facts.md) that was asked, so you
+can ask it again or change it. `--top N` shows more of each part and `--json` keeps the ids whole. It reads what is here and runs no check, model or network call.
+
+## How far to trust it
+
+- **`likely` is a guess.** It ranks the files changed for the ten finished items whose words are most like yours, then those whose names hold your words. Measured on
+  the 150 items last worked on in this repository, using only the history before each: the first eight files held one that the work did change for 83% of items, and 40% of
+  all the files it changed. The weights were chosen on those same items, so expect somewhat less elsewhere. A file that does not exist yet is never named.
+- **A path's specs** are those named for it (`land.test.ts` for `land.ts`), those that [`hs proofs run`](proofs.md) recorded reading it, and those that changed with it. A spec
+  that only reaches it through other files may be missing. The gate decides what passes, not this list.
+- **Commits count when their subject starts with an item's id**, as `NS-366: …`. A repository that writes subjects otherwise gets fewer lines under `touched`, `likely` and `changed for`.
+
+## As an agent's tool
+
+`hs mcp` offers `context` and `assess` (what this change affects and what proves it) beside the other reading tools. The server is one warm process, so a second question costs no start: on this repository
+(714 items, 2026-12-22) `register_show` answers in 3 ms, `atlas` in 7, a path's brief in about 100 and an item's in about 150. Each answer is read from the files as they are when it is
+asked, so an edit between two questions shows in the second. What writes is behind a grant of its own, given when a
+person starts the server:
+
+| `--grant` | Adds |
+| --- | --- |
+| `read` | every tool that only reads (the default) |
+| `register` | `register_add`, `register_set`: edit the register's files here, and commit nothing |
+| `landing` | `landing_enqueue`: put branches in the landing queue. It cannot approve a change to the gates' configuration |
+| `note` | `note`: write down a raw complaint for triage |

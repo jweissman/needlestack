@@ -23,6 +23,7 @@ const READS: Record<string, { verbs: string[]; flags?: string[] }> = {
   release: { verbs: [""], flags: ["version", "all", "no-gate"] },
   decide: { verbs: [""] },
   register: { verbs: ["", "show", "history", "similar"], flags: ["state", "kind", "pri", "capability", "where", "fields", "by"] },
+  assess: { verbs: [""], flags: ["base"] },
   sprint: { verbs: ["", "initiatives"], flags: ["sprint"] },
   mission: { verbs: ["", "list", "show"] },
   landing: { verbs: ["", "queue", "history"], flags: ["all", "days", "since"] },

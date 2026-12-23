@@ -111,6 +111,7 @@ A question can also name the current state of this checkout, and join it to the 
 | `doc` | design document or decision record, with the items it names and its text |
 | `lease` | range of ids a lane holds, and how many it has used |
 | `sprint_item` | item a sprint planned, with its stream |
+| `term` | word that an item, pin, document or file can be found by |
 
 ```sh
 hs facts report at-stake                            # the specs that read what you changed, and the pins they prove

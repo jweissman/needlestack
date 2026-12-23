@@ -4,6 +4,7 @@
 
 import { Database } from "bun:sqlite";
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
+import { CONTEXT_REPORTS } from "./context-reports.ts";
 
 export class QuestionError extends Error {}
 
@@ -247,6 +248,7 @@ from test_file f join recent r on r.key = f.run where f.failed > 0 group by f.fi
 select distinct p.id pin, p.spec, b.failed_runs, b.last_failed, (select group_concat(i.id, ' ') from item i where i.capability = p.capability and i.state <> 'closed') items
 from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
   },
+  ...CONTEXT_REPORTS,
 };
 
 export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });

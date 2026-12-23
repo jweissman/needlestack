@@ -39,6 +39,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 | [Maps](haystack/maps.md) | The atlas and what is placed where |
 | [Proofs](haystack/proofs.md) | Which specs and pins are proved at these files, and which must run |
 | [The warehouse](haystack/facts.md) | History and CI in one place, and how to ask about them |
+| [The brief before work](haystack/context.md) | What is known of an item, a path or some words, for people and agents |
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
 | [Work](haystack/work.md) | Streams, sprints, the burnzone, the warden |
 | [Epics](haystack/epics.md) | Named selectors over the register: coverage by effective state, uncovered items, overlaps, `epic` as a field |

@@ -38,6 +38,8 @@ export const CURRENT = {
   sprint_item: "sprint, item, stream, started, ends, closed",
   /** Each kept number (a ratchet's baseline, or a file [facts] numbers names) that differs from the trunk's. */
   moved: "file, name, was, value",
+  /** The words each thing can be found by (terms.ts). kind: item (what it says), pin (its claim), document (its title) or file (its name and folder). */
+  term: "kind, id, term",
 };
 export type Name = keyof typeof CURRENT;
 /** Columns that hold several words. */

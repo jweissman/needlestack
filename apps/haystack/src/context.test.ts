@@ -1,0 +1,96 @@
+// NS-366: the brief before work answers for an item, a path and some words, and every line says where it is from.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { contextOf, itemHere, renderContext, type Context } from "./context.ts";
+import { termsOf } from "./terms.ts";
+
+let root: string;
+const git = (...a: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdin: "ignore", stderr: "pipe" });
+  if (r.exitCode) throw new Error(r.stderr.toString());
+};
+const write = (path: string, text: string) => (mkdirSync(dirname(join(root, path)), { recursive: true }), writeFileSync(join(root, path), text));
+const commit = (subject: string, files: Record<string, string>) => {
+  for (const [p, t] of Object.entries(files)) write(p, t);
+  git("add", "-A");
+  git("commit", "-qm", subject);
+};
+const brief = async (...words: string[]) => (await contextOf({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" }, words))!;
+const ids = (c: Context, part: string) => c.parts.find((p) => p.part === part)?.rows.map((r) => r.id) ?? [];
+const row = (id: string, what: string, state: string, needs = "") => `| ${id} | ${what} | requirement | ${state} | P2 | kitchen | ${needs} |\n`;
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "hs-context-"));
+  git("init", "-q", "-b", "main");
+  const head = "| ID | What | Kind | State | Pri | Capability | Needs |\n| --- | --- | --- | --- | --- | --- | --- |\n";
+  const items = row("K-1", "The oven heats evenly", "closed") + row("K-2", "The kettle whistles when water boils", "closed") + row("K-3", "The kettle stops whistling once lifted", "open", "K-1") + row("K-30", "Plates stack without wobbling", "open", "K-3") + row("K-4", "Tidy src/oven.ts, as K-3 asks", "open");
+  commit("start", {
+    ".haystack": '[register]\nsources = ["docs/register.md"]\n\n[atlas]\nsources = ["docs/atlas.md"]\n\n[boundary.components]\nmodules = { all = ["src/**"] }\nfiles = ["src/**/*.ts"]\nignore = ["**/*.test.ts"]\n',
+    "docs/register.md": `# Register\n\n${head}${items}`,
+    "docs/atlas.md": "# Atlas\n\n## Kitchen\n\n### Kitchen (`kitchen`)\n",
+    "docs/decisions/2026-01-02-kettles.md": "# Kettles whistle\n\nK-3 follows from this; see src/kettle.ts.\n",
+    "src/plates.ts": "export const plates = 1;\n",
+  });
+  commit("K-1: even heat", { "src/oven.ts": "export const oven = 1;\n", "src/oven.test.ts": "1;\n" });
+  commit("K-2: the kettle whistles", { "src/kettle.ts": 'import { oven } from "./oven.ts";\nexport const kettle = oven;\n', "src/kettle.test.ts": "1;\n" });
+  commit("K-3: first try", { "docs/try.md": "# A try\n" });
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("an item's brief: what it needs and holds up, earlier work, what names it, and the files its likest item changed", async () => {
+  const c = await brief("k-3");
+  expect([c.about, c.subject]).toEqual(["item", "K-3"]);
+  expect(ids(c, "needs")).toEqual(["K-1"]);
+  expect(ids(c, "holds up")).toEqual(["K-30"]);
+  expect(ids(c, "named by")).toEqual(["K-4"]); // K-30 is another item, not K-3 named
+  expect(ids(c, "document")).toEqual(["docs/decisions/2026-01-02-kettles.md"]);
+  expect(c.parts.find((p) => p.part === "attempt")!.rows[0]!.says).toBe("K-3: first try");
+  expect(ids(c, "likely").slice(0, 2).sort()).toEqual(["src/kettle.test.ts", "src/kettle.ts"]);
+  expect(ids(c, "likely")).not.toContain("src/plates.ts");
+});
+
+test("a path's brief: who imports it, its specs, the items it was changed for and the open work that names it", async () => {
+  const c = await brief("./src/oven.ts");
+  expect([c.about, c.subject]).toEqual(["path", "src/oven.ts"]);
+  expect(ids(c, "imported by")).toEqual(["src/kettle.ts"]);
+  expect(c.parts.find((p) => p.part === "spec")!.rows).toEqual([{ id: "src/oven.test.ts", says: "is named for it", source: "src/oven.test.ts" }]);
+  expect(ids(c, "changed for")).toEqual(["K-1"]);
+  expect(ids(c, "open work")).toEqual(["K-4"]);
+  const folder = await brief("src/");
+  expect(folder.parts[0]).toMatchObject({ part: "file", whole: 5 });
+  expect(ids(folder, "imports")).toEqual([]); // what is inside imports only what is inside
+});
+
+test("words find items, documents and files whatever their number or case, and say which command asks the same", async () => {
+  const c = await brief("Which kettles?");
+  expect(c.about).toBe("words");
+  expect(ids(c, "item").sort()).toEqual(["K-2", "K-3"]);
+  expect(ids(c, "item")[0]).toBe("K-3"); // open before closed
+  expect(ids(c, "document")).toEqual(["docs/decisions/2026-01-02-kettles.md"]);
+  expect(ids(c, "file")).toEqual(["src/kettle.ts", "src/kettle.test.ts"]);
+  expect(c.asks).toBe(`hs facts report context-words words='["kettle"]'`);
+  expect((await brief("src/toaster.ts")).notes[0]).toBe("no committed file or folder src/toaster.ts: read as words");
+});
+
+test("every row has a source, and the answer to nothing says so", async () => {
+  for (const c of [await brief("K-3"), await brief("src"), await brief("kettle", "oven")]) for (const p of c.parts) for (const r of p.rows) expect([p.part, r.id, !!r.source]).toEqual([p.part, r.id, true]);
+  expect(renderContext(await brief("submarine"))).toStartWith("nothing here speaks of submarine");
+  expect(brief("K-99")).rejects.toThrow("no item K-99");
+  expect(brief("the")).rejects.toThrow("nothing to look for");
+});
+
+test("alone, it is about the item a branch's commits lead with; on the trunk nothing is under way", async () => {
+  const ctx = async () => ({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" });
+  expect(await itemHere(await ctx())).toBeUndefined();
+  git("checkout", "-qb", "work");
+  commit("Tidy, nobody's", { "src/a.ts": "1;\n" });
+  commit("K-4: tidied", { "src/oven.ts": "export const oven = 2;\n" });
+  expect(await itemHere(await ctx())).toBe("K-4");
+  git("checkout", "-q", "main");
+});
+
+test("a text's words: common ones left out, plurals as their singular", () => expect(termsOf("The caches, and which entries pass?")).toEqual(["cache", "entry", "pass"]));

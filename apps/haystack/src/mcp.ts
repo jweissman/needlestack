@@ -6,7 +6,8 @@
 // Grants:
 //   read      capabilities, register_list, register_show, plan (old name for next), punchlist, stats, landing_queue, run_capability (read-only),
 //             and a tool for each command in the registry that only reads: next, decide, release, atlas, ... (mcp-registry.ts, NS-340)
-//   register  run_capability may also run register:write capabilities (register-add, register-set)
+//   register  register_add and register_set (run_capability may run them too): edit the register's files here; nothing is committed
+//   landing   landing_enqueue: put changes in the landing queue. Never with an approval of a config change: that is a person's
 //   note      note: write raw intake to the notes file, as `hs note -m` does (NS-165); nothing else is reachable
 
 import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
@@ -29,7 +30,7 @@ export interface McpOptions {
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
 
-export const GRANTS = ["read", "register", "note"] as const;
+export const GRANTS = ["read", "register", "landing", "note"] as const;
 export type Grant = (typeof GRANTS)[number];
 
 const READ_ONLY = ["repository:read"];
@@ -70,6 +71,8 @@ export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unk
   }
   return value;
 }
+
+const runId = () => `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
   const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
@@ -164,6 +167,27 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
           },
         }]
       : []),
+    // NS-366: the two edits of the register by name, their inputs spelled out, on the same path and receipt as run_capability.
+    ...(grants.includes("register") ? ["register-add", "register-set"] : []).map((name) => {
+      const c = resolve(ctx.config, name)!;
+      return {
+        name: name.replace("-", "_"),
+        description: `${c.description}. Edits the files here and commits nothing; the receipt says what was done.`,
+        inputSchema: obj(Object.fromEntries(Object.entries(c.inputs).map(([k, i]) => [k, { ...str(i.description), ...(i.values ? { enum: i.values } : {}) }])), name === "register-add" ? ["id", "what"] : ["id", "state"]),
+        call: async (a: Record<string, any>) => execute(ctx, { run: runId(), capability: name, inputs: a, origin: "mcp" }, () => {}),
+      };
+    }),
+    ...(grants.includes("landing")
+      ? [{
+          name: "landing_enqueue",
+          description: "Put branches or commits in the landing queue, in this order, for `hs landing run` to gate and land. It lands nothing itself, and cannot approve a change to the gates' configuration.",
+          inputSchema: obj({ refs: { type: "array", items: { type: "string" }, description: "branches or commits" }, batch: { type: "boolean", description: "gate and land them as one" }, reason: str("why, for whoever reads the queue") }, ["refs"]),
+          call: async (a: Record<string, any>) => {
+            const { enqueue } = await import("./landing-queue.ts");
+            return enqueue(ctx.root, ((a.refs ?? []) as unknown[]).map(String), { batch: a.batch === true, reason: a.reason, trunk: ctx.config.land?.trunk, apply: true });
+          },
+        }]
+      : []),
     {
       name: "run_capability",
       description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) with ${allowed.join(", ")} authority. Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
@@ -184,10 +208,9 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
         } catch (e) {
           throw new Error(`grep is not a regular expression: ${(e as Error).message}`);
         }
-        const run = `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
         const tail: string[] = [];
         const matches: string[] = [];
-        const receipt = await execute(ctx, { run, capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
+        const receipt = await execute(ctx, { run: runId(), capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
           if (e.kind !== "output" || e.message === undefined) return;
           tail.push(e.message), tail.length > 40 && tail.shift();
           if (pattern?.test(e.message) && matches.length < 500) matches.push(e.message);
@@ -216,7 +239,7 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "haystack", version: opts.version },
-        instructions: `Haystack for this repository. Start with next or register_list; run_capability runs checks. Grants: ${opts.grants.join(", ")}.`,
+        instructions: `Haystack for this repository. Start with next for what to do, then context for the brief on an item, a path or some words; assess says what your change affects; run_capability runs checks. Grants: ${opts.grants.join(", ")}.`,
       });
     if (method === "ping") return reply(id, {});
     if (method === "tools/list") return reply(id, { tools: available.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });

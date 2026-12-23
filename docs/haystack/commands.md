@@ -10,6 +10,7 @@ where things stand, and what to do about it
 
 - [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
+- [`hs context`](#hs-context): the brief before work on an item, a path or some words: its proofs, the files it will likely touch, earlier attempts, what names it, each with its source
 - [`hs handoffs`](#hs-handoffs): times a person stepped in on an agent's work, per agent and task kind
 
 ## register
@@ -133,7 +134,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
   examples  hs next
             hs next --json
   see also  hs stats, hs verify, hs register
-  near      hs handoffs
+  near      hs context, hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the steps were written (or none was needed)
             2  hs failed (a message on stderr)
@@ -156,7 +157,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
             hs stats register
             hs stats --days 14
   see also  hs next, hs repo, hs register
-  near      hs handoffs
+  near      hs context, hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the report was written
             2  hs failed (a message on stderr)
@@ -1013,6 +1014,27 @@ hs landing — the queue of changes waiting to land: queue, enqueue, batches, ho
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
+### hs context
+
+```
+hs context — the brief before work on an item, a path or some words: its proofs, the files it will likely touch, earlier attempts, what names it, each with its source
+
+  hs context [ITEM|PATH|WORDS...] [--top N] [--json]   the brief before work: what an item needs and what proves it, the files it will
+                                           likely touch, earlier attempts, what names it; each line with its source
+                                           (alone: the item this lane is for, or its commits lead with)
+
+  family    status: where things stand, and what to do about it
+  mode      show: reads only
+  needs     kernel items, atlas, pins · facts item, item_commit, file_change, landing_change, lane, import, file, doc, term
+
+  examples  hs context NS-366
+            hs context apps/haystack/src/land.ts
+            hs context landing refused config
+  see also  hs register, hs facts, hs assess
+  near      hs next, hs stats, hs handoffs
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
 ### hs tutor
 
 ```
@@ -1083,7 +1105,7 @@ hs handoffs — times a person stepped in on an agent's work, per agent and task
   examples  hs handoffs
             hs handoffs --count
   see also  hs notes, hs stats
-  near      hs next
+  near      hs next, hs context
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1129,7 +1151,7 @@ hs kernel — the plumbing contract: NDJSON queries over stdio against a warm sn
 ```
 hs mcp — an MCP server over stdio: read, order and run the project
 
-  hs mcp [--grant read,register,note]    MCP server over stdio: read, order and run the project
+  hs mcp [--grant read,register,landing,note]    MCP server over stdio: read, order and run the project
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      serve: answers requests until stopped

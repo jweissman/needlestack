@@ -195,3 +195,22 @@ test("note is behind its own grant and writes raw intake as hs note does (NS-165
   const [refused] = await session([call(1, "run_capability", { name: "register-set", inputs: { id: "W-2", state: "closed" } })], ["read", "note"]);
   expect(refused.result.content[0].text).toContain("register:write");
 });
+
+test("the front door: a brief and an assessment read; each thing an agent may write has its own grant (NS-366)", async () => {
+  const tools = async (grants: Grant[]) => new Map<string, any>((await session([{ jsonrpc: "2.0", id: 1, method: "tools/list" }], grants))[0].result.tools.map((t: any) => [t.name, t]));
+  const read = await tools(["read"]);
+  for (const n of ["context", "assess", "recon", "atlas"]) expect(read.has(n)).toBe(true);
+  for (const n of ["register_add", "register_set", "landing_enqueue"]) expect(read.has(n)).toBe(false);
+  const register = await tools(["read", "register"]);
+  expect([register.has("register_add"), register.has("register_set"), register.has("landing_enqueue")]).toEqual([true, true, false]);
+  expect(register.get("register_set").inputSchema.properties.state.enum).toContain("closed");
+  const landing = await tools(["read", "landing"]);
+  expect([landing.has("register_set"), landing.has("landing_enqueue")]).toEqual([false, true]);
+  // An approval of a config change is a person's: no grant takes one.
+  expect(Object.keys(landing.get("landing_enqueue").inputSchema.properties).sort()).toEqual(["batch", "full", "reason", "refs"]);
+
+  const [set, not] = await session([call(1, "register_set", { id: "W-3", state: "closed" }), call(2, "landing_enqueue", { refs: ["x"] })], ["read", "register"]);
+  expect(body(set)).toMatchObject({ capability: { name: "register-set" }, status: "passed" });
+  expect(await Bun.file(join(root, "docs/register.md")).text()).toContain("| W-3 | Widgets glow after they spin | requirement | closed |");
+  expect(not.result.content[0].text).toBe("no tool landing_enqueue");
+});

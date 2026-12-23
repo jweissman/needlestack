@@ -16,6 +16,7 @@ Start here. Each of these is useful without the others.
 | [boundaries](boundaries.md) | which parts of the code may import which, held on every push |
 | [proofs](proofs.md) | which specs and pins are proved at the files as they are, looked up without running them |
 | [the warehouse](facts.md) | what happened here and in CI, in one SQLite file; named questions, your own SQL |
+| [the brief before work](context.md) | `hs context`: what is known of an item, a path or some words, each line with its source; the same for agents over MCP |
 | [measures, gates and tasks](measures.md) | numbers with history; one landing rule everywhere; your own commands by name |
 
 ## Adopting a repository that has its own tools
