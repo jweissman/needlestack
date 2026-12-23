@@ -2,6 +2,8 @@
 
 _Architecture and maturity review for the Haystack lead · 23 December 2026 · checkout `42f4787f` · proposed decisions_
 
+The [follow-up on the silver read contract](2026-12-23-silver-read-contract.md) reproduces four implementation gaps and gives the first delivery gates in dependency order.
+
 ## Decision for the lead
 
 Make the silver database the **canonical analytical model**. For a specified repository, worktree, and observation window, its relations define what Haystack can claim about items, pins, ratchets, tests, CI and commits. Git files, local records and the retained CI mirror remain the recovery sources. Gold reports have names, parameters, result schemas and evidence scopes. A porcelain read composes those reports and renders the answer. A fast native or in-memory implementation earns its place by returning the same answer over the same inputs.

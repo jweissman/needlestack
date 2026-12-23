@@ -67,6 +67,7 @@ where they say so.
 | --- | --- |
 | [2026-12-09: verify is one gate](decisions/2026-12-09-verify-is-one-gate.md) | **In force:** verify means the verify gate everywhere (hs, kernel, receipts, hsr); pure mode judges the same requirements from recorded observations, unknown where none |
 | [2026-12-21: a warehouse of facts](decisions/2026-12-21-a-warehouse-of-facts.md) | **In force:** `facts.db` (SQLite) holds history and joins as a rebuildable projection; GitHub is mirrored by one collector; everyday reads stay in memory. Reopens point 5 of reads are observations |
+| [2026-12-23: silver is the reference](decisions/2026-12-23-silver-is-the-reference.md) | **In force:** the database's tables define what hs may claim; it is made right first (rebuild, one reading, honest gaps), then one nightly report goes through every layer. Adds to a warehouse of facts |
 | [2026-12-22: questions and commands](decisions/2026-12-22-questions-and-commands.md) | **In force:** facts are tables, a question is a selector, a report or SQL, and porcelain asks and adds words; what no plumbing gives is counted and may only fall. Replaces points 2 to 4 of where the code breaks |
 | [2026-12-21: a failed test gets one run alone](decisions/2026-12-21-a-failed-test-gets-one-run-alone.md) | **In force:** a landing runs each failed test file once by itself; a pass is recorded as a flake with the load. Never for a file the batch changed; never in CI. |
 | [2026-12-17: retire pals](decisions/2026-12-17-retire-pals.md) | **In force:** pals is retired and tagged `pals-final`; needle keeps what it imported; hs drops what served only pals |
@@ -100,6 +101,7 @@ historical is input only.
 | [Haystack’s evidence and operational kernel](design/2026-12-22-haystack-kernel-review.md) | Architectural review for the lead covering provider selection, gate evidence, acceptance publication, freshness and replay |
 | [Silver first](design/2026-12-23-silver-first-architecture.md) | Proposed, for an external review: one database as the read path, a question language over gold, porcelain as scripts, and layers the code enforces |
 | [Making silver the source of repository facts](design/2026-12-23-medallion-pipeline-review.md) | Architecture and maturity review with a critical path from nightly observations through silver, gold and porcelain |
+| [What one silver answer promises](design/2026-12-23-silver-read-contract.md) | Implementation review: four reproduced gaps in the warehouse's answers, and the order to close them |
 | [Where Rust saves time](design/2026-12-09-where-rust-saves-time.md) | Measured (NS-383): keep hsr, grow narrowly, do not grow into reports or landing |
 | [Ideas the register lost](design/2026-12-09-ideas-the-register-lost.md) | Review (NS-386): ideas from the gists and older briefs with no register item |
 | [A fast hs by default](design/2026-12-08-fast-hs-by-default.md) | Accepted: packaging of hsr (scope narrowed by where Rust saves time) |
