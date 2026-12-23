@@ -109,6 +109,30 @@ export function show(f: Frame, command?: Worded, word?: string): number | undefi
   return 0;
 }
 
+/** What is counted at a glance, and its one icon everywhere (docs/design/2026-12-23-a-report-is-brief.md). */
+export const ICONS = { defects: "🐞", features: "✨", debt: "🧱", capabilities: "🧭" } as const;
+
+/** How many of a list a front page shows. */
+export const FEW = 8;
+/** A list in one screen: its first few as lines, then how many more and what prints them all (`again`, after "hs"). `whole` cuts nothing. */
+export function listed<T>(all: T[], line: (x: T) => string, again: string, on: { whole?: boolean; most?: number } = {}): string[] {
+  const most = on.most ?? FEW;
+  // One more line is shorter than saying that there is one more.
+  const shown = on.whole || all.length <= most + 1 ? all : all.slice(0, most);
+  return [...shown.map(line), ...(shown.length < all.length ? [`… ${all.length - shown.length} more: hs ${again}`] : [])];
+}
+
+/** A title in one line: cut at a word, so an id is told from its neighbours and nothing wraps. */
+export function clause(text: string, width = 88): string {
+  if (Bun.stringWidth(text) <= width) return text;
+  const cut = text.slice(0, width - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > width / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.(–—-]+$/, "")}…`;
+}
+
+/** The one line of --short: what it is a number of, then the counts. For a prompt or a status bar, so never over 80 columns. */
+export const short = (...parts: (string | false | undefined)[]): string => clause(parts.filter(Boolean).join("  "), 80);
+
 /** A time in the unit that fits it. */
 export const elapsed = (ms: number) => (ms < 1 ? `${Math.round(ms * 1000)}µs` : ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`);
 

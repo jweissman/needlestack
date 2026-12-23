@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { COMMANDS } from "./commands/index.ts";
 import { context } from "./commands/kit.ts";
 import { REPORTS } from "./fact-reports.ts";
 import { FILE as PROOFS, VERSION } from "./proofs.ts";
@@ -96,4 +97,28 @@ test("every named question answers at an adopter's size (NS-713)", async () => {
   };
   await Promise.all([asker(), asker(), asker()]);
   expect(wrong).toEqual([]);
+}, 120_000);
+
+/** A front page (docs/design/2026-12-23-a-report-is-brief.md): one screen, whatever the size of the repository. */
+const SCREEN = { lines: 16, words: 160 };
+/** Reports over that, until they are cut. The list only gets shorter. */
+const TOO_LONG = ["atlas", "capabilities", "explain", "kanban", "punchlist", "state", "tidy", "tutor"];
+/** Not reports: a text a person asked for by name (ideas), and servers and streams for programs. */
+const NOT_A_PAGE = ["ideas", "facts", "kernel", "mcp", "site"];
+
+test("every reading command says its answer in one screen at an adopter's size (NS-766)", async () => {
+  const left = COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.includes(c.name)).map((c) => c.name);
+  const over: string[] = [];
+  const read = async () => {
+    for (let name = left.shift(); name; name = left.shift()) {
+      const p = Bun.spawn([process.execPath, CLI, "--root", root, name], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT * 1000, killSignal: "SIGKILL", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
+      const out = (await new Response(p.stdout).text()).trimEnd();
+      await p.exited;
+      const [lines, words] = [out.split("\n").length, out.split(/\s+/).length];
+      if (process.env.SHOW) console.log(name, lines, words);
+      if (p.signalCode || lines > SCREEN.lines || words > SCREEN.words) over.push(name);
+    }
+  };
+  await Promise.all([read(), read(), read()]);
+  expect(over.sort()).toEqual(TOO_LONG);
 }, 120_000);

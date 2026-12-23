@@ -2,7 +2,7 @@
 // capabilities, a capability's name opens it, and a word that is neither is refused (NS-763).
 
 import { basename } from "node:path";
-import type { Frame } from "../../frame.ts";
+import { clause, listed, type Frame } from "../../frame.ts";
 import type { Capability, Line, Readiness, State } from "../../readiness.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -14,16 +14,12 @@ const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven
 const WAS: Record<string, string> = { cold: "hs readiness newcomers" };
 /** How many of a list are shown before --all. */
 const MOST = 20;
-const WHAT = 90;
 
-const short = (s: string) => (s.length > WHAT ? `${s.slice(0, WHAT - 1)}…` : s);
+const short = (s: string) => clause(s);
 const itemLine = (i: Line) => `${i.id} ${[i.pri, i.state === "open" ? "" : i.state, i.kind].filter(Boolean).join(" ")} · ${short(i.what)}`;
 
 /** A list as lines, cut with a count and the way to see all of it. */
-function cut<T>(all: T[], line: (x: T) => string, again: string, whole: boolean): string[] {
-  const shown = whole ? all : all.slice(0, MOST);
-  return [...shown.map(line), ...(shown.length < all.length ? [`… ${all.length - shown.length} more: hs ${again} --all`] : [])];
-}
+const cut = <T,>(all: T[], line: (x: T) => string, again: string, whole: boolean): string[] => listed(all, line, `${again} --all`, { whole, most: MOST });
 
 const ids = (all: string[], n = 4) => `${all.slice(0, n).join(" ")}${all.length > n ? ` +${all.length - n}` : ""}`;
 

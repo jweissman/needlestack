@@ -5,7 +5,7 @@
 import { askedAll, report, type Asked } from "./asking.ts";
 import { coldFacet, type Journey } from "./cold.ts";
 import type { RunContext } from "./execute.ts";
-import type { Frame } from "./frame.ts";
+import { ICONS, short, type Frame } from "./frame.ts";
 import { observed } from "./observation.ts";
 import { lastProvided } from "./providers.ts";
 
@@ -162,10 +162,9 @@ export function debtSays(d: Debt): string[] {
 
 /** The share that is ready, or why there is none. */
 const shareOf = (r: Readiness) => (r.share === undefined ? "nothing asked for yet" : `${r.share}% ready`);
-export const ICONS = { defects: "🐞", features: "✨", debt: "🧱", capabilities: "🧭" } as const;
 
 /** hs readiness --short: the number and three counts, for a prompt or a status line. */
-export const brief = (r: Readiness) => (r.items ? `${shareOf(r)}  ${ICONS.defects} ${r.defects.open}  ${ICONS.features} ${r.features.open}  ${ICONS.debt} ${r.debt.recorded || !r.debt.numbers ? r.debt.open.length : `${r.debt.numbers} held`}` : NO_REGISTER);
+export const brief = (r: Readiness) => (r.items ? short(shareOf(r), `${ICONS.defects} ${r.defects.open}`, `${ICONS.features} ${r.features.open}`, `${ICONS.debt} ${r.debt.recorded || !r.debt.numbers ? r.debt.open.length : `${r.debt.numbers} held`}`) : NO_REGISTER);
 
 /** The report: one number, and what is open. What each part means is on the page its word opens. */
 export function overview(r: Readiness, about: string): Frame {

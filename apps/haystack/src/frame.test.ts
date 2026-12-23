@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "./commands/index.ts";
 import { MOVES } from "./commands/moves.ts";
-import { draw, dug, elapsed, only, wrap, type Frame } from "./frame.ts";
+import { clause, draw, dug, elapsed, listed, only, short, wrap, type Frame } from "./frame.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
 const f: Frame = {
@@ -129,3 +129,13 @@ test("every aspect a report shows can be typed after it", async () => {
   }));
   expect(wrong).toEqual([]);
 }, 60_000);
+
+test("a list shows its first few, how many more, and what prints them all; a title is cut at a word (NS-766)", () => {
+  const ten = Array.from({ length: 10 }, (_, i) => `K-${i}`);
+  expect(listed(ten, (x) => x, "punchlist --all", { most: 3 })).toEqual(["K-0", "K-1", "K-2", "… 7 more: hs punchlist --all"]);
+  expect(listed(ten, (x) => x, "punchlist --all", { most: 9 })).toHaveLength(10); // "1 more" is no shorter than the one
+  expect(listed(ten, (x) => x, "punchlist --all", { whole: true, most: 3 })).toHaveLength(10);
+  expect(clause("a dozen of one fruit is a tenth off, and more", 38)).toBe("a dozen of one fruit is a tenth off…");
+  expect(clause("short")).toBe("short");
+  expect(Bun.stringWidth(short("47% ready", false, "🐞 0", "x".repeat(200)))).toBeLessThanOrEqual(80);
+});
