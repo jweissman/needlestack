@@ -2,6 +2,67 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.1 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.1/install.sh | sh`
+
+### Enhancements
+
+- NS-27: The same landing command as a CI merge gate
+- NS-100: Landing scenarios as drydock fixtures (clean batch, culprit lane, register-row, lockfile, true conflict)…
+- NS-301: Receipts say three things apart: the declared product effect, the logical grant, and what the runtime…
+- NS-764: hs health says little of whether the project is ready: it becomes readiness, judged from the feature map…
+
+### Fixes
+
+- NS-754: A boundary can pass while judging little: layers places no file under commands/ and does not say so, and…
+- NS-756: A mission can hold every target and miss its goal (r1 did), and its velocity counts closings per sprint where…
+- NS-758: The porcelain gaps ratchet and the asks test skip hidden commands that hs itself sends people to (health…
+- NS-760: Reported by the review and not yet reproduced here: for a register file with no table the native reader…
+
+### Friction
+
+- NS-759: Words hs uses in its own output have no page: hs help item, trunk, receipt, initiative, stream, epic, claim…
+- NS-762: A bound only the release gate holds (source_lines) can be crossed by a landing without a word, and the…
+
+### Other
+
+- NS-396: One record behind ratchets, boundaries, the census and measure bounds (a number that moves one way, a set…
+- NS-747: Pages written for needle and the pals still read as current: docs/space-needle.md, needle-cli.md…
+- NS-757: One question has several answers: work with no owner (stats, attention, burnzone), questions awaiting a…
+- NS-765: The at-stake question takes about 6 s at an adopter's size, and nobody knows on what: time it by phase on one…
+
+Commits since v0.4.0:
+
+- e60bfbc S-31: the retro, its two actions, and the rule for the next pass: a report is brief
+- 6452cf9 Land NS-764: close its register item
+- 89dbe49 A pin that was not run says it was not judged, and why, never that it does not hold
+- 738a958 NS-764: the layers keep the old file's name, since taking it out reads as a loosening
+- 295b58c NS-764: hs readiness is brief: one number, defects, features and debt, and --short is one line
+- 116f38a NS-764: the cold trials ask for readiness, its reports are in a layer, and two hidden gaps are left
+- a4111e3 NS-764: hs readiness replaces hs health, judged from the feature map
+- 2fbcbdd S-31: the mission asks that its scope is closed; ratchets take what landed
+- 58a12ad Land NS-27 NS-762 NS-100: close their register items
+- e5f0ce6 The landing tests have 60 s each before they count as hung
+- 4615749 NS-27: only GitHub's runners may leave parity to another job
+- 2474daf NS-762: hs land says which bounds only the release holds the batch crosses
+- 4dd8b91 NS-27: CI runs the land gate where one is declared, so a green pull request is one that can land
+- 34c7219 NS-100: landing scenarios are a table with a test each, and two the tests found are mended
+- 36f8d00 Land NS-758 NS-756 NS-754 NS-760: close their register items
+- d85ba4d NS-758: hidden gaps are held by a test; the ratchet keeps counting what is listed
+- 1d6fa10 NS-756: a mission's pace is by the week, and a target can ask that its scope is closed
+- 6f688ea NS-758: hidden commands are counted and watched as listed ones are
+- 34b1047 NS-754: the layers judge every file of hs
+- 51dcb01 NS-760: a register file that holds no register is a fault to both readers
+- 6102ddb Land NS-765 NS-757: close their register items
+- bb6350f NS-757: one question has one answer, whichever command is asked
+- 16a5145 Give the test that makes four landings the time of four
+- ec4dffb NS-765: at-stake asks each input once and lists each folder once, and the doctor says when many packs slow git
+- 2a04c08 NS-765: find what at-stake spends its time on; S-31 takes it after NS-757
+- afe7cfe Land NS-759 NS-301 NS-747: close their register items
+- 243d72e NS-759 NS-301 NS-747: every word hs uses has a page, a task's authority is called declared, and needle's pages say they are history
+- ef32d74 S-31: readiness from the feature map, and the rest of the burndown's scope
+
 ## v0.4.0 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.0/install.sh | sh`
