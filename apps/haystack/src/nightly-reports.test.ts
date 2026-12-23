@@ -136,6 +136,8 @@ test("each layer reads only the one below: the report is only SQL, and the comma
   const allowed: Record<string, string[]> = {
     "nightly-reports.ts": ["type ../../../packages/protocol/src/index.ts"],
     "commands/core/_nightly.ts": ["type ../../asking.ts"],
+    "flow-reports.ts": ["type ../../../packages/protocol/src/index.ts"],
+    "commands/core/_flow.ts": ["type ./_nightly.ts"],
   };
   for (const [file, may] of Object.entries(allowed)) {
     const text = readFileSync(join(src, file), "utf8");

@@ -39,7 +39,7 @@ function fixture(kind: Kind): string {
 }
 
 // The everyday reads: what people, agents and the MCP read grant run to see where things stand.
-const READS: string[][] = [[], ["stats"], ["stats", "--json"], ["stats", "all"], ["next"], ["punchlist"], ["register"], ["register", "--json"], ["atlas"], ["lint"], ["sprint"], ["mission"]];
+const READS: string[][] = [[], ["stats"], ["stats", "--json"], ["stats", "all"], ["stats", "register"], ["next"], ["punchlist"], ["register"], ["register", "--json"], ["atlas"], ["lint"], ["sprint"], ["mission"]];
 
 describe("a read never runs a declared collector (NS-605)", () => {
   for (const kind of ["provider", "pin", "measure"] as const) {

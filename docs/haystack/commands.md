@@ -152,8 +152,8 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items, sprint · no plumbing gives health
-  tables    item_event, receipt: hs facts TABLE gives the same; this command reads them itself
+  needs     kernel summary, items, sprint · facts item, item_commit, item_event · no plumbing gives health
+  tables    receipt: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs stats
             hs stats register

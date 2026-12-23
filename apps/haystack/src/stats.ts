@@ -505,7 +505,7 @@ export function summary(s: Stats, extra: { sprint?: string; ready?: { held: numb
 }
 
 /** One or more sections in full: `hs stats register`, `hs stats all`. */
-export function render(s: Stats, now = new Date(s.generated_at), only: readonly Section[] = SECTIONS, opts: { full?: boolean } = {}): string {
+export function render(s: Stats, now = new Date(s.generated_at), only: readonly Section[] = SECTIONS, opts: { full?: boolean; flow?: string[] } = {}): string {
   const out: string[] = [];
   const add = (...lines: string[]) => out.push(...lines);
   const want = (x: Section) => only.includes(x);
@@ -520,11 +520,12 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
   const f = s.flow;
-  add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days === null ? "—" : `${f.median_open_age_at_least ? "≥" : ""}${f.median_open_age_days}`}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
+  if (!opts.flow) add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days === null ? "—" : `${f.median_open_age_at_least ? "≥" : ""}${f.median_open_age_days}`}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
   if (s.snapshot)
     add(`  facts      provided ${s.snapshot.items} items · ${s.snapshot.pins} pins${s.snapshot.capabilities ? ` · ${s.snapshot.capabilities} capabilities` : ""}, accepted by ${s.snapshot.by} at ${s.snapshot.revision.slice(0, 7)}${s.snapshot.behind_head ? " (stale: HEAD has moved)" : ""} · hs ${s.snapshot.tool}`);
-  if (f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown: git does not see its items open or close`);
-  if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.age_days}d)`).join(" · ")}`);
+  if (!opts.flow && f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown: git does not see its items open or close`);
+  if (opts.flow) add(...opts.flow);
+  else if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.days_since_change}d unchanged)`).join(" · ")}`);
   if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);
   if (s.landing) add(`  landing    ${s.landing} — hs landing queue`);

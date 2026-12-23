@@ -24,6 +24,9 @@ hs repo nightly                              # confirmed, or cannot tell and why
 hs facts report slow-reds workflow=nightly.yml runs=3 seconds=5     # the same rows alone
 ```
 
+`item-ages` and `weekly-flow` are what `hs stats register` shows: each open item's day, or the latest day it can have been opened on (`how`: filed,
+named by a commit, or numbered below one that was), and each week's openings and closings, null for a week the register's history does not reach.
+
 `failing-specs` counts how often a file failed. `slow-reds` asks something stricter: red, **and** its own time over the limit, in **each** of the
 last three scheduled runs. The runs are chosen before their results are looked at, each by its latest attempt, on one branch. One green or quick night
 rules a file out. A night with no results, or a time that is not known, makes it `cannot tell`, and the answer says which night and why.

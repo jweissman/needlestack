@@ -56,7 +56,7 @@ export function styleLine(line: string): string {
   const head = /^([A-Z][A-Z ]{2,}[A-Z])(\s{2,}|$)(.*)$/.exec(line);
   if (head) return `${paint("heading", head[1]!)}${head[2]}${inline(head[3]!)}`;
   // A label line ("  next: …", "  why: …").
-  const label = /^(\s+)(next|why|kinds|open by|roles|oldest|last \d+d|health|ready|work|gates|more|sprint|stale|notes|landing|census|ratchets|measure|facts|unseen)(\s*:?\s+)(.*)$/.exec(line);
+  const label = /^(\s+)(next|why|kinds|open by|roles|age|pace|oldest|last \d+d|health|ready|work|gates|more|sprint|stale|notes|landing|census|ratchets|measure|facts|unseen)(\s*:?\s+)(.*)$/.exec(line);
   if (label) return `${label[1]}${paint("aside", label[2]! + label[3]!)}${inline(label[4]!)}`;
   return lead + inline(body);
 }

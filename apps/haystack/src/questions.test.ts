@@ -126,8 +126,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-test("the doc lists twenty questions, each with a line, and every line is run or allow-listed with a reason", () => {
-  expect(rows.map((r) => r.n)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+test("the doc lists twenty-one questions, each with a line, and every line is run or allow-listed with a reason", () => {
+  expect(rows.map((r) => r.n).sort((a, b) => a - b)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
   for (const r of rows) expect(r.lines.length, `question ${r.n} has no backticked hs line`).toBeGreaterThan(0);
   for (const k of Object.keys(CANNOT)) expect(rows.some((r) => r.lines.includes(k)), `allow-list entry "${k}" is not in the doc`).toBe(true);
   for (const v of Object.values(CANNOT)) expect(v.length).toBeGreaterThan(10);
@@ -196,7 +196,7 @@ test("questions.md: tracing: an issue number, a word, a few items, history, a lo
   expect(caps.out).toContain("landing");
 });
 
-test("questions.md: flow: lanes, what landed, what waits, untriaged notes, tidy", () => {
+test("questions.md: flow: lanes, what landed, what waits, untriaged notes, tidy, how old and how fast", () => {
   const lanes = hs(lineOf(14));
   expect(lanes.code, lanes.err).toBe(0);
   expect(lanes.out).toContain("L-1");
@@ -213,6 +213,12 @@ test("questions.md: flow: lanes, what landed, what waits, untriaged notes, tidy"
   const tidy = hs(lineOf(18));
   expect(tidy.code, tidy.err).toBe(0);
   expect(tidy.out).toContain("T-5");
+  const old = hs(lineOf(21));
+  expect(old.code, old.err).toBe(0);
+  expect(old.out).toContain("half the open items are at least");
+  const ages = hs(lineOf(21, 1));
+  expect(ages.code, ages.err).toBe(0);
+  expect(ages.out).toContain("filed");
 });
 
 test("questions.md: evidence: ratchets, a trend, and the identity census", () => {

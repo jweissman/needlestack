@@ -1,6 +1,6 @@
 # The questions a maintainer asks
 
-Twenty questions that came up again and again while one person and a director agent ran this repository on 9 December 2026.
+Twenty-one questions that came up again and again while one person and a director agent ran this repository on 9 December 2026.
 Each was answered at the time with a script over `hs register --json`, a `grep` of `docs/register.md` or `git log`.
 Each should be one hs line. This page lists them, with the line that answers each today and the item that closes any gap.
 The utilities stream (`hs register streams`, items tagged `#utilities`) carries the gaps. Every line here is pinned by
@@ -44,6 +44,7 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 | 16 | What is waiting to land, in what order? | `hs landing queue` | none |
 | 17 | Which notes has nobody triaged? | `hs notes` | none |
 | 18 | Which items look alike, or have no owner or capability? | `hs register tidy` | none |
+| 21 | How old is the open work, and does it grow or shrink? | `hs stats register`, `hs facts report item-ages` | none |
 
 ## Evidence
 

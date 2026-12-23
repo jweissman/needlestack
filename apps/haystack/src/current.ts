@@ -17,7 +17,7 @@ import { numberFiles, numbersIn } from "./item-history.ts";
 import { statusZ } from "./gitmemo.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
-import { collecting, observed, observing } from "./observation.ts";
+import { entering, observed, observing } from "./observation.ts";
 import { asksOf } from "./pin-syntax.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
@@ -77,7 +77,7 @@ export async function current(context: RunContext, ...questions: string[]): Prom
   const rows = Object.fromEntries([...wanted].map((t) => [t, [] as unknown[][]])) as Record<Name, unknown[][]>;
   const { root, config, revision } = context;
   const notes = [`current state: this checkout at ${revision.replace(/^(\w{9})\w+/, "$1")}`];
-  const ctx = collecting(context);
+  const ctx = entering(context); // a command that said it only observes starts no provider here either
   /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
   const found = (kind: string, id: string, text: string) => { if (rows.term) for (const t of termsOf(text)) rows.term.push([kind, id, t]); };

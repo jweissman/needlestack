@@ -12,6 +12,8 @@ interface Computed {
   mission: import("../../missions.ts").MissionView | null;
   sprint: { id: string; start: string; end: string } | null;
   /** The meter, once --json has asked for it: another command's (hs health), kept for the callers that read it here (NS-645). */
+  /** How old the open work is and how fast it moves (NS-745), once a section or --json has asked for it; null where hs keeps no history. */
+  flow?: import("./_flow.ts").Flow | null;
   health?: Omit<Awaited<ReturnType<typeof import("../../health.ts").projectHealth>>, "items">;
 }
 
@@ -51,6 +53,23 @@ async function statsReport(call: Call): Promise<number | undefined> {
   }
   const { stats: s, mission, sprint: sp } = data;
   const { summary, SECTIONS, render } = await import("../../stats.ts");
+  const aged = json || section === "register" || section === "all";
+  let flow = data.flow;
+  if (aged && flow === undefined) {
+    const { asked, report } = await import("../../asking.ts");
+    const { readRegister } = await import("../../register.ts");
+    const { flowOf } = await import("./_flow.ts");
+    const { items } = await readRegister(ctx.root, ctx.config.register);
+    const since = new Map(items.flatMap((i) => (i.since ? [[i.id, i.since] as const] : [])));
+    const got = await collectDeps(async () => (await flowOf(async (name, params) => { const q = report(ctx, name, params); return asked(ctx, q.sql, q.params); }, since)) ?? null);
+    flow = got.value;
+    if (key) {
+      const next = statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
+      addToStatsCache(ctx.root, kept, next, { flow }, got.deps);
+      kept = next;
+    }
+  }
+  const words = { full: o.flags.has("full"), ...(flow ? { flow: (await import("./_flow.ts")).renderFlow(flow) } : {}) };
   if (json) {
     let health = data.health;
     if (!health) {
@@ -61,7 +80,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
       health = meter;
       if (key) addToStatsCache(ctx.root, kept, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), { health }, got.deps);
     }
-    console.log(JSON.stringify(mission ? { schema: STATS_SCHEMA, mission, ...s, health } : { schema: STATS_SCHEMA, ...s, health }, null, 2));
+    console.log(JSON.stringify({ schema: STATS_SCHEMA, ...(mission ? { mission } : {}), ...s, ...(flow ? { pace: { ages: flow.ages, weeks: flow.weeks, notes: flow.notes } } : {}), health }, null, 2));
   } else {
     const now = new Date();
     const day = sp ? Math.max(1, Math.ceil((now.getTime() - Date.parse(sp.start)) / 86_400_000)) : 0;
@@ -71,8 +90,8 @@ async function statsReport(call: Call): Promise<number | undefined> {
     // `plan` is the old word for the sprint section (NS-512) and `evidence` for the proof section (NS-522): they still run, and are not listed.
     // NS-485: the summary by default; a section, or all of them, on request. The health meter lives in hs health.
     if (!section) console.log(summary(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now));
-    else if (section === "all") console.log(render(s, now, undefined, { full: o.flags.has("full") }));
-    else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], { full: o.flags.has("full") }));
+    else if (section === "all") console.log(render(s, now, undefined, words));
+    else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
     else {
       console.error(`hs stats: no section "${section}": ${SECTIONS.join(", ")}, ${MOVES.filter((m) => m.host === "stats").map((m) => m.word).join(", ")} or all`);
       return 2;
@@ -100,7 +119,8 @@ export const command: Command = {
   plumbing: { schema: STATS_SCHEMA, json: "object", exits: { 0: "the report was written", 2: "hs failed (a message on stderr)" } },
   booleans: ["full"],
   reads: ["summary", "items", "sprint"],
-  facts: ["item_event", "receipt"],
+  facts: ["receipt"],
+  asks: ["item", "item_commit", "item_event"],
   beyond: ["health"],
   examples: ["stats", "stats register", "stats --days 14"],
   see: ["next", "repo", "register"],

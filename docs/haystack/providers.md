@@ -168,9 +168,10 @@ say how many items carry it, three example IDs, and the one line to add:
 `[register] states = { closed = ["reference"] }`.
 
 `date` is YYYY-MM-DD and `needs` a list of IDs; anything else is a fault. History
-that is missing stays unknown. `hs stats` says "(N of unknown age)" and that
-flow in a `provider:` source is unknown to git. It never shows "0d" or zero
-openings it could not see.
+that is missing stays unknown. `hs stats register` dates an item it did not see
+filed by the first commit that names it, or a later number of its series, and
+shows that as a bound (`≥21d`). A week whose openings it could not see is `?`,
+never zero; `hs facts refresh register` lets it see further back.
 
 **The map itself** (NS-317). A repository whose capability map already has
 another authority needs no generated atlas on disk. The manifest lists

@@ -5,6 +5,7 @@
 import { Database } from "bun:sqlite";
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
 import { CONTEXT_REPORTS } from "./context-reports.ts";
+import { FLOW_REPORTS } from "./flow-reports.ts";
 import { NIGHTLY_REPORTS } from "./nightly-reports.ts";
 
 export class QuestionError extends Error {}
@@ -294,6 +295,7 @@ from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
   },
   ...CONTEXT_REPORTS,
   ...NIGHTLY_REPORTS,
+  ...FLOW_REPORTS,
 };
 
 export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });
