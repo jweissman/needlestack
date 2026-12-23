@@ -164,10 +164,16 @@ export function trunkTip(root: string, trunk?: string): string {
   const name = trunkOf(root, trunk);
   return memoized(root, `trunkTip\0${name}`, () => {
     if (name === "HEAD") return tryGit(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") ? "origin/main" : name;
-    const [upstream, track = ""] = (tryGit(root, "for-each-ref", "--format=%(upstream:short)%09%(upstream:track,nobracket)", `refs/heads/${name}`) ?? "").trim().split("\t");
-    return upstream && /^behind \d+$/.test(track) ? upstream : name;
+    const [here = "", upstream] = (tryGit(root, "for-each-ref", "--format=%(objectname)%09%(upstream:short)", `refs/heads/${name}`) ?? "").trim().split("\t");
+    const there = upstream && tryGit(root, "rev-parse", "--verify", "--quiet", `refs/remotes/${upstream}`)?.trim();
+    if (!there || there === here) return name;
+    // One commit is behind another for good, and asking took 80 ms in a clone with thousands of packs.
+    const pair = `${here} ${there}`;
+    if (!behind.has(pair)) behind.set(pair, ok(root, "merge-base", "--is-ancestor", here, there));
+    return behind.get(pair) ? upstream : name;
   });
 }
+const behind = new Map<string, boolean>();
 
 /** Repository size in bytes: packed and loose objects plus the tracked tree at HEAD. */
 export function repoBytes(root: string): number {

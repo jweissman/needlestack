@@ -5,6 +5,9 @@ of GitHub are the source; the file is a copy, brought up to date each time you a
 ([decision](../decisions/2026-12-21-a-warehouse-of-facts.md)). Everyday commands (`hs`, `next`, `register`, `stats`)
 never open it. The register's history is the trunk's, from its first commit (the newest 2,000 that changed it, where there are more).
 
+The trunk is `[land] trunk`, else `main`. While your local copy of it only lags behind its upstream, `origin/main` is read instead: a
+lane cut from there has changed what you changed, not all that your `main` has yet to take in. `hs lane` counts from the same place.
+
 ```sh
 hs facts                                            # the tables, their columns, and the days they cover
 hs facts refresh github nightly.yml --event schedule --runs 14

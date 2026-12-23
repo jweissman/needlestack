@@ -12,6 +12,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./state.ts";
+import type { RunContext } from "./execute.ts";
 import { gitRaw } from "./git.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
@@ -40,12 +41,13 @@ export interface Upkeep {
 }
 
 /** The upkeep measures over the last `days` of the trunk's history and of this clone's receipts. */
-export async function upkeep(root: string, config: HaystackConfig, days = 90, now = new Date()): Promise<Upkeep> {
+export async function upkeep(ctx: RunContext, days = 90, now = new Date()): Promise<Upkeep> {
+  const { root, config } = ctx;
   const since = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
   const git = (...a: string[]) => gitRaw(root, ...a) ?? "";
   const atlas = config.atlas?.source;
   const own = new Set([...haystackFiles(root, config), ".haystack", ".github/workflows/haystack.yml"]);
-  const commits = (await trunkChanges(root, config, days, now)).map((c) => ({ ref: `${c.sha.slice(0, 9)} ${c.subject}`, sha: c.sha, files: c.files }));
+  const commits = (await trunkChanges(ctx, days, now)).map((c) => ({ ref: `${c.sha.slice(0, 9)} ${c.subject}`, sha: c.sha, files: c.files }));
   const diff = (sha: string) => (atlas ? git("show", "--format=", "--unified=0", sha, "--", atlas) : "");
   const pinLines = (sha: string) => PIN_LINE.test(diff(sha));
   const haystackOnly = commits.filter((c) => c.files.every((f) => own.has(f) || (f === atlas && pinLines(c.sha) && !proseChanged(git, c.sha, atlas))));

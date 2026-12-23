@@ -4,6 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { context } from "./commands/kit.ts";
 import { falseFailures, upkeep } from "./upkeep.ts";
 
 const root = mkdtempSync(join(tmpdir(), "hs-upkeep-"));
@@ -33,7 +34,7 @@ test("upkeep counts haystack-only commits and pin churn; a new pin with its new 
   put("atlas.md", "# Atlas\n\n- pin: it adds twice → test/math.test.ts › adds\n- pin: it subtracts → test/app.test.ts › subtracts\n");
   commit("change behaviour and its pin");
 
-  const u = await upkeep(root, config);
+  const u = await upkeep({ ...(await context(root)), config });
   expect(u.commits).toBe(5);
   expect(u.haystackOnly.commits.map((c) => c.split(" ").slice(1).join(" "))).toEqual(["ratchet: tighten"]);
   expect(u.haystackOnly.share).toBe(20);

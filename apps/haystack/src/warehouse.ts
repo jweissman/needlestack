@@ -16,12 +16,13 @@ import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 9;
+export const SCHEMA = 10;
 export const FILE = "facts.db";
 /** Bytes of a log's start that say whether it is the same log, longer, or one that was rewritten. */
 const HEAD = 256;
 
 const TABLES = `
+create table blob_lines (blob text primary key, lines integer not null) without rowid;
 create table source (path text primary key, bytes integer not null, head text not null, read_at text not null);
 create table receipt (key text primary key, source text not null, run text, capability text, status text, revision text, runner text, origin text,
   at text, inputs text, duration_ms real, execution text, ending text, exit_code integer, digest text);
@@ -157,6 +158,26 @@ function openOrRebuild(path: string): Database {
     for (const f of [path, `${path}-journal`]) rmSync(f, { force: true });
     return open(path);
   }
+}
+
+/** How many lines each blob has, as far as they were ever counted: a blob never changes, so every lane of the clone shares them. Undefined where hs keeps nothing. */
+export function lineCounts(root: string): { known: Map<string, number>; found: Map<string, number>; keep(): void } | undefined {
+  const path = warehousePath(root);
+  if (!path || !existsSync(path)) return undefined;
+  const at = <T>(f: (db: Database) => T): T => {
+    const db = openOrRebuild(path);
+    try {
+      return f(db);
+    } finally {
+      db.close();
+    }
+  };
+  const known = new Map(at((db) => db.query("select blob, lines from blob_lines").values()) as [string, number][]);
+  const found = new Map<string, number>();
+  const keep = () => {
+    if (found.size) at((db) => db.transaction(() => { const put = db.prepare("insert or ignore into blob_lines values (?, ?)"); for (const f of found) put.run(...f); }).immediate());
+  };
+  return { known, found, keep };
 }
 
 /** The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. */

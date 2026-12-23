@@ -1,7 +1,11 @@
+import { memoUntilRun } from "../../gitmemo.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function contextRun(call: Call): Promise<number | undefined> {
+/** One look at the repository: git is asked for its status and its trunk once, and again only after something ran. */
+const contextRun = (call: Call) => memoUntilRun(() => brief(call));
+
+async function brief(call: Call): Promise<number | undefined> {
   const top = one(call.o, "top");
   if (top !== undefined && !/^[1-9]\d*$/.test(top)) throw new Error("--top wants a whole number: how many rows of each part");
   const { contextOf, itemHere, renderContext } = await import("../../context.ts");

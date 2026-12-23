@@ -64,6 +64,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a question of the warehouse is one read-only SELECT with every parameter given → apps/haystack/src/fact-reports.test.ts › `only one SELECT is asked: nothing is written, attached or dropped without a word`
   - pin: an answer about CI says how old it is and which runs it cannot see into → apps/haystack/src/fact-reports.test.ts › `an answer about CI says how old it is, and which runs it cannot see into`
   - pin: an agent's tool runs named reports, never a query → apps/haystack/src/fact-reports.test.ts › `an agent's tool runs named reports, never a query`
+  - pin: what changed is measured from origin's main while the local one only lags → apps/haystack/src/trunk-tip.test.ts › `a lane cut from origin/main has changed what it changed, not what a lagging main has yet to take in` (NS-724)
   - pin: a changed file names the specs that read it and the pins at stake, and says which specs it cannot speak for → apps/haystack/src/current.test.ts › a changed file names the specs that read it, or looked through its directory, and the pins they prove
   - pin: current state is read for the question that names it, never kept → apps/haystack/src/current.test.ts › `the answer is this checkout's as it is now; nothing of it is kept, written or run`
   - pin: no command loads the warehouse, SQLite or the current state before it runs → scripts/startup.test.ts › `no command loads the warehouse, SQLite or the current-state tables before it runs`

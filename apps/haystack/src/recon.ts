@@ -1,7 +1,7 @@
 // Recon: a cheap, deterministic portrait of the repository from git and the
 // tracked tree. No model involved; every number says what it counted.
 
-import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import type { RunContext } from "./execute.ts";
 import { gitRaw } from "./git.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
@@ -20,7 +20,8 @@ const SOURCE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|e
 
 const git = (root: string, ...args: string[]) => gitRaw(root, ...args) ?? "";
 
-export async function recon(root: string, config: HaystackConfig, windowDays = 30): Promise<Recon> {
+export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
+  const { root } = ctx;
   const tracked = git(root, "ls-files").split("\n").filter(Boolean);
   const areas = new Map<string, { files: number; tests: number }>();
   const ext: Record<string, number> = {};
@@ -40,7 +41,7 @@ export async function recon(root: string, config: HaystackConfig, windowDays = 3
   // Churn: how often each file changed in the window.
   const churn = new Map<string, number>();
   const here = new Set(tracked);
-  for (const { files } of await trunkChanges(root, config, windowDays)) for (const p of files) if (here.has(p)) churn.set(p, (churn.get(p) ?? 0) + 1);
+  for (const { files } of await trunkChanges(ctx, windowDays)) for (const p of files) if (here.has(p)) churn.set(p, (churn.get(p) ?? 0) + 1);
 
   // Sizes and markers, over tracked source files only (bounded).
   const sizes: { path: string; lines: number }[] = [];

@@ -22,6 +22,7 @@ import { asksOf } from "./pin-syntax.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import { termsOf } from "./terms.ts";
+import { lineCounts } from "./warehouse.ts";
 import { readNotes } from "./notes.ts";
 import { readDecisions } from "./decisions.ts";
 import { readSprints, valuesOf, viewOf } from "./sprint.ts";
@@ -47,6 +48,25 @@ export const kindOf = (path: string): string => {
   if (!CODE.has(ext)) return "data";
   return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
 };
+
+/** Counts a file's lines once for each content git has of it, whichever lane it is in; a file that differs from what is staged, and a link, are read each time (NS-727). */
+function lineCounter(root: string) {
+  const staged = new Map((gitRaw(root, "ls-files", "-s", "-z") ?? "").split("\0").filter((l) => l.startsWith("100")).map((l) => [l.slice(l.indexOf("\t") + 1), l.split(" ", 2)[1]!]));
+  const status = statusZ(root);
+  const kept = status === null ? undefined : lineCounts(root);
+  for (const f of (status ?? "").split("\0")) staged.delete(f.slice(3)), staged.delete(f);
+  const of = (path: string): number => {
+    const blob = kept && staged.get(path);
+    const known = blob && kept.known.get(blob);
+    if (typeof known === "number") return known;
+    const text = readFileSync(join(root, path));
+    let lines = 0;
+    for (let at = text.indexOf(10); at >= 0; at = text.indexOf(10, at + 1)) lines++;
+    if (blob) kept.found.set(blob, lines);
+    return lines;
+  };
+  return { of, keep: () => kept?.keep() };
+}
 
 /** What a read that may not start a provider sees: each one's last accepted result, and at which revision. */
 async function accepted(root: string, config: RunContext["config"]) {
@@ -159,27 +179,23 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   if (wanted.has("sprint_item")) for (const s of readSprints(root, config)) for (const t of s.streams) rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
   if (wanted.has("file") || wanted.has("term")) {
     const parts = componentsOf(config);
-    const lined = seen("lines");
+    const lines = wanted.has("file") && seen("lines") ? lineCounter(root) : undefined;
     for (const path of (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) {
       found("file", path, path.split("/").slice(-2).join(" "));
       if (!wanted.has("file")) continue;
       const kind = kindOf(path);
-      let lines: number | null = null;
+      let counted: number | null = null;
       try {
+        if (!existsSync(join(root, path))) continue;
         // Only what is read by people and compilers is counted: a data file can be huge, and its lines say nothing.
-        if (!lined) {
-          if (!existsSync(join(root, path))) continue;
-        } else if (kind !== "data") {
-          const text = readFileSync(join(root, path));
-          lines = 0;
-          for (let at = text.indexOf(10); at >= 0; at = text.indexOf(10, at + 1)) lines++;
-        }
+        if (lines && kind !== "data") counted = lines.of(path);
       } catch {
         continue; // deleted here, or a link to nothing
       }
       // A test belongs with what it tests: atlas.test.ts is where atlas.ts is.
-      rows.file.push([path, kind, parts && moduleOf(path.replace(/[._-](test|spec)(?=\.[^.]+$)/, ""), parts.modules), lines]);
+      rows.file.push([path, kind, parts && moduleOf(path.replace(/[._-](test|spec)(?=\.[^.]+$)/, ""), parts.modules), counted]);
     }
+    lines?.keep();
   }
   if (wanted.has("moved")) {
     const base = gitRaw(root, "merge-base", trunkTip(root, config.land?.trunk), "HEAD")?.trim();
@@ -210,6 +226,8 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
         db.run("create index temp.read_thing_path on read_thing (path)");
         db.run("create temp view reads as select s.spec, t.how, t.path from read_thing t, json_each(t.specs) j join read_spec s on s.id = j.value");
       }
+      // Without its sizes SQLite joins the files in the wrong order: an index alone made hs context slower, and with them it is five times as fast (NS-727).
+      if (wanted.has("file")) db.run("create index temp.file_at on file (path)"), db.run("analyze temp");
       if (wanted.has("term")) db.run("create index temp.term_of on term (kind, term, id)");
     })(),
   };

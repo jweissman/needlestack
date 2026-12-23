@@ -1,7 +1,7 @@
 // NS-669: a question can name what is so now, filled from this checkout's own files for that question only.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -177,4 +177,28 @@ test("a repository whose specs read two million files between them is still aske
 test("a column that shares a table's name does not fill the table", () => {
   expect(namesIn("select spec, item from pin p join proves v on v.pin = p.id order by item")).toEqual(["pin", "proves"]);
   expect(namesIn("with x (spec) as (select 1) select i.id from item i, capability c where i.id in lane")).toEqual(["item", "capability", "lane"]);
+});
+
+test("a file's lines are counted once for its content, and counted again when it changes, staged or not (NS-727)", async () => {
+  const lines = async (path: string) => (await question("select lines from file where path = $path", { path })).rows[0]?.lines;
+  put("src/long.ts", "1\n2\n3\n");
+  symlinkSync("long.ts", join(root, "src/link.ts"));
+  git("add", "-A");
+  git("commit", "-qm", "long");
+  expect(await lines("src/long.ts")).toBe(3);
+  const db = (await warehouse(root))!;
+  const blob = git("rev-parse", "HEAD:src/long.ts").trim();
+  expect(db.query("select lines from blob_lines where blob = ?").get(blob)).toEqual({ lines: 3 });
+  db.run("update blob_lines set lines = 30 where blob = ?", [blob]); // so that an answer shows where it came from
+  db.close();
+  expect(await lines("src/long.ts")).toBe(30);
+  put("src/long.ts", "1\n2\n");
+  expect(await lines("src/long.ts")).toBe(2);
+  expect(await lines("src/link.ts")).toBe(2); // the link itself did not change
+  git("add", "-A");
+  expect(await lines("src/long.ts")).toBe(2);
+  git("commit", "-qm", "shorter");
+  expect(await lines("src/long.ts")).toBe(2);
+  unlinkSync(join(root, "src/long.ts"));
+  expect((await question("select path, lines from file where path like 'src/l%' order by path")).rows).toEqual([{ path: "src/lamp.ts", lines: 0 }]);
 });
