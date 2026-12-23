@@ -2,6 +2,43 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.22 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.22/install.sh | sh`
+
+### Enhancements
+
+- NS-348: Decide whether to publish hs to npm with per-platform optional packages, so a fast hs needs no extra step
+- NS-722: Read the adopter's own CI runs of hs at the start of each sprint, and plan from what they print #retro
+
+### Fixes
+
+- NS-723: apps/haystack/src/notes.test.ts, 'a note is written without asking a model' (NS-431), failed in a landing's…
+- NS-724: hs measures from the local main when that is behind origin/main: in a fresh lane of Kyrie (cut from…
+- NS-725: hs register tidy takes 14.4 s on Kyrie (time hs register tidy, 2026-12-23): each of about a thousand open…
+- NS-726: hs upkeep (2.5 to 4.6 s) and hs recon (2.0 s) on Kyrie walk git for the commits and files the warehouse…
+- NS-727: hs context PATH takes 1.1 to 1.3 s on Kyrie: 0.5 s of it reads 14,000 files to count their lines, and 0.25 to…
+- NS-728: hs lane takes 0.9 s with three worktrees on Kyrie: each count of commits ahead and behind waits for the one…
+
+Commits since v0.3.21:
+
+- 90dcc5a Retro S-27: hs on Kyrie's current main (NS-729 filed)
+- 0b2590e Baselines after the trunk-tip lane
+- 285a41d Land NS-727 NS-725 NS-726 NS-724 NS-728: close their register items
+- ece13d6 NS-727: context counts a file's lines once for its content, joins files with their sizes known, and asks git once
+- 14d9c68 NS-725 NS-726: tidy splits each item once, and upkeep and recon read the trunk from the warehouse
+- a92e4af NS-724 NS-728: what is read is measured from origin's main while the local one lags, and lanes are counted at once
+- de0fc31 Plan S-27: what hs says and how long it takes on Kyrie's current main (NS-724 to 728 filed)
+- b65e390 Close NS-348: decided, GitHub releases and not npm
+- 0b08485 Decide NS-348: hs ships through GitHub releases, not npm
+- 90f9eed Baselines after the adopter-runs lane
+- 51451c7 Land NS-722: close its register item
+- 0b69805 NS-722: a sprint's plan starts from what an adopter's own runs of hs say
+- fc2d95e Baselines after the flake lane
+- 5e5fd15 Land NS-723: close its register item
+- b9ccda2 NS-723: a flake keeps the line that says what failed
+- 0b943ef Close S-26 on v0.3.21; plan S-27: hs learns from an adopter's own runs
+
 ## v0.3.21 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.21/install.sh | sh`
