@@ -498,7 +498,7 @@ interface Manifest {
 function provided(cwd: string, command: string): { exit: number; ms: number; stderr: string; ids: Set<string>; manifest?: Manifest } {
   const t = performance.now();
   const r = Bun.spawnSync(["sh", "-c", command], { cwd, stdout: "pipe", stderr: "pipe" });
-  const base = { exit: r.exitCode ?? 1, ms: Math.round(performance.now() - t), stderr: r.stderr.toString() };
+  const base = { exit: r.exitCode ?? 1, ms: Math.floor(performance.now() - t), stderr: r.stderr.toString() };
   try {
     const m = JSON.parse(r.stdout.toString());
     return { ...base, ids: new Set([...(m.items ?? []), ...(m.pins ?? []), ...(m.capabilities ?? [])].map((x: { id: string }) => x.id)), manifest: m };
@@ -510,7 +510,7 @@ function provided(cwd: string, command: string): { exit: number; ms: number; std
 function run(argv: string[], cwd: string): { exit: number; ms: number; out: string; err: string } {
   const t = performance.now();
   const r = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
-  return { exit: r.exitCode ?? 1, ms: Math.round(performance.now() - t), out: `${r.stdout.toString()}\n${r.stderr.toString()}`, err: r.stderr.toString() || r.stdout.toString() };
+  return { exit: r.exitCode ?? 1, ms: Math.floor(performance.now() - t), out: `${r.stdout.toString()}\n${r.stderr.toString()}`, err: r.stderr.toString() || r.stdout.toString() };
 }
 
 function disposition(r: { exit: number; ms?: number; out: string; err?: string }, removed: string[], families = false): Disposition {
@@ -760,7 +760,7 @@ function bootstrap(root: string, config: HaystackConfig, census: string | undefi
   const added = Bun.spawnSync(["git", "worktree", "add", "--detach", "-q", wt, "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" });
   if (added.exitCode !== 0) throw new Error(`could not add a worktree: ${added.stderr.toString().trim()}`);
   const prepared = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
-  const setupMs = Math.round(performance.now() - t0);
+  const setupMs = Math.floor(performance.now() - t0);
   let censusMs = 0;
   // The census, and the linked paths: a symlink is untracked unless .gitignore matches it as a file, and git clean would remove it.
   const keep = [...(census ? [census] : []), ...(config.adopt?.link ?? []).map((l) => l.replace(/\/+$/, ""))].flatMap((e) => ["-e", e]);
@@ -771,7 +771,7 @@ function bootstrap(root: string, config: HaystackConfig, census: string | undefi
     const tc = performance.now();
     hs("verify");
     hs("ratchets", "--update");
-    censusMs = Math.round(performance.now() - tc);
+    censusMs = Math.floor(performance.now() - tc);
   }
   return { ok: true, setupMs, censusMs, restore };
 }

@@ -69,7 +69,7 @@ interface Run {
 async function runOnce(command: string, cwd: string, timeout: number): Promise<Run> {
   const t = performance.now();
   const r = await shell(command, cwd, {}, undefined, undefined, timeout);
-  return { ms: Math.round(performance.now() - t), exit: r.exitCode, stdout: r.stdout, stderr: r.stderr ?? [], timedOut: r.timedOut };
+  return { ms: Math.floor(performance.now() - t), exit: r.exitCode, stdout: r.stdout, stderr: r.stderr ?? [], timedOut: r.timedOut };
 }
 
 /** stdout read strictly: one JSON value, with nothing before or after it but whitespace. */
@@ -203,7 +203,7 @@ export async function checkProvider(root: string, command: string, opts: { timeo
       if (add.exitCode !== 0) put("worktree", "unknown", [`could not add a worktree: ${add.stderr.toString().trim()}`]);
       else {
         const prepared = prepareWorktree(root, dir, opts.adopt);
-        setupMs = Math.round(performance.now() - tw);
+        setupMs = Math.floor(performance.now() - tw);
         if (!prepared.ok) {
           put("worktree", "fails", ["the worktree could not be prepared", ...prepared.problem!]);
           return finish(command, revision, runs, checks, counts, opts.name, () => setupMs, t0);
@@ -258,6 +258,7 @@ function finish(command: string, revision: string, runs: ProviderCheck["runs"], 
     : name
       ? "hs verify (runs it, judges, accepts the first snapshot), then hs ratchets --update (writes the census)"
       : `declare it in .haystack ([provider.NAME] command = ${JSON.stringify(command)}), then hs verify and hs ratchets --update`;
+  // The parts are cut to whole milliseconds, not rounded, so their sum never passes the total (NS-717).
   const timings = { setup_ms: setup(), provider_ms: runs.reduce((a, r) => a + r.ms, 0), total_ms: Math.round(performance.now() - t0) };
   return { schema: CHECK_SCHEMA, command, revision, timings, runs, ...(counts ? { counts } : {}), checks, outcome: failed.length ? "fails" : "holds", next };
 }

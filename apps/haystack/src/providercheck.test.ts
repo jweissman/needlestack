@@ -1,6 +1,6 @@
 // NS-351 (issue #5): hs provider check says everything wrong with a provider before anything depends on it, and keeps
 // nothing. Each test is a small repository whose provider is written with packages/provider, then broken one way.
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, test, spyOn } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -194,4 +194,19 @@ test("the check reports setup apart from the provider's own runs, and the total 
   expect(there.timings.setup_ms).toBeGreaterThanOrEqual(300);
   expect(renderCheck(there)).toContain("setup (worktree, [adopt] link and setup)");
   expect(JSON.parse(JSON.stringify(there)).timings).toHaveProperty("total_ms");
+}, 60_000);
+
+test("the parts of a check's time never add up to more than its total (NS-717)", async () => {
+  // A clock on which every run takes 1.6 ms and nothing passes between runs: rounding each run up made the parts exceed the total.
+  let calls = 0;
+  let at = 0;
+  const clock = spyOn(performance, "now").mockImplementation(() => (calls++ % 2 === 0 && calls > 1 ? (at += 1.6) : at));
+  try {
+    const { timings, runs } = await checkProvider(repo(), "bun provide.ts", { worktree: false });
+    expect(runs.length).toBeGreaterThan(1);
+    expect(timings.provider_ms).toBeGreaterThan(0);
+    expect(timings.setup_ms + timings.provider_ms).toBeLessThanOrEqual(timings.total_ms);
+  } finally {
+    clock.mockRestore();
+  }
 }, 60_000);
