@@ -2,6 +2,47 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.19 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.19/install.sh | sh`
+
+### Enhancements
+
+- NS-706: hs sprint plan names a candidate whose id later commits or closed items already cite, so it is looked at…
+
+### Fixes
+
+- NS-707: A long hs mcp session keeps the revision and the configuration it started with: after a commit…
+- NS-708: A key hs does not read in .haystack changes nothing and nobody says so, so a check that was meant to hold…
+- NS-709: hs facts report at-stake, and any question that reads the reads table, crashes in a repository with many…
+
+### Other
+
+- NS-210: Pins say what kind of question they ask (presence, absence, causality, contrast, continuity, parity…
+- NS-366: MCP as an agent's front door: short verbs with deep answers. context ITEM|PATH|QUESTION (the brief: item…
+- NS-398: A judge kernel op: verify becomes observe, then judge; judging (sources + observations → verdicts) is pure…
+- NS-402: A warm hs kernel session is the default for agents and gold queries (MCP and the agent front door): warm…
+
+Commits since v0.3.18:
+
+- c295145 Record S-24's retro; file NS-710
+- 4d5fc4d Baselines after NS-709
+- 32b314f Land NS-709: close its register item
+- d2b25b1 NS-709: a table asked by name is a question too; the answers' cost at size
+- d4ae0a5 NS-709 NS-366: questions of what specs read, and briefs, answer at Kyrie's size
+- 6c0f6df File NS-709, at-stake crashes at Kyrie's size; into S-24
+- c00701c Land NS-398 NS-210 NS-708: close their register items
+- 950e5f0 NS-398 NS-210 NS-708: each way verify judges is a written case, pins say what they ask, and a key hs does not read is named
+- 07d8068 File NS-708, a key hs does not read passes in silence; into S-24
+- 13fcb4d Land NS-366 NS-706 NS-707 NS-402: close their register items
+- 0152763 NS-366 NS-706: the brief and the plan ask the facts through asking.ts, and the guard says so
+- fa9dc27 NS-366: the brief is where a new agent starts
+- aeda796 NS-706: a plan names the candidates that later commits or closed items already cite
+- 51d5ed9 NS-707 NS-402: a warm MCP session answers for the commit and files as they are, and does nothing under a changed .haystack
+- 35a5226 NS-366: hs context, the brief before work, for people and agents; adding, setting and enqueueing over MCP each behind its own grant
+- 2bc5d37 File NS-707, a warm session's receipts name an old commit; into S-24
+- 8489397 Close S-23 on v0.3.18; plan S-24: an agent's front door
+
 ## v0.3.18 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.18/install.sh | sh`
