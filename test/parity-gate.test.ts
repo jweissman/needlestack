@@ -104,6 +104,7 @@ test("CI runs the land gate, and the parity it requires once, by this script in 
   expect(gate.env).toEqual({ HS_PARITY_JOB: "hsr" });
   expect(steps("hsr").map((s) => s.run)).toContain("bun scripts/parity-gate.ts");
   expect(steps("hsr").some((s) => s.env?.HS_PARITY_JOB)).toBe(false);
-  expect(elsewhere(gate.env!)).toContain("the hsr job");
+  expect(elsewhere({ ...gate.env, GITHUB_ACTIONS: "true" })).toContain("the hsr job");
+  expect(elsewhere(gate.env!)).toBeUndefined(); // a name left in someone's shell skips nothing
   expect(elsewhere({})).toBeUndefined();
 });

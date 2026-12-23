@@ -70,10 +70,10 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
 
 /**
  * NS-27: CI runs the whole land gate in one job and this script in another, which holds the Rust build; the gate's job names that one in
- * HS_PARITY_JOB and does not build and compare a second time. Set nowhere else: a landing looks for itself.
+ * HS_PARITY_JOB and does not build and compare a second time. Heard only on GitHub's runners: anywhere else a landing looks for itself.
  */
 export const elsewhere = (env: Record<string, string | undefined>): string | undefined =>
-  env.HS_PARITY_JOB ? `parity: not run here: the ${env.HS_PARITY_JOB} job of this workflow runs this script` : undefined;
+  env.HS_PARITY_JOB && env.GITHUB_ACTIONS ? `parity: not run here: the ${env.HS_PARITY_JOB} job of this workflow runs this script` : undefined;
 
 if (import.meta.main) {
   const root = join(import.meta.dir, "..");
