@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
+import type { Aspect, Frame, Mark } from "./frame.ts";
 import { runGate } from "./gate.ts";
 import { notObserved } from "./observation.ts";
 import { registerVersions, transitions } from "./history.ts";
@@ -281,24 +282,29 @@ export async function missionReport(ctx: RunContext, items: Item[], o: { run?: b
 
 const few = (ids: string[]) => `${ids.slice(0, 6).join(" ")}${ids.length > 6 ? ` and ${ids.length - 6} more` : ""}`;
 
-export function renderMission(v: MissionView): string {
-  const out = [v.line, ""];
-  out.push(`${v.id}${v.name ? ` (${v.name})` : ""}  ${v.phase ? `phase ${v.phase}, revision ${v.revision}, ` : ""}${v.state}${v.started ? `, started ${v.started}` : ""}${v.target ? `, target ${v.target}` : ""}`);
-  if (v.goal) out.push(`goal: ${v.goal}`);
-  out.push(`brief: ${v.brief}`);
-  if (v.forced) out.push(`advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}`);
-  out.push("", `targets (${v.holding.held}/${v.holding.total} hold)`);
-  if (!v.targets.length) out.push("  none: the brief lists no targets, so the mission gate holds vacuously");
-  for (const t of v.targets) out.push(`  ${t.outcome === "holds" ? "✓" : t.outcome === "fails" ? "✗" : "?"} ${t.requirement}${t.outcome === "holds" ? "" : `  (${t.outcome}${t.detail[0] ? `: ${t.detail[0]}` : ""})`}`);
-  out.push("", `scope: ${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}`);
-  if (v.slice) out.push(`slice: ${v.slice.name}: ${v.slice.open} open of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}`);
-  if (v.asks) out.push(`asks: ${v.asks.total}${v.asks.recent.length ? ", newest first" : ""}`, ...v.asks.recent.map((a) => `  ${a.date}  ${a.title}: ${!a.items ? "names no item" : a.open.length ? `${a.open.length} open of ${a.items}: ${few(a.open)}` : `all ${a.items} closed`}`));
-  if (v.epics.length) out.push(`epics: ${v.epics.join(", ")}`);
-  if (v.initiatives.length) out.push(`initiatives: ${v.initiatives.join(", ")}`);
-  out.push(`velocity: ${v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprints ? `${v.velocity.sprints.join(", ")}; about ${v.velocity.sprint_days} days each` : `${v.velocity.sprint_days}-day sprints`})` : `none observed yet (${v.velocity.sprint_days}-day sprints)`}`);
-  out.push(`ETA: ${etaText(v.eta)}${v.eta_why ? ` (${v.eta_why})` : ""}`);
-  out.push(`status: ${v.status}: ${v.why}`);
-  return out.join("\n");
+/** What `hs mission` shows. With `only`, one aspect: its lines whole. */
+export function missionFrame(v: MissionView): Frame {
+  const mark = (o: string): Mark => (o === "holds" ? "✓" : o === "fails" ? "✗" : "?");
+  const said = (t: TargetView) => `${mark(t.outcome)} ${t.requirement}${t.outcome === "holds" ? "" : `  (${t.outcome}${t.detail[0] ? `: ${t.detail[0]}` : ""})`}`;
+  const aspects: Aspect[] = [];
+  if (v.goal) aspects.push({ name: "goal", value: v.goal });
+  aspects.push({ name: "brief", value: v.brief });
+  if (v.forced) aspects.push({ name: "forced", value: `advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}` });
+  aspects.push({ name: "targets", ...(v.targets.length ? { mark: v.targets.some((t) => t.outcome === "fails") ? "✗" as const : v.holding.held === v.holding.total ? "✓" as const : "?" as const } : {}), value: v.targets.length ? `${v.holding.held}/${v.holding.total} hold` : "none: the brief lists no targets, so the mission gate holds vacuously", lines: v.targets.map(said) });
+  aspects.push({ name: "scope", value: `${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}` });
+  if (v.slice) aspects.push({ name: "slice", value: `${v.slice.name}: ${v.slice.open} open of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}` });
+  if (v.asks) aspects.push({ name: "asks", value: `${v.asks.total}${v.asks.recent.length ? ", newest first" : ""}`, lines: v.asks.recent.map((a) => `${a.date}  ${a.title}: ${!a.items ? "names no item" : a.open.length ? `${a.open.length} open of ${a.items}: ${few(a.open)}` : `all ${a.items} closed`}`) });
+  if (v.epics.length) aspects.push({ name: "epics", value: v.epics.join(", ") });
+  if (v.initiatives.length) aspects.push({ name: "initiatives", value: v.initiatives.join(", ") });
+  aspects.push({ name: "velocity", value: v.velocity.observed_sprints ? `${v.velocity.per_sprint.join(", ")} closed per sprint, latest first (${v.velocity.sprints ? `${v.velocity.sprints.join(", ")}; about ${v.velocity.sprint_days} days each` : `${v.velocity.sprint_days}-day sprints`})` : `none observed yet (${v.velocity.sprint_days}-day sprints)` });
+  aspects.push({ name: "eta", value: `${etaText(v.eta)}${v.eta_why ? ` (${v.eta_why})` : ""}` });
+  aspects.push({ name: "status", value: `${v.status}: ${v.why}` });
+  return {
+    name: "MISSION",
+    about: `${v.id}${v.name ? ` (${v.name})` : ""}  ${v.phase ? `phase ${v.phase}, revision ${v.revision}, ` : ""}${v.state}${v.started ? `, started ${v.started}` : ""}${v.target ? `, target ${v.target}` : ""}`,
+    lede: [v.line],
+    aspects,
+  };
 }
 
 // ---- Writes ----

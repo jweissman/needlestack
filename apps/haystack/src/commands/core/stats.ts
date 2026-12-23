@@ -52,7 +52,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
   }
   const { stats: s, mission, sprint: sp } = data;
-  const { summary, SECTIONS, render } = await import("../../stats.ts");
+  const { summaryFrame, SECTIONS, render } = await import("../../stats.ts");
   const aged = json || section === "register" || section === "all";
   let flow = data.flow;
   if (aged && flow === undefined) {
@@ -89,7 +89,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     const ready = mission ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
     // `plan` is the old word for the sprint section (NS-512) and `evidence` for the proof section (NS-522): they still run, and are not listed.
     // NS-485: the summary by default; a section, or all of them, on request. The health meter lives in hs health.
-    if (!section) console.log(summary(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now));
+    if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now), command);
     else if (section === "all") console.log(render(s, now, undefined, words));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
     else {
@@ -123,6 +123,7 @@ export const command: Command = {
   asks: ["item", "item_commit", "item_event"],
   beyond: ["health"],
   examples: ["stats", "stats register", "stats --days 14"],
+  aspects: { register: "", ready: "mission", work: "register --state open", next: "next", sprint: "", gates: "", proof: "", recent: "", all: "", news: "", attention: "", health: "", doctor: "" },
   see: ["next", "repo", "register"],
   run: statsRun,
 };

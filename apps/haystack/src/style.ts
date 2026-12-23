@@ -62,7 +62,7 @@ export function styleLine(line: string): string {
 }
 
 /** Inside a line: verdict words, IDs, commands, parenthesised asides. */
-function inline(text: string): string {
+export function inline(text: string): string {
   return text
     .replace(/(^|\s)([✓✗])(?=\s)/g, (_m, a, k) => a + paint(k === "✓" ? "pass" : "fail", k))
     .replace(/(^|\s)\?(?= \S)/g, (_m, a) => a + paint("unknown", "?"))

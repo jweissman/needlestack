@@ -403,12 +403,16 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
 
 export function renderLanes(lanes: LaneView[]): string {
   if (!lanes.length) return "no lanes — hs lane add ID, or hs lane adopt PATH";
-  return lanes
-    .map((l) => {
-      const where = l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}${l.landed && l.ahead === 0 ? " landed" : ""}`;
-      const kind = l.claimed ? l.kind : "unclaimed";
-      const item = `${l.item ?? "-"}${l.itemState ? ` ${l.itemState}` : ""}`;
-      return `${l.id.padEnd(16)} ${kind.padEnd(9)} ${where.padEnd(10)} ${item.padEnd(16)} ${(l.done ? `done: ${l.done}` : "").padEnd(18)} ${l.branch.padEnd(20)} ${l.path}`.replace(/ +$/, "");
-    })
-    .join("\n");
+  const rows = lanes.map((l) => [
+    l.id,
+    l.claimed ? l.kind : "unclaimed",
+    l.missing ? "missing" : `+${l.ahead ?? "?"} -${l.behind ?? "?"}${l.landed && l.ahead === 0 ? " landed" : ""}`,
+    `${l.item ?? "-"}${l.itemState ? ` ${l.itemState}` : ""}`,
+    l.done ? `done: ${l.done}` : "",
+    l.branch === l.id ? "" : l.branch,
+    l.path,
+  ]);
+  // Each column as wide as what is in it; one with nothing in it is not there.
+  const wide = rows[0]!.map((_, c) => Math.max(...rows.map((r) => r[c]!.length)));
+  return rows.map((r) => r.flatMap((x, c) => (wide[c] ? [x.padEnd(wide[c]!)] : [])).join("  ").trimEnd()).join("\n");
 }

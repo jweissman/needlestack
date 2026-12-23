@@ -61,7 +61,7 @@ describe("hs lane list marks what can go (NS-415)", () => {
     const text = hs(root, "lane", "list").out;
     expect(text).toMatch(/T-1 .*T-1 closed\s+done: item closed/);
     expect(text).toMatch(/W .*T-8\s+done: landed/);
-    expect(text.split("\n").find((l) => l.startsWith("T-2"))).not.toContain("done:");
+    expect(text.split("\n").find((l) => l.trim().startsWith("T-2"))).not.toContain("done:");
     expect(j.length).toBe(5);
   });
 });

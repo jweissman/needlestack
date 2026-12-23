@@ -2,6 +2,7 @@
 
 import { basename } from "node:path";
 import { readRegister } from "../../register.ts";
+import { show, type Aspect, type Frame } from "../../frame.ts";
 import { one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -72,22 +73,24 @@ async function portrait(call: Call) {
 
 type Portrait = Awaited<ReturnType<typeof portrait>>;
 
-function render(p: Portrait): string {
-  const out = [`${p.project.name} · ${p.project.branch ?? "no branch"} @ ${p.project.head ?? "no commits"}${p.project.dirty ? ` (+${p.project.dirty} uncommitted)` : ""}`];
-  out.push(`  code       ${p.code.source_files} source files, ${p.code.lines} lines · tests ${p.tests.files} files (${p.tests.ratio} to source)`);
-  out.push(`  largest    ${p.largest.map((l) => `${l.path} ${l.lines}`).join(" · ") || "none"}`);
-  out.push(`  hotspots   ${p.hotspots.slice(0, 3).map((h) => `${h.path} ×${h.commits}${h.defects_fixed ? ` (${h.defects_fixed} defect${h.defects_fixed === 1 ? "" : "s"} fixed)` : ""}`).join(" · ") || "none"} (last ${p.window_days}d)`);
-  if (p.risk.length > 1) out.push(`  riskiest   ${p.risk.slice(0, 3).map((r) => r.component).join(" · ")} (hs facts report code-risk)`);
-  if (p.domains.length) out.push(`  domains    ${p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `risk ${d.risk}`}`).join(" · ")}`);
+function frame(p: Portrait): Frame {
+  const aspects: Aspect[] = [
+    { name: "code", value: [`${p.code.source_files} source files, ${p.code.lines} lines`, `tests ${p.tests.files} files (${p.tests.ratio} to source)`] },
+    { name: "largest", value: p.largest.map((l) => `${l.path} ${l.lines}`) },
+    { name: "hotspots", value: [...p.hotspots.slice(0, 3).map((h) => `${h.path} ×${h.commits}${h.defects_fixed ? ` (${h.defects_fixed} defect${h.defects_fixed === 1 ? "" : "s"} fixed)` : ""}`), `last ${p.window_days}d`] },
+  ];
+  if (!p.largest.length) aspects[1]!.value = "none";
+  if (!p.hotspots.length) aspects[2]!.value = `none (last ${p.window_days}d)`;
+  if (p.risk.length > 1) aspects.push({ name: "riskiest", value: p.risk.slice(0, 3).map((r) => r.component) });
+  if (p.domains.length) aspects.push({ name: "domains", value: p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `risk ${d.risk}`}`) });
   if (p.boundaries.length) {
     const v = p.boundaries.reduce((n, b) => n + b.violations, 0);
     const bad = p.boundaries.some((b) => b.status === "regressed");
-    out.push(`  boundaries ${bad ? "✗" : "✓"} ${p.boundaries.map((b) => b.name).join(", ")}${bad ? ": new violations (hs boundaries)" : v ? ` (${v} known, none new)` : ""}`);
+    aspects.push({ name: "boundaries", mark: bad ? "✗" : "✓", value: `${p.boundaries.map((b) => b.name).join(", ")}${bad ? ": new violations" : v ? ` (${v} known, none new)` : ""}` });
   }
   const t = p.trunk;
-  out.push(`  trunk      ${t.upstream ? `${t.trunk} ${t.ahead} ahead, ${t.behind} behind ${t.upstream}` : `${t.trunk ?? "no trunk"}: no upstream`}`);
-  out.push(`  more       hs repo ${SECTIONS.join(" · ")} · push`);
-  return out.join("\n");
+  aspects.push({ name: "trunk", value: t.upstream ? `${t.trunk} ${t.ahead} ahead, ${t.behind} behind ${t.upstream}` : `${t.trunk ?? "no trunk"}: no upstream` });
+  return { name: "REPO", about: `${p.project.name} · ${p.project.branch ?? "no branch"} @ ${p.project.head ?? "no commits"}${p.project.dirty ? ` (+${p.project.dirty} uncommitted)` : ""}`, wide: "boundaries".length, aspects };
 }
 
 async function push(call: Call): Promise<number> {
@@ -118,9 +121,11 @@ async function push(call: Call): Promise<number> {
 
 async function repoRun(call: Call): Promise<number | undefined> {
   const { action, json, o } = call;
-  if (!action) {
+  // A support task of the repository's own wins over a word of the report.
+  if (!action || (command.aspects![action] === "here" && !(await call.context()).config.support?.[action])) {
     const p = await portrait(call);
-    console.log(json ? JSON.stringify({ schema: REPO_SCHEMA, ...p }, null, 2) : render(p));
+    if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...p }, null, 2));
+    else return show(frame(p), command, action);
     return 0;
   }
   const ctx = await call.context();
@@ -186,6 +191,7 @@ export const command: Command = {
   facts: ["trunk_commit", "import"],
   acts: ["move branches"],
   examples: ["repo", "repo hotspots", "repo nightly"],
+  aspects: { tasks: "", code: "here", largest: "here", hotspots: "", riskiest: "facts report code-risk", domains: "", boundaries: "", trunk: "here", nightly: "", push: "" },
   see: ["recon", "domains", "boundaries"],
   run: repoRun,
 };

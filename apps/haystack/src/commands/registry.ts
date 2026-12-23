@@ -118,6 +118,11 @@ export interface Command {
   booleans?: string[];
   /** Flags it reads that its usage lines do not show (NS-467). Every flag it accepts is in `usage`, `booleans` or here; any other is refused before it runs. */
   flags?: string[];
+  /**
+   * The words of its report (docs/design/2026-12-23-terminal-frame.md): each can be typed after the command. "here" opens that
+   * part of the report alone, "" is a report of its own that the command answers, and anything else is the command that does ("facts report code-risk").
+   */
+  aspects?: Record<string, string>;
   /** Commands to read next, named in its page (`decide` and `decisions` point at each other). */
   see?: string[];
   /** One to three invocations that show it at work, in its page. */
@@ -282,6 +287,7 @@ export function manPage(c: Command, r: Registry): string {
     ...(c.acts?.length ? [`  does      ${c.acts.join(", ")}`] : []),
     ...(c.examples?.length ? ["", ...c.examples.map((e, i) => `  ${(i ? "" : "examples").padEnd(10)}hs ${e}`)] : []),
     ...(c.ids ? [`  ids       --ids prints the ids alone, one a line${Object.keys(c.ids).some(Boolean) ? ` (${Object.keys(c.ids).map((w) => `hs ${c.name}${w && ` ${w}`}`).join(", ")})` : ""}; a command that takes ids reads them from stdin as -`] : []),
+    ...(c.aspects ? [`  words     ${Object.entries(c.aspects).map(([w, by]) => (by && by !== "here" ? `${w} (hs ${by})` : w)).join(", ")}`] : []),
     ...(c.see?.length ? [`  see also  ${c.see.map((s) => `hs ${s}`).join(", ")}`] : []),
     ...(near.length ? [`  near      ${near.join(", ")}`] : []),
     ...(c.aliases?.length ? [`  aliases   ${c.aliases.join(", ")}`] : []),

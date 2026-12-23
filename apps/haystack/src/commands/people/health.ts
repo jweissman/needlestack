@@ -12,8 +12,8 @@ async function healthRun(call: Call): Promise<number | undefined> {
   if (h.word !== "unknown") recordReading(ctx.root, { kind: "measure", name: "health", at: new Date().toISOString(), revision: ctx.revision, value: h.score, cached: false });
   const trend = series(readings(ctx.root, { kind: "measure", name: "health" }), 16).map((x) => x.value);
   const mission = await (await import("../../news.ts")).missionHead(ctx);
-  const color = (await import("../../style.ts")).colourOn();
   if (mission && !json) console.log(`${mission.line}\n`);
+  const color = (await import("../../style.ts")).colourOn();
   console.log(
     json
       ? JSON.stringify(mission ? { mission, ...h, trend } : { ...h, trend }, null, 2)
@@ -21,6 +21,7 @@ async function healthRun(call: Call): Promise<number | undefined> {
         ? renderHealthColor(h, basename(ctx.root), { trend, explain: o.flags.has("explain"), width: process.stdout.columns })
         : renderHealth(h, basename(ctx.root)),
   );
+  if (!json) console.log(`\n  more      hs health ${Object.keys(command.aspects!).join(" · ")}`);
   return 0;
 }
 
@@ -37,6 +38,7 @@ export const command: Command = {
   flags: ["explain"],
   usage: ["health [--explain] [--json]           four parts, what each counts, and how to have one judged that is not (--explain: the shares, in colour too)"],
   examples: ["health", "health --explain", "health --json"],
+  aspects: { defects: "punchlist", features: "atlas", debt: "register --kind debt --state open", newcomers: "help cold" },
   see: ["stats", "next", "register"],
   reads: ["items", "atlas", "pins", "notes", "readings"],
   beyond: ["cold reports"],

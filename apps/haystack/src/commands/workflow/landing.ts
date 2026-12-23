@@ -1,6 +1,8 @@
 import { collecting } from "../../observation.ts";
 // hs landing (NS-362): the durable queue of changes waiting to land. `hs land` is the one-shot; this is the line.
 
+import { basename } from "node:path";
+import { show } from "../../frame.ts";
 import { grepOf, matches, need, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -17,7 +19,8 @@ async function landingRun(call: Call): Promise<number | undefined> {
     const ext = await (await import("../../landing-external.ts")).readExternal(root, ctx.config);
     if (json) console.log(JSON.stringify(ext ? { ...queue, external: ext } : queue, null, 2));
     else {
-      console.log(q.renderQueue(queue, { all: o.flags.has("all") }));
+      const waiting = q.queueLine(queue);
+      show({ name: "LANDING", about: basename(root), aspects: [{ name: "queue", value: waiting || "nothing is waiting to land", lines: q.renderQueue(queue, { all: o.flags.has("all") }).split("\n").filter(Boolean) }] }, command);
       if (ext) console.log(`\n${(await import("../../landing-external.ts")).renderExternal(ext)}`);
     }
     return queue.faults.length ? 1 : 0;
@@ -120,6 +123,7 @@ export const command: Command = {
   facts: ["queue_event", "landing", "lane", "item"],
   acts: ["move branches"],
   examples: ["landing queue", "landing history --days 3", "landing run"],
+  aspects: { queue: "", history: "", batches: "", run: "", lanes: "lane list" },
   see: ["land", "lane", "gate"],
   run: landingRun,
 };

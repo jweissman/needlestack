@@ -134,6 +134,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
 
   examples  hs next
             hs next --json
+  words     fix, plan, ship, decide, learn
   see also  hs stats, hs verify, hs register
   near      hs context, hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -158,6 +159,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
   examples  hs stats
             hs stats register
             hs stats --days 14
+  words     register, ready (hs mission), work (hs register --state open), next (hs next), sprint, gates, proof, recent, all, news, attention, health, doctor
   see also  hs next, hs repo, hs register
   near      hs context, hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -187,6 +189,7 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
   examples  hs repo
             hs repo hotspots
             hs repo nightly
+  words     tasks, code, largest, hotspots, riskiest (hs facts report code-risk), domains, boundaries, trunk, nightly, push
   see also  hs recon, hs domains, hs boundaries
   near      hs site, hs facts, hs upkeep
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -428,7 +431,7 @@ hs site — the docs site: built to a directory, or served live and read-only on
 ```
 hs measure — pins, ratchets and measures with trends (cached by inputs)
 
-  hs measure [--fresh] [--json]
+  hs measure [--all] [--fresh] [--json]   (--all: every pin that holds by name, however many)
   hs measure NAME
   hs measure add NAME --command C [--unit U] [--inputs "glob,glob"] [--apply]
   hs measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it
@@ -721,6 +724,7 @@ hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false
 
   examples  hs upkeep
             hs upkeep --days 30 --json
+  words     haystack-only (hs upkeep --number haystack-only), pin-churn (hs upkeep --number pin-churn), false-failures (hs upkeep --number false-failures)
   see also  hs stats, hs trend
   near      hs repo, hs site, hs facts, hs domains, hs recon
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -770,6 +774,7 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
             hs mission list
             hs mission show m1
   ids       --ids prints the ids alone, one a line (hs mission list); a command that takes ids reads them from stdin as -
+  words     goal, brief, forced, targets, scope, slice, asks, epics (hs register epics), initiatives (hs sprint initiatives), velocity (hs stats register), eta, status, list
   see also  hs gate, hs sprint, hs register
   near      hs release, hs plan, hs decide, hs decisions
   undo      new ↔ none: a mission ends when hs mission advance opens the next
@@ -920,7 +925,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
 ```
 hs lane — working copies for work in flight: list, add, adopt, remove, prune
 
-  hs lane list [--grep PATTERN] [--json]                    every lane: item and its state, ahead/behind trunk, and "done" for the ones lane remove can take
+  hs lane list [--all] [--grep PATTERN] [--json]            every lane: item and its state, ahead/behind trunk, and "done" for the ones lane remove can take
   hs lane add ID [--from REF] [--item I] [--path P] [--without PATH]... [--full] [--json]   (--json: {id, kind, branch, path}, for scripts)
                                            branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.
                                            before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks
@@ -1023,6 +1028,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, batches, ho
             hs landing history --days 3
             hs landing run
   ids       --ids prints the ids alone, one a line (hs landing, hs landing queue, hs landing history); a command that takes ids reads them from stdin as -
+  words     queue, history, batches, run, lanes (hs lane list)
   see also  hs land, hs lane, hs gate
   near      hs ci, hs lease
   undo      enqueue ↔ hs landing retire: takes it out of the queue for good
@@ -1102,6 +1108,7 @@ hs recon — a repository portrait: areas, tests, hotspots, largest, authorship
 
   examples  hs recon
             hs recon --days 90
+  words     files, tests, areas, hotspots (hs repo hotspots), largest, authorship, boundaries (hs boundaries), domains (hs domains), riskiest (hs facts report code-risk)
   see also  hs repo, hs domains, hs stats
   near      hs site, hs facts, hs upkeep
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed

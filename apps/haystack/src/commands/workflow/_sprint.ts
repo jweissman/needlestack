@@ -3,7 +3,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRegister } from "../../register.ts";
-import { colourOn, paint } from "../../style.ts";
 import { one } from "../kit.ts";
 import type { Call } from "../registry.ts";
 
@@ -145,16 +144,30 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   const prog = S.progress(sp, facts.items);
+  const stream = sp.streams.find((s) => s.name === action);
+  if (action && !stream) return undefined;
+  if (stream) {
+    const items = stream.ids.flatMap((id) => facts.items.find((i) => i.id === id) ?? []);
+    if (json) console.log(JSON.stringify({ sprint: sp.id, stream: stream.name, items: items.map(({ id, state, pri, kind, what }) => ({ id, state, pri, kind, what })) }, null, 2));
+    else (await import("../../frame.ts")).show({ name: `SPRINT ${sp.id}`, about: stream.name, aspects: items.map((i) => ({ name: i.id, value: `${i.state.padEnd(6)} ${i.pri} ${i.what}` })) });
+    return 0;
+  }
   if (json) console.log(JSON.stringify({ ...sp, progress: prog }, null, 2));
   else {
     const { meter } = await import("../../health.ts");
-    console.log(`SPRINT ${sp.id}  ${sp.start} → ${sp.end}  (${sp.path})`);
-    for (const p of prog) console.log(`  ${p.stream.padEnd(14)} ${meter(p.total ? (100 * p.done) / p.total : 0)} ${p.done}/${p.total}  ${p.open.join(" ")}`);
     const held = prog.flatMap((p) => p.held);
-    if (held.length) {
-      const line = `  held: ${held.join(" ")} (held on purpose; not counted)`;
-      console.log(colourOn() ? paint("aside", line) : line);
-    }
+    const { show } = await import("../../frame.ts");
+    // Its streams are words of their own: `hs sprint STREAM` is that stream's items.
+    const words = Object.fromEntries([...prog.map((p) => p.stream), "plan", "retro", "add", "streams", "initiatives", "cycle"].map((w) => [w, ""]));
+    show(
+      {
+        name: `SPRINT ${sp.id}`,
+        about: `${sp.start} → ${sp.end}  (${sp.path})`,
+        aspects: prog.map((p) => ({ name: p.stream, value: `${meter(p.total ? (100 * p.done) / p.total : 0)} ${p.done}/${p.total}  ${p.open.join(" ")}`.trimEnd() })),
+        after: held.length ? [`held: ${held.join(" ")} (held on purpose; not counted)`] : [],
+      },
+      { name: "sprint", aspects: words },
+    );
   }
   return 0;
 }

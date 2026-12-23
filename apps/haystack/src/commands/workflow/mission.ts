@@ -1,6 +1,7 @@
 // hs mission (NS-433). Workflow group: a mission is the unit work is planned and advanced in, beside sprints and
 // streams; it reads evidence (gates, the register and its history) and writes only the mission register and briefs.
 
+import { show } from "../../frame.ts";
 import { one } from "../kit.ts";
 import { collecting, observed } from "../../observation.ts";
 import { readRegister } from "../../register.ts";
@@ -23,13 +24,23 @@ async function missionRun(call: Call): Promise<number | undefined> {
   const m = configured;
   const items = async () => (await readRegister(ctx.root, ctx.config.register)).items;
 
-  if (!action) {
+  if (!action || (action !== "list" && action in command.aspects!)) {
     const { mission } = await M.missionReport(ctx, await items(), { plan: (await (await import("../../next-plan.ts")).readPlan(ctx)).view });
     if (!mission) {
       // Not configured is an error above; here it is configured and there is no single active mission.
       await M.activeRow(ctx.root, m); // throws the sentence that says why
     }
-    out(call, { mission }, M.renderMission(mission!));
+    if (call.json) out(call, { mission }, "");
+    else if (action === "brief") console.log((await Bun.file(`${ctx.root}/${mission!.brief}`).text()).trimEnd());
+    else {
+      const frame = M.missionFrame(mission!);
+      const scope = action === "scope" && mission!.scope.selector ? frame.aspects.find((a) => a.name === "scope") : undefined;
+      if (scope) {
+        const inScope = (await import("../../sprint.ts")).itemPicker(mission!.scope.selector!, ctx.config);
+        scope.lines = (await items()).filter(inScope).map((i) => `${i.id.padEnd(7)} ${i.state.padEnd(7)} ${i.pri}  ${i.what}`);
+      }
+      return show(frame, command, action);
+    }
     return 0;
   }
 
@@ -46,7 +57,8 @@ async function missionRun(call: Call): Promise<number | undefined> {
     const row = (await R.readMissionRegister(ctx.root, m)).rows.find((r) => r.id === id);
     if (!row) throw new Error(`no mission ${id} in ${m.register}`);
     const mission = await M.missionView(ctx, await items(), row);
-    out(call, { mission }, M.renderMission(mission));
+    if (call.json) out(call, { mission }, "");
+    else show(M.missionFrame(mission), command);
     return 0;
   }
 
@@ -109,6 +121,7 @@ export const command: Command = {
   reads: ["mission"],
   booleans: ["force", "revision"],
   examples: ["mission", "mission list", "mission show m1"],
+  aspects: { goal: "here", brief: "", forced: "here", targets: "here", scope: "here", slice: "here", asks: "here", epics: "register epics", initiatives: "sprint initiatives", velocity: "stats register", eta: "here", status: "here", list: "" },
   see: ["gate", "sprint", "register"],
   run: missionRun,
 };

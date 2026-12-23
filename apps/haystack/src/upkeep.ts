@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir, localState } from "./state.ts";
 import type { RunContext } from "./execute.ts";
+import type { Frame } from "./frame.ts";
 import { gitRaw } from "./git.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
@@ -94,17 +95,16 @@ export function falseFailures(root: string, since = "0000"): Upkeep["gate"] {
   return { failures, falseFailures: wolf.size, revisions: [...wolf] };
 }
 
-export function renderUpkeep(u: Upkeep): string {
-  const out = [
-    `Upkeep since ${u.since}: ${u.commits} commit${u.commits === 1 ? "" : "s"}`,
-    `  haystack-only edits   ${u.haystackOnly.count} (${u.haystackOnly.share}%)   commits that changed only Haystack's files`,
-    `  pin churn             ${u.pinChurn.count}   pins removed or rewritten with no source change but tests and docs`,
-    `  false gate failures   ${u.gate.falseFailures} of ${u.gate.failures} failed verifies   failed, then passed at the same clean revision`,
-  ];
-  for (const c of u.haystackOnly.commits.slice(0, 5)) out.push(`    haystack-only: ${c}`);
-  for (const c of u.pinChurn.commits.slice(0, 5)) out.push(`    pin churn: ${c}`);
-  for (const r of u.gate.revisions.slice(0, 5)) out.push(`    cried wolf at ${r}`);
-  return out.join("\n");
+export function upkeepFrame(u: Upkeep, name: string): Frame {
+  return {
+    name: "UPKEEP",
+    about: `${name} · since ${u.since} · ${u.commits} commit${u.commits === 1 ? "" : "s"}`,
+    aspects: [
+      { name: "haystack-only", value: `${u.haystackOnly.count} (${u.haystackOnly.share}%) edits that changed only Haystack's files`, lines: u.haystackOnly.commits.slice(0, 5) },
+      { name: "pin-churn", value: `${u.pinChurn.count} pins removed or rewritten with no source change but tests and docs`, lines: u.pinChurn.commits.slice(0, 5) },
+      { name: "false-failures", value: `${u.gate.falseFailures} of ${u.gate.failures} failed verifies then passed at the same clean revision`, lines: u.gate.revisions.slice(0, 5).map((r) => `cried wolf at ${r}`) },
+    ],
+  };
 }
 
 export interface Offboard {

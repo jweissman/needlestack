@@ -1,0 +1,131 @@
+// The frame (docs/design/2026-12-23-terminal-frame.md): what it draws, and that every word a report shows can be typed.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { COMMANDS } from "./commands/index.ts";
+import { MOVES } from "./commands/moves.ts";
+import { draw, dug, elapsed, only, wrap, type Frame } from "./frame.ts";
+
+const BIN = join(import.meta.dir, "../../../bin/hs");
+const f: Frame = {
+  name: "REPO",
+  about: "shop · main @ abc1234",
+  aspects: [
+    { name: "hotspots", value: ["src/price.ts ×12 (3 defects fixed)", "src/basket.ts ×9", "last 30d"] },
+    { name: "boundaries", mark: "✓", value: "layers", lines: ["none new"] },
+  ],
+};
+const command = { name: "repo", aspects: { hotspots: "", boundaries: "here", riskiest: "facts report code-risk", trunk: "here", tasks: "" } };
+
+test("a frame is its name, what it is about, its aspects in one column, and the other words", () => {
+  expect(draw(f, command).split("\n")).toEqual([
+    "REPO  shop · main @ abc1234",
+    "  hotspots   src/price.ts ×12 (3 defects fixed) · src/basket.ts ×9 · last 30d",
+    "  boundaries ✓ layers",
+    "             none new",
+    // trunk and riskiest are parts with nothing to say here, so they are not offered; tasks is a report of its own.
+    "  more       hs repo tasks   (or any word above)",
+  ]);
+  expect(draw({ ...f, mark: "✗" })).toStartWith("✗ REPO  ");
+});
+
+test("at a terminal nothing is cut and nothing starts off the screen: values wrap between parts", () => {
+  const at = draw(f, command, { columns: 50 }).split("\n");
+  for (const l of at) expect(Bun.stringWidth(l)).toBeLessThanOrEqual(50);
+  expect(at.slice(1, 4)).toEqual(["  hotspots   src/price.ts ×12 (3 defects fixed)", "             src/basket.ts ×9 · last 30d", "  boundaries ✓ layers"]);
+  expect(at.join(" ").replace(/\s+/g, "")).toContain("src/basket.ts×9");
+  expect(wrap("one two three four five six seven", 24)).toEqual(["one two three four five", "six seven"]);
+  expect(wrap(["a".repeat(40)], 24)).toEqual(["a".repeat(40)]); // one word is never broken
+});
+
+test("colour only adds: without it the text is the same, and a word to type is cyan where a plain one is dim", () => {
+  const painted = draw(f, { name: "repo", aspects: { hotspots: "" } }, { colour: true });
+  expect(Bun.stripANSI(painted)).toBe(draw(f, { name: "repo", aspects: { hotspots: "" } }));
+  expect(painted).toContain("\x1b[36mhotspots\x1b[0m");
+  expect(painted).toContain("\x1b[2mboundaries\x1b[0m");
+});
+
+test("one aspect alone has its parts a line each", () => {
+  expect(draw(only(f, "hotspots")).split("\n")).toEqual(["REPO  hotspots · shop · main @ abc1234", "  src/price.ts ×12 (3 defects fixed)", "  src/basket.ts ×9", "  last 30d"]);
+  expect(draw(only(f, "trunk"))).toContain("nothing to say of trunk here");
+});
+
+test("a time is in the unit that fits it", () => {
+  expect([0.084, 61.4, 1240, 129_400].map(elapsed)).toEqual(["84µs", "61ms", "1.24s", "2m9s"]);
+});
+
+test("a word another command answers becomes that command, with what was typed around it", () => {
+  expect(dug(command, "riskiest", ["repo", "riskiest", "--limit", "3"])).toEqual(["facts", "report", "code-risk", "--limit", "3"]);
+  expect(dug(command, "riskiest", ["--json", "repo", "riskiest"])).toEqual(["facts", "report", "code-risk", "--json"]);
+  for (const own of ["hotspots", "boundaries", "nope", undefined]) expect(dug(command, own, ["repo", String(own)])).toBeUndefined();
+});
+
+test("every word a command declares leads to a command there is", () => {
+  const declared = COMMANDS.all.flatMap((c) => Object.entries(c.aspects ?? {}).map(([word, by]) => ({ c, word, by })));
+  expect(declared.length).toBeGreaterThan(40);
+  for (const { c, word, by } of declared) {
+    expect(word).toMatch(/^[a-z][a-z-]*$/);
+    if (by && by !== "here" && !by.startsWith("help ")) expect({ word, found: !!COMMANDS.find(by.split(" ")[0]!) }).toEqual({ word, found: true });
+    // A word that moved here already runs as the command it was; it must not also be sent elsewhere.
+    if (MOVES.some((m) => m.host === c.name && m.word === word)) expect({ word, by }).toEqual({ word, by: "" });
+  }
+});
+
+/** Reports that are not in the frame yet. Put one in it and take its name out; a new report starts in it. */
+const NOT_YET = ["atlas", "capabilities", "context", "decisions", "domains", "explain", "guru", "handoffs", "ideas", "plan", "profile", "state", "support", "tutor"];
+
+test("the reports not in the frame are these, and only ever fewer", () => {
+  const out = COMMANDS.all.filter((c) => c.mode === "show" && !c.hidden && !c.aspects).map((c) => c.name).sort();
+  expect(out).toEqual(NOT_YET);
+});
+
+const root = mkdtempSync(join(tmpdir(), "hs-frame-"));
+const hs = async (words: string[]) => {
+  const p = Bun.spawn([process.execPath, BIN, ...words], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  return { out, err, code };
+};
+
+beforeAll(() => {
+  const write = (p: string, t: string) => (mkdirSync(join(root, p, ".."), { recursive: true }), writeFileSync(join(root, p), t));
+  write(".haystack", '[register]\nsources = ["docs/register.md"]\n\n[stream.shop]\nwhere = "capability = shop"\n\n[missions]\nregister = "docs/missions.md"\ndir = "docs/missions"\n');
+  write("docs/register.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| A-1 | a dozen is a tenth off | defect | open | P1 | shop |\n| A-2 | a basket | requirement | closed | P2 | shop |\n");
+  write("docs/missions.md", "| id | name | state | started | target |\n|---|---|---|---|---|\n| m1-alpha-r1 | calm-heron | active | 2026-12-01 | 2026-12-31 |\n");
+  write("docs/missions/1/alpha/r1/brief.md", '---\ngoal: "A shop"\ntargets:\n  - "register: no open P0"\nepics: []\ninitiatives: []\nscope: "capability = shop"\n---\n\nProse.\n');
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  write("docs/sprints/S-1.md", `# Sprint S-1: ${day(-1)} → ${day(12)}\n\n## shop\n\n- [ ] **A-1** P1 defect: a dozen\n`);
+  write("src/price.ts", "export const price = 1;\n");
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root });
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-qm", "A-2: a basket");
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("every aspect a report shows can be typed after it", async () => {
+  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "health"];
+  const typed = await Promise.all(
+    framed.map(async (name) => {
+      const r = await hs([name]);
+      expect({ name, code: r.code, err: r.err }).toMatchObject({ name, code: 0 });
+      // Health is led by the mission's line (NS-434), and a piped next is its steps alone (NS-491).
+      if (name !== "next") expect(r.out).toMatch(new RegExp(`${name === "health" ? "\\n" : "^"}${name.toUpperCase()}(?: S-1)? {2}\\S`));
+      const aspects = [...r.out.split("\n\n").at(name === "health" ? 1 : 0)!.matchAll(/^ {2}([a-z][a-z-]*) +\S/gm)].map((m) => m[1]!);
+      // Health's sum of its parts is the report itself; stats' opening sentence is prose.
+      return aspects.filter((w) => w !== "more" && !(name === "health" && w === "overall") && !(name === "stats" && w === "no") && !(name === "mission" && w === "mission")).map((w) => [name, w]);
+    }),
+  );
+  const all = typed.flat();
+  expect(all.length).toBeGreaterThan(30);
+  const wrong: string[] = [];
+  const queue = [...all];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let words = queue.shift(); words; words = queue.shift()) {
+      const r = await hs(words);
+      if (r.code === 2 || !r.out.trim()) wrong.push(`hs ${words.join(" ")}: exit ${r.code} ${r.err.slice(0, 120)}`);
+    }
+  }));
+  expect(wrong).toEqual([]);
+}, 60_000);

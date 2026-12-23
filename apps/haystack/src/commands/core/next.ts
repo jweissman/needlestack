@@ -4,10 +4,14 @@
 // own plan (cached by its inputs, like a provider) and offers a `plan` step after fix: the slice's live defects, then the
 // queues' open entries, then recent ids; a plan that cannot be read is said in one line and the rest is unchanged.
 
+import { basename } from "node:path";
 import type { PlanView } from "../../next-plan.ts";
+import { show } from "../../frame.ts";
 import type { Call, Command } from "../registry.ts";
 
 const NEXT_SCHEMA = 1;
+/** The longest command that shares a line with its reason. */
+const BESIDE = 48;
 const INTENTS = ["fix", "plan", "ship", "decide", "learn"] as const;
 type Intent = (typeof INTENTS)[number];
 export interface NextOption {
@@ -16,7 +20,7 @@ export interface NextOption {
   why: string;
 }
 
-const cut = (s: string, n = 64) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const cut = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 
 type Entry = { capability: string; status: string; finished_at: string; digest: Record<string, unknown> };
@@ -139,8 +143,16 @@ async function nextRun(call: Call): Promise<number | undefined> {
   if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options, pulls: pulls.readPulls(ctx.root) ?? null }, null, 2));
   else {
     if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
-    const w = Math.max(0, ...options.map((o) => o.command.length));
-    for (const o of options) console.log(`  ${o.intent.padEnd(7)} ${o.command.padEnd(w)}    ${o.why}`);
+    // In a pipe its lines are the steps and nothing else, at most four (NS-491): a script takes the first.
+    else if (!process.stdout.isTTY && !call.action) {
+      const w = Math.max(...options.map((o) => o.command.length));
+      for (const o of options) console.log(`  ${o.intent.padEnd(7)} ${o.command.padEnd(w)}    ${o.why}`);
+    } else {
+      // Short commands line up with their reasons beside them; a long one has its reason under it, so that no reason starts off the screen.
+      const w = Math.max(0, ...options.map((o) => o.command.length).filter((n) => n <= BESIDE));
+      const beside = (o: NextOption) => o.command.length <= w && 11 + w + o.why.length < (process.stdout.columns ?? Infinity);
+      return show({ name: "NEXT", about: basename(ctx.root), aspects: options.map((o) => (beside(o) ? { name: o.intent, value: [`${o.command.padEnd(w)}    ${o.why}`] } : { name: o.intent, value: [o.command], lines: [o.why] })) }, command, call.action);
+    }
     if (pulls.readPulls(ctx.root)) console.log(pulls.renderPulls(ctx.root).join("\n"));
   }
   return 0;
@@ -160,6 +172,7 @@ export const command: Command = {
   facts: ["receipt", "lane", "queue_event", "note", "question"],
   acts: ["run what .haystack declares"],
   examples: ["next", "next --json"],
+  aspects: { fix: "here", plan: "here", ship: "here", decide: "here", learn: "here" },
   see: ["stats", "verify", "register"],
   run: nextRun,
 };

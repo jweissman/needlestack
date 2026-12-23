@@ -366,6 +366,9 @@ export function queueLine(q: Queue): string | undefined {
   return parts.length ? parts.join(" · ") : undefined;
 }
 
+/** A branch named under here was put aside on purpose: it is not offered for landing. */
+const PARKED = "parked/";
+
 /**
  * NS-589: local branches with commits not on trunk that no lane owns and no live queue entry names: what `hs land BRANCH
  * --dry-run` could show. One `git for-each-ref`, oldest first, ties by name (the order a batch stacks in, and the same everywhere); nothing per branch. Empty when git cannot say.
@@ -376,7 +379,7 @@ export async function unlandedBranches(root: string, trunk: string): Promise<{ b
   const taken = new Set((await readLanes(root)).map((l) => l.branch));
   for (const i of readQueue(root).items) if (i.state !== "landed" && i.state !== "retired") for (const x of i.refs) taken.add(x.name);
   const out: { branch: string; ahead: number }[] = [];
-  for (const { name: branch, ahead } of rows) if (branch && branch !== trunk && ahead > 0 && !taken.has(branch)) out.push({ branch, ahead });
+  for (const { name: branch, ahead } of rows) if (branch && branch !== trunk && ahead > 0 && !taken.has(branch) && !branch.startsWith(PARKED)) out.push({ branch, ahead });
   return out;
 }
 

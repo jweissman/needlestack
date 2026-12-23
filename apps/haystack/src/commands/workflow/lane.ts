@@ -1,3 +1,5 @@
+import { basename } from "node:path";
+import { show } from "../../frame.ts";
 import { grepOf, matches, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -7,14 +9,27 @@ async function laneRun(call: Call): Promise<number | undefined> {
   const lanes = await import("../../lanes.ts");
   const opts = { trunk: ctx.config.land?.trunk, cloneUnderMb: ctx.config.land?.clone_under_mb, lanesRoot: ctx.config.lanes?.root };
   // The path stays the last line: scripts (and the e2e journeys) take it from there, so a hint goes before it.
-  const show = (l: { id: string; kind: string; branch: string; path: string }, hint?: string) =>
+  const told = (l: { id: string; kind: string; branch: string; path: string }, hint?: string) =>
     console.log(json ? JSON.stringify(l, null, 2) : `${l.id}: ${l.kind} on ${l.branch}\n${hint ? `${hint}\n` : ""}${l.path}`);
   if (!action || action === "list") {
     const { readRegister } = await import("../../register.ts");
     const facts = await readRegister(root, ctx.config.register).catch(() => ({ items: [] }));
     const grep = grepOf(o);
     const all = lanes.annotateLanes(await lanes.listLanes(root, opts), new Map(facts.items.map((i) => [i.id, i.state]))).filter((l) => matches(grep, l.id, l.item, l.branch));
-    console.log(json ? JSON.stringify(all, null, 2) : lanes.renderLanes(all));
+    if (json) return console.log(JSON.stringify(all, null, 2)), 0;
+    // A lane whose worktree is gone is a record to clear, not work in flight: counted, and listed with --all.
+    const gone = o.flags.has("all") || grep ? [] : all.filter((l) => l.missing);
+    const here = all.filter((l) => !gone.includes(l));
+    const ids = gone.map((l) => l.id);
+    return show({
+      name: "LANES",
+      about: `${basename(root)} · ${here.length} here`,
+      aspects: [],
+      after: [
+        ...lanes.renderLanes(here).split("\n"),
+        ...(gone.length ? [`${gone.length} more ${gone.length === 1 ? "is" : "are"} recorded and the worktree is gone (--all lists them): hs lane remove ${ids[0]}`] : []),
+      ],
+    });
     return 0;
   }
   if (action === "add" && name) {
@@ -26,11 +41,11 @@ async function laneRun(call: Call): Promise<number | undefined> {
     }
     const made = await lanes.newLane(root, name, { ...opts, from: one(o, "from"), item: one(o, "item") ?? name, path: one(o, "path"), without: o.flags.has("full") ? [] : (o.values.get("without") ?? ctx.config.lanes?.without) });
     if (made.without) console.error(`without ${made.without.join(", ")} (--full has them all)`);
-    show(made, "before asking to land: hs land --dry-run (in the lane)");
+    told(made, "before asking to land: hs land --dry-run (in the lane)");
     return 0;
   }
   if (action === "adopt" && name) {
-    show(await lanes.adoptLane(root, name, { ...opts, item: one(o, "item"), id: one(o, "id") }));
+    told(await lanes.adoptLane(root, name, { ...opts, item: one(o, "item"), id: one(o, "id") }));
     return 0;
   }
   if (action === "prune") {
@@ -54,10 +69,10 @@ export const command: Command = {
   ids: { "": "id", list: "id" },
   mode: "write",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["full", "force", "delete-branch", "discard"],
+  booleans: ["all", "full", "force", "delete-branch", "discard"],
   summary: "working copies for work in flight: list, add, adopt, remove, prune",
   undo: { add: "lane remove: removes the working copy, keeps the branch", adopt: "lane remove: an adopted worktree is only released" },
-  usage: ["lane list [--grep PATTERN] [--json]                    every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane remove can take", "lane add ID [--from REF] [--item I] [--path P] [--without PATH]... [--full] [--json]   (--json: {id, kind, branch, path}, for scripts)", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
+  usage: ["lane list [--all] [--grep PATTERN] [--json]            every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane remove can take", "lane add ID [--from REF] [--item I] [--path P] [--without PATH]... [--full] [--json]   (--json: {id, kind, branch, path}, for scripts)", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
     "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane prune                           remove integration worktrees left by landings that are no longer running", "lane remove ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
   acts: ["make worktrees"],
   examples: ["lane list", "lane list --json"],

@@ -2,6 +2,9 @@ import { collecting } from "../../observation.ts";
 import { one, RECEIPT_SCHEMA, runCapability, check } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 
+/** The most passing pins listed one by one. */
+const SCREENFUL = 24;
+
 async function measureRun(call: Call): Promise<number | undefined> {
   const { o, json, action, name } = call;
   const ctx = collecting(await call.context());
@@ -22,7 +25,11 @@ async function measureRun(call: Call): Promise<number | undefined> {
   const pins = await checkPins(ctx);
   // A pin that could not run is unknown, not failed (the verdict verify gives it), so it is marked "?".
   const pinMark = (p: { holds: boolean; error?: string }) => (p.holds ? "✓" : p.error ? "?" : "✗");
-  for (const p of pins) console.log(`${pinMark(p)} pin      ${p.name.padEnd(16)} ${p.holds ? "holds" : p.error ? "unknown" : "does not hold"}${tag(p.cached)}`);
+  // A page of passes hides the one that does not: past a screenful, those that hold are counted.
+  const holding = pins.filter((p) => p.holds);
+  const folded = holding.length > SCREENFUL && !o.flags.has("all");
+  if (folded) console.log(`✓ pin      ${holding.length} hold (--all lists them)`);
+  for (const p of folded ? pins.filter((p) => !p.holds) : pins) console.log(`${pinMark(p)} pin      ${p.name.padEnd(16)} ${p.holds ? "holds" : p.error ? "unknown" : "does not hold"}${tag(p.cached)}`);
   const ratchets = await measureRatchets(ctx);
   for (const r of ratchets) {
     console.log(`${ratchetMark(r)} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${ratchetOutcome(r) === "holds" ? "" : `${ratchetOutcome(r)} `}${r.existence ? "existence " : ""}${trend("ratchet", r.name)}${tag(r.cached)}`);
@@ -48,11 +55,12 @@ export const command: Command = {
   mode: "run",
   summary: "pins, ratchets and measures with trends (cached by inputs)",
   undo: { add: "measure remove: takes it out of .haystack; refused while a gate requires it" },
-  usage: ["measure [--fresh] [--json]", "measure NAME", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
+  usage: ["measure [--all] [--fresh] [--json]   (--all: every pin that holds by name, however many)", "measure NAME", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
   acts: ["run what .haystack declares"],
   examples: ["measure", "measure source_lines"],
+  booleans: ["all"],
   see: ["ratchet", "gate", "verify"],
   run: measureRun,
 };

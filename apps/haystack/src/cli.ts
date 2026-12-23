@@ -20,6 +20,7 @@ import { expandAlias } from "./aliases.ts";
 import { IDEAS, START, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart, shapeOf } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
+import { dug, elapsed } from "./frame.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
 import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
 
@@ -121,6 +122,9 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     call = movedCall(call, move);
     command = moveTarget(COMMANDS, move);
   }
+  // Every aspect of a report is a word to type next; one that another command answers runs as that command.
+  const next = command && dug(command, call.action, argv);
+  if (next) return main(["--root", root, ...next], false);
   if (command) {
     // A flag the command does not take is refused before it runs (NS-467). Support tasks and capabilities pass their words through, below.
     const refused = unknownFlag(command, call.o);
@@ -136,7 +140,6 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       if (words.length < call.o.words.length) return 0;
       call = { ...call, o: { ...call.o, words }, action: words[1], name: words[2] };
     }
-    const started = performance.now();
     const noted = command.mode !== "serve";
     if (noted) noteStart(root, shapeOf(command, call.o));
     let code: number | undefined;
@@ -149,7 +152,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {
-      const took = `hs ${command.name}: ${((performance.now() - started) / 1000).toFixed(2)}s`;
+      const took = `  ${elapsed(process.uptime() * 1000)}`;
       console.error(colourOn(process.stderr) ? paint("aside", took) : took);
     }
     if (code !== undefined) return code;

@@ -143,6 +143,9 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
         sprint.end,
         sprint.path
     );
+    // The frame (frame.ts): aspects in one column, at least eight wide, and no line ends in a space.
+    let wide = |name: &str| name.encode_utf16().count();
+    let pad = sprint.streams.iter().map(|(name, _)| wide(name)).max().unwrap_or(0).max(8) + 1;
     let mut held_ids = Vec::new();
     for (stream, ids) in &sprint.streams {
         let (held_here, planned): (Vec<_>, Vec<_>) = ids.iter().partition(|id| held(id));
@@ -166,16 +169,26 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
             100.0 * done as f64 / planned.len() as f64
         };
         let full = ((score / 100.0) * 10.0).round() as usize;
-        out.push_str(&format!(
-            "  {}{} {}{} {}/{}  {}\n",
+        let line = format!(
+            "  {}{}{}{} {}/{}  {}",
             stream,
-            " ".repeat(14usize.saturating_sub(stream.encode_utf16().count())),
+            " ".repeat(pad - wide(stream)),
             "█".repeat(full),
             "░".repeat(10 - full),
             done,
             planned.len(),
             open.join(" ")
-        ));
+        );
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    let more: Vec<_> = ["plan", "retro", "add", "streams", "initiatives", "cycle"]
+        .into_iter()
+        .filter(|word| !sprint.streams.iter().any(|(name, _)| name == word))
+        .collect();
+    if !more.is_empty() {
+        let hint = if sprint.streams.is_empty() { "" } else { "   (or any word above)" };
+        out.push_str(&format!("  more{}hs sprint {}{hint}\n", " ".repeat(pad - 4), more.join(" · ")));
     }
     if !held_ids.is_empty() {
         let held_ids: Vec<_> = held_ids.iter().map(|id| id.as_str()).collect();

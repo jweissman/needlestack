@@ -17,6 +17,7 @@ import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
 import { branchRows, gitDirOf, memoized } from "./gitmemo.ts";
 import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
+import { draw, type Aspect, type Frame } from "./frame.ts";
 import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 import { gitText } from "./git.ts";
 
@@ -483,25 +484,35 @@ const markOf = (g: Stats["gates"][number]) => (g.inputs_changed ? "?" : g.status
  * The summary (NS-485): what a person needs at a glance, nothing more. The readiness gate (a mission's targets) is the
  * one bar; open work by what matters; the last verdicts; the next thing; and where to look deeper.
  */
-export function summary(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): string {
-  const out: string[] = [`${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`, `  ${headline(s)}`];
+export function summary(s: Stats, extra: Parameters<typeof summaryFrame>[1] = {}, now = new Date(s.generated_at)): string {
+  return draw(summaryFrame(s, extra, now));
+}
+
+export function summaryFrame(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): Frame {
   const up = s.lanes.unpushed;
-  if (up) out.push(`  ${up.trunk} is ${up.ahead} ahead of ${up.upstream}: git push`);
+  const aspects: Aspect[] = [];
   if (extra.ready)
-    out.push(extra.ready.total ? `  ready    ${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `  ready    ${extra.ready.what}: no targets declared yet`);
+    aspects.push({ name: "ready", value: extra.ready.total ? `${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `${extra.ready.what}: no targets declared yet` });
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
-  const urgent = ["P0", "P1"].filter((k) => r.open_by_priority[k]).map((k) => `${r.open_by_priority[k]} ${k}`);
   const unowned = s.evidence.unowned.count;
-  out.push(`  work     ${open} open${unowned ? ` (${unowned} with no owner)` : ""}${urgent.length ? ` · ${urgent.join(" · ")}` : ""}${s.notes.untriaged ? ` · ${s.notes.untriaged} note${s.notes.untriaged === 1 ? "" : "s"} to triage` : ""}${r.faults.length ? ` · ✗ ${r.faults.length} register fault${r.faults.length === 1 ? "" : "s"} (hs lint)` : ""}${r.partial?.length ? ` · ? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)` : ""}`);
+  aspects.push({
+    name: "work",
+    value: [
+      `${open} open${unowned ? ` (${unowned} with no owner)` : ""}`,
+      ...["P0", "P1"].filter((k) => r.open_by_priority[k]).map((k) => `${r.open_by_priority[k]} ${k}`),
+      ...(s.notes.untriaged ? [`${s.notes.untriaged} note${s.notes.untriaged === 1 ? "" : "s"} to triage`] : []),
+      ...(r.faults.length ? [`✗ ${r.faults.length} register fault${r.faults.length === 1 ? "" : "s"} (hs lint)`] : []),
+      ...(r.partial?.length ? [`? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)`] : []),
+    ],
+  });
   const seen = new Set<string>();
   const gates = s.gates.filter((g) => !seen.has(g.capability) && seen.add(g.capability)).slice(0, 3);
-  out.push(`  gates    ${gates.length ? gates.map((g) => `${markOf(g)} ${g.capability} ${ago(g.at, now)}${g.behind_head ? " (stale)" : ""}`).join("  ·  ") : "none run yet: hs verify"}`);
+  aspects.push({ name: "gates", value: gates.length ? gates.map((g) => `${markOf(g)} ${g.capability} ${ago(g.at, now)}${g.behind_head ? " (stale)" : ""}`) : "none run yet: hs verify" });
   const proof = proofLine(s.evidence);
-  if (proof) out.push(`  proof    ${proof} (hs stats proof)`);
-  if (s.next[0]) out.push(`  next     ${s.next[0].id} ${cut(s.next[0].what, 72)}`);
-  out.push(`  more     hs stats ${SECTIONS.join(" · ")} · all`);
-  return out.join("\n");
+  if (proof) aspects.push({ name: "proof", value: `${proof} (hs stats proof)` });
+  if (s.next[0]) aspects.push({ name: "next", value: `${s.next[0].id} ${s.next[0].what}` });
+  return { name: "STATS", about: `${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`, lede: [headline(s), ...(up ? [`${up.trunk} is ${up.ahead} ahead of ${up.upstream}: git push`] : [])], aspects };
 }
 
 /** One or more sections in full: `hs stats register`, `hs stats all`. */

@@ -1,0 +1,118 @@
+// The frame every report is drawn in (docs/design/2026-12-23-terminal-frame.md): a name, what it is about, and aspects
+// that are each a word to type next. A report is data; only this file pads, wraps and paints one.
+
+import { colourOn, inline, paint, type Role } from "./style.ts";
+
+export type Mark = "✓" | "✗" | "?";
+
+export interface Aspect {
+  /** The word to type after the command to see it in full. */
+  name: string;
+  mark?: Mark;
+  /** What is so: one phrase, or parts, which wrap between themselves. */
+  value: string | string[];
+  /** Lines under it, in its own column. */
+  lines?: string[];
+}
+
+export interface Frame {
+  name: string;
+  /** Only a report that judges has one. */
+  mark?: Mark;
+  /** What it is about: the repository, a sprint, a mission. */
+  about: string;
+  /** Sentences before the aspects. */
+  lede?: string[];
+  aspects: Aspect[];
+  /** The widest name its aspects can have, where some are not always there: the column then never moves. */
+  wide?: number;
+  /** Lines after them. */
+  after?: string[];
+}
+
+/** A command as far as the frame goes: its name, and its words (commands/registry.ts `aspects`). */
+export interface Worded { name: string; aspects?: Record<string, string> }
+/** The word opens in place: its part of the report, alone. */
+const HERE = "here";
+
+/** Where it is drawn. Without `columns` nothing wraps: a pipe gets one line for each aspect. */
+export interface Surface { columns?: number; colour?: boolean }
+
+const ROLE: Record<Mark, Role> = { "✓": "pass", "✗": "fail", "?": "unknown" };
+/** The narrowest column a value is wrapped in; on a terminal narrower than this allows, it is left to the terminal. */
+const LEAST = 24;
+
+/** Text in lines of at most `width`: broken between the parts of a list, or between words. */
+export function wrap(value: string | string[], width: number): string[] {
+  const parts = typeof value === "string" ? value.split(" ") : value;
+  const by = typeof value === "string" ? " " : " · ";
+  if (width < LEAST) return [parts.join(by)];
+  const out: string[] = [];
+  for (const p of parts) {
+    const last = out.at(-1);
+    if (last !== undefined && Bun.stringWidth(last + by + p) <= width) out[out.length - 1] = last + by + p;
+    // A part too long for a line of its own breaks between its words.
+    else out.push(...(typeof value !== "string" && Bun.stringWidth(p) > width ? wrap(p, width) : [p]));
+  }
+  return out.length ? out : [""];
+}
+
+/** The reports of its own a command has that this one does not show: the rest of the way in. A part that is absent has nothing to say, and is not offered. */
+const wordsBeyond = (f: Frame, c?: Pick<Worded, "aspects">) => Object.keys(c?.aspects ?? {}).filter((w) => c!.aspects![w] === "" && !f.aspects.some((a) => a.name === w));
+
+export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
+  const say = on.colour ? inline : (s: string) => s;
+  const as = (role: Role, s: string) => (on.colour ? paint(role, s) : s);
+  const pad = Math.max(8, f.wide ?? 0, ...f.aspects.map((a) => a.name.length)) + 1;
+  const room = on.columns ? on.columns - pad - 2 : Infinity;
+  const under = " ".repeat(pad + 2);
+  const fit = (v: string | string[], width = room) => wrap(v, width).map(say);
+  const [about, ...rest] = fit(f.about, room + pad - f.name.length - (f.mark ? 2 : 0));
+  const out = [`${f.mark ? `${as(ROLE[f.mark], f.mark)} ` : ""}${as("heading", f.name)}  ${about}`, ...rest.map((l) => `${" ".repeat(f.name.length + 2)}${l}`)];
+  for (const l of f.lede ?? []) out.push(...fit(l, room + pad).map((x) => `  ${x}`));
+  for (const a of f.aspects) {
+    const mark = a.mark ? `${as(ROLE[a.mark], a.mark)} ` : "";
+    const [first, ...rest] = fit(a.value, a.mark ? room - 2 : room);
+    out.push(`  ${as(command?.aspects && a.name in command.aspects ? "id" : "aside", a.name)}${" ".repeat(pad - a.name.length)}${mark}${first}`.trimEnd());
+    for (const l of rest) out.push(`${under}${a.mark ? "  " : ""}${l}`);
+    for (const l of a.lines ?? []) out.push(...fit(l).map((x) => `${under}${x}`));
+  }
+  const more = wordsBeyond(f, command);
+  if (command && more.length) {
+    const lines = wrap([`hs ${command.name} ${more[0]}`, ...more.slice(1)], room);
+    const hint = "(or any word above)";
+    if (f.aspects.length) Bun.stringWidth(`${lines.at(-1)}   ${hint}`) <= room ? (lines[lines.length - 1] += `   ${hint}`) : lines.push(hint);
+    lines.forEach((l, n) => out.push(`${n ? under : `  ${as("aside", "more")}${" ".repeat(pad - 4)}`}${as("aside", l)}`));
+  }
+  for (const l of f.after ?? []) out.push(...fit(l, room + pad).map((x) => (x ? `  ${x}` : "")));
+  return out.join("\n");
+}
+
+/** One aspect alone: its parts, one a line, and the lines under it. */
+export function only(f: Frame, word: string): Frame {
+  const a = f.aspects.find((x) => x.name === word);
+  const parts = a ? [a.value].flat() : [`nothing to say of ${word} here`];
+  return { name: f.name, ...(a?.mark ? { mark: a.mark } : {}), about: `${word} · ${f.about}`, aspects: [], after: [...parts, ...(a?.lines ?? [])] };
+}
+
+/**
+ * Draw it on this process's own output: wrapped and coloured at a terminal, plain in a pipe. With `word`, that aspect
+ * alone. The exit code: undefined when the word is none of the report's.
+ */
+export function show(f: Frame, command?: Worded, word?: string): number | undefined {
+  if (word !== undefined && command?.aspects?.[word] !== HERE) return undefined;
+  console.log(draw(word === undefined ? f : only(f, word), word === undefined ? command : undefined, { colour: colourOn(), columns: process.stdout.isTTY ? process.stdout.columns : undefined }));
+  return 0;
+}
+
+/** A time in the unit that fits it. */
+export const elapsed = (ms: number) => (ms < 1 ? `${Math.round(ms * 1000)}µs` : ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`);
+
+/** `hs COMMAND WORD` where another command answers the word: what to run in its place, with everything typed after it. */
+export function dug(command: Pick<Worded, "aspects">, word: string | undefined, argv: string[]): string[] | undefined {
+  const target = word === undefined ? undefined : Object.entries(command.aspects ?? {}).find(([w]) => w === word)?.[1];
+  if (!target || target === HERE) return undefined;
+  const at = argv.indexOf(word!);
+  const before = argv.slice(0, at).filter((a) => a === "--json" || a === "--fresh" || a === "--pure");
+  return [...target.split(" "), ...argv.slice(at + 1), ...before];
+}
