@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -368,6 +368,34 @@ describe("boundary loosening is judged by what the gate enforces (NS-440)", () =
     expect(l({ files: ["src/a/1.ts"] })).toEqual(["files list narrows the scan"]);
     expect(l({ mode: "warn" } as never)).toEqual(["unknown key mode changed"]);
     expect(boundaryLoosening(base, undefined)).toEqual(["boundary removed"]);
+  });
+  test("a path no file is at leaves a module without loosening; a file that is there, and a pattern, do not (NS-767)", async () => {
+    const without = { ...base, modules: { a: ["src/a/**"], b: ["src/b/**"] } };
+    expect(boundaryLoosening(base, without, () => false)).toEqual([]);
+    expect(boundaryLoosening(base, without, (p) => p === "src/x.ts")).toEqual(["module b lost src/x.ts"]);
+    expect(boundaryLoosening(base, { ...base, modules: { a: [], b: base.modules!.b! } }, () => false)).toEqual(["module a lost src/a/**"]);
+
+    // A lane that deletes the file and its place in the list lands; one that drops the place of a file it keeps does not.
+    const layers = (...b: string[]) => `[gate.land]\nrequires = ["boundaries"]\n[boundary.architecture]\nmodules = { a = ["src/a.ts"], b = ${JSON.stringify(b)} }\nallow = { a = ["b"], b = [] }\n`;
+    const { root } = repo();
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, ".haystack"), layers("src/x.ts", "src/y.ts"));
+    for (const f of ["a", "x", "y"]) writeFileSync(join(root, "src", `${f}.ts`), `export const ${f} = 1;\n`);
+    commit(root, "a.txt", "one\n");
+    const ctx: RunContext = { root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
+    const keeps = await newLane(root, "NS-1");
+    writeFileSync(join(keeps.path, ".haystack"), layers("src/y.ts"));
+    commit(keeps.path, "k.txt");
+    const refused = await land(ctx, ["NS-1"]);
+    expect(refused.status).toBe("config-refused");
+    expect(refused.config?.loosened).toEqual(["boundaries (architecture: module b lost src/x.ts)"]);
+    const drops = await newLane(root, "NS-2");
+    writeFileSync(join(drops.path, ".haystack"), layers("src/y.ts"));
+    rmSync(join(drops.path, "src/x.ts"));
+    commit(drops.path, "d.txt");
+    const l = await land(ctx, ["NS-2"], { allowReverts: "x.ts is retired" });
+    expect(l.config?.loosened).toEqual([]);
+    expect(l.status).toBe("landed");
   });
   test("a glob moved to a module that allows more loosens; to one that allows less does not", () => {
     expect(l({ modules: { a: ["src/a/**", "src/x.ts"], b: ["src/b/**"] } })).toEqual(["src/x.ts moved from b to a, which allows more"]);

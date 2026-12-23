@@ -263,7 +263,7 @@ function definitions(config: RunContext["config"], req: string): Record<string, 
 }
 
 /** Trunk's landing gate against the batch's: see ConfigChange. Pure. */
-export function configChange(trunk: RunContext["config"], head: RunContext["config"], diff = ""): ConfigChange {
+export function configChange(trunk: RunContext["config"], head: RunContext["config"], diff = "", there?: (path: string) => boolean): ConfigChange {
   const [a, b] = [landGate(trunk).gate.requires, landGate(head).gate.requires];
   const removed = a.filter((r) => !b.includes(r));
   const added = b.filter((r) => !a.includes(r));
@@ -272,7 +272,7 @@ export function configChange(trunk: RunContext["config"], head: RunContext["conf
     const [was, now] = [definitions(trunk, r), definitions(head, r)];
     const isBoundary = r === "boundaries" || r.split(":")[0] === "boundary";
     const gone = isBoundary
-      ? Object.keys(was).flatMap((k) => boundaryLoosening(was[k] as BoundaryConfig, now[k] as BoundaryConfig | undefined).map((why) => `${k}: ${why}`))
+      ? Object.keys(was).flatMap((k) => boundaryLoosening(was[k] as BoundaryConfig, now[k] as BoundaryConfig | undefined, there).map((why) => `${k}: ${why}`))
       : Object.keys(was).filter((k) => !(k in now) || JSON.stringify(was[k]) !== JSON.stringify(now[k]));
     if (gone.length) changed.push(`${r} (${gone.join(", ")})`);
   }
@@ -576,7 +576,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       let found: ConfigChange | undefined;
       if (!gitOk(wt, "diff", "--quiet", from, h, "--", ".haystack")) {
         cfg = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt) : ({} as typeof config);
-        found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"));
+        found = configChange(trunkConfig, cfg, git(wt, "diff", from, h, "--", ".haystack"), (path) => gitOk(wt, "cat-file", "-e", `${h}:${path}`));
       }
       // NS-403: a lowered bar or a dropped entry in a baseline file is a loosening too, whether or not .haystack changed.
       const lowered = baselineLoosening(wt, from, h, trunkConfig);

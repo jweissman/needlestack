@@ -124,6 +124,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a commit that only rewrote a generated file is dropped, not a conflict → apps/haystack/src/land-merge.test.ts › `a commit that only rewrote a file the batch makes, or takes from trunk, is dropped, not a conflict (NS-100)` (NS-100)
   - pin: a lane that conflicts with trunk leaves trunk, its item and itself as they were → apps/haystack/src/landed-lanes.test.ts › `landed lanes (NS-258) > a lane that truly conflicts with trunk is named with the file, and trunk, its item and the lane stay as they were (NS-100)` (NS-100)
   - pin: a lane left out only because it met a culprit is said to apply without it → apps/haystack/src/land.test.ts › `hs land > NS-100: a culprit and a register-row clash in one batch: only the good lanes' rows and closures reach trunk, and the lane that only met the culprit is said to apply without it` (NS-100)
+  - pin: a deleted file leaves a boundary's module list without a person's approval; a file that is there does not → apps/haystack/src/land.test.ts › `boundary loosening is judged by what the gate enforces (NS-440) > a path no file is at leaves a module without loosening; a file that is there, and a pattern, do not (NS-767)` (NS-767)
 
 ### D. Adoption
 - `adopt` An existing repository, read in its own words: its register, its states, its support door (docs/adopt.md)

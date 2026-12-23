@@ -441,9 +441,10 @@ const dropped = (was: string[] | undefined, now: string[] | undefined) => (was ?
  * anything goes); a module removed or a glob leaving it (to none, or to a module that allows more); an ignore added;
  * a scan list narrowed; types turned off; the baseline pointer, language or roots changed; any key this function
  * does not know (conservative, named). Not loosening: files added to a module, allow edges or ignores removed,
- * informational keys, order. Pure; the baseline's contents are not visible here, so only its pointer is judged.
+ * informational keys, order; and (NS-767) a path leaving a module when no file is at it (`there`): it judged nothing. A
+ * pattern that matches nothing yet still counts, since it would judge the next file. Pure; the baseline's contents are not visible here, so only its pointer is judged.
  */
-export function boundaryLoosening(was: Partial<BoundaryConfig> | undefined, now: Partial<BoundaryConfig> | undefined): string[] {
+export function boundaryLoosening(was: Partial<BoundaryConfig> | undefined, now: Partial<BoundaryConfig> | undefined, there: (path: string) => boolean = () => true): string[] {
   if (!was) return [];
   if (!now) return ["boundary removed"];
   const out: string[] = [];
@@ -455,7 +456,9 @@ export function boundaryLoosening(was: Partial<BoundaryConfig> | undefined, now:
     }
     for (const g of dropped(globsOf(wm[mod]), globsOf(nm[mod]))) {
       const into = Object.keys(nm).find((o) => o !== mod && globsOf(nm[o]).includes(g));
-      if (!into) out.push(`module ${mod} lost ${g}`);
+      if (!into) {
+        if (/[*?[\]{}!]/.test(g) || there(g)) out.push(`module ${mod} lost ${g}`);
+      }
       else if (dropped(na[into] ?? ["*"], wa[mod] ?? ["*"]).length || (!na[into] && wa[mod])) out.push(`${g} moved from ${mod} to ${into}, which allows more`);
     }
   }
