@@ -5,7 +5,7 @@ async function reconRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
   const { recon } = await import("../../recon.ts");
-  const r = await recon(ctx.root, one(o, "days") ? Number(one(o, "days")) : undefined);
+  const r = await recon(ctx.root, ctx.config, one(o, "days") ? Number(one(o, "days")) : undefined);
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
     console.log(`${r.files.tracked} tracked files · ${r.tests.files} test files for ${r.tests.source_files} source files (${r.tests.ratio}) · ${r.markers.todo} TODO · ${r.markers.fixme} FIXME`);

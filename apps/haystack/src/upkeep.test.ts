@@ -12,7 +12,7 @@ const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c",
 const put = (f: string, s: string) => (mkdirSync(dirname(join(root, f)), { recursive: true }), writeFileSync(join(root, f), s));
 const commit = (m: string) => (git("add", "-A"), git("commit", "-qm", m));
 
-test("upkeep counts haystack-only commits and pin churn; a new pin with its new test is proof, not churn (NS-306)", () => {
+test("upkeep counts haystack-only commits and pin churn; a new pin with its new test is proof, not churn (NS-306)", async () => {
   git("init", "-q", "-b", "main");
   const config = { atlas: { source: "atlas.md" }, ratchet: { t: { command: "x", baseline: "ratchets/t.json" } } } as never;
   put("src/app.ts", "export const a = 1;\n");
@@ -33,7 +33,7 @@ test("upkeep counts haystack-only commits and pin churn; a new pin with its new 
   put("atlas.md", "# Atlas\n\n- pin: it adds twice → test/math.test.ts › adds\n- pin: it subtracts → test/app.test.ts › subtracts\n");
   commit("change behaviour and its pin");
 
-  const u = upkeep(root, config);
+  const u = await upkeep(root, config);
   expect(u.commits).toBe(5);
   expect(u.haystackOnly.commits.map((c) => c.split(" ").slice(1).join(" "))).toEqual(["ratchet: tighten"]);
   expect(u.haystackOnly.share).toBe(20);

@@ -61,11 +61,25 @@ function mixed(i: Item): Tidy["mixed"][number] | undefined {
 export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
   const open = items.filter((i) => i.state !== "closed" && !i.id.startsWith("I-") && i.kind !== "initiative");
   const lookalikes: Tidy["lookalikes"] = [];
-  for (let x = 0; x < open.length; x++)
-    for (let y = x + 1; y < open.length; y++) {
-      const o = overlap(open[x]!.what, open[y]!.what);
-      if (o >= threshold) lookalikes.push({ a: open[x]!.id, b: open[y]!.id, overlap: Math.round(o * 100) / 100 });
+  // Each text is split once, and each word knows the items before this one that hold it: pairs that share nothing are never looked at (NS-725).
+  const sets = open.map((i) => words(i.what));
+  const holds = new Map<string, number[]>();
+  const pairs: [x: number, y: number, o: number][] = [];
+  for (let y = 0; y < open.length; y++) {
+    const shared = new Map<number, number>();
+    for (const w of sets[y]!) {
+      const before = holds.get(w);
+      for (const x of before ?? []) shared.set(x, (shared.get(x) ?? 0) + 1);
+      if (before) before.push(y);
+      else holds.set(w, [y]);
     }
+    if (sets[y]!.size < 3) continue;
+    for (const [x, n] of shared) {
+      const o = n / Math.min(sets[x]!.size, sets[y]!.size);
+      if (sets[x]!.size >= 3 && o >= threshold) pairs.push([x, y, o]);
+    }
+  }
+  for (const [x, y, o] of pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1])) lookalikes.push({ a: open[x]!.id, b: open[y]!.id, overlap: Math.round(o * 100) / 100 });
   lookalikes.sort((p, q) => q.overlap - p.overlap);
   return {
     lookalikes: lookalikes.slice(0, 10),

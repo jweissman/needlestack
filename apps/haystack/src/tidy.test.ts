@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Item } from "./register.ts";
-import { renderTidy, shortlist, tidy } from "./tidy.ts";
+import { overlap, renderTidy, shortlist, tidy } from "./tidy.ts";
 
 const item = (id: string, what: string, over: Partial<Item> = {}): Item => ({ id, what, kind: "requirement", state: "open", pri: "P2", capability: "register", owner: "agent", needs: [], ...over }) as Item;
 
@@ -41,4 +41,14 @@ test("an open item whose words say a part is done is named, with the two command
     'hs register set B-1 --what "the part that is done" --state closed --reason "the rest is its own item"',
   ]);
   expect(renderTidy(t, [])).toContain("nothing here is applied");
+});
+
+test("the pairs that read alike are those every pair compared would give, in the same order (NS-725)", () => {
+  const vocabulary = "lamp clock kitchen flickers landing register measure trunk lane night ticks slowly".split(" ");
+  let seed = 7;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const items = Array.from({ length: 60 }, (_, i) => item(`C-${i}`, Array.from({ length: 2 + Math.floor(next() * 7) }, () => vocabulary[Math.floor(next() * vocabulary.length)]).join(" ")));
+  const every = items.flatMap((a, x) => items.slice(x + 1).map((b) => ({ a: a.id, b: b.id, overlap: overlap(a.what, b.what) }))).filter((p) => p.overlap >= 0.6);
+  expect(every.length).toBeGreaterThan(10);
+  expect(tidy(items, 0.6).lookalikes).toEqual(every.map((p) => ({ ...p, overlap: Math.round(p.overlap * 100) / 100 })).sort((p, q) => q.overlap - p.overlap).slice(0, 10));
 });

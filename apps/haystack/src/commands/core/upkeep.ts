@@ -6,7 +6,7 @@ async function upkeepRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   // NS-306: the maintenance Haystack itself costs, from history already there.
   const U = await import("../../upkeep.ts");
-  const u = U.upkeep(ctx.root, ctx.config, one(o, "days") ? Number(one(o, "days")) : 90);
+  const u = await U.upkeep(ctx.root, ctx.config, one(o, "days") ? Number(one(o, "days")) : 90);
   const n = one(o, "number"); // one reading, for a [measure.*]
   const numbers: Record<string, number> = { "haystack-only": u.haystackOnly.share, "pin-churn": u.pinChurn.count, "false-failures": u.gate.falseFailures };
   if (n && !(n in numbers)) throw new Error(`--number is ${Object.keys(numbers).join(", ")}`);

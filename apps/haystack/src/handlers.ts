@@ -39,7 +39,7 @@ export function loadHandlers(): void {
 
   handle("recon", async ({ ctx, req, receipt }) => {
     const { recon } = await import("./recon.ts");
-    return receipt("passed", { ...(await recon(ctx.root, req.inputs?.days ? Number(req.inputs.days) : undefined)) });
+    return receipt("passed", { ...(await recon(ctx.root, ctx.config, req.inputs?.days ? Number(req.inputs.days) : undefined)) });
   });
 
   // What needs a person now (NS-322): the same feed for MCP, the steward and the pals.
