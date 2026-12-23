@@ -2,6 +2,31 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.20 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.20/install.sh | sh`
+
+### Enhancements
+
+- NS-710: hs land says first when the suite its gate runs has no recorded pass at the lane tip, and how to run it…
+- NS-713: A check asks every named report of a warehouse of an adopter's size (thousands of commits, a hundred thousand…
+
+### Fixes
+
+- NS-711: Sprint days are written in UTC and read as local midnight, so west of Greenwich an evening's landings fall…
+- NS-712: hs facts report changes-together takes 69 s in Kyrie's clone (8,931 commits, 85,998 file changes), where…
+- NS-714: hs sprint plan marks an item with no owner as a person's: S-25's draft printed 'NS-710 P2 requirement · a…
+- NS-715: Two hs facts questions asked at once can fail with 'database is locked': 12 hs facts report red-jobs at a…
+
+Commits since v0.3.19:
+
+- c2de07d Baselines after S-25's lane; record S-25's retro; file NS-716
+- f6fe42f Land NS-710 NS-711 NS-712 NS-713 NS-714 NS-715: close their register items
+- d8da7ee NS-710 NS-711 NS-712 NS-713 NS-714 NS-715: hs answers at an adopter's size, on its clock, several at once
+- e837772 File NS-715, questions asked at once can fail; into S-25
+- 5f3bcff Baselines: S-25's four new items
+- 1973988 Close S-24 on v0.3.19; plan S-25: an adopter's size and clock
+
 ## v0.3.19 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.19/install.sh | sh`
