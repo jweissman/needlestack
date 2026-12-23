@@ -2,6 +2,54 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.0 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.0/install.sh | sh`
+
+### Enhancements
+
+- NS-67: haystack health: a trendcast of discovery, triage, investigation and resolution rates and velocities
+- NS-149: The atlas shows proof density, not just coverage: claims per capability beside open items, so '20/20 pinned'…
+- NS-746: hs notes a read as it starts, so that one that hung or was killed can be found afterwards; and a test holds…
+- NS-748: Reports open about ten different ways and say nothing of where to look next: one frame for every report…
+
+### Fixes
+
+- NS-745: hs stats register cannot say how old items are: on Kyrie 1,751 of 1,751 open items are of unknown age and +0…
+- NS-750: hs health counts a pin as holding when its test merely exists, and goes on saying so after hs pins --run…
+- NS-751: Ages and weekly flow say at least where it is not so: the first visible register version is taken as filings…
+- NS-752: hs recon says 1 of 1207 commits is by an agent: it reads only a trailer needle wrote, and 931 lines say…
+- NS-753: Work that was refused reads as finished: hs epics and the atlas count items closed as wontfix, duplicate or…
+- NS-755: Newcomers 100, 2 of 2 journeys pass, leaves out without a word the third journey (read-orchard, which a model…
+- NS-763: hs ignores a word it does not know and answers something else, exit 0: hs lint zzqx says 0 errors, hs…
+
+### Friction
+
+- NS-294: On the Linux CI runner, git spawned by Bun.spawnSync did not see GIT_* variables set in process.env by a test…
+
+Commits since v0.3.24:
+
+- a988d17 Baselines after NS-763
+- b9502d4 Land NS-763: close its register item
+- 9fbcbb6 NS-763: hs refuses a word it does not know, and no longer answers as if it were not there
+- 14250d6 NS-763 and NS-764 filed; S-30 takes NS-763
+- 3aaaef1 The line bound goes to 37,000; NS-762: a landing should say which release bounds it crosses
+- 9102ccd S-30's retro: one report for each question
+- ed72be0 Baselines after the landings of NS-748 and the review's first five
+- 604f485 Land NS-750 NS-751 NS-752 NS-753 NS-755: close their register items
+- a421003 NS-750 NS-751 NS-752 NS-753 NS-755: hs no longer says what is not so
+- ba13a70 S-30 takes NS-755
+- be3b819 Land NS-748: close its register item
+- 22bc80d NS-748: one frame for every report, and every word it shows can be typed
+- 11bf1b2 File the review's findings (NS-750 to NS-760) and the frame (NS-748, NS-749); S-30 takes the ones where hs says what is not so
+- 03ae8c0 Baselines after the landings of NS-745, NS-67 and NS-746
+- afea011 Land NS-746: close its register item
+- ad77efa NS-746: a command that hung or was killed is found afterwards, and every command hs names exists
+- cdef80b NS-149 and NS-294 were done, NS-84 is refused; NS-747: pages about what was retired
+- 746f942 Land NS-745 NS-67: close their register items
+- df840a0 NS-745 NS-67: hs stats register says how old the open work is, and how fast it moves
+- b4cc044 S-29 closed on v0.3.24; m1-alpha-r1 ends and r2 opens as a backlog burndown: 16 held items closed with reasons, 9 taken on; S-30's plan
+
 ## v0.3.24 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.24/install.sh | sh`
