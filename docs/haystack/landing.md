@@ -122,6 +122,29 @@ without = ["assets"]
 take the files for deleted. `--without PATH` names others for one lane, and `--full` leaves nothing out. A check that needs those files must run elsewhere: the landing gate's
 own worktree has them all.
 
+## The scenarios a landing is tested on (NS-100)
+
+Each is real git in a temporary repository. Files are in `apps/haystack/src`; a name is cut where it says enough.
+
+| Scenario | Held by (file › test) | Trunk | Lanes | Said |
+| --- | --- | --- | --- | --- |
+| Clean batch | `land.test.ts` › a clean batch of lanes is stacked, gated once... | both, rebased on the moved trunk, no merge commit; gated once | stacked | landed, no LEFT OUT; receipt |
+| | `landed-lanes.test.ts` › two lanes landed with rebase-ff show +0 landed | | marked landed, +0 | `lane list` says landed |
+| Culprit lane in a batch | `land.test.ts` › a failing gate is bisected to the culprit...; bisect finds every culprit... | the others only, exactly the set last gated | culprit, with the gate | `culprit bad` |
+| | `land.test.ts` › the landing commit closes the landed lanes' register items, not the culprit's | the culprit's item stays open | | `closed:` names the others |
+| | `landed-lanes.test.ts` › a culprit, ... a deferred lane stay un-landed | | still ahead, unmarked | |
+| Register rows, different | `register-merge.test.ts` › hs land stacks two lanes that each touch a different register row | both rows | both stacked | |
+| Register rows, one row changed twice | `register-merge.test.ts` › ...changed one row differently... | the first one's row, no markers | second left out, still ahead, untouched | names the register |
+| Lockfile, no rule | `land-merge.test.ts` › a lockfile both sides changed conflicts and is named... | the first one's | second left out, branch untouched | names the lockfile; LEFT OUT |
+| Lockfile, `make:` rule | `land-merge.test.ts` › ...made again, without the lane the gate throws out | made from what lands, clean tree | culprit out, others stacked | |
+| | `land-merge.test.ts` › a commit that only rewrote a file the batch makes... | the lane's other commits | stacked | |
+| True conflict | `land-merge.test.ts` › any other file still conflicts... | nothing of the lane left out | conflict | names the file |
+| | `landed-lanes.test.ts` › a lane that truly conflicts with trunk... | unmoved, item open | still ahead, clean | nothing to land, the file |
+| | `landing-partial.accept.test.ts` (three tests) | the lanes that stacked | left out, queued again as its own entry | PARTLY landed, LEFT OUT, why, in the run, queue and history |
+| | `land-moved.test.ts` › a real conflict stops | keeps the moved commit | branch kept | not landed |
+| Culprit and conflict | `land.test.ts` › a failing gate is bisected...; a conflicting lane is set aside | the good lanes | one culprit, one conflict | both |
+| Culprit and register clash | `land.test.ts` › NS-100: a culprit and a register-row clash... | good rows and closures only; the left-out lane then lands as it is | untouched | that it applies without the culprit: land it again |
+
 ## Two lanes that changed the same file
 
 Register rows merge by id. Any other file that two lanes changed in the same place leaves the second lane out, and the landing names the

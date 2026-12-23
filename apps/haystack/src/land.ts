@@ -406,7 +406,11 @@ function stack(wt: string, change: Change, base: string, strategy: Strategy, dri
     // NS-494: commits whose patch is already on the stack (a lane rebased onto another lane carries its commits) are skipped, as git rebase does, by patch-id.
     const fresh = gitRaw(wt, "cherry", "HEAD", change.branch, base)?.split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2));
     if (fresh && !fresh.length) return { status: "stacked" };
-    if (ok(wt, "cherry-pick", "--allow-empty", ...(fresh ?? [range]))) return { status: "stacked" };
+    let applied = ok(wt, "cherry-pick", "--allow-empty", ...(fresh ?? [range]));
+    // NS-100: a commit that leaves nothing once its files are put together (one that only rewrote a lockfile the batch makes again) stops
+    // the pick with no file to name. It is skipped, as git rebase drops it, and the pick goes on.
+    while (!applied && ok(wt, "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD") && ok(wt, "diff", "--quiet", "HEAD")) applied = ok(wt, "cherry-pick", "--skip");
+    if (applied) return { status: "stacked" };
     clash();
     ok(wt, "cherry-pick", "--abort");
   } else if (strategy === "squash") {
@@ -731,6 +735,12 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         } else await bisect(right, u.gate);
       };
       await bisect(stacked, gate);
+      // NS-100: a lane left out as a conflict may only have met a lane the gate then threw out. Said, so that nobody rebases it for nothing.
+      const culprits = stacked.filter((c) => c.status === "culprit" && c.detail?.startsWith("fails gate"));
+      for (const c of culprits.length ? results.filter((c) => c.status === "conflict") : []) {
+        git(wt, "reset", "--hard", "--quiet", good.length ? head : from);
+        if (stack(wt, c, baseOf(c), strategy, driver).status === "stacked") c.detail += `; it applies without ${culprits.map((x) => x.name).join(" and ")}, which failed the gate: land it again`;
+      }
     }
     // NS-459: the gate ran with the hs that started this process (trunk's). If the batch changes that hs's own code and .haystack, a failure may be the
     // old hs not understanding the new config. Branch code is never run from here: say so and print the command that judges it with the batch's own hs.

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { land } from "./land.ts";
+import { land, renderLanding } from "./land.ts";
 import { listLanes, newLane, renderLanes } from "./lanes.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -84,6 +84,23 @@ describe("landed lanes (NS-258)", () => {
       expect(v.ahead).toBe(1);
       expect(v.landed).toBeUndefined();
     }
+  });
+
+  test("a lane that truly conflicts with trunk is named with the file, and trunk, its item and the lane stay as they were (NS-100)", async () => {
+    const ctx = repo();
+    commit(ctx.root, "register.md", "| id | what | state |\n|---|---|---|\n| L-1 | one | open |\n");
+    const a = await newLane(ctx.root, "L-1");
+    commit(a.path, "a.txt", "from the lane\n");
+    commit(ctx.root, "a.txt", "from trunk\n");
+    const [trunk, tip] = [sh(ctx.root, "rev-parse", "main"), sh(a.path, "rev-parse", "HEAD")];
+    const l = await land(ctx, ["L-1"]);
+    expect(l.status).toBe("nothing-to-land");
+    expect(renderLanding(l)).toContain("✗ nothing to land; main stays at");
+    expect(renderLanding(l)).toContain("does not apply on the batch with rebase-ff: a.txt");
+    expect(l.closed).toEqual([]);
+    expect([sh(ctx.root, "rev-parse", "main"), sh(a.path, "rev-parse", "HEAD"), sh(a.path, "status", "--porcelain")]).toEqual([trunk, tip, ""]);
+    expect((await view(ctx, "L-1")).ahead).toBe(1);
+    expect(sh(ctx.root, "worktree", "list")).not.toContain("integration");
   });
 
   test("a gate-failed landing marks nothing", async () => {

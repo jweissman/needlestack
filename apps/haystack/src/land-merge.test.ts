@@ -14,8 +14,8 @@ function sh(cwd: string, ...args: string[]) {
   return r.stdout.toString().trim();
 }
 type Files = Record<string, string>;
-/** A trunk with `base`, and one branch for each of `sides`, all from it; landed together. */
-async function landed(merge: Record<string, string>, base: Files, sides: Files[], strategy = "rebase-ff") {
+/** A trunk with `base`, and one branch for each of `sides` (a commit, or several), all from it; landed together. */
+async function landed(merge: Record<string, string>, base: Files, sides: (Files | Files[])[], strategy = "rebase-ff", gate = "true") {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-merge-")));
   const put = (files: Files, subject: string) => {
     for (const [path, text] of Object.entries(files)) {
@@ -29,11 +29,11 @@ async function landed(merge: Record<string, string>, base: Files, sides: Files[]
   put(base, "base");
   const names = sides.map((files, i) => {
     sh(root, "checkout", "-q", "-b", `side${i}`, "main");
-    put(files, `side ${i}`);
+    for (const [n, commit] of [files].flat().entries()) put(commit, n ? `side ${i}, then ${n}` : `side ${i}`);
     return `side${i}`;
   });
   sh(root, "checkout", "-q", "main");
-  const config: HaystackConfig = { support: { test: { command: "true", shell: true, permissions: ["repository:read"] } }, gate: { land: { requires: ["repo:test"] } }, land: { merge, strategy } };
+  const config: HaystackConfig = { support: { test: { command: gate, shell: true, permissions: ["repository:read"] } }, gate: { land: { requires: ["repo:test"] } }, land: { merge, strategy } };
   const l = await land({ root, config, runner: "test", revision: "test" }, names);
   return { root, l, at: (path: string) => sh(root, "show", `main:${path}`), clash: l.changes.filter((c) => c.status === "conflict").map((c) => [c.name, c.detail]) };
 }
@@ -98,3 +98,33 @@ test("a landing names the rows that cite a test file it changed, by its name or 
   const l = { status: "landed", changes: [], closed: [], from: "a", head: "b", again: citing(["lamp-oil.test.ts"], items) } as never;
   expect(renderLanding(l)).toContain("read again: X-1 X-2 (open) X-6 name lamp-oil.test.ts");
 });
+
+// NS-100: a lockfile both sides changed. Here a lockfile is every `dep-*` file's line, written by one command.
+const LOCK = { "bun.lock": "make: cat dep-* > bun.lock" };
+const LOCKED: Files = { "dep-0": "zero\n", "bun.lock": "zero\n" };
+const adds = (dep: string): Files => ({ [`dep-${dep}`]: `${dep}\n`, "bun.lock": `zero\n${dep}\n` });
+
+test("a lockfile both sides changed conflicts and is named when no rule says how to make it (NS-100)", async () => {
+  const { l, at, clash, root } = await landed({}, LOCKED, [adds("1"), adds("2")]);
+  expect([l.status, clash]).toEqual(["landed", [["side1", "does not apply on the batch with rebase-ff: bun.lock"]]]);
+  expect(renderLanding(l)).toContain("LEFT OUT: side1");
+  expect(at("bun.lock")).toBe("zero\n1");
+  expect(sh(root, "log", "--format=%s", "side1", "-1")).toBe("side 1"); // the lane is as it was
+}, 30_000);
+
+test("with a make: rule a lockfile both sides changed is made again, without the lane the gate throws out (NS-100)", async () => {
+  const { l, at, root } = await landed(LOCK, LOCKED, [adds("1"), { ...adds("2"), "bad.txt": "x\n" }, adds("3")], "rebase-ff", "test ! -f bad.txt");
+  expect(l.status).toBe("landed");
+  expect(l.changes.map((c) => c.status)).toEqual(["stacked", "culprit", "stacked"]);
+  expect(at("bun.lock")).toBe("zero\n1\n3");
+  expect(sh(root, "status", "--porcelain")).toBe("");
+}, 30_000);
+
+test("a commit that only rewrote a file the batch makes, or takes from trunk, is dropped, not a conflict (NS-100)", async () => {
+  for (const rule of [LOCK, { "bun.lock": "trunk" }]) {
+    const { l, at, clash } = await landed(rule, LOCKED, [adds("1"), [{ "dep-2": "2\n" }, { "bun.lock": "zero\n2\n" }, { "after.txt": "kept\n" }]]);
+    expect([l.status, clash]).toEqual(["landed", []]);
+    expect(at("after.txt")).toBe("kept");
+    expect(at("bun.lock")).toBe("make: cat dep-* > bun.lock" === rule["bun.lock"] ? "zero\n1\n2" : "zero\n1");
+  }
+}, 30_000);

@@ -83,7 +83,10 @@ describe("hs land", () => {
     const l = await land(ctx, ["NS-1", "NS-2"]);
     expect(l.status).toBe("landed");
     expect(l.gate?.passed).toBe(true);
+    expect(l.gateRuns).toBe(1);
     expect(l.changes.map((c) => c.status)).toEqual(["stacked", "stacked"]);
+    expect(renderLanding(l)).toContain("✓ landed on main");
+    expect(renderLanding(l)).not.toContain("LEFT OUT");
     expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("c.txt\nb.txt\nd.txt\na.txt");
     expect(sh(ctx.root, "rev-list", "--merges", "--count", "main")).toBe("0");
     expect(sh(ctx.root, "status", "--porcelain")).toBe("");
@@ -150,6 +153,31 @@ describe("hs land", () => {
     expect(sh(ctx.root, "log", "--format=%s", "main")).toBe("ok3.txt\nok2.txt\nok1.txt\na.txt");
     expect(l.gateRuns).toBeGreaterThan(1);
   });
+
+  test("NS-100: a culprit and a register-row clash in one batch: only the good lanes' rows and closures reach trunk, and the lane that only met the culprit is said to apply without it", async () => {
+    const ctx = repo({ ...CONFIG, register: { sources: ["register.md"] } });
+    const table = (one: string, two: string, three: string) => `| id | what | state |\n|---|---|---|\n| NS-1 | ${one} | open |\n| NS-2 | ${two} | open |\n| NS-3 | ${three} | open |\n`;
+    commit(ctx.root, "register.md", table("one", "two", "three"));
+    const [good, bad, met] = [await newLane(ctx.root, "NS-1"), await newLane(ctx.root, "NS-2", { cloneUnderMb: 0 }), await newLane(ctx.root, "NS-3")];
+    commit(good.path, "register.md", table("one, said by good", "two", "three"));
+    commit(bad.path, "register.md", table("one", "two, said by bad", "three"));
+    commit(bad.path, "bad.txt");
+    commit(met.path, "register.md", table("one", "two, said by met", "three"));
+    const tip = sh(met.path, "rev-parse", "HEAD");
+
+    const l = await land(ctx, ["NS-1", "NS-2", "NS-3"]);
+    expect(l.status).toBe("landed");
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "culprit", "conflict"]);
+    expect(l.changes[2]!.detail).toBe("does not apply on the batch with rebase-ff: register.md; it applies without NS-2, which failed the gate: land it again");
+    expect(renderLanding(l)).toContain("LEFT OUT: NS-2, NS-3");
+    expect(l.closed).toEqual(["NS-1"]);
+    expect(sh(ctx.root, "show", "main:register.md")).toBe(table("one, said by good", "two", "three").trim().replace("| NS-1 | one, said by good | open |", "| NS-1 | one, said by good | closed |"));
+    expect(sh(met.path, "rev-parse", "HEAD")).toBe(tip);
+    // What was said is so: with the culprit out of the way it lands as it is.
+    expect((await land(ctx, ["NS-3"])).status).toBe("landed");
+    expect(sh(ctx.root, "show", "main:register.md")).toContain("| NS-3 | three | closed |");
+    expect(sh(ctx.root, "show", "main:register.md")).toContain("| NS-2 | two, said by met | open |");
+  }, 30_000);
 
   test("NS-419: a stacked commit's leading ids close their items; mid-sentence mentions, closed and unknown ids do not", async () => {
     const ctx = repo({ ...CONFIG, register: { sources: ["register.md"] } });

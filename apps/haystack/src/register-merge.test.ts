@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { land } from "./land.ts";
-import { newLane } from "./lanes.ts";
+import { land, renderLanding } from "./land.ts";
+import { listLanes, newLane } from "./lanes.ts";
 import { mergeRegister } from "./register-merge.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -189,5 +189,25 @@ describe("the driver under git", () => {
     expect(landed).toContain("| T-3 | third | defect | closed |");
     expect(landed).toContain("| T-4 | fourth |");
     expect(Bun.spawnSync(["git", "config", "--get", "merge.hs-register.driver"], { cwd: root }).exitCode).toBe(1); // nothing written to the repository
+  });
+
+  test("hs land leaves out the second of two lanes that changed one row differently, and names the register (NS-100)", async () => {
+    const root = repo();
+    const ctx = { root, config: { ...config, support: { test: { command: "true", permissions: ["repository:read" as const] } }, gate: { land: { requires: ["repo:test"] } } } as HaystackConfig, runner: "test", revision: "test" };
+    const a = await newLane(root, "NS-1");
+    const b = await newLane(root, "NS-2", { cloneUnderMb: 0 });
+    commitRegister(a.path, edit(REGISTER, "| T-3 | third | defect | open |", "| T-3 | third | defect | closed |"), "closed by one");
+    commitRegister(b.path, edit(REGISTER, "| T-3 | third | defect | open |", "| T-3 | third | defect | held |"), "held by the other");
+    const tip = sh(b.path, "rev-parse", "HEAD");
+    const l = await land(ctx, ["NS-1", "NS-2"]);
+    expect(l.status).toBe("landed");
+    expect(l.changes.map((c) => c.status)).toEqual(["stacked", "conflict"]);
+    expect(renderLanding(l)).toContain("LEFT OUT: NS-2");
+    expect(renderLanding(l)).toContain("does not apply on the batch with rebase-ff: docs/register.md");
+    const landed = sh(root, "show", "main:docs/register.md");
+    expect(landed).toContain("| T-3 | third | defect | closed |");
+    expect(landed).not.toContain("<<<<<<<");
+    expect(sh(b.path, "rev-parse", "HEAD")).toBe(tip);
+    expect((await listLanes(root)).find((x) => x.id === "NS-2")!.ahead).toBe(1);
   });
 });
