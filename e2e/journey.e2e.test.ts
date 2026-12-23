@@ -13,7 +13,7 @@ describe("journeys", () => {
   test("a new maintainer reads the project: the meter, the board, the doctor, the guru and the tutor", async () => {
     const health = await f.hs("health");
     expect(health.code).toBe(0);
-    expect(health.stdout).toMatch(/HEALTH {2}\S+ {2}\S+ +\d+ {2}(healthy|fair|thriving)/);
+    expect(health.stdout).toMatch(/^HEALTH {2}\S+\n {2}defects [\s\S]*\n {2}overall +\S+ +\d+ {2}(healthy|fair|thriving): an indicator from 3 of 4 parts/);
     expect(health.stdout).toContain("2 open (1 P0/P1)");
     expect(health.stdout).toContain("5/5 pins hold");
     const board = await f.hs("kanban");
