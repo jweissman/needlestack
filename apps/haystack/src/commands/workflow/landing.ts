@@ -20,7 +20,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
     if (json) console.log(JSON.stringify(ext ? { ...queue, external: ext } : queue, null, 2));
     else {
       const waiting = q.queueLine(queue);
-      show({ name: "LANDING", about: basename(root), aspects: [{ name: "queue", value: waiting || "nothing is waiting to land", lines: q.renderQueue(queue, { all: o.flags.has("all") }).split("\n").filter(Boolean) }] }, command);
+      show({ name: "LANDING", about: basename(root), aspects: [{ name: "queue", value: waiting || "nothing is waiting to land: hs landing enqueue REF --apply", lines: q.renderQueue(queue, { all: o.flags.has("all"), brief: !o.flags.has("all") }).split("\n").filter(Boolean) }] }, command);
       if (ext) console.log(`\n${(await import("../../landing-external.ts")).renderExternal(ext)}`);
     }
     return queue.faults.length ? 1 : 0;

@@ -1,27 +1,30 @@
 # The operator briefing
 
-`hs stats attention` opens with a briefing (NS-369, the integrator's wishlist, [issue 10](https://github.com/jweissman/needlestack/issues/10)):
-what a person needs before choosing what to do, and the one line that says what to do first. `--json` carries it as
-`briefing`. The feed below it answers three questions (NS-432), each line with its reason and the command that opens it:
-
-- **Needs you**: checks that fail here, P0 work, a landing refused until a person approves it (while its branch stands where it was judged), a
-  provider that failed, and a person's open items, those that hold others back first. Five are named and the rest counted.
-- **Ready to take**: the plan's first three items with why they rank there, and whose the open work is. A named owner, `agent`, `human` and no owner
-  at all are counted apart: nobody's work is not a person's.
-- **Just landed**: the last day's landings and what they closed.
-
-"Watching" and the line that says nothing else needs you follow. `hs stats` stays the full report.
+`hs stats attention` says what needs a person, what is ready and what moved, in one screen
+([issue 10](https://github.com/jweissman/needlestack/issues/10)). A part with nothing in it is left out, and so is what is as it should be.
 
 ```
-trunk:  red since 3h ago, recorded 1h ago at abc1234
-lanes:  alpha open (2 commits ahead), beta refused (gate-failed in L-7)
-queue:  2 queued · 1 held; first Q-1 queued; lease held by pid 4242, 5m ago
-gates:  stale at HEAD: land
-next:   mend main: trunk is red since 3h ago  → hs landing queue
-        because trunk status red since 3h ago, recorded 1h ago at abc1234: repo:trunk failed (exit 1)
+ATTENTION  2 things need you  kyrie
+  needs    Checks fail at this revision: pin: X-3 does not hold (and 1 more)  → hs verify
+           Decide X-4: choose a licence (holds 3 items back)  → hs decide --grep X-4
+  next     mend main: trunk is red since 3h ago  → hs landing queue
+  trunk    red since 3h ago, recorded 1h ago at abc1234
+  lanes    1 open · 1 refused
+  queue    2 queued · 1 held
+  ready    X-1 add fruit (P1, in sprint S-2, no owner)
+  landed   lane1 3h ago: closed X-7
 ```
 
-## What each line reads
+- **needs**: checks that fail here, P0 work, a landing refused until a person approves it (while its branch stands where it was judged), a
+  provider that failed, and the questions that wait for a ruling, those that hold others back first.
+- **next**: the smallest safe next action, where the needs do not already say it. **trunk** is shown when it is red.
+- **ready**: the plan's first three items with why they rank there. **landed**: the last day's landings and what they closed.
+- **watching**: what is not wrong yet.
+
+`hs attention owners` says whose the open work is: a named owner, `agent`, `human` and no owner at all are counted apart, since nobody's work is
+not a person's. `--json` carries everything, the whole briefing below as `briefing` included.
+
+## What the briefing reads
 
 | Line | From | Never |
 | --- | --- | --- |
@@ -35,7 +38,7 @@ file and git refs. A test declares a `trunk_status` task that writes a sentinel 
 
 ## The next line
 
-`next:` names the smallest safe next action and, on the line under it, the rows, receipt or queue position that put it
+`briefing.next` names the smallest safe next action, and with it the rows, receipt or queue position that put it
 first. The first rule that applies wins, so the same state always gives the same line:
 
 1. **stop the line**: open P0 work (not an initiative, not held).
@@ -71,6 +74,6 @@ Every receipt and kept gate envelope records a digest of the worktree when it wa
 hash of the changed and untracked-not-ignored paths and their contents; one `git status`, no whole-tree hashing). `hs stats`
 and `hs stats attention` compare it with the digest now. When they differ, `stats` shows the gate as `? verify passed ... for <rev>`
 with `current: unknown (worktree changed since <rev>)` (`--json`: `inputs_changed: true`, `current: "unknown"`), the briefing
-marks the gate stale, and `attention` lists "Verification is out of date for this worktree" under Needs you instead of saying
+marks the gate stale, and `attention` lists "Verification is out of date for this worktree" among the needs instead of saying
 nothing needs you. Running `hs verify` on the edited tree speaks for it again. A receipt older than the digest is judged by its
 revision: taken clean and dirty now is changed.

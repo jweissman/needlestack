@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { activeOf, headline, itemsInQueue, summary, type Stats } from "./stats.ts";
+import { activeOf, itemsInQueue, nextStep, summary, summaryShort, type Stats } from "./stats.ts";
 import { liveItems, queueLine, superseded, type Queue, type QueueItem } from "./landing-queue.ts";
 
 const base = {
@@ -20,22 +20,27 @@ const base = {
   evidence: { schema: 1, fragile: { count: 3, rows: [] }, gone: { count: 0, rows: [] }, unproven: { count: 0, rows: [] }, shallow: { count: 0, rows: [] }, unowned: { count: 5, rows: [] }, age: { last_verify: null, last_receipt: null, pins: 10, unrecorded: { count: 4, rows: [] } } },
 } as unknown as Stats;
 
-test("the opening sentence says what is in flight, what is blocked and what is next", () => {
-  expect(headline(base)).toBe("no lanes in flight; nothing blocked; next: NS-9");
+test("the next step: ranked work, else what blocks a landing, else a branch to land", () => {
+  expect(nextStep(base)).toBe("NS-9 do the thing");
   const busy = { ...base, lanes: { in_flight: [{ id: "a", ahead: 1 }, { id: "b", ahead: 2 }] }, queue: { landing: 1, queued: 2, blocked: ["Q-1"] }, next: [] } as unknown as Stats;
-  expect(headline(busy)).toBe("2 lanes in flight, 1 landing, 2 queued; 1 blocked (Q-1); next: resume or retire Q-1 (hs next)");
+  expect(nextStep(busy)).toBe("resume or retire Q-1 (hs next)");
+  expect(summary(busy)).toContain("  landing  2 lanes in flight · 1 landing · 2 queued · 1 blocked (Q-1)");
   const idle = { ...busy, queue: { landing: 0, queued: 0, blocked: [] } };
-  expect(headline({ ...idle, lanes: { in_flight: [], unlanded: [{ branch: "feat-x", ahead: 1 }] } } as unknown as Stats)).toBe("no lanes in flight; nothing blocked; next: hs land feat-x --dry-run");
-  expect(headline({ ...idle, lanes: { in_flight: [], unlanded: [{ branch: "a", ahead: 1 }, { branch: "b", ahead: 1 }] } } as unknown as Stats)).toContain("next: 2 branches ahead of trunk: hs landing enqueue a,b --batch --apply");
-  expect(headline({ ...idle, lanes: { in_flight: [] } } as unknown as Stats)).toContain("nothing ready to start");
+  const ahead = (...branches: string[]) => ({ ...idle, lanes: { in_flight: [], unlanded: branches.map((branch) => ({ branch, ahead: 1 })) } }) as unknown as Stats;
+  expect(nextStep(ahead("feat-x"))).toBe("hs land feat-x --dry-run");
+  expect(nextStep(ahead("a", "b"))).toBe("2 branches ahead of trunk: hs landing enqueue a,b --batch --apply");
+  expect(nextStep(ahead())).toBeUndefined();
 });
 
-test("the summary: the sentence first, unowned work on the work line, proof in plain words", () => {
-  const lines = summary(base).split("\n");
-  expect(lines[1]).toBe("  no lanes in flight; nothing blocked; next: NS-9");
-  expect(lines.find((l) => l.startsWith("  work"))).toBe("  work     4 open (3 with no owner) · 1 P1 · 2 notes to triage");
-  expect(lines.find((l) => l.startsWith("  proof"))).toBe("  proof    6 of 10 claims checked here · 3 tests or files each hold up 3+ claims (hs stats proof)");
-  expect(lines.some((l) => l.startsWith("  evidence"))).toBe(false);
+test("the summary says what is so and leaves out what has nothing to say", () => {
+  expect(summary(base).split("\n")).toEqual([
+    "STATS  p · main @ abc1234",
+    "  work     4 open · 1 P1 · 2 notes to triage",
+    "  gates    none run yet: hs verify",
+    "  next     NS-9 do the thing",
+  ]);
+  expect(summary(base, { goal: { name: "keen-otter", closed: 3, total: 5, held: 0, targets: 2 } })).toContain("  mission  keen-otter · 3 of 5 closed · 0 of 2 targets hold\n");
+  expect(summaryShort(base)).toBe("4 open · 1 P1  next NS-9");
 });
 
 const sha = (c: string) => c.repeat(40);

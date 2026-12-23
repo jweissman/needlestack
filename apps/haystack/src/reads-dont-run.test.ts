@@ -56,7 +56,7 @@ dir = "docs/missions"
 test("hs stats, hs news and hs mission run no task: with nothing recorded, the ratchets target is not observed", () => {
   for (const cmd of ["stats", "news", "mission"]) expect(hs(cmd).code).not.toBe(127);
   expect(ran()).toBe(0);
-  expect(hs("mission").out).toContain("not observed: this command only reads");
+  expect(hs("mission", "targets").out).toContain("not observed: this command only reads");
   expect(ran()).toBe(0);
 });
 
@@ -64,7 +64,7 @@ test("after a real reading, the reading commands judge it and say how old it is,
   expect(hs("ratchets").code).toBe(0);
   const after = ran();
   expect(after).toBeGreaterThan(0);
-  const m = hs("mission").out;
+  const m = hs("mission", "targets").out;
   expect(m).toContain("✓ ratchets");
   hs("stats");
   hs("news");

@@ -122,3 +122,15 @@ test("every reading command says its answer in one screen at an adopter's size (
   await Promise.all([read(), read(), read()]);
   expect(over.sort()).toEqual(TOO_LONG);
 }, 120_000);
+
+test("--short is one line of at most 80 columns at an adopter's size (NS-766)", async () => {
+  const wide = COMMANDS.all.filter((c) => c.booleans?.includes("short")).map((c) => c.name);
+  expect(wide).toEqual(expect.arrayContaining(["readiness", "stats", "sprint", "mission", "next"]));
+  const said = await Promise.all(wide.map(async (name) => {
+    const p = Bun.spawn([process.execPath, CLI, "--root", root, name, "--short"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT * 1000, killSignal: "SIGKILL", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
+    const out = (await new Response(p.stdout).text()).trimEnd();
+    return { name, lines: out.split("\n").length, fits: out.length > 0 && out.length <= 80 && !p.signalCode };
+  }));
+  // Where no sprint runs and no mission is configured, the sentence that says so is the answer, and is no count.
+  expect(said.filter((x) => x.lines !== 1 || (!x.fits && !["sprint", "mission"].includes(x.name)))).toEqual([]);
+}, 120_000);

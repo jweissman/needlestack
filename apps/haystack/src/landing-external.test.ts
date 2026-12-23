@@ -65,7 +65,7 @@ describe("hs landing with [landing.external]", () => {
     expect(t.out).toContain("external queue (cat ext.json)");
     expect(t.out).toContain("needs a person:");
     expect(t.out.indexOf("b failed, not requeued")).toBeLessThan(t.out.indexOf("watcher is not running"));
-    expect(t.out).toContain("landing queue is empty");
+    expect(t.out).toContain("nothing is waiting to land");
     const j = JSON.parse(hs(root, "landing", "--json").out);
     expect(j.external.ok).toBe(true);
     expect(j.external.alerts).toHaveLength(4);
@@ -73,7 +73,7 @@ describe("hs landing with [landing.external]", () => {
   test("bad JSON and a failing command are one line, and the own queue still shows", () => {
     for (const [ext, json, want] of [['command = ["cat", "ext.json"]', "not json", "external queue: cat ext.json failed: not JSON"], ['command = ["false"]', undefined, "external queue: false failed: exit 1"]] as const) {
       const r = hs(repo(ext, json), "landing");
-      expect(r.out).toContain("landing queue is empty");
+      expect(r.out).toContain("nothing is waiting to land");
       expect(r.out.split("\n").filter((l) => l.startsWith("external queue:"))).toHaveLength(1);
       expect(r.out).toContain(want);
     }

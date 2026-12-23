@@ -33,7 +33,12 @@ async function missionRun(call: Call): Promise<number | undefined> {
     if (call.json) out(call, { mission }, "");
     else if (action === "brief") console.log((await Bun.file(`${ctx.root}/${mission!.brief}`).text()).trimEnd());
     else {
-      const frame = M.missionFrame(mission!);
+      if (o.flags.has("short")) {
+        if (action) throw new Error("--short is one line and takes no word");
+        console.log((await import("../../frame.ts")).short(M.missionParts(mission!).join(" · ")));
+        return 0;
+      }
+      const frame = action ? M.missionFrame(mission!) : M.missionBrief(mission!);
       const scope = action === "scope" && mission!.scope.selector ? frame.aspects.find((a) => a.name === "scope") : undefined;
       if (scope) {
         const inScope = (await import("../../sprint.ts")).itemPicker(mission!.scope.selector!, ctx.config);
@@ -111,7 +116,7 @@ export const command: Command = {
   summary: "the active mission: goal, targets, scope, status and ETA; list, show, new, advance",
   undo: { new: "none: a mission ends when hs mission advance opens the next" },
   usage: [
-    "mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA",
+    "mission [--short | --json]            the active mission: goal, scope, targets, slice, asks and ETA",
     "mission list [--json]                 the mission register",
     "mission show ID [--json]              one mission as it stands",
     "mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]",
@@ -121,7 +126,7 @@ export const command: Command = {
     "                                      it runs that gate, dry run too (the checks its targets name: minutes where one is a test suite)",
   ],
   reads: ["mission"],
-  booleans: ["force", "revision"],
+  booleans: ["force", "revision", "short"],
   examples: ["mission", "mission list", "mission show m1"],
   aspects: { goal: "here", brief: "", forced: "here", targets: "here", scope: "here", slice: "here", asks: "here", epics: "register epics", initiatives: "sprint initiatives", velocity: "stats register", eta: "here", status: "here", list: "" },
   see: ["gate", "sprint", "register"],

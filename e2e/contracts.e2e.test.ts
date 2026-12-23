@@ -96,7 +96,7 @@ describe("a register source that was committed and is gone makes absence unknown
   test("attention does not say nothing needs you; it names the loss", async () => {
     const text = (await f.hs("attention")).stdout;
     expect(text).toContain("The register is partial: docs/register.md is missing");
-    expect(text).not.toContain("Nothing needs you.");
+    expect(text).not.toContain("nothing needs you");
     const a = (await f.hs("attention", "--json")).json();
     expect(a.needs).toEqual([{ says: expect.stringContaining("The register is partial"), next: restore() }]);
   });
@@ -146,7 +146,7 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
 
   test("attention does not stop the line for it (text and JSON); a live P0 elsewhere still does", async () => {
     const text = (await f.hs("attention")).stdout;
-    expect(text).toContain("Nothing needs you.");
+    expect(text).toContain("nothing needs you");
     expect(text).not.toContain("H-0");
     expect((await f.hs("attention", "--json")).json().needs).toEqual([]);
     await f.write("docs/register.md", `${await f.read("docs/register.md")}| Z-0 | live fire | defect | open | P0 | |\n`);

@@ -320,11 +320,11 @@ export function phaseMedians(q: Queue, last = 20): { n: number; line: string } |
 }
 
 /** The ordered view: enqueue order, one block per entry. Landed entries are counted, shown with --all. */
-export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}): string {
+export function renderQueue(q: Queue, opts: { all?: boolean; brief?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
   const shown = q.items.filter((i) => opts.all || (i.state !== "landed" && i.state !== "retired"));
   const out: string[] = [];
-  if (!q.items.length) out.push("landing queue is empty (hs landing enqueue REF --apply)");
+  if (!q.items.length && !opts.brief) out.push("landing queue is empty (hs landing enqueue REF --apply)");
   shown.forEach((i, n) => {
     const refs = i.refs.map((r) => `${r.name}@${short(r.sha)}`).join(" → ");
     out.push(`${String(n + 1).padStart(2)}. ${i.id}  ${i.state.padEnd(14)} ${i.batch ? "batch " : ""}${refs}${i.tags.length ? `  [${i.tags.join(", ")}]` : ""}  ${age(i.since, now)} in state, ${age(i.at, now)} old`);
@@ -337,7 +337,7 @@ export function renderQueue(q: Queue, opts: { all?: boolean; now?: Date } = {}):
   });
   const hidden = q.items.length - shown.length;
   if (hidden) out.push(`(${hidden} landed or retired hidden; --all shows them)`);
-  const med = phaseMedians(q);
+  const med = opts.brief ? undefined : phaseMedians(q);
   if (med) out.push(`median over ${med.n} recent entr${med.n === 1 ? "y" : "ies"}: ${med.line} (gate: attempts summed)`);
   for (const f of q.faults) out.push(`✗ fault  ${f}`);
   return out.join("\n");

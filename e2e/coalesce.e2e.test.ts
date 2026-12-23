@@ -64,11 +64,11 @@ test("hs help lists only the new homes; the old names still have pages and stats
   try {
     const help = (await f.hs("help")).stdout;
     for (const n of OLD) expect(help, n).not.toMatch(new RegExp(`^  ${n}\\b`, "m"));
-    for (const home of ["stats news|attention|health|doctor", "register kanban|punchlist|streams|epics|tidy|burnzone", "sprint initiatives", "ratchet NAME --trend", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect(help, home).toContain(home);
+    for (const home of ["stats news|attention|readiness|doctor", "register kanban|punchlist|streams|epics|tidy|burnzone", "sprint initiatives", "ratchet NAME --trend", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect(help, home).toContain(home);
     for (const n of OLD) expect((await f.hs("help", n)).code, n).toBe(0);
     const bad = await f.hs("stats", "bogus");
     expect(bad.code).toBe(2);
-    expect(bad.stderr).toContain("news, attention, health, doctor");
+    expect(bad.stderr).toContain("news, attention, readiness, health, doctor");
   } finally {
     f.cleanup();
   }

@@ -4,17 +4,21 @@
 
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import type { RunContext } from "./execute.ts";
+import { clause, type Aspect, type Frame } from "./frame.ts";
 import { describe, judgeAll, type ReadingLike, type SprintLike } from "./initiatives.ts";
+import { missionParts } from "./missions.ts";
 import type { Item } from "./register.ts";
 
 export const NEWS_MAX = 8;
 
 export interface News {
-  mission?: { line: string; view: unknown };
+  mission?: { line: string; view: import("./missions.ts").MissionView | null };
   riskiest?: { line: string };
   initiatives?: { line: string; declared: number; met: string[]; missed: string[]; unknown: string[] };
   landed?: { line: string; count: number; closed: string[]; since: string };
   decision?: { line: string; count: number; ids: string[]; first?: { id: string; what: string } };
+  /** Urgent work on hold: it waits for an event or a date, not for a ruling. */
+  held?: { count: number; first: { id: string; what: string } };
   trunk?: { line: string; status: string };
   /** Register files that could not be read: what is said of items is of the rest. */
   partial?: { source: string; why: string; restore: string }[];
@@ -94,6 +98,7 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const qs = await (await import("./decide.ts")).awaiting(ctx.root, ctx.config.register, items);
   const held = heldUrgent(items);
   const first = qs[0] && { id: qs[0].kind === "item" ? qs[0].where : qs[0].id, what: qs[0].question };
+  if (held.length) news.held = { count: held.length, first: { id: held[0]!.id, what: held[0]!.what } };
   if (qs.length || held.length)
     news.decision = { count: qs.length, ids: qs.map((q) => q.where), ...(first ? { first } : {}), line: [qs.length ? `needs a ruling: ${qs.length}; first ${first!.id} ${cut(first!.what)} (hs decide)` : "", held.length ? `held P0/P1: ${held.length}; first ${held[0]!.id} ${cut(held[0]!.what)}` : ""].filter(Boolean).join(" · ") };
 
@@ -102,4 +107,18 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
 
   news.lines = [news.mission, news.riskiest, news.initiatives, news.landed, news.decision, news.trunk].filter((s): s is { line: string } => !!s).map((s) => s.line).slice(0, NEWS_MAX);
   return news;
+}
+
+/** hs news for a person: only what moved or waits. A part that is as it should be is left out. */
+export function newsFrame(n: News, about: string): Frame {
+  const aspects: Aspect[] = [];
+  const add = (name: string, value: string | string[]) => aspects.push({ name, value });
+  if (n.mission) add("mission", n.mission.view ? missionParts(n.mission.view) : "unknown: no single active mission");
+  if (n.landed) add("landed", [`${n.landed.count} landing${n.landed.count === 1 ? "" : "s"}`, `${n.landed.closed.length} item${n.landed.closed.length === 1 ? "" : "s"} closed`]);
+  if (n.decision?.first) add("ruling", `${n.decision.count} wait${n.decision.count === 1 ? "s" : ""}; first ${n.decision.first.id} ${clause(n.decision.first.what, 80)}`);
+  if (n.held) add("held", `${n.held.count} urgent; first ${n.held.first.id} ${clause(n.held.first.what, 80)}`);
+  if (n.riskiest && !/\(ok\)/.test(n.riskiest.line)) add("domains", n.riskiest.line);
+  if (n.initiatives) add("initiatives", n.initiatives.line.replace(/^initiatives:? /, ""));
+  if (n.trunk) add("trunk", n.trunk.status);
+  return { name: "NEWS", about: `${about}${aspects.length ? "" : ": nothing moved and nothing waits"}`, aspects };
 }

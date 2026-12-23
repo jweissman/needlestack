@@ -21,7 +21,8 @@ import { effectiveOf } from "./effective.ts";
 import { gitText } from "./git.ts";
 import type { Landing } from "./land.ts";
 import { ownerless, type Item } from "./register.ts";
-import { renderBriefing, type Briefing } from "./briefing.ts";
+import type { Briefing } from "./briefing.ts";
+import { clause, listed, type Aspect, type Frame } from "./frame.ts";
 
 export interface Entry {
   says: string;
@@ -140,7 +141,7 @@ export function attention(s: Signals): Attention {
     );
   }
   for (const p of s.partial ?? []) needs.push({ says: `The register is partial: ${p.source} is ${p.why}, so open work in it is not shown`, next: p.restore });
-  for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs register --where "id = ${i.id}"` });
+  for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs register show ${i.id}` });
   for (const a of s.approvals ?? []) {
     const what = `${a.what.slice(0, 3).join(", ")}${a.what.length > 3 ? ` and ${a.what.length - 3} more` : ""}`;
     needs.push({
@@ -168,36 +169,33 @@ export function attention(s: Signals): Attention {
   return { needs, ...(ready.length ? { ready } : {}), ...(s.owners ? { owners: s.owners } : {}), ...(landed.length ? { landed } : {}), watching };
 }
 
-/** The feed for a person: numbered needs, then what is being watched, then the line that says the rest is quiet. */
-export function renderAttention(a: Attention): string {
-  const out: string[] = [];
-  if (a.briefing) out.push(...renderBriefing(a.briefing), "");
-  if (a.needs.length) {
-    out.push("Needs you");
-    a.needs.forEach((n, k) => out.push(`  ${k + 1}. ${n.says}${n.next ? `\n     → ${n.next}` : ""}`));
-    out.push("");
-  }
-  if (a.ready?.length) {
-    out.push("Ready to take");
-    for (const r of a.ready) out.push(`  - ${r.says}${r.next ? `  → ${r.next}` : ""}`);
-    if (a.owners) out.push(`  whose: ${ownersLine(a.owners)}  → hs register --by owner`);
-    out.push("");
-  }
-  if (a.landed?.length) {
-    out.push("Just landed");
-    for (const l of a.landed) out.push(`  - ${l.says}${l.next ? `  → ${l.next}` : ""}`);
-    out.push("");
-  }
-  if (a.watching.length) {
-    out.push("Watching");
-    for (const w of a.watching) out.push(`  - ${w.says}`);
-    out.push("");
-  }
-  out.push(a.needs.length ? "Nothing else needs you." : "Nothing needs you.");
-  return out.join("\n");
+/** The feed for a person: what needs them first, then what is ready and what moved. A part with nothing in it is left out, and so is what is as it should be. */
+export function attentionFrame(a: Attention, about: string): Frame {
+  const b = a.briefing;
+  const line = (e: Entry) => `${clause(e.says, 96)}${e.next ? `  → ${e.next}` : ""}`;
+  const n = a.needs.length;
+  const aspects: Aspect[] = [];
+  const add = (name: string, value: string | string[] | false | undefined, lines: string[] = []) => value && value.length && aspects.push({ name, value, lines });
+  if (n) add("needs", line(a.needs[0]!), listed(a.needs.slice(1), line, "attention needs", { most: 4 }));
+  // What the needs already say first is not said again.
+  if (b && b.next.rule !== "stop-the-line" && b.next.rule !== "quiet") add("next", `${clause(b.next.says, 96)}${b.next.command ? `  → ${b.next.command}` : ""}`);
+  if (b && b.trunk.state === "red") add("trunk", b.trunk.line);
+  const lanes = b?.lanes.length ? count(b.lanes.map((l) => l.state)) : [];
+  if (lanes.length) add("lanes", lanes);
+  const queue = Object.entries(b?.queue.counts ?? {}).map(([k, c]) => `${c} ${k}`);
+  if (b && (queue.length || b.queue.faults || b.queue.lease)) add("queue", [...queue, ...(b.queue.lease ? [`lease ${b.queue.lease.line}`] : []), ...(b.queue.faults ? [`${b.queue.faults} fault(s)`] : [])]);
+  // What stops the line is said once, above.
+  const ready = (a.ready ?? []).filter((r) => !a.needs.some((x) => x.next === r.next));
+  if (ready.length) add("ready", clause(ready[0]!.says, 96), ready.slice(1).map((r) => clause(r.says, 96)));
+  if (a.landed?.length) add("landed", clause(a.landed[0]!.says, 96), a.landed.slice(1).map((l) => clause(l.says, 96)));
+  if (a.watching.length) add("watching", line(a.watching[0]!), a.watching.slice(1).map(line));
+  return { name: "ATTENTION", about: `${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "nothing needs you"}  ${about}`, aspects };
 }
 
-function ownersLine(o: Owners): string {
+const count = (all: string[]) => Object.entries(all.reduce<Record<string, number>>((n, x) => ({ ...n, [x]: (n[x] ?? 0) + 1 }), {})).map(([k, c]) => `${c} ${k}`);
+
+/** Whose the open work is (hs attention owners). */
+export function ownersLine(o: Owners): string {
   const named = Object.entries(o.named).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const parts = named.slice(0, 5).map(([who, n]) => `${who} ${n}`);
   if (named.length > 5) parts.push(`${named.length - 5} other names ${named.slice(5).reduce((n, [, k]) => n + k, 0)}`);

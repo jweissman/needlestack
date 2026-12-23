@@ -44,7 +44,7 @@ describe("one answer", () => {
       const needs = hs(root, "attention", "--json").json().needs.map((n: { says: string }) => n.says).filter((s: string) => s.startsWith("Decide "));
       expect(needs.map((s: string) => s.slice(7).split(": ")[0]).sort()).toEqual([...wanted].sort());
       // Urgent work on hold waits for its event and not for a ruling: said, and not counted.
-      expect(hs(root, "news").out).toContain("held P0/P1: 1; first A-4");
+      expect(hs(root, "news").out).toMatch(/held +1 urgent; first A-4/);
     }
   });
 
@@ -54,7 +54,6 @@ describe("one answer", () => {
       expect(hs(root, "tidy", "--json").json().ownerless).toEqual(wanted);
       expect(hs(root, "attention", "--json").json().owners.unassigned).toBe(wanted.length);
       expect(hs(root, "stats", "--json").json().register.unowned).toBe(wanted.length);
-      expect(hs(root, "stats").out).toContain(`(${wanted.length} with no owner)`);
     }
   });
 

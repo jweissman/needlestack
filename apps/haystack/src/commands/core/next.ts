@@ -6,7 +6,7 @@
 
 import { basename } from "node:path";
 import type { PlanView } from "../../next-plan.ts";
-import { show } from "../../frame.ts";
+import { clause, short, show, type Aspect } from "../../frame.ts";
 import { partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -141,20 +141,27 @@ async function nextRun(call: Call): Promise<number | undefined> {
   const options = await nextOptions(ctx, notes);
   const pulls = await import("../../pulls.ts");
   for (const n of notes) console.error(`hs: ${n}`);
+  if (call.o.flags.has("short")) {
+    if (call.json || call.action) throw new Error("--short is one line and takes no word and no --json");
+    return console.log(options[0] ? options[0].command.length > 40 ? short(options[0].why) : short(options[0].command, options[0].why) : "nothing needs you"), 0;
+  }
+  const shown = options.map((o) => ({ ...o, why: clause(o.why, 100) }));
   if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options, pulls: pulls.readPulls(ctx.root) ?? null }, null, 2));
   else {
     if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
-    // In a pipe its lines are the steps and nothing else, at most four (NS-491): a script takes the first.
+    // In a pipe its lines are the steps and nothing else, at most four (NS-491): a script takes the first, and --json has the pull requests.
     else if (!process.stdout.isTTY && !call.action) {
       const w = Math.max(...options.map((o) => o.command.length));
-      for (const o of options) console.log(`  ${o.intent.padEnd(7)} ${o.command.padEnd(w)}    ${o.why}`);
+      for (const o of shown) console.log(`  ${o.intent.padEnd(7)} ${o.command.padEnd(w)}    ${o.why}`);
     } else {
       // Short commands line up with their reasons beside them; a long one has its reason under it, so that no reason starts off the screen.
       const w = Math.max(0, ...options.map((o) => o.command.length).filter((n) => n <= BESIDE));
       const beside = (o: NextOption) => o.command.length <= w && 11 + w + o.why.length < (process.stdout.columns ?? Infinity);
-      return show({ name: "NEXT", about: basename(ctx.root), aspects: options.map((o) => (beside(o) ? { name: o.intent, value: [`${o.command.padEnd(w)}    ${o.why}`] } : { name: o.intent, value: [o.command], lines: [o.why] })) }, command, call.action);
+      const seen = pulls.readPulls(ctx.root)?.pulls;
+      const failing = seen?.filter((p) => p.checks.endsWith("not passing")).length;
+      const open: Aspect[] = seen?.length ? [{ name: "pulls", value: [`${seen.length} open`, ...(failing ? [`${failing} with a failing check`] : [])] }] : [];
+      return show({ name: "NEXT", about: basename(ctx.root), aspects: [...shown.map((o) => (beside(o) ? { name: o.intent, value: [`${o.command.padEnd(w)}    ${o.why}`] } : { name: o.intent, value: [o.command], lines: [o.why] })), ...open] }, command, call.action);
     }
-    if (pulls.readPulls(ctx.root)) console.log(pulls.renderPulls(ctx.root).join("\n"));
   }
   return 0;
 }
@@ -166,14 +173,15 @@ export const command: Command = {
   order: 15,
   mode: "show",
   summary: "what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)",
-  usage: ["next [--json]   up to four steps, each a command and why (reads only: never runs a gate)", "                 --json is [{intent, command, why}] under \"options\", so an agent picks one",
+  usage: ["next [--short | --json]   up to four steps, each a command and why (reads only: never runs a gate)", "                 --json is [{intent, command, why}] under \"options\", so an agent picks one",
     "                 [plan] command = \"…\" in .haystack adds a plan step: your slice's live defects, then your queues' open entries"],
   plumbing: { schema: NEXT_SCHEMA, json: "object", exits: { 0: "the steps were written (or none was needed)", 2: "hs failed (a message on stderr)" } },
   reads: ["summary", "items"],
   facts: ["receipt", "lane", "queue_event", "note", "question"],
   acts: ["run what .haystack declares"],
   examples: ["next", "next --json"],
-  aspects: { fix: "here", plan: "here", ship: "here", decide: "here", learn: "here" },
+  aspects: { fix: "here", plan: "here", ship: "here", decide: "here", learn: "here", pulls: "ci --pulls" },
+  booleans: ["short"],
   see: ["stats", "verify", "register"],
   run: nextRun,
 };

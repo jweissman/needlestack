@@ -123,7 +123,7 @@ hs verify — the cheap first gate: register, pins, ratchets, boundaries (CI run
 ```
 hs next — what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 
-  hs next [--json]   up to four steps, each a command and why (reads only: never runs a gate)
+  hs next [--short | --json]   up to four steps, each a command and why (reads only: never runs a gate)
                       --json is [{intent, command, why}] under "options", so an agent picks one
                       [plan] command = "…" in .haystack adds a plan step: your slice's live defects, then your queues' open entries
 
@@ -135,7 +135,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
 
   examples  hs next
             hs next --json
-  words     fix, plan, ship, decide, learn
+  words     fix, plan, ship, decide, learn, pulls (hs ci --pulls)
   see also  hs stats, hs verify, hs register
   near      hs context, hs readiness, hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
@@ -148,7 +148,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
 ```
 hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
-  hs stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)
+  hs stats [SECTION] [--days N] [--full] [--short | --json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)
                                            shows that part in full (reads only: never runs a gate)
   hs stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags
 
@@ -160,7 +160,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
   examples  hs stats
             hs stats register
             hs stats --days 14
-  words     register, ready (hs mission), work (hs register --state open), next (hs next), sprint, gates, proof, recent, all, news, attention, health, doctor
+  words     register, mission (hs mission), work (hs register --state open), landing (hs landing), next (hs next), sprint, gates, proof, recent, all, news, attention, readiness, doctor
   see also  hs next, hs repo, hs register
   near      hs context, hs readiness, hs handoffs
   surface   plumbing: --json carries "schema": 2 at the top level
@@ -760,7 +760,7 @@ hs update — replace the installed hs with the newest release, checked, both fi
 ```
 hs mission — the active mission: goal, targets, scope, status and ETA; list, show, new, advance
 
-  hs mission [--json]                      the active mission: id, name, phase, goal, targets, scope, status, ETA
+  hs mission [--short | --json]            the active mission: goal, scope, targets, slice, asks and ETA
   hs mission list [--json]                 the mission register
   hs mission show ID [--json]              one mission as it stands
   hs mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]
@@ -901,7 +901,7 @@ hs decisions — the log of rulings: docs/decisions/, newest first, with what ea
 ```
 hs sprint — the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one
 
-  hs sprint [--json]
+  hs sprint [--short | --json]
   hs sprint STREAM                         that stream's items alone
   hs sprint streams                        the streams, and what each holds
   hs sprint plan [--stream S] [--size N] [--apply]

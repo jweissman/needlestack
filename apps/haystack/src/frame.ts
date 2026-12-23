@@ -123,7 +123,9 @@ export function listed<T>(all: T[], line: (x: T) => string, again: string, on: {
 }
 
 /** A title in one line: cut at a word, so an id is told from its neighbours and nothing wraps. */
-export function clause(text: string, width = 88): string {
+export function clause(raw: string, width = 88): string {
+  // A register's own emphasis is for its page, not for a line of a list.
+  const text = raw.replace(/\*\*/g, "");
   if (Bun.stringWidth(text) <= width) return text;
   const cut = text.slice(0, width - 1);
   const at = cut.lastIndexOf(" ");

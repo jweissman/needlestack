@@ -1,15 +1,18 @@
 import { expect, test } from "bun:test";
-import { approvalsOf, attention, ownersOf, renderAttention, type Signals } from "./attention.ts";
+import { approvalsOf, attention, attentionFrame, ownersLine, ownersOf, type Attention, type Signals } from "./attention.ts";
+
+import { draw } from "./frame.ts";
 
 // NS-322: one feed of what needs a person, decided by rules from structured signals; never by a model.
 
 const now = new Date("2026-12-07T12:00:00Z");
+const drawn = (a: Attention) => draw(attentionFrame(a, "travel"));
 const quiet: Signals = { verify: { status: "passed", revision: "abc1234", at: "2026-12-07T11:00:00Z", behind_head: false, detail: [] }, stopTheLine: [], decisions: [], constraints: [], now };
 
 test("a quiet repository says nothing needs you, in so many words", () => {
   const a = attention(quiet);
   expect(a).toEqual({ needs: [], watching: [] });
-  expect(renderAttention(a)).toBe("Nothing needs you.");
+  expect(drawn(a)).toBe("ATTENTION  nothing needs you  travel");
 });
 
 test("what needs a person: failing checks here, stop-the-line work, a failed provider, decisions, waiting work; the rest is watched", () => {
@@ -36,9 +39,10 @@ test("what needs a person: failing checks here, stop-the-line work, a failed pro
   expect(a.watching.map((w) => w.says)).toEqual(["provider docs: accepted at 1111111, HEAD is 2222222 (stale)", "130 open (budget 120)"]);
   // The same signals give the same feed: nothing in it is a judgement call.
   expect(attention(s)).toEqual(a);
-  const text = renderAttention(a);
-  expect(text).toStartWith("Needs you\n  1. Checks fail at this revision");
-  expect(text).toEndWith("Nothing else needs you.");
+  const lines = drawn(a).split("\n");
+  expect(lines[0]).toBe("ATTENTION  5 things need you  travel");
+  expect(lines[1]).toStartWith("  needs    Checks fail at this revision");
+  expect(lines).toHaveLength(8); // five needs, two watched, and nothing for the parts with nothing in them
 });
 
 test("checks that could not run, or that are behind the newest change, are said as such", () => {
@@ -83,11 +87,12 @@ test("a named owner, a category and no owner stay apart", () => {
   expect(owners).toEqual({ named: { ana: 2 }, agent: 1, human: 1, unassigned: 3 });
   const a = attention({ ...quiet, owners, ready: [{ id: "X-1", what: "add fruit", reasons: ["P1", "in sprint S-2"] }, { id: "X-2", what: "count", owner: "ana", reasons: ["P2"] }],
     landed: [1, 2, 3, 4, 5].map((k) => ({ id: `L-${k}`, at: "2026-12-07T09:00:00Z", refs: [`lane${k}`], closed: k === 1 ? ["X-7"] : [] })) });
-  const text = renderAttention(a);
-  expect(text).toContain("  - X-1 add fruit (P1, in sprint S-2, no owner)  → hs register show X-1");
+  const text = drawn(a);
+  expect(text).toContain("  ready    X-1 add fruit (P1, in sprint S-2, no owner)\n");
   expect(text).toContain("(P2, owner ana)");
-  expect(text).toContain("  whose: ana 2 · any agent 1 · any person 1 · no owner 3  → hs register --by owner");
-  expect(text).toContain("  - lane1 3h ago: closed X-7\n");
-  expect(text).toContain("  - lane3 3h ago (and 2 earlier)  → hs landing history --days 1");
-  expect(text).toEndWith("Nothing needs you.");
+  expect(text).toContain("  landed   lane1 3h ago: closed X-7\n");
+  expect(text).toContain("lane3 3h ago (and 2 earlier)");
+  expect(text).toStartWith("ATTENTION  nothing needs you");
+  // Whose the work is is a word of its own (hs attention owners).
+  expect(ownersLine(owners)).toBe("ana 2 · any agent 1 · any person 1 · no owner 3");
 });

@@ -141,8 +141,13 @@ test("hs mission: the active mission with targets, scope, velocity, ETA and on-t
   });
   expect(m.line).toBe("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope");
   const text = await hs("mission");
-  expect(text.stdout).toContain("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope");
-  expect(text.stdout).toContain("✓ register: no open P0 in runtime");
+  // The front page is the counts; what holds, and how it was judged, is behind its word (NS-766).
+  expect(text.stdout).toMatch(/^MISSION  keen-otter · m1-alpha-r2 · active/);
+  expect(text.stdout).toContain("  scope    9 of 14 closed\n");
+  expect(text.stdout).toContain("  eta      2–3 weeks · on track\n");
+  expect(text.stdout).not.toContain("✓ register: no open P0 in runtime");
+  expect((await hs("mission", "targets")).stdout).toContain("✓ register: no open P0 in runtime");
+  expect((await hs("mission", "--short")).stdout).toMatch(/^keen-otter · 9 of 14 closed · \d of \d targets hold · on track · ETA 2–3 weeks\n$/);
   // Off track and at risk follow the target date.
   write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-5) }));
   expect(JSON.parse((await hs("mission", "--json")).stdout).mission.status).toBe("off track");
@@ -271,7 +276,7 @@ test("a target may ask that nothing in the scope is open; a mission whose target
   // Every target holds with five of the scope open: said, and the gate still holds.
   const before = JSON.parse((await hs("mission", "--json")).stdout).mission;
   expect(before).toMatchObject({ holding: { held: 1, total: 1 }, remark: 'no target judges the scope: add "register: no open in scope"' });
-  expect((await hs("mission")).stdout).toContain("no target judges the scope");
+  expect((await hs("mission", "targets")).stdout).toContain("no target judges the scope");
   expect((await hs("gate", "mission")).code).toBe(0);
   write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-70), targets: ["register: no open in scope"] }));
   const after = JSON.parse((await hs("mission", "--json")).stdout).mission;

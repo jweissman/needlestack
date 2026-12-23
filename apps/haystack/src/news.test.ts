@@ -52,63 +52,52 @@ test("news: the lines in order, each from evidence", async () => {
   const { code, stdout } = await hs("news");
   expect(code).toBe(0);
   const lines = stdout.trim().split("\n");
-  expect(lines.length).toBeLessThanOrEqual(8);
-  expect(lines.map((l) => l.split(":")[0]!.split(" ")[0])).toEqual(["mission", "most", "initiatives", "landed", "needs", "trunk"]);
-  expect(lines[0]).toMatch(/^mission m1-alpha-r1 keen-otter · .* · ETA unknown · 1\/4 scope$/);
-  expect(lines[1]).toContain("most pressed domain: lib");
-  expect(lines[2]).toBe("initiatives: 1 declared; no sprint is running, so none is judged (hs sprint plan --apply starts one)");
-  expect(lines[3]).toBe("landed the last day: 1 landing, 1 item closed (R-2)");
-  expect(lines[4]).toContain("needs a ruling: 1; first R-3 choose a licence (hs decide) · held P0/P1: 1; first R-4 held urgent");
-  expect(lines[5]).toBe("trunk: green at abc1234");
+  expect(lines[0]).toMatch(/^NEWS  .* · the last day$/);
+  expect(lines.slice(1).map((l) => l.trim().split(" ")[0])).toEqual(["mission", "landed", "ruling", "held", "initiatives", "trunk", "more"].filter((w) => w !== "more" || lines.at(-1)!.includes("more")));
+  expect(stdout).toContain("  mission     keen-otter · 1 of 4 closed\n");
+  expect(stdout).toContain("  landed      1 landing · 1 item closed\n");
+  expect(stdout).toContain("  ruling      1 waits; first R-3 choose a licence\n");
+  expect(stdout).toContain("  held        1 urgent; first R-4 held urgent\n");
+  expect(stdout).toContain("  initiatives 1 declared; no sprint is running, so none is judged (hs sprint plan --apply starts one)\n");
+  expect(stdout).toContain("  trunk       green at abc1234\n");
 });
 
 test("news: a section with nothing to say is omitted", async () => {
   fixture({ missions: false, boundary: false, receipts: false, human: false });
   const { stdout } = await hs("news", "--days", "1");
   // Only the held P0 is left to say.
-  expect(stdout.trim().split("\n").length).toBe(1);
-  expect(stdout).toContain("held P0/P1: 1; first R-4");
+  expect(stdout.trim().split("\n").filter((l) => !/^ +more /.test(l)).length).toBe(2);
+  expect(stdout).toContain("held     1 urgent; first R-4");
 });
 
 test("news: --days widens the window; --json has one key per section and the lines", async () => {
   fixture();
   const { stdout } = await hs("news", "--days", "10", "--json");
   const j = JSON.parse(stdout);
-  expect(Object.keys(j).sort()).toEqual(["decision", "landed", "lines", "mission", "riskiest"]);
+  expect(Object.keys(j).sort()).toEqual(["decision", "held", "landed", "lines", "mission", "riskiest"]);
   expect(j.landed).toMatchObject({ count: 2, closed: ["R-2", "R-8"] });
   expect(j.lines).toEqual([j.mission.line, j.riskiest.line, j.landed.line, j.decision.line]);
   expect(j.mission.view.id).toBe("m1-alpha-r1");
 });
 
-test("the mission line heads stats and attention in text, and is a mission field in the json of both and of readiness", async () => {
+test("stats and news say the mission in counts, and it is a mission field in the json of stats, attention and readiness", async () => {
   fixture();
-  // hs stats shows the mission as its readiness gate, the one bar (NS-485); attention leads with the line, and readiness, a brief report, keeps it for json (NS-764).
-  expect((await hs("stats")).stdout.split("\n")[2]).toMatch(/^ {2}ready +(?:[█░]+ \d+\/\d+ targets hold · )?mission keen-otter/);
-  for (const cmd of ["stats", "attention", "readiness"]) {
-    const t = await hs(cmd);
-    if (cmd === "attention") expect(t.stdout.split("\n")[0]).toMatch(/^mission m1-alpha-r1 keen-otter · /);
-    const j = JSON.parse((await hs(cmd, "--json")).stdout);
-    expect(j.mission.line).toMatch(/^mission m1-alpha-r1 /);
-  }
+  for (const cmd of ["stats", "news"]) expect((await hs(cmd)).stdout.split("\n")[1]).toMatch(/^ {2}mission +keen-otter · 1 of 4 closed/);
+  for (const cmd of ["stats", "attention", "readiness"]) expect(JSON.parse((await hs(cmd, "--json")).stdout).mission.line).toMatch(/^mission m1-alpha-r1 /);
 });
 
-test("without missions the output is unchanged: no mission line, no mission field", async () => {
+test("without missions there is no mission line and no mission field, and nothing else changes", async () => {
   fixture({ missions: false });
   for (const cmd of ["stats", "attention", "readiness"]) {
-    // Readiness says ready of capabilities; only the mission's own line may not be there.
-    expect((await hs(cmd)).stdout).not.toMatch(cmd === "readiness" ? /mission/ : /mission|ready/);
+    expect((await hs(cmd)).stdout).not.toMatch(/^ +mission /m);
     expect(JSON.parse((await hs(cmd, "--json")).stdout).mission).toBeUndefined();
   }
-  // And the text equals the with-missions text minus its first line(s).
   // The revision and the relative ages ("1s ago" then "2s ago") may differ between the two runs; nothing else may.
   const same = (s: string) => s.replace(/@ \w+( \(\+\d+ uncommitted\))?/, "@ X").replace(/\b\d+[smhd] ago\b/g, "N ago");
-  const bare = same((await hs("stats")).stdout);
+  const said = async () => same((await hs("stats")).stdout).split("\n").filter((l) => !/^ +(mission|more) /.test(l));
+  const bare = await said();
   put(".haystack", config());
-  const led = (await hs("stats")).stdout;
-  // stats: the ready line is the only addition, after the title and the one-sentence opening (NS-522).
-  const lines = same(led).split("\n");
-  expect(lines[2]).toContain("ready");
-  expect([...lines.slice(0, 2), ...lines.slice(3)].join("\n")).toBe(bare);
+  expect(await said()).toEqual(bare);
 });
 
 test("pure: decisions and the initiative seam", () => {

@@ -153,7 +153,10 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (json) console.log(JSON.stringify({ ...sp, progress: prog }, null, 2));
-  else {
+  else if (o.flags.has("short")) {
+    const [done, total, open] = [prog.reduce((n, p) => n + p.done, 0), prog.reduce((n, p) => n + p.total, 0), prog.flatMap((p) => p.open)];
+    console.log((await import("../../frame.ts")).short([sp.id, `${done} of ${total} done`, `ends ${sp.end}`].join(" · "), !!open.length && `next ${open[0]}`));
+  } else {
     const { meter } = await import("../../style.ts");
     const held = prog.flatMap((p) => p.held);
     const { show } = await import("../../frame.ts");

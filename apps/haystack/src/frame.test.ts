@@ -113,12 +113,11 @@ test("every aspect a report shows can be typed after it", async () => {
       // A piped next is its steps alone (NS-491).
       if (name !== "next") expect(r.out).toMatch(new RegExp(`^${name.toUpperCase()}(?: S-1)? {2}\\S`));
       const aspects = [...r.out.split("\n\n")[0]!.matchAll(/^ {2}(?:\p{Emoji_Presentation} )?([a-z][a-z-]*) +\S/gmu)].map((m) => m[1]!);
-      // Stats' opening sentence is prose.
-      return aspects.filter((w) => w !== "more" && !(name === "stats" && w === "no") && !(name === "mission" && w === "mission")).map((w) => [name, w]);
+      return aspects.filter((w) => w !== "more").map((w) => [name, w]);
     }),
   );
   const all = typed.flat();
-  expect(all.length).toBeGreaterThan(30);
+  expect(all.length).toBeGreaterThan(20);
   const wrong: string[] = [];
   const queue = [...all];
   await Promise.all(Array.from({ length: 6 }, async () => {

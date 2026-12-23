@@ -159,22 +159,6 @@ function nextOf(s: BriefingSignals, live: Queue["items"]): NextAction {
   return { says: "nothing to do: no stop-the-line work, trunk not red, queue and lanes empty, gates current", rule: "quiet", because: [] };
 }
 
-/** The briefing for a person: facts first, then the one line that says what to do. */
-export function renderBriefing(b: Briefing): string[] {
-  const c = Object.entries(b.queue.counts).map(([k, n]) => `${n} ${k}`);
-  const lanes = b.lanes.length ? b.lanes.map((l) => `${l.id} ${l.state}${l.state === "open" ? ` (${plural(l.ahead, "commit")} ahead)` : l.why ? ` (${l.why})` : ""}`).join(", ") : "none";
-  const stale = b.gates.filter((g) => g.stale);
-  const out = [
-    `trunk:  ${b.trunk.line}`,
-    `lanes:  ${lanes}`,
-    `queue:  ${c.length ? c.join(" · ") : "empty"}${b.queue.first ? `; first ${b.queue.first.id} ${b.queue.first.state}` : ""}${b.queue.lease ? `; lease ${b.queue.lease.line}` : ""}${b.queue.faults ? `; ${plural(b.queue.faults, "fault")}` : ""}`,
-    `gates:  ${stale.length ? `stale at HEAD: ${stale.map((g) => g.name).join(", ")}` : b.gates.length ? "current at HEAD" : "none recorded"}`,
-    `next:   ${b.next.says}${b.next.command ? `  → ${b.next.command}` : ""}`,
-  ];
-  if (b.next.because.length) out.push(`        because ${b.next.because.join("; ")}`);
-  return out;
-}
-
 /** Reads the signals from this clone: files, git refs and receipts only. */
 export async function gatherBriefing(ctx: import("./execute.ts").RunContext, input: { stopTheLine: { id: string; what: string }[]; work?: { id: string; what: string }; now: Date }): Promise<Briefing> {
   const { root, config } = ctx;

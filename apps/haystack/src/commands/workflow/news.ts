@@ -1,13 +1,14 @@
 // hs news (NS-434). Workflow group: it says what moved and what needs a person, beside attention and the sprint.
 // It reads evidence only (the mission, boundary, landing receipts, register) and writes nothing.
 
+import { basename } from "node:path";
 import { one, partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function newsRun(call: Call): Promise<number | undefined> {
   const { o, json } = call;
   const ctx = await call.context();
-  const { gatherNews } = await import("../../news.ts");
+  const { gatherNews, newsFrame } = await import("../../news.ts");
   const since = one(o, "since");
   const days = one(o, "days");
   if (since && days) throw new Error("--since and --days both set the start: give one");
@@ -23,7 +24,8 @@ async function newsRun(call: Call): Promise<number | undefined> {
     label = `in ${n} day${n === 1 ? "" : "s"}`;
   }
   const news = await gatherNews(ctx, { since: from, label });
-  console.log(json ? JSON.stringify(news, null, 2) : news.lines.length ? news.lines.join("\n") : "nothing to report");
+  if (json) console.log(JSON.stringify(news, null, 2));
+  else (await import("../../frame.ts")).show(newsFrame(news, `${basename(ctx.root)} · ${label ?? "the last day"}`), command);
   if (news.partial && !json) console.log(`the register is not all here${partialWords(news.partial)}`);
   return 0;
 }
@@ -39,5 +41,6 @@ export const command: Command = {
   usage: ["news [--since REF | --days N] [--json]  at most eight lines, most important first, each from evidence (default: the last day)"],
   reads: ["items", "mission"],
   facts: ["receipt", "item_event", "import"],
+  aspects: { mission: "mission", landed: "landing history", ruling: "decide", held: "register --state held", domains: "domains", initiatives: "sprint", trunk: "landing" },
   run: newsRun,
 };

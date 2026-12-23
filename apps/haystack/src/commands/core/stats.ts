@@ -53,7 +53,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
   }
   const { stats: s, mission, sprint: sp } = data;
-  const { summaryFrame, SECTIONS, render } = await import("../../stats.ts");
+  const { summaryFrame, summaryShort, SECTIONS, render } = await import("../../stats.ts");
   const aged = json || section === "register" || section === "all";
   let flow = data.flow;
   if (aged && flow === undefined) {
@@ -86,10 +86,13 @@ async function statsReport(call: Call): Promise<number | undefined> {
     const day = sp ? Math.max(1, Math.ceil((now.getTime() - Date.parse(sp.start)) / 86_400_000)) : 0;
     const span = sp ? Math.round((Date.parse(sp.end) - Date.parse(sp.start)) / 86_400_000) : 0;
     const sprint = sp ? `${sp.id} day ${Math.min(day, span || day)} of ${span || "?"}` : undefined;
-    const ready = mission ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
+    const goal = mission ? { name: mission.name ?? mission.id, closed: mission.scope.closed, total: mission.scope.total, held: mission.holding.held, targets: mission.holding.total } : undefined;
     // `plan` is the old word for the sprint section (NS-512) and `evidence` for the proof section (NS-522): they still run, and are not listed.
     // NS-485: the summary by default; a section, or all of them, on request. Readiness lives in hs readiness.
-    if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now), command);
+    if (o.flags.has("short")) {
+      if (section) throw new Error("--short is one line and takes no section");
+      console.log(summaryShort(s));
+    } else if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(goal ? { goal } : {}) }, now), command);
     else if (section === "all") console.log(render(s, now, undefined, words));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
     else {
@@ -115,14 +118,14 @@ export const command: Command = {
   order: 20,
   mode: "show",
   summary: "where things stand: open work, flow, plan, blockers, the last gates",
-  usage: ["stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags"],
+  usage: ["stats [SECTION] [--days N] [--full] [--short | --json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags"],
   plumbing: { schema: STATS_SCHEMA, json: "object", exits: { 0: "the report was written", 2: "hs failed (a message on stderr)" } },
-  booleans: ["full"],
+  booleans: ["full", "short"],
   reads: ["summary", "items", "sprint"],
   facts: ["receipt"],
   asks: ["item", "item_commit", "item_event"],
   examples: ["stats", "stats register", "stats --days 14"],
-  aspects: { register: "", ready: "mission", work: "register --state open", next: "next", sprint: "", gates: "", proof: "", recent: "", all: "", news: "", attention: "", health: "", doctor: "" },
+  aspects: { register: "", mission: "mission", work: "register --state open", landing: "landing", next: "next", sprint: "", gates: "", proof: "", recent: "", all: "", news: "", attention: "", readiness: "", doctor: "" },
   see: ["next", "repo", "register"],
   run: statsRun,
 };

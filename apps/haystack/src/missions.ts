@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
-import type { Aspect, Frame, Mark } from "./frame.ts";
+import { clause, listed, type Aspect, type Frame, type Mark } from "./frame.ts";
 import { runGate } from "./gate.ts";
 import { notObserved } from "./observation.ts";
 import { reader } from "./fact-reports.ts";
@@ -140,6 +140,32 @@ export const etaText = (eta: MissionView["eta"]): string => {
 /** The one line other reports will lead with (NS-434): `mission m22-beta-r3 keen-otter · on track · ETA 3–4 days · 14/31 scope`. */
 export const missionLine = (v: Pick<MissionView, "id" | "name" | "status" | "eta" | "scope">): string =>
   `mission ${v.id}${v.name ? ` ${v.name}` : ""} · ${v.status} · ETA ${etaText(v.eta)} · ${v.scope.closed}/${v.scope.total} scope`;
+
+/** The mission in counts, for a report that is brief: its name, how far, and what is known of when. What is unknown is left out. */
+export const missionParts = (v: MissionView): string[] => [
+  v.name ?? v.id,
+  ...(v.scope.total ? [`${v.scope.closed} of ${v.scope.total} closed`] : []),
+  ...(v.holding.total ? [`${v.holding.held} of ${v.holding.total} targets hold`] : []),
+  ...(v.status !== "unknown" ? [v.status] : []),
+  ...(v.eta ? [`ETA ${etaText(v.eta)}`] : []),
+];
+
+/** hs mission with no word: the counts, and what does not hold. How each was judged is behind its word (missionFrame). */
+export function missionBrief(v: MissionView): Frame {
+  const short: TargetView[] = v.targets.filter((t) => t.outcome !== "holds");
+  const said = (t: TargetView) => `${t.outcome === "fails" ? "✗" : "?"} ${clause(t.requirement, 60)}`;
+  const newest = v.asks?.recent[0];
+  const aspects: Aspect[] = [
+    ...(v.goal ? [{ name: "goal", value: clause(v.goal, 160) }] : []),
+    ...(v.forced ? [{ name: "forced", value: clause(v.forced.reason, 100) }] : []),
+    { name: "scope", value: v.scope.total ? `${v.scope.closed} of ${v.scope.total} closed` : "no items" },
+    { name: "targets", value: v.targets.length ? `${v.holding.held} of ${v.holding.total} hold` : "none listed", lines: listed(short, said, "mission targets", { most: 4 }) },
+    ...(v.slice ? [{ name: "slice", value: [clause(v.slice.name, 60), `${v.slice.open} of ${v.slice.total} open`, ...(v.slice.defects.length ? [`${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}`] : [])] }] : []),
+    ...(v.asks ? [{ name: "asks", value: [`${v.asks.total}`, ...(newest ? [`newest: ${clause(newest.title, 80)}`] : [])] }] : []),
+    ...(v.eta || v.status !== "unknown" ? [{ name: "eta", value: [etaText(v.eta), ...(v.status !== "unknown" ? [v.status] : [])] }] : []),
+  ];
+  return { name: "MISSION", about: [v.name ?? v.id, ...(v.name ? [v.id] : []), v.started ? `${v.state} since ${v.started}` : v.state, ...(v.target ? [`due ${v.target}`] : [])].join(" · "), aspects };
+}
 
 /** One week of the scope's history, as `weekly-flow` counts it (flow-reports.ts). */
 export interface PaceWeek { closed: number; days: number }

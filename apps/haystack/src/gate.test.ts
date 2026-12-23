@@ -308,7 +308,7 @@ test("NS-421: a committed register source that is gone makes 'no open P0' unknow
     expect(hs(root, "register", "--by", "pri").out).toContain("PARTIAL: b.md");
     const a = hs(root, "attention");
     expect(a.out).toContain("b.md is missing");
-    expect(a.out).not.toContain("Nothing needs you.");
+    expect(a.out).not.toContain("nothing needs you");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -17,7 +17,7 @@ import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
 import { branchRows, gitDirOf, memoized } from "./gitmemo.ts";
 import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
-import { draw, type Aspect, type Frame } from "./frame.ts";
+import { clause, draw, short, type Aspect, type Frame } from "./frame.ts";
 import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 import { gitText } from "./git.ts";
 
@@ -452,20 +452,13 @@ export function activeOf(s: Stats): string {
   return marked || !lanes ? `${marked} active` : `${lanes} active (lanes in flight)`;
 }
 
-/** One plain sentence: what is in flight, what is blocked, and the one thing to do next (NS-522). */
-export function headline(s: Stats): string {
-  const lanes = s.lanes.in_flight.length;
-  const q = s.queue;
-  const flight = lanes ? `${lanes} lane${lanes === 1 ? "" : "s"} in flight` : "no lanes in flight";
-  const landing = [q.landing && `${q.landing} landing`, q.queued && `${q.queued} queued`].filter(Boolean).join(", ");
-  const blocked = q.blocked.length ? `${q.blocked.length} blocked (${q.blocked.slice(0, 2).join(", ")}${q.blocked.length > 2 ? ", …" : ""})` : "nothing blocked";
-  // NS-589: landing work is work: a failed entry, or a branch ahead of trunk, is the next step when the register offers none.
-  const stuck = q.blocked[0];
+/** The one thing to do next, in a line: ranked work, else (NS-589) landing work: a failed entry, or a branch ahead of trunk. */
+export function nextStep(s: Stats): string | undefined {
+  if (s.next[0]) return `${s.next[0].id} ${s.next[0].what}`;
+  if (s.queue.blocked[0]) return `resume or retire ${s.queue.blocked[0]} (hs next)`;
   const unl = s.lanes.unlanded ?? [];
-  const batch = unl.length > 1 ? `next: ${unl.length} branches ahead of trunk: hs landing enqueue ${unl.slice(0, 5).map((b) => b.branch).join(",")}${unl.length > 5 ? ",…" : ""} --batch --apply` : undefined;
-  const branch = unl[0]?.branch;
-  const next = s.next[0] ? `next: ${s.next[0].id}` : stuck ? `next: resume or retire ${stuck} (hs next)` : batch ?? (branch ? `next: hs land ${branch} --dry-run` : "nothing ready to start");
-  return `${[flight, landing].filter(Boolean).join(", ")}; ${blocked}; ${next}`;
+  if (unl.length > 1) return `${unl.length} branches ahead of trunk: hs landing enqueue ${unl.slice(0, 5).map((b) => b.branch).join(",")}${unl.length > 5 ? ",…" : ""} --batch --apply`;
+  return unl[0] && `hs land ${unl[0].branch} --dry-run`;
 }
 
 /** A readiness gate's bar (NS-485: bars are for readiness gates only). */
@@ -491,32 +484,49 @@ export function summary(s: Stats, extra: Parameters<typeof summaryFrame>[1] = {}
   return draw(summaryFrame(s, extra, now));
 }
 
-export function summaryFrame(s: Stats, extra: { sprint?: string; ready?: { held: number; total: number; what: string } } = {}, now = new Date(s.generated_at)): Frame {
-  const up = s.lanes.unpushed;
+const openOf = (s: Stats) => s.register.total - (s.register.by_state.closed ?? 0) - (s.register.by_state.held ?? 0);
+const urgentOf = (s: Stats) => ["P0", "P1"].filter((k) => s.register.open_by_priority[k]).map((k) => `${s.register.open_by_priority[k]} ${k}`);
+
+/** The mission as another report shows it: how far, and whether what it asks holds. */
+export interface Goal { name: string; closed: number; total: number; held: number; targets: number }
+
+export function summaryFrame(s: Stats, extra: { sprint?: string; goal?: Goal } = {}, now = new Date(s.generated_at)): Frame {
   const aspects: Aspect[] = [];
-  if (extra.ready)
-    aspects.push({ name: "ready", value: extra.ready.total ? `${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `${extra.ready.what}: no targets declared yet` });
+  const g = extra.goal;
+  if (g) aspects.push({ name: "mission", value: [g.name, ...(g.total ? [`${g.closed} of ${g.total} closed`] : []), ...(g.targets ? [`${g.held} of ${g.targets} targets hold`] : [])] });
   const r = s.register;
-  const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
-  const unowned = s.register.unowned;
   aspects.push({
     name: "work",
     value: [
-      `${open} open${unowned ? ` (${unowned} with no owner)` : ""}`,
-      ...["P0", "P1"].filter((k) => r.open_by_priority[k]).map((k) => `${r.open_by_priority[k]} ${k}`),
+      `${openOf(s)} open`,
+      ...urgentOf(s),
       ...(s.notes.untriaged ? [`${s.notes.untriaged} note${s.notes.untriaged === 1 ? "" : "s"} to triage`] : []),
       ...(r.faults.length ? [`✗ ${r.faults.length} register fault${r.faults.length === 1 ? "" : "s"} (hs lint)`] : []),
       ...(r.partial?.length ? [`? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)`] : []),
     ],
   });
+  // Said only when something is on its way: "none in flight; nothing blocked" is no news.
+  const q = s.queue;
+  const up = s.lanes.unpushed;
+  const landing = [
+    s.lanes.in_flight.length && `${s.lanes.in_flight.length} lane${s.lanes.in_flight.length === 1 ? "" : "s"} in flight`,
+    q.landing && `${q.landing} landing`,
+    q.queued && `${q.queued} queued`,
+    q.blocked.length && `${q.blocked.length} blocked (${q.blocked.slice(0, 2).join(", ")}${q.blocked.length > 2 ? ", …" : ""})`,
+    up && `${up.trunk} is ${up.ahead} ahead of ${up.upstream}: git push`,
+  ].filter((x): x is string => !!x);
+  if (landing.length) aspects.push({ name: "landing", value: landing });
   const seen = new Set<string>();
-  const gates = s.gates.filter((g) => !seen.has(g.capability) && seen.add(g.capability)).slice(0, 3);
-  aspects.push({ name: "gates", value: gates.length ? gates.map((g) => `${markOf(g)} ${g.capability} ${ago(g.at, now)}${g.behind_head ? " (stale)" : ""}`) : "none run yet: hs verify" });
-  const proof = proofLine(s.evidence);
-  if (proof) aspects.push({ name: "proof", value: `${proof} (hs stats proof)` });
-  if (s.next[0]) aspects.push({ name: "next", value: `${s.next[0].id} ${s.next[0].what}` });
-  return { name: "STATS", about: `${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`, lede: [headline(s), ...(up ? [`${up.trunk} is ${up.ahead} ahead of ${up.upstream}: git push`] : [])], aspects };
+  const gates = s.gates.filter((x) => !seen.has(x.capability) && seen.add(x.capability)).slice(0, 3);
+  aspects.push({ name: "gates", value: gates.length ? gates.map((x) => `${markOf(x)} ${x.capability} ${ago(x.at, now)}${x.behind_head ? " (stale)" : ""}`) : "none run yet: hs verify" });
+  const next = nextStep(s);
+  if (next) aspects.push({ name: "next", value: clause(next, 96) });
+  return { name: "STATS", about: `${titleOf(s)}${extra.sprint ? ` · ${extra.sprint}` : ""}`, aspects };
 }
+
+/** hs stats --short: what is open, how much of it is urgent, what is in flight, and the next item. */
+export const summaryShort = (s: Stats): string =>
+  short([`${openOf(s)} open`, ...urgentOf(s)].join(" · "), !!s.lanes.in_flight.length && `${s.lanes.in_flight.length} lane${s.lanes.in_flight.length === 1 ? "" : "s"}`, !!s.queue.blocked.length && `${s.queue.blocked.length} blocked`, s.next[0] && `next ${s.next[0].id}`);
 
 /** One or more sections in full: `hs stats register`, `hs stats all`. */
 export function render(s: Stats, now = new Date(s.generated_at), only: readonly Section[] = SECTIONS, opts: { full?: boolean; flow?: string[] } = {}): string {

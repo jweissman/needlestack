@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, write
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assertUnderTmp } from "../../../test/safe-git.ts";
-import { briefing, renderBriefing, type BriefingSignals } from "./briefing.ts";
+import { briefing, type BriefingSignals } from "./briefing.ts";
 import { commonDir } from "./lanes.ts";
 import { lockPath } from "./lock.ts";
 import { leaseHome, leaseName } from "./landing-run.ts";
@@ -81,14 +81,9 @@ describe("the next action: one deterministic precedence (NS-369)", () => {
     expect(briefing({ ...quiet, work: { id: "W-1", what: "ranked" } }).next.says).toBe("work W-1: ranked");
   });
 
-  test("the same signals give the same briefing, and it renders as trunk, lanes, queue, gates, next", () => {
+  test("the same signals give the same briefing", () => {
     const b = briefing({ ...quiet, queue: queue(entry("Q-1", "queued")), lanes, gates: stale });
     expect(briefing({ ...quiet, queue: queue(entry("Q-1", "queued")), lanes, gates: stale })).toEqual(b);
-    const lines = renderBriefing(b);
-    expect(lines.map((l) => l.slice(0, 5))).toEqual(["trunk", "lanes", "queue", "gates", "next:", "     "]);
-    expect(lines[0]).toBe("trunk:  green, recorded 1h ago at abc1234");
-    expect(lines[2]).toBe("queue:  1 queued; first Q-1 queued");
-    expect(lines[3]).toBe("gates:  stale at HEAD: land");
   });
 });
 
@@ -128,7 +123,7 @@ describe("hs attention runs nothing heavy (NS-369)", () => {
     const r = repo();
     const text = hs(r.root, "attention");
     expect(text.code).toBe(0);
-    expect(text.out).toContain("trunk:  unknown (hs landing run records it)");
+    expect(text.out).not.toContain("trunk"); // unknown is no news; --json says it
     expect(r.json().trunk.state).toBe("unknown");
     expect(existsSync(r.sentinel)).toBe(false);
   });
@@ -137,7 +132,7 @@ describe("hs attention runs nothing heavy (NS-369)", () => {
     const r = repo();
     r.receipt("repo:trunk", "passed", 0, new Date(Date.now() - 5 * 3_600_000).toISOString());
     expect(r.json().trunk).toMatchObject({ state: "green", task: "trunk" });
-    expect(hs(r.root, "attention").out).toMatch(/trunk:  green, recorded 5h ago/);
+    expect(r.json().trunk.line).toMatch(/green, recorded 5h ago/);
     r.receipt("repo:trunk", "failed", 1, new Date(Date.now() - 3 * 3_600_000).toISOString());
     r.receipt("repo:trunk", "failed", 1, new Date(Date.now() - 1 * 3_600_000).toISOString());
     const t = r.json();
