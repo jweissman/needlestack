@@ -19,7 +19,7 @@ import recorder from "./spec-reads.ts" with { type: "text" };
 import { changeOf, mentions, ranIn, shapeOf, unchangedText, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 
-const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 3];
+export const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 3];
 const TIMEOUT_MS = 30_000;
 const [KEEP_MS, WINDOW_MS, EARNED] = [90 * 86_400_000, 30 * 86_400_000, 10];
 

@@ -13,7 +13,7 @@ export type Asked = Answer & { notes: string[] };
 const HISTORY = new RegExp(`(?<![.\\w])(${[...FACT_TABLES, "source"].join("|")})\\b`, "i");
 const CI = /\b(ci_run|ci_job|test_file|test_case)\b/;
 
-export interface Question { sql: string; params?: Record<string, Value>; /** The tables it names, when the SQL quotes other words like them. */ about?: string }
+export interface Question { sql: string; params?: Record<string, Value>; /** A question that reads the same tables, when the SQL quotes other words like them. */ about?: string }
 
 /** The answers to several questions of one reading: the warehouse is brought up to date once, and each table of what is so now is read once. Undefined where hs keeps no history and it is asked for. */
 export async function askedAll(ctx: RunContext, questions: Question[]): Promise<Asked[] | undefined> {

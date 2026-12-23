@@ -125,6 +125,8 @@ one, and are gone when it is answered. Nothing is kept, so nothing is out of dat
 A [provider](providers.md) whose inputs changed runs first, as it does for `hs pins`; an agent's tool may not start one, so it
 answers from the last accepted result and says at which revision that was.
 
+In a repository of 16,000 files, 4,214 items and 1,124 recorded specs `at-stake` answers in about 2 s and a brief in 1 to 1.6 s (2026-12-22).
+
 `reads` knows only what `hs proofs run` has recorded, so `at-stake` says how many pinned specs it cannot speak for. It is a
 guide to what to run first, not a reason to skip a gate.
 

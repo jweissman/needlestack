@@ -81,7 +81,7 @@ async function tableAsked(call: Call, table: string): Promise<number | undefined
     } catch (e) {
       throw e instanceof q.QuestionError ? e : new q.QuestionError((e as Error).message);
     }
-    return await answer(call, await call.context(), sql, {}, undefined, table, !list("fields"));
+    return await answer(call, await call.context(), sql, {}, undefined, `select * from ${table}`, !list("fields"));
   } catch (e) {
     if (!(e instanceof q.QuestionError)) throw e;
     console.error(`hs facts ${table}: ${e.message}`);
