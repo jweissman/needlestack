@@ -6,7 +6,7 @@ import { asked, report, type Value } from "./asking.ts";
 import type { RunContext } from "./execute.ts";
 import { gitRaw } from "./git.ts";
 import { leading } from "./item-history.ts";
-import { laneHere, readLanes, trunkOf } from "./lanes.ts";
+import { laneHere, readLanes, trunkTip } from "./lanes.ts";
 import { readRegister } from "./register.ts";
 import { termsOf } from "./terms.ts";
 
@@ -30,7 +30,7 @@ export interface Context {
 export async function itemHere(ctx: RunContext): Promise<string | undefined> {
   const here = await laneHere(ctx.root);
   const items = new Set((await readRegister(ctx.root, ctx.config.register)).items.map((i) => i.id));
-  const ahead = gitRaw(ctx.root, "log", "--format=%s", `${trunkOf(ctx.root, ctx.config.land?.trunk)}..HEAD`) ?? "";
+  const ahead = gitRaw(ctx.root, "log", "--format=%s", `${trunkTip(ctx.root, ctx.config.land?.trunk)}..HEAD`) ?? "";
   return [here && (await readLanes(ctx.root)).find((l) => l.id === here)?.item, ...ahead.split("\n").flatMap(leading)].find((i) => i && items.has(i));
 }
 

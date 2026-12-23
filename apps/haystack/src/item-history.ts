@@ -14,7 +14,7 @@ import { gitOk } from "./git.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
 import { blobs, git, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
-import { trunkOf } from "./lanes.ts";
+import { trunkTip } from "./lanes.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
 import { normalize, providerRows } from "./register.ts";
@@ -90,7 +90,7 @@ async function refreshOne(root: string, config: HaystackConfig, name: string, p:
   const kept = readKept(path);
   const have = new Set([...kept.chain.map((v) => v.sha), ...kept.failed]);
   const touching = p.inputs?.length ? ["--", ...p.inputs.map((i) => (i.startsWith("!") ? `:(exclude,glob)${i.slice(1)}` : `:(glob)${i}`))] : [];
-  const log = await git(root, ["log", "--first-parent", `-n${limit}`, "--format=%H%x09%cI%x09%s", trunkOf(root), ...touching]);
+  const log = await git(root, ["log", "--first-parent", `-n${limit}`, "--format=%H%x09%cI%x09%s", trunkTip(root, config.land?.trunk), ...touching]);
   if (!log.ok) return { ok: false, lines: [`${name}: git log failed`] };
   const window = log.out.split("\n").filter(Boolean).reverse().map((l) => { const [sha, at, ...s] = l.split("\t"); return { sha: sha!, at: at!, subject: s.join("\t") }; });
   const wanted = window.filter((c) => !have.has(c.sha));
@@ -198,7 +198,7 @@ export function putEvents(db: Database, source: string, versions: Version[]): vo
 
 /** Brings the trunk's commits, the files they changed, the items they name, what happened to the register's items and the numbers they moved up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
 export async function readTrunk(root: string, config: HaystackConfig, known: Map<string, { head: string }>): Promise<(db: Database, now: string) => void> {
-  const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkOf(root)])).out.trim();
+  const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkTip(root, config.land?.trunk)])).out.trim();
   if (!to) return () => {};
   // Usually nothing moved, and then git is asked nothing more: whether a commit is its own ancestor took 250 ms in a clone with 1,131 packs (NS-709).
   const since = new Map<string, boolean>();

@@ -15,7 +15,7 @@ import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
 import { numberFiles, numbersIn } from "./item-history.ts";
 import { statusZ } from "./gitmemo.ts";
-import { listLanes, trunkOf } from "./lanes.ts";
+import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { collecting, observed, observing } from "./observation.ts";
 import { asksOf } from "./pin-syntax.ts";
@@ -113,7 +113,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   if (wanted.has("changed")) {
     // Two trees compared, then the one status this command has asked for: git walks the files once.
     const how = new Map<string, string>();
-    const base = gitRaw(root, "merge-base", trunkOf(root), "HEAD")?.trim();
+    const base = gitRaw(root, "merge-base", trunkTip(root, config.land?.trunk), "HEAD")?.trim();
     const words = base ? (gitRaw(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD") ?? "").split("\0") : [];
     for (let i = 0; i + 1 < words.length; i += 2) how.set(words[i + 1]!, words[i]!);
     const fields = (statusZ(root) ?? "").split("\0").filter(Boolean);
@@ -130,7 +130,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
   rows.note?.push(...(wanted.has("note") ? await readNotes(root, config.register) : []).map((n) => [n.at, n.author, n.triaged, n.line, n.text]));
   if (wanted.has("lane")) {
     const states = new Map((await readRegister(root, config.register)).items.map((i) => [i.id, i.state as string]));
-    rows.lane.push(...(await listLanes(root, { uncounted: !["ahead", "behind", "done"].some(seen) })).map((l) => [l.id, l.item, l.item && states.get(l.item), l.branch, l.ahead, l.behind, l.done, l.created, l.kind, l.path]));
+    rows.lane.push(...(await listLanes(root, { trunk: config.land?.trunk, uncounted: !["ahead", "behind", "done"].some(seen) })).map((l) => [l.id, l.item, l.item && states.get(l.item), l.branch, l.ahead, l.behind, l.done, l.created, l.kind, l.path]));
   }
   rows.decision?.push(...(wanted.has("decision") ? await readDecisions(root) : []).map((d) => [d.name, d.date, d.title, d.supersedes, d.path]));
   if (wanted.has("finding")) {
@@ -182,7 +182,7 @@ export async function current(context: RunContext, sql: string): Promise<{ fill(
     }
   }
   if (wanted.has("moved")) {
-    const base = gitRaw(root, "merge-base", trunkOf(root), "HEAD")?.trim();
+    const base = gitRaw(root, "merge-base", trunkTip(root, config.land?.trunk), "HEAD")?.trim();
     const read = (text: () => string | undefined) => { try { return numbersIn(JSON.parse(text() ?? "")); } catch { return new Map<string, number>(); } };
     for (const file of base ? numberFiles(config) : []) {
       const was = read(() => gitRaw(root, "show", `${base}:${file}`));

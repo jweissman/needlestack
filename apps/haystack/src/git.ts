@@ -7,6 +7,13 @@ export const gitRaw = (cwd: string, ...args: string[]): string | undefined => {
   return r.exitCode === 0 ? r.stdout.toString() : undefined;
 };
 
+/** gitRaw without waiting: for questions that can be asked at once. */
+export const gitLater = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
+  const p = Bun.spawn(["git", ...args], { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  const out = await new Response(p.stdout).text();
+  return (await p.exited) === 0 ? out : undefined;
+};
+
 /** Trimmed stdout when git exits 0, else undefined. */
 export const gitText = (cwd: string, ...args: string[]): string | undefined => gitRaw(cwd, ...args)?.trim();
 

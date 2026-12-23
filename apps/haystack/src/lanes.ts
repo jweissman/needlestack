@@ -6,9 +6,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { commonDirOf, refExistsFromFiles } from "./gitmemo.ts";
+import { commonDirOf, memoized, refExistsFromFiles } from "./gitmemo.ts";
 import { releaseLeases } from "./leases.ts";
-import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
+import { gitLater, gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 
 export type LaneKind = "clone" | "worktree" | "adopted";
 
@@ -155,6 +155,20 @@ export function trunkOf(root: string, trunk?: string): string {
   return (known ?? !!tryGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/main")) ? "main" : "HEAD";
 }
 
+/**
+ * Where to measure from: the trunk, or its upstream while the local branch is only behind it (NS-724). Kyrie moves its local main to a green
+ * main alone, so a lane cut from origin/main seemed to have changed all that main had not yet taken in: 1,581 files. A trunk with commits of
+ * its own is the trunk, and so is it for everything that moves it (hs land).
+ */
+export function trunkTip(root: string, trunk?: string): string {
+  const name = trunkOf(root, trunk);
+  return memoized(root, `trunkTip\0${name}`, () => {
+    if (name === "HEAD") return tryGit(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") ? "origin/main" : name;
+    const [upstream, track = ""] = (tryGit(root, "for-each-ref", "--format=%(upstream:short)%09%(upstream:track,nobracket)", `refs/heads/${name}`) ?? "").trim().split("\t");
+    return upstream && /^behind \d+$/.test(track) ? upstream : name;
+  });
+}
+
 /** Repository size in bytes: packed and loose objects plus the tracked tree at HEAD. */
 export function repoBytes(root: string): number {
   const counts = Object.fromEntries(
@@ -196,7 +210,7 @@ const count = (cwd: string, range: string) => Number(tryGit(cwd, "rev-list", "--
 export async function listLanes(root: string, opts: LaneOptions = {}): Promise<LaneView[]> {
   const lanes = await readLanes(root);
   if (opts.claimedAhead && !lanes.length) return [];
-  const trunk = trunkOf(root, opts.trunk);
+  const trunk = trunkTip(root, opts.trunk);
   // Compare real paths: on macOS a lane recorded under /var/folders is the worktree git lists under /private/var (NS-259).
   const real = (p: string) => {
     try {
@@ -210,21 +224,25 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
   const integration = real(integrationDir(root));
   for (const w of opts.claimedAhead ? [] : worktrees(root)) {
     if (known.has(real(w.path)) || real(w.path).startsWith(`${integration}/`)) continue;
-    const base = opts.uncounted ? "" : tryGit(root, "merge-base", trunk, w.head)?.trim() ?? "";
-    views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base, created: "", claimed: false });
+    views.push({ id: w.branch ?? w.path, kind: "worktree", branch: w.branch ?? "", path: w.path, base: w.head, created: "", claimed: false });
   }
-  for (const v of opts.uncounted ? [] : views) {
-    if (!existsSync(v.path)) {
-      v.missing = true;
-      continue;
-    }
-    if (!v.base) continue;
-    v.ahead = count(v.path, `${v.base}..HEAD`);
+  if (opts.uncounted) return views.map((v) => (v.claimed ? v : { ...v, base: "" }));
+  const measure = async (v: LaneView) => {
+    if (!v.claimed) v.base = (await gitLater(root, "merge-base", trunk, v.base))?.trim() ?? "";
+    if (!existsSync(v.path)) return void (v.missing = true);
+    if (!v.base) return;
+    const counted = async (cwd: string, range: string) => Number((await gitLater(cwd, "rev-list", "--count", range))?.trim() ?? NaN);
     // A landed lane's commits are on trunk (cherry-picked, squashed or merged): only what came after the landed tip is ahead.
-    if (v.landed && ok(v.path, "merge-base", "--is-ancestor", v.landed.tip, "HEAD")) v.ahead = count(v.path, `${v.landed.tip}..HEAD`);
-    if (opts.claimedAhead && v.ahead) break; // the first lane ahead is the answer `hs next` prints (NS-531)
-    if (!opts.claimedAhead) v.behind = count(root, `${v.base}..${trunk}`);
+    const from = v.landed && (await gitLater(v.path, "merge-base", "--is-ancestor", v.landed.tip, "HEAD")) !== undefined ? v.landed.tip : v.base;
+    [v.ahead, v.behind] = await Promise.all([counted(v.path, `${from}..HEAD`), opts.claimedAhead ? undefined : counted(root, `${v.base}..${trunk}`)]);
+  };
+  if (opts.claimedAhead) {
+    for (const v of views) if ((await measure(v), v.ahead)) break; // the first lane ahead is the answer `hs next` prints (NS-531)
+    return views;
   }
+  // Four lanes at once: git answers each by itself, and waiting for one before asking of the next took 0.9 s for three (NS-728).
+  const waiting = [...views];
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let v = waiting.shift(); v; v = waiting.shift()) await measure(v); }));
   return views;
 }
 
@@ -366,7 +384,7 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
     if (tryGit(lane.path, "rev-parse", "--verify", lane.branch)) git(root, "fetch", "--quiet", lane.path, `+${lane.branch}:${lane.branch}`);
   }
   if (guard) {
-    const why = unlandedReason(root, lane, trunkOf(root, opts.trunk));
+    const why = unlandedReason(root, lane, trunkTip(root, opts.trunk));
     if (why) throw new Error(why);
   }
   if (lane.kind === "worktree" && existsSync(lane.path)) git(root, "worktree", "remove", ...(opts.force ? ["--force"] : []), lane.path);
