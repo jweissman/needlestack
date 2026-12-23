@@ -10,7 +10,7 @@ words, and your own landing script keeps working while you try `hs`'s. `hs` adds
   [If you already have a landing script](#if-you-already-have-a-landing-script) says what it does for a script you
   have and what stays yours;
 - a cheap first gate for CI;
-- health and flow reports;
+- readiness and flow reports;
 - a feature map;
 - grooming help;
 - one door that a person, a script or an agent can use the same way.

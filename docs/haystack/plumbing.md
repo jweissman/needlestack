@@ -44,7 +44,7 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `run` | stream | 1 |
 | `explain` | one document | 1 |
 | `state` | one document | 1 |
-| `stats` | one document | 1 |
+| `stats` | one document | 2 (NS-764: `health` became `readiness`) |
 | `next` | one document (`options`) | 1 |
 | `decide` | one document (`questions`) | 1 |
 | `repo` | one document (`repo --json`) | 1 |

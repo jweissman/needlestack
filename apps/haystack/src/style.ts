@@ -95,3 +95,9 @@ export function styleOutput(argv: string[], env: Record<string, string | undefin
     console.error = (...a: unknown[]) => error(styleText(format(...a)));
   }
 }
+
+/** Progress as ten cells, filled to the percent. */
+export function meter(percent: number, width = 10): string {
+  const full = Math.round((percent / 100) * width);
+  return `${"█".repeat(full)}${"░".repeat(width - full)}`;
+}

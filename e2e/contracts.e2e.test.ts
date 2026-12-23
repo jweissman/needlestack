@@ -101,10 +101,10 @@ describe("a register source that was committed and is gone makes absence unknown
     expect(a.needs).toEqual([{ says: expect.stringContaining("The register is partial"), next: restore() }]);
   });
 
-  test("health is unknown, and lint is an error that names the last commit", async () => {
-    expect((await f.hs("health")).stdout).toContain("no register to read yet");
-    const h = (await f.hs("health", "--json")).json();
-    expect(h.word).toBe("unknown");
+  test("readiness says there is no register, and lint is an error that names the last commit", async () => {
+    expect((await f.hs("readiness")).stdout).toContain("no register to read yet");
+    const r = (await f.hs("readiness", "--json")).json();
+    expect(r).toMatchObject({ items: 0, asked_for: 0 });
     const lint = await f.hs("lint");
     expect(lint.code).not.toBe(0);
     expect(lint.stdout).toContain("missing-source");

@@ -154,7 +154,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   }
   if (json) console.log(JSON.stringify({ ...sp, progress: prog }, null, 2));
   else {
-    const { meter } = await import("../../health.ts");
+    const { meter } = await import("../../style.ts");
     const held = prog.flatMap((p) => p.held);
     const { show } = await import("../../frame.ts");
     // Its streams are words of their own: `hs sprint STREAM` is that stream's items.

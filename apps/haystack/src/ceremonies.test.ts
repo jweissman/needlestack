@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { consult, mindOf, renderFindings, type Finding } from "./doctor.ts";
 import { criticalPaths, renderPaths, sketch, type SketchClient } from "./guru.ts";
-import { health } from "./health.ts";
 import { board, renderBoard } from "./kanban.ts";
 import type { Item } from "./register.ts";
 import { cycle, parseSprint, type Pick, type Stream } from "./sprint.ts";
@@ -20,7 +19,7 @@ test("the board: columns by state with icons, urgent first; by owner when asked"
 
 test("the doctor answers from its findings through a local model, and only says what they say", async () => {
   const findings: Finding[] = [{ check: "P0", verdict: "fail", says: "1 open P0: X-1: stop the line", next: "hs punchlist --why" }];
-  const h = health([item("X-1", { kind: "defect", pri: "P0" })]);
+  const h = { capabilities: [], counts: {}, unplaced: [], notes: [], debt: { open: [], files: [] }, share: 50 } as never;
   let sent: { messages: { role: string; content: string }[] } | undefined;
   const fake = (async (_url: string, init: RequestInit) => {
     sent = JSON.parse(String(init.body));
@@ -52,7 +51,7 @@ test("the guru: the longest chain of open needs per initiative, first step first
   // The sketch goes through the Anthropic SDK's stream; a fake stands in, and the data travels as data.
   let body: { model?: string; thinking?: unknown; messages?: { content: string }[] } = {};
   const client: SketchClient = { messages: { stream: (b) => ((body = b as typeof body), { finalMessage: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: "Decide A-1 first." }] }) as never }) } };
-  expect(await sketch({ project: "x", paths: [p!], health: {}, next: [] }, { client })).toBe("Decide A-1 first.");
+  expect(await sketch({ project: "x", paths: [p!], readiness: {}, next: [] }, { client })).toBe("Decide A-1 first.");
   expect(body.model).toBe("claude-opus-5-5");
   expect(body.thinking).toEqual({ type: "adaptive" });
   expect(body.messages![0]!.content).toContain('"goal":"I-1"');

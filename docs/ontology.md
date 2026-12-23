@@ -145,9 +145,10 @@ A **sprint** is a Markdown file (`docs/sprints/S-N.md`) planned by
 
 People edit the file freely. While a sprint runs, its items rise in the plan.
 
-## Facets and health
+## Facets and readiness
 
-_Added 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md))._
+_Added 2026-12-03 ([each tool alone](decisions/2026-12-03-each-tool-alone.md)); readiness replaced health on 2026-12-23
+([design](design/2026-12-23-readiness.md))._
 
 There is one register. Each item belongs to at most one **facet**:
 
@@ -157,18 +158,26 @@ There is one register. Each item belongs to at most one **facet**:
 | **features** | feature, requirement | #feature |
 | **debt** | debt | #debt, #refactor, #cleanup |
 
-`[health]` in `.haystack` remaps kinds to facets. **Health** is a measure (watched,
-not judged) built from the facets and from cold tests. It is 0–100 for each part,
-and overall with weights 0.32 (defects), 0.28 (features), 0.2 (debt) and 0.2 (cold):
-- **Defects:** open items weighted by priority.
-- **Features:** delivered of promised, and the share of pins that hold.
-  Promised means delivered or committed (see roles below).
-- **Debt:** open debt items, ratchets that regressed, and untriaged notes past ten.
-  With no item ever recorded as debt and nothing else against it, debt is **not tracked**, never 100.
-- **Cold:** whether someone who has never seen the project can do a task in it (`hs help cold`).
+`[health]` in `.haystack` remaps kinds to facets (the table keeps its name).
 
-A facet with nothing to judge it by does not count, and a repository with no
-register is **unknown**.
+**Readiness** puts each capability of the feature map in one **state**, the first that fits. There is no blended score.
+
+| State | The rule |
+| --- | --- |
+| **broken** | an open P0 or P1 defect is in it, or a pin of it does not hold |
+| **quiet** | no item asks for anything there (counted apart, never as ready) |
+| **unbegun** | items ask for it and none is delivered |
+| **partial** | something is delivered, and something it was asked for is still open |
+| **unproven** | all it was asked for is delivered, and no pin holds it, or whether one holds is not known |
+| **ready** | all it was asked for is delivered, and its pins hold |
+
+**Asked for** is an open or closed item of the features facet, or a direction that is in no facet; held and refused items are
+neither. An open P2 or P3 defect does not change the state. The rule is one SQL question, `readiness`
+(`hs facts report readiness`). The **measure** `readiness` is the share of asked-for capabilities that are ready, 0 to 100.
+
+**Debt** is counted beside the states, never graded: items of the debt facet, numbers held in checked-in baseline files,
+and ratchets that slipped. It is **not tracked** only where there is none of these and no item was ever debt.
+**Newcomers** are the cold tests: can someone who has never seen the project do a task in it (`hs help cold`)?
 
 **Roles** (NS-302) say what an item is for. They are read from what the register
 already says, and never kept as a column:
@@ -179,10 +188,8 @@ already says, and never kept as a column:
 | **candidate** | Work that could be done, not yet taken on | any other leaf item, not taken on |
 | **commitment** | Work taken on | state active, in the running sprint, under an active initiative, or `#committed` |
 
-Only commitments and what was delivered count as **promised** in delivery health.
-Candidates are named ("16 candidates not counted"), never counted. A register that
-commits to nothing in any of these ways is read as before, with every open item
-promised. Initiatives frame work and have no role. `hs stats` tallies open items by role.
+Initiatives frame work and have no role. `hs stats` tallies open items by role. Readiness does not read roles: every item
+asked of a capability counts, taken on or not.
 
 ## Procedures
 

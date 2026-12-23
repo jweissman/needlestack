@@ -1,5 +1,4 @@
 import { collecting } from "../../observation.ts";
-import { join } from "node:path";
 import type { Call, Command } from "../registry.ts";
 
 async function baselinesRun(call: Call): Promise<number | undefined> {
@@ -7,22 +6,8 @@ async function baselinesRun(call: Call): Promise<number | undefined> {
   const ctx = collecting(await call.context());
   // Held numbers the repository already checks in (the gists: every JSON baseline, ratchet and census file is
   // bronze evidence), read whether or not hs gates on them; each says whether a [ratchet.*] names it.
-  const { discover } = await import("../../init.ts");
-  const d = await discover(ctx.root);
-  const named = new Set([...Object.values(ctx.config.ratchet ?? {}), ...Object.values(ctx.config.boundary ?? {})].map((r) => r.baseline).filter(Boolean));
-  const numbers = (v: unknown, at = ""): [string, number][] =>
-    typeof v === "number" ? [[at || "value", v]] : v && typeof v === "object" ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => numbers(x, at ? `${at}.${k}` : k)) : [];
-  const rows = [];
-  for (const path of d.baselines) {
-    let held: [string, number][] = [];
-    let valid = true;
-    try {
-      held = numbers(await Bun.file(join(ctx.root, path)).json());
-    } catch {
-      valid = false;
-    }
-    rows.push({ path, valid, gated: named.has(path), held });
-  }
+  const { heldNumbers } = await import("../../init.ts");
+  const rows = await heldNumbers(ctx.root, ctx.config);
   if (json) return console.log(JSON.stringify(rows, null, 2)), 0;
   if (!rows.length) return console.log("no baseline, ratchet or census files found (**/*{baseline,ratchet,census}*.json)"), 0;
   for (const r of rows)

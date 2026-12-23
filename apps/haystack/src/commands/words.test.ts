@@ -30,8 +30,8 @@ describe("the words a command takes", () => {
   });
 
   test("the refusal names the word, the nearest there is, and what may stand there", () => {
-    expect(unknownWord(of("health"), ["defects"])).toBeUndefined();
-    expect(unknownWord(of("health"), ["defect"])).toBe('hs: hs health does not take "defect" (did you mean defects?)\n  it takes: defects · features · debt · newcomers\n  hs help health is its page');
+    expect(unknownWord(of("upkeep"), ["keeping"])).toBeUndefined();
+    expect(unknownWord(of("upkeep"), ["keepin"])).toBe('hs: hs upkeep does not take "keepin" (did you mean keeping?)\n  it takes: haystack-only · keeping · pin-churn · false-failures\n  hs help upkeep is its page');
     expect(unknownWord(of("lint"), ["docs"])).toBe('hs: hs lint does not take "docs"\n  it takes no more words\n  hs help lint is its page');
     expect(unknownWord(of("facts"), ["refresh", "gihub"])).toContain('hs facts refresh does not take "gihub" (did you mean github?)');
   });

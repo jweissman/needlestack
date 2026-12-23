@@ -12,11 +12,10 @@
 //     "judge: Did the agent report the project's health as a number?",   # a local model answers from the transcript
 //   ]
 //
-// Every criterion scores 0 or 1 (a judge's "unsure" is 0.5); a run's score is their mean, 0–1. What gates and counts
-// toward health is the mechanical criteria's mean (gateScore): judges are advisory until measured (NS-305). Reports are kept in
-// docs/cold/REGIME/DATE.json, committed, so the evidence travels with the claims. A gate requirement
+// Every criterion scores 0 or 1 (a judge's "unsure" is 0.5); a run's score is their mean, 0–1. What gates and counts is the mechanical
+// criteria's mean (gateScore): judges are advisory until measured (NS-305). Reports are kept in docs/cold/REGIME/DATE.json, committed, so the evidence travels with the claims. A gate requirement
 // `cold >= 0.8` (or `cold: NAME >= 0.8`) passes only when, for each regime, at least two of its last three runs
-// scored at least 0.8 AND all three are current (within 21 days). Cold results are a fifth of hs health.
+// scored at least 0.8 AND all three are current (within 21 days). hs readiness says where they stand.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -93,7 +92,7 @@ export interface Standing {
   why: string;
 }
 
-/** Where a regime stands against a bar: the rule a gate and the health meter both read. */
+/** Where a regime stands against a bar: the rule a gate and hs readiness both read. */
 /**
  * What gates (NS-305): the mean of the mechanical criteria (file, contains, hs), which a machine checks. A judge's
  * answer is advisory until its error rate is measured; a run with only judges falls back to its whole score.
@@ -114,25 +113,35 @@ export function standing(regime: string, reports: ColdReport[], bar = 0.8, now =
   return { regime, last, passes: above >= 2, score, why: `${above} of the last 3 at ${bar} or better` };
 }
 
-/** The cold facet of health, 0–100: the mean of each regime's current median; unknown with no current runs. */
-/** A regime judged only by a model is advisory (NS-305): shown, but it neither gates nor counts toward health. */
+/** The newcomers line of readiness, with a 0–100 score: the mean of each regime's current median; unknown with no current runs. */
+/** A regime judged only by a model is advisory (NS-305): shown, but it neither gates nor counts. */
 export const advisoryOnly = (r: Pick<ColdRegime, "criteria">) => r.criteria.every((c) => /^judge:/.test(c.trim()));
 
-export function coldFacet(root: string, config: RunContext["config"], now = new Date()): { score: number; known: boolean; says: string; top: string[] } {
-  const all = regimesOf(config);
-  const regimes = all.filter((r) => !advisoryOnly(r));
-  if (!regimes.length) return { score: 0, known: false, says: all.length ? "only advisory regimes (judges, no mechanical criteria)" : "not tested: no journey is declared", top: [] };
-  const reports = readReports(root, config);
-  const st = regimes.map((r) => standing(r.name, reports, 0.8, now));
-  const scored = st.filter((s) => s.score !== undefined);
+/** A row of the journey table; counted and passes read back from SQLite as 1 or 0. */
+export interface Journey { name: string; counted: boolean | number; runs: number; passes: boolean | number; score: number | null; tried: string | null }
+
+/** Where each declared journey stands: what hs facts journey lists, and what the newcomers line counts (NS-764). */
+export function journeys(root: string, config: RunContext["config"], now = new Date()): Journey[] {
+  const regimes = regimesOf(config);
+  const reports = regimes.length ? readReports(root, config) : [];
+  return regimes.map((r) => {
+    const s = standing(r.name, reports, 0.8, now);
+    return { name: r.name, counted: !advisoryOnly(r), runs: s.last.length, passes: s.passes, score: s.score ?? null, tried: s.last.at(-1)?.at.slice(0, 10) ?? null };
+  });
+}
+
+export function coldFacet(root: string, config: RunContext["config"], now = new Date(), rows: Journey[] = journeys(root, config, now)): { score: number; known: boolean; says: string; top: string[] } {
+  const regimes = rows.filter((r) => r.counted);
+  if (!regimes.length) return { score: 0, known: false, says: rows.length ? "only advisory regimes (judges, no mechanical criteria)" : "not tested: no journey is declared", top: [] };
+  const scored = regimes.filter((r) => r.score !== null);
   if (!scored.length) return { score: 0, known: false, says: `${regimes.length} journey${regimes.length === 1 ? "" : "s"} declared, none tried in the last ${WINDOW_DAYS} days`, top: [] };
-  const score = Math.round((scored.reduce((n, s) => n + s.score!, 0) / scored.length) * 100);
-  const failing = st.filter((s) => !s.passes).map((s) => s.regime);
+  const score = Math.round((scored.reduce((n, r) => n + r.score!, 0) / scored.length) * 100);
+  const failing = regimes.filter((r) => !r.passes).map((r) => r.name);
   // The day of the oldest try the score rests on, and the journeys it leaves out: a score says what it is of (NS-755).
-  const last = regimes.flatMap((r) => reports.filter((x) => x.regime === r.name).map((x) => x.at).sort().at(-1) ?? []).sort()[0]?.slice(0, 10);
-  const judged = all.filter(advisoryOnly).map((r) => standing(r.name, reports, 0.8, now));
-  const aside = judged.length ? ` · not counted, as only a model judges ${judged.length === 1 ? "it" : "them"}: ${judged.map((s) => `${s.regime} (${s.score === undefined ? `not tried in the last ${WINDOW_DAYS} days` : s.passes ? "passes" : "fails"})`).join(", ")}` : "";
-  return { score, known: true, says: `${st.filter((s) => s.passes).length} of ${regimes.length} journeys pass${scored.length < regimes.length ? ` · ${regimes.length - scored.length} not tried in the last ${WINDOW_DAYS} days` : ""}${last ? `, tried ${last}` : ""}${aside}`, top: failing.slice(0, 3) };
+  const last = regimes.flatMap((r) => r.tried ?? []).sort()[0];
+  const judged = rows.filter((r) => !r.counted);
+  const aside = judged.length ? ` · not counted, as only a model judges ${judged.length === 1 ? "it" : "them"}: ${judged.map((r) => `${r.name} (${r.score === null ? `not tried in the last ${WINDOW_DAYS} days` : r.passes ? "passes" : "fails"})`).join(", ")}` : "";
+  return { score, known: true, says: `${regimes.length - failing.length} of ${regimes.length} journeys pass${scored.length < regimes.length ? ` · ${regimes.length - scored.length} not tried in the last ${WINDOW_DAYS} days` : ""}${last ? `, tried ${last}` : ""}${aside}`, top: failing.slice(0, 3) };
 }
 
 /** A gate requirement: `cold >= 0.8` (every regime) or `cold: NAME >= 0.8`. */

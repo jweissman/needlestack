@@ -25,7 +25,7 @@ const spec = (n: number) => `test/part${n % 40}/file${n % SIZE.specs}.test.ts`;
 function history(): string {
   const out: string[] = [];
   const file = (path: string, text: string) => out.push(`M 100644 inline ${path}`, `data ${Buffer.byteLength(text)}`, text);
-  const rows = (k: number) => Array.from({ length: SIZE.items }, (_, i) => `| K-${i + 1} | the part ${i % 40} should keep word${i % 300} | ${i % 3 ? "defect" : "requirement"} | ${i < k * 12 ? "closed" : "open"} | P${1 + (i % 3)} | c${i % 300} |`);
+  const rows = (k: number) => Array.from({ length: SIZE.items }, (_, i) => `| K-${i + 1} | the part ${i % 40} should keep word${i % 300} | ${i % 3 ? "defect" : "requirement"} | ${i < k * 12 ? "closed" : "open"} | P${1 + (i % 3)} | c${i % 300} |`).concat("| K-9001 | two parsers read one table | debt | open | P2 | c7 |", "| K-9002 | asked of no part | requirement | open | P2 | gone |");
   const caps = Array.from({ length: 300 }, (_, c) => [`- \`c${c}\` capability ${c}`, ...Array.from({ length: SIZE.specs }, (_, s) => s).filter((s) => s % 300 === c).map((s) => `  - pin: part ${s} holds (K-${s + 1}) → ${spec(s)} › \`holds ${s}\``)].join("\n"));
   for (let n = 0; n < SIZE.commits; n++) {
     const subject = n % 2 ? `K-${1 + (n % SIZE.items)}: change ${n}` : `change ${n}`;
@@ -72,7 +72,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const NEEDS: Record<string, Record<string, string>> = { item: { id: "K-7" }, capability: { id: "c7" }, "context-item": { id: "K-7" }, "context-path": { path: code(3) }, "context-words": { words: '["part","keep"]' }, "slow-reds": { workflow: "ci.yml", event: "push" }, "proves-now": { files: JSON.stringify([spec(1)]) } };
+const NEEDS: Record<string, Record<string, string>> = { item: { id: "K-7" }, capability: { id: "c7" }, "context-item": { id: "K-7" }, "context-path": { path: code(3) }, "context-words": { words: '["part","keep"]' }, "slow-reds": { workflow: "ci.yml", event: "push" }, "proves-now": { files: JSON.stringify([spec(1)]) }, "readiness-items": { id: "c7" }, "readiness-pins": { id: "c7" } };
 
 const CLI = new URL("./cli.ts", import.meta.url).pathname;
 /** What only this machine's own runs and landings, or this branch, would say. Any other answer with nothing in it was not a trial. */

@@ -68,7 +68,7 @@ test("hs stats register shows both, and says which ages are bounds; --json carri
   expect(text).toContain("  oldest     B-7 (≥30d) · A-2 (≥17d) · A-3 (3d)\n");
   expect(text).toMatch(new RegExp(`  ${day(20)} +≥0 +≥0 +5 +0 `));
   expect(text).toContain("0.5 opened and 0.5 closed a week over 2 whole weeks: work not closed holds level\n");
-  expect(JSON.parse(hs("stats", "--json"))).toMatchObject({ schema: 1, pace: { ages: { open: 5, filed: 1, at_least: 2, unknown: 2, guessed: 1, median_days: 17 } } });
+  expect(JSON.parse(hs("stats", "--json"))).toMatchObject({ schema: 2, pace: { ages: { open: 5, filed: 1, at_least: 2, unknown: 2, guessed: 1, median_days: 17 } } });
   // Kept and asked again: the same words.
   expect(hs("stats", "register")).toBe(text);
 });

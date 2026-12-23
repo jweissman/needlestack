@@ -10,6 +10,7 @@ import { EFFECTS, commandForm } from "../../../packages/protocol/src/index.ts";
 import { pinnable } from "./version.ts";
 import { DEFAULT_VERIFY } from "./requirements.ts";
 import { isBuiltin } from "./support-scripts.ts";
+import { leaves } from "./held.ts";
 import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
 
 export interface Discovery {
@@ -324,6 +325,27 @@ async function count(root: string, pattern: string, limit = 1000, listed?: strin
   return out.sort();
 }
 
+/** The files of held numbers: named for it anywhere, and anything in a ratchets/ or baselines/ folder. */
+async function baselineFiles(root: string, listed?: string[]): Promise<string[]> {
+  return [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200, listed)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200, listed))])].sort();
+}
+
+/**
+ * The numbers the repository already checks in, file by file, and whether a [ratchet.*] or a boundary gates each:
+ * what hs ratchets --baselines lists, and what hs readiness counts as debt kept somewhere (NS-764).
+ */
+export async function heldNumbers(root: string, config: { ratchet?: Record<string, { baseline?: string; source?: string }>; boundary?: unknown }): Promise<{ path: string; valid: boolean; gated: boolean; held: [string, number][] }[]> {
+  const boundaries = Object.values((config.boundary ?? {}) as Record<string, { baseline?: string }>);
+  const named = new Set([...Object.values(config.ratchet ?? {}).flatMap((r) => [r.baseline, r.source]), ...boundaries.map((b) => b.baseline)].filter(Boolean));
+  return Promise.all((await baselineFiles(root, await filesOf(root))).map(async (path) => {
+    try {
+      return { path, valid: true, gated: named.has(path), held: leaves(await Bun.file(join(root, path)).json()).map((l): [string, number] => [l.path, l.value]) };
+    } catch {
+      return { path, valid: false, gated: named.has(path), held: [] };
+    }
+  }));
+}
+
 // `run:` steps of a GitHub Actions workflow, single-line or block (`run: |`).
 export function workflowRuns(text: string): string[] {
   const runs: string[] = [];
@@ -440,8 +462,7 @@ export async function discover(root: string): Promise<Discovery> {
     break;
   }
   const tasks = await taskSources(root, listed, wrapper?.path);
-  // Held numbers: files named for it anywhere, and anything in a ratchets/ or baselines/ folder.
-  const baselines = [...new Set([...(await count(root, "**/*{baseline,ratchet,census}*.json", 200, listed)), ...(await count(root, "**/{ratchets,baselines}/*.json", 200, listed))])].sort();
+  const baselines = await baselineFiles(root, listed);
   return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
@@ -815,8 +836,8 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     await Bun.write(join(root, wire.workflow.path), wire.workflow.text);
     console.log(`wrote ${wire.workflow.path}: hs verify on every push and pull request`);
   }
-  // What a newcomer does next (a cold test found newcomers stopped here without ever seeing the meter).
-  console.log("\nnext: hs verify (the cheap gate) · hs health (how the project is, 0–100) · hs ideas (what else hs can hold)");
+  // What a newcomer does next (a cold test found newcomers stopped here without ever seeing readiness).
+  console.log("\nnext: hs verify (the cheap gate) · hs readiness (what of the feature map is ready) · hs ideas (what else hs can hold)");
   return 0;
 }
 

@@ -18,7 +18,7 @@ const WITH: Record<string, { from: string; adds: string[] }> = {
 const PLUMBING = ["source", "key", "digest", "landing", "test_file"];
 /** The column whose words another command takes: what --ids prints. */
 const ID: Record<string, string> = {
-  item: "id", capability: "id", pin: "id", proves: "item", spec: "file", reads: "spec", changed: "path", ratchet: "name", file: "path", moved: "name", lane: "id", decision: "name", sprint_item: "item", file_change: "path", trunk_commit: "sha",
+  item: "id", capability: "id", pin: "id", proves: "item", spec: "file", reads: "spec", changed: "path", ratchet: "name", file: "path", moved: "name", held: "path", journey: "name", lane: "id", decision: "name", sprint_item: "item", file_change: "path", trunk_commit: "sha",
   item_event: "item", item_commit: "item", landing_change: "item", number_event: "name", pin_event: "capability", test_file: "file", test_case: "file", ci_job: "name", receipt: "capability", reading: "name",
 };
 export const idOf = (table: string): string | undefined => ID[table];

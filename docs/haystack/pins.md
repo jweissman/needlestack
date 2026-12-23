@@ -34,7 +34,7 @@ hs pins --run                        # run every pin's proof and record the resu
 ```
 
 **How it composes:**
-- pins feed the **features** facet of `hs stats health` (delivered, and proven);
+- pins are what makes a capability ready in `hs readiness` (delivered, and held);
 - `hs stats proof` (NS-212; NS-522 renamed it from `evidence`, which still runs; the summary line says "N of M claims checked here") reads the atlas, pins, register and receipts, runs nothing, and counts where proof is thin, each count with its rows: tests or files that prove 3+ pins (fragile), pins whose test is gone or renamed, open items whose capability has no pin, open P0-P2 items with no owner (counted on the summary's work line), and the age of the last kept verify evidence with the pins that have no recorded result. Five rows per part; `--full` shows all; `--json` carries it as `evidence`;
 - the tutor's "atlas and pins" lesson;
 - the burnzone: an item in a pinned capability is checkable;

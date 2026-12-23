@@ -186,7 +186,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
       return misconfigured((e as Error).message);
     }
   }
-  // A rule a higher layer owns (cold tests, the meter): registered by handlers.ts, so core never imports upward.
+  // A rule a higher layer owns (cold tests, readiness): registered by handlers.ts, so core never imports upward.
   for (const r of rules) {
     const m = r.match.exec(req);
     if (m) return r.judge(ctx, req, m);

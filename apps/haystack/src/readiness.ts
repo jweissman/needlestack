@@ -1,0 +1,179 @@
+// Readiness (NS-764, docs/design/2026-12-23-readiness.md): each capability of the feature map in one state, the debt and
+// where it is kept, and whether a newcomer gets anywhere. It replaced hs health's one blended number, which nobody could
+// check. The rule for a state is the SQL question `readiness` (readiness-reports.ts): nothing here judges a capability.
+
+import { askedAll, report, type Asked } from "./asking.ts";
+import { coldFacet, type Journey } from "./cold.ts";
+import type { RunContext } from "./execute.ts";
+import type { Frame } from "./frame.ts";
+import { observed } from "./observation.ts";
+import { lastProvided } from "./providers.ts";
+
+/** The states, in the order they are listed. */
+export const STATES = ["ready", "unproven", "partial", "broken", "unbegun", "quiet"] as const;
+export type State = (typeof STATES)[number];
+export const MEANING: Record<State, string> = {
+  ready: "delivered, and its pins hold",
+  unproven: "delivered, and no pin holds it",
+  partial: "part delivered, part still open",
+  broken: "an open P0 or P1 defect, or a pin that does not hold",
+  unbegun: "asked for, nothing delivered",
+  quiet: "no item asks for anything here",
+};
+/** A word the pages use that a reader may not know. */
+export const PIN_IS = "a pin ties a claim to the test that proves it";
+
+export interface Capability {
+  id: string;
+  title: string;
+  section: string;
+  state: State;
+  asked: number;
+  delivered: number;
+  open: number;
+  urgent: number;
+  lesser_defects: number;
+  pins: number;
+  failing: number;
+  unknown: number;
+  ran: number;
+  vouched: number;
+  urgent_ids: string[];
+  failing_ids: string[];
+  open_ids: string[];
+}
+export interface Line { id: string; pri: string; state: string; kind?: string; what: string }
+export interface Debt {
+  /** Items of the debt facet ever recorded, and those open. */
+  recorded: number;
+  open: Line[];
+  /** Checked-in files of held numbers, those with any. */
+  files: { path: string; numbers: number; gated: boolean }[];
+  numbers: number;
+  gated: number;
+  /** Ratchets worse than what they hold. */
+  slipped: string[];
+  /** false: no item was ever debt and no file holds a number, so nobody has looked. */
+  tracked: boolean;
+}
+export interface Readiness {
+  capabilities: Capability[];
+  counts: Record<State, number>;
+  /** Capabilities that items ask something of, how many of those are ready, and the share in whole percent. */
+  asked_for: number;
+  ready: number;
+  share?: number;
+  unplaced: Line[];
+  debt: Debt;
+  newcomers: { known: boolean; says: string; failing: string[] };
+  /** Items in the register at all: none, and there is nothing to judge. */
+  items: number;
+  /** What the rows cannot show, such as a provider's result that is old. */
+  notes: string[];
+}
+
+const words = (v: unknown) => (typeof v === "string" && v ? v.split(" ") : []);
+
+/** Reads only: nothing is run, and a provider gives what it last said. */
+export async function readiness(context: RunContext): Promise<Readiness> {
+  const ctx = observed(context);
+  const answers = await askedAll(ctx, [
+    report(ctx, "readiness"),
+    report(ctx, "readiness-unplaced"),
+    report(ctx, "readiness-debt"),
+    { sql: "select name from ratchet where status = 'regressed' order by name" },
+    { sql: "select count(*) n from item" },
+    // The same tables hs facts gives anyone (NS-764).
+    { sql: "select path, count(*) numbers, max(gated) gated from held group by path order by path" },
+    { sql: "select * from journey" },
+  ]);
+  const [rows, unplaced, debtItems, slipped, count, held, journey] = answers as [Asked, Asked, Asked, Asked, Asked, Asked, Asked];
+  const capabilities = (rows.rows as unknown as (Omit<Capability, "urgent_ids" | "failing_ids" | "open_ids"> & Record<"urgent_ids" | "failing_ids" | "open_ids", string | null>)[]).map(
+    (r): Capability => ({ ...r, urgent_ids: words(r.urgent_ids), failing_ids: words(r.failing_ids), open_ids: words(r.open_ids) }),
+  );
+  const counts = Object.fromEntries(STATES.map((s) => [s, capabilities.filter((c) => c.state === s).length])) as Record<State, number>;
+  const askedFor = capabilities.filter((c) => c.asked).length;
+  const files = held.rows.map((f) => ({ path: String(f.path), numbers: Number(f.numbers), gated: !!f.gated }));
+  const items = debtItems.rows as unknown as (Line & { open: number })[];
+  // A provider's own ratchets are as it last gave them: a read starts no provider.
+  const worse = [...new Set([...slipped.rows.map((r) => String(r.name)), ...lastProvided(ctx.root, ctx.config).flatMap((p) => (p.ratchets ?? []).filter((x) => (x.direction === "lower" ? x.value > x.held : x.value < x.held)).map((x) => `${p.provider}/${x.name}`))])].sort();
+  const debt: Debt = {
+    recorded: items.length,
+    open: items.filter((i) => i.open).map(({ id, pri, state, what }) => ({ id, pri, state, what })),
+    files,
+    numbers: files.reduce((n, f) => n + f.numbers, 0),
+    gated: files.filter((f) => f.gated).length,
+    slipped: worse,
+    tracked: items.length > 0 || files.length > 0 || worse.length > 0,
+  };
+  const cold = coldFacet(ctx.root, ctx.config, new Date(), journey.rows as unknown as Journey[]);
+  return {
+    capabilities,
+    counts,
+    asked_for: askedFor,
+    ready: counts.ready,
+    ...(askedFor ? { share: Math.floor((100 * counts.ready) / askedFor) } : {}),
+    unplaced: unplaced.rows as unknown as Line[],
+    debt,
+    newcomers: { known: cold.known, says: cold.says, failing: cold.top },
+    items: Number(count.rows[0]?.n ?? 0),
+    notes: rows.notes.filter((n) => !n.startsWith("current state:") && !n.startsWith("a provider's ratchets")),
+  };
+}
+
+/** The counts without the lists, for a report that only mentions readiness. */
+export function summaryOf(r: Readiness) {
+  const { capabilities: _, unplaced, debt, notes: __, ...rest } = r;
+  return { ...rest, unplaced: unplaced.length, debt: { recorded: debt.recorded, open: debt.open.length, files: debt.files.length, numbers: debt.numbers, gated: debt.gated, slipped: debt.slipped, tracked: debt.tracked } };
+}
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const headline = (r: Readiness) => (r.asked_for ? `${r.ready} of ${plural(r.asked_for, "capability", "capabilities")} ${r.ready === 1 || r.asked_for === 1 ? "is" : "are"} ready` : "no capability has anything asked of it yet");
+export const NO_REGISTER = "no register to read yet (hs init finds or starts one)";
+
+/** By what the pins of these capabilities hold: told apart, since a test that is only named has shown nothing (NS-750). */
+export function heldBy(of: Capability[]): string[] {
+  const sum = (k: "pins" | "ran" | "vouched" | "failing" | "unknown") => of.reduce((n, c) => n + c[k], 0);
+  const named = sum("pins") - sum("ran") - sum("vouched") - sum("failing") - sum("unknown");
+  return [
+    sum("ran") || !sum("vouched") ? `${sum("ran")} ran here` : "",
+    sum("vouched") ? `${sum("vouched")} vouched for by their provider` : "",
+    named ? `${named} only ${named === 1 ? "names" : "name"} a test that is there` : "",
+    sum("failing") ? `${sum("failing")} ${sum("failing") === 1 ? "does" : "do"} not hold` : "",
+    sum("unknown") ? `${sum("unknown")} not known` : "",
+  ].filter(Boolean);
+}
+
+export function debtSays(d: Debt): string[] {
+  if (!d.tracked) return ["not tracked: no item was ever filed as debt, and no checked-in file holds numbers"];
+  return [
+    d.open.length ? `${plural(d.open.length, "item")} open` : d.recorded ? `no item open, of ${d.recorded} filed` : "no item filed as debt",
+    d.files.length ? `${plural(d.numbers, "number")} held in ${plural(d.files.length, "baseline file")}, ${d.gated} of them checked by a ratchet` : "no file of held numbers",
+    `${plural(d.slipped.length, "ratchet")} slipped`,
+  ];
+}
+
+/** The whole report: every state a word, with a few of its capabilities. */
+export function overview(r: Readiness, about: string): Frame {
+  if (!r.items) return { name: "READINESS", about: NO_REGISTER, aspects: [] };
+  const few = (ids: string[], n = 3) => (ids.length ? `${ids.slice(0, n).join(" ")}${ids.length > n ? " …" : ""}` : "");
+  const wide = String(Math.max(...Object.values(r.counts), r.unplaced.length)).length + 2;
+  const say = (n: number, meaning: string, ids = "") => `${String(n).padEnd(wide)}${meaning}${ids ? `: ${ids}` : ""}`;
+  const ready = r.capabilities.filter((c) => c.state === "ready");
+  return {
+    name: "READINESS",
+    about: `${headline(r)}  ${about}`,
+    aspects: [
+      ...STATES.map((s) => ({
+        name: s,
+        value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))),
+        ...(s === "ready" ? { lines: [`${PIN_IS}${ready.length ? `; theirs: ${heldBy(ready).join(", ")}` : ""}`] } : {}),
+      })),
+      ...(r.unplaced.length ? [{ name: "unplaced", value: say(r.unplaced.length, `${r.unplaced.length === 1 ? "item" : "items"} no capability claims, so not judged here`) }] : []),
+      { name: "debt", value: debtSays(r.debt), ...(r.debt.tracked ? { lines: ["a ratchet holds a number so that it may only get better"] } : {}) },
+      { name: "newcomers", value: r.newcomers.says },
+      { name: "more", value: "hs readiness WORD lists a word on the left · hs readiness CAPABILITY opens one" },
+    ],
+    after: r.notes,
+  };
+}

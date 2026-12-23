@@ -27,7 +27,7 @@ A try is one file, `docs/cold/adopt-kestrel/DATE.json`, committed with the code 
   "criteria": [{ "criterion": "hs verify", "kind": "check", "value": 1, "why": "exit 0" }] }
 ```
 
-`hs health` then says how many journeys pass.
+`hs readiness` then says how many journeys pass.
 
 **Criteria are a rubric:** several lenses, each scored 0 or 1 (a judge's
 "unsure" is 0.5), averaged into one score from 0 to 1. The vocabulary is closed:
@@ -41,9 +41,8 @@ A try is one file, `docs/cold/adopt-kestrel/DATE.json`, committed with the code 
 
 **The bar.** A regime passes at 0.8 when at least two of its last three runs
 scored 0.8 or better, **and** all three are within 21 days. Old good news
-doesn't count. Two ways to gate on it:
-- `cold >= 0.8` (every regime) or `cold: NAME >= 0.8`, directly;
-- `health >= 70` on the meter, which counts cold tests as a fifth.
+doesn't count. To gate on it:
+`cold >= 0.8` (every regime) or `cold: NAME >= 0.8`.
 
 **Why it matters alone.** It's the honest answer to "would anyone use this?",
 asked every few days by someone who has never seen the project. Dogfooding
@@ -54,14 +53,14 @@ about a minute each.
 **First results (2026-12-03, gpt-oss-20b through codex, no frontier):**
 - **adopt-kestrel, 83%.** It set hs up correctly from hs's own guidance alone
   (`hs`, `hs init`, `hs init --apply`, `hs verify`), with no invented commands,
-  but never looked at the meter. Fix: `hs init --apply` now ends by pointing
-  to `hs stats health`.
+  but never looked at the health meter (since replaced by `hs readiness`). Fix: `hs init --apply` now ends by pointing
+  to the report now called `hs readiness`.
 - **read-orchard, 75%.** It found OR-5 and the health score, but ran past the
   five lines it was asked for. It also claimed two things that weren't so,
   which the judge missed: judges need grounding too.
 
 **On words.** `measure` is the one word for a number with history; `metric`
 survives only as a quiet alias for old configurations. A *meter* is a measure
-made of parts: health is one. A *rubric* is how one judgement is scored from
+made of parts. A *rubric* is how one judgement is scored from
 several lenses: cold criteria are one. Neither is a new configuration concept
 yet; each is a way to read something that already exists.

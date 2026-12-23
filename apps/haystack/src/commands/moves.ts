@@ -15,7 +15,8 @@ export interface Move {
 }
 
 export const MOVES: Move[] = [
-  ...["news", "attention", "health", "doctor"].map((t) => ({ host: "stats", word: t, target: t })),
+  // NS-764: hs health became hs readiness, and both of its old names still run it.
+  ...["news", "attention", "health", "doctor"].map((t) => ({ host: "stats", word: t, target: t === "health" ? "readiness" : t })),
   ...["kanban", "punchlist", "streams", "epics", "tidy", "burnzone"].map((t) => ({ host: "register", word: t, target: t })),
   ...["initiatives"].map((t) => ({ host: "sprint", word: t, target: t })),
   { host: "ratchet", flag: "trend", target: "trend" },

@@ -51,7 +51,7 @@ export async function lessons(ctx: RunContext): Promise<Lesson[]> {
     { widget: "gate", learned: !!Object.keys(c.gate ?? {}).length, why: "A named list of requirements: what must hold before landing, the same locally and in CI.", try: '[gate.land]\nrequires = ["verify", "no open P0", "support:test"]', check: "hs gate land" },
     { widget: "streams", learned: !!Object.keys((c as { stream?: object }).stream ?? {}).length, why: "The backlog in work streams, each a selector, so sprints can be planned per stream.", try: '[stream.quality]\nwhere = "facet = defects or facet = debt"\n\n[stream.product]\nwhere = "facet = features"', check: "hs streams" },
     { widget: "sprint", learned: existsSync(join(ctx.root, (c as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints")), why: "Two weeks of the most severe, most widespread work per stream; hs ranks it, you edit it, hs sprint cycle closes it.", try: "hs sprint plan --apply", check: "hs sprint" },
-    { widget: "health", learned: items.some((i) => i.kind === "debt" || (i.tags ?? []).some((t) => /debt|refactor/.test(t))), why: "The meter reads defects, features and debt. Debt it cannot see is debt it cannot weigh: file it as kind debt or #debt.", try: 'hs register add --id XX-2 --kind debt --what "the module everyone is afraid of" --apply', check: "hs health" },
+    { widget: "readiness", learned: items.some((i) => i.kind === "debt" || (i.tags ?? []).some((t) => /debt|refactor/.test(t))), why: "Readiness says what of the feature map is ready and where debt is kept. Debt that nobody files it cannot name: file it as kind debt or #debt.", try: 'hs register add --id XX-2 --kind debt --what "the module everyone is afraid of" --apply', check: "hs readiness debt" },
   ];
 }
 

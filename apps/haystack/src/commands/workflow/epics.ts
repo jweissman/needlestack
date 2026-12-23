@@ -15,7 +15,7 @@ async function epicsRun(call: Call): Promise<number | undefined> {
   const view = viewOf(ctx.config);
   const report = E.epicsReport(facts.items, E.epicsOf(ctx.config, facts.items), view.epics!);
   if (json) return console.log(JSON.stringify(report, null, 2)), 0;
-  const { meter } = await import("../../health.ts");
+  const { meter } = await import("../../style.ts");
   const name = Math.max(8, ...report.epics.map((e) => e.name.length));
   for (const e of report.epics)
     console.log(`${e.name.padEnd(name)} ${meter(e.percent)} ${String(e.percent).padStart(3)}%  ${e.closed}/${e.total} closed${refused(e.refused)} · ${e.open} open · ${e.active} active · ${e.held} held${e.about ? `  ${e.about}` : ""}`);

@@ -5,11 +5,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { health } from "./health.ts";
 import { blocking, describe, initiativeProblems, judge, missedTwice, parsePerSprint, type ReadingLike } from "./initiatives.ts";
 import { recordReading } from "./measure.ts";
 import { DEFAULT_QUESTIONS } from "./sprint-retro.ts";
-import { projectHealth } from "./health.ts";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -59,7 +57,7 @@ test("lint problems: an unparseable delta and a measure that is not declared", (
   expect(problems[1]!.message).toContain('measure "nope"');
 });
 
-test("missed two sprints running counts against health: a debt term and a health line", () => {
+test("missed two sprints running is told apart from once, and from unknown", () => {
   const cfg = { initiative: { lean: { measure: "lines", per_sprint: "-2%" } } } as never;
   const rs = [r("lines", "2026-11-01", 1000), r("lines", "2026-11-14", 995), r("lines", "2026-11-15", 995), r("lines", "2026-11-28", 990)];
   expect(missedTwice(cfg, [S1, S2], rs)).toEqual(["lean"]);
@@ -68,12 +66,6 @@ test("missed two sprints running counts against health: a debt term and a health
   // An unknown is not a miss; a running sprint is not judged yet.
   expect(missedTwice(cfg, [S1, S2], [])).toEqual([]);
   expect(missedTwice(cfg, [S1, S2, S3], rs)).toEqual(["lean"]);
-  const items = [{ id: "D-1", what: "d", kind: "debt", state: "open", pri: "P2", needs: [], section: "", source: "r.md", line: 1 }] as never;
-  const plain = health(items);
-  const worse = health(items, { missedInitiatives: ["lean"] });
-  expect(worse.facets.debt.score).toBeLessThan(plain.facets.debt.score);
-  expect(worse.facets.debt.says).toContain("1 initiative missed two sprints running (lean)");
-  expect(plain.facets.debt.says).not.toContain("initiative");
 });
 
 // ---- the CLI, in a repository ----
@@ -164,12 +156,3 @@ test("sprint cycle: no reading at the sprint's start is unknown and refuses, nev
   expect(readFileSync(join(root, "docs/sprints/S-1.md"), "utf8")).not.toContain("Forced close");
 });
 
-test("health reads the sprints: a miss in each of the last two closed sprints is a line in the debt facet", async () => {
-  fixture([]);
-  const rows: [number, number][] = [[40, 1000], [27, 995], [26, 995], [13, 990]];
-  for (const [ago, value] of rows) recordReading(root, { kind: "measure", name: "lines", at: `${day(ago)}T12:00:00.000Z`, revision: "abc", value, cached: false });
-  write("docs/sprints/S-1.md", `# Sprint S-1: ${day(40)} → ${day(27)}\n\n## all\n\n- [ ] **R-1** P2 feature: one\n\n## Review\n\n_Closed on ${day(27)} by \`hs sprint cycle\`._\n`);
-  write("docs/sprints/S-2.md", `# Sprint S-2: ${day(26)} → ${day(13)}\n\n## all\n\n- [ ] **R-1** P2 feature: one\n\n## Review\n\n_Closed on ${day(13)} by \`hs sprint cycle\`._\n`);
-  const h = await projectHealth(root, await readHaystackConfig(root));
-  expect(h.facets.debt.says).toContain("1 initiative missed two sprints running (lean)");
-});

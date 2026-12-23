@@ -1,4 +1,4 @@
-// The three facets of one register (health.ts weighs them; sprints and plans sort by them). An item's facet comes
+// The three facets of one register (readiness reads them; sprints and plans sort by them). An item's facet comes
 // from its kind (defect, friction → defects; feature, requirement → features; debt → debt) or, for registers that tag
 // rather than kind, a hashtag (#bug, #feature, #debt). A repository may say otherwise: [health] defects = [...].
 

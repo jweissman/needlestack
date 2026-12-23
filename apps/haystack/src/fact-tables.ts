@@ -6,10 +6,15 @@ export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "
 
 export const CURRENT = {
   /** components, epics, tags and needs hold several words; facet, stream and epics are worked out as `hs register --where` does. */
-  item: "id, pri, state, kind, capability, components, stream, facet, epics, tags, needs, initiative, owner, section, source, line, what",
+  /** disposition: why it was closed, where the register says (empty: delivered). */
+  item: "id, pri, state, kind, capability, components, stream, facet, epics, tags, needs, initiative, owner, section, source, line, what, disposition",
   capability: "id, title, section, status",
-  /** asks: what the claim is about, by its words: limit, agreement, budget, condition or presence. */
-  pin: "capability, spec, test, provider, claim, id, asks",
+  /**
+   * asks: what the claim is about, by its words: limit, agreement, budget, condition or presence. holds: 1 or 0 as hs pins
+   * judges it without running it, empty when a provider has said nothing of it; held_by: run (its tests ran here and
+   * passed), name (a test of that name is there) or provider (its provider says so); fault: why it does not hold (NS-764).
+   */
+  pin: "capability, spec, test, provider, claim, id, asks, holds, held_by, fault",
   /** Which specs prove an item. how: id (the pin is the item's own) or named (the pin's claim, spec or test names it). */
   proves: "item, pin, spec, test, how",
   /** baseline: the file its held value is kept in. */
@@ -41,6 +46,13 @@ export const CURRENT = {
   moved: "file, name, was, value",
   /** The words each thing can be found by (terms.ts). kind: item (what it says), pin (its claim), document (its title) or file (its name and folder). */
   term: "kind, id, term",
+  /** Each number the repository checks in (JSON baseline, ratchet and census files). gated: 1 if a ratchet or boundary checks its file (NS-764). */
+  held: "path, name, value, gated",
+  /**
+   * Each cold journey declared and where it stands. counted: 0 if only a model judges it; runs: of the last three, how many
+   * are kept; passes: 1 or 0; score: the median of the current ones, 0 to 1; tried: the day of the newest run (NS-764).
+   */
+  journey: "name, counted, runs, passes, score, tried",
 };
 export type Name = keyof typeof CURRENT;
 /** Columns that hold several words. */

@@ -80,26 +80,6 @@ test("the CI comment reads the envelope: an unmeasured ratchet is '?', and the t
   expect(tally({ schema: 1, revision: "x", created: "", observations: [], verdicts: [] }).holds).toBe(0);
 });
 
-test("health reads verify's kept evidence at a clean HEAD, and the sources otherwise", async () => {
-  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", ...a], { cwd: root });
-  git("add", "-A");
-  git("commit", "-qm", "start");
-  const { revisionOf } = await import("./execute.ts");
-  const c = config({ broken: { command: "exit 3", compare: "nonincreasing", baseline: "low.json" } });
-  const clean: RunContext = { ...ctx(c), revision: await revisionOf(root) };
-  await verify(clean);
-  const { projectHealth, renderHealth } = await import("./health.ts");
-  const h = await projectHealth(root, c);
-  expect(h.read).toBe(`verify's evidence at ${clean.revision}`);
-  // The ratchet that could not run is said, not scored as slipped.
-  expect(h.facets.debt.says).toContain("1 unmeasured");
-  expect(h.facets.debt.says).not.toContain("slipped");
-  expect(renderHealth(h)).toContain(`read from verify's evidence at ${clean.revision}`);
-  // A change since: the kept evidence no longer speaks for HEAD, so health reads the sources.
-  writeFileSync(join(root, "register.md"), "| id | what | kind | state | pri |\n| --- | --- | --- | --- | --- |\n| X-1 | a thing | defect | closed | P2 |\n");
-  expect((await projectHealth(root, c)).read).toBeUndefined();
-});
-
 test("failure classes: the product, a broken check and a refusing sandbox are told apart, each with its next command (NS-324)", async () => {
   const { causeOf } = await import("./evidence.ts");
   expect(["provider specs exited 2: x", "timed out after 5s", "refused by the sandbox (operation not permitted), not a failing test", "killed by SIGTERM, not a failing test", "refused: no grant for repo:deploy"].map(causeOf)).toEqual([

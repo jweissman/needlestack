@@ -6,8 +6,8 @@ script) and answers: what is wrong, what is next, what holds, how healthy is it.
 It needs no server and no other tool.
 
 ```sh
-hs stats            # where things stand; the first line is the health meter
-hs health           # defects, features, debt: 0–100 each, and why
+hs stats            # where things stand
+hs readiness        # each capability of the feature map in one state, the debt, newcomers
 hs punchlist --why  # open defects in work order
 hs verify           # the cheap first gate: register, pins, ratchets
 hs kanban           # the register as a board (--by owner|initiative|stream, --sprint)

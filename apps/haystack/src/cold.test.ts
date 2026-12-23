@@ -3,8 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coldFacet, coldRule, gateScore, readReports, standing, type ColdReport } from "./cold.ts";
-import { health } from "./health.ts";
-import type { Item } from "./register.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-cold-"))));
@@ -28,7 +26,7 @@ test("a regime passes when two of its last three runs reach the bar and all thre
   expect(standing("a", [report("a", 0.9, 30), report("a", 0.9, 5), report("a", 0.9, 1)], 0.8, now)).toMatchObject({ passes: false, why: "1 of the last 3 runs are older than 21 days" });
 });
 
-test("cold reports feed a gate (cold >= 0.8) and a fifth of the health meter", () => {
+test("cold reports feed a gate (cold >= 0.8) and readiness's newcomers line", () => {
   [report("adopt", 0.6, 9), report("adopt", 0.9, 4), report("adopt", 0.8, 1)].forEach(write);
   expect(readReports(root, config)).toHaveLength(3);
   expect(coldRule("cold >= 0.8", root, config, now)).toEqual({ ok: true, detail: "adopt: 2 of the last 3 at 0.8 or better" });
@@ -39,11 +37,6 @@ test("cold reports feed a gate (cold >= 0.8) and a fifth of the health meter", (
   // A journey only a model judges is out of the score, and is named (NS-755).
   const both = { cold: { adopt: { prompt: "p", criteria: ["file x"] }, read: { prompt: "p", criteria: ["judge: right?"] } } } as never;
   expect(coldFacet(root, both, now)).toMatchObject({ score: 80, says: "1 of 1 journeys pass, tried 2026-12-19 · not counted, as only a model judges it: read (not tried in the last 21 days)" });
-  // In the meter: a weak cold result pulls a clean register down; with no regimes the other parts share its weight.
-  const items = [{ id: "A-1", what: "x", kind: "feature", state: "closed", pri: "P2", needs: [], tags: [] }] as unknown as Item[];
-  expect(health(items).score).toBe(100);
-  // A fifth of the meter: 100 everywhere else and 30 cold is 100 − 0.2 × 70 (a debt item, closed, so that debt is judged: NS-744).
-  expect(health([...items, { ...items[0]!, id: "A-2", kind: "debt" }], { cold: { score: 30, known: true, says: "", top: [] } }).score).toBe(86);
 });
 
 test("models advise, mechanisms gate: a run's gate score is its mechanical criteria; a judges-only regime is advisory", () => {

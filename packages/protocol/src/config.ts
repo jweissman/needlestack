@@ -459,7 +459,7 @@ export interface HaystackConfig {
   pins?: { quarantine?: string };
   /** NS-541: a queue kept elsewhere that `hs landing` shows beside its own. Read only; nothing hs does writes to it. */
   landing?: { /** What hs news says of the trunk. */ trunk_status?: string; external?: { command?: Command; shell?: boolean; /** seconds; default 30 */ timeout?: number } };
-  /** Which register kinds count toward each facet of `hs health` (defaults: defect/friction, feature/requirement, debt). */
+  /** Which register kinds count toward each facet (hs readiness, sprints and plans read them) (defaults: defect/friction, feature/requirement, debt). */
   health?: { defects?: string[]; features?: string[]; debt?: string[] };
   /** Module boundaries: which parts may import which, and cycles; a ratchet over the set of violations (hs boundaries). */
   boundary?: Record<string, { modules: Record<string, string | string[]>; allow?: Record<string, string[]>; files?: string[]; ignore?: string[]; types?: boolean; baseline?: string; language?: string; roots?: string[];

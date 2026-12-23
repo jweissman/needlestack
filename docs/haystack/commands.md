@@ -11,6 +11,7 @@ where things stand, and what to do about it
 - [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
 - [`hs context`](#hs-context): the brief before work on an item, a path or some words: its proofs, the files it will likely touch, earlier attempts, what names it, each with its source
+- [`hs readiness`](#hs-readiness): what of the feature map is ready: each capability's state, the debt and where it is kept, newcomers
 - [`hs handoffs`](#hs-handoffs): times a person stepped in on an agent's work, per agent and task kind
 
 ## register
@@ -136,7 +137,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
             hs next --json
   words     fix, plan, ship, decide, learn
   see also  hs stats, hs verify, hs register
-  near      hs context, hs handoffs
+  near      hs context, hs readiness, hs handoffs
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the steps were written (or none was needed)
             2  hs failed (a message on stderr)
@@ -149,11 +150,11 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
 
   hs stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)
                                            shows that part in full (reads only: never runs a gate)
-  hs stats news|attention|health|doctor    what changed, what needs you, the meter, the checks: each the command it was, with its flags
+  hs stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags
 
   family    status: where things stand, and what to do about it
   mode      show: reads only
-  needs     kernel summary, items, sprint · facts item, item_commit, item_event · no plumbing gives health
+  needs     kernel summary, items, sprint · facts item, item_commit, item_event
   tables    receipt: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs stats
@@ -161,8 +162,8 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
             hs stats --days 14
   words     register, ready (hs mission), work (hs register --state open), next (hs next), sprint, gates, proof, recent, all, news, attention, health, doctor
   see also  hs next, hs repo, hs register
-  near      hs context, hs handoffs
-  surface   plumbing: --json carries "schema": 1 at the top level
+  near      hs context, hs readiness, hs handoffs
+  surface   plumbing: --json carries "schema": 2 at the top level
   exits     0  the report was written
             2  hs failed (a message on stderr)
 ```
@@ -1057,7 +1058,32 @@ hs context — the brief before work on an item, a path or some words: its proof
             hs context apps/haystack/src/land.ts
             hs context landing refused config
   see also  hs register, hs facts, hs assess
-  near      hs next, hs stats, hs handoffs
+  near      hs next, hs stats, hs readiness, hs handoffs
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs readiness
+
+```
+hs readiness — what of the feature map is ready: each capability's state, the debt and where it is kept, newcomers
+
+  hs readiness [--json]                    each capability in one state (ready, unproven, partial, broken, unbegun, quiet), counted,
+                                           with the debt and where it is kept, and whether newcomers get anywhere (reads only)
+  hs readiness [WORD] [PART] [--all] [--json]   one state's capabilities, or debt, unplaced or newcomers; a capability's name opens it
+                                           (--all: the whole of a long list)
+
+  family    status: where things stand, and what to do about it
+  mode      show: reads only
+  needs     facts item, capability, pin, ratchet, held, journey
+
+  examples  hs readiness
+            hs readiness broken
+            hs readiness debt
+  ids       --ids prints the ids alone, one a line (hs readiness, hs readiness ready, hs readiness unproven, hs readiness partial, hs readiness broken, hs readiness unbegun, hs readiness quiet, hs readiness unplaced, hs readiness debt); a command that takes ids reads them from stdin as -
+  words     ready, unproven, partial, broken, unbegun, quiet, unplaced, debt, newcomers
+  see also  hs atlas, hs stats, hs next
+  near      hs context, hs handoffs
+  aliases   health
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1133,7 +1159,7 @@ hs handoffs — times a person stepped in on an agent's work, per agent and task
   examples  hs handoffs
             hs handoffs --count
   see also  hs notes, hs stats
-  near      hs next, hs context
+  near      hs next, hs context, hs readiness
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

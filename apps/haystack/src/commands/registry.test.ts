@@ -7,7 +7,6 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { IDEAS, START, TOPICS, topicOf } from "./texts.ts";
-import { LABEL } from "../health.ts";
 import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
@@ -315,13 +314,14 @@ test("an unknown command is one line: the nearest command if any, and where the 
   const far = cli("qqqqqqqq");
   expect(far.stderr.toString().trim()).toBe('hs: no command or support task "qqqqqqqq"; hs help lists every command');
   expect(START).not.toContain("hs health ");
+  expect(START).toContain("hs readiness");
   expect(START).not.toContain("docs/haystack.md");
 });
 
 test("NS-744: every idea hs names is explained by hs help WORD, WORD help and WORD --help: a command's page or a topic", () => {
   const named = [...IDEAS.matchAll(/^  ([a-z]+) {2,}\S/gm)].map((m) => m[1]!);
   expect(named).toContain("boundary");
-  for (const w of [...named, ...Object.values(LABEL), ...Object.keys(LABEL), ...Object.keys(TOPICS)]) expect([w, !!(COMMANDS.find(w) ?? topicOf(w))]).toEqual([w, true]);
+  for (const w of [...named, "defects", "features", "debt", "newcomers", "cold", ...Object.keys(TOPICS)]) expect([w, !!(COMMANDS.find(w) ?? topicOf(w))]).toEqual([w, true]);
   // A topic is never shadowed by a command, or nobody would read it.
   for (const w of Object.keys(TOPICS)) expect([w, COMMANDS.find(w)?.name]).toEqual([w, undefined]);
   const hs = (...a: string[]) => {

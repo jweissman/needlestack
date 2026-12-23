@@ -91,13 +91,18 @@ export function loadHandlers(): void {
       return { passed: r.ok, detail: [r.detail] };
     },
   });
-  // The meter itself: `health >= 70`, which counts cold tests as a fifth.
+  // The share of asked-for capabilities that are ready (readiness.ts): `readiness >= 60`.
   rule({
-    match: /^health\s*>=\s*(\d+)$/,
+    match: /^readiness\s*>=\s*(\d+)$/,
     judge: async (ctx, _req, m) => {
-      const { projectHealth } = await import("./health.ts");
-      const h = await projectHealth(ctx.root, ctx.config);
-      return { passed: h.word !== "unknown" && h.score >= Number(m[1]), detail: [`health ${h.score} (${h.word})`] };
+      const { headline, readiness } = await import("./readiness.ts");
+      const r = await readiness(ctx);
+      return { passed: r.share !== undefined && r.share >= Number(m[1]), detail: [r.share === undefined ? headline(r) : `readiness ${r.share}: ${headline(r)}`] };
     },
+  });
+  // NS-764: the score it judged is gone, and readiness's number is not it: a gate that asks for one fails and says so.
+  rule({
+    match: /^health\s*>=/,
+    judge: async (_ctx, req) => ({ passed: false, detail: [`"${req}": the health score is gone (hs readiness replaced it). Write readiness >= N, the share in percent of asked-for capabilities that are ready`] }),
   });
 }

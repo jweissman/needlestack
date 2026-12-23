@@ -37,6 +37,5 @@ or **missed**. Run `hs measure` at sprint start to keep a baseline.
   value now and the delta it needed. `--force --reason R` closes anyway; the reason is recorded in the sprint's file, in
   its review (`Forced close: … Reason: R`). `--force` without a reason is refused. (`--force` also still closes over a
   failing verify, as before.)
-- **`hs stats health`:** an initiative missed in each of the last two closed sprints counts as debt, like a slipped
-  ratchet (a load of 10), and the debt line says so (`1 initiative missed two sprints running (lean)`). An unknown is
+- **`hs sprint initiatives`** also names an initiative missed in each of the last two closed sprints. An unknown is
   not a miss, and the running sprint is not judged until it closes.

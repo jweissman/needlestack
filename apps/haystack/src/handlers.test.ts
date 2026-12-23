@@ -18,7 +18,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const ctx = (): RunContext => ({ root, runner: "test", revision: "abc1234", config: { register: { sources: ["register.md"] }, gate: { meter: { requires: ["health >= 0"] } } } as unknown as HaystackConfig });
+const ctx = (): RunContext => ({ root, runner: "test", revision: "abc1234", config: { register: { sources: ["register.md"] }, gate: { meter: { requires: ["readiness >= 0"] }, old: { requires: ["health >= 0"] } } } as unknown as HaystackConfig });
 
 test("capabilities above core answer by name once their layer has registered them", async () => {
   loadHandlers();
@@ -31,9 +31,13 @@ test("capabilities above core answer by name once their layer has registered the
   expect(stats.status).toBe("passed");
 });
 
-test("a gate rule above core (the meter) is judged through the registered rule", async () => {
+test("a gate rule above core (readiness) is judged through the registered rule, and the health score it replaced fails with what to write (NS-764)", async () => {
   loadHandlers();
+  // Nothing is asked of any capability here, and what cannot be judged is not a pass.
   const g = await runGate(ctx(), "meter");
-  expect(g.passed).toBe(true);
-  expect(g.requirements[0]!.detail[0]).toMatch(/^health \d+/);
+  expect(g.passed).toBe(false);
+  expect(g.requirements[0]!.detail[0]).toContain("no capability has anything asked of it yet");
+  const old = await runGate(ctx(), "old");
+  expect(old.passed).toBe(false);
+  expect(old.requirements[0]!.detail[0]).toContain("Write readiness >= N");
 });

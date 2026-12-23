@@ -143,6 +143,8 @@ A question can also name the current state of this checkout, and join it to the 
 | `lease` | range of ids a lane holds, and how many it has used |
 | `sprint_item` | item a sprint planned, with its stream |
 | `term` | word that an item, pin, document or file can be found by |
+| `held` | number checked in as a baseline or census, with whether a ratchet or boundary checks its file |
+| `journey` | cold journey declared, and where its last runs stand |
 
 ```sh
 hs facts report at-stake                            # the specs that read what you changed, and the pins they prove

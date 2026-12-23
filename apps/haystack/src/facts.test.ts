@@ -201,9 +201,9 @@ test("a provider's capability tree is the atlas: verify, hs atlas, health and ci
   expect([view.totals.capabilities, view.totals.pinned, view.totals.pins]).toEqual([3, 2, 2]);
   expect(renderAtlas(view)).toContain("2/3 pinned (2 pins)");
   expect(view.nodes.map((n) => n.title)).toEqual(["Play", "Page"]);
-  const { projectHealth } = await import("./health.ts");
-  const health = await projectHealth(root, c.config);
-  expect(health.facets.features.says).toContain("2/2 pins hold");
+  const { readiness } = await import("./readiness.ts");
+  const ready = await readiness({ ...c, revision: "HEAD" });
+  expect(ready.capabilities.map((x) => [x.id, x.pins, x.vouched])).toEqual(expect.arrayContaining([["page.footer", 1, 1], ["travel.road", 1, 1], ["travel.river", 0, 0]]));
   // hs ci: a changed proof file touches the provided pin that names it.
   expect(touchedPins(read.atlas, asPins(read.providers), ["spec/page.mag"]).map((p) => p.name)).toEqual(["page.footer/sits"]);
   expect(runs()).toBe(ran);

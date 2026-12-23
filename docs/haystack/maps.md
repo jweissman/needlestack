@@ -41,28 +41,28 @@ Each line says why it is where it is.
 
 ## The debt map
 
-Debt is a kind (`debt`), or a hashtag (`#debt`, `#refactor`). Slipped ratchets
-and a pile of untriaged notes count too. `hs register --where "facet = debt"`
-lists it. Boundary crossings are debt with an address.
+Debt is a kind (`debt`), or a hashtag (`#debt`, `#refactor`). Numbers held in checked-in baseline files and slipped
+ratchets count too. `hs readiness debt` lists all of it, and says when nobody has recorded any. Boundary crossings are
+debt with an address.
 
-## The meter
+## Readiness
 
-`hs stats health` turns the three maps into one score, 0 to 100, with each part
-labelled by what it counts:
+`hs readiness` puts each capability of the feature map in one state, the first that fits, and counts them:
 
-| Part | Counts | Weight |
-| --- | --- | --- |
-| defects | open defects and friction, weighted by priority (P0 40, P1 15, P2 5, P3 2) | 32% |
-| features | promised items delivered (held ones are not yet promised), and pins that hold | 28% |
-| debt | debt items, slipped ratchets, more than ten untriaged notes | 20% |
-| newcomers (`cold` in `--json`) | [cold tests](cold.md): whether someone who has never seen the project can do a task in it | 20% |
+| State | Rule |
+| --- | --- |
+| broken | an open P0 or P1 defect is in it, or a pin of it does not hold |
+| quiet | no item asks for anything there |
+| unbegun | items ask for it and none is delivered |
+| partial | something is delivered and something is still open |
+| unproven | all it was asked for is delivered, and no pin holds it |
+| ready | all it was asked for is delivered, and its pins hold |
 
-A part with nothing to judge does not count, and the meter says how to have it judged; debt
-that nobody ever recorded is "not tracked", not 100. A repository with no register is
-**unknown**, never "thriving". `hs stats health` shows the meter.
+Every word on the page opens: `hs readiness broken` lists those capabilities with what put each there, and
+`hs readiness NAME` opens one, with its pins and the next move. There is no score and no adjective
+([design](../design/2026-12-23-readiness.md)). `hs health` is an old name for it.
 
-**Try it:** `hs stats health` in examples/orchard shows 71, healthy. OR-5 (a P1
-defect) weighs most.
+**Try it:** `hs readiness` in examples/orchard.
 
-**Owed:** human acceptance as a fourth part (NS-250), and the meter over time
-(NS-232).
+**Owed:** a person's own acceptance of a capability (NS-250).
+

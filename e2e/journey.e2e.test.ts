@@ -10,12 +10,12 @@ beforeEach(() => (f = fixture({ NO_COLOR: "1", HAYSTACK_MODEL_ENDPOINT: "http://
 afterEach(() => f.cleanup());
 
 describe("journeys", () => {
-  test("a new maintainer reads the project: the meter, the board, the doctor, the guru and the tutor", async () => {
-    const health = await f.hs("health");
-    expect(health.code).toBe(0);
-    expect(health.stdout).toMatch(/^HEALTH {2}\S+\n {2}defects [\s\S]*\n {2}overall +\S+ +\d+ {2}(healthy|fair|thriving): an indicator from 3 of 4 parts/);
-    expect(health.stdout).toContain("2 open (1 P0/P1)");
-    expect(health.stdout).toContain("5/5 pins hold");
+  test("a new maintainer reads the project: readiness, the board, the doctor, the guru and the tutor", async () => {
+    const ready = await f.hs("readiness");
+    expect(ready.code).toBe(0);
+    expect(ready.stdout).toMatch(/^READINESS {2}\d+ of \d+ capabilit(y|ies) (is|are) ready {2}\S+[\s\S]*\n {2}broken +\d[\s\S]*\n {2}debt +/);
+    // The one P0 or P1 defect is in a capability, and the word the page shows lists it.
+    expect((await f.hs("readiness", "broken")).stdout).toContain("open P0/P1:");
     const board = await f.hs("kanban");
     expect(board.stdout).toContain("OPEN 6");
     expect(board.stdout).toContain("HELD 1");

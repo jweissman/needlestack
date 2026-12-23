@@ -7,7 +7,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { allCapabilities, placer } from "./atlas.ts";
+import { allCapabilities, placer, type Atlas } from "./atlas.ts";
 import { pickBoundary, place as placeItems } from "./domains.ts";
 import { factsOf, lintFacts, measureRatchets, providedRatchets, type RunContext } from "./execute.ts";
 import { readAtlas } from "./facts.ts";
@@ -18,7 +18,10 @@ import { statusZ } from "./gitmemo.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
+import { journeys } from "./cold.ts";
 import { asksOf } from "./pin-syntax.ts";
+import { checkAtlasPins } from "./pins.ts";
+import type { ProviderResult } from "./providers.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import { termsOf } from "./terms.ts";
@@ -66,7 +69,18 @@ function lineCounter(root: string) {
 async function accepted(root: string, config: RunContext["config"]) {
   const register = await readRegister(root, config.register);
   const { atlas, providers, stale, provisional } = await readAtlas(root, config, register.items);
-  return { register, atlas, says: providers.length ? providers.map((p) => `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}`) : stale ? [stale] : [] };
+  return { register, atlas, providers, says: providers.length ? providers.map((p) => `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}`) : stale ? [stale] : [] };
+}
+
+/** Each pin's holds, held_by and fault: a declared one as hs pins judges it, a provided one as its provider last said. Nothing is run. */
+async function holdingOf(root: string, atlas: Atlas, providers: ProviderResult[], revision: string) {
+  const declared = new Map((await checkAtlasPins(root, atlas, revision)).map((r) => [`${r.capability}\0${r.name}`, r]));
+  const provided = new Map(providers.flatMap((p) => p.pins).map((r) => [`${r.capability}\0${r.name}`, r]));
+  return (given: number, capability: string, id: string): [number | null, string | null, string | null] => {
+    const r = (given ? provided : declared).get(`${capability}\0${id}`);
+    if (!r) return [null, null, null];
+    return [r.holds ? 1 : 0, !r.holds ? null : given ? "provider" : r.proof === "runner" ? "run" : "name", r.holds ? null : (r.detail[0] ?? null)];
+  };
 }
 
 /** The current tables these questions read: `fill` makes them on its connection, `notes` say what they cannot show. */
@@ -82,7 +96,7 @@ export async function current(context: RunContext, ...questions: string[]): Prom
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
   const found = (kind: string, id: string, text: string) => { if (rows.term) for (const t of termsOf(text)) rows.term.push([kind, id, t]); };
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
-    const { register, atlas, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1)) }));
+    const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1)) }));
     notes.push(...says);
     const place = placer(atlas, config.atlas?.aliases);
     const view = viewOf(config);
@@ -90,11 +104,13 @@ export async function current(context: RunContext, ...questions: string[]): Prom
     const parts = componentsOf(config);
     if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
-    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what]);
+    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition]);
     const pins: unknown[][] = [];
+    // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).
+    const holding = rows.pin && (seen("holds") || seen("held_by") || seen("fault")) ? await holdingOf(root, atlas, providers, revision) : undefined;
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
-      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim)]);
+      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim), ...(holding?.(given, cap.id, p.id) ?? [null, null, null])]);
     }
     if (rows.pin) rows.pin = pins;
     if (wanted.has("term")) {
@@ -142,6 +158,11 @@ export async function current(context: RunContext, ...questions: string[]): Prom
   if (wanted.has("import"))
     for (const [name, b] of Object.entries(config.boundary ?? {}) as [string, BoundaryConfig][])
       if (b.files?.length !== 0) for (const e of await importGraph(root, b)) rows.import.push([e.from, e.to, e.a, e.b, name]);
+  if (wanted.has("held")) {
+    const { heldNumbers } = await import("./init.ts");
+    for (const f of await heldNumbers(root, config)) rows.held.push(...f.held.map(([name, value]) => [f.path, name, value, f.gated ? 1 : 0]));
+  }
+  if (wanted.has("journey")) rows.journey.push(...journeys(root, config).map((j) => [j.name, j.counted ? 1 : 0, j.runs, j.passes ? 1 : 0, j.score, j.tried]));
   rows.note?.push(...(wanted.has("note") ? await readNotes(root, config.register) : []).map((n) => [n.at, n.author, n.triaged, n.line, n.text]));
   if (wanted.has("lane")) {
     const states = new Map((await readRegister(root, config.register)).items.map((i) => [i.id, i.state as string]));

@@ -4,17 +4,18 @@ import { observed } from "../../observation.ts";
 import type { RunContext } from "../../execute.ts";
 import type { Call, Command } from "../registry.ts";
 
-const STATS_SCHEMA = 1;
+// 2: `health`, the blended score, gave way to `readiness` (NS-764).
+const STATS_SCHEMA = 2;
 
 /** Everything the report reads, in one piece: what is kept between runs (NS-521). */
 interface Computed {
   stats: import("../../stats.ts").Stats;
   mission: import("../../missions.ts").MissionView | null;
   sprint: { id: string; start: string; end: string } | null;
-  /** The meter, once --json has asked for it: another command's (hs health), kept for the callers that read it here (NS-645). */
   /** How old the open work is and how fast it moves (NS-745), once a section or --json has asked for it; null where hs keeps no history. */
   flow?: import("./_flow.ts").Flow | null;
-  health?: Omit<Awaited<ReturnType<typeof import("../../health.ts").projectHealth>>, "items">;
+  /** Readiness in counts, once --json has asked for it: another command's (hs readiness), kept for the callers that read it here (NS-645). */
+  readiness?: ReturnType<typeof import("../../readiness.ts").summaryOf>;
 }
 
 async function compute(ctx: RunContext, days: number | undefined): Promise<Computed> {
@@ -71,16 +72,15 @@ async function statsReport(call: Call): Promise<number | undefined> {
   }
   const words = { full: o.flags.has("full"), ...(flow ? { flow: (await import("./_flow.ts")).renderFlow(flow) } : {}) };
   if (json) {
-    let health = data.health;
-    if (!health) {
-      const { projectHealth } = await import("../../health.ts");
+    let ready = data.readiness;
+    if (!ready) {
+      const { readiness, summaryOf } = await import("../../readiness.ts");
       const { phase } = await import("../../phase.ts");
-      const got = await collectDeps(() => phase("reading health: pins, notes, cold reports", () => projectHealth(ctx.root, ctx.config)));
-      const { items: _, ...meter } = got.value;
-      health = meter;
-      if (key) addToStatsCache(ctx.root, kept, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), { health }, got.deps);
+      const got = await collectDeps(() => phase("reading readiness: the feature map, pins, held numbers, cold reports", () => readiness(ctx)));
+      ready = summaryOf(got.value);
+      if (key) addToStatsCache(ctx.root, kept, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), { readiness: ready }, got.deps);
     }
-    console.log(JSON.stringify({ schema: STATS_SCHEMA, ...(mission ? { mission } : {}), ...s, ...(flow ? { pace: { ages: flow.ages, weeks: flow.weeks, notes: flow.notes } } : {}), health }, null, 2));
+    console.log(JSON.stringify({ schema: STATS_SCHEMA, ...(mission ? { mission } : {}), ...s, ...(flow ? { pace: { ages: flow.ages, weeks: flow.weeks, notes: flow.notes } } : {}), readiness: ready }, null, 2));
   } else {
     const now = new Date();
     const day = sp ? Math.max(1, Math.ceil((now.getTime() - Date.parse(sp.start)) / 86_400_000)) : 0;
@@ -88,7 +88,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     const sprint = sp ? `${sp.id} day ${Math.min(day, span || day)} of ${span || "?"}` : undefined;
     const ready = mission ? { ...mission.holding, what: `mission ${mission.name ?? mission.id}` } : undefined;
     // `plan` is the old word for the sprint section (NS-512) and `evidence` for the proof section (NS-522): they still run, and are not listed.
-    // NS-485: the summary by default; a section, or all of them, on request. The health meter lives in hs health.
+    // NS-485: the summary by default; a section, or all of them, on request. Readiness lives in hs readiness.
     if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(ready ? { ready } : {}) }, now), command);
     else if (section === "all") console.log(render(s, now, undefined, words));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
@@ -115,13 +115,12 @@ export const command: Command = {
   order: 20,
   mode: "show",
   summary: "where things stand: open work, flow, plan, blockers, the last gates",
-  usage: ["stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|health|doctor    what changed, what needs you, the meter, the checks: each the command it was, with its flags"],
+  usage: ["stats [SECTION] [--days N] [--full] [--json]   where things stand, in a few lines; SECTION (register, sprint, gates, proof, recent, all)", "                                      shows that part in full (reads only: never runs a gate)", "stats news|attention|health|doctor    what changed, what needs you, readiness, the checks: each the command it was, with its flags"],
   plumbing: { schema: STATS_SCHEMA, json: "object", exits: { 0: "the report was written", 2: "hs failed (a message on stderr)" } },
   booleans: ["full"],
   reads: ["summary", "items", "sprint"],
   facts: ["receipt"],
   asks: ["item", "item_commit", "item_event"],
-  beyond: ["health"],
   examples: ["stats", "stats register", "stats --days 14"],
   aspects: { register: "", ready: "mission", work: "register --state open", next: "next", sprint: "", gates: "", proof: "", recent: "", all: "", news: "", attention: "", health: "", doctor: "" },
   see: ["next", "repo", "register"],

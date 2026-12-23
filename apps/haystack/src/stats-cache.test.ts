@@ -101,18 +101,18 @@ test("a test a pin names is renamed: the next hs stats proof says it is gone, wi
   expect(hs("stats", "proof", "--fresh")).toBe(cached);
 });
 
-test("stats --json keeps its health meter with the rest: asked again with nothing changed, it reads nothing more, and a text report's answer gains it (NS-645)", () => {
+test("stats --json keeps readiness with the rest: asked again with nothing changed, it reads nothing more, and a text report's answer gains it (NS-645)", () => {
   fixture();
   const reads = (...args: string[]) => {
     const r = Bun.spawnSync([process.execPath, CLI, "--root", root, "stats", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_COUNT_READS: "1" } });
     return { out: r.stdout.toString(), counts: JSON.parse(r.stderr.toString().trim().split("\n").at(-1)!) as Record<string, number> };
   };
-  hs("stats"); // text first: it keeps the report without the meter
+  hs("stats"); // text first: it keeps the report without readiness
   const first = reads("--json");
-  expect(JSON.parse(first.out).health.score).toBeNumber();
+  expect(JSON.parse(first.out).readiness.asked_for).toBeNumber();
   const again = reads("--json");
   expect(again.out).toBe(first.out);
   expect(Object.values(again.counts).reduce((a, b) => a + b, 0)).toBe(0);
   write("docs/register.md", register(4));
-  expect(JSON.parse(reads("--json").out).health).toBeDefined(); // an edit is a new report, meter and all
+  expect(JSON.parse(reads("--json").out).readiness).toBeDefined(); // an edit is a new report, readiness and all
 });

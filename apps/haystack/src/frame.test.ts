@@ -105,16 +105,16 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("every aspect a report shows can be typed after it", async () => {
-  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "health"];
+  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness"];
   const typed = await Promise.all(
     framed.map(async (name) => {
       const r = await hs([name]);
       expect({ name, code: r.code, err: r.err }).toMatchObject({ name, code: 0 });
-      // Health is led by the mission's line (NS-434), and a piped next is its steps alone (NS-491).
-      if (name !== "next") expect(r.out).toMatch(new RegExp(`${name === "health" ? "\\n" : "^"}${name.toUpperCase()}(?: S-1)? {2}\\S`));
-      const aspects = [...r.out.split("\n\n").at(name === "health" ? 1 : 0)!.matchAll(/^ {2}([a-z][a-z-]*) +\S/gm)].map((m) => m[1]!);
-      // Health's sum of its parts is the report itself; stats' opening sentence is prose.
-      return aspects.filter((w) => w !== "more" && !(name === "health" && w === "overall") && !(name === "stats" && w === "no") && !(name === "mission" && w === "mission")).map((w) => [name, w]);
+      // Readiness is led by the mission's line (NS-434), and a piped next is its steps alone (NS-491).
+      if (name !== "next") expect(r.out).toMatch(new RegExp(`${name === "readiness" ? "\\n" : "^"}${name.toUpperCase()}(?: S-1)? {2}\\S`));
+      const aspects = [...r.out.split("\n\n").at(name === "readiness" ? 1 : 0)!.matchAll(/^ {2}([a-z][a-z-]*) +\S/gm)].map((m) => m[1]!);
+      // Stats' opening sentence is prose.
+      return aspects.filter((w) => w !== "more" && !(name === "stats" && w === "no") && !(name === "mission" && w === "mission")).map((w) => [name, w]);
     }),
   );
   const all = typed.flat();

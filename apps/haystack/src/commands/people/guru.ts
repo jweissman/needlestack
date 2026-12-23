@@ -13,16 +13,17 @@ async function guruRun(call: Call): Promise<number | undefined> {
   const paths = criticalPaths(facts.items, Number(one(o, "limit") ?? 5));
   if (json && !o.flags.has("sketch")) return console.log(JSON.stringify(paths, null, 2)), 0;
   if (!o.flags.has("sketch")) return console.log(renderPaths(paths)), 0;
-  const { projectHealth } = await import("../../health.ts");
+  const { readiness, summaryOf } = await import("../../readiness.ts");
   const { plan } = await import("../../plan.ts");
   const S = await import("../../sprint.ts");
-  const { items: _, ...health } = await projectHealth(ctx.root, ctx.config);
+  const ready = await readiness(ctx);
+  const broken = ready.capabilities.filter((c) => c.state === "broken").slice(0, 8).map(({ id, urgent_ids, failing_ids }) => ({ id, urgent_ids, failing_ids }));
   const sp = S.currentSprint(ctx.root, ctx.config);
   const next = plan(facts.items, undefined, S.sprintLift(ctx.root, ctx.config)).next.slice(0, 8).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons }));
   console.log(renderPaths(paths));
   let text: string;
   try {
-    text = await sketch({ project: basename(ctx.root), paths, health, sprint: sp && { id: sp.id, progress: S.progress(sp, facts.items) }, next, ask: o.words.slice(1).join(" ") || undefined }, { model: one(o, "model") });
+    text = await sketch({ project: basename(ctx.root), paths, readiness: { ...summaryOf(ready), broken_first: broken }, sprint: sp && { id: sp.id, progress: S.progress(sp, facts.items) }, next, ask: o.words.slice(1).join(" ") || undefined }, { model: one(o, "model") });
   } catch (e) {
     const m = (e as Error).message;
     console.log(`\nSKETCH  not available: ${/authentication|api key|credentials/i.test(m) ? "no Claude credentials here (ANTHROPIC_API_KEY, or ant auth login)" : m}. The paths above need no model.`);

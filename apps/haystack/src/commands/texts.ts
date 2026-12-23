@@ -10,7 +10,7 @@ export const START = `hs — the evidence for what your repository claims, from 
   then      hs register             the register in its own words (show · add · set; dry run unless --apply)
             hs atlas --items        the feature map, and the claims that prove it (pins)
             hs ratchets             numbers that may only get better (hs ratchet add NAME --command CMD)
-            hs stats health         where things stand, by part: defects, features, debt, newcomers
+            hs readiness            what of the feature map is ready, capability by capability
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
 
   hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
@@ -33,26 +33,26 @@ export const TOPICS: Record<string, string> = {
                 "score": 0.67, "minutes": 4, "commands": [], "said": "its last words",
                 "criteria": [{ "criterion": "hs verify", "kind": "check", "value": 1, "why": "exit 0" }] }
   passes    two of its last three tries score 0.8 or more, and all three are from the last 21 days
-  read by   hs health (the newcomers part) and a gate's rule: cold >= 0.8
+  read by   hs readiness (its newcomers line) and a gate's rule: cold >= 0.8
   docs      docs/haystack/cold.md`,
   debt: `debt — what slows the work down, though nothing is broken
 
   record    hs register add --kind debt --what "two parsers read the same table" --apply
   list      hs register --kind debt --state open
   measured  a ratchet holds a number that may only get better: hs ratchet add NAME --command CMD
-  read by   hs health: open debt items, slipped ratchets, more than ten untriaged notes;
-            with no debt ever recorded it says "not tracked" and leaves debt out of the number`,
+  read by   hs readiness debt: debt items, numbers held in checked-in baselines, slipped ratchets;
+            it says "not tracked" only where no item was ever debt and no file holds a number`,
   defect: `defect — something that is wrong: what it does is not what it claims
 
   record    hs register add --kind defect --pri P1 --what "what you ran, and what it printed" --apply
   list      hs register --kind defect --state open
-  read by   hs health (weighted by priority) and gates such as "register: no open defect in CAPABILITY"
+  read by   hs readiness (an open P0 or P1 makes its capability broken) and gates such as "register: no open defect in CAPABILITY"
   near      friction: it works, and it cost you time (--kind friction, where the register has that kind)`,
   feature: `feature — something it should do
 
   record    hs register add --kind feature --what "what it should do" --apply
   proven    by a pin: a claim in the atlas bound to the test that proves it (hs help pin)
-  read by   hs health: how much of what is taken on is delivered, and how many pins hold`,
+  read by   hs readiness: whether what a capability was asked for is delivered, and its pins hold`,
   capability: `capability — one thing the product can do, a line of the feature map (the atlas)
 
   see       hs atlas
@@ -136,5 +136,5 @@ export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/
   Words, not commands: hs help item · claim · proof · evidence · receipt · capability · defect · feature · debt · task
                        hs help trunk · batch · epic · stream · initiative · baseline · census · slot · cold
 
-  Built on them: hs stats health (defects, features, debt, newcomers) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
+  Built on them: hs readiness (the feature map, debt, newcomers) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
   Adopt one rung at a time: hs init → verify in CI → a ratchet → pins → a boundary → a gate → sprints (hs tutor says which)`;

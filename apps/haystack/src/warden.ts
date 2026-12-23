@@ -11,7 +11,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
-import { facetOf } from "./health.ts";
+import { facetOf } from "./facets.ts";
 import { listLanes, type LaneView } from "./lanes.ts";
 import { plan } from "./plan.ts";
 import { readRegister, type Item } from "./register.ts";

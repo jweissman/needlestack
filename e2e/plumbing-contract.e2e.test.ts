@@ -84,7 +84,8 @@ describe("--json carries the schema number", () => {
       } else {
         const doc = r.json();
         expect(Array.isArray(doc)).toBe(false);
-        expect(doc.schema).toBe(1);
+        // stats is at 2 since NS-764 replaced its health key with readiness.
+        expect(doc.schema).toBe(c.argv[0] === "stats" ? 2 : 1);
       }
     });
   }
@@ -161,7 +162,7 @@ describe("hs help NAME", () => {
       const r = await ok.hs("help", n);
       expect(r.code).toBe(0);
       expect(r.stdout).toMatch(/surface\s+plumbing/);
-      expect(r.stdout).toMatch(/"schema": 1/);
+      expect(r.stdout).toContain(`"schema": ${n === "stats" ? 2 : 1}`);
       const exits = await declaredExits(ok, n);
       expect(exits).toContain(0);
       expect(exits).toContain(2);
