@@ -7,6 +7,7 @@ import { ask, caveats, QuestionError, reportsOf, type Answer, type Value } from 
 import { FACT_TABLES } from "./fact-tables.ts";
 import { warehouse, warehousePath } from "./warehouse.ts";
 
+export type { Value };
 export type Asked = Answer & { notes: string[] };
 
 const HISTORY = new RegExp(`(?<![.\\w])(${[...FACT_TABLES, "source"].join("|")})\\b`, "i");

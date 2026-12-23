@@ -2,9 +2,8 @@
 // (context-reports.ts), asks it once, and groups the rows by part. Every row carries its source, and the answer names the
 // question itself, so what it says can be opened and checked.
 
-import { asked, report } from "./asking.ts";
+import { asked, report, type Value } from "./asking.ts";
 import type { RunContext } from "./execute.ts";
-import type { Value } from "./fact-reports.ts";
 import { gitRaw } from "./git.ts";
 import { leading } from "./item-history.ts";
 import { laneHere, readLanes, trunkOf } from "./lanes.ts";
