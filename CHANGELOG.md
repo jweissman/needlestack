@@ -2,6 +2,46 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.21 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.21/install.sh | sh`
+
+### Enhancements
+
+- NS-716: Ask the owner to put a release with these fixes in front of Kyrie before planning more features, and plan the…
+
+### Fixes
+
+- NS-701: hs ratchets --update after a landing answers from the pass the landing's gate has just earned: it wrote the…
+- NS-717: hs provider check and hs adopt parity can report parts that add up to more than their total: each run's time…
+- NS-718: hs shadow report --gate-readiness calls provider and census integrity ready while the census is out of date…
+- NS-719: hs verify runs the whole suite again after hs ratchets --update moves the passing-tests count…
+
+### Friction
+
+- NS-720: When a census ID disappears hs verify says to restore it but not where it is still named: Kyrie's OR-10431…
+- NS-721: hs shadow report --gate-readiness says '131 of 5 revisions observed' once the window is past what it needs…
+
+Commits since v0.3.20:
+
+- 3458247 Baselines after S-26's lanes; record S-26's retro; file NS-722
+- 7e22ab3 Land NS-720 NS-721: close their register items
+- 8254210 NS-720 NS-721: a vanished ID says where it is still named, and a full window reads as one
+- 3bc2f8a Baselines after the count lane; file NS-720 and NS-721, met trying hs on Kyrie
+- 187c3d8 Land NS-719: close its register item
+- 7e31ce0 NS-719: recording the suite's count does not throw away the pass that gave it
+- 69b1624 Baselines after the census lane; file NS-719: a recorded count throws away the pass that gave it
+- 3e6811b Land NS-718: close its register item
+- 5ff093f NS-718: readiness and promotion say when the census does not hold what the provider gives
+- 1474594 File NS-718: readiness does not see a census that is out of date
+- 9f911e9 Baselines after the keys lane: 1,536 tests
+- 074ccac Land NS-717 NS-701: close their register items
+- 15e7d6f NS-717: a provider report's parts never add up to more than its total
+- fc61872 NS-701: a test keeps tracked files out of the folders the gates' keys leave out
+- 2f4e9cc NS-701: folders git ignores are out of the suite's and parity's keys, so a landing's pass is found in the checkout
+- 4769d1a File NS-717: a provider report's parts can exceed its total by a millisecond
+- b937fe7 Close S-25 on v0.3.20; plan S-26: an adopter tries it
+
 ## v0.3.20 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.20/install.sh | sh`
