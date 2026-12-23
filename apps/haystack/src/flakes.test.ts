@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,9 @@ import { failedTests } from "./flakes.ts";
 import { configChange, land, renderLanding } from "./land.ts";
 import { newLane } from "./lanes.ts";
 import { warehouse } from "./warehouse.ts";
+
+// A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
+setDefaultTimeout(60_000);
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";
@@ -136,7 +139,7 @@ test("NS-656: the failure stands when the file fails alone, the batch changed it
     const l = await land(ctx, ["NS-7"], { dryRun: true });
     expect(l.status).toBe("gate-failed");
   }
-}, 60_000); // four landings, about 50 git commands each: a loaded machine took over 20 s, with nothing hung
+});
 
 test("NS-656: changing the task that may excuse a failure is a change to the landing gate", async () => {
   const { config } = await repo("exit 0");

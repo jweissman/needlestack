@@ -1,11 +1,14 @@
 // NS-604: trunk moves while a batch is gated. Temp repos with a local bare remote; the gate's task makes the move, once.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { land, movedInert, renderLanding } from "./land.ts";
+
+// A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
+setDefaultTimeout(60_000);
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";

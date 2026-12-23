@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,9 @@ import { configChange, failureDigest, land, ownSourceChanged, landGate, renderLa
 import { commonDir, newLane } from "./lanes.ts";
 import { landingHistory, renderHistory } from "./landing-history.ts";
 import { registerHistory, renderRegisterHistory } from "./register-history.ts";
+
+// A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
+setDefaultTimeout(60_000);
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";

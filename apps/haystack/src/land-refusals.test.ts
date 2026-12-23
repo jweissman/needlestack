@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,9 @@ import { takeMeasures, type RunContext } from "./execute.ts";
 import { newLane } from "./lanes.ts";
 import { keepMeasureTime, measureTime } from "./measure.ts";
 import { entering } from "./observation.ts";
+
+// A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
+setDefaultTimeout(60_000);
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,9 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { land, renderLanding } from "./land.ts";
 import { listLanes, newLane } from "./lanes.ts";
 import { mergeRegister } from "./register-merge.ts";
+
+// A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
+setDefaultTimeout(60_000);
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";
