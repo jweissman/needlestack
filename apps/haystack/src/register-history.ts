@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./land.ts";
 import { gitRaw } from "./git.ts";
-import { blobs } from "./history.ts";
+import { blobs, isPartial } from "./history.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
@@ -144,7 +144,14 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
   // Oldest first; the row is looked for in each source, and the first source that has it speaks for the revision.
   const events: Change[] = [];
   let prev: Watched | undefined;
+  const partial = isPartial(root);
+  let absent = 0;
   for (const c of [...commits].reverse()) {
+    // A partial clone does not hold it: not known, which is not "removed" (NS-743).
+    if (partial && !sources.some((s) => text.has(`${c.sha}:${s}`))) {
+      absent++;
+      continue;
+    }
     let row: Watched | undefined;
     for (const s of sources) {
       const t = text.get(`${c.sha}:${s}`);
@@ -181,7 +188,8 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
   if (!events.length && !landings.length && !lanes.length && !cited.length && !hits.length) return undefined;
   return {
     id,
-    examined: commits.length,
+    examined: commits.length - absent,
+    ...(absent ? { absent } : {}),
     capped: commits.length >= HISTORY_COMMITS,
     events,
     landings,

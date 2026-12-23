@@ -121,14 +121,14 @@ export const advisoryOnly = (r: Pick<ColdRegime, "criteria">) => r.criteria.ever
 export function coldFacet(root: string, config: RunContext["config"], now = new Date()): { score: number; known: boolean; says: string; top: string[] } {
   const all = regimesOf(config);
   const regimes = all.filter((r) => !advisoryOnly(r));
-  if (!regimes.length) return { score: 0, known: false, says: all.length ? "only advisory regimes (judges, no mechanical criteria)" : "no cold regimes (hs cold add)", top: [] };
+  if (!regimes.length) return { score: 0, known: false, says: all.length ? "only advisory regimes (judges, no mechanical criteria)" : "not tested: no journey is declared", top: [] };
   const reports = readReports(root, config);
   const st = regimes.map((r) => standing(r.name, reports, 0.8, now));
   const scored = st.filter((s) => s.score !== undefined);
-  if (!scored.length) return { score: 0, known: false, says: `${regimes.length} regime(s), no current runs (hs cold run)`, top: [] };
+  if (!scored.length) return { score: 0, known: false, says: `${regimes.length} journey${regimes.length === 1 ? "" : "s"} declared, none tried in the last ${WINDOW_DAYS} days`, top: [] };
   const score = Math.round((scored.reduce((n, s) => n + s.score!, 0) / scored.length) * 100);
   const failing = st.filter((s) => !s.passes).map((s) => s.regime);
-  return { score, known: true, says: `${scored.length} of ${regimes.length} regime(s) current · ${st.filter((s) => s.passes).length} pass the bar`, top: failing.slice(0, 3) };
+  return { score, known: true, says: `${st.filter((s) => s.passes).length} of ${regimes.length} journeys pass${scored.length < regimes.length ? ` · ${regimes.length - scored.length} not tried in the last ${WINDOW_DAYS} days` : ""}`, top: failing.slice(0, 3) };
 }
 
 /** A gate requirement: `cold >= 0.8` (every regime) or `cold: NAME >= 0.8`. */

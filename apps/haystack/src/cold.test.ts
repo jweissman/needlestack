@@ -39,8 +39,8 @@ test("cold reports feed a gate (cold >= 0.8) and a fifth of the health meter", (
   // In the meter: a weak cold result pulls a clean register down; with no regimes the other parts share its weight.
   const items = [{ id: "A-1", what: "x", kind: "feature", state: "closed", pri: "P2", needs: [], tags: [] }] as unknown as Item[];
   expect(health(items).score).toBe(100);
-  // A fifth of the meter: 100 everywhere else and 30 cold is 100 − 0.2 × 70.
-  expect(health(items, { cold: { score: 30, known: true, says: "", top: [] } }).score).toBe(86);
+  // A fifth of the meter: 100 everywhere else and 30 cold is 100 − 0.2 × 70 (a debt item, closed, so that debt is judged: NS-744).
+  expect(health([...items, { ...items[0]!, id: "A-2", kind: "debt" }], { cold: { score: 30, known: true, says: "", top: [] } }).score).toBe(86);
 });
 
 test("models advise, mechanisms gate: a run's gate score is its mechanical criteria; a judges-only regime is advisory", () => {

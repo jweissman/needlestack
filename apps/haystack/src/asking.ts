@@ -29,10 +29,13 @@ export async function askedAll(ctx: RunContext, questions: Question[]): Promise<
   }
   const now = await current(ctx, ...questions.map((q) => q.sql));
   // SQLite leaves out a joined table that cannot change the answer, so a question can name one it does not read.
+  // The rows of a register's history say nothing of the versions a partial clone leaves out.
   const from = reader(path, (db) => (path === ":memory:" && makeTables(db), now.fill(db)));
   try {
     return questions.map(({ sql, params = {} }, i) => {
       const seen = reads[i]!.history.some((t) => CI.includes(t)) ? caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined, params.event === undefined ? undefined : String(params.event)) : [];
+      const absent = reads[i]!.history.includes("item_event") ? (from.ask("select bytes n from source where path = 'absent:register'").rows[0] as { n: number } | undefined)?.n : 0;
+      if (absent) seen.push(`${absent} versions of the register are not in this partial clone, so what they changed is dated later or left out: hs facts refresh register`);
       return { ...from.ask(sql, params), notes: [...now.notes, ...seen] };
     });
   } finally {

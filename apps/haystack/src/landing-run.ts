@@ -31,6 +31,7 @@ import { age, enqueue, mergePhases, readQueue, resolveRef, superseded, transitio
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { gitOk, gitText } from "./git.ts";
+import { REMOTE_MS } from "./history.ts";
 
 export type TrunkState = "green" | "red" | "unknown";
 export interface TrunkStatus {
@@ -172,14 +173,17 @@ function publish(root: string, trunk: string, saved: Publication): { sha: string
   if (!upstream || upstream.remote !== saved.remote || upstream.ref !== saved.ref || upstream.endpoint !== saved.endpoint)
     return { failed: "the saved upstream changed or is unavailable; restore it before resuming" };
 
-  const prior = gitOutput(root, "ls-remote", "--refs", "--", upstream.url, saved.ref);
+  const asked = Bun.spawnSync(["git", "ls-remote", "--refs", "--", upstream.url, saved.ref], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: REMOTE_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  if (asked.exitedDueToTimeout) return { failed: `${saved.remote} did not answer in ${REMOTE_MS / 1000} s; nothing was pushed` };
+  const prior = asked.exitCode === 0 ? asked.stdout.toString().trim() : undefined;
   if (prior === `${saved.candidate}\t${saved.ref}`) return { sha: saved.candidate };
   if (prior === undefined) return { failed: `could not read ${saved.remote}/${saved.ref}` };
   if (prior !== `${saved.base}\t${saved.ref}`)
     return { failed: `${saved.remote}/${saved.ref} moved from the judged base ${saved.base.slice(0, 8)}; inspect and re-gate before publishing` };
   if (!isAncestor(root, saved.candidate, `refs/heads/${trunk}`))
     return { failed: "local trunk no longer contains the judged candidate" };
-  const r = Bun.spawnSync(["git", "push", "--", saved.remote, `${saved.candidate}:${saved.ref}`], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync(["git", "push", "--", saved.remote, `${saved.candidate}:${saved.ref}`], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 600_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }); // its hooks may run a suite
+  if (r.exitedDueToTimeout) return { failed: `git push to ${saved.remote}/${saved.ref} did not finish in 10 minutes; look at the remote before resuming` };
   if (r.exitCode !== 0) return { failed: `git push to ${saved.remote}/${saved.ref} failed: ${r.stderr.toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}` };
   return { sha: saved.candidate };
 }

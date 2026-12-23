@@ -6,7 +6,8 @@ import { COMMANDS_DIR, commandFiles, render } from "../../../../scripts/gen-comm
 import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
-import { START } from "./texts.ts";
+import { IDEAS, START, TOPICS, topicOf } from "./texts.ts";
+import { LABEL } from "../health.ts";
 import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
@@ -315,4 +316,19 @@ test("an unknown command is one line: the nearest command if any, and where the 
   expect(far.stderr.toString().trim()).toBe('hs: no command or support task "qqqqqqqq"; hs help lists every command');
   expect(START).not.toContain("hs health ");
   expect(START).not.toContain("docs/haystack.md");
+});
+
+test("NS-744: every idea hs names is explained by hs help WORD, WORD help and WORD --help: a command's page or a topic", () => {
+  const named = [...IDEAS.matchAll(/^  ([a-z]+) {2,}\S/gm)].map((m) => m[1]!);
+  expect(named).toContain("boundary");
+  for (const w of [...named, ...Object.values(LABEL), ...Object.keys(LABEL), ...Object.keys(TOPICS)]) expect([w, !!(COMMANDS.find(w) ?? topicOf(w))]).toEqual([w, true]);
+  // A topic is never shadowed by a command, or nobody would read it.
+  for (const w of Object.keys(TOPICS)) expect([w, COMMANDS.find(w)?.name]).toEqual([w, undefined]);
+  const hs = (...a: string[]) => {
+    const r = Bun.spawnSync([process.execPath, join(COMMANDS_DIR, "../../../../bin/hs"), ...a], { stdout: "pipe", stderr: "pipe" });
+    return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+  };
+  for (const a of [["cold"], ["cold", "help"], ["cold", "--help"], ["help", "cold"]]) expect(hs(...a)).toMatchObject({ code: 0, out: `${TOPICS.cold}\n` });
+  expect(hs("cold", "run")).toMatchObject({ code: 2, err: expect.stringContaining("hs help cold explains it") });
+  expect(hs("lane", "help").out).toBe(hs("lane", "--help").out);
 });

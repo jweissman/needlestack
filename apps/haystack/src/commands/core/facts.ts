@@ -1,4 +1,6 @@
+import { rmSync } from "node:fs";
 import { memoUntilRun } from "../../gitmemo.ts";
+import { localState } from "../../state.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -100,7 +102,14 @@ async function factsRun(call: Call): Promise<number | undefined> {
     }
     const ctx = await call.context();
     const done = await (await import("../../item-history.ts")).refreshRegister(ctx.root, ctx.config, commits ? Number(commits) : undefined);
-    if (call.json) console.log(JSON.stringify({ schema: 1, ...done }));
+    if (done.reread) {
+      // Read again from the first commit: what was passed over is here now.
+      const db = await opened(ctx);
+      db?.run("delete from source where path glob 'git:*' and path <> 'git:log'");
+      db?.close();
+      rmSync(localState(ctx.root, "history.json"), { force: true });
+    }
+    if (call.json) console.log(JSON.stringify({ schema: 1, ok: done.ok, lines: done.lines }));
     else for (const l of done.lines) console.log(l);
     return done.ok ? 0 : 1;
   }
@@ -165,7 +174,7 @@ export const command: Command = {
     "facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter",
     "facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),",
     "                                      their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)",
-    "facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it",
+    "facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it; in a partial clone: fetch the versions it leaves out",
     "                                      (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next",
   ],
   asks: ["receipt", "reading", "landing", "item_event", "trunk_commit", "ci_run"],

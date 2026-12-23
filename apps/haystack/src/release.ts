@@ -48,9 +48,10 @@ export interface Gh {
   dispatchRelease(version: string, summary?: string): Promise<{ ok: boolean; detail: string }>;
 }
 
-function run(cmd: string[], cwd: string): { code: number; out: string; err: string } | undefined {
+function run(cmd: string[], cwd: string, timeout?: number): { code: number; out: string; err: string } | undefined {
   try {
-    const r = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe", maxBuffer: 16 * 1024 * 1024 });
+    const r = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe", maxBuffer: 16 * 1024 * 1024, timeout });
+    if (r.exitedDueToTimeout) return { code: 124, out: "", err: `${cmd[0]} did not answer in ${timeout! / 1000} s` };
     return { code: r.exitCode, out: r.stdout.toString().trim(), err: r.stderr.toString().trim() };
   } catch {
     return undefined;
@@ -63,7 +64,7 @@ export const offline = (env: Record<string, string | undefined> = process.env) =
 
 /** The real gh, run from the repository. A missing or offline gh is "unknown", never a thrown error. */
 export function realGh(root: string): Gh {
-  const gh = (...a: string[]) => run(["gh", ...a], root);
+  const gh = (...a: string[]) => run(["gh", ...a], root, 60_000);
   return {
     async ciAt(sha) {
       if (offline()) return { state: "unknown", detail: "not checked (offline)" };

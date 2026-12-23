@@ -158,12 +158,14 @@ There is one register. Each item belongs to at most one **facet**:
 | **debt** | debt | #debt, #refactor, #cleanup |
 
 `[health]` in `.haystack` remaps kinds to facets. **Health** is a measure (watched,
-not judged) built from the facets. It is 0–100 for each facet, and overall with
-weights 0.4, 0.35 and 0.25:
+not judged) built from the facets and from cold tests. It is 0–100 for each part,
+and overall with weights 0.32 (defects), 0.28 (features), 0.2 (debt) and 0.2 (cold):
 - **Defects:** open items weighted by priority.
 - **Features:** delivered of promised, and the share of pins that hold.
   Promised means delivered or committed (see roles below).
 - **Debt:** open debt items, ratchets that regressed, and untriaged notes past ten.
+  With no item ever recorded as debt and nothing else against it, debt is **not tracked**, never 100.
+- **Cold:** whether someone who has never seen the project can do a task in it (`hs help cold`).
 
 A facet with nothing to judge it by does not count, and a repository with no
 register is **unknown**.

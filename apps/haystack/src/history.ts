@@ -37,6 +37,8 @@ export interface Version {
    * happened to them before is unknown. They are baseline, not creations, and their dates are bounds.
    */
   boundary?: boolean;
+  /** A partial clone does not hold it: what it changed is seen in the next version that is here (NS-743). */
+  absent?: boolean;
 }
 
 export interface RegisterEvent {
@@ -112,14 +114,39 @@ export function transitions(versions: Version[]): { events: RegisterEvent[]; ite
   return { events, items };
 }
 
+/** Whether this clone leaves out content (`--filter=blob:none`): a version it does not hold is then not known, where in a whole clone the file was not there. */
+export function isPartial(root: string): boolean {
+  const r = Bun.spawnSync(["git", "config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  return r.stdout.toString().trim() !== "";
+}
+
+/** How long hs waits for a remote before it says so. */
+export const REMOTE_MS = 120_000;
+
+/**
+ * Asks the remote, once, for every version of these files up to `to` that a partial clone does not hold. git would fetch them one at a time as each is
+ * read, and wait for ever where the remote does not answer (NS-743), so reads never fetch, and this is only done when it is asked for by name.
+ */
+export async function fetchVersions(root: string, files: string[], to: string, wait = REMOTE_MS): Promise<{ ok: boolean; fetched: number; why?: string }> {
+  const log = await git(root, ["log", "--raw", "--no-abbrev", "--no-renames", "-m", "--first-parent", "--format=", to, "--", ...files]);
+  const all = [...new Set(log.out.split("\n").flatMap((l) => /^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) [AM]/.exec(l)?.[1] ?? []))];
+  const has = Bun.spawnSync(["git", "cat-file", "--batch-check"], { cwd: root, stdin: Buffer.from(all.join("\n") + "\n"), stdout: "pipe", stderr: "ignore", env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+  const missing = has.stdout.toString().split("\n").flatMap((l) => /^([0-9a-f]+) missing$/.exec(l)?.[1] ?? []);
+  if (!missing.length) return { ok: true, fetched: 0 };
+  const remote = (await git(root, ["config", "--get", "extensions.partialclone"])).out.trim() || "origin";
+  const r = Bun.spawnSync(["git", "-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", remote, "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin"], { cwd: root, stdin: Buffer.from(missing.join("\n") + "\n"), stdout: "ignore", stderr: "pipe", timeout: wait, killSignal: "SIGKILL", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  if (r.exitCode === 0) return { ok: true, fetched: missing.length };
+  return { ok: false, fetched: 0, why: r.exitedDueToTimeout ? `${remote} did not answer in ${Math.round(wait / 1000)} s` : r.stderr.toString().trim().split("\n").at(-1) || `git fetch exited ${r.exitCode}` };
+}
+
 /**
  * Each `sha:path` blob in one `git cat-file --batch` (a missing one is undefined): one process for the whole history,
  * not one per commit and source. A long register history read with one spawn each took minutes (NS-267).
  * `here`: only those this clone holds. In a partial clone git would otherwise fetch each missing one from the network, one at a time.
  */
-export async function blobs(root: string, refs: string[], here = false): Promise<(string | undefined)[]> {
+export async function blobs(root: string, refs: string[]): Promise<(string | undefined)[]> {
   if (!refs.length) return [];
-  const proc = Bun.spawn(["git", "cat-file", "--batch"], { cwd: root, stdin: new Blob([refs.map((x) => `${x}\n`).join("")]), stdout: "pipe", stderr: "ignore", ...(here ? { env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } } : {}) });
+  const proc = Bun.spawn(["git", "cat-file", "--batch"], { cwd: root, stdin: new Blob([refs.map((x) => `${x}\n`).join("")]), stdout: "pipe", stderr: "ignore", env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
   const out = Buffer.from(await new Response(proc.stdout).arrayBuffer());
   if ((await proc.exited) !== 0) return refs.map(() => undefined);
   const found: (string | undefined)[] = [];
@@ -309,6 +336,10 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
   const start = await blobs(root, sources.map((s) => `${before ? before.sha : commits[0]!.sha}:${s}`));
   sources.forEach((s, k) => bySource.set(s, parseRegister(start[k] ?? "", s)));
   let prior = before?.rows ?? new Map<string, Row>();
+  const partial = isPartial(root);
+  // Until every source was read once, nothing is known of the rows; the first version that is whole is then a baseline, not a beginning.
+  const unread = new Set(partial ? sources.filter((_, k) => start[k] === undefined) : []);
+  let baseline = !before && unread.size > 0;
   const memo = new Map<string, Row | undefined>();
   const links: Link[] = [];
   for (let from = 0; from < commits.length; from += CHUNK) {
@@ -318,11 +349,21 @@ async function parseCommits(root: string, sources: string[], config: RegisterCon
     const texts = await blobs(root, refs);
     let next = 0;
     for (const [k, c] of chunk.entries()) {
-      if (from + k > 0 || before) for (const s of c.touched) bySource.set(s, parseRegister(texts[next++] ?? "", s));
+      let absent = from + k === 0 && unread.size > 0;
+      if (from + k > 0 || before) for (const s of c.touched) {
+        const text = texts[next++];
+        if (text === undefined && partial) absent = true;
+        else bySource.set(s, parseRegister(text ?? "", s)), unread.delete(s);
+      }
+      if (absent || unread.size) {
+        links.push({ sha: c.sha, at: c.at, subject: c.subject, changed: [], gone: [], open: openOf(prior.values()), absent: true });
+        continue;
+      }
       const parsed = sources.flatMap((s) => bySource.get(s) ?? []);
       const now = rowsOf(parsed, config, memo);
       const changed = [...now.values()].filter((r) => !prior.has(r.id) || !sameRow(prior.get(r.id)!, r));
-      links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()) });
+      links.push({ sha: c.sha, at: c.at, subject: c.subject, changed, gone: [...prior.keys()].filter((id) => !now.has(id)), open: openOf(now.values()), ...(baseline ? { boundary: true } : {}) });
+      baseline = false;
       prior = now;
     }
     // Let a phase timer speak on a long history.

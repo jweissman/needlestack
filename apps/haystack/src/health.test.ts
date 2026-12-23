@@ -78,12 +78,29 @@ test("NS-426: health counts a closed duplicate or wontfix feature as closed, not
 
 test("health leads with its parts, and the one number says what it covers and what it is not (NS-303)", () => {
   const h = health([item("B-1", "defect", "open", "P1")]);
-  expect(h.coverage).toEqual({ judged: ["defects", "debt"], unknown: ["features", "cold"] });
+  expect(h.coverage).toEqual({ judged: ["defects"], unknown: ["features", "debt", "cold"] });
   const lines = renderHealth(h, "stand").split("\n");
   expect(lines[0]).toBe("HEALTH  stand");
   expect(lines[1]).toStartWith("  defects ");
-  expect(lines.at(-1)).toContain("an indicator from 2 of 4 parts (nothing to judge features or cold by), for this repository over time and not against another");
+  expect(lines[5]).toContain("an indicator from 1 of 4 parts (nothing to judge features or debt or newcomers by), for this repository over time and not against another");
   const colour = Bun.stripANSI(renderHealthColor(h, "stand"));
   expect(colour.indexOf("Defects")).toBeLessThan(colour.indexOf(h.word.toUpperCase()));
-  expect(colour).toContain("an indicator from 2 of 4 parts");
+  expect(colour).toContain("an indicator from 1 of 4 parts");
+});
+
+test("NS-744: debt nobody recorded is not tracked, never 100; what is recorded and closed is; and each part says what it counts and how to have it judged", () => {
+  const h = health([item("B-1", "defect", "closed")], { ratchets: [{ status: "held" }] });
+  expect(h.facets.debt).toMatchObject({ known: false, says: "not tracked: no item was ever recorded as debt (1 ratchet held)" });
+  const said = renderHealth(h);
+  expect(said).toMatch(/debt +·+ +\? +not tracked/);
+  expect(said).toContain('debt      hs register add --kind debt --what "what slows the work down" --apply');
+  expect(said).toContain("newcomers hs help cold");
+  expect(said).toContain("20%  what slows the work down");
+  expect(Bun.stripANSI(renderHealthColor(h))).toContain("to have it judged: hs register add --kind debt");
+  // Closed debt was tracked; and what counts against a repository counts though no item says debt.
+  expect(health([item("B-2", "debt", "closed")]).facets.debt).toMatchObject({ known: true, score: 100, says: "none open, of 1 recorded" });
+  expect(health([item("B-1", "defect", "closed")], { ratchets: [{ status: "regressed" }] }).facets.debt).toMatchObject({ known: true, score: 75 });
+  // One promise not kept is not 100.
+  const many = Array.from({ length: 400 }, (_, i) => item(`F-${i}`, "feature", i ? "closed" : "open"));
+  expect(health(many).facets.features.score).toBe(99);
 });

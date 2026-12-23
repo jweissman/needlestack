@@ -109,7 +109,8 @@ async function push(call: Call): Promise<number> {
     console.log([`dry run: ${commits.length} commit${commits.length === 1 ? "" : "s"} ahead of ${t.upstream} would be pushed`, ...commits.slice(0, 10).map((c) => `  ${c}`), ...(commits.length > 10 ? [`  … ${commits.length - 10} more`] : []), "re-run with --apply"].join("\n"));
     return 0;
   }
-  const r = Bun.spawnSync(["git", "push"], { cwd: ctx.root, stdout: "inherit", stderr: "inherit" });
+  const r = Bun.spawnSync(["git", "push"], { cwd: ctx.root, stdout: "inherit", stderr: "inherit", timeout: 600_000 });
+  if (r.exitedDueToTimeout) return refuse(`git push did not finish in 10 minutes; look at ${t.upstream} before trying again`);
   if (r.exitCode !== 0) return refuse(`git push failed (exit ${r.exitCode})`);
   console.log(`pushed ${commits.length} commit${commits.length === 1 ? "" : "s"} to ${t.upstream}`);
   return 0;

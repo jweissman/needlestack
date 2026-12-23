@@ -13,11 +13,11 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
-import { blobs, git, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
+import { blobs, fetchVersions, git, isPartial, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
 import { trunkTip } from "./lanes.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
-import { normalize, providerRows } from "./register.ts";
+import { expandSources, normalize, providerRows } from "./register.ts";
 import { prepareWorktree } from "./worktree.ts";
 
 interface Kept { version: 1; chain: Version[]; /** Commits at which the provider gave no register: not asked again. */ failed: string[] }
@@ -68,12 +68,18 @@ function chained(order: { sha: string; at: string; subject: string }[], chain: V
   return out;
 }
 
-export interface Refreshed { ok: boolean; lines: string[] }
+export interface Refreshed { ok: boolean; lines: string[]; /** Versions came that were passed over before: they are to be read again. */ reread?: boolean }
 
 /** Asks each provider of the register what it said at the newest `limit` trunk commits that touched its inputs, those not yet asked about. */
 export async function refreshRegister(root: string, config: HaystackConfig, limit = 50): Promise<Refreshed> {
   const names = registerProviders(config.register);
-  if (!names.length) return { ok: true, lines: ["the register is read from files here, so its history is already in git: nothing to refresh"] };
+  if (!names.length) {
+    if (!isPartial(root)) return { ok: true, lines: ["the register is read from files here, so its history is already in git: nothing to refresh"] };
+    const files = [...new Set([...expandSources(root, config.register?.sources), ...countedFiles(config).map((f) => f.file)])];
+    const got = await fetchVersions(root, files, trunkTip(root, config.land?.trunk));
+    if (!got.ok) return { ok: false, lines: [`could not fetch the versions this partial clone leaves out: ${got.why}; what is here is still read`] };
+    return { ok: true, reread: got.fetched > 0, lines: [got.fetched ? `fetched ${got.fetched} versions of ${files.length} files this partial clone had left out` : "every version is here already: nothing to refresh"] };
+  }
   const lines: string[] = [];
   let ok = true;
   for (const [name, p] of providersOf(config).filter(([n]) => names.includes(n))) {
@@ -149,7 +155,7 @@ export interface TrunkCommit { sha: string; at: string; subject: string; changes
  * old versions, and counting their lines would fetch them all: there the files are named and the lines are not known.
  */
 export async function trunkCommits(root: string, from: string | undefined, to: string): Promise<TrunkCommit[]> {
-  const partial = (await git(root, ["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"])).out.trim() !== "";
+  const partial = isPartial(root);
   const log = await git(root, ["log", partial ? "--name-only" : "--numstat", "--no-renames", "-z", "--format=%x01%H%x09%cI%x09%s%x02", from ? `${from}..${to}` : to, "--"]);
   return log.out.split("\u0001").filter((c) => c.includes("\u0002")).map((c) => {
     const [head, files] = c.split("\u0002") as [string, string];
@@ -222,7 +228,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     if (had === to) return undefined;
     const log = await git(root, ["log", "--reverse", "--format=%H%x09%cI", had ? `${had}..${to}` : to, "--", file]);
     const versions = log.out.split("\n").filter(Boolean).map((l) => l.split("\t") as [string, string]);
-    const texts = versions.length ? await blobs(root, [...(had ? [had] : []), ...versions.map(([sha]) => sha)].map((sha) => `${sha}:${file}`), true) : [];
+    const texts = versions.length ? await blobs(root, [...(had ? [had] : []), ...versions.map(([sha]) => sha)].map((sha) => `${sha}:${file}`)) : [];
     let was = new Map<string, number>();
     const rows: [string, string, number | null, number | null, string, string][] = [];
     const read = (text: string | undefined) => { try { return text === undefined ? new Map<string, number>() : count(text); } catch { return undefined; } };
@@ -254,6 +260,8 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     if (!config.register || had !== to) {
       if (!had) db.run("delete from item_event where source = ?", [REGISTER]);
       putEvents(db, REGISTER, versions.map((v) => ({ ...v, sha: v.sha.slice(0, 7) })));
+      const before = had ? (db.query("select bytes n from source where path = 'absent:register'").get() as { n: number } | null)?.n ?? 0 : 0;
+      keep.run("absent:register", before + versions.filter((v) => v.absent).length, "", now);
       if (config.register) keep.run(REGISTER, 0, `${to} ${wanted}`, now);
     }
     for (const f of files) {

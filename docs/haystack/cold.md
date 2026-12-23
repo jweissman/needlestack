@@ -1,23 +1,33 @@
 # Cold tests: would a newcomer get anywhere?
 
-> **Moved.** `hs cold` left hs with needle ([decision](../decisions/2026-12-16-agent-commands-leave-hs.md)): run it with `bun apps/needle/src/from-hs/cli.ts cold`. Its reports and score still feed `hs health` and the `cold` gate rule.
+> `hs help cold` is the short form of this page. hs reads the reports and scores them; it starts no agents
+> ([decision](../decisions/2026-12-16-agent-commands-leave-hs.md)). The runner went with needle (tag `needle-final`),
+> so run an agent yourself and write its report. This is not a release's cold trial, which installs the release and tries it.
 
 **The experience.** You describe a journey a stranger should be able to make:
 - "adopt hs in a repository that has its own bugs file";
 - "find what is most wrong with this project".
 
-You also say how you'd know they made it. Haystack then puts an agent that has
-never seen the project into a fresh copy, gives it only the task, and scores
+You also say how you'd know they made it. Then put an agent that has
+never seen the project into a fresh copy, give it only the task, and score
 what happened:
 
-```sh
-hs cold add adopt-kestrel --fixture examples/kestrel --profile local \
-  --prompt "You have never used hs … set it up for this repository and make its cheap gate pass." \
-  --criteria "file .haystack" --criteria "hs verify" \
-  --criteria "judge: Did the agent report the project's health as a number?" --apply
-hs cold run adopt-kestrel        # a report in docs/cold/adopt-kestrel/, committed with the code it judged
-hs cold                          # every regime: its last three scores, and whether it passes the bar
+```toml
+[cold.adopt-kestrel]
+fixture = "examples/kestrel"     # copied fresh for each try; without it, a fresh copy of this repository
+prompt = "You have never used hs … set it up for this repository and make its cheap gate pass."
+criteria = ["file .haystack", "hs verify", "judge: Did the agent report the project's health as a number?"]
 ```
+
+A try is one file, `docs/cold/adopt-kestrel/DATE.json`, committed with the code it judged:
+
+```json
+{ "regime": "adopt-kestrel", "at": "2026-12-04T14:10:12Z", "revision": "abc1234", "profile": "who tried",
+  "score": 1, "minutes": 4, "commands": ["hs init", "hs init --apply"], "said": "its last words",
+  "criteria": [{ "criterion": "hs verify", "kind": "check", "value": 1, "why": "exit 0" }] }
+```
+
+`hs health` then says how many journeys pass.
 
 **Criteria are a rubric:** several lenses, each scored 0 or 1 (a judge's
 "unsure" is 0.5), averaged into one score from 0 to 1. The vocabulary is closed:

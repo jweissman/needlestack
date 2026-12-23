@@ -39,6 +39,8 @@ export interface FacetHealth {
   open: number;
   /** The open items that weigh most, ids first. */
   top: string[];
+  /** How to have it judged, when there is nothing to judge it by (NS-744). */
+  next?: string;
 }
 
 export interface Health {
@@ -98,13 +100,14 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   const proven = signals.pins && signals.pins.total ? signals.pins.holding / signals.pins.total : undefined;
   const fOpen = open(promised);
   const f: FacetHealth = {
-    score: Math.round(100 * (proven === undefined ? share : 0.6 * share + 0.4 * proven)),
+    score: Math.floor(100 * (proven === undefined ? share : 0.6 * share + 0.4 * proven)),
     known: promised.length > 0,
     says: promised.length
       ? `${delivered} of ${promised.length} ${roles ? "promised " : ""}delivered${candidates ? ` · ${candidates} candidate${candidates === 1 ? "" : "s"} not counted` : ""}${signals.pins?.total ? ` · ${signals.pins.holding}/${signals.pins.total} pins hold` : ""}`
       : "nothing promised yet",
     open: fOpen.length,
     top: heaviest(fOpen),
+    ...(promised.length ? {} : { next: 'hs register add --kind feature --what "what it should do" --apply' }),
   };
 
   // Debt: open debt items, ratchets that slipped, and a pile of untriaged notes.
@@ -115,17 +118,22 @@ export function health(items: Item[], signals: HealthSignals = {}, config: Healt
   const pile = Math.max(0, (signals.untriaged ?? 0) - 10);
   const missed = signals.missedInitiatives ?? [];
   const tLoad = debt.reduce((n, i) => n + weightOf(i.pri), 0) + slipped * 10 + missed.length * 10 + pile;
+  // No item was ever debt, and nothing else counts against it: nobody has looked, which is not a clean bill (NS-744).
+  const recorded = of("debt").length;
+  const tracked = recorded > 0 || tLoad > 0;
+  const holding = (signals.ratchets ?? []).filter((r) => r.status && !["regressed", "unknown", "error"].includes(r.status)).length;
   const t: FacetHealth = {
-    score: ease(tLoad, 30),
-    known: live.length > 0,
-    says: [debt.length ? `${debt.length} open` : "no debt items", slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", unmeasured ? `${unmeasured} unmeasured` : "", missed.length ? `${missed.length} initiative${missed.length === 1 ? "" : "s"} missed two sprints running (${missed.join(", ")})` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
+    score: tracked ? ease(tLoad, 30) : 0,
+    known: tracked,
+    ...(tracked ? {} : { next: `hs register add ${(config.debt ?? ["debt"])[0] === "debt" ? "--kind debt" : `--kind ${config.debt![0]}`} --what "what slows the work down" --apply` }),
+    says: [debt.length ? `${debt.length} open` : recorded ? `none open, of ${recorded} recorded` : tracked ? "no debt items" : `not tracked: no item was ever recorded as debt${holding ? ` (${holding} ratchet${holding === 1 ? "" : "s"} held)` : ""}`, slipped ? `${slipped} ratchet${slipped === 1 ? "" : "s"} slipped` : "", unmeasured ? `${unmeasured} unmeasured` : "", missed.length ? `${missed.length} initiative${missed.length === 1 ? "" : "s"} missed two sprints running (${missed.join(", ")})` : "", pile ? `${signals.untriaged} notes untriaged` : ""].filter(Boolean).join(" · "),
     open: debt.length,
     top: heaviest(debt),
   };
 
   const k: FacetHealth = signals.cold
-    ? { score: signals.cold.score, known: signals.cold.known, says: signals.cold.says, open: 0, top: signals.cold.top }
-    : { score: 0, known: false, says: "no cold regimes (hs cold add)", open: 0, top: [] };
+    ? { score: signals.cold.score, known: signals.cold.known, says: signals.cold.says, open: 0, top: signals.cold.top, ...(signals.cold.known ? {} : { next: "hs help cold" }) }
+    : { score: 0, known: false, says: "not tested", open: 0, top: [], next: "hs help cold" };
   // What cannot be judged does not count: weights are shared among the parts that can.
   const all: Record<Part, FacetHealth> = { defects: d, features: f, debt: t, cold: k };
   const parts = PARTS.filter((p) => all[p].known);
@@ -143,8 +151,11 @@ export function meter(score: number, width = 10, known = true): string {
   return `${"█".repeat(full)}${"░".repeat(width - full)}`;
 }
 
+/** What a part is called where a person reads it; --json keeps the part's key. */
+export const LABEL: Record<Part, string> = { defects: "defects", features: "features", debt: "debt", cold: "newcomers" };
+
 /** What the one number is: this repository's own indicator, from the parts that could be judged. */
-export const indicatorOf = (h: Health) => `an indicator from ${h.coverage.judged.length} of ${PARTS.length} parts${h.coverage.unknown.length ? ` (nothing to judge ${h.coverage.unknown.join(" or ")} by)` : ""}, for this repository over time and not against another`;
+export const indicatorOf = (h: Health) => `an indicator from ${h.coverage.judged.length} of ${PARTS.length} parts${h.coverage.unknown.length ? ` (nothing to judge ${h.coverage.unknown.map((p) => LABEL[p]).join(" or ")} by)` : ""}, for this repository over time and not against another`;
 
 export function renderHealth(h: Health, name?: string): string {
   if (h.word === "unknown") return `HEALTH${name ? `  ${name}` : ""}  ${meter(0, 10, false)}   ?  no register to read yet (hs init finds or starts one)`;
@@ -152,10 +163,14 @@ export function renderHealth(h: Health, name?: string): string {
   const out = [`HEALTH${name ? `  ${name}` : ""}`];
   for (const f of PARTS) {
     const x = h.facets[f];
-    out.push(`  ${f.padEnd(9)} ${meter(x.score, 10, x.known)} ${x.known ? String(x.score).padStart(3) : "  ?"}  ${x.says}${x.top.length ? `  · ${x.top.join(" ")}` : ""}`);
+    out.push(`  ${LABEL[f].padEnd(9)} ${meter(x.score, 10, x.known)} ${x.known ? String(x.score).padStart(3) : "  ?"}  ${x.says}${x.top.length ? `  · ${x.top.join(" ")}` : ""}`);
   }
   out.push(`  ${"overall".padEnd(9)} ${meter(h.score)} ${String(h.score).padStart(3)}  ${h.word}: ${indicatorOf(h)}`);
   if (h.read) out.push(`  read from ${h.read}`);
+  out.push("", "  what each part counts, and its share of the number");
+  for (const f of PARTS) out.push(`  ${LABEL[f].padEnd(9)} ${`${Math.round(WEIGHTS[f] * 100)}%`.padStart(4)}  ${FACET_LOOK[f].counts}`);
+  const unjudged = PARTS.filter((f) => h.facets[f].next);
+  if (unjudged.length) out.push("", "  to have the rest judged (a part marked ? is left out of the number)", ...unjudged.map((f) => `  ${LABEL[f].padEnd(9)} ${h.facets[f].next}`));
   return out.join("\n");
 }
 
@@ -233,8 +248,8 @@ export function scoreColor(score: number): RGB {
 const FACET_LOOK: Record<Part, { icon: string; label: string; color: RGB; counts: string }> = {
   defects: { icon: "🐞", label: "Defects", color: [255, 128, 118], counts: "open defects and friction, weighted by priority" },
   features: { icon: "✨", label: "Features", color: [138, 176, 255], counts: "promised items (committed or delivered) delivered, and pins that hold" },
-  debt: { icon: "🧱", label: "Debt", color: [206, 160, 255], counts: "debt items, slipped ratchets, untriaged notes" },
-  cold: { icon: "🧊", label: "Cold tests", color: [128, 220, 240], counts: "would a newcomer get anywhere? the median of each regime's last 3 runs" },
+  debt: { icon: "🧱", label: "Debt", color: [206, 160, 255], counts: "what slows the work down: open debt items, slipped ratchets, more than ten untriaged notes" },
+  cold: { icon: "🧊", label: "Newcomers", color: [128, 220, 240], counts: "cold tests: can someone who has never seen the project do a task in it? (hs help cold)" },
 };
 
 /** Digits three rows tall, for the score. */
@@ -276,6 +291,7 @@ export function renderHealthColor(h: Health, name?: string, o: { trend?: number[
     const look = FACET_LOOK[p];
     const n = x.known ? fg(scoreColor(x.score), bold(String(x.score).padStart(3))) : dim("  ·");
     out.push(`   ${look.icon} ${pad(bold(fg(look.color, look.label)), 11)} ${bar(x.score, 24, x.known)} ${n}  ${x.known ? x.says : dim(x.says)}`);
+    if (x.next) out.push(`      ${dim(`to have it judged: ${x.next}`)}`);
     if (x.top.length) out.push(`      ${dim(`${p === "cold" ? "below the bar" : "weighs most"}: ${x.top.join(" ")}`)}`);
   }
   out.push("", ...digits.map((r, k) => `   ${bold(fg(c, r))}   ${right[k]}`), "", `   ${bar(h.score, W - 6)}`, `   ${dim(indicatorOf(h))}`);

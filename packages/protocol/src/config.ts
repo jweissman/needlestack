@@ -448,7 +448,7 @@ export interface HaystackConfig {
   };
   /** Work streams, each a selector over the register (hs sprint): an item is in the first whose `where` picks it. */
   stream?: Record<string, { about?: string; where?: string }>;
-  /** Cold trials (hs cold): a newcomer's task in a fixture repository, and what counts as done. Reports are kept in cold_dir. */
+  /** Cold tests (hs help cold): a newcomer's task in a fixture repository, and what counts as done. Reports are kept in cold_dir. */
   cold?: Record<string, { about?: string; fixture?: string; profile?: string; prompt?: string; criteria?: string[]; timeout?: number }>;
   cold_dir?: string;
   /** The limits hs doctor holds, and where its model answers. */

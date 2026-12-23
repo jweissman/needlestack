@@ -19,7 +19,7 @@ async function healthRun(call: Call): Promise<number | undefined> {
       ? JSON.stringify(mission ? { mission, ...h, trend } : { ...h, trend }, null, 2)
       : color
         ? renderHealthColor(h, basename(ctx.root), { trend, explain: o.flags.has("explain"), width: process.stdout.columns })
-        : `${renderHealth(h, basename(ctx.root))}\n\n  defects: defect and friction items by priority · features: delivered, and proven by pins · debt: debt items, slipped ratchets, untriaged notes · cold: newcomer journeys`,
+        : renderHealth(h, basename(ctx.root)),
   );
   return 0;
 }
@@ -35,7 +35,9 @@ export const command: Command = {
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "the meter: defects, features, debt and newcomers, from the register, pins, ratchets, notes",
   flags: ["explain"],
-  usage: ["health [--json]                       the meter: defects, features and debt, from the register, pins, ratchets, notes"],
+  usage: ["health [--explain] [--json]           four parts, what each counts, and how to have one judged that is not (--explain: the shares, in colour too)"],
+  examples: ["health", "health --explain", "health --json"],
+  see: ["stats", "next", "register"],
   reads: ["items", "atlas", "pins", "notes", "readings"],
   beyond: ["cold reports"],
   run: healthRun,

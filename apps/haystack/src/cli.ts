@@ -17,7 +17,7 @@ import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { expandAlias } from "./aliases.ts";
-import { IDEAS, START } from "./commands/texts.ts";
+import { IDEAS, START, topicOf } from "./commands/texts.ts";
 import { noteInvocation, shapeOf } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
@@ -44,6 +44,8 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
   if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
+  const idea = c ? undefined : topicOf(topic);
+  if (idea) return { text: idea, code: 0 };
   // An unknown name exits 2, like an unknown flag (NS-474).
   return c ? { text: manPage(c, COMMANDS), code: 0 } : { text: unknownCommand(topic), code: 2 };
 }
@@ -88,7 +90,8 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     return 0;
   }
   let [subject = o.flags.has("version") ? "version" : bare ? "stats" : "help", action, name] = o.words;
-  if (subject === "help" || o.flags.has("help")) {
+  // `hs COMMAND help` is its page too (NS-744).
+  if (subject === "help" || o.flags.has("help") || (action === "help" && !name && COMMANDS.find(subject))) {
     const h = await help(o.words, root);
     (h.code ? console.error : console.log)(h.text);
     return h.code;
@@ -156,7 +159,13 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   if (resolve(c.config, subject) && subject.includes(":")) return runCapability(c, subject, o, o.words.slice(1));
   // The repository's own support by its own name: `hs test` is repo:test, `hs release v2` is repo:release v2.
   if (c.config.support?.[subject]) return runCapability(c, `repo:${subject}`, o, o.words.slice(1));
-  console.error(unknownCommand(subject, "command or support task"));
+  // An idea is explained, not refused; with anything more it is a command that is not there.
+  const idea = topicOf(subject);
+  if (idea && (!action || (action === "help" && !name))) {
+    console.log(idea);
+    return 0;
+  }
+  console.error(idea ? `hs: ${subject} is an idea and not a command; hs help ${subject} explains it` : unknownCommand(subject, "command or support task"));
   return 2;
 }
 

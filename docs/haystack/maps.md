@@ -52,11 +52,13 @@ labelled by what it counts:
 
 | Part | Counts | Weight |
 | --- | --- | --- |
-| defects | open defects and friction, weighted by priority (P0 40, P1 15, P2 5, P3 2) | 40% |
-| features | promised items delivered (held ones are not yet promised), and pins that hold | 35% |
-| debt | debt items, slipped ratchets, more than ten untriaged notes | 25% |
+| defects | open defects and friction, weighted by priority (P0 40, P1 15, P2 5, P3 2) | 32% |
+| features | promised items delivered (held ones are not yet promised), and pins that hold | 28% |
+| debt | debt items, slipped ratchets, more than ten untriaged notes | 20% |
+| newcomers (`cold` in `--json`) | [cold tests](cold.md): whether someone who has never seen the project can do a task in it | 20% |
 
-A part with nothing to judge does not count. A repository with no register is
+A part with nothing to judge does not count, and the meter says how to have it judged; debt
+that nobody ever recorded is "not tracked", not 100. A repository with no register is
 **unknown**, never "thriving". `hs stats` opens with the meter, `hs fleet` shows
 it per repository, and the pals read it from the shelf.
 

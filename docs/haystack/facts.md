@@ -83,6 +83,10 @@ hs facts report numbers-moved item=NS-674  # the kept numbers its commits moved
 - **Commits** (`item_commit`) are those on the trunk whose subject names an item, written like `NS-674`.
 - **Numbers** (`number_event`) are every move of a number in a JSON file committed here: the files your ratchets keep, and any you name:
 
+  A partial clone (`git clone --filter=blob:none`) leaves old versions of files out. No read fetches them: an answer that needs the
+  register's history says how many versions are not here. `hs facts refresh register` fetches them, all at once, and gives up after two
+  minutes if the remote does not answer.
+
   ```toml
   [facts]
   numbers = ["test/timings.json"]

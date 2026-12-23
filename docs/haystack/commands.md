@@ -465,7 +465,7 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
   hs facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter
   hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
                                            their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)
-  hs facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it
+  hs facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it; in a partial clone: fetch the versions it leaves out
                                            (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next
 
   family    repo: the code and its history, looked at
