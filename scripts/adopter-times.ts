@@ -8,7 +8,7 @@ export const READS = [
   "", "stats", "stats all", "stats proof", "next", "decide", "notes", "atlas", "punchlist", "sprint", "lane", "landing", "register", "register --by capability",
   "register show ITEM", "register history ITEM", "register similar WORDS", "register tidy", "register epics", "context ITEM", "context FILE", "context WORDS",
   "pins", "proofs", "lint", "facts", "facts changed", "facts report at-stake", "facts report code-risk", "facts report begun", "facts report changes-together",
-  "facts report stale-capabilities", "recon", "upkeep",
+  "facts report stale-capabilities", "recon", "upkeep", "repo", "repo nightly",
 ];
 
 export interface Timed { command: string; ms: number; code: number; lines: number; said: string }

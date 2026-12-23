@@ -32,7 +32,7 @@ export async function askedAll(ctx: RunContext, questions: Question[]): Promise<
   const from = reader(path, (db) => (path === ":memory:" && makeTables(db), now.fill(db)));
   try {
     return questions.map(({ sql, params = {} }, i) => {
-      const seen = reads[i]!.history.some((t) => CI.includes(t)) ? caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined) : [];
+      const seen = reads[i]!.history.some((t) => CI.includes(t)) ? caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined, params.event === undefined ? undefined : String(params.event)) : [];
       return { ...from.ask(sql, params), notes: [...now.notes, ...seen] };
     });
   } finally {

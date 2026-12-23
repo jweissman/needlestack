@@ -6,7 +6,7 @@ import { one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const REPO_SCHEMA = 1;
-const SECTIONS = ["tasks", "domains", "boundaries", "hotspots"] as const;
+const SECTIONS = ["tasks", "domains", "boundaries", "hotspots", "nightly"] as const;
 
 function git(root: string, ...args: string[]): { code: number; out: string } {
   const r = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", maxBuffer: 64 * 1024 * 1024 });
@@ -130,6 +130,20 @@ async function repoRun(call: Call): Promise<number | undefined> {
     else for (const [n, t] of tasks) console.log(`${n}\t${t.description ?? ""}${t.script ? `  (from ${t.script})` : ""}`.trimEnd());
     return 0;
   }
+  if (action === "nightly" && !ctx.config.support?.nightly) {
+    const { askedAll, report } = await import("../../asking.ts");
+    const { nightly, renderNightly } = await import("./_nightly.ts");
+    const number = (flag: string, usual: number) => {
+      const n = Number(one(o, flag) ?? usual);
+      return n > 0 && (flag === "seconds" || Number.isInteger(n)) ? n : undefined;
+    };
+    const [runs, seconds] = [number("runs", 3), number("seconds", 5)];
+    if (!runs || !seconds || o.words.length > 3) return (console.error("hs repo nightly: takes a workflow's file name, --runs N and --seconds N"), 2);
+    const found = await nightly(async (name, params) => (await askedAll(ctx, [report(ctx, name, params)]))?.[0], { workflow: o.words[2] ?? "nightly.yml", runs, seconds });
+    if (!found) return (console.error("hs repo nightly: not a git repository, so hs keeps no history here"), 1);
+    console.log(json ? JSON.stringify({ schema: REPO_SCHEMA, ...found }, null, 2) : renderNightly(found));
+    return 0;
+  }
   if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));
   if (action === "domains" || action === "boundaries" || action === "hotspots") {
     if (action === "hotspots") {
@@ -164,13 +178,13 @@ export const command: Command = {
   mode: "run",
   booleans: ["apply"],
   summary: "the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push",
-  usage: ["repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk", "repo tasks | domains | boundaries | hotspots", "                                      the repo: support tasks listed, or one section in full", "repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)", "repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply"],
-  plumbing: { schema: REPO_SCHEMA, json: "object", exits: { 0: "the portrait, list or dry run was written, or the push succeeded", 1: "push refused (dirty worktree, not on trunk, no upstream) or failed", 2: "no such section or task (a message on stderr)" } },
+  usage: ["repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk", "repo tasks | domains | boundaries | hotspots", "                                      the repo: support tasks listed, or one section in full", "repo nightly [WORKFLOW.yml] [--runs N] [--seconds N] [--json]   spec files red and slow in each of the last 3 scheduled runs: confirmed, or cannot tell and why;", "                                      with what they prove now, and what those runs could not show (hs facts refresh github WORKFLOW.yml first)", "repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)", "repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply"],
+  plumbing: { schema: REPO_SCHEMA, json: "object", exits: { 0: "the portrait, list or dry run was written, or the push succeeded", 1: "push refused (dirty worktree, not on trunk, no upstream) or failed, or nightly asked where hs keeps no history", 2: "no such section or task, or a value it does not take (a message on stderr)" } },
   reads: ["config", "items"],
-  asks: ["file", "file_change", "item", "item_commit", "pin"],
+  asks: ["file", "file_change", "item", "item_commit", "pin", "ci_run", "test_file"],
   facts: ["trunk_commit", "import"],
   acts: ["move branches"],
-  examples: ["repo", "repo hotspots", "repo push"],
+  examples: ["repo", "repo hotspots", "repo nightly"],
   see: ["recon", "domains", "boundaries"],
   run: repoRun,
 };

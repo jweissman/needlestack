@@ -5,6 +5,7 @@
 import { Database } from "bun:sqlite";
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
 import { CONTEXT_REPORTS } from "./context-reports.ts";
+import { NIGHTLY_REPORTS } from "./nightly-reports.ts";
 
 export class QuestionError extends Error {}
 
@@ -292,20 +293,21 @@ select distinct p.id pin, p.spec, b.failed_runs, b.last_failed, (select group_co
 from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
   },
   ...CONTEXT_REPORTS,
+  ...NIGHTLY_REPORTS,
 };
 
 export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });
 
 /** What an answer cannot show: how old the CI facts are, and which runs kept no test results. Empty when no CI is mirrored. */
-export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9): string[] {
-  const { rows } = from.ask("select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow order by at desc limit $runs)", { workflow, runs });
+export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9, event = "%"): string[] {
+  const { rows } = from.ask("select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)", { workflow, runs, event });
   const r = rows[0] as { n: number; seen: string; first: string; last: string; blind: number };
   if (!r.n) return [workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`];
   const { rows: silent } = from.ask(`select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
-and key in (select key from ci_run where path like '%' || $workflow order by at desc limit $runs)`, { workflow, runs });
+and key in (select key from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)`, { workflow, runs, event });
   // A look counts when it asked for these runs, whatever set them off, and got all it asked for; a mirror from before looks were kept has its runs' own times.
-  const looks = `select max(at) at from ci_poll where (workflow is null or $workflow like '%' || workflow) and event is null and whole = $whole`;
-  const [whole, partly] = [1, 0].map((w) => (from.ask(looks, { workflow, whole: w }).rows[0] as { at: string | null }).at);
+  const looks = `select max(at) at from ci_poll where (workflow is null or $workflow like '%' || workflow) and (event is null or event = $event) and whole = $whole`;
+  const [whole, partly] = [1, 0].map((w) => (from.ask(looks, { workflow, event, whole: w }).rows[0] as { at: string | null }).at);
   const seen = whole && whole > r.seen ? whole : r.seen;
   return [
     `CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${seen.slice(0, 16).replace("T", " ")} UTC`,

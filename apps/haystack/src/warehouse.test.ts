@@ -228,7 +228,7 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "warehouse.ts"]);
   expect(uses(/\/current\.ts"/)).toEqual(["asking.ts"]);
   // A command that shows a fact asks there, when it runs; the ones people type all day ask nothing.
-  expect(uses(/\/asking\.ts"/)).toEqual(["commands/core/facts.ts", "commands/core/repo.ts", "commands/workflow/_sprint.ts", "context.ts", "trunk-changes.ts"]);
+  expect(uses(/\/asking\.ts"/)).toEqual(["commands/core/_nightly.ts", "commands/core/facts.ts", "commands/core/repo.ts", "commands/workflow/_sprint.ts", "context.ts", "trunk-changes.ts"]);
   expect(readFileSync(join(src, "commands/core/facts.ts"), "utf8")).not.toMatch(/^import .*(warehouse|fact-reports|current|asking)\.ts"/m);
   const db = (await warehouse(root))!;
   expect(tables(db)).toHaveLength(FACT_TABLES.length);

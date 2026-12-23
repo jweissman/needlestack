@@ -173,24 +173,26 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
   hs repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk
   hs repo tasks | domains | boundaries | hotspots
                                            the repo: support tasks listed, or one section in full
+  hs repo nightly [WORKFLOW.yml] [--runs N] [--seconds N] [--json]   spec files red and slow in each of the last 3 scheduled runs: confirmed, or cannot tell and why;
+                                           with what they prove now, and what those runs could not show (hs facts refresh github WORKFLOW.yml first)
   hs repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)
   hs repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply
 
   family    repo: the code and its history, looked at
   mode      run: runs a named capability and leaves a receipt
-  needs     kernel config, items · facts file, file_change, item, item_commit, pin
+  needs     kernel config, items · facts file, file_change, item, item_commit, pin, ci_run, test_file
   tables    trunk_commit, import: hs facts TABLE gives the same; this command reads them itself
   does      move branches
 
   examples  hs repo
             hs repo hotspots
-            hs repo push
+            hs repo nightly
   see also  hs recon, hs domains, hs boundaries
   near      hs site, hs facts, hs upkeep
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the portrait, list or dry run was written, or the push succeeded
-            1  push refused (dirty worktree, not on trunk, no upstream) or failed
-            2  no such section or task (a message on stderr)
+            1  push refused (dirty worktree, not on trunk, no upstream) or failed, or nightly asked where hs keeps no history
+            2  no such section or task, or a value it does not take (a message on stderr)
 ```
 
 ### hs register

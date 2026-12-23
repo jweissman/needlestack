@@ -16,6 +16,18 @@ hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
 hs facts query 'select name, count(*) n from ci_job where conclusion = $c group by name' c=failure
 ```
 
+## Red and slow, three nights running
+
+```sh
+hs facts refresh github nightly.yml --event schedule
+hs repo nightly                              # confirmed, or cannot tell and why, with what each file proves now
+hs facts report slow-reds workflow=nightly.yml runs=3 seconds=5     # the same rows alone
+```
+
+`failing-specs` counts how often a file failed. `slow-reds` asks something stricter: red, **and** its own time over the limit, in **each** of the
+last three scheduled runs. The runs are chosen before their results are looked at, each by its latest attempt, on one branch. One green or quick night
+rules a file out. A night with no results, or a time that is not known, makes it `cannot tell`, and the answer says which night and why.
+
 ## Ask any table
 
 ```sh
