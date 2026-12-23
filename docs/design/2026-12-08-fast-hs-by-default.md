@@ -65,6 +65,6 @@ command itself**.
 
 ## Not decided here
 
-- Publishing to npm. It is outward-facing, so the owner decides.
+- Publishing to npm. Declined on 23 December 2026: [GitHub releases, not npm](../decisions/2026-12-23-github-releases-not-npm.md).
 - A warm kernel per repository (NS-337). It is complementary: it would make the TypeScript fallback fast for
   repeated calls, but it needs a process that outlives a command.
