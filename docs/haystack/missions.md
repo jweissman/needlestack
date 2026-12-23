@@ -113,4 +113,4 @@ Not judged yet: a target that regressed this sprint makes a mission off track in
 sprint's gate result to compare with, so that rule is left out rather than guessed.
 
 The one-line form, `mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope`, is the line the
-other reports will lead with (a later item); `hs stats`, `attention`, `health` and `publish` do not show it yet.
+other reports will lead with (a later item); `hs stats`, `attention`, `readiness` and `publish` do not show it yet.

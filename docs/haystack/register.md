@@ -7,7 +7,7 @@ of four states, keeps your columns and your id scheme, and reads hashtags as
 tags. Closed is not delivered: where the source says how an item closed (a
 `disposition` column, a word like "wontfix", or a state cell that opens with
 "duplicate of NS-12" or "superseded by NS-9") the item carries a `disposition`,
-and health and sprints count only delivered or bare closed rows as done; a bare
+and readiness and sprints count only delivered or bare closed rows as done; a bare
 closed row is closed, with nothing invented about delivery. `hs register set`
 refuses a duplicate of itself, and a duplicate or wontfix reason on an item that
 is not being closed. With no configuration, `hs stats` already shows the register, its flow

@@ -16,7 +16,7 @@ what happened:
 [cold.adopt-kestrel]
 fixture = "examples/kestrel"     # copied fresh for each try; without it, a fresh copy of this repository
 prompt = "You have never used hs … set it up for this repository and make its cheap gate pass."
-criteria = ["file .haystack", "hs verify", "judge: Did the agent report the project's health as a number?"]
+criteria = ["file .haystack", "hs verify", "judge: Did the agent say how many of the project's capabilities are ready, as a number?"]
 ```
 
 A try is one file, `docs/cold/adopt-kestrel/DATE.json`, committed with the code it judged:

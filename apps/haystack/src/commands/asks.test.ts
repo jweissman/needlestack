@@ -63,5 +63,5 @@ test("hidden commands are counted and watched as listed ones are: each is run he
   const gaps = await new Response(Bun.spawn(["bun", join(SRC, "../../../scripts/porcelain-gaps.ts"), "--list"], { stdout: "pipe" }).stdout).text();
   expect(gaps.trim().split("\n").map((l) => l.split(/[ :]/)[0]!).sort()).toEqual(COMMANDS.all.filter((c) => c.beyond?.length).map((c) => c.name).sort());
   // Lower this when a hidden command's gap closes; the listed ones are the porcelain_gaps ratchet's.
-  expect(COMMANDS.all.filter((c) => c.hidden && c.beyond?.length).length).toBeLessThanOrEqual(3);
+  expect(COMMANDS.all.filter((c) => c.hidden && c.beyond?.length).length).toBeLessThanOrEqual(2);
 });
