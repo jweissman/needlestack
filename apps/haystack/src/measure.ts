@@ -342,6 +342,34 @@ export function keepPass(root: string, name: string, digest: string, revision: s
   }
 }
 
+/**
+ * NS-762: what each measure's command last took, in ms, beside the support tasks' times in the shared git dir's durations.json, so that a landing
+ * (in a worktree of its own) knows which of the release gate's bounds it can afford to look at.
+ */
+export function measureTime(root: string, name: string): number | undefined {
+  const d = sharedDir(root);
+  try {
+    return d ? (JSON.parse(readFileSync(join(d, "durations.json"), "utf8")) as Record<string, number>)[`measure:${name}`] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function keepMeasureTime(root: string, name: string, ms: number) {
+  const d = sharedDir(root);
+  if (!d) return;
+  try {
+    mkdirSync(d, { recursive: true });
+    let times: Record<string, number> = {};
+    try {
+      times = JSON.parse(readFileSync(join(d, "durations.json"), "utf8")) as Record<string, number>;
+    } catch {}
+    writeFileSync(join(d, "durations.json"), `${JSON.stringify({ ...times, [`measure:${name}`]: Math.round(ms) })}\n`);
+  } catch {
+    // a timing that cannot be kept never fails a measure
+  }
+}
+
 let readOnly = 0;
 
 /** Runs `f` with readings not recorded: a report that judges checks without running them leaves no history behind (NS-521). */

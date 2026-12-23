@@ -605,7 +605,7 @@ export async function runQueue(ctx: RunContext, trunk: string, opts: RunOptions 
           if (await watchPublished(item, saved.candidate, f.said)) return;
           if (tidying) f.said.push(...(await tidy(root, item, out.length ? done.landed : undefined)));
         }
-        const full = [why, ...f.said].join("; ");
+        const full = [why, ...f.said, ...(l?.bounds ?? [])].join("; ");
         move(item.id, "landed", full);
         report.steps.push({ id: item.id, outcome: "landed", why: full });
         if (out.length) report.notes.push(`${item.id}: left out ${out.map((o) => o.name).join(", ")}; re-queued as ${requeued.split(" ")[0]}`);

@@ -17,7 +17,7 @@ import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
-import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord } from "./measure.ts";
+import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord, keepMeasureTime } from "./measure.ts";
 import { expandSources, isDefect, isWork, readRegister, type Item } from "./register.ts";
 import { gitText } from "./git.ts";
 
@@ -487,7 +487,9 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
       continue;
     }
     const { result, cached: hit, why: reused } = await cached(ctx, `measure:${name}`, measure.command, measure, async () => {
+      const began = performance.now();
       const r = await collector(ctx, `measure ${name}`, () => shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout));
+      keepMeasureTime(ctx.root, name, performance.now() - began);
       if (r.timedOut) return { error: r.timedOut };
       const value = lastNumber(r.stdout);
       return value === undefined ? { error: why(r, 2).join(" ") || "command printed no number" } : { value };

@@ -19,7 +19,8 @@ import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister, type Item } from "./register.ts";
 import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
-import { DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
+import { crossedBounds, DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
+import { measureTime, readings } from "./measure.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
 import { commonDir, markLanded, readLanes, type LandedMark } from "./lanes.ts";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
@@ -102,6 +103,8 @@ export interface Landing {
   behind?: { name: string; base: string; files: string[]; commits: string[] }[];
   /** NS-559: files the batch deletes that trunk touched within `days` days; refused unless `allowed` (a person named it, with why). */
   reverts?: { files: string[]; days: number; allowed?: { reason: string } };
+  /** NS-762: bounds only the release gate holds that the batch crosses, among those cheap enough to look at. Warnings. */
+  bounds?: string[];
   /** NS-564: the items that name a test file this landing changed, to be read again. */
   again?: Citing[];
   /** NS-639: a dry run that met refusals before the gate: every one, each with what clears it. The gate was not run, so it may find more. */
@@ -495,6 +498,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   let change: ConfigChange | undefined;
   let selfJudged: Landing["selfJudged"];
   let reverts: Landing["reverts"];
+  let bounds: string[] = [];
   const refusals: string[] = [];
   let proposed: string[] = [];
   let warnings: string[] = [];
@@ -760,6 +764,17 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const files = revertedFiles(root, from, head, days);
       if (files.length) reverts = { files, days, ...(opts.allowReverts?.trim() ? { allowed: { reason: opts.allowReverts.trim() } } : {}) };
     }
+    // NS-762: the batch may hold here and still cross a bound only the release holds. Said, never a bar, and never a reason to fail.
+    if (gate?.passed && !refused) {
+      try {
+        git(wt, "reset", "--hard", "--quiet", head);
+        const { cfg } = await assess(head);
+        const at = (name: string) => readings(root, { kind: "measure", name }).filter((r) => r.value !== undefined && r.revision.length >= 7 && head.startsWith(r.revision)).at(-1)?.value;
+        bounds = await crossedBounds({ ...ctx, root: wt, config: cfg, revision: head.slice(0, 12) }, landGate(cfg).gate.requires, at, (name) => measureTime(root, name));
+      } catch {
+        // nothing to warn about
+      }
+    }
     if (gate?.passed && !refused && !(reverts && !reverts.allowed) && !opts.dryRun) {
       // NS-422: an untracked file the candidate would write blocks the fast-forward; say so before anything is published.
       if (ok(root, "symbolic-ref", "--quiet", "HEAD") && git(root, "symbolic-ref", "--short", "HEAD") === trunk) {
@@ -865,7 +880,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       // a branch that cannot be compared has nothing to warn about
     }
   }
-  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(again.length ? { again } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(flakes.length ? { flakes } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
+  const landing: Landing = { id, at: new Date().toISOString(), trunk, strategy, from: landedFrom, head, ...(rebased ? { rebased } : {}), ...(again.length ? { again } : {}), ...(judged ? { judged } : {}), gate, gateRuns, ...(stalls.length ? { stalled: stalls } : {}), ...(flakes.length ? { flakes } : {}), ...(gateMs.length ? { timing: { slotMs: slotWaited() - slotBefore, candidateMs: Math.round((firstGate ?? performance.now()) - began), gateMs } } : {}), status, changes: results, closed, proposed, ...(warnings.length ? { warnings } : {}), ...(leaseRefusals.length ? { leaseRefusals } : {}), ...(leaseWarnings.length ? { leaseWarnings } : {}), ...(failure ? { failure } : {}), ...(prepared ? { prepare: prepared } : {}), ...(change ? { config: change } : {}), ...(selfJudged ? { selfJudged } : {}), ...(reverts ? { reverts } : {}), ...(bounds.length ? { bounds } : {}), ...(refusals.length ? { refusals } : {}), ...(trunkGate ? { trunkGate } : {}), ...(uncommitted.length ? { uncommitted } : {}), ...(behind.length ? { behind } : {}), ...(opts.dryRun ? { dryRun: true } : {}), receipt };
   if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
   return landing;
 }
@@ -1023,6 +1038,7 @@ export function renderLanding(l: Landing): string {
   for (const r of l.leaseRefusals ?? []) lines.push(`  refused: ${r}`);
   for (const w of l.leaseWarnings ?? []) lines.push(`  warning: ${w}`);
   for (const b of l.behind ?? []) lines.push(`  warning: ${behindWords(l, b)}`);
+  for (const b of l.bounds ?? []) lines.push(`  warning: ${b}`);
   for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
   // NS-484: a pin, ratchet or boundary that broke says its claim and its reason; a failing task keeps its own (fail) lines (NS-464).
   lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));

@@ -82,6 +82,18 @@ ran. It is the same requirements, not a landing: nothing is stacked on a newer t
 This repository's workflow is hand-kept beyond that. `repo:parity` needs a Rust build, which the `hsr` job has, so that job runs
 `scripts/parity-gate.ts` and the gate's job says `HS_PARITY_JOB=hsr` and does not build a second time. Both jobs must be required for a merge.
 
+## Bounds only the release holds (NS-762)
+
+After its gate passes, in a dry run too, `hs land` warns of each `measure:` bound of `[gate.release]` that the batch does not hold:
+
+```text
+  warning: the release would refuse this: source_lines is 37104 lines, and [gate.release] requires measure:source_lines <= 37000
+```
+
+It never refuses. It looks only where looking is cheap: a reading already taken at that revision, or a measure whose command took little
+when it last ran here (`hs measure`, or the release gate, records that), within a second in all. A measure that is dear, or was never run
+in this clone, is not looked at and not mentioned.
+
 ## Predicting a landing (NS-451)
 
 Before asking to land, a lane runs the landing gate's exact checks:
