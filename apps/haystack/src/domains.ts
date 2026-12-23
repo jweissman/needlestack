@@ -10,7 +10,7 @@ import { facetOf } from "./facets.ts";
 import type { Item } from "./register.ts";
 import { gitRaw } from "./git.ts";
 
-export const RISK_FORMULA = "risk = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10";
+export const RISK_FORMULA = "pressure = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10";
 /** score >= RISK_AT is `risk`; score >= WATCH_AT is `watch`; below, `ok`. */
 export const WATCH_AT = 4;
 export const RISK_AT = 10;
@@ -186,7 +186,7 @@ export function riskiestLine(r: DomainReport): string {
     top.violations ? `${top.violations} boundary violation${top.violations === 1 ? "" : "s"}` : "",
     top.churn && top.openDefects ? `${top.churn} commits in ${r.churnDays} days over ${top.openDefects} open defect${top.openDefects === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
-  return `riskiest domain: ${top.module}, risk ${top.risk} (${top.class})${why.length ? `: ${why.join(", ")}` : ""}`;
+  return `most pressed domain: ${top.module}, pressure ${top.risk} (${top.class})${why.length ? `: ${why.join(", ")}` : ""}`;
 }
 
 export function renderDomains(r: DomainReport): string {
@@ -195,10 +195,10 @@ export function renderDomains(r: DomainReport): string {
     `domains of boundary ${r.boundary} (${r.chosen === "named" ? "named" : "the first boundary with allow edges"}): ${r.domains.length} modules, ${r.openItems} open items, ${r.unplaced.length} unplaced`,
     `  ${r.formula}   [${r.thresholds.watch} watch, ${r.thresholds.risk} risk; churn = commits in ${r.churnDays} days]`,
     "",
-    `  ${"domain".padEnd(w)}  class  risk   open  defects  P0/P1  other  viol  churn   lines`,
+    `  ${"domain".padEnd(w)}  class  pressure   open  defects  P0/P1  other  viol  churn   lines`,
   ];
   for (const d of r.domains)
-    out.push(`  ${d.module.padEnd(w)}  ${d.class.padEnd(5)}  ${String(d.risk).padStart(4)}  ${String(d.open.length).padStart(5)}  ${String(d.openDefects).padStart(7)}  ${String(d.urgent).padStart(5)}  ${String(d.openOther).padStart(5)}  ${String(d.violations).padStart(4)}  ${String(d.churn).padStart(5)}  ${String(d.lines).padStart(6)}`);
+    out.push(`  ${d.module.padEnd(w)}  ${d.class.padEnd(5)}  ${String(d.risk).padStart(8)}  ${String(d.open.length).padStart(5)}  ${String(d.openDefects).padStart(7)}  ${String(d.urgent).padStart(5)}  ${String(d.openOther).padStart(5)}  ${String(d.violations).padStart(4)}  ${String(d.churn).padStart(5)}  ${String(d.lines).padStart(6)}`);
   out.push("", `  ${riskiestLine(r)}`);
   return out.join("\n");
 }

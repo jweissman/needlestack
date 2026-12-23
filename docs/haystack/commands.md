@@ -854,7 +854,7 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
 hs decide — every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
 
   hs decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);
-                                       --all: also the directions with no owner that hold nothing up
+                                       --all: also what nobody waits for (a direction with no owner, an open point in a document)
   hs decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line
                                        an item: a direction item is closed with the ruling as reason, else the ruling is appended
                                        a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT

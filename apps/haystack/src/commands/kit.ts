@@ -231,7 +231,7 @@ export async function patchFile(root: string, path: string, next: string, descri
 export const FOUND = ["gate", "ci", "agent", "review", "cold-trial", "owner", "issue", "adopter"] as const;
 
 /** One line a read-only view adds when a committed source cannot be read (NS-421). */
-const partialWords = (p: { source: string; why: string; restore: string }[]) => (p.length ? ` · PARTIAL: ${p.map((x) => `${x.source} is ${x.why} (${x.restore})`).join("; ")}` : "");
+export const partialWords = (p: { source: string; why: string; restore: string }[]) => (p.length ? ` · PARTIAL: ${p.map((x) => `${x.source} is ${x.why} (${x.restore})`).join("; ")}` : "");
 
 /** What `register`, `atlas` and `lint --json` carry first (NS-469): one number, and hsr's main.rs JSON_SCHEMA is the same. */
 export const READS_SCHEMA = 1;

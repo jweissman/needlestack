@@ -7,6 +7,7 @@
 import { basename } from "node:path";
 import type { PlanView } from "../../next-plan.ts";
 import { show } from "../../frame.ts";
+import { partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const NEXT_SCHEMA = 1;
@@ -102,8 +103,7 @@ async function planOf(plan: PlanView | undefined, items: import("../../register.
 }
 
 async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
-  const notes = await (await import("../../notes.ts")).readNotes(ctx.root, ctx.config.register);
-  const qs = (await (await import("../../decide.ts")).questions(ctx.root, ctx.config.register ?? {}, items, notes)).filter((q) => !q.idle);
+  const qs = await (await import("../../decide.ts")).awaiting(ctx.root, ctx.config.register, items);
   if (!qs.length) return undefined;
   return { intent: "decide", command: "hs decide", why: `${qs.length} question${qs.length === 1 ? "" : "s"} need${qs.length === 1 ? "s" : ""} a ruling: ${cut(qs[0]!.question)}` };
 }
@@ -117,7 +117,8 @@ async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(
 
 /** The options, in intent order, at most one each; a step that cannot be read is left out, never fatal. */
 export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, notes: string[] = []): Promise<NextOption[]> {
-  const { items } = await (await import("../../register.ts")).readRegister(ctx.root, ctx.config.register);
+  const { items, partial } = await (await import("../../register.ts")).readRegister(ctx.root, ctx.config.register);
+  if (partial.length) notes.push(`the register is not all here${partialWords(partial)}`);
   const out: NextOption[] = [];
   const { view, failed } = ctx.config.plan?.command ? await (await import("../../next-plan.ts")).readPlan(ctx) : ({} as { view?: PlanView; failed?: string });
   if (failed) notes.push(failed);

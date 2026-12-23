@@ -11,7 +11,7 @@ import { receiptStale, worktreeDigest } from "./worktree.ts";
 import { readings, series, sparkline } from "./measure.ts";
 import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
-import { readRegister, type Item } from "./register.ts";
+import { ownerless, readRegister, type Item } from "./register.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
 import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
@@ -42,6 +42,8 @@ export interface Stats {
     open_by_kind: Record<string, number>;
     /** Open items by role (NS-302): observations, candidates, commitments. */
     open_by_role: Record<string, number>;
+    /** Open items that nobody has, of any priority. */
+    unowned: number;
     faults: string[];
     /** Sources committed once and unreadable now (NS-421, NS-430): the counts above are partial and an absence is unknown. Absent when whole. */
     partial?: { source: string; why: string; restore: string }[];
@@ -272,7 +274,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     .sort((a, b) => b.blocks - a.blocks)
     .slice(0, 6);
   const queued = await itemsInQueue(ctx.root);
-  const decisions = p.next.filter((c) => c.for === "human" && c.reasons.includes("decision unblocks agent work"));
+  const decisions = await (await import("./decide.ts")).awaiting(ctx.root, ctx.config.register, items, now);
 
   // Gates, from the ledger.
   const head = headOf(ctx.root);
@@ -358,6 +360,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     register: {
       sources: ctx.config.register?.sources ?? [],
       total: work.length,
+      unowned: open.filter(ownerless).length,
       by_state: count(work, (i) => stateOf(i) || "unset"),
       by_kind: count(work, (i) => i.kind),
       open_by_kind: count(open, (i) => i.kind),
@@ -390,8 +393,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     blockers,
     decisions: {
       waiting: decisions.length,
-      unblock: new Set(decisions.flatMap((d) => d.unblocks)).size,
-      ids: decisions.map((d) => d.item.id),
+      unblock: new Set(decisions.flatMap((d) => d.holds)).size,
+      ids: decisions.map((d) => d.where),
     },
     next: p.next.filter((c) => !queued.has(c.item.id)).slice(0, 5).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, ...(c.item.owner ? { owner: c.item.owner } : {}), reasons: c.reasons })),
     gates,
@@ -495,7 +498,7 @@ export function summaryFrame(s: Stats, extra: { sprint?: string; ready?: { held:
     aspects.push({ name: "ready", value: extra.ready.total ? `${bar(extra.ready.held, extra.ready.total)} ${extra.ready.held}/${extra.ready.total} targets hold · ${extra.ready.what}` : `${extra.ready.what}: no targets declared yet` });
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
-  const unowned = s.evidence.unowned.count;
+  const unowned = s.register.unowned;
   aspects.push({
     name: "work",
     value: [

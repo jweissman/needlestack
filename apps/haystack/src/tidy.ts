@@ -2,7 +2,7 @@
 // owner, open items in no capability. Published as haystack/<project>/tidy for the mouse (and anyone) to read.
 // Look-alikes are a shortlist to look at, not a verdict: embeddings or a person decide (NS-199).
 
-import type { Item } from "./register.ts";
+import { ownerless, type Item } from "./register.ts";
 
 const STOP = new Set(
   "a an the and or but so of to in on at for with by from as is are was be been it its it's this that these those there what when which who how not no yes do does did have has had can could should would will may might must one each every any all more most other into than then them they their our we you your i".split(" "),
@@ -83,7 +83,7 @@ export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
   lookalikes.sort((p, q) => q.overlap - p.overlap);
   return {
     lookalikes: lookalikes.slice(0, 10),
-    ownerless: open.filter((i) => !i.owner).map((i) => i.id),
+    ownerless: open.filter(ownerless).map((i) => i.id),
     unplaced: open.filter((i) => !i.capability).map((i) => i.id),
     mixed: open.flatMap((i) => mixed(i) ?? []),
   };

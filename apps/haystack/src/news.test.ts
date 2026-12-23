@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { decisionsOf, initiativesOf } from "./news.ts";
+import { heldUrgent, initiativesOf } from "./news.ts";
 import type { Item } from "./register.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -53,12 +53,12 @@ test("news: the lines in order, each from evidence", async () => {
   expect(code).toBe(0);
   const lines = stdout.trim().split("\n");
   expect(lines.length).toBeLessThanOrEqual(8);
-  expect(lines.map((l) => l.split(":")[0]!.split(" ")[0])).toEqual(["mission", "riskiest", "initiatives", "landed", "needs", "trunk"]);
+  expect(lines.map((l) => l.split(":")[0]!.split(" ")[0])).toEqual(["mission", "most", "initiatives", "landed", "needs", "trunk"]);
   expect(lines[0]).toMatch(/^mission m1-alpha-r1 keen-otter · .* · ETA unknown · 1\/4 scope$/);
-  expect(lines[1]).toContain("riskiest domain: lib");
+  expect(lines[1]).toContain("most pressed domain: lib");
   expect(lines[2]).toBe("initiatives: 1 declared; no sprint is running, so none is judged (hs sprint plan --apply starts one)");
   expect(lines[3]).toBe("landed the last day: 1 landing, 1 item closed (R-2)");
-  expect(lines[4]).toContain("needs a decision: 2 (1 owned by a human, 1 held P0/P1); first R-4 held urgent");
+  expect(lines[4]).toContain("needs a ruling: 1; first R-3 choose a licence (hs decide) · held P0/P1: 1; first R-4 held urgent");
   expect(lines[5]).toBe("trunk: green at abc1234");
 });
 
@@ -67,7 +67,7 @@ test("news: a section with nothing to say is omitted", async () => {
   const { stdout } = await hs("news", "--days", "1");
   // Only the held P0 is left to say.
   expect(stdout.trim().split("\n").length).toBe(1);
-  expect(stdout).toContain("needs a decision: 1 (0 owned by a human, 1 held P0/P1); first R-4");
+  expect(stdout).toContain("held P0/P1: 1; first R-4");
 });
 
 test("news: --days widens the window; --json has one key per section and the lines", async () => {
@@ -112,8 +112,8 @@ test("without missions the output is unchanged: no mission line, no mission fiel
 
 test("pure: decisions and the initiative seam", () => {
   const it = (id: string, o: Partial<Item>): Item => ({ id, what: id, kind: "feature", state: "open", pri: "P2", needs: [], section: "s", source: "r", line: 1, ...o });
-  expect(decisionsOf([it("A-1", {})]).count).toBe(0);
-  expect(decisionsOf([it("A-2", { owner: "human" }), it("A-3", { state: "held", pri: "P1" }), it("A-4", { state: "held", pri: "P3" })])).toMatchObject({ count: 2, first: { id: "A-3" } });
+  // What needs a ruling is hs decide's answer (one-answer.test.ts); urgent work on hold is said beside it.
+  expect(heldUrgent([it("A-2", { owner: "human" }), it("A-3", { state: "held", pri: "P1" }), it("A-4", { state: "held", pri: "P3" })]).map((i) => i.id)).toEqual(["A-3"]);
   expect(initiativesOf({}, undefined, [])).toBeUndefined();
   const config = { initiative: { lean: { measure: "lines", per_sprint: "-2%" }, faster: { measure: "secs", per_sprint: "-1" } } } as never;
   expect(initiativesOf(config, undefined, [])).toMatchObject({ declared: 2, unknown: ["lean", "faster"] });

@@ -20,7 +20,7 @@ import { verdictWords } from "./evidence.ts";
 import { effectiveOf } from "./effective.ts";
 import { gitText } from "./git.ts";
 import type { Landing } from "./land.ts";
-import type { Item } from "./register.ts";
+import { ownerless, type Item } from "./register.ts";
 import { renderBriefing, type Briefing } from "./briefing.ts";
 
 export interface Entry {
@@ -108,8 +108,8 @@ export function approvalsOf(receipts: Pick<Landing, "id" | "at" | "status" | "ch
 export function ownersOf(open: Pick<Item, "owner">[]): Owners {
   const o: Owners = { named: {}, agent: 0, human: 0, unassigned: 0 };
   for (const { owner } of open) {
-    const who = owner?.trim();
-    if (!who || who === "—") o.unassigned++;
+    const who = owner?.trim() ?? "";
+    if (ownerless({ owner })) o.unassigned++;
     else if (who === "agent" || who === "human") o[who]++;
     else o.named[who] = (o.named[who] ?? 0) + 1;
   }
@@ -150,9 +150,9 @@ export function attention(s: Signals): Attention {
   }
   const words = (s.providers ?? "").split("; ").filter(Boolean);
   for (const w of words.filter((w) => w.includes("the last attempt failed"))) needs.push({ says: cut(w, 140), next: "hs verify" });
-  for (const d of s.decisions.slice(0, DECISIONS_SHOWN)) needs.push({ says: `Decide ${d.id}: ${cut(d.what, 90)}${d.holds ? ` (holds ${d.holds} item${d.holds === 1 ? "" : "s"} back)` : ""}`, next: `hs register --where "id = ${d.id}"` });
+  for (const d of s.decisions.slice(0, DECISIONS_SHOWN)) needs.push({ says: `Decide ${d.id}: ${cut(d.what, 90)}${d.holds ? ` (holds ${d.holds} item${d.holds === 1 ? "" : "s"} back)` : ""}`, next: `hs decide ${/^[\w-]+$/.test(d.id) ? `--grep ${d.id}` : ""}`.trim() });
   const more = s.decisions.length - DECISIONS_SHOWN;
-  if (more > 0) needs.push({ says: `${more} more open item${more === 1 ? " is" : "s are"} a person's`, next: 'hs register --where "owner = human and state = open"' });
+  if (more > 0) needs.push({ says: `${more} more question${more === 1 ? " needs" : "s need"} a ruling`, next: "hs decide" });
   for (const f of s.constraints)
     if (f.verdict === "warn" && (f.check === "initiatives" || f.check === "review")) needs.push({ says: f.says, ...(f.next ? { next: f.next } : {}) });
 
@@ -251,9 +251,13 @@ async function gather(ctx: import("./execute.ts").RunContext, now: Date) {
   const open = items.filter((i) => (i.state === "open" || i.state === "active") && i.kind !== "initiative");
   const pri = (i?: Item) => i?.pri || "P9";
   const holds = (id: string) => s.blockers.find((b) => b.id === id)?.blocks ?? 0;
-  const theirs = [...new Set([...s.decisions.ids, ...open.filter((i) => i.owner === "human").map((i) => i.id)])];
+  // What needs a ruling is hs decide's answer (NS-757); here what holds the most work back comes first.
+  const { awaiting } = await import("./decide.ts");
+  const questions = await awaiting(ctx.root, ctx.config.register, items, now);
   const byId = new Map(items.map((i) => [i.id, i]));
-  theirs.sort((a, b) => holds(b) - holds(a) || pri(byId.get(a)).localeCompare(pri(byId.get(b))) || a.localeCompare(b, undefined, { numeric: true }));
+  const held = (q: (typeof questions)[number]) => Math.max(q.holds.length, holds(q.where));
+  questions.sort((a, b) => held(b) - held(a) || pri(byId.get(a.where)).localeCompare(pri(byId.get(b.where))) || a.where.localeCompare(b.where, undefined, { numeric: true }));
+  const theirs = questions.map((q) => q.where);
   const approvals = approvalsOf(receipts, (branch) => gitText(ctx.root, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`) || undefined);
   const feed = attention({
     approvals,
@@ -262,7 +266,7 @@ async function gather(ctx: import("./execute.ts").RunContext, now: Date) {
     landed: receipts.filter((r) => r.status === "landed" && new Date(r.at).getTime() >= day).map((r) => ({ id: r.id, at: r.at, refs: r.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), closed: closedOf(r) })),
     ...(verify ? { verify } : {}),
     stopTheLine,
-    decisions: theirs.map((id) => ({ id, what: byId.get(id)?.what ?? "", holds: holds(id) })),
+    decisions: questions.map((q) => ({ id: q.where, what: byId.get(q.where)?.what ?? q.question, holds: held(q) })),
     constraints: programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now),
     ...(providers ? { providers } : {}),
     ...(partial.length ? { partial } : {}),

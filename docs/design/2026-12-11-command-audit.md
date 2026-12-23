@@ -1,6 +1,6 @@
 # Command audit: fewer, deeper, obvious (2026-12-11)
 
-Status: proposed. Owner's prompt (2026-12-11): "why does `hs repo` do nothing? … are these the right commands, do they
+Status: accepted (ruling, 2026-12-23): done, in S-10 to S-31: moves, families, one frame (docs/decisions/2026-12-22-questions-and-commands.md). Owner's prompt (2026-12-11): "why does `hs repo` do nothing? … are these the right commands, do they
 work, what's missing, what can be coalesced, removed, or moved beneath the porcelain layer?"
 
 ## What there is

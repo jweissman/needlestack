@@ -10,7 +10,7 @@ import { read as readLedger } from "./ledger.ts";
 import { readings } from "./measure.ts";
 import { asksOf } from "./pin-syntax.ts";
 import { checkAtlasPins, atlasPins, runName } from "./pins.ts";
-import { readRegister } from "./register.ts";
+import { ownerless, readRegister } from "./register.ts";
 
 /** A test file, or one test, that three or more pins lean on. */
 export const FRAGILE_AT = 3;
@@ -79,7 +79,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
   const unprovenRows = open.filter((i) => i.capability && !hasPin(i.capability)).map((i) => ({ id: i.id, ...(i.pri ? { pri: i.pri } : {}), capability: i.capability! }));
   const asked = Map.groupBy(pins, (p) => p.capability);
   const shallowRows = [...asked].filter(([, own]) => own.every(({ pin }) => asksOf(pin.claim) === "presence")).map(([capability, own]) => ({ capability, pins: own.length })).sort((a, b) => b.pins - a.pins || a.capability.localeCompare(b.capability));
-  const unownedRows = open.filter((i) => /^P[012]$/i.test(i.pri ?? "") && !i.owner).map((i) => ({ id: i.id, pri: i.pri!.toUpperCase() }));
+  const unownedRows = open.filter((i) => /^P[012]$/i.test(i.pri ?? "") && ownerless(i)).map((i) => ({ id: i.id, pri: i.pri!.toUpperCase() }));
 
   const kept = keptEvidence(root, "verify");
   const receipts = readLedger(root);
@@ -117,7 +117,7 @@ export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; 
   part("proof gone  ", e.gone.count, e.gone.rows.map((r) => `${r.pin}: ${r.proof} (${r.why})`), "(every pin's test is there)");
   part("no pin      ", e.unproven.count, e.unproven.rows.map((r) => `${r.id}${r.pri ? ` ${r.pri}` : ""} (${r.capability})`), "(every open item's capability has a pin)");
   part("no limit    ", e.shallow.count, e.shallow.rows.map((r) => `${r.capability}: ${r.pins === 1 ? "its one pin says" : `its ${r.pins} pins say`} only what is there, not what must not happen`), "(every pinned capability has a claim about a limit or a failure)");
-  part("no owner    ", e.unowned.count, e.unowned.rows.map((r) => `${r.id} ${r.pri}`), "(every open P0-P2 has an owner)");
+  part("no owner    ", e.unowned.count, e.unowned.rows.map((r) => `${r.id} ${r.pri}`), "(every open P0-P2 has an owner)", ", of P0 to P2");
   const ago = (at: string) => `${Math.max(0, Math.floor((now.getTime() - Date.parse(at)) / 86_400_000))}d ago`;
   const a = e.age;
   out.push(`  last verify  ${a.last_verify ? `${a.last_verify.at.slice(0, 10)} (${ago(a.last_verify.at)}) at ${a.last_verify.revision.slice(0, 7)}` : "no kept verify evidence: hs verify"}${a.last_receipt ? ` · newest receipt ${a.last_receipt.capability} ${ago(a.last_receipt.at)}` : ""}`);

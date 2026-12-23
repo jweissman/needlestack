@@ -2,7 +2,7 @@
 
 > Frozen with needle and pals (docs/decisions/2026-12-09-haystack-alone.md).
 
-_Status: proposed direction, 2026-12-01. It builds on NS-92 (product shape) and
+_Status: not taken up (ruling, 2026-12-23): written for needle, which is retired (docs/decisions/2026-12-17-retire-needle.md), 2026-12-01. It builds on NS-92 (product shape) and
 NS-116 (needle's user stories)._
 
 ## The line-up

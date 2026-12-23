@@ -1,4 +1,5 @@
 import { readRegister } from "../../register.ts";
+import { partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function tidyRun(call: Call): Promise<number | undefined> {
@@ -7,7 +8,7 @@ async function tidyRun(call: Call): Promise<number | undefined> {
   const { tidy, renderTidy } = await import("../../tidy.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const t = tidy(facts.items);
-  console.log(json ? JSON.stringify(t, null, 2) : renderTidy(t, facts.items));
+  console.log(json ? JSON.stringify({ ...t, ...(facts.partial.length ? { partial: facts.partial } : {}) }, null, 2) : `${renderTidy(t, facts.items)}${facts.partial.length ? `\n  not all is here${partialWords(facts.partial)}` : ""}`);
   return 0;
 }
 

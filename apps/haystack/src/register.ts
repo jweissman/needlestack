@@ -58,6 +58,9 @@ export function dispositionOfReason(text: string): { disposition: string; of?: s
   return undefined;
 }
 
+/** Whether nobody has this item: no owner written, or a dash. The one rule for every report that counts such work (NS-757). */
+export const ownerless = (i: Pick<Item, "owner">): boolean => /^(—|-)?$/.test(i.owner?.trim() ?? "");
+
 /**
  * The one answer to "was it delivered?" (NS-426): a closed item whose source does not say it was dropped. A bare closed
  * row counts as delivered work; duplicate, wontfix and superseded rows are closed and not delivered.

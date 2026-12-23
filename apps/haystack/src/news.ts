@@ -14,8 +14,10 @@ export interface News {
   riskiest?: { line: string };
   initiatives?: { line: string; declared: number; met: string[]; missed: string[]; unknown: string[] };
   landed?: { line: string; count: number; closed: string[]; since: string };
-  decision?: { line: string; count: number; first?: { id: string; what: string } };
+  decision?: { line: string; count: number; ids: string[]; first?: { id: string; what: string } };
   trunk?: { line: string; status: string };
+  /** Register files that could not be read: what is said of items is of the rest. */
+  partial?: { source: string; why: string; restore: string }[];
   lines: string[];
 }
 
@@ -34,14 +36,8 @@ export async function missionHead(ctx: RunContext, items?: Item[], o: { keep?: b
 const PRI = (p?: string) => (/^P(\d)$/i.exec(p ?? "")?.[1] ? Number(/^P(\d)$/i.exec(p!)![1]) : 9);
 const cut = (s: string, n = 70) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** Pure: open work a human owns, and held P0/P1 work; the first by priority then id. */
-export function decisionsOf(items: Item[]): { count: number; first?: { id: string; what: string }; human: number; held: number } {
-  const work = items.filter((i) => i.kind !== "initiative");
-  const human = work.filter((i) => (i.state === "open" || i.state === "active") && i.owner === "human");
-  const held = work.filter((i) => i.state === "held" && PRI(i.pri) <= 1);
-  const all = [...new Map([...human, ...held].map((i) => [i.id, i])).values()].sort((a, b) => PRI(a.pri) - PRI(b.pri) || a.id.localeCompare(b.id, undefined, { numeric: true }));
-  return { count: all.length, ...(all[0] ? { first: { id: all[0].id, what: all[0].what } } : {}), human: human.length, held: held.length };
-}
+/** Work on hold that is urgent: it waits for an event or a date, not for a ruling, so it is said beside the questions and never among them (NS-757). */
+export const heldUrgent = (items: Item[]) => items.filter((i) => i.kind !== "initiative" && i.state === "held" && PRI(i.pri) <= 1);
 
 /**
  * The standing deltas (NS-437), judged over the running sprint the way sprint close judges them: how many are met,
@@ -67,8 +63,8 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const now = o.now ?? new Date();
   const since = o.since ?? new Date(now.getTime() - 86_400_000);
   const { readRegister } = await import("./register.ts");
-  const { items } = await readRegister(ctx.root, ctx.config.register);
-  const news: News = { lines: [] };
+  const { items, partial } = await readRegister(ctx.root, ctx.config.register);
+  const news: News = { lines: [], ...(partial.length ? { partial } : {}) };
 
   if (ctx.config.missions) {
     const m = await missionHead(ctx, items);
@@ -95,8 +91,11 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const label = o.label ?? "the last day";
   if (landed.length) news.landed = { count: landed.length, closed, since: since.toISOString(), line: `landed ${label}: ${landed.length} landing${landed.length === 1 ? "" : "s"}, ${closed.length} item${closed.length === 1 ? "" : "s"} closed${closed.length ? ` (${closed.slice(0, 6).join(", ")}${closed.length > 6 ? ", …" : ""})` : ""}` };
 
-  const d = decisionsOf(items);
-  if (d.count) news.decision = { count: d.count, ...(d.first ? { first: d.first } : {}), line: `needs a decision: ${d.count} (${d.human} owned by a human, ${d.held} held P0/P1); first ${d.first!.id} ${cut(d.first!.what)}` };
+  const qs = await (await import("./decide.ts")).awaiting(ctx.root, ctx.config.register, items);
+  const held = heldUrgent(items);
+  const first = qs[0] && { id: qs[0].kind === "item" ? qs[0].where : qs[0].id, what: qs[0].question };
+  if (qs.length || held.length)
+    news.decision = { count: qs.length, ids: qs.map((q) => q.where), ...(first ? { first } : {}), line: [qs.length ? `needs a ruling: ${qs.length}; first ${first!.id} ${cut(first!.what)} (hs decide)` : "", held.length ? `held P0/P1: ${held.length}; first ${held[0]!.id} ${cut(held[0]!.what)}` : ""].filter(Boolean).join(" · ") };
 
   const trunk = ctx.config.landing?.trunk_status;
   if (typeof trunk === "string" && trunk.trim()) news.trunk = { status: trunk, line: `trunk: ${trunk}` };

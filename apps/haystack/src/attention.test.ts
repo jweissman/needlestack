@@ -75,7 +75,7 @@ test("a person's items are named up to five, and the rest counted, never dropped
   const decisions = Array.from({ length: 8 }, (_, k) => ({ id: `X-${k}`, what: "choose", holds: 0 }));
   const { needs } = attention({ ...quiet, decisions });
   expect(needs).toHaveLength(6);
-  expect(needs[5]).toEqual({ says: "3 more open items are a person's", next: 'hs register --where "owner = human and state = open"' });
+  expect(needs[5]).toEqual({ says: "3 more questions need a ruling", next: "hs decide" });
 });
 
 test("a named owner, a category and no owner stay apart", () => {

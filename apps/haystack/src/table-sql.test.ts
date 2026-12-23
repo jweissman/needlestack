@@ -141,7 +141,8 @@ test("what lint says, what needs a ruling, the design documents and the id lease
     expect(rows("finding", "--fields", "level,rule,place")).toEqual([...said.errors.map((f) => ["error", f]), ...said.warnings.map((f) => ["warning", f])].map(([level, f]) => ({ level, rule: (f as { rule: string }).rule, place: (f as { where: string }).where })));
     const asked = JSON.parse(hs("decide", "--json").out);
     expect(rows("question", "--fields", "id,place")).toEqual((asked.questions ?? asked).map((q: { id: string; where: string }) => ({ id: q.id, place: q.where })));
-    expect(rows("question", "--where", "kind = open")).toMatchObject([{ question: "Which bell rings first?", place: "docs/design/2026-12-01-bells.md:9" }]);
+    expect(rows("question", "--where", "kind = design")).toMatchObject([{ question: "accept Bells?", place: "docs/design/2026-12-01-bells.md" }]);
+    expect(rows("question", "--where", "kind = open")).toEqual([]); // the bullet's document is itself the question, and no open item names it
     expect(rows("doc", "--fields", "title,date,proposed,items")).toEqual([
       { title: "Bells", date: "2026-12-01", proposed: 1, items: "A-2" },
       { title: "Doors", date: "2026-12-02", proposed: 0, items: "A-1" },

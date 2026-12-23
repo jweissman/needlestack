@@ -28,11 +28,11 @@ Each open item (state open or active; initiatives excluded) goes to a domain, by
 ## Risk
 
 ```
-risk = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10
+pressure = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10
 ```
 
 The formula is printed with every report. A domain is `risk` at 10 or more, `watch` at 4 or more, else `ok`. Domains
-are ranked by risk (ties: more violations, then name). The report ends with a line naming the riskiest domain and why;
+are ranked by pressure (ties: more violations, then name). The report ends with a line naming the most pressed domain and why;
 `riskiestLine` in `apps/haystack/src/domains.ts` returns it for `hs stats news`.
 
 ## Mermaid

@@ -18,7 +18,7 @@ export interface Question {
   age_days: number | null;
   /** Ids of open items this blocks, when known. */
   holds: string[];
-  /** A direction with no owner that holds nothing up: it can be ruled on, and nobody waits for it (NS-731). */
+  /** Nobody waits for it: a direction with no owner that holds nothing up (NS-731), or an open point of a document that no open item names (NS-757). */
   idle?: true;
 }
 
@@ -120,7 +120,10 @@ export async function questions(root: string, config: RegisterConfig, items: Ite
     qs.push({ kind: "design", question: `accept ${titleOf(d.lines, d.path)}?`, where: d.path, age_days: ageOf(dateIn(d.path), now), holds: cites(d.path) });
   }
   for (const d of all)
-    for (const b of openBullets(d.lines)) qs.push({ kind: "open", question: firstSentence(b.text), where: `${d.path}:${b.start + 1}`, age_days: ageOf(dateIn(d.path), now), holds: [] });
+    for (const b of openBullets(d.lines)) {
+      const holds = cites(d.path);
+      qs.push({ kind: "open", question: firstSentence(b.text), where: `${d.path}:${b.start + 1}`, age_days: ageOf(dateIn(d.path), now), holds, ...(holds.length ? {} : { idle: true as const }) });
+    }
   const raw = notes.filter((n) => !n.triaged);
   if (raw.length) {
     const oldest = raw.map((n) => n.at).sort()[0];
@@ -128,6 +131,15 @@ export async function questions(root: string, config: RegisterConfig, items: Ite
   }
   // The idle ones last, so that the others keep their numbers.
   return [...qs.filter((q) => !q.idle), ...qs.filter((q) => q.idle)].map((q, k) => ({ id: `D${k + 1}`, ...q }));
+}
+
+/**
+ * What waits for a person's ruling: the one answer (NS-757), which hs decide lists, the table `question` holds, and hs next, news, attention
+ * and stats count. A question waits when a person owns it, open work needs it or names its document, a design asks to be accepted, or notes lie untriaged.
+ */
+export async function awaiting(root: string, config: RegisterConfig | undefined, items: Item[], now = new Date()): Promise<Question[]> {
+  const { readNotes } = await import("./notes.ts");
+  return (await questions(root, config ?? {}, items, await readNotes(root, config ?? {}), now)).filter((q) => !q.idle);
 }
 
 /** Which question a word names: D3, an item ID, a doc path (its status question), or `path:line` (a bullet). */

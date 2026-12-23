@@ -44,12 +44,15 @@ beforeEach(() => {
 test("every source shows up; held and ruled ones do not", () => {
   const q = qs();
   const where = q.map((x) => x.where);
-  expect(where).toEqual(["A-1", "A-2", "docs/design/2026-12-05-shape.md", "docs/design/2026-12-05-shape.md:7", "docs/design/2026-12-05-shape.md:9", "docs/decisions/2026-12-07-rule.md:6", "hs notes"]);
-  expect(q.map((x) => x.id)).toEqual(["D1", "D2", "D3", "D4", "D5", "D6", "D7"]);
+  expect(where).toEqual(["A-1", "A-2", "docs/design/2026-12-05-shape.md", "hs notes"]);
+  // An open point of a document is there to be asked for: nobody waits for it until an open item names the document (NS-757).
+  const all = (JSON.parse(hs("decide", "--all", "--json").out) as { questions: Q[] }).questions;
+  expect(all.slice(4).map((x) => x.where)).toEqual(["docs/design/2026-12-05-shape.md:7", "docs/design/2026-12-05-shape.md:9", "docs/decisions/2026-12-07-rule.md:6"]);
+  expect(q.map((x) => x.id)).toEqual(["D1", "D2", "D3", "D4"]);
   expect(q[0]).toMatchObject({ kind: "item", holds: ["A-5"] });
   expect(q[2]).toMatchObject({ kind: "design", question: "accept The shape?" });
-  expect(q[3]!.question).toBe("Should it be round?");
-  expect(q[6]).toMatchObject({ kind: "notes", question: "2 notes to triage: hs notes" });
+  expect(all[4]!.question).toBe("Should it be round?");
+  expect(q[3]).toMatchObject({ kind: "notes", question: "2 notes to triage: hs notes" });
   expect(typeof q[0]!.age_days).toBe("number");
   expect(hs("decide").out).toContain("D1   pick a name");
 });
@@ -88,10 +91,10 @@ test("a direction with no owner that holds nothing up is counted apart, listed o
   write("docs/register.md", `${REGISTER}| A-7 | a cloud of its own | direction | open | P2 | | |\n| A-8 | a second cloud | direction | open | P2 | human | |\n`);
   expect(qs().map((x) => x.where)).not.toContain("A-7");
   expect(qs().map((x) => x.where)).toContain("A-8");
-  expect(hs("decide").out).toContain("and 1 direction with no owner that holds nothing up: hs decide --all");
+  expect(hs("decide").out).toContain("and 4 more that nobody waits for: hs decide --all");
   expect(hs("decide", "--all").out).toContain("a cloud of its own");
   expect(hs("decide", "--grep", "cloud of").out).toContain("A-7");
-  expect(hs("next").out).toContain("8 questions need a ruling");
+  expect(hs("next").out).toContain("5 questions need a ruling");
   expect(hs("decide", "A-7", "--ruling", "no", "--apply").code).toBe(0);
   expect(read("docs/register.md")).toMatch(/A-7 \| a cloud of its own.*closed/);
 });

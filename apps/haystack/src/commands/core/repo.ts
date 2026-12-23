@@ -82,7 +82,7 @@ function frame(p: Portrait): Frame {
   if (!p.largest.length) aspects[1]!.value = "none";
   if (!p.hotspots.length) aspects[2]!.value = `none (last ${p.window_days}d)`;
   if (p.risk.length > 1) aspects.push({ name: "riskiest", value: p.risk.slice(0, 3).map((r) => r.component) });
-  if (p.domains.length) aspects.push({ name: "domains", value: p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `risk ${d.risk}`}`) });
+  if (p.domains.length) aspects.push({ name: "domains", value: p.domains.slice(0, 2).map((d) => `${d.module} ${d.class === "ok" ? "ok" : `pressure ${d.risk}`}`) });
   // One that reads no files names parts and judges none.
   const judging = p.boundaries.filter((b) => b.imports);
   if (judging.length) {

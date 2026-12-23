@@ -11,7 +11,7 @@ const base = {
   generated_at: "2026-12-11T12:00:00Z",
   window_days: 7,
   project: { name: "p", branch: "main", head: "abc1234", dirty: 0, commits_in_window: 3 },
-  register: { sources: [], total: 10, by_state: { open: 4, closed: 6 }, by_kind: { defect: 7, requirement: 3 }, open_by_kind: { defect: 1 }, open_by_priority: { P1: 1 }, open_by_role: {}, faults: [] },
+  register: { unowned: 3, sources: [], total: 10, by_state: { open: 4, closed: 6 }, by_kind: { defect: 7, requirement: 3 }, open_by_kind: { defect: 1 }, open_by_priority: { P1: 1 }, open_by_role: {}, faults: [] },
   next: [{ id: "NS-9", what: "do the thing", for: "human", reasons: [] }],
   gates: [],
   lanes: { in_flight: [] },
@@ -33,7 +33,7 @@ test("the opening sentence says what is in flight, what is blocked and what is n
 test("the summary: the sentence first, unowned work on the work line, proof in plain words", () => {
   const lines = summary(base).split("\n");
   expect(lines[1]).toBe("  no lanes in flight; nothing blocked; next: NS-9");
-  expect(lines.find((l) => l.startsWith("  work"))).toBe("  work     4 open (5 with no owner) · 1 P1 · 2 notes to triage");
+  expect(lines.find((l) => l.startsWith("  work"))).toBe("  work     4 open (3 with no owner) · 1 P1 · 2 notes to triage");
   expect(lines.find((l) => l.startsWith("  proof"))).toBe("  proof    6 of 10 claims checked here · 3 tests or files each hold up 3+ claims (hs stats proof)");
   expect(lines.some((l) => l.startsWith("  evidence"))).toBe(false);
 });

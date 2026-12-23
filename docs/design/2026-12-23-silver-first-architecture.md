@@ -1,6 +1,6 @@
 # Silver first: one read path, a question language over gold, and layers the code enforces
 
-Status: proposed, 2026-12-23. For an external architecture review. Nothing here is built unless it says so.
+Status: accepted (ruling, 2026-12-23): in part, as docs/decisions/2026-12-23-silver-is-the-reference.md says: silver first made right, then one report at a time, 2026-12-23. For an external architecture review. Nothing here is built unless it says so.
 
 ## The decision to review
 

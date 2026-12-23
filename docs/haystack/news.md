@@ -10,10 +10,10 @@ A section with nothing to say is omitted. A line whose evidence is missing says 
 | # | Line | From |
 | --- | --- | --- |
 | 1 | `mission m22-beta-r3 keen-otter · on track · ETA 3–4 sprints · 14/31 scope` | [missions](missions.md); omitted without `[missions]`; `mission: unknown (no single active mission)` when none is active |
-| 2 | `riskiest domain: lib, risk 7 (watch): …` | [domains](domains.md), on the first boundary with allow edges; omitted without one |
+| 2 | `most pressed domain: lib, pressure 7 (watch): …` | [domains](domains.md), on the first boundary with allow edges; omitted without one |
 | 3 | `initiatives in S-3 so far: 1 met, 1 missed; lean (source_lines -2%) missed: …` | `[initiative.*]` in `.haystack`, judged over the running sprint as `hs sprint cycle` judges them (the latest reading against the one at the sprint's start), so it is progress so far, not the sprint's verdict; the first missed or unknown one is spelled out. With no sprint running: `N declared; no sprint is running`. Omitted when none are declared |
 | 4 | `landed the last day: 2 landings, 3 items closed (…)` | landing receipts; only status `landed` counts, and only the items it closed (`closedOf`) |
-| 5 | `needs a decision: N (a owned by a human, b held P0/P1); first ID …` | the register: open items with `owner` human, and held P0/P1 items |
+| 5 | `needs a ruling: N; first ID … · held P0/P1: N; first ID …` | the questions `hs decide` lists, and urgent items on hold |
 | 6 | `trunk: …` | `[landing] trunk_status`, when declared; omitted otherwise |
 
 The window is the last day; `--days N` or `--since REF` (a git ref, by its commit time) changes it. `--json` has one

@@ -1,7 +1,7 @@
 // hs news (NS-434). Workflow group: it says what moved and what needs a person, beside attention and the sprint.
 // It reads evidence only (the mission, boundary, landing receipts, register) and writes nothing.
 
-import { one } from "../kit.ts";
+import { one, partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function newsRun(call: Call): Promise<number | undefined> {
@@ -24,6 +24,7 @@ async function newsRun(call: Call): Promise<number | undefined> {
   }
   const news = await gatherNews(ctx, { since: from, label });
   console.log(json ? JSON.stringify(news, null, 2) : news.lines.length ? news.lines.join("\n") : "nothing to report");
+  if (news.partial && !json) console.log(`the register is not all here${partialWords(news.partial)}`);
   return 0;
 }
 
@@ -34,7 +35,7 @@ export const command: Command = {
   order: 105,
   mode: "show",
   hidden: true, // moved (NS-500): kept one release as an alias
-  summary: "eight lines at most: the mission, the riskiest piece, what landed, what needs a decision, trunk",
+  summary: "eight lines at most: the mission, the most pressed part, what landed, what needs a ruling, trunk",
   usage: ["news [--since REF | --days N] [--json]  at most eight lines, most important first, each from evidence (default: the last day)"],
   reads: ["items", "mission"],
   facts: ["receipt", "item_event", "import"],
