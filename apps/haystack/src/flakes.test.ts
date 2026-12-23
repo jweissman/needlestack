@@ -136,7 +136,7 @@ test("NS-656: the failure stands when the file fails alone, the batch changed it
     const l = await land(ctx, ["NS-7"], { dryRun: true });
     expect(l.status).toBe("gate-failed");
   }
-});
+}, 60_000); // four landings, about 50 git commands each: a loaded machine took over 20 s, with nothing hung
 
 test("NS-656: changing the task that may excuse a failure is a change to the landing gate", async () => {
   const { config } = await repo("exit 0");
