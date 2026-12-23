@@ -12,7 +12,7 @@ targets:
 epics: []
 initiatives: []
 target: 2027-01-19
-scope: "id in (NS-745, NS-67, NS-746, NS-149, NS-84, NS-294, NS-100, NS-27, NS-121, NS-301, NS-250, NS-396, NS-673, NS-754, NS-756, NS-757, NS-758, NS-759, NS-760, NS-747, NS-762, NS-763, NS-764)"
+scope: "id in (NS-745, NS-67, NS-746, NS-149, NS-84, NS-294, NS-100, NS-27, NS-121, NS-301, NS-250, NS-396, NS-673, NS-754, NS-756, NS-757, NS-758, NS-759, NS-760, NS-747, NS-762, NS-763, NS-764, NS-765)"
 ---
 
 # m1-alpha-r2 (steady-heron): backlog burndown
