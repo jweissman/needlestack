@@ -2,6 +2,36 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.3.18 (2026-12-23)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.18/install.sh | sh`
+
+### Enhancements
+
+- NS-303: Health as a profile first (delivery, risk, drift, flow, adoption) with the scalar labelled a local indicator…
+- NS-329: One look for porcelain (ui.ts): headline, detail, next step; shared marks, meters and tables; colour only on…
+- NS-376: A capacity-aware active set (issue #10): .haystack holds limits on active items per kind or stream; the plan…
+- NS-381: Subscriptions (issue #10): notify only on material transitions (a new P0/P1, the accepted snapshot stale, the…
+- NS-439: Dogfood the ways of working: needlestack declares m1 (integration readiness) with a brief and gate, its epics…
+- NS-705: Before a release, the tree to be released lands a trial lane with its own hs in a scratch clone, so a fault…
+
+### Other
+
+- NS-384: One behaviour spec for every implementation: the conformance suite (scripts/parity.ts's cases: inputs, argv…
+- NS-432: The daily view answers three questions with a reason and a drill-down command each: what needs a decision…
+
+Commits since v0.3.17:
+
+- 98294e3 S-23's retro, its action placed; baselines after its lanes
+- 1abac2a Land NS-303 NS-329 NS-439 NS-384: close their register items
+- b1900ed The journey reads health's parts first (NS-303)
+- b066f59 NS-303 NS-329 NS-439: health leads with its parts, one place decides colour, and the ways of working are declared
+- 98e5d8b NS-384: the contract both implementations pass is written down, and hsr answers all of it
+- 0361220 Land NS-705 NS-432 NS-381 NS-376: close their register items
+- 627daa6 NS-705: a release's own hs lands a trial lane before it ships
+- 26a01d5 NS-432 NS-381 NS-376: what needs a person, and only what changed
+- fd82792 Close S-22 on v0.3.17; plan S-23: what needs a person
+
 ## v0.3.17 (2026-12-22)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.3.17/install.sh | sh`
