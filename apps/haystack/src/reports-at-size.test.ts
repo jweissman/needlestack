@@ -1,0 +1,99 @@
+// NS-713: every named question is asked of a repository the size of a real adopter's, and answers in a moment. The slow
+// changes-together (NS-712) and the crash of at-stake (NS-709) were both invisible in fixtures with a handful of rows.
+
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { context } from "./commands/kit.ts";
+import { REPORTS } from "./fact-reports.ts";
+import { FILE as PROOFS, VERSION } from "./proofs.ts";
+import { warehouse } from "./warehouse.ts";
+
+/** What Kyrie's clone held on 2026-12-22, rounded: commits, files, items, pinned specs, CI runs and the tests in each. */
+const SIZE = { commits: 9000, files: 4000, items: 1200, specs: 1100, runs: 14, cases: 8 };
+/** Seconds. All of them take under two here; the faults this is for took over a minute, or never answered. */
+const LIMIT = 15;
+let root: string;
+
+const day = (n: number) => new Date(Date.now() - n * 86_400_000);
+const code = (n: number) => `src/part${n % 40}/file${n % SIZE.files}.ts`;
+const spec = (n: number) => `test/part${n % 40}/file${n % SIZE.specs}.test.ts`;
+
+/** The whole history in one stream: git reads nine thousand commits in about a second this way. */
+function history(): string {
+  const out: string[] = [];
+  const file = (path: string, text: string) => out.push(`M 100644 inline ${path}`, `data ${Buffer.byteLength(text)}`, text);
+  const rows = (k: number) => Array.from({ length: SIZE.items }, (_, i) => `| K-${i + 1} | the part ${i % 40} should keep word${i % 300} | ${i % 3 ? "defect" : "requirement"} | ${i < k * 12 ? "closed" : "open"} | P${1 + (i % 3)} | c${i % 300} |`);
+  const caps = Array.from({ length: 300 }, (_, c) => [`- \`c${c}\` capability ${c}`, ...Array.from({ length: SIZE.specs }, (_, s) => s).filter((s) => s % 300 === c).map((s) => `  - pin: part ${s} holds (K-${s + 1}) → ${spec(s)} › \`holds ${s}\``)].join("\n"));
+  for (let n = 0; n < SIZE.commits; n++) {
+    const subject = n % 2 ? `K-${1 + (n % SIZE.items)}: change ${n}` : `change ${n}`;
+    const at = Math.round(day(((SIZE.commits - n) * 60) / SIZE.commits).getTime() / 1000);
+    out.push("commit refs/heads/main", `committer t <t@t> ${at} +0000`, `data ${subject.length}`, subject);
+    if (!n) {
+      file(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n\n[ratchet.debt]\ncommand = "exit 9"\nbaseline = "debt.json"\n\n[boundary.components]\nfiles = []\nmodules = { low = ["src/part1*/**"], rest = ["src/**"] }\n');
+      file("atlas.md", `# Atlas\n\n## Parts\n\n${caps.join("\n")}\n`);
+      for (let f = 0; f < SIZE.files; f++) file(code(f), `export const at = ${f};\n`);
+      for (let s = 0; s < SIZE.specs; s++) file(spec(s), `test("holds ${s}", () => {});\n`);
+    }
+    if (n % 100 === 0) file("r.md", `| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n${rows(n / 100).join("\n")}\n`);
+    if (n % 101 === 0) file("debt.json", `{"value": ${SIZE.commits - n}}\n`);
+    // Neighbours change together, as they do in life: eight files of a run that moves slowly through the tree.
+    for (let f = 0; f < 8; f++) file(code(Math.floor(n / 9) * 5 + ((n * 7 + f * 3) % 24)), `export const at = ${n};\n`);
+    file(spec(n), `test("holds ${n % SIZE.specs}", () => {}); // ${n}\n`);
+  }
+  return `${out.join("\n")}\n`;
+}
+
+beforeAll(async () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "hs-size-")));
+  const git = (args: string[], stdin?: string) => {
+    const r = Bun.spawnSync(["git", ...args], { cwd: root, stdin: stdin === undefined ? "ignore" : Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
+    if (r.exitCode) throw new Error(r.stderr.toString().slice(0, 500));
+  };
+  git(["init", "-q", "-b", "main"]);
+  git(["fast-import", "--quiet"], history());
+  git(["reset", "-q", "--hard"]);
+  const store = join(root, ".git/haystack");
+  mkdirSync(join(store, "mirror/github/tests"), { recursive: true });
+  const runs = Array.from({ length: SIZE.runs }, (_, n) => {
+    const files = Array.from({ length: SIZE.specs * 2 }, (_, s) => ({ report: `j${s % 2}`, file: spec(s), ms: (n > 10 ? 9000 : 1000) + s, cases: Array.from({ length: SIZE.cases }, (_, c) => ({ name: c ? `also ${c}` : `holds ${s % SIZE.specs}`, status: s % 97 || n % 2 === 0 ? "passed" : "failed", ms: 1 })) }));
+    writeFileSync(join(store, `mirror/github/tests/${n + 1}-1.json.gz`), gzipSync(JSON.stringify(files), { level: 1 }));
+    const at = day(SIZE.runs - n).toISOString();
+    return JSON.stringify({ id: n + 1, attempt: 1, workflow: "ci", path: ".github/workflows/ci.yml", event: "push", branch: "main", sha: `${n % 7}`, conclusion: "failure", created_at: at, started_at: at, completed_at: at, observed_at: at, reports: "kept", jobs: Array.from({ length: 30 }, (_, j) => ({ id: j, name: `job ${j}`, conclusion: (j + n) % 5 ? "success" : "failure", started_at: at, completed_at: at, failed_steps: [] })) });
+  });
+  writeFileSync(join(store, "mirror/github/runs.ndjson"), `${runs.join("\n")}\n`);
+  const inputs = Array.from({ length: SIZE.files }, (_, f) => ["f", code(f)]);
+  const specs = Object.fromEntries(Array.from({ length: SIZE.specs }, (_, s) => [spec(s), { inputs: inputs.map((_, f) => f).filter((f) => (f + s) % 4), tests: {} }]));
+  writeFileSync(join(store, PROOFS), gzipSync(JSON.stringify({ version: VERSION, inputs, specs }), { level: 1 }));
+  for (let f = 0; f < 5; f++) writeFileSync(join(root, code(f)), "export const at = -1;\n");
+  (await warehouse(root, (await context(root)).config))!.close();
+}, 120_000);
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const NEEDS: Record<string, Record<string, string>> = { item: { id: "K-7" }, capability: { id: "c7" }, "context-item": { id: "K-7" }, "context-path": { path: code(3) }, "context-words": { words: '["part","keep"]' } };
+
+const CLI = new URL("./cli.ts", import.meta.url).pathname;
+/** What only this machine's own runs and landings, or this branch, would say. Any other answer with nothing in it was not a trial. */
+const MAY_BE_EMPTY = ["landing-flakes", "failing-gates", "commands", "gate-cost", "ratchets-moved"];
+
+test("every named question answers at an adopter's size (NS-713)", async () => {
+  const wrong: string[] = [];
+  const left = Object.keys(REPORTS);
+  // Each is its own process: a query cannot be interrupted from inside, and one that never ends must fail here, not hang.
+  const asker = async () => {
+    for (let name = left.shift(); name; name = left.shift()) {
+      const given = Object.entries(NEEDS[name] ?? {}).map(([k, v]) => `${k}=${v}`);
+      const began = performance.now();
+      const p = Bun.spawn([process.execPath, CLI, "--root", root, "facts", "report", name, ...given, "--json"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: LIMIT * 1000, killSignal: "SIGKILL" });
+      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+      if (process.env.SHOW) console.log(name, Math.round(performance.now() - began));
+      if (p.signalCode) wrong.push(`${name}: no answer in ${LIMIT} s`);
+      else if (code) wrong.push(`${name}: exit ${code}: ${err.slice(0, 200)}`);
+      else if (!JSON.parse(out).rows.length && !MAY_BE_EMPTY.includes(name)) wrong.push(`${name}: nothing in the answer`);
+    }
+  };
+  await Promise.all([asker(), asker(), asker()]);
+  expect(wrong).toEqual([]);
+}, 120_000);

@@ -203,6 +203,29 @@ export function movedInert(config: RunContext["config"], moved: string[], batch:
   return moved.length > 0 && moved.every((f) => !taken.has(f) && f !== ".haystack" && !sources.has(f) && !reads(f) && (covered || f === notes));
 }
 
+/**
+ * NS-710: what the landing gate would be the first to run: per lane, the gate's tasks that are reused by the files they read and have no
+ * recorded pass on the lane as it stands. Said before the gate starts, with where to run them; it never refuses.
+ */
+export async function firstRuns(ctx: Pick<RunContext, "root" | "config">, names: string[]): Promise<string[]> {
+  const { passFor } = await import("./measure.ts");
+  const { toolVersion } = await import("./version.ts");
+  const tasks = landGate(ctx.config).gate.requires.flatMap((r) => (r.startsWith("repo:") ? [r.slice(5).split(/\s/)[0]!] : []));
+  const lanes = await readLanes(ctx.root);
+  const said: string[] = [];
+  for (const n of names) {
+    const lane = lanes.find((l) => l.id === n || l.item === n);
+    if (!lane || !existsSync(lane.path)) continue;
+    const unseen: string[] = [];
+    for (const name of new Set(tasks)) {
+      const task = ctx.config.support?.[name];
+      if (task?.cache_inputs?.length && !(await passFor(lane.path, name, task.command, task.cache_inputs, toolVersion().version, task)).hit) unseen.push(`repo:${name}`);
+    }
+    if (unseen.length) said.push(`${n}: ${unseen.join(" and ")} ${unseen.length > 1 ? "have" : "has"} no recorded pass on the lane as it stands, so this landing is the first to run ${unseen.length > 1 ? "them" : "it"}; to know sooner, in ${lane.path}: ${unseen.map((u) => `hs run ${u}`).join(" && ")}`);
+  }
+  return said;
+}
+
 /** The trunk to land on: --into, else [land] trunk, else main, else the current branch. */
 function trunkBranch(root: string, into?: string): string {
   if (into) return into;

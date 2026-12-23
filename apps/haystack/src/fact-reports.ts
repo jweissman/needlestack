@@ -31,6 +31,7 @@ export function ask(path: string, sql: string, params: Record<string, Value> = {
   if (extra.length) throw new QuestionError(`the question has no $${extra[0]}${wanted.length ? ` (it takes ${wanted.join(", ")})` : ""}`);
   const db = new Database(path, path === ":memory:" ? undefined : { readonly: true }); // in memory: a question of what is so now alone
   try {
+    db.run("pragma busy_timeout = 5000"); // another question may be bringing the file up to date (NS-715)
     fill?.(db);
     db.run("pragma query_only = on"); // the tables beside the file could be written otherwise
     const q = db.query(sql);
@@ -167,9 +168,10 @@ where f.kind = $kind and f.path like $path and h.at >= strftime('%Y-%m-%d', 'now
   "changes-together": {
     description: "pairs of code files that at least $times commits changed together in the last $days days, by how much of their work that is (commits over $most files are left out)",
     params: { days: 180, times: 5, most: 20, share: 0.5 },
-    sql: `with small as (select h.sha, h.path from file_change h join file f on f.path = h.path and f.kind = 'code' where h.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days')
-and h.sha in (select sha from file_change group by sha having count(*) between 2 and $most)), alone as (select path, count(*) n from small group by path)
-select a.path, b.path with_path, count(*) together, round(1.0 * count(*) / min(x.n, y.n), 2) share from small a join small b on b.sha = a.sha and b.path > a.path
+    sql: `with small as materialized (select h.sha, h.path from file_change h join file f on f.path = h.path and f.kind = 'code' where h.at >= strftime('%Y-%m-%d', 'now', '-' || $days || ' days')
+and h.sha in (select sha from file_change group by sha having count(*) between 2 and $most)), alone as materialized (select path, count(*) n from small group by path having n >= $times),
+kept as materialized (select s.sha, s.path from small s join alone a on a.path = s.path)
+select a.path, b.path with_path, count(*) together, round(1.0 * count(*) / min(x.n, y.n), 2) share from kept a join kept b on b.sha = a.sha and b.path > a.path
 join alone x on x.path = a.path join alone y on y.path = b.path group by a.path, b.path having together >= $times and share >= $share order by together desc, share desc, a.path`,
   },
   "code-risk": {

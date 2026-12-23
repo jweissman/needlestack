@@ -371,6 +371,21 @@ started, `hs land` (and so the queue's runner) no longer stops at the fast-forwa
 
 `[gate.land]` requires `repo:parity` (`scripts/parity-gate.ts`): it builds hsr and runs the kernel suite and the porcelain comparison against it, the same two CI's `hsr` job runs, so a change that makes hs and hsr answer differently fails in the lane, not on main. It always runs (a gate has no per-path conditions; cargo's incremental build keeps it cheap when nothing changed). Without cargo the result is exit 3, unknown, never a pass.
 
+## A suite run once, not twice (NS-710)
+
+A support task that declares `cache_inputs` keeps its pass by the files it read, whoever ran it: a gate, `hs run repo:test`, or a landing.
+So the suite run in a lane that is a worktree of this clone answers the landing's gate, when nothing it reads differs on the stacked
+batch. A run given words or inputs of its own is not kept, since it may have run a part. A lane that is an isolated clone keeps its own
+passes, and the landing runs the task again.
+
+`hs land` first says which of its gate's tasks have no recorded pass on a lane as it stands, and the command that runs them there:
+
+```
+hs: size: repo:test has no recorded pass on the lane as it stands, so this landing is the first to run it; to know sooner, in …/size: hs run repo:test
+```
+
+It is said, never refused: the gate runs the task either way.
+
 ## Heavy tasks take a machine slot (NS-542)
 
 Several lanes running the whole suite at once starve a landing's: on 2026-12-14 four parallel suites pushed the load to 23 and a landing's suite took 4m51s instead of 90 s. A support task declared `heavy = true` first takes one of the machine's slots, wherever it is run from (a gate, `hs run`, `hs NAME`, a landing):

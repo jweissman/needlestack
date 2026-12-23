@@ -118,3 +118,11 @@ test("a long answer is cut, and says so; control characters never reach the term
   expect(table({ columns: ["a"], rows: [{ a: "x\x1b[31m" }] })[1]).toBe("  x [31m");
   expect(table({ columns: ["a"], rows: [] })).toEqual(["no rows"]);
 });
+
+test("a question asked while another brings the file up to date waits for it (NS-715)", async () => {
+  // Another process holds the file, as an update's commit does, and lets it go a moment later.
+  const held = Bun.spawn([process.execPath, "-e", `const { Database } = require("bun:sqlite"); const db = new Database(${JSON.stringify(path)}); db.run("begin exclusive"); console.log("held"); setTimeout(() => { db.run("commit"); db.close(); }, 400);`], { stdin: "ignore", stdout: "pipe", stderr: "inherit" });
+  for await (const _ of held.stdout) break;
+  expect(ask(path, "select count(*) n from ci_run").rows).toEqual([{ n: 7 }]);
+  expect(await held.exited).toBe(0);
+});

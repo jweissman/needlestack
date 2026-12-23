@@ -58,6 +58,7 @@ export interface TaskRun {
 /** The lines of a pass a cache entry keeps: enough for a summary at the end. */
 const KEPT_LINES = 120;
 const KEPT_CHARS = 16000;
+const keptOutput = (lines: string[]) => lines.slice(-KEPT_LINES).join("\n").slice(-KEPT_CHARS);
 
 /**
  * Runs a support task through the capability path, once per `tasks` memo (NS-450): a second request for the same task in the
@@ -105,7 +106,7 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
       if (e.kind === "output" && e.message !== undefined) lines.push(e.message);
     });
     const output = lines.join("\n");
-    if (pass && receipt.status === "passed") keepPass(ctx.root, name, pass.digest, ctx.revision, lines.slice(-KEPT_LINES).join("\n").slice(-KEPT_CHARS));
+    if (pass && receipt.status === "passed") keepPass(ctx.root, name, pass.digest, ctx.revision, keptOutput(lines));
     let flakes: Flake[] | undefined;
     if (receipt.status === "failed" && ctx.excuses && task.alone) {
       flakes = await passAlone(ctx.root, name, output, ctx.excuses, async (file) => (await alone(file)).status === "passed");
@@ -1255,8 +1256,11 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         // NS-372: a support task's receipt says what its inputs were, when it declares them (the digest a cached pass is kept by).
         const task = capability.name.startsWith("repo:") ? ctx.config.support?.[capability.name.slice(5)] : undefined;
         const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version, task)).digest : undefined;
-        const runIt = (slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) =>
-          event("output", line, { stream }),
+        const said: string[] = [];
+        const runIt = (slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
+            event("output", line, { stream });
+            if (inputs_digest && said.push(line) > 2 * KEPT_LINES) said.splice(0, KEPT_LINES);
+          },
           signal,
           capability.timeout,
           req.args ?? [],
@@ -1267,6 +1271,9 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal }, runIt)
           : await runIt();
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
+        // NS-710: a pass is kept whoever asked for the run, so a suite run in a lane answers its landing's gate. Not one given words or
+        // inputs of its own: it may have run a part.
+        if (inputs_digest && r.exitCode === 0 && !r.timedOut && !req.args?.length && !Object.keys(req.inputs ?? {}).length) keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
         return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
       }
     }

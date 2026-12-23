@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { land, renderLanding } from "./land.ts";
+import { firstRuns, land, renderLanding } from "./land.ts";
 import { newLane } from "./lanes.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -59,3 +59,37 @@ test("NS-639: one dry run names every refusal that is judged before the gate, ea
   expect(reverts.refusals?.length).toBe(1);
   expect(reverts.status).toBe("refused"); // the identity census, judged before the reverts guard
 });
+
+test("NS-710: a landing says first which of its gate's tasks never passed on the lane, and where to run them", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-land-first-")));
+  sh(root, "init", "--quiet", "-b", "main");
+  writeFileSync(join(root, ".haystack"), `[support.test]\ncommand = "test -e in.txt"\ncache_inputs = ["in.txt"]\n\n[support.always]\ncommand = "true"\n\n[gate.land]\nrequires = ["repo:test", "repo:always"]\n`);
+  writeFileSync(join(root, "in.txt"), "one\n");
+  sh(root, "add", ".");
+  sh(root, "commit", "--quiet", "-m", "init");
+  const ctx = { root, config: await readHaystackConfig(root) };
+  const hs = (cwd: string, ...a: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), ...a], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  // Worktrees share one store of passes with the landing; a lane that is a clone keeps its own.
+  const lane = { path: `${root}.lanes/five` };
+  sh(root, "worktree", "add", "--quiet", "-b", "five", lane.path);
+  expect(hs(root, "lane", "adopt", lane.path).exitCode).toBe(0);
+  writeFileSync(join(lane.path, "in.txt"), "two\n");
+  sh(lane.path, "commit", "--quiet", "-am", "two");
+  // `always` reads undeclared files, so it is never reused and nothing is said of it; a branch with no lane has nowhere to run it.
+  expect(await firstRuns(ctx, ["five", "main"])).toEqual([`five: repo:test has no recorded pass on the lane as it stands, so this landing is the first to run it; to know sooner, in ${lane.path}: hs run repo:test`]);
+  // The command it names is enough to quiet it.
+  expect(hs(lane.path, "run", "repo:test").exitCode).toBe(0);
+  expect(await firstRuns(ctx, ["five"])).toEqual([]);
+  // And the landing's gate takes that pass: the suite is not run twice for the same files.
+  const first = hs(root, "land", "five", "--json");
+  expect(first.stderr.toString()).not.toContain("no recorded pass");
+  const landed = JSON.parse(first.stdout.toString());
+  expect(landed.status).toBe("landed");
+  expect(landed.gate.requirements.map((r: { observations: { execution: string }[] }) => r.observations[0]!.execution)).toEqual(["reused", "ran"]);
+  const next = await newLane(root, "NS-6");
+  writeFileSync(join(next.path, "in.txt"), "three\n");
+  sh(next.path, "commit", "--quiet", "-am", "three");
+  const second = hs(root, "land", "NS-6");
+  expect(second.stderr.toString()).toContain("hs: NS-6: repo:test has no recorded pass on the lane as it stands");
+  expect(second.exitCode, second.stdout.toString()).toBe(0);
+}, 30_000);

@@ -123,6 +123,9 @@ export const ghReleaseRun: ReleaseRunLookup = (root, tag, sha, at) => {
   }
 };
 
+/** When a sprint's day begins. hs writes a plan's dates in UTC, so that is how they are read, wherever the clone is (NS-711). */
+export const dayStart = (day: string) => new Date(`${day}T00:00:00Z`);
+
 /** The release cut from a sprint: local git says the tag and whether it holds the last landing; the lookup says how its run ended. */
 export function releaseFacts(root: string, window: { from: Date; to?: Date }, lookup: ReleaseRunLookup = ghReleaseRun): ReleaseFacts {
   const tags = (git(root, "tag", "--list", "v*", "--sort=-v:refname") ?? "").split("\n").map((t) => t.trim()).filter((t) => /^v\d/.test(t));
@@ -209,14 +212,14 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
   const commitTime = (args: string[]) => { const t = git(root, "log", ...args)?.trim().split("\n").filter(Boolean).at(-1); return t ? new Date(t) : undefined; };
   const cycleAt = num > 1 ? commitTime(["-1", "--format=%cI", `refs/tags/sprint/S-${num - 1}`, "--"]) : undefined;
   const firstCommit = cycleAt ? undefined : commitTime(["--diff-filter=A", "--format=%cI", "--", sprint.path]);
-  const startDay = new Date(`${sprint.start}T00:00:00`);
+  const startDay = dayStart(sprint.start);
   const cut = cycleAt ?? firstCommit;
   // Never earlier than the start date: a sprint file committed before it opens does not widen the window.
   const from = cut && cut.getTime() > startDay.getTime() ? cut : startDay;
   // A tag's own commit belongs to the sprint it closed; the next sprint starts after it.
   const fromExclusive = from === cut && !!cycleAt;
   const ended = sprint.closed ? commitTime(["-1", "--format=%cI", `refs/tags/sprint/${sprint.id}`, "--"]) : undefined;
-  const to = ended ?? (sprint.closed ? new Date(new Date(`${sprint.closed}T00:00:00`).getTime() + DAY) : new Date(Math.max(now.getTime(), from.getTime())));
+  const to = ended ?? (sprint.closed ? new Date(dayStart(sprint.closed).getTime() + DAY) : new Date(Math.max(now.getTime(), from.getTime())));
   const toInclusive = !!ended;
   const inWindow = (at: string) => { const t = new Date(at).getTime(); return (fromExclusive ? t > from.getTime() : t >= from.getTime()) && (toInclusive ? t <= to.getTime() : t < to.getTime()); };
   const items = (await readRegister(root, config.register)).items;
@@ -244,7 +247,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
   const intake = {
     opened: opened.length,
     byKind,
-    notesWritten: notes.filter((n) => inWindow(/T/.test(n.at) ? n.at : `${n.at}T00:00:00`)).length,
+    notesWritten: notes.filter((n) => inWindow(/T/.test(n.at) ? n.at : `${n.at}T00:00:00Z`)).length,
     notesUntriaged: untriaged.length,
     ...(untriaged.length ? { oldestUntriaged: untriaged.map((n) => n.at.slice(0, 10)).sort()[0] } : {}),
   };
@@ -266,7 +269,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
 
   // Surface: top-level .haystack sections new since the sprint's start commit.
   let newSections: string[] | "not measured" = "not measured";
-  const base = git(root, "rev-list", "-1", `--before=${sprint.start}T00:00:00`, "HEAD")?.trim();
+  const base = git(root, "rev-list", "-1", `--before=${sprint.start}T00:00:00Z`, "HEAD")?.trim();
   if (base && existsSync(join(root, ".haystack"))) {
     const before = git(root, "show", `${base}:.haystack`);
     if (before !== undefined) {

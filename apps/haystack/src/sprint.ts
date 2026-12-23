@@ -128,6 +128,8 @@ export interface Pick {
   kind: string;
   stream: string;
   for: "agent" | "human";
+  /** The register says a person does it. An empty owner is nobody's yet (NS-714). */
+  person?: true;
   severity: number;
   prevalence: number;
   score: number;
@@ -177,7 +179,7 @@ export function rank(items: Item[], streams: Stream[], s: SprintSignals = {}, he
         c.unblocks.length ? `unblocks ${c.unblocks.length}` : "",
         mentioned ? `in ${mentioned} note${mentioned === 1 ? "" : "s"}` : "",
       ].filter(Boolean);
-      return { id: i.id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: c.for, severity, prevalence: Math.round(prevalence * 100) / 100, score: Math.round(severity * prevalence * 100) / 100, why };
+      return { id: i.id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: c.for, ...(i.owner === "human" ? { person: true as const } : {}), severity, prevalence: Math.round(prevalence * 100) / 100, score: Math.round(severity * prevalence * 100) / 100, why };
     })
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
@@ -266,7 +268,7 @@ export function renderSprintFile(id: string, start: Date, config: HaystackConfig
     const about = streams.find((s) => s.name === name)?.about;
     out.push(`## ${name}${about ? ` — ${about}` : ""}`, "");
     if (exits[name]) out.push(`**Exit:** ${exits[name]}`, "");
-    for (const p of picks) out.push(`- [ ] **${p.id}** ${p.pri} ${p.kind}${p.for === "human" ? " · a person's" : ""}: ${p.what}  `, `  _${p.severity} × ${p.prevalence} = ${p.score}: ${p.why.join(", ")}_`, ...(p.begun ? [`  _look first at what is left: ${p.begun} → hs context ${p.id}_`] : []));
+    for (const p of picks) out.push(`- [ ] **${p.id}** ${p.pri} ${p.kind}${p.person ? " · a person's" : ""}: ${p.what}  `, `  _${p.severity} × ${p.prevalence} = ${p.score}: ${p.why.join(", ")}_`, ...(p.begun ? [`  _look first at what is left: ${p.begun} → hs context ${p.id}_`] : []));
     out.push("");
   }
   return out.join("\n");
@@ -338,7 +340,7 @@ export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: St
     const p = picks.find((x) => x.id === id);
     if (p) return { ...p, why: ["carried over", ...p.why] };
     const i = byId.get(id)!;
-    return { id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: i.owner === "agent" ? "agent" : "human", severity: 0, prevalence: 0, score: 0, why: ["carried over (blocked or in progress now)"] };
+    return { id, what: i.what, pri: i.pri, kind: i.kind, stream: which(i), for: i.owner === "agent" ? "agent" : "human", ...(i.owner === "human" ? { person: true as const } : {}), severity: 0, prevalence: 0, score: 0, why: ["carried over (blocked or in progress now)"] };
   };
   for (const s of [...streams.map((x) => x.name), UNSORTED]) {
     const carry = carried.map(pickOf).filter((p) => p.stream === s);

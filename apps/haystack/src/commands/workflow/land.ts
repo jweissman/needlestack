@@ -33,6 +33,7 @@ async function landRun(call: Call): Promise<number | undefined> {
   }
   const landing = await import("../../land.ts");
   if (call.action !== action) names = [action];
+  for (const f of await landing.firstRuns(ctx, names)) console.error(`hs: ${f}`);
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
   const dry = o.flags.has("dry-run");
   const done = (await import("../../announce.ts")).announce(root, dry ? "land --dry-run" : "land", `land ${names.join(", ")} ${dry ? "predicts the landing: it stacks the lanes on trunk in a throwaway worktree and runs the land gate there" : "stacks the lanes on trunk in a worktree, runs the land gate once, then fast-forwards trunk"}`);

@@ -365,6 +365,19 @@ test("release facts: a tag that holds the landing is proven by a succeeded run, 
   expect(describeRelease(unknown)).toContain("release run: unknown (gh unavailable)");
 });
 
+test("a sprint's days are UTC wherever the clone is: an evening's landing west of Greenwich is in the sprint its plan dates (NS-711)", () => {
+  releaseRepo();
+  const today = new Date().toISOString().slice(0, 10);
+  git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "later"]);
+  // The landing is a minute into the UTC day the plan starts on, which is still the evening before in New York.
+  const at = `${today}T00:01:00Z`;
+  const r = Bun.spawnSync(["git", "commit", "-q", "--allow-empty", "-m", "Land P-3: close its register item"], { cwd: root, env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+  expect(r.exitCode).toBe(0);
+  const landing = git(["rev-parse", "HEAD"]).trim();
+  const code = `import { dayStart, releaseFacts } from ${JSON.stringify(join(import.meta.dir, "sprint-retro.ts"))}; console.log(releaseFacts(${JSON.stringify(root)}, { from: dayStart(${JSON.stringify(today)}) }, () => undefined).lastLanding);`;
+  for (const TZ of ["America/New_York", "UTC", "Asia/Tokyo"]) expect(Bun.spawnSync([process.execPath, "-e", code], { env: { ...process.env, TZ } }).stdout.toString().trim()).toBe(landing);
+});
+
 test("lint rejects an unknown [sprint.retro] release", async () => {
   fixture(CONFIG('[sprint.retro]\nrelease = "sometimes"'));
   const l = await hs("lint");

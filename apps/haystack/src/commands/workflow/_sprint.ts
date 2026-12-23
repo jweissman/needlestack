@@ -96,7 +96,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const rc = R.retroConfig(ctx.config);
     const retro = R.retroState(readFileSync(join(ctx.root, closing.path), "utf8"), rc.questions);
     // NS-475: a sprint closes on a release. The tag comes from local git; its run, from the named lookup (gh), unknown when gh cannot say.
-    const rel = R.releaseFacts(ctx.root, { from: new Date(`${closing.start}T00:00:00`) });
+    const rel = R.releaseFacts(ctx.root, { from: R.dayStart(closing.start) });
     const relNeeded = rc.release === "required";
     if (json) return console.log(JSON.stringify({ stable: stableKnown ? stable : null, receipt, failures: v.failures, release: { required: relNeeded, ...rel }, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
     console.log(`CYCLE ${closing.id} → ${c.next.id}`);

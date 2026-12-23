@@ -83,3 +83,10 @@ test("NS-410: an unknown selector field is an error naming the fields; stream is
   expect(ids("stream = unsorted")).toEqual(["C-1"]);
   expect(() => itemPicker("stream = a and nope = 1", config)).toThrow(/no field "nope"/);
 });
+
+test("the plan says an item is a person's only when the register does: an empty owner is nobody's yet (NS-714)", () => {
+  const streams: Stream[] = [{ name: "all", where: "kind = requirement" }];
+  const items = [{ ...item("A-1", "requirement", "P2", "x"), owner: "human" }, { ...item("A-2", "requirement", "P2", "x"), owner: "" }, { ...item("A-3", "requirement", "P2", "x"), owner: "agent" }];
+  const text = renderSprintFile("S-1", new Date(), {} as never, streams, planSprint(rank(items, streams, {}), streams, 5));
+  expect(text.split("\n").filter((l) => l.startsWith("- [ ]")).map((l) => [l.slice(8, 11), l.includes("a person's")])).toEqual([["A-1", true], ["A-2", false], ["A-3", false]]);
+});
