@@ -303,3 +303,12 @@ test("unknown states are one finding per state with a count and examples; a prov
   // Without a file, the index stays the only place there is.
   expect(normalize((await providerRows("", "provider:native", { native: [{ id: "A", what: "w", state: "zzz" }] }))!).faults[0]).toStartWith("provider:native:1: A has unknown state");
 });
+
+test("a register file with nothing to read a register from is said; a table with no rows is only empty (NS-760)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-no-register-"));
+  writeFileSync(join(root, "prose.md"), "# Register\n\nNothing yet.\n");
+  writeFileSync(join(root, "empty.md"), "| id | what | state |\n| --- | --- | --- |\n");
+  expect((await readRegister(root, { sources: ["prose.md"] })).faults).toEqual(["prose.md: no table with an id column, and no checklist, heading or front matter item"]);
+  expect((await readRegister(root, { sources: ["empty.md"] })).faults).toEqual([]);
+  rmSync(root, { recursive: true, force: true });
+});

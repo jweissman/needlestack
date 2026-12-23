@@ -1521,6 +1521,81 @@
    ]
   },
   {
+   "judge": "a register file holds no register",
+   "given": {
+    ".haystack": {
+     "take": "[\"docs/register.md\"]",
+     "put": "[\"docs/register.md\", \"docs/more.md\"]"
+    },
+    "docs/more.md": {
+     "add": "# More\n\nNothing yet.\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: docs/more.md: no register here: no table with an `id` column, no `- [ ] ID` checklist, no `### ID` heading with a status, no front matter with an id"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a register table has no rows",
+   "given": {
+    ".haystack": {
+     "take": "[\"docs/register.md\"]",
+     "put": "[\"docs/register.md\", \"docs/more.md\"]"
+    },
+    "docs/more.md": {
+     "add": "| id | what | state |\n| --- | --- | --- |\n"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
    "judge": "a pin's test is renamed",
    "given": {
     "test/basket.test.ts": {

@@ -598,13 +598,19 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
       partial.push({ source, why: "unreadable", restore: `make ${source} readable again` });
       continue;
     }
-    rows.push(...parseRegister(text, source));
+    const found = parseRegister(text, source);
+    // A file that holds no register at all is said, not read as an empty one (NS-760); a table with no rows is empty.
+    if (!found.length && !tables(text).length) unread.push(noRegister(source));
+    rows.push(...found);
   }
   const facts = normalize(rows, config);
   facts.faults.push(...unread);
   facts.partial = partial;
   return facts;
 }
+
+/** The fault for a register file with nothing a register is read from; hsr says the same words (crates/hsr/src/register.rs). */
+const noRegister = (source: string) => `${source}: no table with an id column, and no checklist, heading or front matter item`;
 
 /** Why a read has no items from a provider (NS-698): it never ran, its last run was at fault, or what was accepted cannot be read. */
 async function unavailable(root: string, source: string): Promise<string> {

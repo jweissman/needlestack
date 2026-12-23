@@ -484,7 +484,7 @@ impl Reader {
         if !found {
             self.facts
                 .faults
-                .push(format!("{source}: no Markdown table with an id column"));
+                .push(format!("{source}: {NO_REGISTER}"));
         }
     }
 
@@ -658,6 +658,10 @@ fn read_source(reader: &mut Reader, path: &Path, source: &str) {
         Err(error) => reader.facts.faults.push(format!("{source}: {error}")),
     }
 }
+
+/// The fault for a register file with nothing a register is read from; the TypeScript reader says the same words (NS-760).
+pub(crate) const NO_REGISTER: &str =
+    "no table with an id column, and no checklist, heading or front matter item";
 
 pub(crate) enum TableEvent<'a> {
     Header {

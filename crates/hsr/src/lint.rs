@@ -166,7 +166,7 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
                 );
                 continue;
             }
-            if error == "no Markdown table with an id column" {
+            if error == crate::register::NO_REGISTER {
                 report.add("error",path,"no-tables","no register here: no table with an `id` column, no `- [ ] ID` checklist, no `### ID` heading with a status, no front matter with an id");
                 continue;
             }

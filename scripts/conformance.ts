@@ -50,6 +50,8 @@ export const JUDGED: Pick<Judgement, "judge" | "given">[] = [
   { judge: "nothing is wrong", given: {} },
   { judge: "two items share an id", given: { "docs/register.md": { add: "| C-1 | Said twice | defect | open | P2 | basket |  |  |  |\n" } } },
   { judge: "the register's file is gone", given: { "docs/register.md": null } },
+  { judge: "a register file holds no register", given: { ".haystack": { take: '["docs/register.md"]', put: '["docs/register.md", "docs/more.md"]' }, "docs/more.md": { add: "# More\n\nNothing yet.\n" } } },
+  { judge: "a register table has no rows", given: { ".haystack": { take: '["docs/register.md"]', put: '["docs/register.md", "docs/more.md"]' }, "docs/more.md": { add: "| id | what | state |\n| --- | --- | --- |\n" } } },
   { judge: "a pin's test is renamed", given: { "test/basket.test.ts": { take: "a total is a sum", put: "a sum" } } },
   { judge: "a pin's spec is gone", given: { "test/basket.test.ts": null } },
   { judge: "a pin's test is skipped", given: { "test/basket.test.ts": { take: 'test("a total is a sum"', put: 'test.skip("a total is a sum"' } } },

@@ -51,7 +51,8 @@ test("one file per issue with front matter: a glob source; a new item is a new f
   write("issues/README.md", "How we file issues.\n");
   const config = { sources: ["issues/*.md"] };
   const { items, faults } = await readRegister(root, config);
-  expect(faults).toEqual([]);
+  // NS-760: a file the pattern matches and nothing reads is said, as hs lint and the native reader already did.
+  expect(faults).toEqual(["issues/README.md: no table with an id column, and no checklist, heading or front matter item"]);
   expect(items.map((i) => [i.id, i.what, i.state, i.pri, i.source])).toEqual([["KS-1", "Trailing commas crash", "open", "P1", "issues/KS-1.md"], ["KS-2", "Unicode identifiers", "closed", "", "issues/KS-2.md"]]);
   expect(await apply(planSetState(root, config, "KS-1", "closed"))).toBe("---\nid: KS-1\nstatus: closed\npriority: P1\nowner: dana\n---\n\n# Trailing commas crash\n\nDetails.\n");
   expect(await apply(planSetField(root, config, "KS-2", "pri", "P3"))).toBe('---\nid: KS-2\ntitle: "Unicode identifiers"\nstatus: fixed\npriority: P3\n---\n');
