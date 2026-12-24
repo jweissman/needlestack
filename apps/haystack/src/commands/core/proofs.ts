@@ -6,7 +6,7 @@ import type { Call, Command } from "../registry.ts";
 const SHOWN = 15;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
-  const { known, notEarned, predictions, run } = await import("../../proofs.ts");
+  const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
   const ctx = await call.context();
   const { atlasPins } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");
@@ -33,7 +33,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
     if (call.action === "due") {
       const no = notEarned(ctx.root);
       if (no) return console.error(`hs proofs due: ${no}`), 1;
-      proved = known(ctx.root, there).specs.filter((k) => k.state === "proved").map((k) => k.spec);
+      proved = (await lookup(ctx.root, there)).specs.filter((k) => k.state === "proved").map((k) => k.spec);
       there = there.filter((s) => !proved.includes(s));
       if (!call.json) console.log(`${proved.length} not run: they passed, and nothing they read has changed`);
     }
@@ -44,7 +44,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
       const o = { slot, ...(workers ? { workers: Number(workers) } : {}) };
       if (!shared) return run(ctx.root, there, ctx.revision, o);
       // A shared run adds to a record and cannot make one: a spec without one runs isolated.
-      const none = known(ctx.root, there).specs.filter((k) => !k.last).map((k) => k.spec);
+      const none = (await lookup(ctx.root, there)).specs.filter((k) => !k.last).map((k) => k.spec);
       const alone = none.length ? await run(ctx.root, none, ctx.revision, o) : undefined;
       const rest = there.filter((s) => !none.includes(s));
       const together = rest.length ? await run(ctx.root, rest, ctx.revision, { ...o, shared: true }) : undefined;
@@ -65,7 +65,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
 
   const words = named(call.o.words.slice(1));
   const all = words.length ? [] : await pins();
-  const { specs: list, tests } = known(ctx.root, words.length ? words : undefined, specsOf(all));
+  const { specs: list, tests } = await lookup(ctx.root, words.length ? words : undefined, specsOf(all));
   const by = new Map(list.map((s) => [s.spec, s]));
   // A pin is proved when every test it names passed in a spec that is proved.
   const claims = all.filter((p) => p.proofs.length && p.proofs.every((x) => isSpec(x.file)));

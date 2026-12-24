@@ -23,7 +23,7 @@ import { journeys } from "./cold.ts";
 import { asksOf } from "./pin-syntax.ts";
 import { checkAtlasPins } from "./pins.ts";
 import type { ProviderResult } from "./providers.ts";
-import { known, recordedReads } from "./proofs.ts";
+import { known, worldOf, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import type { Coverage } from "./gold.ts";
 import { termsOf } from "./terms.ts";
@@ -138,7 +138,8 @@ export async function currentOf(context: RunContext, questions: string[], tables
   };
   // Each spec on record is judged while git answers, which the facts below wait for (NS-780).
   if (wanted.has("spec")) record = recordedReads(root);
-  const judged = record && known(root, undefined, [], record.store).specs;
+  const world = record && (await worldOf(root, record.store));
+  const judged = record && known(root, undefined, [], record.store, world).specs;
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
     const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says }))) }));
     for (const s of says) say("provider", s.says, s.missing);
@@ -173,7 +174,7 @@ export async function currentOf(context: RunContext, questions: string[], tables
       const pinned = new Set(pins.map((p) => p[1] as string));
       const kept = record!;
       const on = new Set(judged!.map((s) => s.spec));
-      const specs = [...judged!, ...known(root, [...pinned].filter((s) => !on.has(s)), [], kept.store).specs].sort((a, b) => (a.spec < b.spec ? -1 : 1));
+      const specs = [...judged!, ...known(root, [...pinned].filter((s) => !on.has(s)), [], kept.store, world).specs].sort((a, b) => (a.spec < b.spec ? -1 : 1));
       rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, kept.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));
       const blind = [...pinned].filter((s) => kept.of(s) !== "whole").length;
       if (blind) say("proofs", `${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen: hs proofs run SPEC`);

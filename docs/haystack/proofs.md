@@ -63,3 +63,11 @@ that changed during the run. `hs proofs` gives the reason for each. A file that 
   run the function behind it. The isolated record it started from still counts.
 - **Runs outside `hs proofs run`.** Only bun's tests are recorded, each file isolated, because in a shared worker one spec's
   cached read hides the next one's. A repository that shares workers day to day can still look its specs up here.
+
+## What a lookup costs
+
+A lookup asks the disk about each thing a record names once, however many specs read it. A file whose size, time and inode are as they
+were is not read. What a listing or a pattern found is kept with the change times of the folders it was found in, and stands until one
+of them moves (NS-782): a name that comes, goes or becomes something else moves its folder, and nothing can set that time back. What moved in the
+last two seconds, a tree with links in it, and the checkout's own root are listed each time. What a spec asked of git is asked together.
+On the largest adopter's copy 68 patterns and 800 listings are looked at in 26 ms, where they took 390 ms on the same busy machine.

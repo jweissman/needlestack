@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
 import { withLock, writeAtomic } from "./lock.ts";
+import { Looks } from "./looks.ts";
 import { fileHashes } from "./measure.ts";
 import { specResults, type TestEnd } from "./pins.ts";
 import { Texts } from "./proof-texts.ts";
@@ -79,11 +80,13 @@ function rivals(folder: string): string[] {
 export class World {
   private seen = new Map<string, string>();
   private hashes: ReturnType<typeof fileHashes>;
+  private looks: Looks;
   constructor(readonly root: string) {
     this.hashes = fileHashes(root);
+    this.looks = new Looks(root);
   }
   /** Keeps the hashes it took, so the next look reads only what changed. */
-  keep = () => this.hashes.keep();
+  keep = () => (this.hashes.keep(), this.looks.keep());
   state(how: string, path: string): string {
     const key = `${how}${path}`;
     let s = this.seen.get(key);
@@ -92,27 +95,52 @@ export class World {
   }
   /** What was seen of it before, if it was looked at. */
   was = (how: string, path: string) => this.seen.get(`${how}${path}`);
+  private question(path: string): { argv: string[]; cwd: string } | undefined {
+    const [cwd, args] = JSON.parse(path) as [string, string[]];
+    return /^(ls-files|cat-file|rev-parse|rev-list|merge-base)$/.test(args[0]!) ? { argv: ["git", ...args], cwd: this.at(cwd) } : undefined;
+  }
+  /** Looks at all of these, git answering its questions together meanwhile: one after another they were 5 waits on a real adopter (NS-782). */
+  async all(inputs: Input[]): Promise<this> {
+    const answers = inputs.filter(([how, path]) => how === "q" && !this.seen.has(`q${path}`) && this.question(path)).map(async ([, path]) => {
+      const { argv, cwd } = this.question(path)!;
+      const p = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      const out = Buffer.from(await new Response(p.stdout).arrayBuffer());
+      this.seen.set(`q${path}`, sha(`${await p.exited} ${out.toString("latin1")}`));
+    });
+    for (const [how, path] of inputs) if (how !== "q") this.state(how, path);
+    await Promise.all(answers);
+    return this;
+  }
   private look(how: string, path: string): string {
     if (how === "v") return runtime();
     if (how === "q") {
-      const [cwd, args] = JSON.parse(path) as [string, string[]];
-      if (!/^(ls-files|cat-file|rev-parse|rev-list|merge-base)$/.test(args[0]!)) return "unreadable";
-      const r = Bun.spawnSync(["git", ...args], { cwd: this.at(cwd), stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      const ask = this.question(path);
+      if (!ask) return "unreadable";
+      const r = Bun.spawnSync(ask.argv, { cwd: ask.cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
       return sha(`${r.exitCode} ${r.stdout.toString("latin1")}`);
     }
     try {
       if (how === "g") {
         const [cwd, pattern, options] = JSON.parse(path) as [string, string, object];
-        return sha(this.matching(this.at(cwd), pattern, options).sort().join("\n"));
+        const find = () => sha(this.matching(this.at(cwd), pattern, options).sort().join("\n"));
+        const from = pattern.split("/");
+        const wild = from.findIndex((p) => /[*?[{\\!]/.test(p));
+        // Only a pattern that stays below its plain start and follows no link is answered by the folders there.
+        const below = wild > 0 && !from.includes("..") && Object.keys(options).every((k) => k === "dot" || k === "onlyFiles" || k === "absolute");
+        return below ? this.looks.of(`g${path}`, join(this.at(cwd), ...from.slice(0, wild)), true, find) : find();
       }
       const at = this.at(path);
-      if (how === "s") return sha(rivals(at).join("\n"));
-      const st = statSync(at, { bigint: true });
-      if (!st.isDirectory()) return st.isFile() ? this.hashes.of(path, st) : "special";
-      return how === "f" ? "dir" : sha((readdirSync(at, { recursive: how === "L" }) as string[]).sort().join("\n"));
+      if (how === "s") return this.looks.of(`s${path}`, at, true, () => sha(rivals(at).join("\n")));
+      if (how === "l" || how === "L") return this.looks.of(`${how}${path}`, at, how === "L", () => this.listed(how, path, at));
+      return this.listed(how, path, at);
     } catch (e) {
       return ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "") ? "absent" : "unreadable";
     }
+  }
+  private listed(how: string, path: string, at: string): string {
+    const st = statSync(at, { bigint: true });
+    if (!st.isDirectory()) return st.isFile() ? this.hashes.of(path, st) : "special";
+    return how === "f" ? "dir" : sha((readdirSync(at, { recursive: how === "L" }) as string[]).sort().join("\n"));
   }
   private folders = new Map<string, string[]>();
   /**
@@ -429,9 +457,21 @@ function judge(world: World, store: Store, changes: Changes, moves: (input: numb
   return { spec, state: k.ended === "passed" ? "proved" : "failed", last };
 }
 
+/** What `known` will look at for these specs (all of them, unless named), looked at together. */
+export function worldOf(root: string, store: Store, specs = Object.keys(store.specs)): Promise<World> {
+  const need = new Uint8Array(store.inputs.length);
+  for (const s of specs) if (Object.hasOwn(store.specs, s)) for (const i of store.specs[s]!.inputs) need[i] = 1;
+  return new World(root).all(store.inputs.filter((_, i) => need[i]));
+}
+
+/** `known`, with everything it needs looked at together first. */
+export async function lookup(root: string, specs?: string[], also: string[] = []): Promise<ReturnType<typeof known>> {
+  const store = load(root);
+  return known(root, specs, also, store, await worldOf(root, store, specs));
+}
+
 /** What is known of each spec now, without running any; and how each named test ended, for a pin. */
-export function known(root: string, specs?: string[], also: string[] = [], store = load(root)): { specs: Known[]; tests: (spec: string) => Record<string, TestEnd> } {
-  const world = new World(root);
+export function known(root: string, specs?: string[], also: string[] = [], store = load(root), world = new World(root)): { specs: Known[]; tests: (spec: string) => Record<string, TestEnd> } {
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
   const changes = new Changes(world, store);
   const moves = movedIn(world, store);
