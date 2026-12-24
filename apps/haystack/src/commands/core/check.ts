@@ -3,16 +3,21 @@ import { one, verdictsOf } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 import type { Checked, Claim, Did } from "../../check.ts";
 
-/** What hs verify, or the repository's own check task, found: its word, and what broke. */
+/** What hs verify, or the repository's own check task, found: its word, what it judged (a gate of the repository's own can leave out a ratchet), and what broke. */
 async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number]> {
   const { execute, terminalWords } = await import("../../execute.ts");
   const { failureLines, failuresOf } = await import("../../anatomy.ts");
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const r = await execute(ctx, terminalWords({ run, capability, inputs: {}, args: [], origin: "direct" }), () => {});
-  const failures = failuresOf(verdictsOf(r).filter((v) => v.outcome !== "holds"));
+  const verdicts = verdictsOf(r);
+  const failures = failuresOf(verdicts.filter((v) => v.outcome !== "holds"));
+  // Nothing is said of a kind of check that nothing here declares.
+  const has = (r.outputs ?? {}) as { pins?: unknown[]; ratchets?: unknown[] };
+  const none: Record<string, boolean> = { pins: !has.pins?.length, ratchets: !has.ratchets?.length, boundaries: !Object.keys(ctx.config.boundary ?? {}).length };
+  const judged = [...new Set(verdicts.filter((v) => v.outcome === "holds" && !none[v.rule]).map((v) => v.rule))].join(" · ");
   const ok = r.status === "passed";
   const lines = failures.length ? failureLines(failures).map((l) => l.replace(/^ {2}/, "")) : [];
-  return { name, ok, says: ok ? [capability === "verify" ? "the register, pins, ratchets and boundaries hold" : "the repository's own check passed"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
+  return { name, ok, says: ok ? [capability !== "verify" ? "the repository's own check passed" : judged ? `holds: ${judged}` : "passed, and judged nothing"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
 }
 
 async function checkRun(call: Call): Promise<number | undefined> {

@@ -143,6 +143,8 @@ export async function currentOf(context: RunContext, questions: string[], tables
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
     const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says }))) }));
     for (const s of says) say("provider", s.says, s.missing);
+    // A file of the register that was committed and is gone, or cannot be read: what is counted leaves its items out.
+    for (const p of register.partial) say("register", `${p.source} is ${p.why}, so its items are not here: ${p.restore}`);
     const place = placer(atlas, config.atlas?.aliases);
     const view = viewOf(config);
     const component = new Map<string, string[]>();

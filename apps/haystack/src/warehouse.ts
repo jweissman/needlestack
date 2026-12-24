@@ -285,19 +285,23 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
 
       // The mirror of CI: a run attempt is recorded once, and its test results are in a file of their own.
       const mirror = mirrorDir(root)!;
-      const have = new Map((db.query("select key, observed_at from ci_run").all() as { key: string; observed_at: string }[]).map((r) => [r.key, r.observed_at]));
+      const have = new Map((db.query("select key, observed_at, reports from ci_run").all() as { key: string; observed_at: string; reports: string }[]).map((r) => [r.key, r]));
+      const testsAt = join(mirror, "tests");
+      const onDisk = new Set(existsSync(testsAt) ? readdirSync(testsAt) : []);
       const runRow = db.prepare("insert into ci_run values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       const jobRow = db.prepare("insert into ci_job values (?, ?, ?, ?, ?, ?, ?)");
       const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, timed, failed, earlier) values (?, ?, ?, ?, ?, ?, ?, ?)");
       const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
       const log = join(mirror, "runs.ndjson");
       for (const [key, r] of readRuns(mirror)) {
-        if (have.get(key) === r.observed_at) continue;
-        if (have.has(key)) for (const s of ["delete from test_case where test_file in (select id from test_file where run = ?)", "delete from test_file where run = ?", "delete from ci_job where run = ?", "delete from ci_run where key = ?"]) db.run(s, [key]);
         const tests = testsFile(mirror, r);
+        const was = have.get(key);
+        // Its results are a file of their own: one that went, came back or could not be read is taken again, as a rebuild would take it.
+        if (was?.observed_at === r.observed_at && was.reports === (r.reports === "kept" && !onDisk.has(basename(tests)) ? "lost" : r.reports)) continue;
+        if (was) for (const s of ["delete from test_case where test_file in (select id from test_file where run = ?)", "delete from test_file where run = ?", "delete from ci_job where run = ?", "delete from ci_run where key = ?"]) db.run(s, [key]);
         let results: ReturnType<typeof readTests> = [];
         let reports: string = r.reports;
-        if (existsSync(tests)) {
+        if (onDisk.has(basename(tests))) {
           try {
             results = readTests(tests);
           } catch {

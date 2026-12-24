@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite";
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
 import { CONTEXT_REPORTS } from "./context-reports.ts";
 import type { Coverage, Value } from "./gold.ts";
+import { NIGHTS } from "./nightly-reports.ts";
 import { GOLD } from "./plans.ts";
 import { READINESS_REPORTS } from "./readiness-reports.ts";
 
@@ -308,14 +309,18 @@ from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
 
 export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });
 
-/** What an answer cannot show: how old the CI facts are, and which runs kept no test results. Empty when no CI is mirrored. */
-export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9, event = "%"): Coverage[] {
+/**
+ * What an answer cannot show: how old the CI facts are, and which runs kept no test results. Said of the runs the report chose and no others: one that
+ * takes a branch chooses its nights as NIGHTS does (nightly-reports.ts), another the newest of a workflow, as RECENT does.
+ */
+export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9, event = "%", branch?: string): Coverage[] {
+  const chosen = branch === undefined ? "night as (select * from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)" : NIGHTS;
+  const given = { workflow, runs, event, ...(branch === undefined ? {} : { branch }) };
   const say = (says: string, missing = true): Coverage => ({ scope: "history", of: "ci", missing, says });
-  const { rows } = from.ask("select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)", { workflow, runs, event });
+  const { rows } = from.ask(`with ${chosen} select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from night`, given);
   const r = rows[0] as { n: number; seen: string; first: string; last: string; blind: number };
   if (!r.n) return [say(workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`)];
-  const { rows: silent } = from.ask(`select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
-and key in (select key from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)`, { workflow, runs, event });
+  const { rows: silent } = from.ask(`with ${chosen} select count(*) n from night r where conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)`, given);
   // A look counts when it asked for these runs, whatever set them off, and got all it asked for; a mirror from before looks were kept has its runs' own times.
   const looks = `select max(at) at from ci_poll where (workflow is null or $workflow like '%' || workflow) and (event is null or event = $event) and whole = $whole`;
   const [whole, partly] = [1, 0].map((w) => (from.ask(looks, { workflow, event, whole: w }).rows[0] as { at: string | null }).at);

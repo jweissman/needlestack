@@ -11,8 +11,8 @@ import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { indexJob, memoScope, prefetch, statusJob } from "./gitmemo.ts";
 import { worktreesJob } from "./lanes.ts";
 import { entering } from "./observation.ts";
-import type { Coverage } from "./gold.ts";
-import { GOLD, PLANS, type Answers, type PlanName, type Step } from "./plans.ts";
+import type { Cell, Coverage } from "./gold.ts";
+import { GOLD, PLANS, type Answers, type GoldName, type PlanName, type Step } from "./plans.ts";
 import { makeTables, relationsOf, warehouse, warehousePath } from "./warehouse.ts";
 
 export type { Value };
@@ -68,7 +68,7 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
       if (reads.now.some((t) => !told.has(t))) from.fill((await load([sql])).fill);
       const seen = [...new Set(reads.now.flatMap((t) => told.get(t)!))];
       // SQLite leaves out a joined table that cannot change the answer, so a question can name one it does not read.
-      if (reads.history.some((t) => /^(ci|test)_/.test(t))) seen.push(...caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined, params.event === undefined ? undefined : String(params.event)));
+      if (reads.history.some((t) => /^(ci|test)_/.test(t))) seen.push(...caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined, params.event === undefined ? undefined : String(params.event), params.branch === undefined ? undefined : String(params.branch)));
       // The rows of a register's history say nothing of the versions a partial clone leaves out.
       const absent = reads.history.includes("item_event") ? (from.ask("select bytes n from source where path = 'absent:register'").rows[0] as { n: number } | undefined)?.n : 0;
       if (absent) seen.push({ scope: "history", of: "register", missing: true, says: `${absent} versions of the register are not in this partial clone, so what they changed is dated later or left out: hs facts refresh register` });
@@ -110,6 +110,17 @@ export function report(ctx: RunContext, name: string, params: Record<string, Val
   return { sql: r.sql, params: given, ...(about ? { about } : {}) };
 }
 
+/** A repository's own report in the place of one of hs's: each cell is what that one says it returns, or a view would leave the row out without a word. */
+function checkedRows(name: GoldName, rows: Record<string, unknown>[]): void {
+  for (const [column, cell] of Object.entries(GOLD[name].returns) as [string, Cell][])
+    for (const r of rows) {
+      const v = r[column];
+      const [type, empty] = typeof cell === "string" ? [cell.startsWith("text") ? "string" : "number", cell.endsWith("?")] : ["string", false];
+      if (v === null ? empty : typeof v === type && (typeof cell === "string" || cell.includes(v as string))) continue;
+      throw new QuestionError(`the report ${name}, as this repository has it, returns ${JSON.stringify(v)} in ${column}, which holds ${typeof cell === "string" ? cell.replace("?", ", or nothing") : `one of: ${cell.join(", ")}`}`);
+    }
+}
+
 /** The steps of a plan (plans.ts), each asked of one reading. `params` go to every step whose report has them; a step takes the rest from the rows of one before it. */
 export async function askPlan<P extends PlanName>(ctx: RunContext, plan: P, params: Record<string, Value> = {}): Promise<Answers<P> | undefined> {
   const steps = Object.entries(PLANS[plan] as Record<string, Step>).map(([name, step]) => ({ name, step, q: report(ctx, step.ask) }));
@@ -131,6 +142,7 @@ export async function askPlan<P extends PlanName>(ctx: RunContext, plan: P, para
       // A repository may have a report of the same name (.haystack): it must still return what the next step and the view read.
       const lost = Object.keys(GOLD[step.ask].returns).find((c) => !a.columns.includes(c));
       if (lost) throw new QuestionError(`the report ${step.ask}, as this repository has it, returns no ${lost}`);
+      if (ctx.config.report?.[step.ask]) checkedRows(step.ask, a.rows);
       told[name] = { asked: true, rows: a.rows, coverage: a.coverage };
     }
     return told as unknown as Answers<P>;

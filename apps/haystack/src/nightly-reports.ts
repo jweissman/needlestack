@@ -3,6 +3,10 @@
 
 import type { Gold } from "./gold.ts";
 
+/** The runs a report over nights is about, and the ones its coverage speaks of (fact-reports.ts `caveats`): the newest $runs of one workflow, event and branch, each by its latest attempt. */
+export const NIGHTS = `tried as (select *, row_number() over (partition by run order by attempt desc) k from ci_run where event = $event and path in ($workflow, '.github/workflows/' || $workflow)),
+night as (select key, run, at, sha, conclusion, reports, observed_at from tried where k = 1 and branch = coalesce(nullif($branch, ''), (select branch from tried where k = 1 order by at desc, run desc limit 1)) order by at desc, run desc limit $runs)`;
+
 export const NIGHTLY_REPORTS = {
   /**
    * The runs are chosen first, before anything is known of their tests: the newest $runs of one workflow, event and branch, each by its latest attempt.
@@ -14,8 +18,7 @@ export const NIGHTLY_REPORTS = {
     description: "spec files red and over $seconds seconds in each of the last $runs runs of a workflow: confirmed, or cannot tell and why; then the runs asked ($branch: the newest one's unless given)",
     returns: { verdict: ["confirmed", "cannot tell", "run"], file: "text", took_s: "text", runs: "text", commits: "text", why: "text" },
     params: { workflow: "nightly.yml", event: "schedule", branch: "", runs: 3, seconds: 5 },
-    sql: `with tried as (select *, row_number() over (partition by run order by attempt desc) k from ci_run where event = $event and path in ($workflow, '.github/workflows/' || $workflow)),
-night as (select key, run, at, sha, conclusion, reports from tried where k = 1 and branch = coalesce(nullif($branch, ''), (select branch from tried where k = 1 order by at desc, run desc limit 1)) order by at desc, run desc limit $runs),
+    sql: `with ${NIGHTS},
 seen as (select n.key, f.file, max(f.failed > 0) red, max(f.earlier) earlier, sum(f.timed is not 'suite') untimed, min(f.ms) low, max(f.ms) high from night n join test_file f on f.run = n.key group by n.key, f.file),
 asked as (select c.file, n.key, n.at, n.run, n.sha, n.reports, s.high, s.file is not null here, s.earlier, case when s.earlier = 0 then s.red end red,
   case when s.earlier <> 0 or s.untimed > 0 then null when s.low > $seconds * 1000 then 1 when s.high <= $seconds * 1000 then 0 end slow
