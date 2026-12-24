@@ -11,7 +11,7 @@ const IDS = (from: string, where = "1") => `(select capability, group_concat(id,
 
 export const READINESS_REPORTS: Record<string, ReportConfig> = {
   readiness: {
-    description: "each capability of the feature map in one state (broken, quiet, unbegun, partial, unproven or ready, the first that fits), with the counts and ids behind it, the worst first",
+    description: "each capability of the feature map in one state (broken, retired, quiet, unbegun, partial, unproven or ready, the first that fits), with the counts and ids behind it, the worst first",
     sql: `with asked as (select capability, id, state, coalesce(nullif(upper(pri), ''), 'P9') pri from item where ${ASKED}),
 defect as (select capability, id, coalesce(nullif(upper(pri), ''), 'P9') pri from item where ${DEFECT}),
 one as (select capability, id, min(holds) holds, max(held_by) held_by from pin group by capability, id),
@@ -19,7 +19,7 @@ work as (select capability, count(*) asked, sum(state = 'closed') delivered, sum
 ill as (select capability, sum(pri in ('P0', 'P1')) urgent, sum(pri = 'P0') p0, sum(pri not in ('P0', 'P1')) lesser from defect group by capability),
 held as (select capability, count(*) pins, sum(holds = 0) failing, sum(holds is null) unknown, sum(held_by = 'run') ran, sum(held_by = 'provider') vouched from one group by capability),
 judged as (select k.id, k.title, k.section,
-  case when coalesce(i.urgent, 0) > 0 or coalesce(h.failing, 0) > 0 then 'broken' when coalesce(w.asked, 0) = 0 then 'quiet' when w.delivered = 0 then 'unbegun'
+  case when coalesce(i.urgent, 0) > 0 or coalesce(h.failing, 0) > 0 then 'broken' when k.status = 'retired' and coalesce(w.open, 0) = 0 then 'retired' when coalesce(w.asked, 0) = 0 then 'quiet' when w.delivered = 0 then 'unbegun'
     when w.open > 0 then 'partial' when coalesce(h.pins, 0) = 0 or h.unknown > 0 then 'unproven' else 'ready' end state,
   coalesce(w.asked, 0) asked, coalesce(w.delivered, 0) delivered, coalesce(w.open, 0) open, coalesce(i.urgent, 0) urgent, coalesce(i.p0, 0) p0, coalesce(i.lesser, 0) lesser_defects,
   coalesce(h.pins, 0) pins, coalesce(h.failing, 0) failing, coalesce(h.unknown, 0) unknown, coalesce(h.ran, 0) ran, coalesce(h.vouched, 0) vouched, coalesce(w.open_pri, 'P9') open_pri
@@ -27,7 +27,7 @@ judged as (select k.id, k.title, k.section,
 select j.id, title, section, state, asked, delivered, open, urgent, lesser_defects, pins, failing, unknown, ran, vouched, u.ids urgent_ids, f.ids failing_ids, o.ids open_ids
 from judged j left join ${IDS("defect", "pri in ('P0', 'P1')")} u on u.capability = j.id left join ${IDS("(select capability, id, '' pri from one where holds = 0)")} f on f.capability = j.id
 left join ${IDS("asked", "state <> 'closed'")} o on o.capability = j.id
-order by instr('broken partial unbegun unproven ready quiet', state), p0 desc, urgent desc, failing desc, open_pri, open desc, asked desc, j.id`,
+order by instr('broken partial unbegun unproven ready quiet retired', state), p0 desc, urgent desc, failing desc, open_pri, open desc, asked desc, j.id`,
   },
   "readiness-unplaced": {
     description: "what would count toward readiness if a capability claimed it: items asked for, and open defects, that name none the feature map has",

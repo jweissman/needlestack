@@ -14,6 +14,15 @@ meter.
 `hs atlas --items` rolls the register onto it. Under each capability you see its
 open items, its closed ones, and its claims with their state.
 
+**What is gone** stays on the map, so that the items that cite it stay mapped, and says so in a line under it (NS-796):
+
+```md
+- `lobby` Who is up on this machine
+  - retired: with the desktop app (docs/decisions/2026-12-17-retire-app.md)
+```
+
+Readiness does not count it. A retired capability that still has something open or broken is counted like any other, since someone still wants it.
+
 The atlas can be **authored**, or **projected**. In a projection, items of kind
 `feature`, grouped by their hashtags in the order applied, *are* the map. That's
 how Kyrie works, and Haystack reads it the same way.
@@ -53,6 +62,7 @@ the share of capabilities that are ready, of those anything was asked of. Each c
 | State | Rule |
 | --- | --- |
 | broken | an open P0 or P1 defect is in it, or a pin of it does not hold |
+| retired | the map says it is retired, and nothing asked of it is open; it is not counted |
 | quiet | no item asks for anything there |
 | unbegun | items ask for it and none is delivered |
 | partial | something is delivered and something is still open |

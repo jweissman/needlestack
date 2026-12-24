@@ -243,3 +243,18 @@ test("a measure a repository asks to have shown is beside readiness with its sou
   expect(lint).toContain('observed = "health.json" is not "FILE#KEY"');
   expect(lint).toContain('stale_after "a week" is not a length of time');
 }, 30_000);
+
+test("a retired capability is not counted, and is listed as retired; one with something still open is counted like any other (NS-796)", () => {
+  const r = repository({
+    ".haystack": HAYSTACK,
+    "a.test.ts": SPEC,
+    "atlas.md": atlas(["- `sums` Sums\n  - pin: it adds → a.test.ts › `adds`", "- `lobby` Lobby\n  - retired: with the app", "- `page` Page\n  - retired: with the app", "- `room` Room\n  - retired: with the app"]),
+    "r.md": table(["A-1 | adds | feature | closed | P2 | sums", "A-2 | who is up | feature | closed | P2 | lobby", "A-3 | a page | feature | open | P2 | page", "A-4 | it leaks | defect | open | P1 | room"]),
+  });
+  const got = r.json("readiness");
+  expect(Object.fromEntries(got.capabilities.map((c: { id: string; state: string }) => [c.id, c.state]))).toEqual({ sums: "ready", lobby: "retired", page: "unbegun", room: "broken" });
+  expect([got.ready, got.asked_for]).toEqual([1, 2]);
+  expect(r.hs("readiness", "capabilities").out).toMatch(/\n {2}retired +1 +gone, and on the map only for its history; not counted: lobby\n/);
+  expect(r.hs("readiness", "retired").out).toMatch(/lobby +Lobby · 1 of 1 delivered before it went/);
+  expect(r.hs("readiness", "lobby").out).toContain("nothing: it is retired");
+});

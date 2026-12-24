@@ -24,8 +24,10 @@ export interface AtlasCapability {
   line?: number;
   /** `- pin: CLAIM → FILE › TEST` lines nested under it. */
   pins?: AtlasPin[];
-  /** A projected feature: met (its item is closed) or wanted (still open). */
-  status?: "met" | "wanted";
+  /** A projected feature: met (its item is closed) or wanted (still open). An authored one: retired, by a `- retired: WHY` line (NS-796). */
+  status?: "met" | "wanted" | "retired";
+  /** Why it was retired, in the map's words. It stays so that the items that cite it stay mapped. */
+  retired?: string;
   /** Pins a provider vouches for under this capability (NS-317): counted beside `pins`, checked by their provider. */
   provided?: AtlasPin[];
 }
@@ -76,6 +78,7 @@ export function labelFor(depth: number, index: number): string {
 
 const LABEL = /^((?:[IVXLC]+|[A-Z]|\d+|[a-z]))[.)]\s+(.*)$/;
 const CAPABILITY = /^\s*[-*]\s+`([^`]+)`\s*(.*)$/;
+const RETIRED = /^(\s*)[-*]\s+retired:\s*(.*)$/;
 const PIN = /^(\s*)[-*]\s+pin(?:\s+`([^`]*)`)?:\s*(.*)$/;
 
 function splitTitle(text: string): { title: string; description?: string } {
@@ -144,6 +147,14 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
         issues.push({ line, message: `pin ${pin.id} is also listed at line ${pinIds.get(pin.id)}${pinLine[2] === undefined ? "; if both are meant, name one: - pin `ID`: …" : ""}` });
       pinIds.set(pin.id, line);
       (lastCap.pins ??= []).push({ ...pin, line });
+      return;
+    }
+    const retired = RETIRED.exec(raw);
+    if (retired) {
+      const why = retired[2]!.trim();
+      if (!lastCap || !retired[1]) issues.push({ line, message: "retired is not nested under a capability" });
+      else if (!why) issues.push({ line, message: `capability ${lastCap.id} is retired without saying why` });
+      else Object.assign(lastCap, { status: "retired", retired: why });
       return;
     }
     const cap = CAPABILITY.exec(raw);
@@ -394,7 +405,7 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     for (const c of n.capabilities) {
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;
-      const ci2 = c.status ? `${indent}   ${c.status === "met" ? "✓" : "○"} ${c.id} ${c.status}` : ci;
+      const ci2 = c.status ? `${indent}   ${c.status === "met" ? "✓" : c.status === "retired" ? "·" : "○"} ${c.id} ${c.status}` : ci;
       out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${done(c.rollup).join("/").padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${pinCount(c)}`);
       if (opts.items) for (const p of [...(c.pins ?? []), ...(c.provided ?? [])]) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
       if (opts.items)

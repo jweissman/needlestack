@@ -270,6 +270,7 @@ export function lintShapes(): [string, string][] {
     "lint epic-where": { ".haystack": `${BASE}[epic.bad]\nwhere = "nonsense = ("\n` },
     "lint pin-test-name": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › adds two numbers"), "src/add.test.ts": ADDS },
     "lint pin-test-name odd": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › `adds (two); numbers`"), "src/add.test.ts": ADDS },
+    "lint retired": { ".haystack": BASE + ATLAS, "atlas.md": "# Atlas\n\n## Core\n- retired: under nothing\n- `core` Core\n  - retired: with the app\n- `bare` Bare\n  - retired:\n" },
     "lint pin holds": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › adds", "skipped → src/add.test.ts › g > later", "gone → src/none.test.ts › nothing"), "src/add.test.ts": 'import { test, describe } from "bun:test";\ntest("adds", () => {});\ndescribe("g", () => { test.skip("later", () => {}); });\n' },
     "lint pin python proof": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → tests/test_add.py › test_missing"), "tests/test_add.py": "def test_add():\n    pass\n" },
     "lint pin quarantined": { ".haystack": BASE + ATLAS, "atlas.md": atlas("adds → src/add.test.ts › nothing"), "src/add.test.ts": ADDS, "test/quarantine.json": '{"src/add.test.ts": "flaky"}' },

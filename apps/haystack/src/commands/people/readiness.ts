@@ -9,7 +9,7 @@ import type { Call, Command } from "../registry.ts";
 type Context = Awaited<ReturnType<Call["context"]>>;
 
 /** The words that are not a capability's name, each with its own view. */
-const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven", "partial", "broken", "unbegun", "quiet", "unplaced", "newcomers", "measures"];
+const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven", "partial", "broken", "unbegun", "quiet", "retired", "unplaced", "newcomers", "measures"];
 /** What a part of hs health was called, and where it is read now. */
 const WAS: Record<string, string> = { cold: "hs readiness newcomers" };
 /** How many of a list are shown before --all. */
@@ -36,6 +36,7 @@ async function why(c: Capability): Promise<string[]> {
     unproven: [delivered, c.pins ? `not known whether ${c.unknown === 1 ? "a pin holds" : `${c.unknown} pins hold`}` : "no pin"],
     ready: [delivered, `${plural(c.pins, "pin")}: ${heldBy([c]).join(", ")}`],
     quiet: [c.pins ? plural(c.pins, "pin") : ""],
+    retired: [c.asked ? `${delivered} before it went` : ""],
   };
   return [...by[c.state], lesser].filter(Boolean);
 }
@@ -47,7 +48,7 @@ async function listOf(r: Readiness, state: State, about: string, whole: boolean)
   return {
     name: "READINESS",
     about: `${state}: ${plural(all.length, "capability", "capabilities")}  ${about}`,
-    lede: [`${MEANING[state]}${/pin/.test(MEANING[state]) ? ` (${PIN_IS})` : ""}${all.length > 1 && state !== "quiet" && state !== "ready" ? "; the worst first" : ""}`],
+    lede: [`${MEANING[state]}${/pin/.test(MEANING[state]) ? ` (${PIN_IS})` : ""}${all.length > 1 && !["quiet", "ready", "retired"].includes(state) ? "; the worst first" : ""}`],
     aspects: await Promise.all(shown.map(async (c) => ({ name: c.id, value: [c.title, ...(await why(c))] }))),
     after: [
       ...(shown.length < all.length ? [`… ${all.length - shown.length} more: hs readiness ${state} --all`] : []),
@@ -64,6 +65,7 @@ const pinLine = (p: Pin) => `${p.holds === 1 ? "✓" : p.holds === 0 ? "✗" : "
 function nextMove(c: Capability, open: Line[]): string {
   const first = (all: string[]) => all[0]!;
   if (c.state === "broken") return c.urgent ? `fix ${first(c.urgent_ids)}: hs context ${first(c.urgent_ids)}` : `make pin ${first(c.failing_ids)} hold: hs pins shows why it does not`;
+  if (c.state === "retired") return "nothing: it is retired";
   if (c.state === "quiet") return `say what it should do: hs register add --kind requirement --capability ${c.id} --what "…" --apply`;
   if (c.state === "unbegun" || c.state === "partial") return `deliver ${first(c.open_ids)}: hs context ${first(c.open_ids)}`;
   if (c.state === "unproven") return c.pins ? "have its pins judged: hs verify" : `pin one claim of it under ${c.id} in the feature map: hs ideas says how`;
@@ -227,12 +229,12 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["all", "short"],
   // --ids: each listing's own (a state's word lists capabilities).
-  ids: { "": "capabilities.id", ...Object.fromEntries(["capabilities", ...WORDS.slice(4, 10)].map((s) => [s, "capabilities.id"])), defects: "items.id", features: "items.id", unplaced: "unplaced.id", debt: "debt.open.id" },
+  ids: { "": "capabilities.id", ...Object.fromEntries(["capabilities", ...WORDS.slice(4, 11)].map((s) => [s, "capabilities.id"])), defects: "items.id", features: "items.id", unplaced: "unplaced.id", debt: "debt.open.id" },
   summary: "how ready the project is: defects, features and debt open, and how much of the feature map is ready",
   usage: [
     "readiness [--short | --json]          the share of capabilities that are ready, and the defects, features and debt open (--short: one line)",
     "readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, unproven,",
-    "                                      partial, broken, unbegun, quiet), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)",
+    "                                      partial, broken, unbegun, quiet, retired), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)",
     "                                      the word beside the number: thriving from 85, healthy from 70, fair from 55, strained from 40, else ailing",
   ],
   examples: ["readiness", "readiness --short", "readiness defects"],

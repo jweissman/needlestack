@@ -10,7 +10,7 @@ import { observed } from "./observation.ts";
 import { lastProvided } from "./providers.ts";
 
 /** The states, in the order they are listed. */
-export const STATES = ["ready", "unproven", "partial", "broken", "unbegun", "quiet"] as const;
+export const STATES = ["ready", "unproven", "partial", "broken", "unbegun", "quiet", "retired"] as const;
 export type State = (typeof STATES)[number];
 export const MEANING: Record<State, string> = {
   ready: "delivered, and its pins hold",
@@ -19,6 +19,7 @@ export const MEANING: Record<State, string> = {
   broken: "an open P0 or P1 defect, or a pin that does not hold",
   unbegun: "asked for, nothing delivered",
   quiet: "no item asks for anything here",
+  retired: "gone, and on the map only for its history; not counted",
 };
 /** A word the pages use that a reader may not know. */
 export const PIN_IS = "a pin ties a claim to the test that proves it";
@@ -144,7 +145,7 @@ export async function readiness(context: RunContext): Promise<Readiness> {
     (r): Capability => ({ ...r, urgent_ids: words(r.urgent_ids), failing_ids: words(r.failing_ids), open_ids: words(r.open_ids) }),
   );
   const counts = Object.fromEntries(STATES.map((s) => [s, capabilities.filter((c) => c.state === s).length])) as Record<State, number>;
-  const askedFor = capabilities.filter((c) => c.asked).length;
+  const askedFor = capabilities.filter((c) => c.asked && c.state !== "retired").length;
   const files = held.rows.map((f) => ({ path: String(f.path), numbers: Number(f.numbers), gated: !!f.gated }));
   const items = debtItems.rows as unknown as (Line & { open: number })[];
   // A provider's own ratchets are as it last gave them: a read starts no provider.
@@ -245,7 +246,7 @@ export function states(r: Readiness, about: string): Frame {
     about: `${headline(r)}  ${about}`,
     lede: [`${PIN_IS}${ready.length ? `; those of the ready: ${heldBy(ready).join(", ")}` : ""}`],
     aspects: [
-      ...STATES.map((s) => ({ name: s, value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))) })),
+      ...STATES.filter((s) => s !== "retired" || r.counts[s]).map((s) => ({ name: s, value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))) })),
       ...(r.unplaced.length ? [{ name: "unplaced", value: say(r.unplaced.length, `${r.unplaced.length === 1 ? "item" : "items"} no capability claims, so not judged here`) }] : []),
     ],
     after: ["hs readiness WORD lists one of these · hs readiness NAME opens a capability"],

@@ -206,3 +206,10 @@ describe("withProvided at scale (NS-611)", () => {
     expect(d.provided).toBeUndefined();
   });
 });
+
+test("a capability the map says is retired carries why; one without a reason, or under nothing, is a fault (NS-796)", () => {
+  const { atlas, issues } = parseAtlas("# A\n\n## Core\n- retired: under nothing\n- `lobby` Who is up\n  - retired: with the app (docs/x.md)\n- `bare` Bare\n  - retired:\n", "a.md");
+  expect(atlas.roots[0]!.capabilities).toMatchObject([{ id: "lobby", status: "retired", retired: "with the app (docs/x.md)" }, { id: "bare" }]);
+  expect(atlas.roots[0]!.capabilities[1]).not.toHaveProperty("status");
+  expect(issues).toEqual([{ line: 4, message: "retired is not nested under a capability" }, { line: 8, message: "capability bare is retired without saying why" }]);
+});

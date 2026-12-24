@@ -33,6 +33,8 @@ pub struct Capability {
     line: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retired: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pins: Vec<Pin>,
     #[serde(flatten)]
@@ -49,6 +51,7 @@ impl Capability {
             line: None,
             description: None,
             status: None,
+            retired: None,
             pins: Vec::new(),
             provider_fields: Default::default(),
             provider_provided: None,
@@ -337,6 +340,7 @@ fn parse(atlas: &mut Atlas, source: &str, text: &str) {
     let key = Regex::new(r"\s+`([^`]+)`\s*$").unwrap();
     let cap = Regex::new(r"^\s*[-*]\s+`([^`]+)`\s*(.*)$").unwrap();
     let pin = Regex::new(r"^(\s*)[-*]\s+pin(?:\s+`([^`]*)`)?:\s*(.*)$").unwrap();
+    let retired = Regex::new(r"^(\s*)[-*]\s+retired:\s*(.*)$").unwrap();
     let description = Regex::new(r"\s+(?:—|–|--)\s+").unwrap();
     let mut trail = Vec::new();
     let mut paths = Vec::new();
@@ -439,6 +443,27 @@ fn parse(atlas: &mut Atlas, source: &str, text: &str) {
                 _ => atlas
                     .faults
                     .push(fault("pin is not nested under a capability")),
+            }
+        } else if let Some(retired) = retired.captures(raw) {
+            // NS-796: gone, and kept so that the items that cite it stay mapped.
+            match (trail.split_last(), last_cap, !retired[1].is_empty()) {
+                (Some((&index, parent)), Some(cap_index), true) => {
+                    let capability =
+                        &mut level(&mut atlas.nodes, parent)[index].capabilities[cap_index];
+                    let why = retired[2].trim();
+                    if why.is_empty() {
+                        atlas.faults.push(fault(&format!(
+                            "capability {} is retired without saying why",
+                            capability.id
+                        )));
+                    } else {
+                        capability.status = Some("retired");
+                        capability.retired = Some(why.to_owned());
+                    }
+                }
+                _ => atlas
+                    .faults
+                    .push(fault("retired is not nested under a capability")),
             }
         } else if let Some(cap) = cap.captures(raw) {
             let id = cap[1].trim();

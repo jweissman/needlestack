@@ -19,6 +19,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: closing a narrative cell keeps its evidence → apps/haystack/src/register.test.ts › the register's own words for states > closing a narrative cell changes only its leading word and keeps the evidence
   - pin: history turns versions into opened, changed and closed events → apps/haystack/src/register.test.ts › register history > transitions turn versions into opened, changed and closed events
   - pin: every line in docs/haystack/questions.md runs on a fixture repository and answers, read from the doc so a new row must be run, and a line that cannot run is allow-listed with its reason → apps/haystack/src/questions.test.ts › the doc lists twenty-one questions, each with a line, and every line is run or allow-listed with a reason; apps/haystack/src/questions.test.ts › questions.md: where things stand: states, open work by priority, urgent, streams, one stream or none, what needs a person, what is next; apps/haystack/src/questions.test.ts › questions.md: tracing: an issue number, a word, a few items, history, a look-alike, the next ID and the capabilities; apps/haystack/src/questions.test.ts › questions.md: flow: lanes, what landed, what waits, untriaged notes, tidy, how old and how fast; apps/haystack/src/questions.test.ts › questions.md: evidence: ratchets, a trend, and the identity census; apps/haystack/src/questions.test.ts › questions.md: every line in the doc was run above or is allow-listed with its reason (a new row must be run)
+- `intake` What people write down before it is work: notes, and their triage into items
 
 ### B. Checks and measures
 - `haystack` Capabilities, pins, ratchets, metrics, cache, stats, atlas, punchlist
@@ -104,6 +105,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: everyday reads never open the warehouse → apps/haystack/src/warehouse.test.ts › `hs facts lists every table; everyday reads never make or open the warehouse`
   - pin: the PR comment shows touched pins, ratchet deltas and register items → apps/haystack/src/ci.test.ts › hs ci > the comment carries a marker, pins, ratchet deltas and items, and fails on a broken pin or regression (NS-21)
   - pin: the GitHub Action gates on verify and keeps one comment per PR → apps/haystack/src/ci.test.ts › hs ci > the workflow gates on verify and keeps one comment per pull request (NS-21)
+- `runner` Runs and proofs: which specs your edits reach, which are proved by a run on record, and the receipt of a run (hs proofs, hs run)
+- `observe` The facts: what happened here and at GitHub, in one database, with named questions and your own (hs facts)
 
 ### C. Landing
 - `landing` Batch, bisect and land changes as a repository-defined procedure
@@ -191,8 +194,6 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: imports are read from source, and cycles are found → apps/haystack/src/boundaries.test.ts › `imports are read from source: static, re-exports, dynamic and type-only; comments and packages are not ours`
   - pin: a boundary is a ratchet over the set of violations → apps/haystack/src/boundaries.test.ts › `a boundary is a ratchet over the set of violations: known ones hold, a new one fails, fixed ones tighten, cycles count`
   - pin: every file of hs is in a layer and no import is left unjudged; nothing under the command surface may import it → apps/haystack/src/boundaries.test.ts › `every file of hs is in a layer, so the layers judge every import; an unplaced file is named here (NS-754)` (NS-754)
-  - pin: a boundary says how many files it read, and lists each with its module → apps/haystack/src/boundaries.test.ts › `a boundary counts the files it read apart from those that import, and lists each with its module (NS-792)`
-  - pin: a forbidden import is told apart from the allowed ones a cycle has caught → apps/haystack/src/boundaries.test.ts › `one forbidden import is told apart from the allowed ones it puts in a cycle, with a witness for each cycle (NS-793)`
   - pin: a boundary reads Python's imports through an adapter → apps/haystack/src/boundaries.test.ts › `boundaries read Python too: absolute, relative and from-imports resolve to files; packages are not ours (NS-293)`
   - pin: core imports nothing above it: capabilities and gate rules above core register themselves → apps/haystack/src/handlers.test.ts › capabilities above core answer by name once their layer has registered them; apps/haystack/src/handlers.test.ts › `a gate rule above core (readiness) is judged through the registered rule, and the health score it replaced fails with what to write (NS-764)`
   - pin: one evidence envelope: a check that could not run is unknown, never false, and verify's failures are its verdicts' words → apps/haystack/src/evidence.test.ts › `verify: a ratchet that cannot run is unknown, one that regressed fails, and the failures are the verdicts' own words`; apps/haystack/src/evidence.test.ts › `a gate's requirements are verdicts citing their observations; a receipt keeps the outcome, stats says unknown`; apps/haystack/src/evidence.test.ts › `the CI comment reads the envelope: an unmeasured ratchet is '?', and the tally says what was run`
@@ -214,21 +215,26 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a verify gate written by hand checks boundaries only by asking for them, lint says when it does not, and either verify gives needle its watch list → apps/haystack/src/gate.test.ts › a verify gate written by hand keeps boundaries only by asking, and lint says when it does not
   - pin: selectors pick items by their fields and are never run → apps/haystack/src/sprint.test.ts › `selectors: fields, priorities by urgency, lists, tags, not and brackets; a selector is parsed, never run`
   - pin: a sprint ranks each stream by severity × prevalence and lifts the plan while it runs → apps/haystack/src/sprint.test.ts › `streams and sprints: each stream ranked by severity × prevalence; the sprint file is read back and lifts the plan`
+  - pin: a boundary says how many files it read, and lists each with its module → apps/haystack/src/boundaries.test.ts › `a boundary counts the files it read apart from those that import, and lists each with its module (NS-792)`
+  - pin: a forbidden import is told apart from the allowed ones a cycle has caught → apps/haystack/src/boundaries.test.ts › `one forbidden import is told apart from the allowed ones it puts in a cycle, with a witness for each cycle (NS-793)`
 
 ### E. Health and the fleet
 - `health` Readiness: each capability of the feature map in one state, the debt and where it is kept, and newcomers (docs/design/2026-12-23-readiness.md)
   - pin: an item's kind or hashtag puts it in one facet → apps/haystack/src/readiness.test.ts › `facets: an item's kind says whether it is a defect, a feature or debt; a hashtag does where there are no kinds`
-  - pin `a-failure-recorded-after-verify-passed-is-in-the-next-hs-health`: a failure recorded after verify passed is in the next hs readiness → apps/haystack/src/readiness.test.ts › `a failure recorded after verify passed is in the next hs readiness (NS-750)`
   - pin: opened less closed is what the work not closed changed by → apps/haystack/src/flow-reports.test.ts › `opened less closed is what not closed changed by, with work held, reopened and closed from held (NS-751)`
-  - pin `roles-are-read-from-the-register-and-only-committed-work-is-promised`: roles are read from the register → apps/haystack/src/readiness.test.ts › `roles are read from what the register says: observations, candidates, commitments (NS-302)`
-  - pin `the-meter-weighs-defects-by-priority-features-by-delivery-and-proof-debt-with-slipped-ratchets-nothing-to-read-is-unknown`: each capability is in one state, by rules a person can check against the register and the atlas → apps/haystack/src/readiness.test.ts › `readiness puts each capability in one state by the register and the pins, and counts them: held and refused work is not asked for (NS-764)` (NS-764)
   - pin: readiness is one number and what is open, and --short is one line → apps/haystack/src/readiness.test.ts › `the report is one number and what is open, each word opens, and --short is one line (NS-764)` (NS-764)
   - pin: every state's word lists its capabilities with what put each there → apps/haystack/src/readiness.test.ts › `every state's word lists its capabilities, the worst first, each with what put it there, and a long list is cut with a count (NS-764)` (NS-764)
   - pin: a capability's name opens it, with its pins and the next move → apps/haystack/src/readiness.test.ts › `a capability's name opens it: its state and why, what is open, its pins and by what they hold, and the next move (NS-764)` (NS-764)
   - pin: debt is said where it is kept, and not tracked only where there is neither an item nor a held number → apps/haystack/src/readiness.test.ts › `debt is what is filed as debt and the numbers held in checked-in files; not tracked only where there is neither (NS-764)` (NS-764)
-  - pin: a measure a repository asks to have shown is beside readiness, dated by its source, stale or unknown where it should be, and nothing is run to show it → apps/haystack/src/readiness.test.ts › `a measure a repository asks to have shown is beside readiness with its source's own time: kept while reused, stale once the source moves on, and nothing is run to show it (NS-795)`
   - pin: a word readiness does not have is refused, under its old names too → apps/haystack/src/readiness.test.ts › `a word readiness does not have is refused with the nearest names, by its old name too; hs health and hs stats health are hs readiness (NS-764)` (NS-764)
   - pin: the held numbers and journeys readiness counts are tables of facts → apps/haystack/src/readiness.test.ts › `the numbers and the journeys readiness counts are tables of facts, so the report shows nothing plumbing does not give (NS-764)` (NS-764)
+  - pin: a measure a repository asks to have shown is beside readiness, dated by its source, stale or unknown where it should be, and nothing is run to show it → apps/haystack/src/readiness.test.ts › `a measure a repository asks to have shown is beside readiness with its source's own time: kept while reused, stale once the source moves on, and nothing is run to show it (NS-795)`
+  - pin: a retired capability is not counted unless something of it is still open → apps/haystack/src/readiness.test.ts › `a retired capability is not counted, and is listed as retired; one with something still open is counted like any other (NS-796)`; apps/haystack/src/atlas.test.ts › `a capability the map says is retired carries why; one without a reason, or under nothing, is a fault (NS-796)`
+  - pin `a-failure-recorded-after-verify-passed-is-in-the-next-hs-health`: a failure recorded after verify passed is in the next hs readiness → apps/haystack/src/readiness.test.ts › `a failure recorded after verify passed is in the next hs readiness (NS-750)`
+  - pin `roles-are-read-from-the-register-and-only-committed-work-is-promised`: roles are read from the register → apps/haystack/src/readiness.test.ts › `roles are read from what the register says: observations, candidates, commitments (NS-302)`
+  - pin `the-meter-weighs-defects-by-priority-features-by-delivery-and-proof-debt-with-slipped-ratchets-nothing-to-read-is-unknown`: each capability is in one state, by rules a person can check against the register and the atlas → apps/haystack/src/readiness.test.ts › `readiness puts each capability in one state by the register and the pins, and counts them: held and refused work is not asked for (NS-764)` (NS-764)
+- `report` The register, its flow and the last gates in one page (hs stats)
+  - pin: hs stats reports the register, its flow and last gates without needle → apps/haystack/src/hs-cli-guard.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
 
 - `integration` Fitting into a repository the way Haystack first fit Kyrie: one script first in the fast check, evidence read where it lives
   - pin: literal it.each tables are pins too → apps/haystack/src/integration.test.ts › literal it.each tables are pins too: each row is a test named as the runner names it
@@ -248,9 +254,6 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the doctor says when a clone's many packs slow every git command, and what to run → apps/haystack/src/doctor.test.ts › `many packs with no index over them is said, with the command that writes one (NS-765)`
   - pin: the guru finds critical paths and labels a sketch as inference → apps/haystack/src/ceremonies.test.ts › `the guru: the longest chain of open needs per initiative, first step first, with a person's decisions; a sketch is labelled inference`
   - pin: a cycle says what was done, carries the rest over first and freezes the sprint → apps/haystack/src/ceremonies.test.ts › `a cycle: what was done, what carries over first in its stream, what is left behind and why`
-
-- `steward` 🧭 Haystack's agent with a pal's face (docs/decisions/2026-12-03-the-steward.md)
-- `evolve` An evolutionary cycle for the agent brief: variants of genes on one item, judged
 
 ### H. Command line and planning (back from needle's section, 2026-12-17)
 - `plan` Initiatives, next best, steering
@@ -301,14 +304,23 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a provider is checked before adoption, by identity, and the check keeps nothing → apps/haystack/src/providercheck.test.ts › `a provider written with packages/provider holds every rule, here and from a linked worktree, and nothing is kept (NS-351)`; apps/haystack/src/providercheck.test.ts › `stdout contamination, truncation and a failing process are told apart (NS-351)`; apps/haystack/src/providercheck.test.ts › `identity, summary, reference and proof faults name the identities they concern (NS-351)`; apps/haystack/src/providercheck.test.ts › `a provider whose output changes between runs, or that reads outside its checkout, fails by identity (NS-351)`
   - pin: a provider never re-implements the protocol: one digest, sorted lists, a computed summary → packages/provider/src/index.test.ts › `manifest() sorts lists and computes the summary, so it validates and prints the same bytes from any order (NS-352)`; packages/provider/src/index.test.ts › `hs and the helpers compute one set digest (NS-352)`; packages/provider/src/index.test.ts › `validate names the rule and the identity of each fault (NS-352)`
   - pin: each app is gated on its own tests, and every test file is counted by exactly one app → test/gates.test.ts › `every test file is counted by exactly one app's tests ratchet (NS-342)`
+- `orient` Where things stand and what to do next: hs, next, attention, news and the brief before work
+  - pin: next gives at most four steps, each a different intent and a command that exists → apps/haystack/src/next.test.ts › `at most four options, distinct intents, every command is a registered hs command`
 
 ## III. Platform
 
 ### A. Runtime
-- `runner` The runner protocol and its transports
 - `repo` Repository setup — git, layout, install
   - pin: reads repository capabilities → packages/protocol/src/config.test.ts › reads repository capabilities
   - pin: hs repo push sends nothing without --apply, and refuses a dirty tree → apps/haystack/src/repo-cmd.test.ts › `hs repo push: a dry run names the commits ahead and pushes nothing; --apply pushes; dirty is refused` (NS-210)
+- `agents` Commands run for people and agents: stopped whole and in time, in lanes that share what is installed
+  - pin: a gate or check can't hang on a child that outlives it → apps/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
+  - pin: every repository command has a timeout that kills its whole pipeline → apps/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
+  - pin: Ctrl-C reaches the command haystack is running → apps/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
+  - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
+  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
+  - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
+  - pin: a lane recorded through a symlinked path is listed once → apps/haystack/src/lanes.test.ts › `a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)`
 
 ### B. Trust
 - `security` Authority, sandboxing and credentials
@@ -319,30 +331,23 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: hs works without Space Needle and leaves no telemetry → apps/haystack/src/hs-cli-guard.test.ts › a fresh repository > hs works without Space Needle and leaves no telemetry when nobody listens
   - pin: a broken pin fails verify → apps/haystack/src/hs-cli-guard.test.ts › ratchets, pins and the register as gates > a broken pin fails verify
 
-### D. Retired (pals, 2026-12-17; code at tag pals-final)
-- `pals` Companions, rooms and voices: retired with pals (docs/decisions/2026-12-17-retire-pals.md); items kept for their history
-- `lobby` Who is up on this machine: moved into needle with pals's retirement; needle is frozen
-- `postbox` The shelf and inbox: hs keeps only names.ts (mission names); the rest is needle's, frozen
-
-### E. Retired (needle, 2026-12-17; code at tag needle-final)
-Retired with needle (docs/decisions/2026-12-17-retire-needle.md); the capabilities stay so the items that cite them stay mapped.
-
-- `orient` Orientation in the terminal
+### D. Retired: kept so that the items that cite them stay mapped
+- `pals` Companions, rooms and voices
+  - retired: with pals (docs/decisions/2026-12-17-retire-pals.md; code at tag pals-final)
+- `lobby` Who is up on this machine
+  - retired: with pals (docs/decisions/2026-12-17-retire-pals.md; code at tag pals-final)
+- `postbox` The shelf and inbox
+  - retired: with needle; hs keeps names.ts, for the names of missions (docs/decisions/2026-12-17-retire-needle.md)
+- `evolve` An evolutionary cycle for the agent brief: variants of genes on one item, judged
+  - retired: with needle (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final)
+- `steward` 🧭 Haystack's agent with a pal's face (docs/decisions/2026-12-03-the-steward.md)
+  - retired: with pals (docs/decisions/2026-12-17-retire-pals.md; code at tag pals-final)
 - `page` The project page served by needle serve
-- `report` Reports and briefs over a window
-  - pin: hs stats reports the register, its flow and last gates without needle → apps/haystack/src/hs-cli-guard.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
-- `observe` Provider observers — GitHub PRs, checks and reviews with freshness
+  - retired: with needle (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final)
 - `sessions` Who is working now — agent jobs, MCP and hs sessions
+  - retired: with needle (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final)
 - `store` Durable jobs, receipts, messages and schedules
-- `intake` What the pals propose, taken within Haystack's bounds: nominations that lift the plan, notes for triage (decisions/2026-12-02-pals-propose.md)
-- `agents` Dispatch, the actor, workspaces, patches and review
-  - pin: a gate or check can't hang on a child that outlives it → apps/haystack/src/shell.test.ts › a child left running does not hold the command open: its process group is killed when the shell exits
-  - pin: every repository command has a timeout that kills its whole pipeline → apps/haystack/src/shell.test.ts › a command that never finishes is killed, with its whole pipeline, at its timeout
-  - pin: Ctrl-C reaches the command haystack is running → apps/haystack/src/shell.test.ts › Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background
-  - pin: test runs leave nothing in the system temp dir → test/hygiene.test.ts › a test run keeps its temp files, lanes included, in its own temp dir, removed when the run ends
-  - pin: the tidy sheet: look-alike open items, no owner, no capability, by plain arithmetic → apps/haystack/src/tidy.test.ts › tidying by plain arithmetic: open items that read alike, items with no owner, items with no capability
-  - pin: a lane shares the repository's installed dependencies, invisible to git → apps/haystack/src/lanes.test.ts › `a lane shares the repository's installed dependencies, and git does not see them`
-  - pin: a lane recorded through a symlinked path is listed once → apps/haystack/src/lanes.test.ts › `a lane recorded through a symlinked path is listed once, not again as an unclaimed worktree (NS-259)`
+  - retired: with needle (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final)
 
 ## IV. Journeys — what a person does with hs over a morning (examples/orchard)
 
