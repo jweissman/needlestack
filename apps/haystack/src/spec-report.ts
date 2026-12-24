@@ -5,8 +5,7 @@ import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRaw } from "./git.ts";
-import { specResults, type TestEnd } from "./pins.ts";
-import { namesOf } from "./proofs.ts";
+import { namesOf, specResults, type TestEnd } from "./pins.ts";
 
 export interface SuiteReport {
   task: string;

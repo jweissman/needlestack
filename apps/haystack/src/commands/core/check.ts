@@ -87,12 +87,13 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
   const { failedTests } = await import("../../flakes.ts");
   const red = (ran?.said ?? []).flatMap((t) => failedTests(t) ?? []);
-  const why = Object.fromEntries(red.flatMap((f) => (f.why ? [[`${f.file} › ${proofs.plainName(f.test)}`, f.why]] : [])));
+  const { plainName } = await import("../../pins.ts");
+  const why = Object.fromEntries(red.flatMap((f) => (f.why ? [[`${f.file} › ${plainName(f.test)}`, f.why]] : [])));
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
-    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(reported?.passed.get(s) ?? tests(s), t) ?? "absent", (s, t) => why[`${s} › ${proofs.plainName(t)}`]),
+    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(reported?.passed.get(s) ?? tests(s), t) ?? "absent", (s, t) => why[`${s} › ${plainName(t)}`]),
     specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;

@@ -319,6 +319,16 @@ export async function quarantined(root: string, file = "test/quarantine.json"): 
 
 export type TestEnd = "passed" | "failed" | "skipped";
 
+/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
+export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
+
+/** The names among these that answer to the name a pin gives. */
+export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
+  const plain = plainName(test);
+  const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
+  return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
+}
+
 const unescape = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#10);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#10": "\n" })[e]!);
 
 /** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. `twice` is told the names two tests share. */

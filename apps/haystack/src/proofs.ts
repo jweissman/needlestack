@@ -15,7 +15,7 @@ import { withLock, writeAtomic } from "./lock.ts";
 import { Looks } from "./looks.ts";
 import { Marks } from "./marks.ts";
 import { fileHashes } from "./measure.ts";
-import { specResults, type TestEnd } from "./pins.ts";
+import { namesOf, specResults, type TestEnd } from "./pins.ts";
 import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
@@ -476,10 +476,6 @@ export function worldOf(root: string, store: Store, specs = Object.keys(store.sp
   return new World(root).all(need.places().map((i) => store.inputs[i]!));
 }
 
-/** `known`, with everything it needs looked at together first. */
-/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
-export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
-
 /**
  * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`) is every test made from it. Where
  * several answer to the name, one that did not pass is the answer.
@@ -490,13 +486,7 @@ export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | u
   return ends.find((e) => e === "failed") ?? ends.find((e) => e !== "passed") ?? ends[0];
 }
 
-/** The names among these that answer to the name a pin gives. */
-export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
-  const plain = plainName(test);
-  const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
-  return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
-}
-
+/** `known`, with everything it needs looked at together first. */
 export async function lookup(root: string, specs?: string[], also: string[] = []): Promise<ReturnType<typeof known>> {
   const store = load(root);
   return known(root, specs, also, store, await worldOf(root, store, specs));
