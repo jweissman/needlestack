@@ -29,6 +29,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: ratchets move only in their permitted direction → apps/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
   - pin: a command that only reads asks git for the status once, and again only after something it ran → apps/haystack/src/status-once.test.ts › `hs pins and hs ratchets ask git for the status once, and again only after something they ran`
   - pin: a spec is proved only while everything it read is as it was → apps/haystack/src/proofs.test.ts › `a spec that passed is proved while everything it read is as it was, and each way of reading is seen`
+  - pin: a program a spec starts counts with all it imports → apps/haystack/src/proofs-programs.test.ts › `a program a spec starts counts with all it imports, extension or not`
   - pin: a spec whose inputs cannot all be seen always runs → apps/haystack/src/proofs.test.ts › `a spec whose inputs cannot all be seen always runs, and says why`
   - pin: a folder listed once answers every pattern as a scan of it would → apps/haystack/src/proofs.test.ts › `a folder listed once answers every pattern as a scan of it would (NS-765)`
   - pin: only specs that are due run, once ten full runs were right, and never in CI → apps/haystack/src/proofs.test.ts › `only specs that are due run, and only after ten full runs that were right: never in CI, nor for 30 days after a wrong one`

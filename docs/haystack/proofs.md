@@ -36,7 +36,7 @@ Recording has a cost, so after a change that every spec is due for, one run take
 Some are followed, and what they read counts as the spec's (NS-683):
 
 - **bun on one script**, or on code given with `-e`, or a file that starts with `#!/usr/bin/env bun`; and what that program starts in
-  turn. The program sees the arguments and environment it would have had. Its modules are compared whole, not function by function.
+  turn. The program sees the arguments and environment it would have had. Its modules, and all that they import, are compared whole, not function by function.
 - **git asked about the repository** with `ls-files`, `cat-file`, `rev-parse`, `rev-list` or `merge-base`: the question is asked again at each
   lookup, and the spec is due when the answer changed. A spec that asks for `HEAD` is due after every commit.
 - **git in a temporary directory**, for the everyday local commands, in a repository without hooks.

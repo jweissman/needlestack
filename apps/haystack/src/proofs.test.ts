@@ -26,6 +26,9 @@ const SPECS: Record<string, string> = {
   "starts.test.ts": `${T}test("a", () => { const r = Bun.spawnSync(["bun", "tools/kid.ts", "x"]); expect(r.stdout.toString()).toBe("x x booted 0 none\\n"); });`,
   "file.test.ts": `${T}import { promisify } from "node:util"; import { execFile } from "node:child_process"; test("a", async () => expect((await promisify(execFile)("./run", [], { cwd: "bins" })).stdout).toBe("x"));`,
   "code.test.ts": `${T}test("a", async () => { const p = Bun.spawn({ cmd: ["bun", "-e", "import { c } from './code.ts'; process.exit(c)"], cwd: "tools" }); expect(await p.exited).toBe(3); });`,
+  // As most code is written, with no extension: what quits as it loads, what it was brought by, and what was still to come.
+  "plain.test.ts": `${T}test("a", () => expect(Bun.spawnSync(["bun", "tools/plain.ts"]).exitCode).toBe(4));`,
+  "later.test.ts": `${T}test("a", () => expect(Bun.spawnSync(["bun", "tools/later.ts"]).stdout.toString()).toBe("x\\n"));`,
   "asks.test.ts": `${T}test("a", () => expect(Bun.spawnSync(["git", "ls-files", "-o", "asked"]).stdout.toString()).toBe("asked/one\\n"));`,
   "commits.test.ts": `${T}import { execFileSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); execFileSync("git", ["init", "-q", d]); execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"], { cwd: d }); });`,
   "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
@@ -69,6 +72,13 @@ beforeAll(async () => {
   put("tools/code.ts", 'import "./quits.ts"; import "./never.ts"; export const c = 1;');
   put("tools/quits.ts", "process.exit(3);");
   put("tools/never.ts", "");
+  put("tools/plain.ts", 'import "./brings"; import "./unmet";');
+  put("tools/brings.ts", 'import { four } from "./four"; process.exit(four);');
+  put("tools/four.ts", "export const four = 4;");
+  put("tools/unmet.ts", "");
+  put("tools/later.ts", 'const { said } = await import("./said"); console.log(said);');
+  put("tools/said.ts", 'export { word as said } from "./word";');
+  put("tools/word.ts", 'export const word = "x";');
   put("globbed/deep/one.md", "");
   for (const [f, s] of Object.entries(SPECS)) put(f, s);
   for (const [f, [s]] of Object.entries(OPEN)) put(f, s);
@@ -86,7 +96,8 @@ test("a spec that passed is proved while everything it read is as it was, and ea
     ["bunfile.test.ts", "data/bunfile.txt", "y"], ["json.test.ts", "data/j.json", '{"a":2}'], ["boot.test.ts", "data/boot.txt", "y"],
     ["absent.test.ts", "data/not-yet.txt", "y"], ["listed.test.ts", "listed/two", ""], ["globbed.test.ts", "globbed/two.md", ""],
     ["asks.test.ts", "asked/two", ""], ["starts.test.ts", "data/kid.txt", "y"], ["starts.test.ts", "tools/more.ts", "export const more = () => {};"], ["starts.test.ts", "data/last.txt", "y"], ["starts.test.ts", "tools/last.ts", ""],
-    ["file.test.ts", "data/run.txt", "y"], ["file.test.ts", "bins/run", "#!/usr/bin/env bun\n"], ["code.test.ts", "tools/quits.ts", ""], ["code.test.ts", "tools/never.ts", "//"], ["code.test.ts", "tools/.env", "A=1"],
+    ["file.test.ts", "data/run.txt", "y"], ["file.test.ts", "bins/run", "#!/usr/bin/env bun\n"], ...["plain", "brings", "four", "unmet"].map((f): [string, string, string] => ["plain.test.ts", `tools/${f}.ts`, "process.exit(5);"]), ...["later", "said", "word"].map((f): [string, string, string] => ["later.test.ts", `tools/${f}.ts`, "//"]),
+    ["code.test.ts", "tools/quits.ts", ""], ["code.test.ts", "tools/never.ts", "//"], ["code.test.ts", "tools/.env", "A=1"],
   ];
   for (const [spec, file, text] of edits) {
     const was = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : undefined;

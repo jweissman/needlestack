@@ -51,7 +51,10 @@ const number = (path: string) => {
   return n;
 };
 let named = 0;
-/** What a followed program imported, and from where: named as each is asked for, since one that exits while it loads has modules no cache lists. */
+/**
+ * What a followed program imported, and from where: named as each is asked for, since one that exits while it loads has modules no cache lists. bun asks only
+ * for those written with their extension, so what it did load is told too (NS-777), and hs follows the imports each one has.
+ */
 const asked: [path: string, from: string][] = [];
 let resolving = false; // resolving a name asks the same hook that fills `asked`
 const loaded = (): string[] => asked.flatMap(([path, from]) => {
@@ -69,7 +72,7 @@ const loaded = (): string[] => asked.flatMap(([path, from]) => {
 });
 /** `after`: the specs share a process, and the line before this one is what was seen up to this spec's first test. */
 const line = (spec = Bun.main, after?: boolean) => {
-  if (kid) return append(out, `${JSON.stringify({ modules: [...new Set(loaded())], reads: [...reads], open: [...open] })}\n`);
+  if (kid) return append(out, `${JSON.stringify({ modules: [...new Set([...loaded(), Bun.main, ...Object.keys(require.cache)])].filter((m) => m.startsWith("/") && m !== own && exists(m)), reads: [...reads], open: [...open] })}\n`);
   const modules = Object.keys(require.cache).filter((k) => k !== own).map(number);
   const by = ran && Object.entries(ran).map(([path, ends]) => [number(path), ...ends]);
   append(out, `${JSON.stringify({ spec, from: named, names: names.slice(named), modules, reads: [...reads], open: [...open], ran: by, after })}\n`);

@@ -19,7 +19,7 @@ import recorder from "./spec-reads.ts" with { type: "text" };
 import { changeOf, mentions, ranIn, shapeOf, unchangedText, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 
-export const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 3];
+export const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 4];
 const TIMEOUT_MS = 30_000;
 const [KEEP_MS, WINDOW_MS, EARNED] = [90 * 86_400_000, 30 * 86_400_000, 10];
 
@@ -148,15 +148,37 @@ const SETTINGS = ["bunfig.toml", "bun.lock", "bun.lockb", ".env", ".env.local", 
 /** What the recorder wrote of a spec. */
 interface Seen { modules: string[]; reads: string[]; open: string[]; ran?: Record<string, number[]>; before?: Omit<Seen, "modules" | "before"> & { spec: string } }
 
+/** The repository's modules that these ones import, and those import in turn, whether or not the program came to load them: one that quit as it loaded lists none of what brought it there. */
+function withImports(modules: string[], imports: Map<string, string[]>): string[] {
+  const all = new Set(modules);
+  for (const m of all) {
+    if (m.includes("/node_modules/") || !/\.[cm]?[jt]sx?$/.test(m)) continue;
+    let its = imports.get(m);
+    if (!its) {
+      its = [];
+      try {
+        for (const { path } of new Bun.Transpiler({ loader: /x$/.test(m) ? "tsx" : "ts" }).scanImports(readFileSync(m))) try {
+          const at = Bun.resolveSync(path, dirname(m));
+          if (isAbsolute(at)) its.push(at);
+        } catch {} // one that is not there stopped the program, or was never come to
+      } catch {}
+      imports.set(m, its);
+    }
+    for (const at of its) all.add(at);
+  }
+  return [...all];
+}
+
 /** A record with those of the programs followed from it, and from them (NS-683). They are looked at module by module, so theirs are files that were read. */
-function withKids(dir: string, seen: Seen): Seen {
+function withKids(dir: string, seen: Seen, imports: Map<string, string[]>): Seen {
   const out: Seen = { ...seen, reads: seen.reads.filter((r) => r[0] !== "k") };
   for (const k of seen.reads) {
     if (k[0] !== "k") continue;
     let kid: Seen | undefined;
     try {
-      kid = withKids(dir, JSON.parse(readFileSync(join(dir, `${k.slice(1)}.kid`), "utf8").trimEnd().split("\n").at(-1)!) as Seen);
+      kid = withKids(dir, JSON.parse(readFileSync(join(dir, `${k.slice(1)}.kid`), "utf8").trimEnd().split("\n").at(-1)!) as Seen, imports);
     } catch {}
+    if (kid) kid.modules = withImports(kid.modules, imports);
     if (!kid) out.open = [...out.open, "starts a program that left no record of what it read"];
     else {
       out.modules = [...out.modules, ...kid.modules];
@@ -168,7 +190,7 @@ function withKids(dir: string, seen: Seen): Seen {
 }
 
 /** The lines one process wrote, with each module's name put back for its number. */
-function told(dir: string, text: string): (Seen & { spec: string })[] {
+function told(dir: string, text: string, imports: Map<string, string[]>): (Seen & { spec: string })[] {
   type Line = { spec: string; from: number; names: string[]; modules: number[]; reads: string[]; open: string[]; ran?: number[][]; after?: boolean };
   const out: (Seen & { spec: string })[] = [];
   let names: string[] = [];
@@ -178,7 +200,7 @@ function told(dir: string, text: string): (Seen & { spec: string })[] {
     names = [...names.slice(0, r.from), ...r.names]; // an isolated spec counts from nought again
     const last = r.after ? out.at(-1) : undefined;
     out.push({
-      ...withKids(dir, { modules: r.modules.map((n) => names[n]!), reads: r.reads, open: r.open }), spec: r.spec,
+      ...withKids(dir, { modules: r.modules.map((n) => names[n]!), reads: r.reads, open: r.open }, imports), spec: r.spec,
       ...(r.ran ? { ran: Object.fromEntries(r.ran.map(([n, ...ends]) => [names[n!]!, ends])) } : {}),
       ...(last ? { before: { spec: last.spec, reads: last.reads, open: last.open, ran: last.ran } } : {}),
     });
@@ -476,8 +498,9 @@ export async function run(root: string, specs: string[], revision: string, { slo
     }));
 
     const seen = new Map<string, Seen>();
+    const imports = new Map<string, string[]>();
     for (const f of readdirSync(tmp).filter((f) => f.endsWith(".ndjson")))
-      for (const r of told(tmp, readFileSync(join(tmp, f), "utf8"))) seen.set(relative(realpathSync(root), realpathSync(r.spec)), r); // a later line of a spec is the whole of it
+      for (const r of told(tmp, readFileSync(join(tmp, f), "utf8"), imports)) seen.set(relative(realpathSync(root), realpathSync(r.spec)), r); // a later line of a spec is the whole of it
     const world = new World(root);
     const store = load(root);
     const changes = new Changes(world, store);
