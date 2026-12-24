@@ -50,7 +50,7 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 
 | # | Question | One line | Gap |
 | --- | --- | --- | --- |
-| 19 | Do the numbers still hold, and where does each stand? | `hs ratchets --verbose`, `hs ratchet NAME --trend` | none |
+| 19 | Do the numbers still hold, and where does each stand? | `hs ratchets --verbose`, `hs ratchets NAME --trend` | none |
 | 20 | Did anything people wrote disappear (an item, a capability, a pin)? | `hs lint` (the identity census) | none |
 
 ## Rules for a new question

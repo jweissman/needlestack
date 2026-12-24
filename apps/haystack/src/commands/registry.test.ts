@@ -41,7 +41,7 @@ test("help is generated from the registry: hs help all lists every listed comman
   expect(r.stdout.toString()).toContain("needs     kernel items, item");
   const bad = cli("lane", "frob");
   expect(bad.exitCode).toBe(2);
-  expect(bad.stderr.toString()).toContain('hs lane does not take "frob"\n  it takes: list · add · adopt · prune · remove');
+  expect(bad.stderr.toString()).toContain('hs lane does not take "frob"\n  it takes: list · add · ids · adopt · prune · remove');
   expect((await Bun.file("apps/haystack/src/cli.ts").text()).split("\n").length).toBeLessThan(300);
 });
 
@@ -278,8 +278,8 @@ test("help is by family, and a page names the rest of its family (NS-662)", () =
   const help = helpAll(COMMANDS);
   const at = Object.entries(FAMILIES).map(([f, about]) => help.indexOf(`${f} — ${about}`));
   expect(at.every((n, i) => n > (at[i - 1] ?? 0))).toBe(true);
-  const near = manPage(COMMANDS.find("pin")!, COMMANDS).split("\n").find((l) => l.startsWith("  near "))!;
-  expect(near).toContain("hs ratchet,");
+  const near = manPage(COMMANDS.find("pins")!, COMMANDS).split("\n").find((l) => l.startsWith("  near "))!;
+  expect(near).toContain("hs ratchets,");
   expect(near).not.toMatch(/hs (lane|validate)\b/); // another family; already under see also
 });
 

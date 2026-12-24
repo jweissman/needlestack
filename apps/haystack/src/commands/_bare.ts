@@ -40,13 +40,13 @@ export async function pinRows(ctx: RunContext, grep?: RegExp) {
 /** hs pin: the pins, as hs pins lists them, without running a proof. */
 export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
   const { atlasPins, own } = await pinsHere(ctx, grep);
-  if (!atlasPins.length && !own.length) return say(["no pins here: a claim in the atlas names its proof (a test), or hs pin add NAME --command C declares one"]);
+  if (!atlasPins.length && !own.length) return say(["no pins here: a claim in the atlas names its proof (a test), or hs pins add NAME --command C declares one"]);
   const lines = [
     ...own.map(([n, p]) => `· ${n.padEnd(28)} ${p.description ?? "declared in .haystack"}`),
     ...atlasPins.map((p) => `${p.holds ? "✓" : "✗"} ${p.name.padEnd(28)} ${p.capability}${p.holds ? "" : ` — ${p.detail[0] ?? ""}`}`.trimEnd()),
   ];
   const bad = atlasPins.filter((p) => !p.holds).length;
-  say([`${atlasPins.length + own.length} pins${bad ? `, ${bad} not holding` : ""}`, ...capped(lines, "hs pins lists all"), "hs pin NAME shows one; hs pins --run runs the proofs"]);
+  say([`${atlasPins.length + own.length} pins${bad ? `, ${bad} not holding` : ""}`, ...capped(lines, "hs pins lists all"), "hs pins NAME shows one; hs pins --run runs the proofs"]);
 }
 
 /** hs ratchet --json: each ratchet with its last reading, when that was, and its baseline. */
@@ -62,9 +62,9 @@ export async function ratchetRows(ctx: RunContext, grep?: RegExp) {
 /** hs ratchet: each ratchet with its last reading and baseline. */
 export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
   const list = await ratchetRows(ctx, grep);
-  if (!list.length) return say(["no ratchets declared: hs ratchet add NAME --command C --compare nonincreasing sets one"]);
+  if (!list.length) return say(["no ratchets declared: hs ratchets add NAME --command C --compare nonincreasing sets one"]);
   const lines = list.map((r) => `${r.name.padEnd(20)} ${String(r.value ?? "unread").padStart(7)}  baseline ${r.baseline ?? "none"}  ${r.compare}`);
-  say([`${list.length} ratchets`, ...capped(lines, "hs ratchets lists all"), "hs ratchet NAME shows one; hs ratchets runs them"]);
+  say([`${list.length} ratchets`, ...capped(lines, "hs ratchets lists all"), "hs ratchets NAME shows one; hs ratchets runs them"]);
 }
 
 /** hs validate: what can be validated, and the usage. */

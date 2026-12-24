@@ -78,7 +78,7 @@ test("every word a command declares leads to a command there is", () => {
 });
 
 /** Reports that are not in the frame yet. Put one in it and take its name out; a new report starts in it. */
-const NOT_YET = ["ideas"];
+const NOT_YET: string[] = [];
 
 test("the reports not in the frame are these, and only ever fewer", () => {
   const out = COMMANDS.all.filter((c) => c.mode === "show" && !c.hidden && !c.aspects).map((c) => c.name).sort();
@@ -159,7 +159,7 @@ test("every aspect a report shows can be typed after it", async () => {
       const r = await hs([name]);
       expect({ name, code: r.code, err: r.err }).toMatchObject({ name, code: 0 });
       // A piped next is its steps alone (NS-491).
-      if (name !== "next") expect(r.out).toMatch(new RegExp(`^${name.toUpperCase()}(?: S-1)? {2}\\S`));
+      if (name !== "next") expect(r.out).toMatch(new RegExp(`^${name === "guru" ? "PATHS" : name.toUpperCase()}(?: S-1)? {2}\\S`));
       const aspects = [...r.out.split("\n\n")[0]!.matchAll(/^ {2}(?:\p{Emoji_Presentation} )?([a-z][a-z-]*) +\S/gmu)].map((m) => m[1]!);
       return aspects.filter((w) => w !== "more").map((w) => [name, w]);
     }),

@@ -24,6 +24,6 @@ export const command: Command = {
   aspects: { "in-use": "here", next: "here", later: "here", all: "here" },
   reads: ["config"],
   examples: ["tutor", "tutor all"],
-  see: ["init", "next", "ideas"],
+  see: ["init", "next", "explain"],
   run: tutorRun,
 };

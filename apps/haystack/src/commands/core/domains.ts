@@ -49,6 +49,6 @@ export const command: Command = {
   reads: ["items", "config"],
   facts: ["import", "file_change"],
   examples: ["domains", "domains --mermaid"],
-  see: ["boundaries", "repo", "recon"],
+  see: ["boundaries", "repo"],
   run: domainsRun,
 };

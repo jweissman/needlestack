@@ -91,7 +91,7 @@ that says so. The kernel has a read op, `mission` ([kernel](kernel.md)): the sam
 targets judged and never run (`hs mission` also judges without running commands; `hs gate mission` runs them). A
 read uses a recorded observation (a cached or same-revision pin run or measure reading, a recorded ratchet reading),
 inspects statically, or reports a target `unknown` and names the command that refreshes it (`hs measure NAME`,
-`hs pin NAME --run`, `hs ratchet NAME --run`, `hs verify`). It never runs a declared command (NS-605).
+`hs pins NAME --run`, `hs ratchets NAME --run`, `hs verify`). It never runs a declared command (NS-605).
 
 ## Status and ETA
 

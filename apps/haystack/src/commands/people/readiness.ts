@@ -71,7 +71,7 @@ function nextMove(c: Capability, open: Line[]): string {
   if (c.state === "retired") return "nothing: it is retired";
   if (c.state === "quiet") return `say what it should do: hs register add --kind requirement --capability ${c.id} --what "…" --apply`;
   if (c.state === "unstarted" || c.state === "partial") return `deliver ${first(c.open_ids)}: hs context ${first(c.open_ids)}`;
-  if (c.state === "untested") return c.pins ? "have its pins judged: hs verify" : `pin one claim of it under ${c.id} in the feature map; how: hs ideas`;
+  if (c.state === "untested") return c.pins ? "have its pins judged: hs verify" : `pin one claim of it under ${c.id} in the feature map; how: hs help ideas`;
   if (c.ran + c.vouched < c.pins) return "run its pins, so that they hold by more than a name: hs pins --run";
   return open.length ? `nothing for readiness; open here: ${open[0]!.id}` : "nothing: it is ready";
 }

@@ -77,7 +77,7 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["all", "new"],
   summary: "untriaged notes; notes triage marks the ones an item carries",
-  usage: ["notes [--all] [--grep PATTERN] [--json]  untriaged notes (--all: every note; --grep: those that match)", "notes triage --grep TEXT                 the untriaged notes that say TEXT, and what each reads like (asks the local model)", "notes triage --grep TEXT --new [--what W] [--kind K] [--pri P] [--capability C] [--apply]", "                                      make the one note that says TEXT an item, and mark it so", "notes triage --grep TEXT --to ID|none [--apply]", "                                      mark the notes that say TEXT as carried by an item (or none: REASON)"],
+  usage: ["notes [--all] [--grep PATTERN] [--json]  untriaged notes (--all: every note; --grep: those that match)", "notes handoffs [--json|--count]          times a person stepped in on an agent's work, per agent and task kind", "notes triage --grep TEXT                 the untriaged notes that say TEXT, and what each reads like (asks the local model)", "notes triage --grep TEXT --new [--what W] [--kind K] [--pri P] [--capability C] [--apply]", "                                      make the one note that says TEXT an item, and mark it so", "notes triage --grep TEXT --to ID|none [--apply]", "                                      mark the notes that say TEXT as carried by an item (or none: REASON)"],
   reads: ["notes"],
   examples: ["notes", "notes --all --json"],
   see: ["note", "register", "tidy"],

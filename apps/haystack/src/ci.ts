@@ -117,7 +117,7 @@ export function evidenceOf(r: CiReport, revision = "HEAD", at = new Date().toISO
     [...pins, ...ratchets],
     [
       judge("touched pins", pins, r.pins.filter((p) => !p.holds).map((p) => `${p.name} does not hold`), [], r.pins.filter((p) => !p.holds).map(pinNext)),
-      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} ${x.stale ? "was not" : "could not be"} measured`), bad.map((x) => (x.stale ? "hs ci --run" : `hs ratchet ${x.name} --run${x.status === "error" ? " --fresh" : ""}`))),
+      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} ${x.stale ? "was not" : "could not be"} measured`), bad.map((x) => (x.stale ? "hs ci --run" : `hs ratchets ${x.name} --run${x.status === "error" ? " --fresh" : ""}`))),
     ],
     at,
   );

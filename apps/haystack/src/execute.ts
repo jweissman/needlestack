@@ -436,7 +436,7 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const out: PinResult[] = [];
   if (run && observing(ctx)) collector(ctx, "the atlas pins' tests", () => undefined);
   for (const [name, pin] of named(ctx.config.pin, only)) {
-    // A read judges a command pin by its recorded run (observation.ts); with none that applies it is unknown, naming `hs pin NAME --run`.
+    // A read judges a command pin by its recorded run (observation.ts); with none that applies it is unknown, naming `hs pins NAME --run`.
     if (observing(ctx)) {
       out.push(await recordedPin(ctx, name, pin));
       continue;
@@ -635,7 +635,7 @@ export const since = (at: string, now = Date.now()) => {
  */
 async function recordedRatchet(ctx: RunContext, name: string, ratchet: Ratchet, base: { name: string; compare: string; description?: string }): Promise<RatchetResult> {
   const last = readings(ctx.root, { kind: "ratchet", name }).filter((r) => typeof r.value === "number").at(-1);
-  const refresh = `hs ratchet ${name} --run`;
+  const refresh = `hs ratchets ${name} --run`;
   if (!last) return { ...base, status: "error", detail: `not observed: this command only reads, and no reading of ${name} is recorded; \`${refresh}\` observes it` };
   const baseline = await readBaseline(ctx.root, ratchet);
   const at = last.revision === ctx.revision ? "at this revision" : `at ${last.revision.slice(0, 9)}`;
@@ -795,7 +795,7 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
     if (!ratchet?.baseline || r.reading === undefined) continue;
     if (r.lost) {
       if (!adopt) {
-        changed.push(`${r.name}: lost, not new: restore it (git checkout ${r.lost} -- ${ratchet.baseline}), or adopt a new baseline explicitly with hs ratchet ${r.name} --adopt`);
+        changed.push(`${r.name}: lost, not new: restore it (git checkout ${r.lost} -- ${ratchet.baseline}), or adopt a new baseline explicitly with hs ratchets ${r.name} --adopt`);
         continue;
       }
       await Bun.write(`${ctx.root}/${ratchet.baseline}`, `${JSON.stringify({ value: r.reading }, null, 2)}\n`);
@@ -905,7 +905,7 @@ export const pinReason = (p: PinResult) => p.error ? `${p.name} was not judged: 
 
 /**
  * The one judgment of a ratchet reading (NS-399): regressed fails, could-not-measure is unknown, everything else holds.
- * ratchetsVerdict (verify, gates), `hs measure`, `hs ratchets` and `hs ratchet NAME --run` all read it; none picks its own words.
+ * ratchetsVerdict (verify, gates), `hs measure`, `hs ratchets` and `hs ratchets NAME --run` all read it; none picks its own words.
  */
 export const ratchetOutcome = (r: Pick<RatchetResult, "status">): Outcome => (r.status === "regressed" ? "fails" : r.status === "error" ? "unknown" : "holds");
 
@@ -934,7 +934,7 @@ export const ratchetReason = (r: RatchetResult): string | undefined => {
 
 /** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. A pin a provider vouches for is opened: that says what proves it (NS-805). */
 export const pinNext = (p: Pick<PinResult, "name" | "proof">): string =>
-  p.proof === "provider" ? `hs pin ${p.name}` : p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pin ${p.name} --run --fresh`;
+  p.proof === "provider" ? `hs pins ${p.name}` : p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pins ${p.name} --run --fresh`;
 
 /** The next steps for one pin: a provider's census disappearance says restore or retire (NS-480), else `pinNext`. */
 export function pinNexts(p: Pick<PinResult, "name" | "proof"> & { detail?: string[] }): string[] {
@@ -968,7 +968,7 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
   });
   const fails = ratchets.filter((r) => ratchetOutcome(r) === "fails").map((r) => prefix + ratchetReason(r)!);
   const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);
-  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider ? "hs verify" : `hs ratchet ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
+  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider ? "hs verify" : `hs ratchets ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
   // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
   return { observations, verdict: verdictOf(rule, observations.filter((o) => o.cause !== "unread"), fails, unknown, next) };
 }

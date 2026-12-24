@@ -35,7 +35,7 @@ compare = "nonincreasing"                # or nondecreasing
 inputs = ["src/**/*.ts", "tsconfig.json"]
 ```
 
-`haystack ratchet NAME --update` tightens a baseline and never loosens it.
+`haystack ratchets NAME --update` tightens a baseline and never loosens it.
 
 ### Pins: executable docs
 

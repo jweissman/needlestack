@@ -9,11 +9,11 @@ export const START = `hs — the evidence for what your repository claims, from 
             hs verify               the cheap first gate: register, pins, ratchets, boundaries (CI runs this first)
   then      hs register             the register in its own words (show · add · set; dry run unless --apply)
             hs atlas --items        the feature map, and the claims that prove it (pins)
-            hs ratchets             numbers that may only get better (hs ratchet add NAME --command CMD)
+            hs ratchets             numbers that may only get better (hs ratchets add NAME --command CMD)
             hs readiness            what of the feature map is ready, capability by capability
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
 
-  hs ideas explains register, pin, ratchet, boundary, measure, gate and task.
+  hs help ideas explains register, pin, ratchet, boundary, measure, gate and task.
   hs help lists the porcelain, then every command by group; hs help COMMAND is its page.
   Docs: docs/adopt.md (an existing repository), docs/haystack/README.md.`;
 
@@ -39,7 +39,7 @@ export const TOPICS: Record<string, string> = {
 
   record    hs register add --kind debt --what "two parsers read the same table" --apply
   list      hs register --kind debt --state open
-  measured  a ratchet holds a number that may only get better: hs ratchet add NAME --command CMD
+  measured  a ratchet holds a number that may only get better: hs ratchets add NAME --command CMD
   read by   hs readiness debt: debt items, numbers held in checked-in baselines, slipped ratchets;
             it says "not tracked" only where no item was ever debt and no file holds a number`,
   defect: `defect — something that is wrong: what it does is not what it claims
@@ -139,15 +139,15 @@ export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/
   register   one list of what is wrong and wanted, a Markdown table in your words     hs register · hs lint
   pin        a claim bound to the test that proves it, under a capability in the atlas hs verify · hs pins --run
                - pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off
-  ratchet    a number that may only move one way from its baseline; at zero, a rule   hs verify · hs ratchet NAME --update
+  ratchet    a number that may only move one way from its baseline; at zero, a rule   hs verify · hs ratchets NAME --update
                kinds: count (TODOs) · floor (passing tests) · size (longest file) · existence (0 console.log)
   boundary   which modules may import which; no cycles; known crossings only shrink   hs boundaries [--adopt]
-  measure    a number with history, watched and not judged                            hs measure · hs trend NAME
+  measure    a number with history, watched and not judged                            hs measure · hs measure NAME --trend
   gate       a named policy over all of these, the same locally and in CI             hs gate NAME
   task       your own commands by name, run alike by people, CI and agents            hs test · hs land X
 
   Words, not commands: hs help item · claim · proof · evidence · receipt · capability · defect · feature · debt · task
                        hs help trunk · batch · epic · stream · initiative · baseline · census · slot · cold
 
-  Built on them: hs readiness (the feature map, debt, newcomers) · hs kanban · hs sprint · hs doctor · hs guru · hs tutor
+  Built on them: hs readiness (the feature map, debt, newcomers) · hs kanban · hs sprint · hs doctor · hs register paths · hs tutor
   Adopt one rung at a time: hs init → verify in CI → a ratchet → pins → a boundary → a gate → sprints (hs tutor says which)`;

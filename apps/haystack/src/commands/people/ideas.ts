@@ -13,6 +13,8 @@ export const command: Command = {
   family: "adoption",
   order: 80,
   mode: "show",
+  hidden: true, // folded (NS-839)
+  now: "help ideas",
   summary: "the ideas: register, pin, ratchet, boundary, measure, gate, task",
   usage: ["ideas"],
   context: false,

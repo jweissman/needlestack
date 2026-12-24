@@ -841,7 +841,7 @@ export function nextLeasedId(items: Pick<Item, "id">[], leases: { lane: string; 
     if (n <= l.to) return `${l.prefix}-${n}`;
   }
   const l = leases.at(-1)!;
-  throw new Error(`lane ${l.lane}'s lease ${l.prefix}-${l.from}..${l.prefix}-${l.to} is used up: lease more with hs lease ids --lane ${l.lane} --apply`);
+  throw new Error(`lane ${l.lane}'s lease ${l.prefix}-${l.from}..${l.prefix}-${l.to} is used up: lease more with hs lane ids --lane ${l.lane} --apply`);
 }
 
 export async function planAdd(

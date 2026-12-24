@@ -34,7 +34,7 @@ export const command: Command = {
   ids: { "": "capabilities.name" },
   mode: "show",
   summary: "the tasks hs can run here by name: its own, and the repository's",
-  usage: ["capabilities [--json]", "capabilities all|built-in|repository      one a line, with what each may do"],
+  usage: ["capabilities [--json]", "capabilities all|built-in|repository      one a line, with what each may do", "capabilities profile [--json]             the repository's profile"],
   aspects: { "built-in": "here", repository: "here", all: "here" },
   plumbing: { schema: CAPABILITIES_SCHEMA, json: "object", exits: { 0: "the list was written", 2: "not a use of the command, or hs failed (a message on stderr)" } },
   reads: ["config"],

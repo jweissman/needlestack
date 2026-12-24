@@ -126,5 +126,5 @@ sentence away from it.
   next brief carries a rejection's reason (NS-203).
 - **People decide, agents work:** directions, P0s, protected capabilities and
   stale lanes are always a person's call.
-- **Measure the hand-offs.** A note each time a person steps in (`hs handoffs`)
+- **Measure the hand-offs.** A note each time a person steps in (`hs notes handoffs`)
   is how we learn what the burnzone can safely hold.

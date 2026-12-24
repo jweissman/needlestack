@@ -21,6 +21,7 @@ export const command: Command = {
   family: "status",
   order: 70,
   mode: "show",
+  hidden: true, // folded (NS-839)
   summary: "times a person stepped in on an agent's work, per agent and task kind",
   aspects: { agents: "here", work: "here", how: "here", other: "here" },
   usage: ["handoffs [--json|--count]             times a person stepped in on an agent's work, per agent and task kind", "                                      (from notes \"Handoff (AGENT, ITEM): …\"), apart from agent friction"],

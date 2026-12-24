@@ -45,6 +45,7 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["sketch"],
   words: ["[QUESTION]"], // after --sketch
+  hidden: true, // folded (NS-839)
   summary: "critical paths through the register (--sketch asks a frontier model: experimental)",
   flags: ["limit"],
   aspects: { all: "here" },

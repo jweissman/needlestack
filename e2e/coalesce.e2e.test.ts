@@ -26,8 +26,27 @@ const MOVES: [string, string][] = [
   ["burnzone --all --json", "register burnzone --all --json"],
   ["initiatives", "sprint initiatives"],
   ["initiatives --json", "sprint initiatives --json"],
-  ["trend verify", "ratchet verify --trend"],
-  ["trend verify --json", "ratchet verify --trend --json"],
+  ["trend verify", "ratchets verify --trend"],
+  ["trend verify --json", "measure verify --trend --json"],
+  ["trend", "measure --trend"],
+  ["pin --grep price", "pins --grep price"],
+  ["pin nowhere", "pins nowhere"],
+  ["pin add p --command true", "pins add p --command true"],
+  ["ratchet todos", "ratchets todos"],
+  ["ratchet todos --json", "ratchets todos --json"],
+  ["ratchet remove todos", "ratchets remove todos"],
+  ["ratchet --grep to --json", "ratchets --grep to --json"],
+  ["guru all", "register paths all"],
+  ["guru --json", "register paths --json"],
+  ["handoffs", "notes handoffs"],
+  ["handoffs --count", "notes handoffs --count"],
+  ["lease list", "lane ids"],
+  ["lease list --json", "lane ids list --json"],
+  ["lease ids --lane a --count 3", "lane ids --lane a --count 3"],
+  ["recon areas", "repo areas"],
+  ["recon authorship --json", "repo authorship --json"],
+  ["profile", "capabilities profile"],
+  ["ideas", "help ideas"],
   ["baselines", "ratchets --baselines"],
   ["baselines --json", "ratchets --baselines --json"],
   ["shadow", "adopt shadow"],
@@ -37,7 +56,7 @@ const MOVES: [string, string][] = [
   ["kanban --bogus", "register kanban --bogus"],
 ];
 
-const OLD = ["news", "attention", "health", "doctor", "kanban", "punchlist", "streams", "epics", "tidy", "burnzone", "initiatives", "trend", "baselines", "shadow", "offboard"];
+const OLD = ["news", "attention", "health", "doctor", "kanban", "punchlist", "streams", "epics", "tidy", "burnzone", "initiatives", "trend", "baselines", "shadow", "offboard", "pin", "ratchet", "metric", "guru", "handoffs", "lease", "recon", "profile", "ideas"];
 
 test("each moved command gives the same stdout and exit code under its new home", async () => {
   const f = fixture({ NO_COLOR: "1" }, "orchard");
@@ -64,8 +83,12 @@ test("hs help lists only the new homes; the old names still have pages and stats
   try {
     const help = (await f.hs("help")).stdout;
     for (const n of OLD) expect(help, n).not.toMatch(new RegExp(`^  ${n}\\b`, "m"));
-    for (const home of ["stats news|attention|readiness|doctor", "register kanban|punchlist|streams|epics|tidy|burnzone", "sprint initiatives", "ratchet NAME --trend", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect(help, home).toContain(home);
-    for (const n of OLD) expect((await f.hs("help", n)).code, n).toBe(0);
+    for (const home of ["stats news|attention|readiness|doctor", "register kanban|punchlist|streams|epics|tidy|burnzone|paths", "sprint initiatives", "ratchets NAME --trend", "pins NAME", "lane ids", "repo tasks | domains | boundaries | hotspots | areas | authorship", "notes handoffs", "capabilities profile", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect(help, home).toContain(home);
+    for (const n of OLD) {
+      const page = await f.hs("help", n);
+      expect(page.code, n).toBe(0);
+      if (n !== "ideas" && n !== "health") expect(page.stdout.split("\n")[1], n).toMatch(/^ {2}now {7}hs .+; this name still works$/);
+    }
     const bad = await f.hs("stats", "bogus");
     expect(bad.code).toBe(2);
     expect(bad.stderr).toContain("news, attention, readiness, doctor");

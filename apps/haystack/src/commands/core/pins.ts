@@ -22,12 +22,19 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["run"],
   summary: "the atlas pins: whether each claim's proof holds (--run runs them)",
-  usage: ["pins [--run] [--json]"],
+  usage: [
+    "pins [--run] [--json]",
+    "pins --grep PATTERN [--json]          those that match, one a line",
+    "pins NAME [--run] [--json]            one pin: its claim and its last reading",
+    "pins add NAME --command C [--description D] [--inputs \"glob,glob\"] [--apply]",
+    "pins remove NAME [--apply]            take it out of .haystack (dry run unless --apply); refused while a gate requires it",
+  ],
+  undo: { add: "pins remove: takes it out of .haystack; refused while a gate requires it" },
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins"],
   facts: ["spec"],
-  acts: ["run what .haystack declares"],
-  examples: ["pins", "pins --run"],
-  see: ["pin", "validate", "verify"],
+  acts: ["write files", "run what .haystack declares"],
+  examples: ["pins", "pins NAME", "pins --run"],
+  see: ["check", "validate", "atlas"],
   run: pinsRun,
 };

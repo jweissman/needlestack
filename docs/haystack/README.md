@@ -1,7 +1,7 @@
 # Haystack, one idea at a time
 
 Each page explains one idea: what using it is like, why it is worth having on its own, how to try it on
-[examples/orchard](../../examples/orchard), and how it fits with the rest. In a terminal, `hs ideas` gives the
+[examples/orchard](../../examples/orchard), and how it fits with the rest. In a terminal, `hs help ideas` gives the
 same overview in one screen.
 
 ## The core

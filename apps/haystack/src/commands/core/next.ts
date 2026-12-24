@@ -51,7 +51,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
       return { intent: "fix", command: next, why: `a claim no longer holds: ${cut(pin.name)}` };
     }
     const rat = (e.digest.ratchets as { name: string; status?: string; reading?: number; baseline?: number; stale?: true }[] | undefined)?.find((r) => r.status === "regressed" || (r.status === "error" && !r.stale));
-    if (rat) return { intent: "fix", command: `hs ratchet ${rat.name} --run`, why: rat.status === "error" ? `${rat.name} could not be measured` : `${rat.name} regressed ${rat.baseline} → ${rat.reading}` };
+    if (rat) return { intent: "fix", command: `hs ratchets ${rat.name} --run`, why: rat.status === "error" ? `${rat.name} could not be measured` : `${rat.name} regressed ${rat.baseline} → ${rat.reading}` };
   }
   if (bad[0]) {
     // Say what failed, where and how long ago, so the suggestion can be trusted (NS-519).

@@ -19,7 +19,7 @@ as is a `measure` that is not declared.
 ## How a sprint is judged
 
 A sprint records its start as a date (its file's heading, `# Sprint S-4: 2026-12-01 → 2026-12-14`) and, once cycled,
-the day it closed. hs compares two readings from `readings.ndjson` (the history `hs ratchet NAME --trend` reads, per clone, in
+the day it closed. hs compares two readings from `readings.ndjson` (the history `hs ratchets NAME --trend` reads, per clone, in
 git's directory):
 
 - **start:** the latest reading of the measure on or before the start date;

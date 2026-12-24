@@ -28,6 +28,6 @@ export const command: Command = {
   asks: ["trunk_commit", "file_change"],
   examples: ["upkeep", "upkeep --days 30 --json"],
   aspects: { "haystack-only": "upkeep --number haystack-only", keeping: "here", "pin-churn": "upkeep --number pin-churn", "false-failures": "upkeep --number false-failures" },
-  see: ["stats", "trend"],
+  see: ["stats", "measure"],
   run: upkeepRun,
 };

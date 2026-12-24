@@ -59,5 +59,5 @@ whose pins all ask only presence is held up by its good days. `hs stats proof` n
 **Owed** (from the gists):
 - **Human acceptance** as its own state, where "not read" is honest (NS-250).
 
-**Removing one.** `hs pin remove NAME` is `pin add` in reverse: a dry run that shows the edit to `.haystack`, applied with
+**Removing one.** `hs pins remove NAME` is `pin add` in reverse: a dry run that shows the edit to `.haystack`, applied with
 `--apply`. It refuses while a gate requires the pin by name (`pin:NAME`) and says which gate.

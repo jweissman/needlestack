@@ -7,9 +7,9 @@ NS-423's lock covers concurrent writes in one checkout; a lease is the cross-bra
 changes.
 
 ```sh
-hs lease ids --lane NS-12                 # dry run: would lease NS-7850..NS-7899 to NS-12
-hs lease ids --lane NS-12 --count 20 --apply
-hs lease list                             # each lease, how many of its ids are used, live or released
+hs lane ids --lane NS-12                  # dry run: would lease NS-7850..NS-7899 to NS-12
+hs lane ids --lane NS-12 --count 20 --apply
+hs lane ids                               # each lease, how many of its ids are used, live or released
 ```
 
 - **Where.** `<git common dir>/haystack/id-leases.ndjson`: append-only, written under the lock, never committed.

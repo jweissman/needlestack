@@ -115,6 +115,8 @@ export interface Command {
   context?: boolean;
   /** An old name, kept working, not listed. */
   hidden?: boolean;
+  /** Where an old name lives now, where the moves do not say it (moves.ts): "pins [NAME]". */
+  now?: string;
   /** Its flags that take no value (NS-407). The parser runs before the command is known, so it takes the union of every command's. */
   booleans?: string[];
   /** Flags it reads that its usage lines do not show (NS-467). Every flag it accepts is in `usage`, `booleans` or here; any other is refused before it runs. */
@@ -275,11 +277,12 @@ export function helpFrozen(r: Registry): string {
 }
 
 /** `hs help COMMAND`: its page. */
-export function manPage(c: Command, r: Registry): string {
+export function manPage(c: Command, r: Registry, now?: string): string {
   const near = r.all.filter((x) => x.family === c.family && x !== c && !x.hidden && !c.see?.includes(x.name)).map((x) => `hs ${x.name}`);
   const made = [c.reads?.length ? `kernel ${c.reads.join(", ")}` : "", c.asks?.length ? `facts ${c.asks.join(", ")}` : "", c.beyond?.length ? `no plumbing gives ${c.beyond.join(", ")}` : ""].filter(Boolean).join(" · ");
   return [
     `hs ${c.name} — ${c.summary}`,
+    ...(now ? [`  now       hs ${now}; this name still works`] : []),
     "",
     ...c.usage.map((l) => (l.startsWith(" ") ? `     ${l}` : `  hs ${l}`)),
     "",

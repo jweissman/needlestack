@@ -5,7 +5,7 @@
 // The commands live in one registry (commands/, NS-295): each is a plain object with a group, a mode, a summary,
 // its help lines and what it is made of. This file finds the root, reads the options, and dispatches.
 
-import { moveOf, movedCall, moveTarget } from "./commands/moves.ts";
+import { moveOf, movedCall, moveTarget, nowOf } from "./commands/moves.ts";
 import { existsSync } from "node:fs";
 import { basename, join, resolve as resolvePath } from "node:path";
 import { findRoot, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -66,7 +66,7 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   const idea = c ? undefined : topicOf(topic);
   if (idea) return { text: idea, code: 0 };
   // An unknown name exits 2, like an unknown flag (NS-474).
-  return c ? { text: manPage(c, COMMANDS), code: 0 } : { text: unknownCommand(topic), code: 2 };
+  return c ? { text: manPage(c, COMMANDS, nowOf(c)), code: 0 } : { text: unknownCommand(topic), code: 2 };
 }
 
 /** Run a command and, where it returned a report, answer with it. */
@@ -179,6 +179,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   let call: Call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
 
   // NS-500: a command that moved under another runs as itself: its flags, output and exit code are what its old name gave.
+  const now = command && nowOf(command);
   const move = command ? moveOf(command.name, o) : undefined;
   if (command && move) {
     call = movedCall(call, move);
@@ -222,6 +223,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {
+      if (now) console.error(`hs: hs ${subject} is now hs ${now}; this name still works`);
       const took = `  ${elapsed(process.uptime() * 1000)}`;
       console.error(colourOn(process.stderr) ? paint("aside", took) : took);
     }

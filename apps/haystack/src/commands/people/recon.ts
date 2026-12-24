@@ -34,6 +34,8 @@ export const command: Command = {
   family: "repo",
   order: 50,
   mode: "show",
+  hidden: true, // folded (NS-839)
+  now: "repo, with its words areas and authorship",
   summary: "a repository portrait: areas, tests, hotspots, largest, authorship",
   usage: ["recon [--all]                         --all: every list in full", "recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship"],
   asks: ["trunk_commit", "file_change"],

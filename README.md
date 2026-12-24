@@ -104,7 +104,7 @@ shows it on a 3,466-row register; [Adopting hs](docs/adopt.md) walks through it.
 | **gate** | a named rule over all of these, the same on a laptop and in CI | `[gate.land] requires = ["pins", "ratchets", "repo:test"]` |
 | **support task** | your own commands, by name, run the same way by everyone | `[support.test] command = "bun test"` |
 
-Each idea has its own page in [docs/haystack/](docs/haystack/README.md), and `hs ideas` explains them in the
+Each idea has its own page in [docs/haystack/](docs/haystack/README.md), and `hs help ideas` explains them in the
 terminal. [`examples/orchard`](examples/orchard) is a small shop that uses all of them.
 
 ## One step at a time

@@ -77,15 +77,15 @@ export function renderPaths(ps: CriticalPath[]): string {
     );
     out.push("");
   }
-  out.push("  hs guru --sketch asks a frontier model for a plan over these (inference, for you to read and file)");
+  out.push("  hs register paths --sketch asks a frontier model for a plan over these (inference, for you to read and file)");
   return out.join("\n");
 }
 
 /** The front page (NS-749): each chain's goal and the step to take first. renderPaths has the whole chains. */
 export function guruFrame(ps: CriticalPath[], about: string): Frame {
-  if (!ps.length) return { name: "GURU", about: "no chains: nothing open waits on anything else; hs next says what to take up", aspects: [] };
+  if (!ps.length) return { name: "PATHS", about: "no chains: nothing open waits on anything else; hs next says what to take up", aspects: [] };
   return {
-    name: "GURU",
+    name: "PATHS",
     about: `${about} · the longest chains of open work, and the first step of each`,
     lede: ps.flatMap((p) => {
       const first = p.chain[0]!;
@@ -95,7 +95,7 @@ export function guruFrame(ps: CriticalPath[], about: string): Frame {
       ];
     }),
     aspects: [],
-    after: ["Every step of each: hs guru all"],
+    after: ["Every step of each: hs register paths all"],
   };
 }
 

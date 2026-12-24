@@ -17,7 +17,7 @@ const TABLES = [...Object.keys(CURRENT), ...FACT_TABLES] as string[];
 const tablesOf = (sql: string) => TABLES.filter((t) => new RegExp(`\\b(?:from|join|in)\\s+${t}\\b|\\bfrom\\s[^()]*?,\\s*${t}\\b`, "i").test(sql.replace(/'[^']*'/g, "''")) && !new RegExp(`(?:\\bwith|,)\\s*${t}\\s*(?:\\([^)]*\\))?\\s+as\\s`, "i").test(sql));
 
 /** Every way a command is run here: the reads an adopter's clone is timed with, and those that ask only when told more. */
-const RUNS = [...READS.map((r) => r.replace("ITEM", "A-1").replace("FILE", "src/lamp.ts").replace("WORDS", "lamp flickers often")), "sprint plan", "health", "trend", "site", "metric", "shadow", "offboard"]
+const RUNS = [...READS.map((r) => r.replace("ITEM", "A-1").replace("FILE", "src/lamp.ts").replace("WORDS", "lamp flickers often")), "sprint plan", "health", "trend", "site", "metric", "shadow", "offboard", "pin", "ratchet", "guru", "profile", "handoffs", "lease", "recon", "ideas"]
   .filter((r) => r && !r.startsWith("facts"));
 const asked = new Map<string, Set<string>>();
 

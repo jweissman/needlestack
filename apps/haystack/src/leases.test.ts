@@ -84,7 +84,7 @@ describe("item-id leases (NS-438)", () => {
       const full = add();
       expect(full.code).not.toBe(0);
       expect(full.err).toContain("used up");
-      expect(full.err).toContain("hs lease ids --lane L1");
+      expect(full.err).toContain("hs lane ids --lane L1");
       // Without a lease the old rule: one past the highest id in the register.
       expect(readFileSync(join(lane.path, "register.md"), "utf8")).toContain("NS-9");
       await removeLane(ctx.root, "L1", { force: true });

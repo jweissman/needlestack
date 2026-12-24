@@ -150,8 +150,8 @@ export function trailerOf(r: Receipt): string {
 
 /** What a check of nothing says: a tick would claim that something held (NS-818). */
 const NONE: Record<string, string> = {
-  ratchets: "no ratchet is declared, so none was measured: hs ratchet add NAME --command C --compare nonincreasing sets one",
-  pins: "no pin is declared, so none was checked: a claim in the atlas names its proof (a test), or hs pin add NAME --command C declares one",
+  ratchets: "no ratchet is declared, so none was measured: hs ratchets add NAME --command C --compare nonincreasing sets one",
+  pins: "no pin is declared, so none was checked: a claim in the atlas names its proof (a test), or hs pins add NAME --command C declares one",
   measure: "no pin, ratchet or measure is declared, so nothing was read: [measure.NAME] in .haystack sets one",
 };
 const sawNothing = (r: Receipt) => {

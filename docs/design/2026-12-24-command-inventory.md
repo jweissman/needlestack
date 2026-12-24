@@ -165,4 +165,12 @@ A dot after a name means help does not list it at the top: it is found inside an
 4. **Fold the 12, drop the 1** (NS-839). Each old name goes on working and says its new one, as the names moved in S-10 did. Pairs that differ by one letter
    go first (`pin` and `pins`, `ratchet` and `ratchets`): they are the easiest to mistype, and the wrong one prints 309 lines or runs the suite.
 
+**What was folded (NS-839, 24 December).** Nine names moved, and each still works and says its new one: `pin` and `ratchet` into `pins NAME` and `ratchets NAME`,
+`trend` into `measure --trend`, `guru` into `register paths`, `handoffs` into `notes handoffs`, `lease` into `lane ids`, `recon` into `repo areas` and `repo authorship`,
+`profile` into `capabilities profile`, `ideas` into `help ideas`. Help lists 46 commands, from 54. What this page got wrong, or what changed since:
+
+- `explain` stays. It is now the command that says what any word in a report means (NS-863).
+- `validate` stays for now. `hs check NAME` proves the same claims and does not record it where `hs pins` and `hs verify` look, so folding one into the other would lose that.
+- `attention` was already a section of `hs stats`. `metric` is hidden and names `measure NAME`; it goes with the next release that may break something.
+
 A rule for later: **a new command needs a question that no command answers. If one does, that command gets better instead.**

@@ -14,7 +14,7 @@ async function baselinesRun(call: Call): Promise<Report> {
   const whole = o.flags.has("all");
   if (word === undefined && whole && rows.length) {
     const lines = rows.map((r) => `${r.valid ? (r.gated ? "✓" : "·") : "✗"} ${r.path}${r.valid ? `  ${r.held.slice(0, 4).map(([k, v]) => `${k} ${v}`).join(" · ")}${r.held.length > 4 ? ` · +${r.held.length - 4} more` : ""}` : "  not valid JSON"}${r.gated ? "  (a ratchet gates it)" : ""}`);
-    return { data: rows, page: [...lines, "\n✓ gated by a [ratchet.*] · held but not gated: hs ratchet add NAME --command CMD --apply adopts one"].join("\n"), exit };
+    return { data: rows, page: [...lines, "\n✓ gated by a [ratchet.*] · held but not gated: hs ratchets add NAME --command CMD --apply adopts one"].join("\n"), exit };
   }
   const L = await import("../../lists.ts");
   return { data: rows, page: word === undefined ? L.baselinesFrame(ctx.root, rows) : L.baselinesWord(ctx.root, word, rows, whole), of: command, exit };

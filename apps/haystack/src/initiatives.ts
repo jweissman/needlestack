@@ -8,7 +8,7 @@
 //
 // A sprint records its start as a date (its file's heading: `# Sprint S-4: 2026-12-01 → 2026-12-14`) and, once cycled,
 // the date it closed. The measure's value "at the start" is the latest reading recorded on or before that date
-// (readings.ndjson, which `hs trend` reads); "now" is the latest reading. With no reading at or before the start, the
+// (readings.ndjson, which `hs measure NAME --trend` reads); "now" is the latest reading. With no reading at or before the start, the
 // initiative is `unknown`, never met. Pure: readings and sprints come in, verdicts go out. Core: it imports nothing of hs's.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";

@@ -96,7 +96,7 @@ test("done is of every item, delivered is of what was asked for, and a file that
 });
 
 test("a report of nothing says so: no tick over no ratchet, no verdict that holds over no observation, no list of the whole register (NS-818)", () => {
-  expect(hs("ratchets")).toStartWith("no ratchet is declared, so none was measured: hs ratchet add");
+  expect(hs("ratchets")).toStartWith("no ratchet is declared, so none was measured: hs ratchets add");
   expect(at(root, "ratchets").code).toBe(0);
   expect(hs("stats", "gates")).not.toContain("ratchets"); // of nothing measured there is no tick (NS-851)
   expect(hs("repo", "tasks")).toStartWith("no tasks declared:");

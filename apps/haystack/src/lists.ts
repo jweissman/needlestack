@@ -310,7 +310,7 @@ export function trendFrame(root: string, all: Series[]): Frame {
   const [shown, more] = rows(read, "trend --all", 10);
   return frame("TREND", root, read.length ? `${read.length} of ${count(all.length, "ratchet or measure", "ratchets and measures")} read` : "no reading taken yet", {
     wide: Math.max(...shown.map((s) => s.name.length), 0),
-    aspects: [...shown.map((s) => ({ name: s.name, theirs: true, value: `${s.spark}  now ${s.values.at(-1)}, ${count(s.values.length, "reading")}` })), way("hs trend NAME shows its readings by revision")],
+    aspects: [...shown.map((s) => ({ name: s.name, theirs: true, value: `${s.spark}  now ${s.values.at(-1)}, ${count(s.values.length, "reading")}` })), way("hs measure NAME --trend shows its readings by revision")],
     after: [...more, ...(unread.length ? [`${unread.length} with no reading yet: ${few(unread, 3)} (hs measure takes them)`] : [])],
   });
 }
@@ -336,7 +336,7 @@ export function baselinesFrame(root: string, files: HeldFile[]): Frame {
     aspects: [
       ...(g.invalid.length ? [{ name: "invalid", value: `${g.invalid.length} not valid JSON`, lines: listed(g.invalid, (f) => f.path, "baselines invalid --all", { most: 3 }) }] : []),
       { name: "checked", value: g.checked.length ? `${g.checked.length} that a ratchet checks` : "none: no ratchet reads any of them" },
-      ...(g.unchecked.length ? [{ name: "unchecked", value: `${g.unchecked.length} that no ratchet checks, the largest first`, lines: listed(g.unchecked, fileLine, "baselines unchecked --all", { most: 6 }) }, way("hs ratchet add NAME --command CMD --apply checks one")] : []),
+      ...(g.unchecked.length ? [{ name: "unchecked", value: `${g.unchecked.length} that no ratchet checks, the largest first`, lines: listed(g.unchecked, fileLine, "baselines unchecked --all", { most: 6 }) }, way("hs ratchets add NAME --command CMD --apply checks one")] : []),
     ],
   });
 }

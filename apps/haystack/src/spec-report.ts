@@ -77,7 +77,7 @@ export interface Told {
   /** The tasks whose reports say so. */
   by: string[];
   unread: string[];
-  /** Tests hs reads in a spec that its whole run did not have, each as "spec › name" (NS-874): hs read the spec wrongly, or the test is never declared. */
+  /** Tests hs reads in a spec that its whole run did not have, each as "spec › name" (NS-874): the spec is read wrongly, or the test is never declared. */
   misread: string[];
 }
 

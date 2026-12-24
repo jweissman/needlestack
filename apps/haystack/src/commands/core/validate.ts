@@ -45,6 +45,6 @@ export const command: Command = {
   facts: ["spec"],
   acts: ["run what .haystack declares"],
   examples: ["validate NS-326", "validate all --json"],
-  see: ["pins", "pin", "verify"],
+  see: ["pins", "check", "verify"],
   run: validateRun,
 };

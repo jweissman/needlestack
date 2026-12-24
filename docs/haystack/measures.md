@@ -12,7 +12,7 @@ unit = "lines"
 inputs = ["src/**/*.ts"]      # cached by content: a measure costs nothing when its inputs have not changed
 ```
 
-`hs measure` reads them all, `hs ratchet NAME --trend` shows one by revision, and `hs
+`hs measure` reads them all, `hs ratchets NAME --trend` shows one by revision, and `hs
 stats` draws them as sparklines. A measure is where a ratchet starts: watch it
 for a week, and adopt it as a ratchet once you know which way it should go.
 
@@ -35,7 +35,7 @@ reading is called stale; where it was never read, or its source or the time in i
 where that would help. `hs readiness measures` lists them with their descriptions and sources.
 
 One verdict per ratchet reading (NS-399): `hs verify`, gates, `hs measure`,
-`hs ratchets` and `hs ratchet NAME --run` all judge it the same way (`ratchetOutcome`):
+`hs ratchets` and `hs ratchets NAME --run` all judge it the same way (`ratchetOutcome`):
 regressed fails, could-not-measure is unknown, anything else holds. The glyphs follow:
 `✓` only for a value hs read and judged to hold, `✗` fails, `?` unknown, `·` a held value
 no command reads (observed, not judged). Only a hold exits 0; fails and unknown exit 1.
@@ -104,7 +104,7 @@ tolerance is that factor, so noise does not flake it. Load here swings a run 2 t
 above 1.5x its baseline (up to 3 rounds, each key keeps its lowest): a real regression is slow every round, load is not. Even so,
 a ratchet inside `ratchets`, and so in the land gate, failed a good landing, because land runs while other lanes' suites hold the
 machine for minutes (8 of 16 reads at 3 to 4x, after the second round). So it is a measure, cached by its inputs, plotted by `hs stats`
-and trended by `hs ratchet read_times --trend`, and judged where the machine is quiet: the release gate. A ratchet's
+and trended by `hs ratchets read_times --trend`, and judged where the machine is quiet: the release gate. A ratchet's
 tolerance (`slack`, for a held-numbers ratchet) would express it, but not a way to keep it out of `ratchets`; that is the
 smallest change if land should hold it too (a gate-level opt-out, or a retry that waits for a quiet machine). To tighten the
 baseline after a real gain, run `bun scripts/timing.ts` on a quiet machine a few times and take each key's second-lowest.

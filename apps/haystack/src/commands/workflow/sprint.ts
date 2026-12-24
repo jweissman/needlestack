@@ -16,7 +16,7 @@ export const command: Command = {
   reads: ["items", "sprint", "notes"],
   asks: ["item", "item_commit", "item_event"],
   examples: ["sprint", "sprint plan --size 6", "sprint retro"],
-  see: ["register", "release", "mission", "lease"],
+  see: ["register", "release", "mission", "lane"],
   acts: ["write files", "run what .haystack declares"],
   run: async (call) => (await import("./_sprint.ts")).sprintRun(call),
 };

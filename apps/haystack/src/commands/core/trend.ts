@@ -29,7 +29,8 @@ export const command: Command = {
   order: 120,
   mode: "show",
   booleans: ["all"],
-  hidden: true, // moved (NS-500): kept one release as an alias
+  hidden: true, // moved (NS-500)
+  now: "measure NAME --trend",
   summary: "one ratchet's or measure's readings by revision",
   usage: [
     "trend [--all] [--json]                each ratchet and measure: its readings in outline and the value now (--all: every one)",
