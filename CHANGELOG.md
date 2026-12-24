@@ -2,6 +2,36 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.2 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.2/install.sh | sh`
+
+### Enhancements
+
+- NS-766: A report says its answer in one screen at any size of repository: a test counts the lines and words of every…
+- NS-767: Removing a deleted file from a boundary's module list is not a loosening: hs land compares the lists by the…
+
+### Other
+
+- NS-749: The reports not yet drawn in the frame: atlas, context, decisions, domains, support and the others named in…
+
+Commits since v0.4.1:
+
+- ed0a6c4 S-32: the retro and its two actions
+- 99f5fad Land NS-766 NS-749: close their register items
+- 67172ce NS-766 NS-749: hs streams with none declared is an answer, and hs state knows its own locks: every report but ideas is one screen
+- 8c98506 The list reports are one screen: the answer, the first few, and the rest behind --all or a word (part of NS-766)
+- e6ea6ea health.ts leaves the module lists, as the file did (after NS-767)
+- cafa6fe The other reports are brief and in the frame: state, capabilities, explain, tutor, doctor, upkeep, recon, domains, support, handoffs, guru, profile, plan, context and decide (part of NS-749)
+- 2d80152 Land NS-767: close its register item
+- d737403 NS-767: a deleted file leaves a boundary's module list without approval, judged by the files at the batch head
+- 7578075 Ratchets: the tests and pins of the first half of S-32
+- 654378e the specs of the old layouts, and stats never cuts a command in half (part of NS-766)
+- 141bbaf readiness opens with its number drawn large, its word and the last twelve readings (part of NS-766)
+- 5366d90 attention, news, stats, next, mission, sprint and landing say what is so in one screen, and five have a --short line (part of NS-766)
+- b40d5d8 a report is one screen at any size of repository, by a test, and lists and short forms have one shape (part of NS-766)
+- f6901c4 S-31 closed; S-32's plan: a report is brief
+
 ## v0.4.1 (2026-12-23)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.1/install.sh | sh`
