@@ -137,8 +137,18 @@ const watched = (f: any, before: (args: any[]) => void) =>
   });
 
 const WRITES = /^(write|append|mkdir|mkdtemp|rm|unlink|rename|truncate|chmod|chown|lchown|lchmod|utimes|lutimes|symlink|close|fsync|fdatasync|watch|unwatch|createWriteStream|f[a-z]+Sync$|fstat|fchmod|fchown|futimes|ftruncate|read$|readSync|readv|openAsBlob$)/;
+/** What a copy reads: the file, or the folder's names and every file below it. */
+const copied = (from: unknown) => {
+  saw("f", from);
+  const at = from instanceof URL ? fileURLToPath(from) : String(from);
+  const disk = get("node:fs");
+  if (!disk.statSync(at, { throwIfNoEntry: false })?.isDirectory()) return;
+  saw("L", at);
+  for (const e of disk.readdirSync(at, { recursive: true, withFileTypes: true })) if (!e.isDirectory()) saw("f", `${e.parentPath}/${e.name}`);
+};
 const fsBefore = (name: string) => (a: any[]) => {
-  if (/^(cp|cpSync|glob|globSync)$/.test(name)) return add(open, `calls fs.${name}`);
+  if (/^(glob|globSync)$/.test(name)) return add(open, `calls fs.${name}`);
+  if (/^cp(Sync)?$/.test(name)) return copied(a[0]);
   if (/^(readdir|opendir)/.test(name)) return saw(a[1]?.recursive ? "L" : "l", a[0]);
   saw("f", a[0]);
 };
@@ -189,9 +199,18 @@ const isScript = (cmd: string[], cwd: string, env: Record<string, string | undef
 };
 const under = (path: string, dirs: string[]) => dirs.some((d) => path === d || path.startsWith(`${d}/`));
 const temps = [...new Set([get("node:os").tmpdir(), "/tmp"].flatMap((d: string) => (exists(d) ? [resolve(d), real(d)] : [])))];
-const QUESTIONS = /^(ls-files|cat-file|rev-parse|rev-list|merge-base)$/;
-/** What git does in a directory of the spec's own. */
-const OWN = /^(init|add|commit|config|rev-parse|status|log|show|diff|branch|checkout|switch|tag|rm|mv|merge|reset|ls-files|cat-file|merge-base|rev-list|symbolic-ref|update-ref)$/;
+/** Whether a path is in a directory of the spec's own: a temporary one, not under the repository. */
+const mine = (p: string) => under(resolve(p), temps) && !under(resolve(p), [root, real(root)]);
+/** What git can be asked again: about the repository, and for a setting, which a test's setup asks before every spec (NS-879). proofs.ts has the same. */
+const QUESTIONS = /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/;
+/** Where git finds the user's settings: asked again, it is asked with those hs has. */
+const SETTINGS_AT = ["HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"];
+/** What git does in a directory of the spec's own, reading nothing else. */
+const OWN = new Set("init add commit config rev-parse status log show diff branch checkout switch tag rm mv merge reset ls-files cat-file merge-base rev-list symbolic-ref update-ref for-each-ref show-ref count-objects ls-tree grep blame worktree remote clean cherry cherry-pick revert rebase stash restore archive describe name-rev shortlog diff-tree diff-index hash-object write-tree commit-tree read-tree mktree update-index merge-tree merge-file apply fast-import fast-export gc prune pack-refs repack notes reflog".split(" "));
+/** What git asks of another repository: followed where that one is named by its path. */
+const OTHER = /^(clone|fetch|pull|push|ls-remote)$/;
+/** A setting that has git run a program, or reach another place. */
+const RUNS = /^(alias|credential|diff|difftool|merge|mergetool|filter|gpg|pager|sequence|uploadpack|url|http|include|includeif|browser|interactive)\.(?!(conflictstyle|ff|renames|algorithm|gpgsign|renamelimit|autostash|defaulttoupstream)\b)|^core\.(sshcommand|editor|pager|fsmonitor|hookspath|gitproxy|askpass|alternaterefscommand)\b/i;
 /**
  * Git, where what it reads can be told: a question about the repository, kept to be asked again, or work in a temporary directory, which the spec made and
  * which reads the user's settings besides. Whether it was one of these.
@@ -199,21 +218,25 @@ const OWN = /^(init|add|commit|config|rev-parse|status|log|show|diff|branch|chec
 const isGit = (cmd: string[], cwd: string, env: Record<string, string | undefined>): boolean => {
   if (cmd[0] !== "git" || Object.keys(env).some((k) => /^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_.*|COMMON_DIR|NAMESPACE|EXTERNAL_DIFF|SSH.*|TRACE.*)$/.test(k))) return false;
   const args = cmd.slice(1);
+  for (; args[0] === "-C" && args[1]; args.splice(0, 2)) cwd = resolve(cwd, args[1]);
   if (args[0] !== "init" && under(real(cwd), [real(root)])) {
-    if (!QUESTIONS.test(args[0] ?? "") || args.some((a) => /^--(textconv|filters|batch|stdin|path-format)/.test(a))) return false;
+    if (!QUESTIONS.test(args.join(" ")) || args.some((a) => /^--(textconv|filters|batch|stdin)/.test(a))) return false;
+    if (args[0] === "config" && SETTINGS_AT.some((k) => env[k] !== env0[k])) return false;
     add(reads, `q${JSON.stringify([cwd, args])}`);
     return true;
   }
   while (args[0] === "-c" || args[0] === "-C") {
     const [how, what = ""] = args.splice(0, 2);
     if (how === "-C") cwd = resolve(cwd, what);
-    else if (!/^(user|init|commit|gc|advice)\./.test(what)) return false;
+    else if (RUNS.test(what) && !/^core\.hookspath=(\/dev\/null)?$/i.test(what)) return false;
+    else if (/=\//.test(what) && !under(what.slice(what.indexOf("=") + 1), [...temps, "/dev/null"])) return false;
   }
-  if (!OWN.test(args[0] ?? "")) return false;
+  const verb = args[0] ?? "";
+  if (OTHER.test(verb) ? !args.some((a) => a.startsWith("/")) || args.some((a) => /:\/\/|^[\w.-]+@[\w.-]+:/.test(a)) : !OWN.has(verb)) return false;
+  if (verb === "config" && args.some((a) => RUNS.test(a)) && !args.some((a) => /^--(get|list|unset)/.test(a))) return false;
   const paths = args.flatMap((a) => /(?:^|=|:)(\/.*)$/.exec(a)?.[1] ?? []);
-  const own = (p: string) => under(p, temps) && !under(p, [root, real(root)]);
-  if (args.some((a) => /(^|\/)\.\.(\/|$)/.test(a)) || !paths.every((p) => own(resolve(p)))) return false;
-  if (args[0] === "init" ? !(own(cwd) || paths.length) : !own(cwd)) return false;
+  if (args.some((a) => /(^|\/)\.\.(\/|$)/.test(a)) || !paths.every((p) => mine(p))) return false;
+  if (args[0] === "init" ? !(mine(cwd) || paths.length) : !mine(cwd)) return false;
   // A hook is another program.
   const hooks = `${cwd}/.git/hooks`;
   if (exists(hooks) && (get("node:fs").readdirSync(hooks) as string[]).some((h) => !h.endsWith(".sample"))) return false;
@@ -291,7 +314,7 @@ for (const n of ["scan", "scanSync"]) {
 }
 
 const sqlite = require("bun:sqlite");
-const Database = watched(sqlite.Database, (a) => { if (a[0] !== undefined && a[0] !== "" && a[0] !== ":memory:") add(open, "opens a database file"); });
+const Database = watched(sqlite.Database, (a) => { if (a[0] !== undefined && a[0] !== "" && a[0] !== ":memory:" && !mine(String(a[0]))) add(open, "opens a database file"); });
 if (testing) testing.mock.module("bun:sqlite", () => ({ ...sqlite, Database, default: Database }));
 else [sqlite.Database, sqlite.default] = [Database, Database];
 

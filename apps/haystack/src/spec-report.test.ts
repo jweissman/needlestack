@@ -73,7 +73,7 @@ test("a promised test the report has as skipped, twice over, failed or not at al
     expect(r.out).toMatch(/specs +(✗ )?1 run.* 1 not run: repo:test/);
     return r;
   };
-  expect(bell(`${passes("it rings")}test.skip("it stops", () => {});\n`).out).toMatch(/the bell stops[\s\S]*it was skipped, not run/);
+  expect(bell(`${passes("it rings")}test.skip("it stops", () => {});\n`).out).toMatch(/skipped +\? 1 promise not proved: its test skipped itself here\n +the bell stops/);
   expect(bell(passes("it rings")).out).toMatch(/the bell stops[\s\S]*has no test of this name/);
   expect(bell(passes("it rings") + passes("it stops") + passes("it stops")).code).toBe(0);
   const red = bell(`${passes("it rings")}${passes("it stops")}test("it hums", () => { expect(1).toBe(2); });\n`);

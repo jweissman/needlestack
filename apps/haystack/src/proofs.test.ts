@@ -31,6 +31,10 @@ const SPECS: Record<string, string> = {
   "later.test.ts": `${T}test("a", () => expect(Bun.spawnSync(["bun", "tools/later.ts"]).stdout.toString()).toBe("x\\n"));`,
   "asks.test.ts": `${T}test("a", () => expect(Bun.spawnSync(["git", "ls-files", "-o", "asked"]).stdout.toString()).toBe("asked/one\\n"));`,
   "commits.test.ts": `${T}import { execFileSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); execFileSync("git", ["init", "-q", d]); execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"], { cwd: d }); });`,
+  // As a test's setup asks who commits, in this repository (NS-879); and what a spec does in one of its own reads nothing else.
+  "settings-of.test.ts": `${T}test("a", () => { expect(Bun.spawnSync(["git", "config", "--get", "hs.who"]).stdout.toString()).toBe("one\\n"); Bun.spawnSync(["git", "-C", import.meta.dir, "rev-parse", "--path-format=absolute", "--git-common-dir"]); });`,
+  "own.test.ts": `${T}import { mkdtempSync } from "node:fs"; import { Database } from "bun:sqlite"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); const git = (...a: string[]) => expect([a, Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d }).exitCode]).toEqual([a, 0]); git("init", "-q"); git("commit", "-qm", "a", "--allow-empty"); git("for-each-ref"); git("worktree", "add", "-q", d + "/w"); git("clone", "-q", d, d + "/c"); git("-c", "core.hooksPath=/dev/null", "count-objects"); new Database(d + "/x.db").close(); });`,
+  "copies.test.ts": `${T}import { cpSync, mkdtempSync } from "node:fs"; test("a", () => { cpSync("copied", mkdtempSync("${tmpdir()}/own-"), { recursive: true }); });`,
   "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
 };
 const OPEN: Record<string, [string, string]> = {
@@ -45,6 +49,12 @@ const OPEN: Record<string, [string, string]> = {
   "settings.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "-e", "1"], { cwd: "listed-settings" }); });`, "starts another process"],
   "writes-git.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "status"]); });`, "starts another process (git status)"],
   "clones.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "clone", "-q", ${JSON.stringify(import.meta.dir)}, "x"], { cwd: "${tmpdir()}" }); });`, "starts another process (git clone)"],
+  // In a repository of its own, too: another place, and a setting that names a program.
+  "fetch-far.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "ls-remote", "/tmp/none", "https://127.0.0.1:1/x"], { cwd: "${tmpdir()}" }); });`, "starts another process (git ls-remote)"],
+  "origin.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "fetch", "origin"], { cwd: "${tmpdir()}" }); });`, "starts another process (git fetch)"],
+  "driver.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "config", "merge.x.driver", "true"], { cwd: "${tmpdir()}" }); });`, "starts another process (git config)"],
+  "aliased.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "-c", "alias.log=!true", "log"], { cwd: "${tmpdir()}" }); });`, "starts another process (git -c)"],
+  "sets.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "config", "hs.other", "x"]); });`, "starts another process (git config)"],
   "empty.test.ts": ["export {};", "ran no test"],
   "makes.test.ts": [`${T}import { existsSync, writeFileSync } from "node:fs"; test("a", () => { if (!existsSync("made.txt")) writeFileSync("made.txt", "x"); });`, "made.txt changed while it ran"],
 };
@@ -54,6 +64,7 @@ beforeAll(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "proofs-")));
   Bun.spawnSync(["git", "init", "-q"], { cwd: root });
   // The repository's own preload runs after the recorder, so what it reads is seen too.
+  Bun.spawnSync(["git", "config", "hs.who", "one"], { cwd: root });
   put("bunfig.toml", 'preload = ["./boot.ts"]\n\n[test]\npreload = ["./boot.ts"]\n');
   put("boot.ts", '(globalThis as any).booted = require("node:fs").readFileSync("data/boot.txt", "utf8");');
   put("src/lib.ts", 'export { v } from "./deep";');
@@ -80,6 +91,7 @@ beforeAll(async () => {
   put("tools/said.ts", 'export { word as said } from "./word";');
   put("tools/word.ts", 'export const word = "x";');
   put("globbed/deep/one.md", "");
+  put("copied/deep/one.txt", "x");
   for (const [f, s] of Object.entries(SPECS)) put(f, s);
   for (const [f, [s]] of Object.entries(OPEN)) put(f, s);
   await Bun.sleep(5); // what is written before the run is older than it
@@ -97,6 +109,7 @@ test("a spec that passed is proved while everything it read is as it was, and ea
     ["absent.test.ts", "data/not-yet.txt", "y"], ["listed.test.ts", "listed/two", ""], ["globbed.test.ts", "globbed/two.md", ""],
     ["asks.test.ts", "asked/two", ""], ["starts.test.ts", "data/kid.txt", "y"], ["starts.test.ts", "tools/more.ts", "export const more = () => {};"], ["starts.test.ts", "data/last.txt", "y"], ["starts.test.ts", "tools/last.ts", ""],
     ["file.test.ts", "data/run.txt", "y"], ["file.test.ts", "bins/run", "#!/usr/bin/env bun\n"], ...["plain", "brings", "four", "unmet"].map((f): [string, string, string] => ["plain.test.ts", `tools/${f}.ts`, "process.exit(5);"]), ...["later", "said", "word"].map((f): [string, string, string] => ["later.test.ts", `tools/${f}.ts`, "//"]),
+    ["copies.test.ts", "copied/deep/one.txt", "y"], ["copies.test.ts", "copied/two.txt", ""],
     ["code.test.ts", "tools/quits.ts", ""], ["code.test.ts", "tools/never.ts", "//"], ["code.test.ts", "tools/.env", "A=1"],
   ];
   for (const [spec, file, text] of edits) {
@@ -104,13 +117,22 @@ test("a spec that passed is proved while everything it read is as it was, and ea
     put(file, text);
     const now = state(spec);
     expect([spec, now.state]).toEqual([spec, "must run"]);
-    if (!/listed|globbed|asks/.test(spec)) expect(now.why).toBe(`changed: ${file}`);
+    if (!/listed|globbed|asks|two\.txt/.test(`${spec} ${file}`)) expect(now.why).toBe(`changed: ${file}`);
     // Only what every spec reads (the preload's data) unproves the others.
     if (file !== "data/boot.txt") for (const other of Object.keys(SPECS).filter((s) => s !== spec)) expect([file, other, state(other).state]).toEqual([file, other, "proved"]);
     if (was === undefined) unlinkSync(join(root, file));
     else put(file, was);
     expect(state(spec).state).toBe("proved");
   }
+});
+
+test("a spec that asks git for a setting must run when the answer is another (NS-879)", () => {
+  const set = (to: string) => Bun.spawnSync(["git", "config", "hs.who", to], { cwd: root });
+  set("two");
+  expect(state("settings-of.test.ts")).toMatchObject({ state: "must run", why: "changed: what git config says" });
+  expect(state("json.test.ts").state).toBe("proved");
+  set("one");
+  expect(state("settings-of.test.ts").state).toBe("proved");
 });
 
 test("the first run ever, too, knows a folder one spec writes the same file into again has not changed for those that list it (NS-779)", async () => {
