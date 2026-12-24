@@ -5,6 +5,7 @@
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
 import { captured } from "./commands/ids.ts";
+import { answer } from "./report.ts";
 import { acceptedFlags, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
@@ -78,7 +79,10 @@ let queue: Promise<unknown> = Promise.resolve();
 async function capture(commands: Registry, c: Command, o: Options, ctx: RunContext): Promise<{ code: number | undefined; out: string }> {
   const run = async () => {
     const [subject, action, name] = [c.name, o.words[1], o.words[2]];
-    const { value, out } = await captured(() => c.run({ commands, root: ctx.root, o, json: true, subject, action, name, context: async () => sealed(ctx) }));
+    const { value, out } = await captured(async () => {
+      const call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => sealed(ctx) };
+      return answer(await c.run(call), call);
+    });
     return { code: value, out };
   };
   const next = queue.then(run, run);

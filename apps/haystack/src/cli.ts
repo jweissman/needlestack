@@ -24,6 +24,7 @@ import { noteInvocation, noteStart } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { type Envelope, enveloped, takeTold } from "./envelope.ts";
 import { dug, elapsed } from "./frame.ts";
+import { answer } from "./report.ts";
 import { headOf } from "./head.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
 import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
@@ -68,12 +69,15 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   return c ? { text: manPage(c, COMMANDS), code: 0 } : { text: unknownCommand(topic), code: 2 };
 }
 
+/** Run a command and, where it returned a report, answer with it. */
+const ran = async (command: Command, call: Call) => answer(await command.run(call), call);
+
 /** A listing's ids alone, one a line (NS-663): its --json, read at the place it declares. */
 async function idsOnly(command: Command, call: Call): Promise<number> {
   const { captured, idsAt } = await import("./commands/ids.ts");
   const path = command.ids?.[call.action ?? ""] ?? (call.action && command.ids?.TABLE);
   if (!path && path !== "") throw new Error(`hs ${command.name}${call.action ? ` ${call.action}` : ""} lists no ids (--ids works with ${Object.keys(command.ids ?? {}).map((w) => `hs ${command.name}${w && ` ${w}`}`).join(", ")})`);
-  const { value, out } = await captured(() => command.run({ ...call, json: true, o: { ...call.o, flags: new Set([...call.o.flags, "json"]) } }));
+  const { value, out } = await captured(() => ran(command, { ...call, json: true, o: { ...call.o, flags: new Set([...call.o.flags, "json"]) } }));
   let ids: string[] | undefined;
   try {
     ids = idsAt(JSON.parse(out), path);
@@ -208,7 +212,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (noted) noteStart(root, shapeOf(command, call.o));
     let code: number | undefined;
     try {
-      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), () => command!.run(call)) : command.run(call));
+      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), () => ran(command!, call)) : ran(command, call));
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);

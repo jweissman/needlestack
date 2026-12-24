@@ -6,6 +6,7 @@
 
 import type { RunContext } from "../execute.ts";
 import type { Op } from "../kernel.ts";
+import type { Report } from "../report.ts";
 import { nearest } from "../requirements.ts";
 import { GLOBAL_BOOLEAN, type Options } from "./kit.ts";
 
@@ -137,8 +138,8 @@ export interface Command {
   plumbing?: Plumbing;
   /** May change or go; not for a required gate. */
   experimental?: boolean;
-  /** The exit code, or undefined when the words do not make a use of it (its page is shown, exit 2). */
-  run(call: Call): Promise<number | undefined>;
+  /** A report for the caller to answer with (report.ts), or the exit code of one that printed for itself; undefined when the words do not make a use of it (its page is shown, exit 2). */
+  run(call: Call): Promise<Report | number | undefined>;
 }
 
 export interface Registry {

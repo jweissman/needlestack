@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join, posix } from "node:path";
 import { FAMILIES, booleanFlags, manPage, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { context, options } from "./commands/kit.ts";
+import { answer } from "./report.ts";
 import { gitText } from "./git.ts";
 
 const REPO = "https://github.com/jweissman/needlestack";
@@ -173,7 +174,7 @@ async function run(commands: Registry, root: string, argv: string[]): Promise<{ 
   console.log = (...a: unknown[]) => void out.push(text(a));
   console.error = (...a: unknown[]) => void err.push(text(a));
   try {
-    const code = (await command.run(call)) ?? 2;
+    const code = (await answer(await command.run(call), call)) ?? 2;
     return { code, out: out.join("\n"), err: err.join("\n") };
   } catch (e) {
     return { code: 2, out: out.join("\n"), err: [...err, e instanceof Error ? e.message : String(e)].join("\n") };

@@ -31,6 +31,7 @@ import { context } from "../apps/haystack/src/commands/kit.ts";
 import { applySynonyms, booleanFlags, porcelainLine, type Call } from "../apps/haystack/src/commands/registry.ts";
 import { options } from "../apps/haystack/src/commands/kit.ts";
 import { loadHandlers } from "../apps/haystack/src/handlers.ts";
+import { answer } from "../apps/haystack/src/report.ts";
 import "../apps/haystack/src/staleness.ts";
 
 export const KYRIE_ITEMS = 600;
@@ -132,7 +133,7 @@ async function run(root: string, argv: string[]): Promise<number> {
     const [, action, name] = o.words;
     let ctx: ReturnType<typeof context> | undefined;
     const call: Call = { commands: COMMANDS, root, o, json: o.flags.has("json"), subject, action, name, context: () => (ctx ??= context(root, o.flags.has("fresh"), o.flags.has("json"))) };
-    const code = (await command.run(call)) ?? 2;
+    const code = (await answer(await command.run(call), call)) ?? 2;
     if (bare) porcelainLine(COMMANDS);
     return code;
   } finally {
