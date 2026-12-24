@@ -144,6 +144,30 @@ describe("hs land", () => {
     expect(sh(ctx.root, "rev-parse", "main")).toBe(l.head);
   });
 
+  test("NS-871: a lane that fails alone and has another built on it is told to land with that one, or lands with it", async () => {
+    const ctx = repo({ ...CONFIG, support: { test: { command: "test ! -f bad.txt -a ! -f worse.txt -a ! -f ugly.txt", permissions: ["repository:read"] } } });
+    const [low, top, other] = [await newLane(ctx.root, "low"), await newLane(ctx.root, "top"), await newLane(ctx.root, "other")];
+    commit(low.path, "bad.txt");
+    sh(top.path, "fetch", "--quiet", low.path, "HEAD");
+    sh(top.path, "reset", "--hard", "--quiet", "FETCH_HEAD");
+    sh(top.path, "rm", "--quiet", "bad.txt");
+    commit(top.path, "worse.txt");
+    commit(other.path, "ugly.txt");
+
+    const both = await land(ctx, ["low", "top"], { dryRun: true });
+    expect(both.changes.map((c) => c.status)).toEqual(["culprit", "culprit"]);
+    expect(both.changes[0]?.detail).toContain("top is built on it and may fix it: land them as one with hs land top, once that lane passes");
+    expect(both.changes[1]?.detail).not.toContain("built on it");
+
+    sh(top.path, "rm", "--quiet", "worse.txt");
+    commit(top.path, "good.txt");
+    const l = await land(ctx, ["low", "other", "top"]);
+    expect(l.status).toBe("landed");
+    expect(l.changes.map((c) => [c.name, c.status])).toEqual([["low", "stacked"], ["other", "culprit"], ["top", "stacked"]]);
+    expect(l.changes[0]?.detail).toBe("failed alone and passes with top, which is built on it");
+    expect(sh(ctx.root, "ls-tree", "--name-only", "main").split("\n")).toEqual(["a.txt", "good.txt"]);
+  });
+
   test("bisect finds every culprit in a batch and lands exactly the set it last gated", async () => {
     const ctx = repo({ ...CONFIG, support: { test: { command: "! ls | grep -q bad", permissions: ["repository:read"] } } });
     const names = ["ok1", "bad1", "ok2", "ok3", "bad2"];

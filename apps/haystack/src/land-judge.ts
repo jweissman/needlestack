@@ -194,6 +194,12 @@ async function findCulprits(b: Batch, f: Found, failed: GateResult): Promise<voi
     Object.assign(c, { status: "culprit", detail: why ? `fails gate ${why.name}${first ? `: ${first}` : ""}` : "does not apply without the rest of the batch" });
   };
   const good = await bisect(stacked, failed, trial, blame);
+  // NS-871: a lane under another in a stack was tried without the commits above it, which may be what fixes it. The top lane carries them all.
+  for (const c of stacked.filter((c) => c.status === "culprit")) {
+    const top = b.strategy === "rebase-ff" ? stacked.findLast((o) => o !== c && !!c.tip && !!o.tip && o.tip !== c.tip && ok(b.root, "merge-base", "--is-ancestor", c.tip, o.tip)) : undefined;
+    if (top?.status === "stacked") Object.assign(c, { status: "stacked", detail: `failed alone and passes with ${top.name}, which is built on it` });
+    else if (top) c.detail += `; ${top.name} is built on it and may fix it: land them as one with hs land ${top.name}, once that lane passes`;
+  }
   // NS-100: a lane left out as a conflict may only have met a lane the gate then threw out. Said, so that nobody rebases it for nothing.
   const culprits = stacked.filter((c) => c.status === "culprit" && c.detail?.startsWith("fails gate"));
   for (const c of culprits.length ? f.results.filter((c) => c.status === "conflict") : []) {
