@@ -10,8 +10,7 @@ async function baselinesRun(call: Call): Promise<Report> {
   // bronze evidence), read whether or not hs gates on them; each says whether a [ratchet.*] names it.
   const { heldNumbers } = await import("../../init.ts");
   const rows = await heldNumbers(ctx.root, ctx.config);
-  // --json has always exited 0, also where a file is not valid JSON.
-  const exit = json || rows.every((r) => r.valid) ? 0 : 1;
+  const exit = rows.every((r) => r.valid) ? 0 : 1;
   const whole = o.flags.has("all");
   if (word === undefined && whole && rows.length) {
     const lines = rows.map((r) => `${r.valid ? (r.gated ? "✓" : "·") : "✗"} ${r.path}${r.valid ? `  ${r.held.slice(0, 4).map(([k, v]) => `${k} ${v}`).join(" · ")}${r.held.length > 4 ? ` · +${r.held.length - 4} more` : ""}` : "  not valid JSON"}${r.gated ? "  (a ratchet gates it)" : ""}`);

@@ -27,9 +27,8 @@ async function domainsRun(call: Call): Promise<Report | number> {
   }
   const word = call.action;
   const d = report.domains.find((x) => x.module === word);
-  // --json gives the whole report whatever the word; only the screen refuses one that is no module.
-  if (!json && word !== undefined && word !== "all" && !d) return console.error(`hs: no domain ${word}: ${report.domains.map((x) => x.module).join(" · ")}`), 2;
-  if (d && word !== "all") return { data: report, page: D.domainFrame(report, d, facts.items) };
+  if (word !== undefined && word !== "all" && !d) return console.error(`hs: no domain ${word}: ${report.domains.map((x) => x.module).join(" · ")}`), 2;
+  if (d && word !== "all") return { data: { ...report, domains: [d] }, page: D.domainFrame(report, d, facts.items) };
   if (word !== undefined) return { data: report, page: D.renderDomains(report, basename(ctx.root)) };
   // Each domain's name is a word to type.
   const aspects = { ...command.aspects, ...Object.fromEntries(report.domains.map((d) => [d.module, "here"])) };

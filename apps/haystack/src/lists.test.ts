@@ -88,3 +88,22 @@ test("held numbers and unattended work are counted on the front page and listed 
   for (const id of ids(1, 20)) expect(near).toContain(id);
   expect(hs("tidy", "--json", "partly").code).toBe(2);
 });
+
+test("--json judges a word and a file as the screen does: no such domain is refused, and a file that is not JSON fails", () => {
+  const at = mkdtempSync(join(tmpdir(), "hs-lists-json-"));
+  const run = (...words: string[]) => Bun.spawnSync([process.execPath, BIN, ...words, "--json"], { cwd: at, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_OFFLINE: "1" } });
+  try {
+    writeFileSync(join(at, ".haystack"), '[boundary.parts]\nfiles = ["src/**/*.ts"]\nmodules = { ui = ["src/ui/**"], db = ["src/db/**"] }\nallow = { ui = ["db"], db = [] }\n');
+    for (const d of ["ui", "db", "held"]) mkdirSync(join(at, d === "held" ? d : `src/${d}`), { recursive: true });
+    for (const d of ["ui", "db"]) writeFileSync(join(at, `src/${d}/a.ts`), "export const a = 1;\n");
+    writeFileSync(join(at, "held/broken.baseline.json"), "{ not json");
+    Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: at });
+    Bun.spawnSync(["git", "add", "."], { cwd: at });
+    expect(run("domains", "ui").stdout.toString()).toMatch(/"module": "ui"/);
+    expect(run("domains", "ui").stdout.toString()).not.toMatch(/"module": "db"/);
+    expect(run("domains", "attic").exitCode).toBe(2);
+    expect(run("baselines").exitCode).toBe(1);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});

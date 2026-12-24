@@ -4,7 +4,7 @@ import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function kanbanRun(call: Call): Promise<Report> {
-  const { o, json, action: word } = call;
+  const { o, action: word } = call;
   const ctx = await call.context();
   // The register as a board (kanban.ts): columns by state, or --by owner|initiative|stream|kind; --sprint for the sprint's.
   const { board, renderBoard } = await import("../../kanban.ts");
