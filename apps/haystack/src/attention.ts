@@ -252,7 +252,7 @@ async function look(ctx: import("./execute.ts").RunContext, now: Date) {
   const receipts = await landingHistory(ctx.root, new Date(0)).catch(() => []);
   const day = now.getTime() - 86_400_000;
   // An initiative is not something to do; what holds others back comes first, then the plan's own order.
-  const open = items.filter((i) => (i.state === "open" || i.state === "active") && i.kind !== "initiative");
+  const open = openWork(items);
   const pri = (i?: Item) => i?.pri || "P9";
   const holds = (id: string) => s.blockers.find((b) => b.id === id)?.blocks ?? 0;
   // What needs a ruling is hs decide's answer (NS-757); here what holds the most work back comes first.
