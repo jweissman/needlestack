@@ -176,6 +176,9 @@ is the gate's and CI's: this list proves nothing about it. `--ids` prints the na
 bun test $(hs repo at-stake --within 60 --ids | sed 's|^|./|')
 ```
 
+"By import" takes in a file whose path a spec writes in quotes, and a program: a spec that names `target/release/NAME` is reached by an edit to
+the crate here that builds `NAME`, or to a crate here that it needs. `hs assess` and `hs check --changed` follow the same links.
+
 The times come from the file `[assess] timings` names: the one `bun test --timings=test/timings.json --update-timings` keeps, or a JSON map of spec to
 seconds. A spec with no time is taken for a slow one, and one that `[assess.lanes]` sends to another lane is left out and counted.
 

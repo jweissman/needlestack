@@ -10,17 +10,18 @@ import { kindOf } from "./source-reads.ts";
 export interface Lead {
   from: string;
   to: string;
-  /** import: it is imported, by a path or by the name of a package kept here; types: of its types alone; names: its path is in quotes. */
+  /** import: it is imported, by a path or by the name of a package kept here; types: of its types alone; names: its path is in quotes, or that of the program built from it. */
   how: "import" | "types" | "names";
 }
 
 const TS = /\.(?:[mc]?[jt]s|[jt]sx)$/;
 const OURS = /(^|\/)(node_modules|dist)\//;
 
-/** What a file's text puts in quotes that can lead somewhere: a path with a folder and an ending, or the name of a package. */
+/** What a file's text puts in quotes that can lead somewhere: a path with a folder and an ending, the program cargo builds, or the name of a package. */
 const quoted = (text: string): string[] => [
   ...new Set([
     ...[...text.matchAll(/["'`]((?:[\w.@-]+\/)+[\w.-]+\.\w{1,8})["'`]/g)].map((m) => m[1]!.replace(/^\.\//, "")),
+    ...[...text.matchAll(/\btarget\/(?:release|debug)\/([\w-]+)["'`]/g)].map((m) => `program ${m[1]!}`),
     ...[...text.matchAll(/(?:\bfrom|\bimport\(?|\brequire\()\s*["']((?:@[\w.-]+\/)?[A-Za-z][\w.-]*(?:\/[\w./-]+)?)["']/g)].map((m) => `package ${m[1]!}`),
   ]),
 ];
@@ -44,6 +45,33 @@ function packagesOf(root: string, paths: string[]): Map<string, { dir: string; e
   return out;
 }
 
+/** The programs cargo builds here, by name: the files each is built from, those of the crates kept here that it needs included (NS-860). */
+function programsOf(root: string, paths: string[]): Map<string, string[]> {
+  type Crate = { package?: { name?: string }; bin?: { name?: string }[]; dependencies?: Record<string, string | { path?: string }> };
+  const crates = new Map<string, Crate>();
+  for (const path of paths) {
+    if (!/(^|\/)Cargo\.toml$/.test(path)) continue;
+    try {
+      crates.set(dirname(path), Bun.TOML.parse(readFileSync(join(root, path), "utf8")) as Crate);
+    } catch {
+      // Not a Cargo.toml that can be read: nothing is known to be built by it.
+    }
+  }
+  const needs = (dir: string, seen = new Set<string>()): Set<string> => {
+    if (!crates.has(dir) || seen.has(dir)) return seen;
+    seen.add(dir);
+    for (const d of Object.values(crates.get(dir)!.dependencies ?? {})) if (typeof d === "object" && d.path) needs(normalize(join(dir, d.path)), seen);
+    return seen;
+  };
+  const out = new Map<string, string[]>();
+  for (const [dir, c] of crates) {
+    const from = [...needs(dir)].map((d) => (d === "." ? "" : `${d}/`));
+    const files = paths.filter((p) => from.some((d) => p.startsWith(`${d}src/`) || p === `${d}build.rs` || p === `${d}Cargo.toml`));
+    for (const name of [c.package?.name, ...(c.bin ?? []).map((b) => b.name)]) if (name) out.set(name, files);
+  }
+  return out;
+}
+
 /** Every file git has here, edited or new ones too. */
 const here = (root: string): string[] => [...new Set([...indexZ(root).map(([path]) => path), ...statusLines(statusZ(root) ?? "").filter((l) => l.startsWith("?")).map((l) => l.slice(3))])].filter((p) => !OURS.test(p));
 
@@ -54,11 +82,13 @@ async function read(root: string): Promise<Lead[]> {
   const paths = here(root);
   const there = new Set(paths);
   const packages = packagesOf(root, paths);
+  const programs = programsOf(root, paths);
   const out: Lead[] = [];
   const add = (from: string, to: string, how: Lead["how"]) => void (to !== from && out.push({ from, to, how }));
   const each = (from: string, found: string[]) => {
     for (const f of found) {
-      if (f.startsWith("package ")) {
+      if (f.startsWith("program ")) for (const to of programs.get(f.slice(8)) ?? []) add(from, to, "names");
+      else if (f.startsWith("package ")) {
         const [, name, rest] = /^package ((?:@[^/]+\/)?[^/]+)(?:\/(.*))?$/.exec(f) ?? [];
         const p = name ? packages.get(name) : undefined;
         const to = p && (rest ? ["", ".ts", ".tsx", ".js", "/index.ts"].map((e) => normalize(join(p.dir, rest + e))).find((x) => there.has(x)) : p.entry);

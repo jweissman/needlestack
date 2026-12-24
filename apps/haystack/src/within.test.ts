@@ -40,8 +40,14 @@ beforeAll(() => {
   put("test/hall.test.ts", 'import { hall } from "../src/hall";');
   put("test/oil.test.ts", 'import { oil } from "@house/oil";');
   put("test/rooms.test.ts", 'const rooms = Bun.file("data/rooms.json");');
+  put("Cargo.toml", '[workspace]\nmembers = ["crates/bell", "crates/rope"]\n');
+  put("crates/bell/Cargo.toml", '[package]\nname = "bell"\n\n[dependencies]\nrope = { path = "../rope" }\n');
+  put("crates/bell/src/main.rs", "fn main() {}");
+  put("crates/rope/Cargo.toml", '[package]\nname = "rope"\n');
+  put("crates/rope/src/lib.rs", "");
+  put("test/bell.test.ts", 'const bell = `${root}/target/release/bell`;');
   put("test/other.test.ts", "export {};");
-  put("times.json", JSON.stringify({ version: 1, files: { "test/slow.test.ts": 40_000, "test/quick.test.ts": 1000, "test/hall.test.ts": 2000, "test/oil.test.ts": 500, "test/rooms.test.ts": 500, "test/lamp-browser.test.ts": 100 } }));
+  put("times.json", JSON.stringify({ version: 1, files: { "test/slow.test.ts": 40_000, "test/quick.test.ts": 1000, "test/hall.test.ts": 2000, "test/oil.test.ts": 500, "test/rooms.test.ts": 500, "test/lamp-browser.test.ts": 100, "test/bell.test.ts": 700 } }));
   git("add", "-A");
   git("commit", "-qm", "one");
 });
@@ -53,6 +59,13 @@ test("what leads to what: imports, a package kept here by its name, a file by it
   expect(leads).toContain("test/oil.test.ts import packages/oil/src/index.ts");
   expect(leads).toContain("test/rooms.test.ts names data/rooms.json");
   expect(leads).toContain("test/types.test.ts types src/lamp.ts");
+});
+
+test("a spec that names a program cargo builds here is reached by an edit to its crate, or to a crate it needs", async () => {
+  const leads = (await memoScope(() => leadsOf(root))).filter((l) => l.from === "test/bell.test.ts").map((l) => l.to).sort();
+  expect(leads).toEqual(["crates/bell/Cargo.toml", "crates/bell/src/main.rs", "crates/rope/Cargo.toml", "crates/rope/src/lib.rs"]);
+  edited("crates/rope/src/lib.rs");
+  expect(chosen(100)).toEqual(["test/bell.test.ts"]);
 });
 
 test("the times bun test --timings keeps are read as milliseconds, and a map of seconds as before", async () => {
