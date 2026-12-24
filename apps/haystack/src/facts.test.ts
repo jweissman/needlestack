@@ -414,9 +414,11 @@ test("a read of a result nothing accepted says whether its inputs changed since,
   // The revision as a command carries it: git's short form.
   const short = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root }).stdout.toString().trim();
   const asked = (): RunContext => ({ ...context(), config: cfg, revision: short });
+  // The notes are the process's: a test before this one can have left another provider's there.
+  const note = () => staleNotes().find((n) => n.provider === "specs");
   const read = async (c = cfg) => {
     await freshenProvided(root, c);
-    const n = staleNotes()[0];
+    const n = note();
     return [n?.basis, n?.inputs, (await readRegister(root, c.register)).items.map((i) => i.id)];
   };
   writeFileSync(join(root, "fold.txt"), "one\n");
@@ -425,7 +427,7 @@ test("a read of a result nothing accepted says whether its inputs changed since,
   expect(await read()).toEqual(["provisional", "match", ["MG-1", "MG-2"]]);
   writeFileSync(join(root, "fold.txt"), "two\n");
   expect(await read()).toEqual(["provisional", "changed", ["MG-1", "MG-2"]]);
-  expect(staleNotes()[0]!.reason).toBe("verify has not passed here yet, so nothing is accepted; inputs changed since that run");
+  expect(note()!.reason).toBe("verify has not passed here yet, so nothing is accepted; inputs changed since that run");
   // One that declares no inputs has nothing to compare.
   expect(await read(config())).toEqual(["provisional", "unknown", ["MG-1", "MG-2"]]);
   // Accepted and unchanged says nothing; changed says so.
