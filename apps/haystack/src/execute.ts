@@ -163,6 +163,15 @@ export type Emit = (event: RunEvent) => void;
 const TAIL = 20;
 const FAIL_BLOCK = 20;
 const FAIL_LINES = 200;
+/** How far back a failure's error is looked for: comparing two long lists prints a page before its (fail) line. */
+const FAIL_BACK = 400;
+const TELLING = /^\s*(\w*[eE]rror: |(Expected|Received)\b|[-+] {2,}\S|at )/;
+/** A failure's block, bounded: whole when short, else the lines that say what went wrong (NS-830). */
+const blockOf = (lines: string[]): string[] => {
+  if (lines.length <= FAIL_BLOCK) return lines;
+  const told = lines.filter((l) => TELLING.test(l));
+  return told.some((l) => /[eE]rror: /.test(l)) ? told.slice(0, FAIL_BLOCK) : lines.slice(-FAIL_BLOCK);
+};
 
 /** The revision, asked of git now: two processes, so a run context asks only when something reads it (NS-331). */
 export function revisionNow(root: string): string {
@@ -330,9 +339,9 @@ export async function shell(
       if (/^\s*\((pass|skip|todo)\)/.test(line)) block.length = 0;
       else if (/^\s*\(fail\)/.test(line)) {
         // The summary at the end repeats each (fail) line without its block: keep the first, fuller one.
-        if (!fails.includes(line) && fails.length < FAIL_LINES) fails.push(...block.slice(-FAIL_BLOCK), line);
+        if (!fails.includes(line) && fails.length < FAIL_LINES) fails.push(...blockOf(block), line);
         block.length = 0;
-      } else if (block.push(line) > FAIL_BLOCK) block.shift();
+      } else if (block.push(line) > FAIL_BACK) block.shift();
       onLine?.(line, name);
     };
     for await (const chunk of stream) {

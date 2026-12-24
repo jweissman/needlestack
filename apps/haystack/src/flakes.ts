@@ -71,7 +71,7 @@ export function failedTests(output: string): { file: string; test: string; why?:
 const MOST_WHY = 400;
 
 /** The error, what was expected and received, and the first place in a test file, as one line; undefined when no error was printed. */
-function whyFailed(lines: string[]): string | undefined {
+export function whyFailed(lines: string[]): string | undefined {
   const isError = (l: string) => /^\s*\w*[eE]rror: /.test(l);
   const at = lines.findIndex(isError);
   if (at < 0) return undefined;

@@ -2,6 +2,8 @@
 // pins, ratchets and land: a verdict that counts what broke, then each failure as the claim in the repository's words, one
 // clause of reason, and the ID as an aside. Wording and layout only: what is judged, and every --json field, stay as they were.
 
+import { whyFailed } from "./flakes.ts";
+
 // The fields of execute.ts's PinResult and RatchetResult a failure line reads, declared here so anatomy imports nothing
 // from execute (which imports anatomy): no import knot (NS-502 assigned anatomy to core; the layer check counts type imports).
 type PinResult = { name: string; description?: string; detail: string[]; error?: string; proof?: "reference" | "runner" | "provider" };
@@ -110,11 +112,21 @@ function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
   return { mark: "✗", claim, id, ...(reason ? { reason } : {}) };
 }
 
-/** A failing run's own lines: its (fail) lines when it has them, else the last few. */
+/** What went wrong stands this far under its (fail) line. */
+const WHY = "    ";
+
+/** A failing run's own lines: each (fail) line it has with what went wrong under it (NS-830: on CI the receipt goes away with the runner), else the last few. */
 function digest(lines: string[]): string[] {
   const real = lines.map((l) => l.trimEnd()).filter((l) => l.trim() && l.trim() !== "failed");
-  const fails = real.filter((l) => /^\s*\(fail\)/.test(l));
-  return (fails.length ? fails : real).slice(0, 6).concat(fails.length > 6 ? [`... ${fails.length - 6} more (fail) lines in the receipt`] : []);
+  const fails: string[][] = [];
+  let from = 0;
+  for (const [i, l] of real.entries()) {
+    if (!/^\s*\(fail\)/.test(l)) continue;
+    const why = whyFailed(real.slice(from, i)); // bun prints a failure's error before its (fail) line
+    fails.push(why ? [l, `${WHY}${why}`] : [l]);
+    from = i + 1;
+  }
+  return fails.length ? [...fails.slice(0, 6).flat(), ...(fails.length > 6 ? [`... ${fails.length - 6} more (fail) lines in the receipt`] : [])] : real.slice(0, 6);
 }
 
 /** The failures one verdict (a rule, its outcome and its words) stands for. */
@@ -166,7 +178,7 @@ export function failureLines(fs: Failure[]): string[] {
   return fs.flatMap((f) => [
     `  ${f.mark} ${f.id ? `${f.claim.padEnd(width)}  (${f.id})` : f.claim}`,
     ...(f.reason ? [`      ${f.reason}`] : []),
-    ...(f.more ?? []).map((l) => `      ${l.trim()}`),
+    ...(f.more ?? []).map((l) => `      ${l.startsWith(WHY) ? WHY : ""}${l.trim()}`),
   ]);
 }
 

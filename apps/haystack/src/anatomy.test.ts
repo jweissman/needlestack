@@ -98,6 +98,27 @@ test("the verdict counts what broke and what could not be judged; a gate's block
   expect(lines).toContain("blocked by repo:test");
 });
 
+test("a failed test says what went wrong in the gate's report, though the error is a page above its (fail) line (NS-830)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-says-why-"));
+  try {
+    await Bun.write(join(root, "long.test.ts"), `import { expect, test } from "bun:test";
+const names = Array.from({ length: 60 }, (_, i) => "name-" + i);
+test("a long list", () => { expect([...names, "one too many"]).toEqual(names); });
+test("a short one", () => { expect(1).toBe(2); });
+test("no error of its own words", () => { throw 7; });
+`);
+    await Bun.write(join(root, ".haystack"), `[support.test]\ncommand = "bun test"\npermissions = ["repository:read"]\n\n[gate.land]\nrequires = ["repo:test"]\n`);
+    Bun.spawnSync(["git", "init", "-q", root]);
+    const { code, out } = hs(root, "gate", "land");
+    expect(code).toBe(1);
+    expect(out).toMatch(/\(fail\) a long list.*\n +error: expect\(received\)\.toEqual\(expected\).*one too many.*at long\.test\.ts:3/);
+    expect(out).toMatch(/\(fail\) a short one.*\n +error: .*Expected: 2 · Received: 1 · at long\.test\.ts:4/);
+    expect(out).toContain("(fail) no error of its own words");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a census ID that disappears reads as a register failure with restore and retire steps, not as a pin (NS-480)", async () => {
   const root = await mkdtemp(join(tmpdir(), "hs-census-gone-"));
   try {
