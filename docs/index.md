@@ -103,6 +103,7 @@ historical is input only.
 | [Silver first](design/2026-12-23-silver-first-architecture.md) | Proposed, for an external review: one database as the read path, a question language over gold, porcelain as scripts, and layers the code enforces |
 | [Making silver the source of repository facts](design/2026-12-23-medallion-pipeline-review.md) | Architecture and maturity review with a critical path from nightly observations through silver, gold and porcelain |
 | [What one silver answer promises](design/2026-12-23-silver-read-contract.md) | Implementation review: four reproduced gaps in the warehouse's answers, and the order to close them |
+| [Reports that compose](design/2026-12-23-composable-reports.md) | Relations that say what they are, reports that feed one another, two commands on them, then speed one relation at a time |
 | [Readiness](design/2026-12-23-readiness.md) | `hs readiness` replaces `hs health`: each capability of the feature map in one state, by rules a person can check |
 | [Where Rust saves time](design/2026-12-09-where-rust-saves-time.md) | Measured (NS-383): keep hsr, grow narrowly, do not grow into reports or landing |
 | [Ideas the register lost](design/2026-12-09-ideas-the-register-lost.md) | Review (NS-386): ideas from the gists and older briefs with no register item |
