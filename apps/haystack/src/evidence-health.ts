@@ -9,7 +9,7 @@ import { keptEvidence, readAtlas } from "./facts.ts";
 import { read as readLedger } from "./ledger.ts";
 import { readings } from "./measure.ts";
 import { asksOf } from "./pin-syntax.ts";
-import { checkAtlasPins, atlasPins, runName } from "./pins.ts";
+import { allPins, checkAtlasPins, runName } from "./pins.ts";
 import { ownerless, readRegister } from "./register.ts";
 
 /** A test file, or one test, that three or more pins lean on. */
@@ -44,8 +44,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
   const { items } = await readRegister(root, config.register);
   const { atlas } = await readAtlas(root, config, items);
   // A provider's pins are pins (NS-817): it judges them, so each has a result, and what proves one is as it said.
-  const provided = [...allCapabilities(atlas).values()].flatMap(({ cap }) => (cap.provided ?? []).map((pin) => ({ capability: cap.id, pin, vouched: true })));
-  const pins = [...atlasPins(atlas).map((p) => ({ ...p, vouched: false })), ...provided];
+  const pins = allPins(atlas);
 
   const byProof = new Map<string, Set<string>>();
   const byFile = new Map<string, Set<string>>();
@@ -89,7 +88,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
   const receipts = readLedger(root);
   const newest = receipts.reduce<(typeof receipts)[number] | undefined>((a, e) => (!a || e.finished_at > a.finished_at ? e : a), undefined);
   const recorded = new Set(readings(root, { kind: "pin" }).filter((r) => typeof r.holds === "boolean").map((r) => r.name));
-  const unrecorded = pins.filter(({ pin, vouched }) => !vouched && !pin.proofs.some((p) => recorded.has(runName(p)))).map(({ pin }) => pin.id);
+  const unrecorded = pins.filter(({ pin, provided }) => !provided && !pin.proofs.some((p) => recorded.has(runName(p)))).map(({ pin }) => pin.id);
 
   return {
     schema: 1,
@@ -102,7 +101,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
       last_verify: kept ? { at: kept.created, revision: kept.revision } : null,
       last_receipt: newest ? { at: newest.finished_at, capability: newest.capability } : null,
       pins: pins.length,
-      provided: provided.length,
+      provided: pins.filter((p) => p.provided).length,
       unrecorded: { count: unrecorded.length, rows: unrecorded },
     },
   };

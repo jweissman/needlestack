@@ -8,10 +8,10 @@ const SHOWN = 15;
 async function proofsRun(call: Call): Promise<number | undefined> {
   const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
   const ctx = await call.context();
-  const { atlasPins } = await import("../../pins.ts");
+  const { allPins } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");
   const { readAtlas } = await import("../../facts.ts");
-  const pins = async () => atlasPins((await readAtlas(ctx.root, ctx.config, (await readRegister(ctx.root, ctx.config.register)).items)).atlas).map((p) => p.pin);
+  const pins = async () => allPins((await readAtlas(ctx.root, ctx.config, (await readRegister(ctx.root, ctx.config.register)).items)).atlas).map((p) => p.pin);
   const isSpec = (f: string) => /\.(m?[jt]sx?|cjs|mts|cts)$/.test(f);
   const specsOf = (ps: Awaited<ReturnType<typeof pins>>) => [...new Set(ps.flatMap((p) => p.proofs.map((x) => x.file)).filter(isSpec))];
   // A path as typed from the root, ./ or not.

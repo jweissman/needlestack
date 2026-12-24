@@ -590,18 +590,21 @@ fn item<'a>(snapshot: &'a Snapshot, args: &Value) -> Answer<ItemDetail<'a>> {
 fn summary(snapshot: &Snapshot) -> Value {
     let mut states = BTreeMap::new();
     let mut kinds = BTreeMap::new();
-    for item in snapshot
+    // Held is held, by an item's own state or by its initiative's, as every report counts it (NS-816).
+    let held = crate::plan::held(&snapshot.register.items);
+    for (item, held) in snapshot
         .register
         .items
         .iter()
-        .filter(|item| item.kind != "initiative")
+        .zip(held)
+        .filter(|(item, _)| item.kind != "initiative")
     {
-        *states.entry(item.state.as_str()).or_insert(0usize) += 1;
+        *states.entry(if held { "held" } else { item.state.as_str() }).or_insert(0usize) += 1;
         *kinds.entry(item.kind.as_str()).or_insert(0usize) += 1;
     }
     let count: usize = states.values().sum();
     let caps = checks::capabilities(&snapshot.atlas.nodes).collect::<Vec<_>>();
-    let pins: usize = caps.iter().map(|cap| cap.pin_count()).sum();
+    let pins: usize = caps.iter().map(|cap| cap.pin_count() + given_pins(snapshot, &cap.id).count()).sum();
     let providers: Vec<_> = snapshot.provider_checks.iter().map(|check| json!({"name":provider_name(check),"faults":usize::from(check["verdict"]!="holds")})).collect();
     json!({"items":count,"initiatives":snapshot.register.items.len()-count,"by_state":states,"by_kind":kinds,
         "capabilities":caps.len(),"pins":pins,"providers":providers})
@@ -640,6 +643,15 @@ fn providers(snapshot: &Snapshot, revision: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The pins its providers give under a capability: they judge them (NS-819).
+fn given_pins<'a>(snapshot: &'a Snapshot, capability: &'a str) -> impl Iterator<Item = &'a Value> {
+    snapshot
+        .manifests
+        .values()
+        .flat_map(|manifest| manifest["pins"].as_array().into_iter().flatten())
+        .filter(move |pin| pin["capability"] == capability)
+}
+
 fn pins(snapshot: &Snapshot, args: &Value) -> Value {
     let capability = text(args, "capability");
     let offset = number(args, "offset", 0);
@@ -667,6 +679,12 @@ fn pins(snapshot: &Snapshot, args: &Value) -> Value {
                     view["item"] = item.clone();
                 }
                 result.push(view);
+            }
+            total += 1;
+        }
+        for pin in given_pins(snapshot, &cap.id) {
+            if total >= offset && result.len() < limit {
+                result.push(json!({"id":pin["id"],"capability":cap.id,"claim":pin["claim"],"proofs":pin["proofs"],"provided":true,"holds":pin["holds"]}));
             }
             total += 1;
         }

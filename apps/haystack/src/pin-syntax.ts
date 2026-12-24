@@ -13,6 +13,8 @@ export interface AtlasPin {
   /** A register item named in a trailing `(ID)`. */
   item?: string;
   line?: number;
+  /** Of a provider's pin alone: what the provider last said of it. hs judges the others. */
+  holds?: boolean;
 }
 
 export const slug = (s: string) =>

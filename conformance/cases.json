@@ -568,9 +568,9 @@
      "items": 6,
      "initiatives": 2,
      "by_state": {
-      "open": 4,
+      "open": 3,
       "closed": 1,
-      "held": 1
+      "held": 2
      },
      "by_kind": {
       "defect": 2,

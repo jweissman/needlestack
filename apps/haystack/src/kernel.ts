@@ -14,7 +14,8 @@ import { acceptedManifestPath } from "./providers.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
-import { atlasPins } from "./pins.ts";
+import { stateIn } from "./effective.ts";
+import { allPins } from "./pins.ts";
 import { judgeVerify, type RunContext } from "./execute.ts";
 import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";
@@ -192,10 +193,10 @@ export function kernel(context: () => Promise<RunContext>) {
       return {
         items: work.length,
         initiatives: facts.register.items.length - work.length,
-        by_state: count(work, (i) => i.state),
+        by_state: count(work, stateIn(facts.register.items)),
         by_kind: count(work, (i) => i.kind),
         capabilities: allCapabilities(facts.atlas).size,
-        pins: atlasPins(facts.atlas).length,
+        pins: allPins(facts.atlas).length,
         providers: facts.providers.map((p) => ({ name: p.provider, faults: p.faults.length })),
       };
     },
@@ -274,11 +275,11 @@ export function kernel(context: () => Promise<RunContext>) {
       const capability = str(a.capability, "capability");
       const limit = Math.min(num(a.limit, "limit", 100), MAX);
       const offset = num(a.offset, "offset", 0);
-      const all = atlasPins(facts.atlas).filter((p) => !capability || p.capability === capability);
+      const all = allPins(facts.atlas).filter((p) => !capability || p.capability === capability);
       return {
         total: all.length,
         offset,
-        pins: all.slice(offset, offset + limit).map(({ capability: cap, pin }) => ({ id: pin.id, capability: cap, claim: pin.claim, proofs: pin.proofs, ...(pin.item ? { item: pin.item } : {}) })),
+        pins: all.slice(offset, offset + limit).map(({ capability: cap, pin, provided }) => ({ id: pin.id, capability: cap, claim: pin.claim, proofs: pin.proofs, ...(pin.item ? { item: pin.item } : {}), ...(provided ? { provided, holds: pin.holds } : {}) })),
       };
     },
 

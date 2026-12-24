@@ -4,8 +4,8 @@
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import type { RatchetResult } from "./execute.ts";
-import { atlasPins, type AtlasPinResult } from "./pins.ts";
-import { allCapabilities, type Atlas } from "./atlas.ts";
+import { allPins, type AtlasPinResult } from "./pins.ts";
+import type { Atlas } from "./atlas.ts";
 import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, verdictWords, type Envelope } from "./evidence.ts";
 import { pinNext } from "./execute.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
@@ -84,9 +84,7 @@ export function registerAt(root: string, config: RegisterConfig, rev: string): I
 /** Pins with a proof in a changed file, or written on a changed atlas line. */
 export function touchedPins(atlas: Atlas, results: AtlasPinResult[], changed: string[], atlasChanged = false): AtlasPinResult[] {
   const files = new Set(changed);
-  // Intrinsic pins and provided ones (withProvided puts them on their capabilities): one relation, one rule.
-  const provided = [...allCapabilities(atlas).values()].flatMap(({ cap }) => (cap.provided ?? []).map((pin) => ({ pin })));
-  const touched = new Set([...atlasPins(atlas), ...provided].filter(({ pin }) => atlasChanged || pin.proofs.some((p) => files.has(p.file))).map(({ pin }) => pin.id));
+  const touched = new Set(allPins(atlas).filter(({ pin }) => atlasChanged || pin.proofs.some((p) => files.has(p.file))).map(({ pin }) => pin.id));
   return results.filter((r) => touched.has(r.name));
 }
 

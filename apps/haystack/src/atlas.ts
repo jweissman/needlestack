@@ -496,10 +496,10 @@ export function capabilityAtlas(source: string, caps: ProvidedCapability[]): Atl
 }
 
 /** The atlas with each provided pin under its capability (a pin with no such capability is its provider's fault). */
-export function withProvided(atlas: Atlas, pins: { name: string; capability: string; claim: string; proofs?: { file: string; test: string }[] }[]): Atlas {
+export function withProvided(atlas: Atlas, pins: { name: string; capability: string; claim: string; holds?: boolean; proofs?: { file: string; test: string }[] }[]): Atlas {
   if (!pins.length) return atlas;
   const by = new Map<string, AtlasPin[]>();
-  for (const p of pins) (by.get(p.capability) ?? by.set(p.capability, []).get(p.capability)!).push({ id: p.name, claim: p.claim, proofs: p.proofs ?? [] });
+  for (const p of pins) (by.get(p.capability) ?? by.set(p.capability, []).get(p.capability)!).push({ id: p.name, claim: p.claim, proofs: p.proofs ?? [], ...(p.holds === undefined ? {} : { holds: p.holds }) });
   const node = (n: AtlasNode): AtlasNode => ({
     ...n,
     children: n.children.map(node),

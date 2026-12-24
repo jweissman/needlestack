@@ -5,11 +5,11 @@ import { existsSync, readFileSync } from "node:fs";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, placer, type Atlas } from "./atlas.ts";
 import { readings } from "./measure.ts";
-import { checkAtlasPins, runName } from "./pins.ts";
+import { allPins, checkAtlasPins, runName } from "./pins.ts";
 import { effectiveOf } from "./effective.ts";
 import { plan } from "./plan.ts";
 import { punchlist } from "./punchlist.ts";
-import { aliasOf, DEFECT_KINDS, parseRegister, stateWords, STATE_WORDS, type Item } from "./register.ts";
+import { aliasOf, DEFECT_KINDS, parseRegister, providerRows, stateWords, STATE_WORDS, type Item } from "./register.ts";
 import { currentSprint, streamOf, streamsOf, viewOf } from "./sprint.ts";
 
 /** What would permit closing an item (NS-377): the pins and tests that name it, and whether each last passed. */
@@ -24,7 +24,7 @@ export interface Proofs {
 export interface Explanation {
   proof?: Proofs;
   /** The row as written: its text, where it is, and its raw cells by column. */
-  row: { text?: string; source: string; line: number; section?: string; shape: string; cells: Record<string, string> };
+  row: { text?: string; source: string; line: number; /** Where a person can open it. A provider's item has a place only where the provider names one: its line is a count (NS-820). */ at: string; section?: string; shape: string; cells: Record<string, string> };
   /** The item as read: each field, its value, and how it was read from the row. */
   read: { field: string; value: string; how: string }[];
   /** Where the item lands in each view. */
@@ -40,8 +40,12 @@ export interface Explanation {
 }
 
 /** The row the item was read from: its text, its shape and its cells, or what is known when the source cannot be read. */
-function rowOf(root: string, item: Item): Explanation["row"] {
-  const base = { source: item.source, line: item.line, section: item.section || undefined };
+async function rowOf(root: string, item: Item): Promise<Explanation["row"]> {
+  const base = { source: item.source, line: item.line, at: `${item.source}:${item.line}`, section: item.section || undefined };
+  if (item.source.startsWith("provider:")) {
+    const row = (await providerRows(root, item.source))?.find((r) => r.cells.id === item.id);
+    return { ...base, at: row?.at ?? item.source.replace(":", " "), shape: "provider's", cells: row?.cells ?? {} };
+  }
   const path = `${root}/${item.source}`;
   if (!existsSync(path)) return { ...base, shape: "unknown (the source is not a file here)", cells: {} };
   const text = readFileSync(path, "utf8");
@@ -78,7 +82,7 @@ function readOf(item: Item, cells: Record<string, string>, config: HaystackConfi
 
 export async function explain(o: { root: string; config: HaystackConfig; item: Item; items: Item[]; atlas?: Atlas; now?: Date }): Promise<Explanation> {
   const { root, config, item, items } = o;
-  const row = rowOf(root, item);
+  const row = await rowOf(root, item);
   const view = viewOf(config);
   const streams = streamsOf(config);
   const eff = effectiveOf(items).get(item.id)!;
@@ -172,7 +176,7 @@ export async function explain(o: { root: string; config: HaystackConfig; item: I
  * files hs already knows (pinned, or recorded in a run) that cite its id. Each says whether it passes from its last
  * recorded run, at whatever revision that was. Nothing is run and no git is started: no run says "not run".
  */
-export async function proofOf(o: { root: string; item: Item; atlas?: Atlas }): Promise<Proofs> {
+export async function proofOf(o: { root: string; item: Item; atlas?: Atlas; /** Every item's id: a provider's pin that has another's is about that one. */ ids?: Set<string> }): Promise<Proofs> {
   const { root, item, atlas } = o;
   const list: Proofs["list"] = [];
   const done = new Set<string>();
@@ -192,7 +196,15 @@ export async function proofOf(o: { root: string; item: Item; atlas?: Atlas }): P
     return got.every((g) => g!.holds) ? { passes: true, at: got[0]!.revision } : { passes: false, at: got[0]!.revision };
   };
   if (atlas) {
-    const pins = new Map([...allCapabilities(atlas).values()].flatMap(({ cap }) => cap.pins ?? []).map((p) => [p.id, p]));
+    const all = allPins(atlas);
+    const pins = new Map(all.filter((p) => !p.provided).map(({ pin }) => [pin.id, pin]));
+    // A provider's pin is judged by its provider, and may have an item's own id: then it is about that item (NS-819).
+    for (const { capability, pin } of all.filter((p) => p.provided)) {
+      const named = pin.id === item.id;
+      if (!named && !(capability === item.capability && !o.ids?.has(pin.id))) continue;
+      list.push({ kind: "pin", name: pin.id, claim: pin.claim, via: named ? "names this item" : `under capability ${item.capability}`, passes: pin.holds ?? null, says: pin.holds === undefined ? "its provider does not say" : `${pin.holds ? "holds" : "does not hold"}, as its provider says` });
+      for (const p of pin.proofs) done.add(p.file);
+    }
     for (const r of await checkAtlasPins(root, atlas, "")) {
       const pin = pins.get(r.name);
       const named = pin?.item === item.id;
@@ -204,7 +216,7 @@ export async function proofOf(o: { root: string; item: Item; atlas?: Atlas }): P
       list.push({ kind: "pin", name: r.name, claim: r.claim, via: named ? "names this item" : `under capability ${item.capability}`, passes, says });
       for (const p of pin?.proofs ?? []) done.add(p.file);
     }
-    for (const p of pins.values()) for (const x of p.proofs) known.add(x.file);
+    for (const { pin } of all) for (const x of pin.proofs) known.add(x.file);
   }
   // Test files hs already knows that cite the id (a whole-word match, so NS-37 does not find NS-377).
   const cites = new RegExp(`(?<![\\w-])${item.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`);
@@ -257,7 +269,7 @@ export function renderExplain(e: Explanation, verbose: boolean): string {
     out.push("(--why for the whole explanation)");
     return out.join("\n");
   }
-  out.push(`AS WRITTEN  ${e.row.source}:${e.row.line}${e.row.section ? ` (${e.row.section})` : ""} · a ${e.row.shape} row`);
+  out.push(`AS WRITTEN  ${e.row.at}${e.row.section ? ` (${e.row.section})` : ""} · a ${e.row.shape} row`);
   if (e.row.text) out.push(`  ${cut(e.row.text, 160)}`);
   for (const [c, v] of Object.entries(e.row.cells)) out.push(`  ${c.padEnd(12)} ${cut(v, 90)}`);
   out.push("AS READ");

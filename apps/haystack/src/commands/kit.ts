@@ -313,13 +313,14 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     const { readAtlas } = await import("../facts.ts");
     const atlas = items.length ? (await readAtlas(ctx.root, ctx.config, facts.items)).atlas : undefined;
     const why = items.length ? await Promise.all(items.map((item) => explain({ root: ctx.root, config: ctx.config, item, items: facts.items, atlas }))) : [];
+    const every = new Set(facts.items.map((i) => i.id));
     // NS-377: what would permit closing it. Read from the last recorded runs; nothing is run.
-    await Promise.all(items.map(async (item, k) => (why[k]!.proof = await proofOf({ root: ctx.root, item, atlas }))));
+    await Promise.all(items.map(async (item, k) => (why[k]!.proof = await proofOf({ root: ctx.root, item, atlas, ids: every }))));
     if (json) {
       const withWhy = items.map((item, k) => ({ ...item, explain: why[k] }));
       console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2));
     } else
-      items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${item.source}:${item.line}${item.section ? ` (${item.section})` : ""}\n${renderExplain(why[k]!, o.flags.has("why") || o.flags.has("verbose"))}`));
+      items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${why[k]!.row.at}${item.section ? ` (${item.section})` : ""}\n${renderExplain(why[k]!, o.flags.has("why") || o.flags.has("verbose"))}`));
     const missing = found.filter((f) => !f.item).map((f) => f.want);
     for (const m of missing) console.error(`hs: no item ${m}`);
     return missing.length ? 1 : 0;
@@ -417,7 +418,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
       if (!item) return;
       const { proofOf, noProofLine } = await import("../explain.ts");
       const { readAtlas } = await import("../facts.ts");
-      const p = await proofOf({ root: ctx.root, item, atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas });
+      const p = await proofOf({ root: ctx.root, item, atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas, ids: new Set(facts.items.map((i) => i.id)) });
       if (!p.proven) console.log(noProofLine(id, apply ? "closed" : "would close"));
     };
     for (const change of changes) {

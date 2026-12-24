@@ -175,8 +175,14 @@ export interface AtlasPinResult {
   error?: string;
 }
 
+/** The pins written in the atlas, which hs judges. Whoever counts or lists the repository's pins wants `allPins`. */
 export function atlasPins(atlas: Atlas): { capability: string; pin: AtlasPin }[] {
   return [...allCapabilities(atlas).values()].flatMap(({ cap }) => (cap.pins ?? []).map((pin) => ({ capability: cap.id, pin })));
+}
+
+/** Every pin on the map: those written there, and those a provider gives and judges (NS-819). */
+export function allPins(atlas: Atlas): { capability: string; pin: AtlasPin; provided: boolean }[] {
+  return [...allCapabilities(atlas).values()].flatMap(({ cap }) => [...(cap.pins ?? []).map((pin) => ({ capability: cap.id, pin, provided: false })), ...(cap.provided ?? []).map((pin) => ({ capability: cap.id, pin, provided: true }))]);
 }
 
 export const runName = (p: PinProof) => `${p.file} › ${p.test}`;
