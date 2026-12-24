@@ -18,7 +18,7 @@ async function atlasRun(call: Call): Promise<number | undefined> {
   if (o.flags.has("short")) {
     const { ICONS, short } = await import("../../frame.ts");
     const t = view.totals;
-    console.log(short(`${t.closed - t.refused} of ${t.items - t.refused} delivered`, `${ICONS.defects} ${t.defects}`, `${ICONS.features} ${t.wanted}`, `${ICONS.capabilities} ${t.capabilities}`));
+    console.log(short(`${t.closed - t.refused} of ${t.items - t.refused} done`, `${ICONS.defects} ${t.defects}`, `${ICONS.features} ${t.wanted}`, `${ICONS.capabilities} ${t.capabilities}`));
     return 0;
   }
   const L = await import("../../lists.ts");
@@ -52,7 +52,7 @@ export const command: Command = {
   aspects: { unfiled: "here", unpinned: "here", unmapped: "here" },
   summary: "the feature map with the register rolled up onto it",
   usage: [
-    "atlas [--short | --json]              where the work is on the feature map: each part's delivered and open items (--short: one line)",
+    "atlas [--short | --json]              where the work is on the feature map: each part's done and open items (--short: one line)",
     "atlas [NAME] [--all]                  one part of the map, or unfiled (no item filed), unpinned (no test proves a claim), unmapped",
     "atlas [--all] [--items] [--open] [--depth N]   the whole map, every heading and capability; --items with their items and pins",
   ],

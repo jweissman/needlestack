@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { renderComment } from "./ci.ts";
 import { tidy } from "./tidy.ts";
 
@@ -41,7 +41,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("open is one number in every report, and what is held is said beside it, never in it (NS-816)", () => {
   expect(hs("stats", "register")).toContain("9 work items · 6 open · 2 held · 0 active · 1 closed");
-  expect(hs("atlas")).toContain("1 delivered, 6 open, 2 held");
+  expect(hs("atlas")).toContain("1 items done, 6 open, 2 held");
   expect(hs("atlas", "--all")).toContain("(6 open, 2 held)");
   expect(hs("tidy", "ownerless")).toContain("6 items with no owner");
   expect(hs("kanban")).toMatch(/open +6 items/);
@@ -87,9 +87,18 @@ test("a provider's pins count wherever pins do: what leans on one test, what has
   expect(hs("tutor")).toMatch(/in-use +register · atlas and pins/);
 });
 
+test("done is of every item, delivered is of what was asked for, and a file that holds no number is not one of held numbers (NS-851)", () => {
+  expect(hs("atlas", "clock")).toContain("1 of 2 done"); // both are defects
+  expect(hs("atlas")).not.toContain("delivered");
+  expect(hs("readiness", "clock")).not.toContain("1 of 2");
+  // census.json holds ids.
+  expect(hs("baselines")).toStartWith(`BASELINES  ${basename(root)} · 0 files of held numbers, and 1 that holds none`);
+});
+
 test("a report of nothing says so: no tick over no ratchet, no verdict that holds over no observation, no list of the whole register (NS-818)", () => {
   expect(hs("ratchets")).toStartWith("no ratchet is declared, so none was measured: hs ratchet add");
   expect(at(root, "ratchets").code).toBe(0);
+  expect(hs("stats", "gates")).not.toContain("ratchets"); // of nothing measured there is no tick (NS-851)
   expect(hs("repo", "tasks")).toStartWith("no tasks declared:");
   expect(hs("epics", "uncovered")).toStartWith("EPICS  none declared:");
   const comment = renderComment({ base: "abcdef0123", changed: ["a.ts"], pins: [], ratchets: [], items: [] });

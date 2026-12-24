@@ -288,6 +288,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   })();
   const gates = [...last.values()]
     .filter((e) => !e.capability.startsWith("register") && e.origin !== "observation")
+    // Its receipt says passed, of nothing: no ratchet is declared, so none was measured (NS-851).
+    .filter((e) => e.capability !== "ratchets" || !Array.isArray(e.digest.ratchets) || e.digest.ratchets.length > 0)
     .sort((a, b) => b.finished_at.localeCompare(a.finished_at))
     .map((e) => ({
       capability: e.capability,

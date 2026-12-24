@@ -27,7 +27,7 @@ const ids = (all: string[], n = 4) => `${all.slice(0, n).join(" ")}${all.length 
 async function why(c: Capability): Promise<string[]> {
   const { heldBy, plural } = await import("../../readiness.ts");
   const lesser = c.lesser_defects ? `${plural(c.lesser_defects, "lesser defect")} open` : "";
-  const delivered = `${c.delivered} of ${c.asked} delivered`;
+  const delivered = `${c.delivered} of ${c.asked} asked for delivered`;
   const open = c.open_ids.length ? `open: ${ids(c.open_ids)}` : "";
   const by: Record<State, string[]> = {
     broken: [c.urgent ? `open P0/P1: ${ids(c.urgent_ids)}` : "", c.failing ? `${c.failing === 1 ? "pin does" : "pins do"} not hold: ${ids(c.failing_ids)}` : "", delivered],

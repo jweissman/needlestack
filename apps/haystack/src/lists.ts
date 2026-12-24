@@ -42,8 +42,9 @@ type Node = AtlasView["nodes"][number];
 /** The words of hs atlas that are not the name of a part of the map. */
 export const ATLAS_WORDS = ["unfiled", "unpinned", "unmapped"];
 
-const delivered = (r: Node["rollup"]) => r.closed - r.refused;
-const says = (r: Node["rollup"]) => (r.items - r.refused ? `${share(delivered(r), r.items - r.refused, "delivered")} · ${r.open ? `${r.open} open` : "none open"}${r.held ? `, ${r.held} held` : ""}` : "nothing filed");
+/** Items of every kind that are done, defects too, as hs register epics counts them; "delivered" is what hs readiness says of what was asked for (NS-851). */
+const done = (r: Node["rollup"]) => r.closed - r.refused;
+const says = (r: Node["rollup"]) => (r.items - r.refused ? `${share(done(r), r.items - r.refused, "done")} · ${r.open ? `${r.open} open` : "none open"}${r.held ? `, ${r.held} held` : ""}` : "nothing filed");
 const flat = (nodes: Node[]): Node[] => nodes.flatMap((n) => [n, ...flat(n.children)]);
 const leaves = (nodes: Node[]) => flat(nodes).flatMap((n) => n.capabilities);
 const pinned = (c: Node["capabilities"][number]) => !!(c.pins?.length || c.provided?.length);
@@ -67,7 +68,7 @@ export function atlasFrame(v: AtlasView, root: string): Frame {
   const sections = v.nodes.flatMap((n) => (n.children.length ? n.children : [n]));
   const [shown, more] = rows(byOpen(sections.length <= FEW + 1 ? sections : v.nodes), "atlas --all");
   const bare = leaves(v.nodes).filter((c) => !pinned(c)).length;
-  return frame("ATLAS", root, `${t.closed - t.refused} delivered, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
+  return frame("ATLAS", root, `${t.closed - t.refused} items done, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
     lede: v.stale ? [`⚠ ${title(v.stale, 100)}`] : [],
     aspects: [
       ...shown.map((n) => ({ name: names.get(n)!, value: says(n.rollup) })),
@@ -329,7 +330,9 @@ const MEANS: Record<string, string> = { checked: "a ratchet checks", unchecked: 
 export function baselinesFrame(root: string, files: HeldFile[]): Frame {
   if (!files.length) return { name: "BASELINES", about: "no baseline, ratchet or census files found (**/*{baseline,ratchet,census}*.json)", aspects: [] };
   const g = groups(files);
-  return frame("BASELINES", root, `${count(files.length, "file")} of held numbers`, {
+  // A list of names or a map of ids is kept the same way and holds no number (NS-851).
+  const none = files.filter((f) => f.valid && !f.held.length).length;
+  return frame("BASELINES", root, `${count(files.length - none, "file")} of held numbers${none ? `, and ${none} that hold${none === 1 ? "s" : ""} none` : ""}`, {
     aspects: [
       ...(g.invalid.length ? [{ name: "invalid", value: `${g.invalid.length} not valid JSON`, lines: listed(g.invalid, (f) => f.path, "baselines invalid --all", { most: 3 }) }] : []),
       { name: "checked", value: g.checked.length ? `${g.checked.length} that a ratchet checks` : "none: no ratchet reads any of them" },

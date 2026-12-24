@@ -315,7 +315,7 @@ hs lint — can every downstream tool read the register and atlas?
 ```
 hs atlas — the feature map with the register rolled up onto it
 
-  hs atlas [--short | --json]              where the work is on the feature map: each part's delivered and open items (--short: one line)
+  hs atlas [--short | --json]              where the work is on the feature map: each part's done and open items (--short: one line)
   hs atlas [NAME] [--all]                  one part of the map, or unfiled (no item filed), unpinned (no test proves a claim), unmapped
   hs atlas [--all] [--items] [--open] [--depth N]   the whole map, every heading and capability; --items with their items and pins
 

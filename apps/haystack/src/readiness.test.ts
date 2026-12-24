@@ -255,6 +255,6 @@ test("a retired capability is not counted, and is listed as retired; one with so
   expect(Object.fromEntries(got.capabilities.map((c: { id: string; state: string }) => [c.id, c.state]))).toEqual({ sums: "ready", lobby: "retired", page: "unbegun", room: "broken" });
   expect([got.ready, got.asked_for]).toEqual([1, 2]);
   expect(r.hs("readiness", "capabilities").out).toMatch(/\n {2}retired +1 +gone, and on the map only for its history; not counted: lobby\n/);
-  expect(r.hs("readiness", "retired").out).toMatch(/lobby +Lobby · 1 of 1 delivered before it went/);
+  expect(r.hs("readiness", "retired").out).toMatch(/lobby +Lobby · 1 of 1 asked for delivered before it went/);
   expect(r.hs("readiness", "lobby").out).toContain("nothing: it is retired");
 });
