@@ -573,6 +573,8 @@ export async function readRegister(root: string, config: RegisterConfig = {}, pr
 const notRead = new Map<string, string>();
 /** Providers that a read of this command found no items from, each with why (NS-797): what was answered leaves them out. */
 export const unreadProviders = (): string[] => [...notRead.values()];
+/** A read found nothing from this provider, and why; or it found something (no `why`). The feature map's read says so too (NS-827). */
+export const providerRead = (name: string, why?: string): void => void (why === undefined ? notRead.delete(`provider:${name}`) : notRead.set(`provider:${name}`, `provider:${name}: ${why}`));
 
 async function readRegisterNow(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   counted("register");

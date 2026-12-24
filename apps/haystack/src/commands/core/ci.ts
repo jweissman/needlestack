@@ -53,6 +53,7 @@ async function ciRun(call: Call): Promise<number | undefined> {
     ratchets: await measureRatchets(ctx),
     items: ci.registerChanges([...ci.registerAt(root, ctx.config.register ?? {}, base), ...provided], items, ci.commitMessages(root, base)),
     ...(uncompared ? { uncompared } : {}),
+    ...(silent ? { unread: `the provider ${silent.provider}: ${silent.fault}` } : {}),
     unclaimed: (await (await import("../../assess.ts")).gather(ctx, { base })).unclaimed,
   };
   const pulls = await import("../../pulls.ts");

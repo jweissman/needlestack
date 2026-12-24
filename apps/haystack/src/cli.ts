@@ -31,6 +31,12 @@ const SAYS_UNREAD = new Set(["next", "doctor", "attention"]);
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
 
+let mayMiss = false;
+/** NS-797: an answer about a register that was not read says so, whichever command gave it, and also a refusal: "no item X" may be only that (NS-827). */
+const sayUnread = () => {
+  if (mayMiss) for (const u of unreadProviders()) console.error(`hs: the register was not read, so what is above leaves it out: ${u}; hs verify runs the provider`);
+};
+
 /** One line for a word that is no command (NS-326): the nearest command or commands, if any, and where the list is. */
 function unknownCommand(word: string, what = "command"): string {
   const near = nearestCommands(COMMANDS, word);
@@ -163,9 +169,9 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
+      mayMiss = (["show", "plan"].includes(command.mode) || (command.name === "assess" && (call.json || call.o.flags.has("ids")))) && !SAYS_UNREAD.has(command.name);
     }
-    // NS-797: an answer about a register that was not read says so, whichever command gave it; those that say it themselves do not twice.
-    if (["show", "plan"].includes(command.mode) && code === 0 && !SAYS_UNREAD.has(command.name)) for (const u of unreadProviders()) console.error(`hs: the register was not read, so what is above leaves it out: ${u}; hs verify runs the provider`);
+    if (code !== undefined) sayUnread();
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {
@@ -210,5 +216,6 @@ try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
   console.error(`hs: ${said(error)}`);
+  sayUnread();
   process.exitCode = 2;
 }

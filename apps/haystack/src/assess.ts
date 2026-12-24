@@ -57,6 +57,8 @@ export interface Assessment {
   affected: Affected[];
   /** The specs of the promises affected and not proved: what --ids prints. */
   must_run: string[];
+  /** Providers with nothing that can be read here, and why: what their promises are is not known, so neither is what is affected (NS-827). */
+  unread?: string[];
   /** Changed code that no proof reaches. */
   unclaimed: string[];
   /** Changed code we cannot trace (no import reader for its language): named, not judged. */
@@ -250,7 +252,8 @@ const SHOWN = 8;
 /** The assessment for a person: what it may affect, what proves it, what ran, what nothing covers, what to do. */
 export function renderAssessment(a: Assessment): string {
   const out = [`Change since ${a.base.slice(0, 7)}: ${a.changed.length} file${a.changed.length === 1 ? "" : "s"}`, ""];
-  if (!a.affected.length) out.push("No promise's proof is touched by this change.");
+  if (a.unread) out.push(...a.unread.map((u) => `Not known: what it affects of the promises of ${u}`));
+  if (!a.affected.length) out.push(...(a.unread ? [] : ["No promise's proof is touched by this change."]));
   else {
     out.push(`Promises it may affect (${a.affected.length})`);
     // Those with one reason are said together, a few of them, and the reason once.
@@ -268,7 +271,7 @@ export function renderAssessment(a: Assessment): string {
   for (const g of a.generated ?? []) out.push("", `Generated: ${g.files.join(", ")}`, `  written by \`${g.command}\`: change what it reads and run it again; an edit made here is lost when it next runs`);
   if (a.lanes) out.push("", ...renderLanes(a.lanes));
   const open = a.affected.filter((x) => x.state !== "proved").length;
-  out.push("", open ? `Next: ${a.next.join("  ·  ")}   (${open} not proved at this revision)` : a.affected.length ? "Every affected promise is proved at this revision." : "Nothing to run.");
+  out.push("", open ? `Next: ${a.next.join("  ·  ")}   (${open} not proved at this revision)` : a.affected.length ? "Every affected promise is proved at this revision." : a.unread ? "Next: hs verify, which runs the provider" : "Nothing to run.");
   return out.join("\n");
 }
 
@@ -278,7 +281,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const { askOfChange, baseRef, changedFiles, mergeBase } = await import("./ci.ts");
   await askOfChange(ctx.root, baseRef(opts.base));
   const { readAtlas } = await import("./facts.ts");
-  const { readRegister } = await import("./register.ts");
+  const { readRegister, unreadProviders } = await import("./register.ts");
   const { leadsOf } = await import("./leads.ts");
   const { readings } = await import("./measure.ts");
   const { runAtlasPins, runName, pinReadingMatches } = await import("./pins.ts");
@@ -327,12 +330,14 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
     // Never offer the plain run when nothing affected may run here.
     return { ...a, lanes, next: a.next.filter((n) => n !== "hs assess --run").concat(local) };
   };
-  const first = withLanes(answer());
+  const unread = unreadProviders();
+  const known = (a: Assessment): Assessment => (unread.length ? { ...a, unread, next: ["hs verify", ...a.next.filter((n) => n !== "hs verify")] } : a);
+  const first = known(withLanes(answer()));
   if (!opts.run) return first;
   // Run only the proofs that matter: the affected promises not yet proved at this revision, and never one the lanes defer.
   const allowed = first.lanes ? new Set(first.lanes.local.map((l) => l.file)) : undefined;
   const byId = new Map(promises.map((p) => [p.id, p]));
   const want = new Set(first.affected.filter((a) => a.state !== "proved" && !a.provider && (!allowed || byId.get(a.id)!.proofs.every((p) => allowed.has(p.file)))).map((a) => a.id));
   if (want.size) await runAtlasPins(ctx.root, atlas, ctx.revision, (_cap, pin) => want.has(pin.id));
-  return withLanes(answer());
+  return known(withLanes(answer()));
 }

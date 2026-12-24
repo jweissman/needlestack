@@ -10,7 +10,7 @@ async function assessRun(call: Call): Promise<number | undefined> {
   const { gather, renderAssessment } = await import("../../assess.ts");
   const a = await gather(ctx, { base: one(o, "base"), run: o.flags.has("run") });
   console.log(json ? JSON.stringify(a, null, 2) : renderAssessment(a));
-  return a.affected.some((x) => x.state === "failed") ? 1 : 0;
+  return a.unread || a.affected.some((x) => x.state === "failed") ? 1 : 0;
 }
 
 export const command: Command = {

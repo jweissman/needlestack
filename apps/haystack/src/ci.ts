@@ -32,6 +32,8 @@ export interface CiReport {
   items: RegisterChange[];
   /** Why the register was not compared with the base (NS-802): then `items` holds only those a commit names. */
   uncompared?: string;
+  /** The provider that gives nothing to read here, and why: its pins and items are not in the report, so it cannot say that all holds (NS-827). */
+  unread?: string;
   /** Changed code no promise's proof reaches (NS-321, hs assess). */
   unclaimed?: string[];
 }
@@ -141,9 +143,11 @@ export function renderComment(r: CiReport): string {
   const e = evidenceOf(r);
   const outcome = outcomeOf(e.verdicts);
   // Nothing judged is not something that held (NS-818).
-  const out = [MARKER, e.observations.length ? `### ${outcome === "holds" ? "✓" : outcome === "unknown" ? "?" : "✗"} Haystack` : "### Haystack: nothing to judge", "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
+  const mark = outcome === "fails" ? "✗" : outcome === "holds" && !r.unread ? "✓" : "?";
+  const out = [MARKER, r.unread ? `### ${mark} Haystack: the register was not read` : e.observations.length ? `### ${mark} Haystack` : "### Haystack: nothing to judge", "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
   out.push("**Touched pins**", "");
-  if (!r.pins.length) out.push("No pin's proving test changed.", "");
+  if (r.unread) out.push(`Not known: ${r.unread}`, "");
+  if (!r.pins.length) out.push(...(r.unread ? [] : ["No pin's proving test changed.", ""]));
   else {
     out.push("| | pin | claim |", "| --- | --- | --- |");
     out.push(...first(r.pins, (p) => `| ${p.holds ? "✓" : "✗"} | \`${p.name}\` | ${cell(p.claim)}${p.detail.length ? ` — ${cell(p.detail.join("; "))}` : ""} |`, (p) => !p.holds), "");

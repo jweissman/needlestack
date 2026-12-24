@@ -22,7 +22,7 @@ import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, selectProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
-import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
+import { providerRead, readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
   revision: string;
@@ -220,6 +220,7 @@ async function readAtlasNow(root: string, config: HaystackConfig, items: Paramet
   counted("atlas");
   await freshenProvided(root, config);
   const selected = selectProviders(root, providersOf(config).map(([name]) => name));
+  for (const s of selected) providerRead(s.provider, s.result ? undefined : s.fault);
   const results = selected.flatMap((s) => (s.result ? [s.result] : []));
   const provisional = selected.filter((s) => s.basis === "provisional").map((s) => s.provider);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
