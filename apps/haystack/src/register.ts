@@ -576,6 +576,10 @@ export const unreadProviders = (): string[] => [...notRead.values()];
 /** A read found nothing from this provider, and why; or it found something (no `why`). The feature map's read says so too (NS-827). */
 export const providerRead = (name: string, why?: string): void => void (why === undefined ? notRead.delete(`provider:${name}`) : notRead.set(`provider:${name}`, `provider:${name}: ${why}`));
 
+const lostSources = new Map<string, string>();
+/** Register files that a read of this command found gone or unreadable, each with what brings it back: what was answered leaves them out. */
+export const unreadSources = (): string[] => [...lostSources.values()];
+
 async function readRegisterNow(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   counted("register");
   const rows: RegisterRow[] = [];
@@ -616,6 +620,7 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   const facts = normalize(rows, config);
   facts.faults.push(...unread);
   facts.partial = partial;
+  for (const p of partial) lostSources.set(p.source, `${p.source} is ${p.why}: ${p.restore}`);
   return facts;
 }
 

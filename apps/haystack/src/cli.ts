@@ -18,7 +18,7 @@ import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
-import { unreadProviders } from "./register.ts";
+import { unreadProviders, unreadSources } from "./register.ts";
 import { IDEAS, START, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
@@ -117,7 +117,7 @@ async function inJson(command: Command, root: string, report: string, strict: bo
     console.log = log;
     if (answer !== undefined) {
       const { about = [], ...known } = takeTold();
-      const gaps = unreadProviders();
+      const gaps = [...unreadProviders(), ...unreadSources()];
       const e: Envelope = { report, about: [basename(resolvePath(root)), ...about], at: { revision: headOf(root) }, ...known, ...(gaps.length ? { gaps } : {}) };
       log(done ? enveloped(answer, e) : answer);
     }

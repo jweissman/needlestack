@@ -51,8 +51,8 @@ async function statsReport(call: Call): Promise<number | undefined> {
     // Keyed by what is there now: reading the repository may itself refresh git's index, which is no change in what was read.
     kept = key && statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
     // An answer made without the register is never kept: served again it would not say so, since only the read that failed knows (NS-842).
-    const { unreadProviders } = await import("../../register.ts");
-    if (!unreadProviders().length) writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
+    const { unreadProviders, unreadSources } = await import("../../register.ts");
+    if (!unreadProviders().length && !unreadSources().length) writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
   }
   const { stats: s, mission, sprint: sp } = data;
   const { summaryFrame, summaryShort, SECTIONS, render } = await import("../../stats.ts");
