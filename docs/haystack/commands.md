@@ -220,7 +220,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   hs register issues [--refresh] [--json]   the open GitHub issues no item answers, then those items came from (--refresh asks GitHub, and keeps what it said)
   hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
   hs register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags
-  hs register merge [--json] [--ratchet lower|higher] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused) into OURS; exit 1 on a conflict (docs/haystack/register.md)
+  hs register merge [--json] [--ratchet lower|higher [--bar FILE|REV:PATH]] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused, unless it is no weaker than the trunk's, --bar) into OURS; exit 1 on a conflict (docs/haystack/register.md)
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply

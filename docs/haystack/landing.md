@@ -179,7 +179,7 @@ file: `does not apply on the batch with rebase-ff: test/traces.test.ts`. Where t
 "doc/**/*.feature" = "union"            # both sides' lines
 "test/fixtures/**" = "lane"             # the file of the lane being landed
 "feature-map.md" = "trunk"              # what trunk and the lanes before it have
-"ratchets.json" = "hs register merge --json --ratchet lower %O %A %B"   # a command: base, batch, lane; the result goes in %A
+"ratchets.json" = "hs register merge --ratchet lower --bar main:ratchets.json %O %A %B"   # a command: base, batch, lane; the result goes in %A
 "web/bundle.js" = "make: bun scripts/build-web.ts"                      # a generated file, and what writes it
 ```
 

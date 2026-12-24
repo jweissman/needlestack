@@ -139,40 +139,50 @@ export async function registerMerge(basePath: string, oursPath: string, theirsPa
 // NS-560: the same driver for JSON sources. Objects merge key by key, arrays whose elements all have an `id` merge by id, and any
 // other value is a leaf: one side changed it, take it; both changed it differently, a conflict naming the path (ours stays).
 // Ratchet mode (a baseline file; numbers only): a side that weakened a number below the base is refused, and when both moved it the stricter wins. `strict` is "lower" (violations, errors) or "higher" (coverage) for what is stricter.
+// A record that has a `direction` of its own, "min" (it only falls) or "max" (it only rises), is judged by that, whatever `strict` says (NS-828).
+// `bar` is the file as the trunk has it (NS-826): a number weaker than the base but no weaker than the bar is no weakening. The trunk ruled it, or the
+// branch gives back part of what it had itself tightened. In a rebase the base is the branch's own parent, which says neither.
 type J = unknown;
 const isObj = (v: J): v is Record<string, J> => !!v && typeof v === "object" && !Array.isArray(v);
 const keyed = (v: J): v is Record<string, J>[] => Array.isArray(v) && v.every((x) => isObj(x) && x.id !== undefined);
 
-export function mergeJson(base: J, ours: J, theirs: J, strict?: "lower" | "higher"): { value: J; conflicts: string[] } {
+export function mergeJson(base: J, ours: J, theirs: J, strict?: "lower" | "higher", bar?: { value: J }): { value: J; conflicts: string[] } {
   const conflicts: string[] = [];
   const same = (a: J, b: J) => JSON.stringify(a) === JSON.stringify(b);
-  const go = (b: J, o: J, t: J, path: string): J => {
+  const DIRECTION = { min: "lower", max: "higher" } as const;
+  const directionOf = (v: J) => (isObj(v) && Object.hasOwn(DIRECTION, String(v.direction)) ? DIRECTION[v.direction as "min"] : undefined);
+  const go = (b: J, o: J, t: J, path: string, strict: "lower" | "higher" | undefined, main: J): J => {
     const worse = (x: number, y: number) => (strict === "lower" ? x > y : x < y);
     if (strict && typeof b === "number") {
-      const side = [["ours", o], ["theirs", t]].find(([, v]) => typeof v === "number" && worse(v, b));
+      const side = [["ours", o], ["theirs", t]].find(([, v]) => typeof v === "number" && worse(v, b) && !(bar && (typeof main !== "number" || !worse(v, main))));
       if (side) {
-        conflicts.push(`${path}: ${side[0]} weakened it from ${b} to ${side[1]} (${strict} is stricter): a weakened value is refused`);
+        conflicts.push(`${path}: ${side[0]} weakened it from ${b} to ${side[1]} (${strict} is stricter${typeof main === "number" ? `; the bar is ${main}` : ""}): a weakened value is refused`);
         return o;
       }
     }
-    if (same(o, t) || same(b, t)) return o;
-    if (same(b, o)) return t;
+    // A ledger's records are looked into even where one side left them alone: the numbers in the other's are still judged.
+    const within = strict && ((isObj(o) && isObj(t)) || (keyed(o) && keyed(t)));
+    if (!within && (same(o, t) || same(b, t))) return o;
+    if (!within && same(b, o)) return t;
     if (strict && typeof o === "number" && typeof t === "number") return worse(o, t) ? t : o;
     if (isObj(o) && isObj(t)) {
       const bb = isObj(b) ? b : {};
+      const own = strict && [b, o, t].map(directionOf).filter((d) => d !== undefined);
+      if (own && new Set(own).size > 1) return conflicts.push(`${path}: its direction differs between the sides`), o;
+      const mm = isObj(main) ? main : {};
       const out: Record<string, J> = {};
       for (const k of new Set([...Object.keys(o), ...Object.keys(t)])) {
-        const v = go(bb[k], o[k], t[k], path ? `${path}.${k}` : k);
+        const v = go(bb[k], o[k], t[k], path ? `${path}.${k}` : k, own?.[0] ?? strict, mm[k]);
         if (v !== undefined) out[k] = v;
       }
       return out;
     }
     if (keyed(o) && keyed(t) && (b === undefined || keyed(b))) {
       const ids = (a: Record<string, J>[]) => new Map<string, J>(a.map((x) => [String(x.id), x]));
-      const [bm, om, tm] = [ids(keyed(b) ? b : []), ids(o), ids(t)];
+      const [bm, om, tm, mm] = [ids(keyed(b) ? b : []), ids(o), ids(t), ids(keyed(main) ? main : [])];
       const out: J[] = [];
       for (const id of new Set([...om.keys(), ...tm.keys()])) {
-        const v = go(bm.get(id), om.get(id), tm.get(id), `${path}[${id}]`);
+        const v = go(bm.get(id), om.get(id), tm.get(id), `${path}[${id}]`, strict, mm.get(id));
         if (v !== undefined) out.push(v);
       }
       return out;
@@ -180,14 +190,23 @@ export function mergeJson(base: J, ours: J, theirs: J, strict?: "lower" | "highe
     conflicts.push(`${path || "(root)"}: both sides changed it`);
     return o;
   };
-  return { value: go(base, ours, theirs, ""), conflicts };
+  return { value: go(base, ours, theirs, "", strict, bar?.value), conflicts };
 }
 
-/** hs register merge --json [--ratchet lower|higher] BASE OURS THEIRS: JSON as the file had it (2 spaces, final newline). */
-export async function jsonMerge(basePath: string, oursPath: string, theirsPath: string, strict?: string): Promise<number> {
+/** A file, or a file as git has it at a revision: origin/main:ratchets.json. */
+async function barAt(at: string): Promise<J> {
+  if (await Bun.file(at).exists()) return JSON.parse(await Bun.file(at).text()) as J;
+  const r = Bun.spawnSync(["git", "show", at], { stdin: "ignore", stderr: "ignore" });
+  if (r.exitCode !== 0) throw new Error(`--bar ${at}: no such file, and git has none by that name (REVISION:PATH)`);
+  return JSON.parse(r.stdout.toString()) as J;
+}
+
+/** hs register merge --json [--ratchet lower|higher [--bar FILE|REVISION:PATH]] BASE OURS THEIRS: JSON as the file had it (2 spaces, final newline). */
+export async function jsonMerge(basePath: string, oursPath: string, theirsPath: string, strict?: string, bar?: string): Promise<number> {
   if (strict !== undefined && strict !== "lower" && strict !== "higher") throw new Error("--ratchet lower|higher: which direction is stricter");
+  if (bar !== undefined && strict === undefined) throw new Error("--bar says what a ratchet may not fall below: it goes with --ratchet lower|higher");
   const [b, o, t] = await Promise.all([basePath, oursPath, theirsPath].map(async (p) => JSON.parse(await Bun.file(p).text()) as J));
-  const m = mergeJson(b, o, t, strict);
+  const m = mergeJson(b, o, t, strict, bar === undefined ? undefined : { value: await barAt(bar) });
   await Bun.write(oursPath, `${JSON.stringify(m.value, null, 2)}\n`);
   for (const c of m.conflicts) console.error(`hs register merge: ${c}`);
   return m.conflicts.length ? 1 : 0;

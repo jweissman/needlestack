@@ -119,14 +119,21 @@ stderr, ours kept). Output is 2-space JSON with a final newline. For a baseline
 file, `--ratchet lower` (or `higher`, for a bar that rises) also takes the
 stricter of two moved numbers and refuses a weakening against the base, from
 either side, one side alone included (exit 1; the path, both values and the
-side are named, and a person resolves it). Kyrie's `ratchet-merge.ts` does the
-same.
+side are named, and a person resolves it). A record with a `direction` of its
+own is judged by that, whatever the flag says: `min` may only fall, `max` may
+only rise.
+
+In a rebase the base is the branch's own parent, so a number the trunk itself
+loosened would stop every branch forked before. `--bar` names the file as the
+trunk has it, and a value no weaker than the trunk's is then no weakening:
+`--bar origin/main:%P` in a git driver (`%P` is the path), or
+`--bar main:ratchets.json` in `[land.merge]`.
 
 ```sh
 git config merge.hs-json.name "hs register merge --json"
 git config merge.hs-json.driver "hs register merge --json %O %A %B"
 git config merge.hs-ratchet.name "hs register merge --ratchet lower"
-git config merge.hs-ratchet.driver "hs register merge --ratchet lower %O %A %B"
+git config merge.hs-ratchet.driver "hs register merge --ratchet lower --bar origin/main:%P %O %A %B"
 printf '%s\n' "features.json merge=hs-json" "ratchets.json merge=hs-ratchet" >> .gitattributes
 ```
 
