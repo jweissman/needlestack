@@ -4,10 +4,11 @@ import { openWork } from "../../effective.ts";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readRegister } from "../../register.ts";
+import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
 import type { Call } from "../registry.ts";
 
-export async function sprintRun(call: Call): Promise<number | undefined> {
+export async function sprintRun(call: Call): Promise<Report | number | undefined> {
   const { o, json, subject, action } = call;
   const ctx = await call.context();
   // Work streams and sprints (sprint.ts): the register by stream, a sprint by severity × prevalence.
@@ -24,7 +25,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   // Nothing declared is an answer, as it is for epics and initiatives; a stream asked for by name is not there.
   const named = o.words[subject === "streams" ? 1 : 2];
   if (!streams.length && (subject === "streams" || action === "streams") && (!named || named === "unsorted"))
-    return console.log(json ? JSON.stringify({ streams: [], unsorted: [], next: hint }) : `STREAMS  none declared: ${hint}`), 0;
+    return { page: json ? JSON.stringify({ streams: [], unsorted: [], next: hint }) : `STREAMS  none declared: ${hint}` };
   if (!streams.length) throw new Error(`no streams: ${hint}`);
   const which = S.streamOf(streams, ctx.config.health);
   if (subject === "streams" || action === "streams") {
@@ -34,17 +35,16 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const name = o.words[subject === "streams" ? 1 : 2];
     const named = out.find((s) => s.name === name);
     if (name !== undefined && !named && name !== S.UNSORTED) throw new Error(`hs streams does not take "${name}"\n  it takes: ${[...out.map((s) => s.name), S.UNSORTED].join(" · ")}`);
-    if (json) console.log(JSON.stringify({ streams: name === undefined ? out : named ? [named] : [], unsorted: named ? [] : unsorted.map((i) => i.id) }, null, 2));
-    else if (name !== undefined || !o.flags.has("all")) {
+    const data = { streams: name === undefined ? out : named ? [named] : [], unsorted: named ? [] : unsorted.map((i) => i.id) };
+    if (name !== undefined || !o.flags.has("all")) {
       const L = await import("../../lists.ts");
-      const { show } = await import("../../frame.ts");
       const words = [...out.map((s) => s.name), S.UNSORTED];
-      show(name === undefined ? L.streamsFrame(ctx.root, out, unsorted) : L.streamWord(ctx.root, name, named?.where, open.filter((i) => which(i) === name), o.flags.has("all")), { name: "streams", aspects: Object.fromEntries(words.map((w) => [w, "here"])) });
-    } else {
-      for (const s of out) console.log(`${s.name.padEnd(14)} ${String(s.open).padStart(3)} open  ${s.about ?? ""}\n${" ".repeat(19)}where ${s.where}`);
-      if (unsorted.length) console.log(`${S.UNSORTED.padEnd(14)} ${String(unsorted.length).padStart(3)} open  ${unsorted.slice(0, 12).map((i) => i.id).join(" ")}${unsorted.length > 12 ? " …" : ""}`);
+      const page = name === undefined ? L.streamsFrame(ctx.root, out, unsorted) : L.streamWord(ctx.root, name, named?.where, open.filter((i) => which(i) === name), o.flags.has("all"));
+      return { data, page, of: { name: "streams", aspects: Object.fromEntries(words.map((w) => [w, "here"])) } };
     }
-    return 0;
+    const lines = out.map((s) => `${s.name.padEnd(14)} ${String(s.open).padStart(3)} open  ${s.about ?? ""}\n${" ".repeat(19)}where ${s.where}`);
+    if (unsorted.length) lines.push(`${S.UNSORTED.padEnd(14)} ${String(unsorted.length).padStart(3)} open  ${unsorted.slice(0, 12).map((i) => i.id).join(" ")}${unsorted.length > 12 ? " …" : ""}`);
+    return { data, page: lines.join("\n") };
   }
   const ranked = async () => {
     const lookalikes = new Map<string, number>();

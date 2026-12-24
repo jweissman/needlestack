@@ -1,8 +1,9 @@
 import { readRegister } from "../../register.ts";
+import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function punchlistRun(call: Call): Promise<number | undefined> {
+async function punchlistRun(call: Call): Promise<Report> {
   const { o, json } = call;
   const word = call.action;
   if (word !== undefined && json) throw new Error("--json takes no word here: hs punchlist --json is the whole list");
@@ -18,13 +19,11 @@ async function punchlistRun(call: Call): Promise<number | undefined> {
     atlas: (await (await import("../../facts.ts")).readAtlas(ctx.root, ctx.config, facts.items)).atlas,
     firstSeen: new Map([...history].map(([id, h]) => [id, h.firstSeen])),
   });
-  if (json) return console.log(JSON.stringify(list, null, 2)), 0;
   const held = heldDefects(facts.items, kinds);
   const whole = o.flags.has("all");
-  if (word === undefined && (whole || o.flags.has("why"))) return console.log(renderPunchlist(list, { why: o.flags.has("why"), held })), 0;
+  if (word === undefined && (whole || o.flags.has("why"))) return { data: list, page: renderPunchlist(list, { why: o.flags.has("why"), held }) };
   const L = await import("../../lists.ts");
-  const { show } = await import("../../frame.ts");
-  return show(word === undefined ? L.punchlistFrame(ctx.root, list, held) : L.punchlistWord(ctx.root, word, list, held, whole), command);
+  return { data: list, page: word === undefined ? L.punchlistFrame(ctx.root, list, held) : L.punchlistWord(ctx.root, word, list, held, whole), of: command };
 }
 
 export const command: Command = {
