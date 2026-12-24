@@ -1,6 +1,6 @@
 # One envelope, five kinds of answer, eight widgets
 
-2026-12-24. Proposed. The owner: "structured/uniform/regular TUI output, maybe a uniform command envelope, more structured dashboards and reports
+2026-12-24. Accepted, with the two decisions at the end. The owner: "structured/uniform/regular TUI output, maybe a uniform command envelope, more structured dashboards and reports
 with widgets". It builds on [the frame](2026-12-23-terminal-frame.md), which gave reports one shape on the screen. What is missing is one shape
 underneath: today a command formats strings, prints them, and separately decides what its `--json` is.
 
@@ -128,9 +128,8 @@ What it must not become: a second place to compute. A panel only asks; a number 
 
 ## In what order
 
-1. **NS-843** (done) Refuse or answer `--json` on those seven.
-2. **NS-844** One bar (`share`), one title order (NAME, repository, the rest) and a test that reads every report's first line: done. The other widgets come with step 4, as the
-   reports that hold them move. No JSON changes.
+1. **NS-843** Refuse or answer `--json` on those seven.
+2. **NS-844** The widgets, one bar, one title order, and a test that reads every report's first line. No JSON changes.
 3. **NS-845** The `hs` key on every `--json`, and the nine arrays, with one contract test over all commands. The native hs answers some of these, so its parity gate moves in step.
 4. **NS-846** Commands return a `Report`, a kind at a time: lists first, as most of them share `lists.ts` already. A ratchet counts the calls of `console.log` outside the drawing (366 today) and may only fall.
 5. **NS-847** Dashboards, and `draw` on a `[report.NAME]`.
@@ -143,7 +142,10 @@ Steps 1 and 2 are worth doing whatever becomes of the rest. Step 4 is the long o
 - **`parts` in `--json`.** Programs want the facts, not their arrangement. The local page can ask for them when there is one.
 - **Colour or boxes around panels.** A heading and the column do it, and they survive a pipe.
 
-## What to decide
+## What was decided
 
-- The nine arrays: break them once in v0.5.0 (proposed), or only behind `--json=2`.
-- `hs stats NAME` for a dashboard (proposed), or a command of its own.
+The owner left both to our judgment on 24 December.
+
+- **The nine arrays change once, in v0.5.0**, to `{ hs, rows }`. A second format behind `--json=2` would have to be kept and tested for as long as anyone used the first.
+  The release notes name the nine and show the one change a caller makes (`.[]` becomes `.rows[]`).
+- **A dashboard is `hs stats NAME`**, not a command of its own: `stats` is already the page of panels, and there are too many commands (NS-839).
