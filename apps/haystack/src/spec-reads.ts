@@ -202,7 +202,7 @@ const temps = [...new Set([get("node:os").tmpdir(), "/tmp"].flatMap((d: string) 
 /** Whether a path is in a directory of the spec's own: a temporary one, not under the repository. */
 const mine = (p: string) => under(resolve(p), temps) && !under(resolve(p), [root, real(root)]);
 /** What git can be asked again: about the repository, and for a setting, which a test's setup asks before every spec (NS-879). proofs.ts has the same. */
-const QUESTIONS = /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/;
+const QUESTIONS = /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|diff --quiet|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/;
 /** Where git finds the user's settings: asked again, it is asked with those hs has. */
 const SETTINGS_AT = ["HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"];
 /** What git does in a directory of the spec's own, reading nothing else. */

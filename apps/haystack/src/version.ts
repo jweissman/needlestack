@@ -26,7 +26,8 @@ export function toolVersion(): ToolVersion {
   const stamped = archived(home);
   if (stamped) return (known = { name: "hs", version, revision: stamped });
   const r = Bun.spawnSync(["git", "rev-parse", "--short=7", "HEAD"], { cwd: home, stdout: "pipe", stderr: "ignore" });
-  const dirty = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=no"], { cwd: home, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
+  // Yes or no, not which files: a recorded spec that starts hs stays proved through a day's edits elsewhere (NS-879).
+  const dirty = Bun.spawnSync(["git", "diff", "--quiet", "--no-ext-diff", "HEAD"], { cwd: home, stdout: "ignore", stderr: "ignore" }).exitCode === 1;
   known = { name: "hs", version, revision: r.exitCode === 0 ? `${r.stdout.toString().trim()}${dirty ? "+dirty" : ""}` : "unknown" };
   return known;
 }

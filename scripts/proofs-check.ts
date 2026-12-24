@@ -1,6 +1,6 @@
-// bun scripts/proofs-check.ts CLONE [--seed N] [--count N]: is "proved" true? (docs/decisions/2026-12-22-due-by-function.md)
+// bun scripts/proofs-check.ts CLONE [--seed N] [--count N] [--in FOLDER]: is "proved" true? (docs/decisions/2026-12-22-due-by-function.md)
 //
-// Breaks values and static methods of CLONE's code at random, all at once, and runs every spec hs still calls proved: none may fail. Then those it calls
+// Breaks values, functions and static methods of CLONE's code at random, all at once, and runs every spec hs still calls proved: none may fail. Then those it calls
 // due, some of which must, or nothing was broken. CLONE is a scratch copy, never a checkout anybody works in: each file is put
 // back at the end, but code that is broken can write anywhere in it, and what it left is named. Its specs must be on record (hs proofs run).
 // Run it before a release that touched proofs: it found two wrong answers that 1,600 tests had not (NS-776, NS-777).
@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 const args = process.argv.slice(2);
 const flag = (name: string, or: number) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : or);
 const [clone, seed, count] = [args[0] && resolve(args[0]), flag("--seed", 1), flag("--count", 14)];
-if (!clone || !Number.isInteger(seed) || !Number.isInteger(count)) throw new Error("bun scripts/proofs-check.ts CLONE [--seed N] [--count N]");
+if (!clone || !Number.isInteger(seed) || !Number.isInteger(count)) throw new Error("bun scripts/proofs-check.ts CLONE [--seed N] [--count N] [--in FOLDER]");
 const hs = join(import.meta.dir, "../bin/hs");
 const env = { ...process.env, GIT_NO_LAZY_FETCH: "1" };
 const git = (...a: string[]) => Bun.spawnSync(["git", ...a], { cwd: clone, env }).stdout.toString();
@@ -23,15 +23,19 @@ const shuffled = <T>(list: T[]): T[] => list.map((x) => [random(), x] as const).
 
 const VALUE = /^((?: +(?:(?:private|public|protected) )?static (?:readonly )?|(?:export )?const ))(\w+)(: [^=\n]+)? = (-?\d[\d_.]*|"[^"\n]*"|'[^'\n]*'|new Set\(\[[^\]()]*\]\)|\[[^\]()]*\]|\{[^{}()]*\})( as const)?;$/gm;
 const METHOD = /^( +(?:(?:private|public|protected) )?static (?:async )?)(\w+)(\()/gm;
+/** A function on one opening line: it throws as it is called. */
+const FUNCTION = /^((?:export )?(?:async )?function )(\w+)(\(.*\{)$/gm;
 const wrong = (v: string) => (/^-?\d/.test(v) ? "987654" : /^["']/.test(v) ? '"BROKEN"' : v[0] === "n" ? "new Set()" : v[0] === "[" ? "[] as any" : "{} as any");
 interface Break { file: string; at: number; end: number; name: string; text: string }
 const breaks = (kind: RegExp, to: (m: RegExpMatchArray) => string): Break[] =>
   files.flatMap((file) => [...texts.get(file)!.matchAll(kind)].map((m) => ({ file, at: m.index!, end: m.index! + m[0].length, name: m[2]!, text: to(m) })));
 
 const changed = new Set(git("status", "--porcelain", "-z").split("\0").map((l) => l.slice(3)));
-const files = git("ls-files", "-z", "*.ts").split("\0").filter((f) => f && !changed.has(f) && !/(^|\/)(tests?|e2e|scripts|bench)\/|\.(test|spec|d)\.ts$/.test(f));
+const within = args.includes("--in") ? args[args.indexOf("--in") + 1]! : "";
+const files = git("ls-files", "-z", "*.ts").split("\0").filter((f) => f.startsWith(within) && f && !changed.has(f) && !/(^|\/)(tests?|e2e|scripts|bench)\/|\.(test|spec|d)\.ts$/.test(f));
 const texts = new Map(files.map((f) => [f, readFileSync(join(clone, f), "utf8")]));
-const [values, methods] = [shuffled(breaks(VALUE, (m) => `${m[1]}${m[2]}${m[3] ?? ""} = ${wrong(m[4]!)};`)), shuffled(breaks(METHOD, (m) => `${m[1]}${m[2]}GONE${m[3]}`))];
+// A repository has the one or the other, or both: 14 breaks of ours were none while only methods were looked for (NS-879).
+const [values, methods] = [shuffled(breaks(VALUE, (m) => `${m[1]}${m[2]}${m[3] ?? ""} = ${wrong(m[4]!)};`)), shuffled([...breaks(METHOD, (m) => `${m[1]}${m[2]}GONE${m[3]}`), ...breaks(FUNCTION, (m) => `${m[0]} throw new Error("BROKEN");`)])];
 
 const look = () => {
   const r = Bun.spawnSync([hs, "proofs", "--json"], { cwd: clone, stderr: "pipe" });
@@ -66,7 +70,7 @@ try {
     spoiled.add(b.file);
     writeFileSync(join(clone, b.file), text.slice(0, b.at) + b.text + text.slice(b.end));
     const then = look();
-    if (then.due.size - now.due.size > first.proved.length / 4 || then.proved.length < first.proved.length / 3) {
+    if (then.due.size - now.due.size > first.proved.length / 2 || then.proved.length < first.proved.length / 3) {
       writeFileSync(join(clone, b.file), text);
       spoiled.delete(b.file);
       continue;

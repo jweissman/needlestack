@@ -46,7 +46,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
      capability (`hs register set NS-n --capability C --reason R --apply`), or the release lint fails.
      Then `hs ratchets --update` and `hs lint --strict`, after the retro and not before it: it has just filed new items.
    - **Is "proved" true?** When the sprint touched proofs, run `bun scripts/proofs-check.ts CLONE` twice with different `--seed`s on a scratch copy of
-     an adopter's repository with its specs on record. It breaks code at random and runs what hs still calls proved; it found NS-777.
+     an adopter's repository with its specs on record. It breaks code at random and runs what hs still calls proved; it found NS-777. When what a spec may start was touched, run it on a scratch
+     clone of this repository too, with `--in apps/haystack/src`: our specs start programs, and an adopter's may not.
    - **Release.** Push, wait for main's CI (`gh run watch`), then `bun bin/hs release` (a dry run that lists the
      checks) and `bun bin/hs release --apply`, which runs the release gate (it also lands a
      trial lane in a scratch clone with the hs about to ship, NS-705) and dispatches `release.yml`. Never push

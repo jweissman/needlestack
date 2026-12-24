@@ -108,7 +108,7 @@ export class World {
   was = (how: string, path: string) => this.seen.get(`${how}${path}`);
   private question(path: string): { argv: string[]; cwd: string } | undefined {
     const [cwd, args] = JSON.parse(path) as [string, string[]];
-    return /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/.test(args.join(" ")) ? { argv: ["git", ...args], cwd: this.at(cwd) } : undefined;
+    return /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|diff --quiet|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/.test(args.join(" ")) ? { argv: ["git", ...args], cwd: this.at(cwd) } : undefined;
   }
   /** Looks at all of these, git answering its questions together meanwhile: one after another they were 5 waits on a real adopter (NS-782). */
   async all(inputs: Input[]): Promise<this> {

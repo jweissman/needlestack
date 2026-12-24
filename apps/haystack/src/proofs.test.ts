@@ -33,6 +33,8 @@ const SPECS: Record<string, string> = {
   "commits.test.ts": `${T}import { execFileSync } from "node:child_process"; import { mkdtempSync } from "node:fs"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); execFileSync("git", ["init", "-q", d]); execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"], { cwd: d }); });`,
   // As a test's setup asks who commits, in this repository (NS-879); and what a spec does in one of its own reads nothing else.
   "settings-of.test.ts": `${T}test("a", () => { expect(Bun.spawnSync(["git", "config", "--get", "hs.who"]).stdout.toString()).toBe("one\\n"); Bun.spawnSync(["git", "-C", import.meta.dir, "rev-parse", "--path-format=absolute", "--git-common-dir"]); });`,
+  // Whether anything is changed, not what: as an hs run from its source asks of itself.
+  "changed.test.ts": `${T}test("a", () => { Bun.spawnSync(["git", "diff", "--quiet", "--no-ext-diff", "HEAD"]); });`,
   "own.test.ts": `${T}import { mkdtempSync } from "node:fs"; import { Database } from "bun:sqlite"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); const git = (...a: string[]) => expect([a, Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d }).exitCode]).toEqual([a, 0]); git("init", "-q"); git("commit", "-qm", "a", "--allow-empty"); git("for-each-ref"); git("worktree", "add", "-q", d + "/w"); git("clone", "-q", d, d + "/c"); git("-c", "core.hooksPath=/dev/null", "count-objects"); new Database(d + "/x.db").close(); });`,
   "copies.test.ts": `${T}import { cpSync, mkdtempSync } from "node:fs"; test("a", () => { cpSync("copied", mkdtempSync("${tmpdir()}/own-"), { recursive: true }); });`,
   "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
@@ -48,7 +50,7 @@ const OPEN: Record<string, [string, string]> = {
   "scripted.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "run", "word"]); });`, "starts another process"],
   "settings.test.ts": [`${T}test("a", () => { Bun.spawnSync(["bun", "-e", "1"], { cwd: "listed-settings" }); });`, "starts another process"],
   "writes-git.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "status"]); });`, "starts another process (git status)"],
-  "clones.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "clone", "-q", ${JSON.stringify(import.meta.dir)}, "x"], { cwd: "${tmpdir()}" }); });`, "starts another process (git clone)"],
+  "clones.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "clone", "-q", "/usr/none", "x"], { cwd: "${tmpdir()}" }); });`, "starts another process (git clone)"],
   // In a repository of its own, too: another place, and a setting that names a program.
   "fetch-far.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "ls-remote", "/tmp/none", "https://127.0.0.1:1/x"], { cwd: "${tmpdir()}" }); });`, "starts another process (git ls-remote)"],
   "origin.test.ts": [`${T}test("a", () => { Bun.spawnSync(["git", "fetch", "origin"], { cwd: "${tmpdir()}" }); });`, "starts another process (git fetch)"],
@@ -133,6 +135,11 @@ test("a spec that asks git for a setting must run when the answer is another (NS
   expect(state("json.test.ts").state).toBe("proved");
   set("one");
   expect(state("settings-of.test.ts").state).toBe("proved");
+  // HEAD is none here until there is a commit, and that is another answer.
+  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a", "--allow-empty"], { cwd: root });
+  expect(state("changed.test.ts")).toMatchObject({ state: "must run", why: "changed: what git diff says" });
+  Bun.spawnSync(["git", "update-ref", "-d", "HEAD"], { cwd: root });
+  expect(state("changed.test.ts").state).toBe("proved");
 });
 
 test("the first run ever, too, knows a folder one spec writes the same file into again has not changed for those that list it (NS-779)", async () => {
