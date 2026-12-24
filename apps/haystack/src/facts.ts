@@ -111,10 +111,12 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
     },
   };
   const outputs = await runProviders(alongside, ctx.config);
-  await asked;
-  const provided = itemsOf(outputs, ctx.revision);
+  // The register and the atlas need the commit alone, so they are read while git still walks the files (NS-780).
+  const at = asked ? alongside.head : ctx.revision;
+  const provided = itemsOf(outputs, at);
   const register = await readRegister(ctx.root, ctx.config.register, outputs.length ? provided : undefined);
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, ctx.revision));
+  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, capabilitiesOf(outputs, at));
+  await asked;
   const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
   // Attempted: kept as each provider's attempt. Accepted only when the command's verdict passes (acceptFacts).
   const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config, false);

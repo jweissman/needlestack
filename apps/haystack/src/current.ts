@@ -130,6 +130,9 @@ export async function currentOf(context: RunContext, questions: string[], tables
     if (words.length) k.things.add(id);
     for (const t of words) rows.term.push([kind, id, t]), k.having.set(t, (k.having.get(t) ?? 0) + 1);
   };
+  // Each spec on record is judged while git answers, which the facts below wait for (NS-780).
+  if (wanted.has("spec")) record = recordedReads(root);
+  const judged = record && known(root, undefined, [], record.store).specs;
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
     const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says }))) }));
     for (const s of says) say("provider", s.says, s.missing);
@@ -162,9 +165,9 @@ export async function currentOf(context: RunContext, questions: string[], tables
     }
     if (wanted.has("spec")) {
       const pinned = new Set(pins.map((p) => p[1] as string));
-      const kept = (record = recordedReads(root));
-      await status;
-      const specs = known(root, undefined, [...pinned], kept.store).specs;
+      const kept = record!;
+      const on = new Set(judged!.map((s) => s.spec));
+      const specs = [...judged!, ...known(root, [...pinned].filter((s) => !on.has(s)), [], kept.store).specs].sort((a, b) => (a.spec < b.spec ? -1 : 1));
       rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, kept.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));
       const blind = [...pinned].filter((s) => kept.of(s) !== "whole").length;
       if (blind) say("proofs", `${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen: hs proofs run SPEC`);

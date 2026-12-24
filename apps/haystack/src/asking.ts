@@ -6,7 +6,8 @@ import { currentOf } from "./current.ts";
 import type { RunContext } from "./execute.ts";
 import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
 import type { Name } from "./fact-tables.ts";
-import { memoScope } from "./gitmemo.ts";
+import { memoScope, prefetch, statusJob } from "./gitmemo.ts";
+import { worktreesJob } from "./lanes.ts";
 import { entering } from "./observation.ts";
 import type { Coverage } from "./gold.ts";
 import { GOLD, PLANS, type Answers, type PlanName, type Step } from "./plans.ts";
@@ -26,6 +27,9 @@ export interface Question { sql: string; params?: Record<string, Value> }
 const reading: typeof read = (...given) => memoScope(() => read(...given)); // one status and one tip of the trunk for all of it (NS-774)
 async function read<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>): Promise<T | undefined> {
   const ctx = entering(context);
+  // git is asked together what the parts below ask it for, and walks the files while the history is brought up to date (NS-780).
+  const now = first.flatMap((s) => relationsOf(s).now);
+  if (now.length) void prefetch(ctx.root, { ...statusJob, ...(now.includes("lane") ? worktreesJob : {}) });
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.
   if (sqls.some((s) => relationsOf(s).history.length)) {

@@ -91,7 +91,11 @@ export async function memoUntilRun<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /** A task, measure or provider ended: an open memoUntilRun forgets what git said before it. */
-export const ranSomething = (): void => untilRun?.clear();
+export const ranSomething = (): void => {
+  if (!untilRun) return;
+  untilRun.clear();
+  asking.delete(untilRun); // what is still being answered was asked before it
+};
 
 /** How many times each kind of read really happened in this process: a report's reads are counted so they cannot creep back (NS-609). */
 export const reads: Record<string, number> = {};
@@ -166,6 +170,9 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
   return scope.get(k) as T;
 }
 
+/** What each scope has asked git and has no answer to yet. */
+const asking = new WeakMap<object, Map<string, Promise<void>>>();
+
 /**
  * NS-609: the git answers a report needs, asked together. Each job is a git process started at once, its output kept
  * under the memo key its reader asks (`memoized(root, key, …)`), so the readers find it and start nothing. A process
@@ -174,19 +181,27 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
 export async function prefetch(root: string, jobs: Record<string, { args: string[]; parse: (stdout: string) => unknown }>): Promise<void> {
   const mine = scope;
   if (!mine || process.env.HAYSTACK_NO_SNAPSHOT) return;
+  // What one part of a command has asked, another waits for: git status was walking the files twice at once (NS-780).
+  const pending = asking.get(mine) ?? asking.set(mine, new Map()).get(mine)!;
   await Promise.all(
-    Object.entries(jobs).map(async ([key, { args, parse }]) => {
+    Object.entries(jobs).map(([key, { args, parse }]) => {
       const k = `${root}\0${key}`;
-      if (mine.has(k)) return;
-      try {
-        const p = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
-        const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-        if (!mine.has(k)) mine.set(k, code === 0 ? parse(out) : null);
-      } catch {
-        // the reader asks git itself
-      }
+      if (!pending.has(k)) pending.set(k, ask(k, args, parse));
+      return pending.get(k);
     }),
   );
+  async function ask(k: string, args: string[], parse: (stdout: string) => unknown): Promise<void> {
+    if (mine!.has(k)) return;
+    try {
+      const p = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+      const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
+      if (asking.get(mine!) === pending && !mine!.has(k)) mine!.set(k, code === 0 ? parse(out) : null);
+    } catch {
+      // the reader asks git itself
+    } finally {
+      pending.delete(k);
+    }
+  }
 }
 
 /** The `git status` job for `prefetch`; `statusZ` finds it. */

@@ -41,6 +41,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
    - **Retro.** `bun bin/hs sprint retro` shows the report. Write the answers to its five questions in a file, then
      `hs sprint retro --answers FILE --apply`. Each "What do we change?" line becomes a `#retro` item, which needs a
      capability (`hs register set NS-n --capability C --reason R --apply`), or the release lint fails.
+   - **Is "proved" true?** When the sprint touched proofs, run `bun scripts/proofs-check.ts CLONE` twice with different `--seed`s on a scratch copy of
+     an adopter's repository with its specs on record. It breaks code at random and runs what hs still calls proved; it found NS-777.
    - **Release.** Push, wait for main's CI (`gh run watch`), then `bun bin/hs release` (a dry run that lists the
      checks) and `bun bin/hs release --apply`, which runs the release gate (it also lands a
      trial lane in a scratch clone with the hs about to ship, NS-705) and dispatches `release.yml`. Never push
