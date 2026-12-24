@@ -2,6 +2,43 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.5 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.5/install.sh | sh`
+
+### Enhancements
+
+- NS-790: A report that joins what specs read does it after the files asked about, in that order: the other order…
+- NS-792: A boundary says how many files it read, how many are in a module, in none, and import something, and lists…
+- NS-795: hs readiness shows the measures a repository chooses beside its own counts, each with its unit, its source…
+
+### Fixes
+
+- NS-791: hs next says "CI on trunk failed" from an answer kept about a commit seven behind, whose fix has passed: an…
+- NS-793: One forbidden import that closes a cycle is reported among the hundreds of allowed imports the cycle catches…
+- NS-794: Nothing in hs says that a GitHub issue is open that no item answers: two requests of an adopter waited…
+- NS-796: hs readiness counts capabilities that were retired: pals, page and others left with needle, and hold our own…
+- NS-797: hs next says "nothing needs you", hs doctor "register readable" and hs readiness "no register" when the…
+- NS-798: hs readiness measures refuses when the register was not read, though it shows only the measures a repository…
+
+Commits since v0.4.4:
+
+- e0fc7b6 Place NS-800 and record it; the close lints after the retro
+- 19fa2c8 S-35's retro and baselines
+- 512cfe1 Land NS-798: close its register item
+- 276ecdb NS-798: the measures a repository shows are answered when the register was not read
+- 841e515 File NS-798 and NS-799; NS-798 joins S-35
+- 0a31300 Land NS-797 NS-796 NS-795 NS-792 NS-793: close their register items
+- f52e7d6 NS-797: a register that was not read is never answered as an empty one
+- 4c9641b NS-796: the feature map says what is retired, readiness leaves it out, and living parts are no longer filed under Retired
+- fb788c3 NS-795: hs readiness shows the measures a repository chooses, dated by their source
+- 1079e20 NS-792 NS-793: a boundary says what it read, and which import is the wrong one
+- 52cd631 File NS-797 and add it to S-35
+- f4e2013 Land NS-794 NS-791 NS-790: close their register items
+- 756b310 NS-790: a report joins what specs read in one order only, and a test holds it
+- 4022a52 NS-794 NS-791: hs says which open GitHub issues no item answers, and that a red trunk was red some commits ago
+- 272eae6 Close S-34 on v0.4.4 and plan S-35: what Kyrie's lead asked for
+
 ## v0.4.4 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.4/install.sh | sh`
