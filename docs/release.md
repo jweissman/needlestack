@@ -71,6 +71,7 @@ Pin a tag or a revision, never a branch. A tag is never moved: a fix is a new ta
 **A release closes a sprint** (NS-511). In a repository with `[sprint]`, `hs release` names the running sprint and its
 state as a precondition, and `hs release --apply` refuses until the sprint's retro is recorded (`hs sprint retro --apply`
 first): `✗ the sprint: S-8 is on day 1 of 14 and its retro is not recorded`. A sprint's close is a patch, a mission's a minor.
+So is a release with an item tagged `#breaks` in the register: it changes what somebody's script reads, and a pin on `0.4` should not take it (NS-868).
 **A hotfix** is a release outside that cycle: `hs release --hotfix --reason "install.sh is broken" --apply`. The line reads
 `! the sprint: a hotfix during S-8: …`, and `--apply` adds a row (date, version, reason) under `## Hotfixes` in the
 sprint's file, which the person commits like any other sprint write. Without `[sprint]` the line says it does not apply.

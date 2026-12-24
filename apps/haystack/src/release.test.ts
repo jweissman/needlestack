@@ -121,6 +121,7 @@ test("--apply with every precondition holding dispatches release.yml with the ve
 
 test("trim and grouped keep short words whole", () => {
   expect(trim("short words")).toBe("short words");
+  expect(trim("issue #12 is answered #found-owner #breaks")).toBe("issue #12 is answered");
   expect(grouped([{ id: "X-1", what: "w", kind: "defect" } as never]).fixes).toEqual(["X-1: w"]);
 });
 
@@ -278,4 +279,15 @@ test("without [sprint] the line does not apply and does not block", async () => 
   } finally {
     rmSync(r, { recursive: true, force: true });
   }
+});
+
+test("an item tagged #breaks and closed since the tag makes a minor, and says which item (NS-868)", async () => {
+  const was = await readFile(join(root, "docs/register.md"), "utf8");
+  put("docs/register.md", was.replace("a fix to land", "a fix to land #breaks"));
+  const p = await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true });
+  expect([p.version, p.why]).toEqual(["1.3.0", "T-2 tagged #breaks since v1.2.3: a minor"]);
+  expect(p.groups.fixes[0]).toBe("T-2: a fix to land");
+  put("docs/register.md", was.replace("old closed thing", "old closed thing #breaks")); // it went out with the last release
+  expect((await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })).version).toBe("1.2.4");
+  put("docs/register.md", was);
 });

@@ -115,11 +115,14 @@ export function lastTag(root: string): string | null {
   tags.sort((a, b) => (newer(a.slice(1), b.slice(1)) ? 1 : newer(b.slice(1), a.slice(1)) ? -1 : 0));
   return tags.at(-1) ?? null;
 }
-/** A sprint is a patch; a mission's close is a minor. */
-export function nextVersion(last: string | null, missionClosed: boolean): string {
+/** An item that changes what an adopter's scripts read, by its tag in the register (NS-868). */
+export const breaks = (i: { what: string }): boolean => /(?:^|\s)#breaks\b/.test(i.what);
+
+/** A sprint is a patch; a mission's close is a minor, and so is a release with an item tagged #breaks. */
+export function nextVersion(last: string | null, minorDue: boolean): string {
   if (!last) return "0.1.0";
   const [major, minor, patch] = parts(last.replace(/^v/, ""));
-  return missionClosed ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
+  return minorDue ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
 }
 
 // ---- what closed since the tag ----
@@ -129,8 +132,8 @@ export function groupOf(kind: string): GroupName {
 }
 /** The register's words, trimmed at a word boundary when long. */
 export function trim(text: string, max = 110): string {
-  // A pointer to a design note, "(docs/design/… §3)", is for the register's reader, not the release's.
-  const one = text.replace(/\s*\((?:see )?docs\/[^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  // A pointer to a design note, "(docs/design/… §3)", and a tag, "#found-owner", are for the register's reader, not the release's.
+  const one = text.replace(/\s*\((?:see )?docs\/[^)]*\)/g, "").replace(/\s+#[a-z][\w-]*(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
   if (one.length <= max) return one;
   const cut = one.slice(0, max);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), Math.floor(max / 2))).replace(/[\s,;:(–—-]+$/, "")}…`;
@@ -227,8 +230,9 @@ export async function plan(root: string, config: HaystackConfig, o: PlanOptions)
   const last = lastTag(root);
   const closed = await closedSince(root, config, last);
   const missions = await missionClosedSince(root, config, last);
-  const version = o.version ?? nextVersion(last, missions.length > 0);
-  const why = o.version ? "named with --version" : !last ? "no release yet" : missions.length ? `mission ${missions.join(", ")} closed since ${last}: a minor` : `a sprint since ${last}: a patch`;
+  const breaking = closed.filter(breaks).map((i) => i.id).sort(byId);
+  const version = o.version ?? nextVersion(last, missions.length > 0 || breaking.length > 0);
+  const why = o.version ? "named with --version" : !last ? "no release yet" : missions.length ? `mission ${missions.join(", ")} closed since ${last}: a minor` : breaking.length ? `${breaking.join(", ")} tagged #breaks since ${last}: a minor` : `a sprint since ${last}: a patch`;
   const pre: Precondition[] = [];
 
   const trunk = git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main").code === 0 ? "main" : "HEAD";
