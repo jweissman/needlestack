@@ -36,7 +36,12 @@ set` (and needle, and MCP) file changes your way.
 ```
 
 - **Provided pins join the atlas's** under their capability, so the claims stay
-  in your files and nothing is projected.
+  in your files and nothing is projected. Every command that counts, lists or
+  runs pins counts them (NS-819). A pin whose ID is an item's is about that item:
+  `hs register show ID` names it as the item's proof.
+- **The same answers either way.** `test/twins.test.ts` keeps one register in
+  files and gives the same one by a provider, asks every reading command of both,
+  and fails where they differ, but for the differences it lists with their reasons.
 - **It fails closed.** Each of these is a pin that does not hold, and says why:
   a command that fails, times out or is refused by the sandbox; output that
   isn't a schema-1 manifest; a revision other than HEAD; a duplicate ID; a
