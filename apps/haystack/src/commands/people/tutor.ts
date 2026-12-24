@@ -8,7 +8,7 @@ async function tutorRun(call: Call): Promise<number | undefined> {
   const { lessons, renderLessons, tutorFrame } = await import("../../tutor.ts");
   const ls = await lessons(ctx);
   if (json) console.log(JSON.stringify(ls, null, 2));
-  else if (action === "all") console.log(renderLessons(ls));
+  else if (action === "all") console.log(renderLessons(ls, basename(ctx.root)));
   else return show(tutorFrame(ls, basename(ctx.root)), command, action);
   return 0;
 }

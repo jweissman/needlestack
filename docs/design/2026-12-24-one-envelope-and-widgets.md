@@ -128,8 +128,9 @@ What it must not become: a second place to compute. A panel only asks; a number 
 
 ## In what order
 
-1. **NS-843** Refuse or answer `--json` on those seven.
-2. **NS-844** The widgets, one bar, one title order, and a test that reads every report's first line. No JSON changes.
+1. **NS-843** (done) Refuse or answer `--json` on those seven.
+2. **NS-844** One bar (`share`), one title order (NAME, repository, the rest) and a test that reads every report's first line: done. The other widgets come with step 4, as the
+   reports that hold them move. No JSON changes.
 3. **NS-845** The `hs` key on every `--json`, and the nine arrays, with one contract test over all commands. The native hs answers some of these, so its parity gate moves in step.
 4. **NS-846** Commands return a `Report`, a kind at a time: lists first, as most of them share `lists.ts` already. A ratchet counts the calls of `console.log` outside the drawing (366 today) and may only fall.
 5. **NS-847** Dashboards, and `draw` on a `[report.NAME]`.

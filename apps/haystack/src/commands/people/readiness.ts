@@ -46,8 +46,8 @@ async function listOf(r: Readiness, state: State, about: string, whole: boolean)
   const all = r.capabilities.filter((c) => c.state === state);
   const shown = whole ? all : all.slice(0, MOST);
   return {
-    name: "READINESS",
-    about: `${state}: ${plural(all.length, "capability", "capabilities")}  ${about}`,
+    name: `READINESS ${state}`,
+    about: `${about} · ${plural(all.length, "capability", "capabilities")}`,
     lede: [`${MEANING[state]}${/pin/.test(MEANING[state]) ? ` (${PIN_IS})` : ""}${all.length > 1 && !["quiet", "ready", "retired"].includes(state) ? "; the worst first" : ""}`],
     aspects: await Promise.all(shown.map(async (c) => ({ name: c.id, value: [c.title, ...(await why(c))] }))),
     after: [
@@ -88,7 +88,7 @@ async function capability(ctx: Context, r: Readiness, c: Capability, about: stri
     next,
     frame: {
       name: `READINESS ${c.id}`,
-      about: `${c.title}  ${about}`,
+      about: `${about} · ${c.title}`,
       lede: c.section ? [`in ${c.section}`] : [],
       aspects: [
         { name: "state", value: `${c.state}: ${MEANING[c.state]}`, lines: [(await why(c)).join(" · ")] },

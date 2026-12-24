@@ -12,6 +12,7 @@
 // assigned when not. Without an atlas file, one is derived from capability
 // paths such as `experience/viewport/zoom`.
 
+import { meter } from "./style.ts";
 import type { Capability as ProvidedCapability } from "../../../packages/provider/src/index.ts";
 import { closedNotDelivered, type Item } from "./register.ts";
 import { stateIn } from "./effective.ts";
@@ -373,7 +374,6 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
 
 // ---------------------------------------------------------------------------
 
-const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 8)).padEnd(8, "·") : "········");
 /** What was delivered, of what was not refused. */
 const done = (r: Rollup): [number, number] => [r.closed - r.refused, r.items - r.refused];
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -410,7 +410,7 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     const name = n.depth === 0 ? n.title.toUpperCase() : n.title;
     const head = `${indent}${n.label}. ${name}${n.emoji ? ` ${n.emoji}` : ""}`;
     const here = n.direct.length ? ` · ${n.direct.length} filed here${n.key ? ` as ${n.key}` : ""}` : "";
-    out.push(`${padTo(cut(head, 54), 54)} ${bar(...done(n.rollup))} ${done(n.rollup).join("/").padStart(6)}  ${summary(n.rollup)}${here}`);
+    out.push(`${padTo(cut(head, 54), 54)} ${meter(...done(n.rollup))} ${done(n.rollup).join("/").padStart(6)}  ${summary(n.rollup)}${here}`);
     if (n.depth === 0 && n.description) out.push(`${indent}   ${cut(n.description, 90)}`);
     if (opts.items)
       for (const i of n.direct.filter((i) => !opts.open || isOpen(state(i))))

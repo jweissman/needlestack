@@ -3,10 +3,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { COMMANDS } from "./commands/index.ts";
 import { MOVES } from "./commands/moves.ts";
-import { clause, draw, dug, elapsed, listed, only, short, wrap, type Frame, wordFor } from "./frame.ts";
+import { clause, draw, dug, elapsed, listed, only, short, wrap, type Frame, wordFor, share } from "./frame.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
 const f: Frame = {
@@ -48,7 +48,7 @@ test("colour only adds: without it the text is the same, and a word to type is c
 });
 
 test("one aspect alone has its parts a line each", () => {
-  expect(draw(only(f, "hotspots")).split("\n")).toEqual(["REPO  hotspots · shop · main @ abc1234", "  src/price.ts ×12 (3 defects fixed)", "  src/basket.ts ×9", "  last 30d"]);
+  expect(draw(only(f, "hotspots")).split("\n")).toEqual(["REPO hotspots  shop · main @ abc1234", "  src/price.ts ×12 (3 defects fixed)", "  src/basket.ts ×9", "  last 30d"]);
   expect(draw(only(f, "trunk"))).toContain("nothing to say of trunk here");
 });
 
@@ -104,6 +104,26 @@ beforeAll(() => {
   git("commit", "-qm", "A-2: a basket");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("every title is NAME, then the repository, then the rest (NS-844)", async () => {
+  // The report of nothing is one line that says how to start; `next` in a pipe is its steps alone; a brief's subject is what was asked about.
+  const APART = new Set(["next", "context", "lint", "ideas", "register", "explain", "profile"]);
+  const place = basename(root);
+  const wrong: string[] = [];
+  await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && !APART.has(c.name)).map(async (c) => {
+    for (const words of [[c.name], ...Object.entries(c.aspects ?? {}).filter(([, to]) => to === "here" || to === "").map(([w]) => [c.name, w])]) {
+      const { out, code } = await hs(words);
+      const [title = "", ...rest] = out.trimEnd().split("\n");
+      if (code !== 0 || !rest.length) continue;
+      if (!new RegExp(`^(?:[✓✗?] )?[A-Z]+(?: [\\w-]+)?  ${place}(?: · |$)`).test(title)) wrong.push(`hs ${words.join(" ")}: ${title.slice(0, 90)}`);
+    }
+  }));
+  expect(wrong).toEqual([]);
+}, 60_000);
+
+test("a bar is full only when all is done, and empty only when nothing is", () => {
+  expect([share(586, 599), share(1, 599), share(0, 3, "closed"), share(3, 3), share(0, 0)]).toEqual(["█████████░ 586 of 599 done", "█░░░░░░░░░ 1 of 599 done", "░░░░░░░░░░ 0 of 3 closed", "██████████ 3 of 3 done", "░░░░░░░░░░ 0 of 0 done"]);
+});
 
 test("every aspect a report shows can be typed after it", async () => {
   const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness", "capabilities", "context", "domains", "explain", "guru", "handoffs", "plan", "profile", "state", "support", "tutor", "atlas", "punchlist", "tidy", "kanban", "decisions", "epics", "streams", "trend", "baselines", "burnzone", "initiatives"];

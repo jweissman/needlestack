@@ -30,7 +30,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("hs decide dates an item with no written date from git, as hs stats does, and says which to record (NS-749)", () => {
   const r = hs("decide");
-  expect(r.out).toStartWith("DECIDE  1 question waits for a ruling\n  D1   choose a name");
+  expect(r.out).toMatch(/^DECIDE {2}\S+ · 1 question waits for a ruling\n {2}D1 {3}choose a name/);
   expect(r.out).toMatch(/N-1 {2}≥?3d {2}holds N-2/);
   expect(r.out).toContain("hs decide D1 --ruling TEXT");
   // What a program reads is as it was: the age the register writes, or none.
@@ -39,7 +39,7 @@ test("hs decide dates an item with no written date from git, as hs stats does, a
 
 test("hs capabilities and hs explain say the names in a few lines, and a word lists each in full (NS-749)", () => {
   expect(hs("capabilities").out).toMatch(/^CAPABILITIES {2}\S+ · \d+ that hs can run here by name\n {2}built-in +verify · .*more: hs capabilities built-in/);
-  expect(hs("capabilities", "all").out).toMatch(/^verify +repository:read +Check the register/m);
+  expect(hs("capabilities", "all").out).toMatch(/^ {2}verify +repository:read +Check the register/m);
   expect(hs("explain").out).toContain("more: hs explain all");
   expect(hs("explain", "all").out).toMatch(/^register-set +\S/m);
 });

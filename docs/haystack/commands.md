@@ -241,7 +241,7 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
             hs repo at-stake
             hs repo at-stake --within 60
   ids       --ids prints the ids alone, one a line (hs repo at-stake); a command that takes ids reads them from stdin as -
-  words     tasks, code, largest, hotspots, riskiest (hs facts report code-risk), domains, boundaries, trunk, nightly, at-stake, push
+  words     tasks, code, largest, hotspots, riskiest (hs facts report code-risk), domains (hs domains), boundaries (hs boundaries), trunk, nightly, at-stake, push
   see also  hs recon, hs domains, hs boundaries
   near      hs site, hs facts, hs upkeep
   surface   plumbing: --json carries "schema": 1 at the top level

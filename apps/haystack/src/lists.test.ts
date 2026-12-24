@@ -45,9 +45,9 @@ test("a long list shows its first few and how many more, and --all prints every 
 test("hs atlas says where the work is, a part of it opens by its name, and --all is the whole map (NS-766)", () => {
   const front = hs("atlas").out;
   expect(front).toContain("1 delivered, 20 open, 1 held");
-  expect(front).toMatch(/rooms +0 of 21 delivered · 20 open, 1 held\n +stairs +1 of 1 delivered · none open/);
+  expect(front).toMatch(/rooms +░{10} 0 of 21 delivered · 20 open, 1 held\n +stairs +█{10} 1 of 1 delivered · none open/);
   expect(front).toContain("1 of 3 capabilities have no item filed");
-  expect(hs("atlas", "rooms").out).toMatch(/^ATLAS rooms {2}Rooms: 0 of 21 delivered · 20 open, 1 held.*\n {2}lamp /);
+  expect(hs("atlas", "rooms").out).toMatch(/^ATLAS rooms {2}\S+ · Rooms: ░{10} 0 of 21 delivered · 20 open, 1 held.*\n {2}lamp /);
   // What a heading adds in brackets is no part of its name.
   expect(hs("atlas", "house").code).toBe(0);
   expect(hs("atlas", "lamp").out).toContain("hs readiness lamp opens it");
@@ -61,7 +61,7 @@ test("hs atlas says where the work is, a part of it opens by its name, and --all
 });
 
 test("an epic, a stream and a column open by name, and a name there is none of is refused (NS-766)", () => {
-  expect(hs("epics").out).toMatch(/light +0 of 21 done · 20 open · 1 held\n +finished +1 epic: time/);
+  expect(hs("epics").out).toMatch(/light +░{10} 0 of 21 done · 20 open · 1 held\n +finished +1 epic: time/);
   expect(hs("epics", "light").out).toContain("… 8 more: hs epics light --all\n  held: D-31");
   expect(hs("streams").out).toMatch(/hall +20 open/);
   expect(hs("streams", "hall").out).toContain("picks: capability = lamp");

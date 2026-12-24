@@ -22,10 +22,10 @@ test("NS-513: held items are shown apart and not counted; Added counts like plan
   const root = repo();
   try {
     const out = run(root, "sprint").stdout.toString();
-    expect(out).toContain("1/2  A-2");
-    expect(out).toMatch(/Added\s+\S+ 1\/1/);
+    expect(out).toContain("1 of 2 done  A-2");
+    expect(out).toMatch(/Added\s+\S+ 1 of 1 done/);
     expect(out).toContain("held: A-3");
-    expect(out).not.toMatch(/1\/3/);
+    expect(out).not.toMatch(/of 3 /);
     const j = JSON.parse(run(root, "sprint", "--json").stdout.toString());
     expect(j.progress[0]).toMatchObject({ done: 1, total: 2, held: ["A-3"] });
   } finally {

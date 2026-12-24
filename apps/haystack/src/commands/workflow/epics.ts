@@ -33,9 +33,9 @@ async function epicsRun(call: Call): Promise<number | undefined> {
   const { meter } = await import("../../style.ts");
   const name = Math.max(8, ...report.epics.map((e) => e.name.length));
   for (const e of report.epics)
-    console.log(`${e.name.padEnd(name)} ${meter(e.percent)} ${String(e.percent).padStart(3)}%  ${e.closed}/${e.total} closed${refused(e.refused)} · ${e.open} open · ${e.active} active · ${e.held} held${e.about ? `  ${e.about}` : ""}`);
+    console.log(`${e.name.padEnd(name)} ${meter(e.percent, 100)} ${String(e.percent).padStart(3)}%  ${e.closed}/${e.total} closed${refused(e.refused)} · ${e.open} open · ${e.active} active · ${e.held} held${e.about ? `  ${e.about}` : ""}`);
   const t = report.totals;
-  console.log(`${"register".padEnd(name)} ${meter(t.percent)} ${String(t.percent).padStart(3)}%  ${t.closed}/${t.work} closed${refused(t.refused)} · ${t.open} open · ${t.active} active · ${t.held} held · ${t.covered} in an epic`);
+  console.log(`${"register".padEnd(name)} ${meter(t.percent, 100)} ${String(t.percent).padStart(3)}%  ${t.closed}/${t.work} closed${refused(t.refused)} · ${t.open} open · ${t.active} active · ${t.held} held · ${t.covered} in an epic`);
   const ids = (xs: string[]) => `${xs.slice(0, 12).join(" ")}${xs.length > 12 ? " …" : ""}`;
   console.log(`uncovered  ${report.uncovered.length ? `${report.uncovered.length}: ${ids(report.uncovered)}` : "none"}`);
   console.log(`overlaps   ${report.overlaps.length ? `${report.overlaps.length}: ${report.overlaps.slice(0, 8).map((o) => `${o.id} (${o.epics.join(", ")})`).join("; ")}${report.overlaps.length > 8 ? " …" : ""}` : "none"}`);

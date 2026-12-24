@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
-import { clause, listed, type Aspect, type Frame, type Mark } from "./frame.ts";
+import { clause, listed, share, type Aspect, type Frame, type Mark } from "./frame.ts";
 import { runGate } from "./gate.ts";
 import { notObserved } from "./observation.ts";
 import { reader } from "./fact-reports.ts";
@@ -158,8 +158,8 @@ export function missionBrief(v: MissionView): Frame {
   const aspects: Aspect[] = [
     ...(v.goal ? [{ name: "goal", value: clause(v.goal, 160) }] : []),
     ...(v.forced ? [{ name: "forced", value: clause(v.forced.reason, 100) }] : []),
-    { name: "scope", value: v.scope.total ? `${v.scope.closed} of ${v.scope.total} closed` : "no items" },
-    { name: "targets", value: v.targets.length ? `${v.holding.held} of ${v.holding.total} hold` : "none listed", lines: listed(short, said, "mission targets", { most: 4 }) },
+    { name: "scope", value: v.scope.total ? share(v.scope.closed, v.scope.total, "closed") : "no items" },
+    { name: "targets", value: v.targets.length ? share(v.holding.held, v.holding.total, "hold") : "none listed", lines: listed(short, said, "mission targets", { most: 4 }) },
     ...(v.slice ? [{ name: "slice", value: [clause(v.slice.name, 60), `${v.slice.open} of ${v.slice.total} left`, ...(v.slice.defects.length ? [`${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}`] : [])] }] : []),
     ...(v.asks ? [{ name: "asks", value: [`${v.asks.total}`, ...(newest ? [`newest: ${clause(newest.title, 80)}`] : [])] }] : []),
     ...(v.eta || v.status !== "unknown" ? [{ name: "eta", value: [etaText(v.eta), ...(v.status !== "unknown" ? [v.status] : [])] }] : []),

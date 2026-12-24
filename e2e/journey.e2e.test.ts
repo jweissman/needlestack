@@ -13,7 +13,7 @@ describe("journeys", () => {
   test("a new maintainer reads the project: readiness, the board, the doctor, the guru and the tutor", async () => {
     const ready = await f.hs("readiness");
     expect(ready.code).toBe(0);
-    expect(ready.stdout).toMatch(/^READINESS {2}\d+% ready {2}\S+.*\n.*defects +\d+ open\n.*features +.*\n.*debt +/);
+    expect(ready.stdout).toMatch(/^READINESS {2}\S+ · .* · \d+% ready\n.*defects +\d+ open\n.*features +.*\n.*debt +/);
     // The one P0 or P1 defect is in a capability, and the word the page shows lists it.
     expect((await f.hs("readiness", "broken")).stdout).toContain("open P0/P1:");
     const board = await f.hs("kanban");
@@ -80,7 +80,7 @@ describe("journeys", () => {
     f.git("commit", "-qm", "S-1");
     // Work happens: OR-5 is fixed.
     expect((await f.hs("register", "set", "OR-5", "--state", "closed", "--apply")).code).toBe(0);
-    expect((await f.hs("sprint")).stdout).toMatch(/quality +\S+ 1\/3/);
+    expect((await f.hs("sprint")).stdout).toMatch(/quality +\S+ 1 of 3 done/);
     expect((await f.hs("kanban", "--sprint")).stdout).toContain("SPRINT S-1");
     f.git("commit", "-qam", "OR-5");
     // The ceremony: a dry run first, then freeze, tag and carry over.
@@ -104,7 +104,7 @@ describe("journeys", () => {
     expect(s2).toMatch(/\*\*OR-6\*\*[^\n]*\n[^\n]*carried over/);
     expect(s2).not.toContain("**OR-5**");
     // S-1 is a record now; S-2 runs, and its items rise in the plan.
-    expect((await f.hs("sprint")).stdout).toContain("SPRINT S-2");
+    expect((await f.hs("sprint")).stdout).toMatch(/^SPRINT {2}\S+ · S-2 · /);
     expect((await f.hs("stats")).stdout).toContain("· S-2 day");
   });
 

@@ -222,7 +222,7 @@ export function overview(r: Readiness, about: string, at?: { project: string; no
   const states = (["broken", "unproven", "partial", "unbegun"] as const).filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`);
   return {
     name: "READINESS",
-    about: `${shareOf(r)}  ${about}`,
+    about: `${about} · ${shareOf(r)}`,
     ...(at && r.share !== undefined ? { dial: { score: r.share, says: `${r.ready} of ${r.asked_for} capabilities ready`, about: `${at.project} · ${at.now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toLowerCase()}`, trend: at.trend } } : {}),
     aspects: [
       { name: "defects", icon: ICONS.defects, value: defects.open ? `${defects.open} open` : "none open" },
@@ -243,7 +243,7 @@ export function states(r: Readiness, about: string): Frame {
   const ready = r.capabilities.filter((c) => c.state === "ready");
   return {
     name: "READINESS capabilities",
-    about: `${headline(r)}  ${about}`,
+    about: `${about} · ${headline(r)}`,
     lede: [`${PIN_IS}${ready.length ? `; those of the ready: ${heldBy(ready).join(", ")}` : ""}`],
     aspects: [
       ...STATES.filter((s) => s !== "retired" || r.counts[s]).map((s) => ({ name: s, value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))) })),

@@ -15,7 +15,7 @@ const quiet: Signals = { verify: { status: "passed", revision: "abc1234", at: "2
 test("a quiet repository says nothing needs you, in so many words", () => {
   const a = attention(quiet);
   expect(a).toEqual({ needs: [], watching: [] });
-  expect(drawn(a)).toBe("ATTENTION  nothing needs you  travel");
+  expect(drawn(a)).toBe("ATTENTION  travel · nothing needs you");
 });
 
 test("what needs a person: failing checks here, stop-the-line work, a failed provider, decisions, waiting work; the rest is watched", () => {
@@ -43,7 +43,7 @@ test("what needs a person: failing checks here, stop-the-line work, a failed pro
   // The same signals give the same feed: nothing in it is a judgement call.
   expect(attention(s)).toEqual(a);
   const lines = drawn(a).split("\n");
-  expect(lines[0]).toBe("ATTENTION  5 things need you  travel");
+  expect(lines[0]).toBe("ATTENTION  travel · 5 things need you");
   expect(lines[1]).toStartWith("  needs    Checks fail at this revision");
   expect(lines).toHaveLength(8); // five needs, two watched, and nothing for the parts with nothing in them
 });
@@ -95,7 +95,7 @@ test("a named owner, a category and no owner stay apart", () => {
   expect(text).toContain("(P2, owner ana)");
   expect(text).toContain("  landed   lane1 3h ago: closed X-7\n");
   expect(text).toContain("lane3 3h ago (and 2 earlier)");
-  expect(text).toStartWith("ATTENTION  nothing needs you");
+  expect(text).toStartWith("ATTENTION  travel · nothing needs you");
   // Whose the work is is a word of its own (hs attention owners).
   expect(ownersLine(owners)).toBe("ana 2 · any agent 1 · any person 1 · no owner 3");
 });

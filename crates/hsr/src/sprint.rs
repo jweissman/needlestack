@@ -99,6 +99,17 @@ pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -
     json!({"sprint":sprint})
 }
 
+/// How much of a whole is done, as frame.ts `share` says it: full only when all is, empty only when nothing is.
+fn share(done: usize, total: usize) -> String {
+    const CELLS: usize = 10;
+    let full = match done {
+        0 => 0,
+        _ if done >= total => CELLS,
+        _ => ((done as f64 / total as f64) * CELLS as f64).round().clamp(1.0, (CELLS - 1) as f64) as usize,
+    };
+    format!("{}{} {done} of {total} done", "█".repeat(full), "░".repeat(CELLS - full))
+}
+
 /// `hs sprint` as the TypeScript hs prints it (commands/workflow/_sprint.ts, NS-350): the board of the running sprint,
 /// or the sentence that says there is none, or that no [stream.*] is declared. None when a word here would not be
 /// printed exactly as hs prints it (a sprint directory spelled in a way `join` would normalise).
@@ -126,7 +137,8 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
     let on_hold = held_ids(items);
     let held = |id: &str| on_hold.contains(id);
     let mut out = format!(
-        "SPRINT {}  {} → {}  ({})\n",
+        "SPRINT  {} · {} · {} → {} · {}\n",
+        root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default(),
         sprint.id,
         sprint.start,
         sprint.end,
@@ -136,6 +148,7 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
     let wide = |name: &str| name.encode_utf16().count();
     let pad = sprint.streams.iter().map(|(name, _)| wide(name)).max().unwrap_or(0).max(8) + 1;
     let mut held_ids = Vec::new();
+    let mut rows = Vec::new();
     for (stream, ids) in &sprint.streams {
         let (held_here, planned): (Vec<_>, Vec<_>) = ids.iter().partition(|id| held(id));
         held_ids.extend(held_here);
@@ -152,22 +165,12 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
             })
             .map(|id| id.as_str())
             .collect();
-        let score = if planned.is_empty() {
-            0.0
-        } else {
-            100.0 * done as f64 / planned.len() as f64
-        };
-        let full = ((score / 100.0) * 10.0).round() as usize;
-        let line = format!(
-            "  {}{}{}{} {}/{}  {}",
-            stream,
-            " ".repeat(pad - wide(stream)),
-            "█".repeat(full),
-            "░".repeat(10 - full),
-            done,
-            planned.len(),
-            open.join(" ")
-        );
+        rows.push((stream, share(done, planned.len()), open.join(" ")));
+    }
+    let widest = rows.iter().map(|(_, said, _)| said.chars().count()).max().unwrap_or(0);
+    for (stream, said, open) in &rows {
+        let gap = " ".repeat(widest - said.chars().count());
+        let line = format!("  {stream}{}{said}{gap}  {open}", " ".repeat(pad - wide(stream)));
         out.push_str(line.trim_end());
         out.push('\n');
     }

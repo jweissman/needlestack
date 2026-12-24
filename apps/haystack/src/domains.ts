@@ -193,10 +193,10 @@ export function riskiestLine(r: DomainReport): string {
   return `most pressed domain: ${top.module}, pressure ${top.risk} (${top.class})${why.length ? `: ${why.join(", ")}` : ""}`;
 }
 
-export function renderDomains(r: DomainReport): string {
+export function renderDomains(r: DomainReport, place: string): string {
   const w = Math.max(6, ...r.domains.map((d) => d.module.length));
   const out = [
-    `domains of boundary ${r.boundary} (${r.chosen === "named" ? "named" : "the first boundary with allow edges"}): ${r.domains.length} modules, ${r.openItems} open items, ${r.unplaced.length} unplaced`,
+    `DOMAINS all  ${place} · boundary ${r.boundary}${r.chosen === "named" ? "" : " (the first with allow edges)"} · ${r.domains.length} modules, ${r.openItems} open items, ${r.unplaced.length} unplaced`,
     `  ${r.formula}   [${r.thresholds.watch} watch, ${r.thresholds.risk} risk; churn = commits in ${r.churnDays} days]`,
     "",
     `  ${"domain".padEnd(w)}  class  pressure   open  defects  P0/P1  other  viol  churn   lines`,

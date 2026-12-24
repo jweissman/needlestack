@@ -164,11 +164,12 @@ export function stateFrame(i: ReturnType<typeof inventory>, root: string, word?:
   const where = relative(realpathSync(root), realpathSync(dirname(i.dir))) + `/${basename(i.dir)}`;
   const kept = i.stores.filter((s) => s.present);
   const total = (of: StoreState[]) => human(of.reduce((n, s) => n + s.bytes, 0));
-  if (word === "other") return { name: "STATE", about: `other · in ${where}, declared by no store of this hs`, aspects: [], after: i.undeclared.length ? i.undeclared : ["nothing"] };
+  if (word === "other") return { name: "STATE", place: basename(root), about: `other · in ${where}, declared by no store of this hs`, aspects: [], after: i.undeclared.length ? i.undeclared : ["nothing"] };
   if (word !== undefined) {
     const of = kept.filter((s) => s.class === word);
     return {
       name: "STATE",
+      place: basename(root),
       about: `${word} · ${of.length ? `${total(of)} in ${where}` : "nothing of this kind is kept here"}`,
       aspects: [],
       after: of.map((s) => `${s.path}  ${human(s.bytes)}  v${s.onDisk ?? s.version}${s.newer ? " (newer than this hs: read only)" : ""}  ${s.what}`),
@@ -182,6 +183,7 @@ export function stateFrame(i: ReturnType<typeof inventory>, root: string, word?:
   if (i.undeclared.length) aspects.push({ name: "other" as StateClass, value: [`${i.undeclared.length} file${i.undeclared.length === 1 ? "" : "s"} no store declares`] });
   return {
     name: "STATE",
+    place: basename(root),
     about: kept.length ? `${total(kept)} kept by hs in ${where}` : `nothing is kept yet in ${where}: hs verify starts it`,
     aspects,
     ...(kept.length ? { after: ["The cache is always safe to delete; history and personal files are yours."] } : {}),

@@ -77,9 +77,9 @@ export function tutorFrame(ls: Lesson[], about: string): Frame {
 }
 
 /** Every lesson not yet taken up, with what to add: hs tutor all. */
-export function renderLessons(ls: Lesson[]): string {
+export function renderLessons(ls: Lesson[], place: string): string {
   const next = ls.filter((l) => !l.learned);
-  const out = [`TUTOR  ${ls.length - next.length} of ${ls.length} parts of hs in use`, ""];
+  const out = [`TUTOR all  ${place} · ${ls.length - next.length} of ${ls.length} parts of hs in use`, ""];
   for (const l of next) out.push(`  ▸ ${l.widget}: ${l.why}`, "", ...l.try.split("\n").map((x) => `      ${x}`), "", `    check: ${l.check}`, "");
   if (!next.length) out.push("  All are in use.");
   return out.join("\n").trimEnd();

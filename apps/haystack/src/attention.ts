@@ -190,7 +190,7 @@ export function attentionFrame(a: Attention, about: string): Frame {
   if (ready.length) add("ready", clause(ready[0]!.says, 96), ready.slice(1).map((r) => clause(r.says, 96)));
   if (a.landed?.length) add("landed", clause(a.landed[0]!.says, 96), a.landed.slice(1).map((l) => clause(l.says, 96)));
   if (a.watching.length) add("watching", line(a.watching[0]!), a.watching.slice(1).map(line));
-  return { name: "ATTENTION", about: `${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "nothing needs you"}  ${about}`, aspects };
+  return { name: "ATTENTION", about: `${about} · ${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "nothing needs you"}`, aspects };
 }
 
 const count = (all: string[]) => Object.entries(all.reduce<Record<string, number>>((n, x) => ({ ...n, [x]: (n[x] ?? 0) + 1 }), {})).map(([k, c]) => `${c} ${k}`);

@@ -1,6 +1,7 @@
 // hs mission (NS-433). Workflow group: a mission is the unit work is planned and advanced in, beside sprints and
 // streams; it reads evidence (gates, the register and its history) and writes only the mission register and briefs.
 
+import { basename } from "node:path";
 import { show } from "../../frame.ts";
 import { one } from "../kit.ts";
 import { collecting, observed } from "../../observation.ts";
@@ -22,6 +23,7 @@ async function missionRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   const m = configured;
+  const place = basename(ctx.root);
   const items = async () => (await readRegister(ctx.root, ctx.config.register)).items;
 
   if (!action || (action !== "list" && action in command.aspects!)) {
@@ -35,7 +37,7 @@ async function missionRun(call: Call): Promise<number | undefined> {
       const all = await items();
       const path = M.pathTo(mission!.targets, all);
       if (call.json) out(call, { mission: mission!.id, holding: mission!.holding, path }, "");
-      else return show(M.pathFrame(mission!, path, all));
+      else return show({ ...M.pathFrame(mission!, path, all), place });
       return 0;
     }
     if (call.json) out(call, { mission }, "");
@@ -52,7 +54,7 @@ async function missionRun(call: Call): Promise<number | undefined> {
         const inScope = (await import("../../sprint.ts")).itemPicker(mission!.scope.selector!, ctx.config);
         scope.lines = (await items()).filter(inScope).map((i) => `${i.id.padEnd(7)} ${i.state.padEnd(7)} ${i.pri}  ${i.what}`);
       }
-      return show(frame, command, action);
+      return show({ ...frame, place }, command, action);
     }
     return 0;
   }
@@ -71,7 +73,7 @@ async function missionRun(call: Call): Promise<number | undefined> {
     if (!row) throw new Error(`no mission ${id} in ${m.register}`);
     const mission = await M.missionView(ctx, await items(), row);
     if (call.json) out(call, { mission }, "");
-    else show(M.missionFrame(mission), command);
+    else show({ ...M.missionFrame(mission), place }, command);
     return 0;
   }
 

@@ -83,7 +83,7 @@ test("proofs: the capability's pins as a readiness bar, and recent commits touch
   expect(p.pins.holding).toBeLessThanOrEqual(p.pins.total);
   const text = plan("receipt columns drift").out;
   expect(text).toMatch(/PROOFS\s+receipt/);
-  expect(text).toMatch(new RegExp(`[█░]{8} ${p.pins.holding}/${p.pins.total} pins hold`));
+  expect(text).toMatch(new RegExp(`[█░]{10} ${p.pins.holding} of ${p.pins.total} pins hold`));
   expect(p.recent.commits.map((c: { subject: string }) => c.subject)).toContain("OR-6: receipt column fix");
   expect(plan("receipt columns drift", "--days", "0.0001").code).toBe(0);
 });

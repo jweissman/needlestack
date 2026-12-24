@@ -1,7 +1,7 @@
 // The frame every report is drawn in (docs/design/2026-12-23-terminal-frame.md): a name, what it is about, and aspects
 // that are each a word to type next. A report is data; only this file pads, wraps and paints one.
 
-import { colourOn, inline, paint, sparkline, type Role } from "./style.ts";
+import { colourOn, inline, meter, paint, sparkline, type Role } from "./style.ts";
 
 export type Mark = "✓" | "✗" | "?";
 
@@ -21,6 +21,8 @@ export interface Frame {
   name: string;
   /** Only a report that judges has one. */
   mark?: Mark;
+  /** The repository, said first in every title (NS-844), where `about` does not already begin with it. */
+  place?: string;
   /** What it is about: the repository, a sprint, a mission. */
   about: string;
   /** Sentences before the aspects. */
@@ -98,7 +100,7 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
   const room = on.columns ? on.columns - pad - 2 : Infinity;
   const under = " ".repeat(pad + 2);
   const fit = (v: string | string[], width = room) => wrap(v, width).map(say);
-  const [about, ...rest] = fit(f.about, room + pad - f.name.length - (f.mark ? 2 : 0));
+  const [about, ...rest] = fit(f.place ? `${f.place} · ${f.about}` : f.about, room + pad - f.name.length - (f.mark ? 2 : 0));
   const out = [`${f.mark ? `${as(ROLE[f.mark], f.mark)} ` : ""}${as("heading", f.name)}  ${about}`, ...rest.map((l) => `${" ".repeat(f.name.length + 2)}${l}`)];
   if (f.dial && on.columns) out.splice(0, out.length, ...drawDial(f.dial, as));
   for (const l of f.lede ?? []) out.push(...fit(l, room + pad).map((x) => `  ${x}`));
@@ -122,9 +124,10 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
 
 /** One aspect alone: its parts, one a line, and the lines under it. */
 export function only(f: Frame, word: string): Frame {
+  if (!f.aspects.length) return f; // a report of nothing says how to start, whatever word was asked for
   const a = f.aspects.find((x) => x.name === word);
   const parts = a ? [a.value].flat() : [`nothing to say of ${word} here`];
-  return { name: f.name, ...(a?.mark ? { mark: a.mark } : {}), about: `${word} · ${f.about}`, aspects: [], after: [...parts, ...(a?.lines ?? [])] };
+  return { name: `${f.name} ${word}`, ...(a?.mark ? { mark: a.mark } : {}), ...(f.place ? { place: f.place } : {}), about: f.about, aspects: [], after: [...parts, ...(a?.lines ?? [])] };
 }
 
 /**
@@ -136,6 +139,9 @@ export function show(f: Frame, command?: Worded, word?: string): number | undefi
   console.log(draw(word === undefined ? f : only(f, word), word === undefined ? command : undefined, { colour: colourOn(), columns: process.stdout.isTTY ? process.stdout.columns : undefined }));
   return 0;
 }
+
+/** How much of a whole is so, said one way everywhere: the bar, then the numbers and the word for it. */
+export const share = (done: number, total: number, word = "done"): string => `${meter(done, total)} ${done} of ${total} ${word}`;
 
 /** What is counted at a glance, and its one icon everywhere (docs/design/2026-12-23-a-report-is-brief.md). */
 export const ICONS = { defects: "🐞", features: "✨", debt: "🧱", capabilities: "🧭", measures: "📏" } as const;

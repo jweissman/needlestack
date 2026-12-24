@@ -23,7 +23,7 @@ was about. `hs next` put its reasons at column 115. Each report chose its own wi
   61ms
 ```
 
-1. **NAME is the command's.** What is on the screen can be typed again.
+1. **NAME is the command's.** What is on the screen can be typed again. The repository comes next, then the rest (NS-844): `EPICS  needlestack · 11 epics`.
 2. **A mark only when the report judges.** ✓ ✗ ? are verdicts. A report that only tells has none.
 3. **Every aspect is a word you can type after the command.** `hs repo` shows `riskiest`, so `hs repo riskiest` answers.
    This is the navigation, and there is nothing else to learn. A command declares its words in `aspects`: a word it

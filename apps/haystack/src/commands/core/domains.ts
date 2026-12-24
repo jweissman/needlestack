@@ -26,7 +26,7 @@ async function domainsRun(call: Call): Promise<number | undefined> {
     const m = D.renderMermaid(report);
     console.log(o.flags.has("markdown") ? `\`\`\`mermaid\n${m}\n\`\`\`` : m);
   } else if (json) console.log(JSON.stringify(report, null, 2));
-  else if (call.action === "all") console.log(D.renderDomains(report));
+  else if (call.action === "all") console.log(D.renderDomains(report, basename(ctx.root)));
   else if (call.action !== undefined) {
     const d = report.domains.find((x) => x.module === call.action);
     if (!d) return console.error(`hs: no domain ${call.action}: ${report.domains.map((x) => x.module).join(" · ")}`), 2;

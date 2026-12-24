@@ -15,8 +15,8 @@ async function capabilitiesRun(call: Call): Promise<number | undefined> {
   // A word lists them, one a line with what each may do; alone, their names by where they come from (NS-749).
   const groups = { "built-in": all.filter((c) => !c.name.startsWith("repo:")), repository: all.filter((c) => c.name.startsWith("repo:")) };
   if (word !== undefined) {
-    for (const c of word === "all" ? all : groups[word as keyof typeof groups]) console.log(`${c.name.padEnd(16)} ${c.permissions.join(",").padEnd(36)} ${c.description}`);
-    return 0;
+    const of = word === "all" ? all : groups[word as keyof typeof groups];
+    return show({ name: `CAPABILITIES ${word}`, place: basename(ctx.root), about: `${of.length}, each with what it may do`, aspects: [], after: of.map((c) => `${c.name.padEnd(16)} ${c.permissions.join(",").padEnd(36)} ${c.description}`) });
   }
   return show({
     name: "CAPABILITIES",

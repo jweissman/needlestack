@@ -1,5 +1,6 @@
 // hs decide (NS-492): the questions that need a person's ruling, one line each; hs decide ID --ruling TEXT records one.
 
+import { basename } from "node:path";
 import type { RunContext } from "../../execute.ts";
 import { clause, listed, show } from "../../frame.ts";
 import { grepOf, matches, need, partialWords } from "../kit.ts";
@@ -71,6 +72,7 @@ async function decideRun(call: Call): Promise<number | undefined> {
     const n = qs.length;
     show({
       name: "DECIDE",
+      place: basename(ctx.root),
       ...(n ? {} : { mark: partial.length ? ("?" as const) : ("✓" as const) }),
       about: `${n ? `${n} question${n === 1 ? " waits" : "s wait"} for a ruling` : "nothing needs a ruling"}${partialWords(partial)}`,
       lede: listed(qs, row, "decide --all", { most: 5, whole }).flatMap((x) => x.split("\n")),

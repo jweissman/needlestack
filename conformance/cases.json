@@ -25,9 +25,9 @@
    ],
    "exit": 0,
    "stdout": [
-    "SPRINT S-1  2026-01-01 → 2099-12-31  (docs/sprints/S-1.md)",
-    "  wrong    █████░░░░░ 1/2  C-1",
-    "  wanted   ░░░░░░░░░░ 0/1  C-3",
+    "SPRINT  stand · S-1 · 2026-01-01 → 2099-12-31 · docs/sprints/S-1.md",
+    "  wrong    █████░░░░░ 1 of 2 done  C-1",
+    "  wanted   ░░░░░░░░░░ 0 of 1 done  C-3",
     "  more     hs sprint plan · retro · add · streams · initiatives · cycle   (or any word above)",
     ""
    ]

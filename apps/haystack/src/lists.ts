@@ -7,7 +7,7 @@ import { basename } from "node:path";
 import type { AtlasView } from "./atlas.ts";
 import type { DecisionRecord } from "./decisions.ts";
 import type { EpicRow, EpicsReport } from "./epics.ts";
-import { clause, FEW, listed, type Aspect, type Frame } from "./frame.ts";
+import { clause, FEW, listed, share, type Aspect, type Frame } from "./frame.ts";
 import type { Judgement } from "./initiatives.ts";
 import type { Column } from "./kanban.ts";
 import type { Punch } from "./punchlist.ts";
@@ -34,7 +34,7 @@ function rows<T>(all: T[], again: string, most = FEW): [T[], string[]] {
 /** How to go further, as the frame's own last line says it. */
 const way = (...parts: string[]): Aspect => ({ name: "more", value: parts });
 
-const frame = (name: string, root: string, headline: string, on: Partial<Frame> = {}): Frame => ({ name, about: `${headline}  ${basename(root)}`, aspects: [], ...on });
+const frame = (name: string, root: string, headline: string, on: Partial<Frame> = {}): Frame => ({ name, about: `${basename(root)} · ${headline}`, aspects: [], ...on });
 
 // --- atlas ------------------------------------------------------------------
 
@@ -43,7 +43,7 @@ type Node = AtlasView["nodes"][number];
 export const ATLAS_WORDS = ["unfiled", "unpinned", "unmapped"];
 
 const delivered = (r: Node["rollup"]) => r.closed - r.refused;
-const says = (r: Node["rollup"]) => (r.items - r.refused ? `${delivered(r)} of ${r.items - r.refused} delivered · ${r.open ? `${r.open} open` : "none open"}${r.held ? `, ${r.held} held` : ""}` : "nothing filed");
+const says = (r: Node["rollup"]) => (r.items - r.refused ? `${share(delivered(r), r.items - r.refused, "delivered")} · ${r.open ? `${r.open} open` : "none open"}${r.held ? `, ${r.held} held` : ""}` : "nothing filed");
 const flat = (nodes: Node[]): Node[] => nodes.flatMap((n) => [n, ...flat(n.children)]);
 const leaves = (nodes: Node[]) => flat(nodes).flatMap((n) => n.capabilities);
 const pinned = (c: Node["capabilities"][number]) => !!(c.pins?.length || c.provided?.length);
@@ -176,7 +176,7 @@ export function supersedingFrame(root: string, all: DecisionRecord[], whole: boo
 
 /** Nothing of it is left to do: what was not refused is all closed. */
 const finished = (e: EpicRow) => e.total > 0 && !e.open && !e.active && !e.held;
-const progress = (e: EpicRow) => [`${e.closed - e.refused} of ${e.total - e.refused} done`, ...(e.open + e.active ? [`${e.open + e.active} open`] : []), ...(e.held ? [`${e.held} held`] : [])];
+const progress = (e: EpicRow) => [share(e.closed - e.refused, e.total - e.refused), ...(e.open + e.active ? [`${e.open + e.active} open`] : []), ...(e.held ? [`${e.held} held`] : [])];
 
 export function epicsFrame(root: string, r: EpicsReport): Frame {
   if (!r.epics.length) return { name: "EPICS", about: 'none declared: [epic.NAME] where = "…" in .haystack (docs/haystack/epics.md)', aspects: [] };

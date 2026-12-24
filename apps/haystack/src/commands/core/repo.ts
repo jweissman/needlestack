@@ -175,24 +175,11 @@ async function repoRun(call: Call): Promise<number | undefined> {
     return 0;
   }
   if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));
-  if (action === "domains" || action === "boundaries" || action === "hotspots") {
-    if (action === "hotspots") {
-      const days = Number(one(o, "days") ?? 30);
-      const { askedAll, report } = await import("../../asking.ts");
-      const hot = (await askedAll(ctx, [report(ctx, "hot-files", { days })]))?.[0];
-      console.log(hot ? (await import("../../fact-reports.ts")).table(hot, 20).join("\n") : "no history here");
-    } else if (action === "domains") {
-      const D = await import("../../domains.ts");
-      const all = ctx.config.boundary ?? {};
-      const pick = D.pickBoundary(all, undefined);
-      if (!pick) console.log(`DOMAINS  ${D.NONE}`);
-      else console.log(D.renderDomains(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, (await readRegister(ctx.root, ctx.config.register)).items)));
-    } else {
-      const B = await import("../../boundaries.ts");
-      const entries = Object.entries(ctx.config.boundary ?? {});
-      if (!entries.length) console.log("no boundaries declared (.haystack [boundary.NAME])");
-      for (const [n, b] of entries) console.log(B.renderBoundary(await B.checkBoundary(ctx.root, n, b)));
-    }
+  if (action === "hotspots") {
+    const days = Number(one(o, "days") ?? 30);
+    const { askedAll, report } = await import("../../asking.ts");
+    const hot = (await askedAll(ctx, [report(ctx, "hot-files", { days })]))?.[0];
+    console.log(hot ? (await import("../../fact-reports.ts")).table(hot, 20).join("\n") : "no history here");
     return 0;
   }
   console.error(`hs repo: no section or task "${action}": ${[...SECTIONS, "push", ...tasks.map(([n]) => n)].join(", ")}`);
@@ -216,7 +203,7 @@ export const command: Command = {
   facts: ["trunk_commit", "import"],
   acts: ["move branches"],
   examples: ["repo nightly", "repo at-stake", "repo at-stake --within 60"],
-  aspects: { tasks: "", code: "here", largest: "here", hotspots: "", riskiest: "facts report code-risk", domains: "", boundaries: "", trunk: "here", nightly: "", "at-stake": "", push: "" },
+  aspects: { tasks: "", code: "here", largest: "here", hotspots: "", riskiest: "facts report code-risk", domains: "domains", boundaries: "boundaries", trunk: "here", nightly: "", "at-stake": "", push: "" },
   see: ["recon", "domains", "boundaries"],
   run: repoRun,
 };

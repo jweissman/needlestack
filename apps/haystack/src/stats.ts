@@ -470,7 +470,6 @@ export function nextStep(s: Stats): string | undefined {
 }
 
 /** A readiness gate's bar (NS-485: bars are for readiness gates only). */
-export const bar = (done: number, total: number) => (total ? "█".repeat(Math.round((done / total) * 10)).padEnd(10, "░") : "░░░░░░░░░░");
 
 /** What `hs stats SECTION` shows; `all` is every one. */
 export const SECTIONS = ["register", "sprint", "gates", "proof", "recent"] as const;
@@ -541,7 +540,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   const out: string[] = [];
   const add = (...lines: string[]) => out.push(...lines);
   const want = (x: Section) => only.includes(x);
-  add(`${titleOf(s)} · ${s.project.commits_in_window} commit${s.project.commits_in_window === 1 ? "" : "s"} in ${s.window_days}d`, "");
+  add(`STATS ${only.length === 1 ? only[0] : "all"}  ${titleOf(s)} · ${s.project.commits_in_window} commit${s.project.commits_in_window === 1 ? "" : "s"} in ${s.window_days}d`, "");
   if (want("register")) {
 
   const r = s.register;

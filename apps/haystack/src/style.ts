@@ -96,9 +96,9 @@ export function styleOutput(argv: string[], env: Record<string, string | undefin
   }
 }
 
-/** Progress as ten cells, filled to the percent. */
-export function meter(percent: number, width = 10): string {
-  const full = Math.round((percent / 100) * width);
+/** How much of a whole, as ten cells. It is full only when all is done, and empty only when nothing is: 586 of 599 is not a full bar. The native hs has the same (sprint.rs). */
+export function meter(done: number, total: number, width = 10): string {
+  const full = !total || done <= 0 ? 0 : done >= total ? width : Math.min(width - 1, Math.max(1, Math.round((done / total) * width)));
   return `${"█".repeat(full)}${"░".repeat(width - full)}`;
 }
 

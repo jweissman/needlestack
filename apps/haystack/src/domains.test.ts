@@ -62,7 +62,7 @@ test("counts, violations, lines and churn per domain; risk ranks the domains and
   expect(r.domains.map((x) => x.module)).toEqual(["lib", "store", "app"]);
   expect(riskiestLine(r)).toContain("most pressed domain: lib");
   expect(riskiestLine(r)).toContain("1 boundary violation");
-  const text = renderDomains(r);
+  const text = renderDomains(r, "shop");
   expect(text).toContain(RISK_FORMULA);
   expect(text).toContain("1 unplaced");
   expect(r.edges.find((e) => e.from === "lib" && e.to === "store")).toMatchObject({ allowed: false, violations: 1 });

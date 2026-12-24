@@ -102,7 +102,7 @@ test("readiness puts each capability in one state by the register and the pins, 
   expect(r.capabilities.find((c: { id: string }) => c.id === "sums")).toMatchObject({ asked: 1, delivered: 1, lesser_defects: 1, pins: 1, ran: 0 });
   expect({ ready: r.ready, asked_for: r.asked_for, share: r.share, unplaced: r.unplaced.map((i: { id: string }) => i.id) }).toEqual({ ready: 1, asked_for: 27, share: 3, unplaced: ["A-13"] });
   const said = repo.hs("readiness", "capabilities").out;
-  expect(said).toContain("READINESS capabilities  1 of 27 capabilities is ready");
+  expect(said).toMatch(/^READINESS capabilities {2}\S+ · main @ \S+ · 1 of 27 capabilities is ready/);
   expect(said).toContain("a pin ties a claim to the test that proves it; those of the ready: 0 ran here, 1 only names a test that is there");
   expect(said).toMatch(/\n {2}ready +1 +delivered, and its pins hold: sums\n/);
   expect(said).toMatch(/\n {2}broken +3 /);
@@ -111,8 +111,8 @@ test("readiness puts each capability in one state by the register and the pins, 
 
 test("the report is one number and what is open, each word opens, and --short is one line (NS-764)", () => {
   // The owner on hs health: "this should be a brief report; just print defects/features/debt".
-  expect(repo.hs("readiness").out.replace(/@ \S+/, "@ X").replace(/ready {2}\S+/, "ready  HERE").trimEnd().split("\n")).toEqual([
-    "READINESS  3% ready  HERE · main @ X",
+  expect(repo.hs("readiness").out.replace(/@ \S+/, "@ X").replace(/READINESS {2}\S+/, "READINESS  HERE").trimEnd().split("\n")).toEqual([
+    "READINESS  HERE · main @ X · 3% ready",
     "  🐞 defects      3 open",
     "  ✨ features     24 open, 5 delivered",
     "  🧱 debt         none filed · 3 numbers held in baselines",
@@ -137,7 +137,7 @@ test("every state's word lists its capabilities, the worst first, each with what
 
 test("a capability's name opens it: its state and why, what is open, its pins and by what they hold, and the next move (NS-764)", () => {
   const out = repo.hs("readiness", "hurt").out;
-  expect(out).toContain("READINESS hurt  Hurt");
+  expect(out).toMatch(/^READINESS hurt {2}\S+ · main @ \S+ · Hurt/);
   expect(out).toMatch(/state +broken: /);
   expect(out).toContain("A-9 P0 defect · it falls over");
   expect(out).toContain("✓ hurt/it-adds-too · it adds too · names a test that is there; not run here");

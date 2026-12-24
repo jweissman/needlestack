@@ -7,6 +7,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { share } from "./frame.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { checkAtlasPins } from "./pins.ts";
@@ -268,7 +269,6 @@ export interface PlanReport {
 }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const bar = (done: number, total: number, width = 8) => (total ? "█".repeat(Math.round((done / total) * width)).padEnd(width, "░").replace(/ /g, "░") : "░".repeat(width));
 
 /** The next step: one literal hs command, or a short script of them to read and run. */
 export function nextSteps(rows: Row[], proposal: Proposal | undefined): string[] {
@@ -290,7 +290,7 @@ export function renderPlan(r: PlanReport, verbose: boolean): string {
     out.push("", "MISSING  (dry run: nothing is written)", `  + ${r.proposal.row}`, `    ${r.proposal.path}: ${r.proposal.id} as ${r.proposal.kind}`, `    ${r.proposal.command}`);
   }
   if (r.pins.total) {
-    out.push("", `PROOFS  ${r.capabilities.map((c) => c.id).join(", ")}`, `  ${bar(r.pins.holding, r.pins.total)} ${r.pins.holding}/${r.pins.total} pins hold`);
+    out.push("", `PROOFS  ${r.capabilities.map((c) => c.id).join(", ")}`, `  ${share(r.pins.holding, r.pins.total, "pins hold")}`);
     for (const p of r.pins.claims.filter((c) => !c.holds || verbose)) out.push(`  ${p.holds ? "✓" : "✗"} ${cut(p.claim, 70)}  (${p.capability}${p.why ? `: ${cut(p.why, 60)}` : p.proof === "runner" ? ", ran" : ", reference"})`);
   } else if (r.capabilities.length) out.push("", `PROOFS  ${r.capabilities.map((c) => c.id).join(", ")}: no pins`);
   if (r.recent.commits.length) {

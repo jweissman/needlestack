@@ -2,7 +2,7 @@
 
 import { openWork } from "../../effective.ts";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readRegister } from "../../register.ts";
 import { one } from "../kit.ts";
 import type { Call } from "../registry.ts";
@@ -162,7 +162,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   if (stream) {
     const items = stream.ids.flatMap((id) => facts.items.find((i) => i.id === id) ?? []);
     if (json) console.log(JSON.stringify({ sprint: sp.id, stream: stream.name, items: items.map(({ id, state, pri, kind, what }) => ({ id, state, pri, kind, what })) }, null, 2));
-    else (await import("../../frame.ts")).show({ name: `SPRINT ${sp.id}`, about: stream.name, aspects: items.map((i) => ({ name: i.id, value: `${i.state.padEnd(6)} ${i.pri} ${i.what}` })) });
+    else (await import("../../frame.ts")).show({ name: `SPRINT ${stream.name}`, about: `${basename(ctx.root)} · ${sp.id}`, aspects: items.map((i) => ({ name: i.id, value: `${i.state.padEnd(6)} ${i.pri} ${i.what}` })) });
     return 0;
   }
   if (json) console.log(JSON.stringify({ ...sp, progress: prog }, null, 2));
@@ -170,16 +170,17 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
     const [done, total, open] = [prog.reduce((n, p) => n + p.done, 0), prog.reduce((n, p) => n + p.total, 0), prog.flatMap((p) => p.open)];
     console.log((await import("../../frame.ts")).short([sp.id, `${done} of ${total} done`, `ends ${sp.end}`].join(" · "), !!open.length && `next ${open[0]}`));
   } else {
-    const { meter } = await import("../../style.ts");
     const held = prog.flatMap((p) => p.held);
-    const { show } = await import("../../frame.ts");
+    const { share, show } = await import("../../frame.ts");
+    const said = prog.map((p) => share(p.done, p.total));
+    const wide = Math.max(0, ...said.map((s) => s.length));
     // Its streams are words of their own: `hs sprint STREAM` is that stream's items.
     const words = Object.fromEntries([...prog.map((p) => p.stream), "plan", "retro", "add", "streams", "initiatives", "cycle"].map((w) => [w, ""]));
     show(
       {
-        name: `SPRINT ${sp.id}`,
-        about: `${sp.start} → ${sp.end}  (${sp.path})`,
-        aspects: prog.map((p) => ({ name: p.stream, value: `${meter(p.total ? (100 * p.done) / p.total : 0)} ${p.done}/${p.total}  ${p.open.join(" ")}`.trimEnd() })),
+        name: "SPRINT",
+        about: `${basename(ctx.root)} · ${sp.id} · ${sp.start} → ${sp.end} · ${sp.path}`,
+        aspects: prog.map((p, n) => ({ name: p.stream, value: `${said[n]!.padEnd(wide)}  ${p.open.join(" ")}`.trimEnd() })),
         after: held.length ? [`held: ${held.join(" ")} (held on purpose; not counted)`] : [],
       },
       { name: "sprint", aspects: words },

@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { etaText, judge, pace, pathTo } from "./missions.ts";
 import { lint } from "./lint.ts";
@@ -142,8 +142,8 @@ test("hs mission: the active mission with targets, scope, velocity, ETA and on-t
   expect(m.line).toBe("mission m1-alpha-r2 keen-otter · on track · ETA 2–3 weeks · 9/14 scope");
   const text = await hs("mission");
   // The front page is the counts; what holds, and how it was judged, is behind its word (NS-766).
-  expect(text.stdout).toMatch(/^MISSION  keen-otter · m1-alpha-r2 · active/);
-  expect(text.stdout).toContain("  scope    9 of 14 closed\n");
+  expect(text.stdout).toMatch(/^MISSION  hs-missions-\w+ · keen-otter · m1-alpha-r2 · active/);
+  expect(text.stdout).toContain("  scope    ██████░░░░ 9 of 14 closed\n");
   expect(text.stdout).toContain("  eta      2–3 weeks · on track\n");
   expect(text.stdout).not.toContain("✓ register: no open P0 in runtime");
   expect((await hs("mission", "targets")).stdout).toContain("✓ register: no open P0 in runtime");
@@ -322,7 +322,7 @@ test("hs mission path says which conditions of the goal do not hold, first those
   write("docs/missions/1/alpha/r2/brief.md", brief({ targets: ["register: no open P0 in runtime", "register: no open in scope"] }));
   const r = await hs("mission", "path");
   expect([r.code, r.stderr]).toEqual([0, ""]);
-  expect(r.stdout).toStartWith("MISSION path  keen-otter · m1-alpha-r2\n  1 of 2 targets hold; 1 does not\n  ✗ register: no open in scope\n");
+  expect(r.stdout).toStartWith(`MISSION path  ${basename(root)} · keen-otter · m1-alpha-r2\n  1 of 2 targets hold; 1 does not\n  ✗ register: no open in scope\n`);
   expect(r.stdout).toContain("R-10  item 10");
   expect(r.stdout).not.toContain("no open P0");
   const j = JSON.parse((await hs("mission", "path", "--json")).stdout);
