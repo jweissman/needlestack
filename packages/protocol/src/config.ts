@@ -166,6 +166,12 @@ export interface Measure extends CacheRule {
   unit?: string;
   inputs?: string[];
   timeout?: number;
+  /** true: hs readiness shows it beside what hs counts itself (NS-795). It changes no share. */
+  show?: boolean;
+  /** When what it reads was made: "FILE#KEY", a time in a JSON file (a key inside another as a.b). Kept with each reading. */
+  observed?: string;
+  /** How old that may be ("36h", "7d") before the reading is called stale. */
+  stale_after?: string;
 }
 
 export interface Ratchet extends CacheRule {

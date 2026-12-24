@@ -17,7 +17,7 @@ import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
 export { toolVersion } from "./version.ts";
 import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
-import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, type PassRecord, keepMeasureTime } from "./measure.ts";
+import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, sourceTime, type PassRecord, keepMeasureTime } from "./measure.ts";
 import { expandSources, isDefect, isWork, readRegister, type Item } from "./register.ts";
 import { gitText } from "./git.ts";
 
@@ -470,8 +470,13 @@ export interface MeasureResult {
   /** With `cached`: why the kept result could stand in for a run (NS-298). */
   reused?: string;
   previous?: number;
+  /** When what it read was made, where the measure says (NS-795). */
+  observed?: string;
   error?: string;
 }
+
+/** What a measure's kept result is filed under: one kept before it said whose time it has is not reused for one that does. */
+export const measureId = (name: string, m: { observed?: string }) => `measure:${name}${m.observed ? `#${m.observed}` : ""}`;
 
 /** Measures are watched, not judged: a reading, its unit, and the previous revision's value. */
 export async function takeMeasures(ctx: RunContext, only?: string): Promise<MeasureResult[]> {
@@ -480,21 +485,24 @@ export async function takeMeasures(ctx: RunContext, only?: string): Promise<Meas
     const history = series(readings(ctx.root, { kind: "measure", name })).filter((s) => s.revision !== ctx.revision);
     // A read uses the cached or recorded reading that applies to this revision; with none it says so, and names `hs measure NAME`.
     if (observing(ctx)) {
-      const kept = await recordedResult<{ value?: number }>(ctx, `measure:${name}`, measure.command, measure);
+      const kept = await recordedResult<{ value?: number }>(ctx, measureId(name, measure), measure.command, measure);
       const last = readings(ctx.root, { kind: "measure", name }).filter((r) => typeof r.value === "number" && r.revision === ctx.revision).at(-1);
       const value = kept?.value ?? last?.value;
       out.push({ name, unit: measure.unit, description: measure.description, ...(value !== undefined ? { value, cached: true } : { error: notObserved(`measure ${name} at this revision`, `hs measure ${name}`) }), previous: history.at(-1)?.value });
       continue;
     }
-    const { result, cached: hit, why: reused } = await cached(ctx, `measure:${name}`, measure.command, measure, async () => {
+    const { result, cached: hit, why: reused } = await cached(ctx, measureId(name, measure), measure.command, measure, async (): Promise<{ value?: number; observed?: string; error?: string }> => {
       const began = performance.now();
       const r = await collector(ctx, `measure ${name}`, () => shell(measure.command, ctx.root, {}, undefined, undefined, measure.timeout));
       keepMeasureTime(ctx.root, name, performance.now() - began);
       if (r.timedOut) return { error: r.timedOut };
       const value = lastNumber(r.stdout);
-      return value === undefined ? { error: why(r, 2).join(" ") || "command printed no number" } : { value };
+      if (value === undefined) return { error: why(r, 2).join(" ") || "command printed no number" };
+      // Kept with the value, so that a reused reading keeps the time of what was read then (NS-795).
+      const observed = measure.observed ? sourceTime(ctx.root, measure.observed).at : undefined;
+      return { value, ...(observed ? { observed } : {}) };
     });
-    if (result.value !== undefined) recordReading(ctx.root, { kind: "measure", name, at: new Date().toISOString(), revision: ctx.revision, value: result.value, cached: hit });
+    if (result.value !== undefined) recordReading(ctx.root, { kind: "measure", name, at: new Date().toISOString(), revision: ctx.revision, value: result.value, cached: hit, ...(result.observed ? { observed: result.observed } : {}) });
     out.push({ name, unit: measure.unit, description: measure.description, ...result, cached: hit, ...(reused ? { reused } : {}), previous: history.at(-1)?.value });
   }
   return out;

@@ -112,6 +112,11 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       if (!files && table === "support" && (check.cache_env || check.cache_ttl)) bad("a support task is reused only by the files it reads: declare cache_inputs beside cache_env or cache_ttl");
       else if (!files && check.cache_env && !check.cache_ttl) bad("cache_env alone keeps nothing: declare inputs (the files the command reads) or cache_ttl beside it");
     }
+  // NS-795: a time that cannot be read would call every reading unknown, and say so nowhere near its cause.
+  for (const [name, m] of Object.entries(config.measure ?? {})) {
+    if (m.observed !== undefined && !/^[^#]+#[^#]+$/.test(String(m.observed))) add("error", `.haystack [measure.${name}]`, "measure-observed", `observed = ${JSON.stringify(m.observed)} is not "FILE#KEY": a JSON file, and the key in it that holds a time`);
+    if (m.stale_after !== undefined && ttlMs(String(m.stale_after)) === undefined) add("error", `.haystack [measure.${name}]`, "measure-stale-after", `stale_after "${m.stale_after}" is not a length of time: a number and s, m, h or d, as "36h"`);
+  }
   // NS-541: [landing.external] command is run like any other declared command.
   const ext = config.landing?.external;
   if (ext?.command !== undefined && ext.shell !== true && commandForm(ext.command, ext.shell).form === "shell")

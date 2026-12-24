@@ -56,6 +56,21 @@ export interface Debt {
   /** false: no item was ever debt and no file holds a number, so nobody has looked. */
   tracked: boolean;
 }
+/** A measure with `show = true`, as it was last read: nothing is run to show it (NS-795). */
+export interface Shown {
+  name: string;
+  description?: string;
+  value?: number;
+  unit?: string;
+  /** current: read from its source as it is now. stale: the source has changed since, or is older than stale_after. unknown: never read, or not dated. */
+  state: "current" | "stale" | "unknown";
+  why?: string;
+  /** What it is read from, when that was made as it says itself, and when hs read it. */
+  source?: string;
+  observed_at?: string;
+  read_at?: string;
+}
+
 export interface Readiness {
   capabilities: Capability[];
   counts: Record<State, number>;
@@ -69,6 +84,8 @@ export interface Readiness {
   /** Open defects, and what was asked for: open and delivered, whether or not a capability claims it. */
   defects: { open: number };
   features: { open: number; delivered: number };
+  /** The repository's own numbers that it asked to have shown (NS-795). No share counts them. */
+  measures: Shown[];
   /** Items in the register at all: none, and there is nothing to judge. */
   items: number;
   /** What the rows cannot show, such as a provider's result that is old. */
@@ -76,6 +93,36 @@ export interface Readiness {
 }
 
 const words = (v: unknown) => (typeof v === "string" && v ? v.split(" ") : []);
+
+const utc = (at: string) => `${at.slice(0, 16).replace("T", " ")} UTC`;
+
+/** The measures to show: the last reading of each, held against its source as it is now. */
+async function shownMeasures(ctx: RunContext): Promise<Shown[]> {
+  const { readings, recordedResult, sourceTime, ttlMs } = await import("./measure.ts");
+  const { measureId, since } = await import("./execute.ts");
+  return Promise.all(Object.entries(ctx.config.measure ?? {}).filter(([, m]) => m.show === true).map(async ([name, m]): Promise<Shown> => {
+    const now = m.observed ? sourceTime(ctx.root, m.observed) : undefined;
+    const source = now?.file ?? m.inputs?.join(" ");
+    const last = readings(ctx.root, { kind: "measure", name }).filter((r) => typeof r.value === "number").at(-1);
+    const base = { name, ...(m.description ? { description: m.description } : {}), ...(m.unit ? { unit: m.unit } : {}), ...(source ? { source } : {}) };
+    const again = `hs measure ${name}`;
+    if (!last) return { ...base, state: "unknown", why: `never read here: ${again} reads it` };
+    const at = last.observed;
+    const said = { ...base, value: last.value, read_at: last.at, ...(at ? { observed_at: at } : {}) };
+    if (now?.why) return { ...said, state: "unknown", why: now.why };
+    if (now && at !== now.at) return { ...said, state: "stale", why: `${now.file} is now of ${utc(now.at!)}: ${again} reads it` };
+    if (!now && m.inputs?.length && !(await recordedResult(ctx, measureId(name, m), m.command, m))) return { ...said, state: "stale", why: `what it reads has changed: ${again} reads it` };
+    const limit = m.stale_after ? ttlMs(m.stale_after) : undefined;
+    return limit !== undefined && Date.now() - Date.parse(at ?? last.at) > limit ? { ...said, state: "stale", why: `older than ${m.stale_after} (${since(at ?? last.at)})` } : { ...said, state: "current" };
+  }));
+}
+
+/** One measure in words: its number, why not to trust it, and when what it reads was made (or, not known, when it was read). */
+export const measureSays = (m: Shown): string[] => [
+  `${m.value === undefined ? "unknown" : `${m.value}${m.unit === "%" ? "%" : m.unit ? ` ${m.unit}` : ""}`}`,
+  m.state === "current" ? "" : [m.value === undefined ? "" : m.state, m.why].filter(Boolean).join(": "),
+  m.observed_at ? `of ${utc(m.observed_at)}` : m.read_at ? `read ${utc(m.read_at)}` : "",
+].filter(Boolean);
 
 /** Reads only: nothing is run, and a provider gives what it last said. */
 export async function readiness(context: RunContext): Promise<Readiness> {
@@ -123,6 +170,7 @@ export async function readiness(context: RunContext): Promise<Readiness> {
     newcomers: { known: cold.known, says: cold.says, failing: cold.top },
     defects: { open: of("defects") },
     features: { open: of("features"), delivered: of("delivered") },
+    measures: await shownMeasures(ctx),
     items: Number(count.rows[0]?.n ?? 0),
     notes: rows.notes.filter((n) => !n.startsWith("current state:") && !n.startsWith("a provider's ratchets")),
   };
@@ -180,6 +228,7 @@ export function overview(r: Readiness, about: string, at?: { project: string; no
       { name: "features", icon: ICONS.features, value: `${features.open || "none"} open, ${features.delivered} delivered` },
       { name: "debt", icon: ICONS.debt, value: debt.tracked ? [debt.open.length ? `${debt.open.length} open` : debt.recorded ? "none open" : "none filed", ...(debt.numbers ? [`${plural(debt.numbers, "number")} held in baselines`] : []), ...(debt.slipped.length ? [`${plural(debt.slipped.length, "ratchet")} slipped`] : [])] : "not tracked" },
       ...(r.asked_for ? [{ name: "capabilities", icon: ICONS.capabilities, value: [`${r.ready} of ${r.asked_for} ready`, ...states] }] : []),
+      ...(r.measures.length ? [{ name: "measures", icon: ICONS.measures, ...(r.measures.length === 1 ? { value: [`${r.measures[0]!.name} ${measureSays(r.measures[0]!)[0]}`, ...measureSays(r.measures[0]!).slice(1)] } : { value: `${r.measures.length} of the repository's own`, lines: r.measures.map((m) => `${m.name} ${measureSays(m).join(" · ")}`) }) }] : []),
     ],
     after: r.notes,
   };

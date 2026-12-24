@@ -16,6 +16,24 @@ inputs = ["src/**/*.ts"]      # cached by content: a measure costs nothing when 
 stats` draws them as sparklines. A measure is where a ratchet starts: watch it
 for a week, and adopt it as a ratchet once you know which way it should go.
 
+**Beside readiness (NS-795).** A measure can be shown on the page a person opens first, `hs readiness`, next to what hs counts itself:
+
+```toml
+[measure."app.play_readiness"]
+command = "jq -er '.gates.play.readiness' docs/health.json"
+shell = true
+unit = "%"
+inputs = ["docs/health.json"]
+show = true                          # beside the others in hs readiness, and with --json under "measures"
+observed = "docs/health.json#gatesAt" # when what it reads was made: a JSON file, and the key in it that holds a time (a.b for one inside another)
+stale_after = "36h"                  # older than that, it is called stale
+```
+
+It is display only: no share of readiness counts it. Nothing is run to show it: the number is the last one `hs measure` read, with
+the time its source gives, which a reused reading keeps. When the source has a newer time, or is older than `stale_after`, the
+reading is called stale; where it was never read, or its source or the time in it is gone, unknown. Each says why, and what to run
+where that would help. `hs readiness measures` lists them with their descriptions and sources.
+
 One verdict per ratchet reading (NS-399): `hs verify`, gates, `hs measure`,
 `hs ratchets` and `hs ratchet NAME --run` all judge it the same way (`ratchetOutcome`):
 regressed fails, could-not-measure is unknown, anything else holds. The glyphs follow:

@@ -26,6 +26,8 @@ export interface Reading {
   holds?: boolean;
   inputs?: string;
   cached: boolean;
+  /** When what it read was made, as its source says (NS-795): not when hs read it. */
+  observed?: string;
 }
 
 function dir(root: string): string | undefined {
@@ -381,6 +383,20 @@ export async function withoutReadings<T>(f: () => Promise<T>): Promise<T> {
   } finally {
     readOnly--;
   }
+}
+
+/** The time a measure's `observed = "FILE#KEY"` names, as the file has it now; or why there is none (NS-795). */
+export function sourceTime(root: string, observed: string): { file: string; at?: string; why?: string } {
+  const [file = "", key = ""] = observed.split("#");
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(join(root, file), "utf8"));
+  } catch (e) {
+    return { file, why: existsSync(join(root, file)) ? `${file} is not JSON` : `${file} is not here` };
+  }
+  for (const k of key.split(".")) value = value !== null && typeof value === "object" && Object.hasOwn(value, k) ? (value as Record<string, unknown>)[k] : undefined;
+  const at = typeof value === "string" || typeof value === "number" ? new Date(value) : undefined;
+  return at && !Number.isNaN(at.getTime()) ? { file, at: at.toISOString() } : { file, why: `${file} has no time at ${key}` };
 }
 
 export function recordReading(root: string, r: Reading) {

@@ -9,7 +9,7 @@ import type { Call, Command } from "../registry.ts";
 type Context = Awaited<ReturnType<Call["context"]>>;
 
 /** The words that are not a capability's name, each with its own view. */
-const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven", "partial", "broken", "unbegun", "quiet", "unplaced", "newcomers"];
+const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven", "partial", "broken", "unbegun", "quiet", "unplaced", "newcomers", "measures"];
 /** What a part of hs health was called, and where it is read now. */
 const WAS: Record<string, string> = { cold: "hs readiness newcomers" };
 /** How many of a list are shown before --all. */
@@ -182,6 +182,15 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   } else if (word === "unplaced") {
     frame = { name: "READINESS unplaced", about, lede: ["items asked for, and open defects, that name no capability of the feature map, so no state counts them"], aspects: [{ name: "items", value: r.unplaced.length ? R.plural(r.unplaced.length, "item") : "none", lines: cut(r.unplaced, itemLine, "readiness unplaced", whole || part !== undefined) }], after: r.unplaced.length ? ['place one: hs register set ID --capability NAME --apply'] : [] };
     data = { unplaced: r.unplaced };
+  } else if (word === "measures") {
+    const line = (m: (typeof r.measures)[number]) => [m.description ?? "", m.source ? `from ${m.source}` : ""].filter(Boolean).join(" · ");
+    frame = {
+      name: "READINESS measures",
+      about,
+      lede: [r.measures.length ? "the repository's own numbers, as last read: nothing is run to show them, and no share counts them" : "none is shown: show = true on a [measure.NAME] in .haystack shows it here (docs/haystack/measures.md)"],
+      aspects: r.measures.map((m) => ({ name: m.name, value: R.measureSays(m), lines: line(m) ? [line(m)] : [] })),
+    };
+    data = { measures: r.measures };
   } else {
     frame = { name: "READINESS newcomers", about, lede: ["can someone who has never seen the project do a task in it? A journey is one such task (hs help cold)"], aspects: [{ name: "journeys", value: r.newcomers.says, lines: r.newcomers.failing.map((f) => `below the bar: ${f}`) }] };
     data = { newcomers: r.newcomers };
@@ -223,7 +232,7 @@ export const command: Command = {
   usage: [
     "readiness [--short | --json]          the share of capabilities that are ready, and the defects, features and debt open (--short: one line)",
     "readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, unproven,",
-    "                                      partial, broken, unbegun, quiet), unplaced, newcomers; a capability's name opens it (--all: the whole list)",
+    "                                      partial, broken, unbegun, quiet), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)",
     "                                      the word beside the number: thriving from 85, healthy from 70, fair from 55, strained from 40, else ailing",
   ],
   examples: ["readiness", "readiness --short", "readiness defects"],

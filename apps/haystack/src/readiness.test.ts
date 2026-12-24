@@ -1,7 +1,7 @@
 // Readiness (NS-764): each capability in one state, by rules a person can check against the register and the atlas.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { facetOf } from "./facets.ts";
@@ -197,3 +197,49 @@ test("with no register, readiness says so and names hs init (NS-764)", () => {
   const r = repository({ "README.md": "# x\n" });
   expect(r.hs("readiness").out).toContain("no register to read yet (hs init finds or starts one)");
 });
+
+test("a measure a repository asks to have shown is beside readiness with its source's own time: kept while reused, stale once the source moves on, and nothing is run to show it (NS-795)", () => {
+  const nightly = (at: string, share: number) => `${JSON.stringify({ made: { at }, gates: { play: share } })}\n`;
+  const r = repository({
+    ".haystack": `${HAYSTACK}\n[measure.play]\ndescription = "Responsive play"\ncommand = "echo ran >> runs.txt; bun -p 'require(\\"./health.json\\").gates.play'"\nshell = true\nunit = "%"\ninputs = ["health.json"]\nshow = true\nobserved = "health.json#made.at"\nstale_after = "7d"\n\n[measure.quiet]\ncommand = "echo 4"\n`,
+    "health.json": nightly("2026-01-02T03:04:05Z", 15),
+    "atlas.md": atlas(["- `sums` Sums"]),
+    "r.md": table(["A-1 | adds | feature | open | P2 | sums"]),
+  });
+  const shown = () => r.json("readiness").measures as { name: string; state: string; value?: number; observed_at?: string; why?: string }[];
+  const runs = () => (existsSync(join(r.root, "runs.txt")) ? readFileSync(join(r.root, "runs.txt"), "utf8").length / "ran\n".length : 0);
+
+  // Never read: unknown, and the report reads nothing itself.
+  expect(shown()).toEqual([{ name: "play", description: "Responsive play", unit: "%", source: "health.json", state: "unknown", why: "never read here: hs measure play reads it" } as never]);
+  expect(runs()).toBe(0);
+  const share = r.json("readiness").share;
+
+  // One nightly read twice, the second from what was kept: the time is the source's both times. It is old, and says so.
+  r.hs("measure", "play");
+  r.hs("measure", "play");
+  expect(runs()).toBe(1);
+  expect(shown()[0]).toMatchObject({ value: 15, state: "stale", observed_at: "2026-01-02T03:04:05.000Z", why: expect.stringContaining("older than 7d") });
+
+  // A new nightly arrives: the last reading is stale until it is read, and then is not.
+  const now = new Date().toISOString();
+  r.put("health.json", nightly(now, 22));
+  expect(shown()[0]).toMatchObject({ value: 15, state: "stale", why: `health.json is now of ${now.slice(0, 16).replace("T", " ")} UTC: hs measure play reads it` });
+  expect(runs()).toBe(1);
+  r.hs("measure", "play");
+  expect(shown()[0]).toMatchObject({ value: 22, state: "current", observed_at: now });
+  expect(r.hs("readiness").out).toContain(`📏 measures     play 22% · of ${now.slice(0, 16).replace("T", " ")}`);
+  expect(r.hs("readiness", "measures").out).toMatch(/play +22% · of .*\n +Responsive play · from health\.json/);
+  expect(r.json("readiness").share).toBe(share);
+
+  // A source that is gone, or has no such time: the number is not vouched for.
+  r.put("health.json", "{}");
+  expect(shown()[0]).toMatchObject({ value: 22, state: "unknown", why: "health.json has no time at made.at" });
+  rmSync(join(r.root, "health.json"));
+  expect(shown()[0]).toMatchObject({ value: 22, state: "unknown", why: "health.json is not here" });
+
+  // A time hs cannot look for is lint's to say.
+  r.put(".haystack", `${HAYSTACK}\n[measure.play]\ncommand = "echo 1"\nshow = true\nobserved = "health.json"\nstale_after = "a week"\n`);
+  const lint = r.hs("lint").out;
+  expect(lint).toContain('observed = "health.json" is not "FILE#KEY"');
+  expect(lint).toContain('stale_after "a week" is not a length of time');
+}, 30_000);

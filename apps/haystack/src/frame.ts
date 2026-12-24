@@ -138,7 +138,7 @@ export function show(f: Frame, command?: Worded, word?: string): number | undefi
 }
 
 /** What is counted at a glance, and its one icon everywhere (docs/design/2026-12-23-a-report-is-brief.md). */
-export const ICONS = { defects: "🐞", features: "✨", debt: "🧱", capabilities: "🧭" } as const;
+export const ICONS = { defects: "🐞", features: "✨", debt: "🧱", capabilities: "🧭", measures: "📏" } as const;
 
 /** How many of a list a front page shows. */
 export const FEW = 8;

@@ -190,7 +190,10 @@
    "shell": true,
    "unit": true,
    "inputs": true,
-   "timeout": true
+   "timeout": true,
+   "show": true,
+   "observed": true,
+   "stale_after": true
   }
  },
  "metric": {
@@ -202,7 +205,10 @@
    "shell": true,
    "unit": true,
    "inputs": true,
-   "timeout": true
+   "timeout": true,
+   "show": true,
+   "observed": true,
+   "stale_after": true
   }
  },
  "gate": {
