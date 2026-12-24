@@ -5,6 +5,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
+import { readAtlas } from "./facts.ts";
 import type { Frame } from "./frame.ts";
 import { readRegister } from "./register.ts";
 
@@ -35,7 +36,9 @@ export async function lessons(ctx: RunContext): Promise<Lesson[]> {
   const test = c.support?.test?.command ?? "bun test";
   const dirs = moduleDirs(ctx.root);
   const mods = dirs.map((d) => `${d.split("/").pop()} = "${d}/**"`).join(", ");
-  const hasPins = !!Object.keys(c.pin ?? {}).length || !!(c.atlas?.source && existsSync(join(ctx.root, c.atlas.source)));
+  // A provider's map and pins are a map and pins (NS-817).
+  const given = Object.keys(c.provider ?? {}).length ? await readAtlas(ctx.root, c, items) : undefined;
+  const hasPins = !!Object.keys(c.pin ?? {}).length || !!(c.atlas?.source && existsSync(join(ctx.root, c.atlas.source))) || !!given?.providers.some((p) => p.pins.length > 0);
   return [
     { widget: "register", learned: items.length > 0, why: "One list of what is wrong and what is wanted; every other widget reads it.", try: 'hs register add --id XX-1 --what "the first thing that is wrong" --kind defect --pri P2 --apply', check: "hs stats" },
     { widget: "support", learned: !!Object.keys(c.support ?? {}).length, why: "Your own commands by name, run the same way by you, CI and agents.", try: `[support.test]\ncommand = "${test}"\npermissions = ["repository:read"]`, check: "hs test" },

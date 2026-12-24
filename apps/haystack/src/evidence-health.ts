@@ -33,7 +33,9 @@ export interface EvidenceHealth {
     /** The newest receipt in the local ledger, any capability. */
     last_receipt: { at: string; capability: string } | null;
     pins: number;
-    /** Pins none of whose proofs has a recorded result. */
+    /** Of the pins, those a provider gives and judges. */
+    provided: number;
+    /** Pins none of whose proofs has a recorded result, and that no provider judged. */
     unrecorded: { count: number; rows: string[] };
   };
 }
@@ -41,7 +43,9 @@ export interface EvidenceHealth {
 export async function evidenceHealth(root: string, config: HaystackConfig): Promise<EvidenceHealth> {
   const { items } = await readRegister(root, config.register);
   const { atlas } = await readAtlas(root, config, items);
-  const pins = atlasPins(atlas);
+  // A provider's pins are pins (NS-817): it judges them, so each has a result, and what proves one is as it said.
+  const provided = [...allCapabilities(atlas).values()].flatMap(({ cap }) => (cap.provided ?? []).map((pin) => ({ capability: cap.id, pin, vouched: true })));
+  const pins = [...atlasPins(atlas).map((p) => ({ ...p, vouched: false })), ...provided];
 
   const byProof = new Map<string, Set<string>>();
   const byFile = new Map<string, Set<string>>();
@@ -85,7 +89,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
   const receipts = readLedger(root);
   const newest = receipts.reduce<(typeof receipts)[number] | undefined>((a, e) => (!a || e.finished_at > a.finished_at ? e : a), undefined);
   const recorded = new Set(readings(root, { kind: "pin" }).filter((r) => typeof r.holds === "boolean").map((r) => r.name));
-  const unrecorded = pins.filter(({ pin }) => !pin.proofs.some((p) => recorded.has(runName(p)))).map(({ pin }) => pin.id);
+  const unrecorded = pins.filter(({ pin, vouched }) => !vouched && !pin.proofs.some((p) => recorded.has(runName(p)))).map(({ pin }) => pin.id);
 
   return {
     schema: 1,
@@ -98,6 +102,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
       last_verify: kept ? { at: kept.created, revision: kept.revision } : null,
       last_receipt: newest ? { at: newest.finished_at, capability: newest.capability } : null,
       pins: pins.length,
+      provided: provided.length,
       unrecorded: { count: unrecorded.length, rows: unrecorded },
     },
   };
@@ -106,6 +111,7 @@ export async function evidenceHealth(root: string, config: HaystackConfig): Prom
 /** The human view: a count and its first rows per part; `full` shows every row. */
 export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
+  const a = e.age;
   const LIMIT = 5;
   const out = ["PROOF        what the claims lean on, read from the atlas, pins and receipts (nothing runs)"];
   const part = (label: string, count: number, rows: string[], none: string, of = "") => {
@@ -114,14 +120,13 @@ export function renderEvidenceHealth(e: EvidenceHealth, opts: { full?: boolean; 
     if (!opts.full && rows.length > LIMIT) out.push(`      +${rows.length - LIMIT} more (--full)`);
   };
   part("fragile     ", e.fragile.count, e.fragile.rows.map((r) => `${r.kind} ${r.proof} proves ${r.pins.length}: ${r.pins.slice(0, 2).join(", ")}${r.pins.length > 2 ? ", …" : ""}`), `(no file or test proves ${FRAGILE_AT}+ pins)`);
-  part("proof gone  ", e.gone.count, e.gone.rows.map((r) => `${r.pin}: ${r.proof} (${r.why})`), "(every pin's test is there)");
+  part("proof gone  ", e.gone.count, e.gone.rows.map((r) => `${r.pin}: ${r.proof} (${r.why})`), a.provided < a.pins || !a.pins ? "(every pin's test is there)" : "(a provider says what proves each pin)");
   part("no pin      ", e.unproven.count, e.unproven.rows.map((r) => `${r.id}${r.pri ? ` ${r.pri}` : ""} (${r.capability})`), "(every open item's capability has a pin)");
   part("no limit    ", e.shallow.count, e.shallow.rows.map((r) => `${r.capability}: ${r.pins === 1 ? "its one pin says" : `its ${r.pins} pins say`} only what is there, not what must not happen`), "(every pinned capability has a claim about a limit or a failure)");
   part("no owner    ", e.unowned.count, e.unowned.rows.map((r) => `${r.id} ${r.pri}`), "(every open P0-P2 has an owner)", ", of P0 to P2");
   const ago = (at: string) => `${Math.max(0, Math.floor((now.getTime() - Date.parse(at)) / 86_400_000))}d ago`;
-  const a = e.age;
   out.push(`  last verify  ${a.last_verify ? `${a.last_verify.at.slice(0, 10)} (${ago(a.last_verify.at)}) at ${a.last_verify.revision.slice(0, 7)}` : "no kept verify evidence: hs verify"}${a.last_receipt ? ` · newest receipt ${a.last_receipt.capability} ${ago(a.last_receipt.at)}` : ""}`);
-  part("no result   ", a.unrecorded.count, a.unrecorded.rows, `(all ${a.pins} pins have a recorded result)`, ` of ${a.pins} pins have no recorded result`);
+  part("no result   ", a.unrecorded.count, a.unrecorded.rows, a.pins ? `(all ${a.pins} pins have a recorded result)` : "(there are no pins)", ` of ${a.pins} pins have no recorded result`);
   return out.join("\n");
 }
 

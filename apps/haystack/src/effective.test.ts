@@ -74,5 +74,5 @@ test("effective status is computed once: inherited holds and prerequisites, each
   const { stats, render } = await import("./stats.ts");
   const s = await stats(ctx());
   expect(s.register.by_state).toEqual({ open: 3, held: 2, closed: 1 });
-  expect(render(s)).toContain("3 open (2 held)");
+  expect(render(s)).toContain("3 open · 2 held");
 });

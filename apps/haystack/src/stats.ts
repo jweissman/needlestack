@@ -99,7 +99,7 @@ const emptyEvidence = (): EvidenceHealth => ({
   unproven: { count: 0, rows: [] },
   shallow: { count: 0, rows: [] },
   unowned: { count: 0, rows: [] },
-  age: { last_verify: null, last_receipt: null, pins: 0, unrecorded: { count: 0, rows: [] } },
+  age: { last_verify: null, last_receipt: null, pins: 0, provided: 0, unrecorded: { count: 0, rows: [] } },
 });
 
 const DAY = 86_400_000;
@@ -536,13 +536,13 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   const out: string[] = [];
   const add = (...lines: string[]) => out.push(...lines);
   const want = (x: Section) => only.includes(x);
-  add(`${titleOf(s)} · ${s.project.commits_in_window} commits in ${s.window_days}d`, "");
+  add(`${titleOf(s)} · ${s.project.commits_in_window} commit${s.project.commits_in_window === 1 ? "" : "s"} in ${s.window_days}d`, "");
   if (want("register")) {
 
   const r = s.register;
   const open = r.total - (r.by_state.closed ?? 0) - (r.by_state.held ?? 0);
   const lostWhy = r.partial?.length ? `  · PARTIAL, absence unknown: ${r.partial.map((p) => `${p.source} is ${p.why} (${p.restore})`).join("; ")}` : "";
-  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` (${r.by_state.held} held)` : ""} · ${activeOf(s)} · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${lostWhy || (r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`)}`);
+  add(`REGISTER     ${r.total} work items · ${open} open${r.by_state.held ? ` · ${r.by_state.held} held` : ""} · ${activeOf(s)} · ${r.by_state.closed ?? 0} closed   (${r.sources.join(", ") || "no sources"})${lostWhy || (r.total ? "" : `  · no items yet: hs register add --id ID --what "…" --apply`)}`);
   add(`  kinds      open ${tally(r.open_by_kind ?? {})} (all time: ${tally(r.by_kind)})`);
   add(`  open by    ${tally(r.open_by_priority)}`);
   if (r.open_by_role) add(`  roles      ${["commitment", "candidate", "observation"].filter((k) => r.open_by_role[k]).map((k) => `${r.open_by_role[k]} ${k === "commitment" ? "committed" : `${k}s`}`).join(" · ")}`);
