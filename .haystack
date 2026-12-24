@@ -101,6 +101,13 @@ baseline = "ratchets/printing.json"
 compare = "nonincreasing"
 inputs = ["apps/haystack/src/**/*.ts"]
 
+[ratchet.long_functions]
+description = "Functions of 80 lines or more may not increase (NS-869); sh scripts/long-functions.sh names them"
+command = "sh scripts/long-functions.sh --count"
+baseline = "ratchets/long_functions.json"
+compare = "nonincreasing"
+inputs = ["apps/haystack/src/**/*.ts", "scripts/long-functions.sh"]
+
 [ratchet.tests_haystack]
 description = "Passing haystack tests may not decrease"
 # NS-450: read from repo:test's output, so a landing runs the suite once. `bun test` (bunfig.toml's pathIgnorePatterns leave out
