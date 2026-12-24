@@ -1,7 +1,6 @@
 // What every command shares (NS-295): options, the run context, receipts, dry-run patches, and the verbs on one
-// register item or check. Moved from cli.ts unchanged; the commands themselves are in ./registry.ts and its groups.
+// check. Moved from cli.ts unchanged; the commands themselves are in ./registry.ts and its groups.
 
-import type { Change } from "../adapters.ts";
 import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
@@ -11,8 +10,7 @@ import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
 import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
-import { asReported } from "../effective.ts";
-import { itemLine, readRegister, select, type Item } from "../register.ts";
+import type { Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
 
 export interface Options {
@@ -68,15 +66,6 @@ export function grepOf(o: Options): RegExp | undefined {
 /** Whether a row, given as its id and words, passes --grep (all rows pass without one). */
 export const matches = (grep: RegExp | undefined, ...words: (string | undefined)[]) => !grep || grep.test(words.filter(Boolean).join(" "));
 
-/** On the register, --grep is shorthand for a selector over id and what, joined to any --where: one filter, not two. */
-export function whereWithGrep(o: Options): string | undefined {
-  const where = one(o, "where");
-  const p = one(o, "grep");
-  if (p === undefined) return where;
-  if (p.includes('"')) throw new Error('--grep on the register is a selector (what ~ "TEXT"): TEXT cannot hold a double quote');
-  const g = `(id ~ "${p}" or what ~ "${p}")`;
-  return where ? `(${where}) and ${g}` : g;
-}
 export const need = (o: Options, key: string) => {
   const v = one(o, key);
   if (!v) throw new Error(`--${key} is required`);
@@ -245,291 +234,17 @@ export async function patchFile(root: string, path: string, next: string, descri
   return 0;
 }
 
-/** The ways a defect is found (NS-650), from our own checks to the people who use what we ship; `hs facts report found-by` counts them. */
-export const FOUND = ["gate", "ci", "agent", "review", "cold-trial", "owner", "issue", "adopter"] as const;
-
 /** One line a read-only view adds when a committed source cannot be read (NS-421). */
 export const partialWords = (p: { source: string; why: string; restore: string }[]) => (p.length ? ` · PARTIAL: ${p.map((x) => `${x.source} is ${x.why} (${x.restore})`).join("; ")}` : "");
 
 /** What `register`, `atlas` and `lint --json` carry first (NS-469): one number, and hsr's main.rs JSON_SCHEMA is the same. */
 export const READS_SCHEMA = 1;
 
-export async function register(ctx: RunContext, o: Options): Promise<number> {
-  const [, action, id] = o.words;
-  const facts = await readRegister(ctx.root, ctx.config.register);
-  const json = o.flags.has("json");
-  if (!action) {
-    const { tally, valuesOf, whereOf, checkFields, viewOf } = await import("../sprint.ts");
-    const view = viewOf(ctx.config);
-    const by = (one(o, "by") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
-    const fields = (one(o, "fields") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
-    if ((o.flags.has("by") || o.values.has("by")) && !by.length) throw new Error("--by needs a field, or fields separated by commas");
-    if ((o.flags.has("fields") || o.values.has("fields")) && !fields.length) throw new Error("--fields needs a field, or fields separated by commas");
-    checkFields(fields);
-    // Checked before anything is read: an unknown --by is the same error.
-    checkFields(by);
-    // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
-    const pick = whereOf(whereWithGrep(o), view);
-    const items = select(asReported(facts.items), {
-      state: one(o, "state"),
-      kind: one(o, "kind"),
-      pri: one(o, "pri"),
-      capability: one(o, "capability"),
-    }).filter(pick);
-    const faults = (facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "") + partialWords(facts.partial);
-    if (by.length) {
-      const t = tally(items, by, view);
-      if (json) console.log(JSON.stringify(facts.partial.length ? { ...t, partial: facts.partial } : t, null, 2));
-      else {
-        const rows = t.counts.map((c) => [...by.map((f) => c.key[f]!), String(c.n)]);
-        const wide = [...by, "n"].map((h, k) => Math.max(h.length, ...rows.map((r) => r[k]!.length)));
-        const line = (r: string[]) => r.map((c, k) => (k === r.length - 1 ? c.padStart(wide[k]!) : c.padEnd(wide[k]!))).join("  ");
-        for (const l of [line([...by, "n"]), ...rows.map(line)]) console.log(l);
-        console.log(`${items.length} items${faults}`);
-      }
-      return 0;
-    }
-    if (json) {
-      const stale = (await import("../staleness.ts")).staleNotes();
-      console.log(JSON.stringify({ schema: READS_SCHEMA, items, faults: facts.faults, ...(facts.partial.length ? { partial: facts.partial } : {}), ...(stale.length ? { stale: stale[0], providers: stale } : {}) }, null, 2));
-    } else {
-      // A terminal cuts a line at its width; a pipe and --json never do.
-      const cols = process.stdout.isTTY ? process.stdout.columns : undefined;
-      const cut = (l: string) => (cols && l.length > cols ? `${l.slice(0, Math.max(0, cols - 1))}…` : l);
-      let lines: string[];
-      if (fields.length) {
-        const cells = items.map((i) => fields.map((f) => valuesOf(i, f, view).join(",")));
-        const wide = fields.map((_, k) => Math.max(...cells.map((r) => r[k]!.length)));
-        lines = cells.map((r) => r.map((c, k) => (k === r.length - 1 ? c : c.padEnd(wide[k]!))).join(" ").trimEnd());
-      } else lines = items.map(itemLine);
-      for (const l of lines) console.log(cut(l));
-      console.log(`${items.length} items${faults}`);
-    }
-    return 0;
-  }
-  if (action === "show") {
-    const ids = o.words.slice(2);
-    if (!ids.length) throw new Error("hs register show ID [ID ...]");
-    const found = ids.map((want) => ({ want, item: facts.items.find((i) => i.id === want) }));
-    const items = found.flatMap((f) => (f.item ? [f.item] : []));
-    // One id prints the item as before; several print each, or a list in --json. The explanation (NS-214) is a new key
-    // in --json, the short form by default, and the whole of it under --why or --verbose.
-    const { explain, renderExplain, proofOf } = await import("../explain.ts");
-    const { readAtlas } = await import("../facts.ts");
-    const atlas = items.length ? (await readAtlas(ctx.root, ctx.config, facts.items)).atlas : undefined;
-    const why = items.length ? await Promise.all(items.map((item) => explain({ root: ctx.root, config: ctx.config, item, items: facts.items, atlas }))) : [];
-    const every = new Set(facts.items.map((i) => i.id));
-    // NS-377: what would permit closing it. Read from the last recorded runs; nothing is run.
-    await Promise.all(items.map(async (item, k) => (why[k]!.proof = await proofOf({ root: ctx.root, item, atlas, ids: every }))));
-    if (json) {
-      const withWhy = items.map((item, k) => ({ ...item, explain: why[k] }));
-      console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2));
-    } else
-      items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${why[k]!.row.at}${item.section ? ` (${item.section})` : ""}\n${renderExplain(why[k]!, o.flags.has("why") || o.flags.has("verbose"))}`));
-    const missing = found.filter((f) => !f.item).map((f) => f.want);
-    for (const m of missing) console.error(`hs: no item ${m}`);
-    return missing.length ? 1 : 0;
-  }
-  if (action === "history") {
-    if (!id) throw new Error("hs register history ID [--json]");
-    const { registerHistory, renderRegisterHistory } = await import("../register-history.ts");
-    const h = await registerHistory(ctx.root, ctx.config.register ?? {}, id);
-    if (!h) {
-      console.error(`hs: no item ${id}, and nothing in git, landings, lanes or files mentions it`);
-      return 1;
-    }
-    console.log(json ? JSON.stringify(h, null, 2) : renderRegisterHistory(h));
-    return 0;
-  }
-  if (action === "similar") {
-    const text = o.words.slice(2).join(" ").trim();
-    if (!text) throw new Error("hs register similar TEXT [--json]");
-    const { similar } = await import("../tidy.ts");
-    const found = similar(text, facts.items);
-    if (json) console.log(JSON.stringify(found, null, 2));
-    else if (!found.length) console.log("no item shares enough words with that text (three or more meaningful words are compared)");
-    else for (const f of found) console.log(`${f.score.toFixed(2)}  ${f.id.padEnd(8)} ${f.state.padEnd(6)}  ${f.what.length > 80 ? `${f.what.slice(0, 79)}…` : f.what}`);
-    return 0;
-  }
-  if (action === "issues") {
-    const { issueRows, issuesSeen, lookAtIssues, renderIssues, unanswered, withState } = await import("../issues.ts");
-    const seen = o.flags.has("refresh") ? await lookAtIssues(ctx.root) : issuesSeen(ctx.root);
-    const rows = withState(issueRows(facts.items), seen);
-    const waits = unanswered(seen, facts.items);
-    const { since } = await import("../execute.ts");
-    console.log(json ? JSON.stringify({ schema: READS_SCHEMA, issues: rows, unanswered: waits, observed_at: seen?.observed_at ?? null }, null, 2) : renderIssues(rows, seen, waits, seen && since(seen.observed_at)));
-    return 0;
-  }
-  if (action === "add" || action === "set") {
-    // One way to change the register: in place, or through the repository's adapter (NS-274).
-    const { planChange } = await import("../adapters.ts");
-    const { shell } = await import("../execute.ts");
-    // NS-456: set takes several ids, or --where SELECTOR, as one dry-run patch (each item is one change, planned and written in turn).
-    let setIds: string[] = [];
-    if (action === "set") {
-      const { whereOf, viewOf } = await import("../sprint.ts");
-      const sel = one(o, "where");
-      // Writes pick by the row's own state: the effective one would skip rows an initiative holds.
-      const picked = sel ? facts.items.filter(whereOf(sel, viewOf(ctx.config))).map((i) => i.id) : [];
-      if (sel && !picked.length) throw new Error(`--where ${sel}: no item matches`);
-      setIds = [...new Set([...o.words.slice(2), ...picked])];
-      if (!setIds.length) throw new Error("hs register set ID [ID ...] [--where SELECTOR] [--state S ...]");
-    }
-    const from = action === "add" ? one(o, "from-issue") : undefined;
-    if (from !== undefined && !/^#?[1-9]\d*$/.test(from)) throw new Error(`--from-issue ${from}: expected an issue's number`);
-    const { readIssue, itemFrom } = await import("../issues.ts");
-    const issue = from ? itemFrom(await readIssue(ctx.root, Number(from.replace("#", ""))), { what: one(o, "what"), kind: one(o, "kind") }) : undefined;
-    // NS-650: how a defect was found is a tag on the row, so any register can hold it and any reader select it (tag = found-ci).
-    const found = action === "add" ? one(o, "found") : undefined;
-    if (found !== undefined && !(FOUND as readonly string[]).includes(found)) throw new Error(`--found ${found}: expected one of ${FOUND.join(", ")}`);
-    const told = found ? ` #found-${found}` : "";
-    const changes: Change[] =
-      action === "add"
-        ? [{
-            op: "add" as const,
-            item: {
-              // No --id: the next free one (NS-177); the description names it.
-              id: one(o, "id") ?? "",
-              what: `${issue?.what ?? need(o, "what")}${told}`,
-              kind: issue?.kind ?? one(o, "kind"),
-              pri: one(o, "pri"),
-              capability: one(o, "capability"),
-              section: one(o, "section"),
-              source: one(o, "source"),
-              initiative: one(o, "initiative"),
-              needs: one(o, "needs"),
-              owner: one(o, "owner"),
-              // In a lane that holds an id lease the id comes from its range (NS-438); otherwise nothing changes.
-              ...(one(o, "id") ? {} : { lease: await laneLease(ctx.root, ctx.config.register, facts.items) }),
-            },
-          }]
-        : setIds.map((sid) => ({ op: "set" as const, id: sid, fields: setFields(o, facts.items, sid) }));
-    const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
-    // Every refusal comes before the first write.
-    for (const change of changes) if (change.op === "set" && change.fields.state) await checkFunnel(ctx, change.id, change.fields.state, change.fields.reason, facts.items);
-    const { seeRegister, commitChange } = await import("../register-write.ts");
-    const seen = await seeRegister(ctx.root, ctx.config);
-    const apply = o.flags.has("apply");
-    // NS-377: closing an item with no passing proof on record still closes it, and says so (nothing is refused).
-    const closing = new Set<string>();
-    {
-      const { dispositionWord, stateOf, stateWords } = await import("../register.ts");
-      // A won't-fix delivers nothing, so it needs no proof.
-      for (const c of changes)
-        if (c.op === "set" && !dispositionWord(c.fields.state ?? "") && c.fields.state && stateOf(c.fields.state, stateWords(ctx.config.register)) === "closed" && facts.items.find((i) => i.id === c.id)?.state !== "closed") closing.add(c.id);
-    }
-    const proofWarning = async (id: string) => {
-      if (!closing.has(id)) return;
-      const item = facts.items.find((i) => i.id === id);
-      if (!item) return;
-      const { proofOf, noProofLine } = await import("../explain.ts");
-      const { readAtlas } = await import("../facts.ts");
-      const p = await proofOf({ root: ctx.root, item, atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas, ids: new Set(facts.items.map((i) => i.id)) });
-      if (!p.proven) console.log(noProofLine(id, apply ? "closed" : "would close"));
-    };
-    for (const change of changes) {
-      // A dry run plans here; --apply plans only under the lock, so a concurrent writer cannot split its reads (NS-430).
-      const plan = apply ? undefined : await planChange(ctx.root, ctx.config, change, run);
-      if (change.op === "add") {
-        const { similar, LOOKALIKE } = await import("../tidy.ts");
-        const like = similar(change.item.what, facts.items.filter((i) => i.state !== "closed"), 1)[0];
-        if (like && like.score >= LOOKALIKE) console.error(`warning: reads like open item ${like.id} (score ${like.score.toFixed(2)}): ${like.what.length > 70 ? `${like.what.slice(0, 69)}…` : like.what}; hs register similar shows more`);
-        await warnNearby(change.item.what, facts.items);
-        await warnCapability(ctx, change.item.capability, facts.items);
-      }
-      if (!plan) {
-        // --apply. The warnings above may be slow (embeddings); the lock is taken only now, and the id reported is the one written (NS-423).
-        const written = await commitChange(ctx.root, ctx.config, change, undefined, seen, run);
-        console.log(json ? JSON.stringify({ schema: 1, applied: true, id: written.ids[0], ids: written.ids, description: written.description }) : written.description);
-        if (change.op === "set" && !json) await proofWarning(change.id);
-        continue;
-      }
-      if (json) {
-        console.log(JSON.stringify({ schema: 1, applied: false, id: plan.ids[0], ids: plan.ids, description: plan.description }));
-        continue;
-      }
-      console.log(`dry run: ${plan.description}`);
-      if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
-      for (const d of plan.diff) {
-        console.log(`  ${d.created ? "new file " : ""}${d.path}:${d.line}${d.section ? ` (section "${d.section}")` : ""}`);
-        for (const l of d.removed) console.log(`  - ${l}`);
-        for (const l of d.added) console.log(`  + ${l}`);
-      }
-      if (change.op === "set") await proofWarning(change.id);
-    }
-    if (!apply && !json) console.log("re-run with --apply");
-    return 0;
-  }
-  throw new Error(`unknown register action ${action}`);
-}
-
-/**
- * NS-449: a delivered closing must be of work in the running sprint (or #hotfix). Closing as a duplicate, superseded or won't-fix is
- * grooming, never checked; an item already closed is not a new closing.
- */
-async function checkFunnel(ctx: RunContext, id: string, state: string, reason: string | undefined, items: Item[]): Promise<void> {
-  const { stateOf, stateWords, dispositionOfReason, dispositionWord } = await import("../register.ts");
-  if (stateOf(state, stateWords(ctx.config.register)) !== "closed") return;
-  const said = dispositionWord(state);
-  if (said && said !== "delivered") return;
-  if (reason && dispositionOfReason(reason)) return;
-  const item = items.find((i) => i.id === id);
-  if (!item || item.state === "closed") return;
-  const S = await import("../sprint.ts");
-  S.enforceFunnel(await S.funnel(ctx.root, ctx.config, [id], new Date(), items));
-}
-
-/** The lane's live leases in the register's main prefix, when this checkout is a lane that holds any (NS-438). */
-async function laneLease(root: string, config: HaystackConfig["register"], items: Item[]) {
-  const [{ laneHere }, { readLeases }, { mainPrefix }] = await Promise.all([import("../lanes.ts"), import("../leases.ts"), import("../register.ts")]);
-  const lane = await laneHere(root);
-  if (!lane) return undefined;
-  const mine = readLeases(root).live.filter((l) => l.lane === lane);
-  const prefix = mainPrefix(items) ?? config?.prefixes?.[0];
-  const fits = mine.filter((l) => l.prefix === prefix);
-  return fits.length ? fits : undefined;
-}
-
-/** What `hs register set` changes (NS-190): --duplicate-of closes with the other item named, which must exist. */
-function setFields(o: Options, items: Item[], id: string) {
-  const append = one(o, "append")?.trim();
-  if (append && one(o, "what")) throw new Error("--append adds to a row's text and --what replaces it: give one of them");
-  const was = items.find((i) => i.id === id)?.what;
-  const dup = one(o, "duplicate-of");
-  if (dup && !items.some((i) => i.id === dup)) throw new Error(`--duplicate-of ${dup}: no such item`);
-  if (one(o, "reason") && !one(o, "state") && !dup && !["pri", "capability", "owner", "what", "append"].some((f) => one(o, f))) throw new Error("--reason says why a change was made: give --state, --pri, --capability, --owner, --what or --append with it");
-  return {
-    state: dup ? (one(o, "state") ?? "closed") : one(o, "state"),
-    reason: dup ? `duplicate of ${dup}${one(o, "reason") ? `; ${one(o, "reason")}` : ""}` : one(o, "reason"),
-    pri: one(o, "pri"),
-    capability: one(o, "capability"),
-    owner: one(o, "owner"),
-    what: append && was !== undefined ? `${was} ${append}` : one(o, "what"),
-  };
-}
-
 /** Near-duplicate warnings on stderr (NS-199): the writer merges or rewords; nothing is refused. */
 export async function warnNearby(text: string, items: Item[]): Promise<void> {
   const { embedderOf, nearby, nearbyLines } = await import("../nearby.ts");
   const { shortlist } = await import("../tidy.ts");
   for (const line of nearbyLines(await nearby(text, shortlist(text, items), embedderOf()))) console.error(line);
-}
-
-/** A capability the atlas does not place is a warning on stderr (NS-411), as lint's unmapped-capability; nothing is refused. */
-export async function warnCapability(ctx: RunContext, capability: string | undefined, items: Item[]): Promise<void> {
-  if (!capability || !ctx.config.atlas?.source) return;
-  const { loadAtlas, placer } = await import("../atlas.ts");
-  const atlas = await loadAtlas(ctx.root, ctx.config.atlas, items);
-  // A provider's map is not read here: with no capabilities to compare to there is nothing to say.
-  if (!atlas.roots.length) return;
-  if (placer(atlas, ctx.config.atlas.aliases)(capability)) return;
-  // NS-455: name the nearest capability (a substring either way, else a near miss), so the writer can fix it now rather than at lint.
-  const { allCapabilities } = await import("../atlas.ts");
-  const { within } = await import("../register.ts");
-  const want = capability.toLowerCase();
-  const names = [...allCapabilities(atlas).keys()];
-  const nearest = names.find((n) => want.length >= 3 && (n.toLowerCase().includes(want) || want.includes(n.toLowerCase()))) ?? names.find((n) => within(want, n.toLowerCase(), Math.max(1, Math.floor(n.length / 3))));
-  console.error(`warning: capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); ${nearest ? `did you mean "${nearest}"? ` : ""}hs register --by capability lists those in use`);
 }
 
 /** One pin's proof strength and freshness, in words (NS-300). */

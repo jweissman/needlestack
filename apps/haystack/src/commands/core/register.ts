@@ -1,4 +1,5 @@
-import { READS_SCHEMA, register } from "../kit.ts";
+import { READS_SCHEMA } from "../kit.ts";
+import { register } from "./_register.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function registerRun(call: Call): Promise<number | undefined> {
