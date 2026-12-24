@@ -1,7 +1,8 @@
 import { collecting } from "../../observation.ts";
+import type { Report } from "../../report.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function baselinesRun(call: Call): Promise<number | undefined> {
+async function baselinesRun(call: Call): Promise<Report> {
   const { o, json, action: word } = call;
   if (word !== undefined && json) throw new Error("--json takes no word here: hs baselines --json has all of them");
   const ctx = collecting(await call.context());
@@ -9,19 +10,15 @@ async function baselinesRun(call: Call): Promise<number | undefined> {
   // bronze evidence), read whether or not hs gates on them; each says whether a [ratchet.*] names it.
   const { heldNumbers } = await import("../../init.ts");
   const rows = await heldNumbers(ctx.root, ctx.config);
-  if (json) return console.log(JSON.stringify(rows, null, 2)), 0;
-  const code = rows.every((r) => r.valid) ? 0 : 1;
+  // --json has always exited 0, also where a file is not valid JSON.
+  const exit = json || rows.every((r) => r.valid) ? 0 : 1;
   const whole = o.flags.has("all");
   if (word === undefined && whole && rows.length) {
-    for (const r of rows)
-      console.log(`${r.valid ? (r.gated ? "✓" : "·") : "✗"} ${r.path}${r.valid ? `  ${r.held.slice(0, 4).map(([k, v]) => `${k} ${v}`).join(" · ")}${r.held.length > 4 ? ` · +${r.held.length - 4} more` : ""}` : "  not valid JSON"}${r.gated ? "  (a ratchet gates it)" : ""}`);
-    console.log("\n✓ gated by a [ratchet.*] · held but not gated: hs ratchet add NAME --command CMD --apply adopts one");
-    return code;
+    const lines = rows.map((r) => `${r.valid ? (r.gated ? "✓" : "·") : "✗"} ${r.path}${r.valid ? `  ${r.held.slice(0, 4).map(([k, v]) => `${k} ${v}`).join(" · ")}${r.held.length > 4 ? ` · +${r.held.length - 4} more` : ""}` : "  not valid JSON"}${r.gated ? "  (a ratchet gates it)" : ""}`);
+    return { data: rows, page: [...lines, "\n✓ gated by a [ratchet.*] · held but not gated: hs ratchet add NAME --command CMD --apply adopts one"].join("\n"), exit };
   }
   const L = await import("../../lists.ts");
-  const { show } = await import("../../frame.ts");
-  show(word === undefined ? L.baselinesFrame(ctx.root, rows) : L.baselinesWord(ctx.root, word, rows, whole), command);
-  return code;
+  return { data: rows, page: word === undefined ? L.baselinesFrame(ctx.root, rows) : L.baselinesWord(ctx.root, word, rows, whole), of: command, exit };
 }
 
 export const command: Command = {
