@@ -32,7 +32,7 @@ async function answers(root: string): Promise<Record<string, string>> {
   const left = ASKED.filter((q) => q !== "pins" && q !== "ratchets");
   const one = async (q: string) => {
     const r = await run([process.execPath, HS, "--root", root, ...q.split(" ")], root, { HAYSTACK_OFFLINE: "1" });
-    out[q] = `exit ${r.code}\n${r.stdout}${r.stderr.replace(/^hs: reading .*\n/gm, "")}`.replaceAll(realpathSync(root), "ROOT").replaceAll(root, "ROOT").replace(/its command failed: .*/g, "its command failed").replace(/"(ms|duration_ms|at|observed_at|generated_at)": ?("[^"]*"|[\d.]+)/g, '"$1":0').replace(/\b[\d.]+ ?m?s\b( ago +)?/g, "TIME ").replace(/run-[a-z0-9]+-[a-z0-9]+/g, "RUN");
+    out[q] = `exit ${r.code}\n${r.stdout}${r.stderr.replace(/^(hs: reading |  › ).*\n/gm, "")}`.replaceAll(realpathSync(root), "ROOT").replaceAll(root, "ROOT").replace(/its command failed: .*/g, "its command failed").replace(/"(ms|duration_ms|at|observed_at|generated_at)": ?("[^"]*"|[\d.]+)/g, '"$1":0').replace(/\b[\d.]+ ?m?s\b( ago +)?/g, "TIME ").replace(/run-[a-z0-9]+-[a-z0-9]+/g, "RUN");
     // Rows come in the order they were kept, which a question without --order does not promise.
     if (/^facts /.test(q)) out[q] = out[q]!.split(/(?<=\}),?\n/).map((r) => r.trim()).sort().join("\n");
   };
