@@ -27,6 +27,7 @@ export const PLANS = {
     proves: { ask: "proves-now", take: { files: { from: "reached", column: "spec" } } },
   },
   /** How old the open work is, and its pace. */
+  moved: { since: { ask: "trunk-since" } },
   flow: { ages: { ask: "item-ages" }, weeks: { ask: "weekly-flow" } },
 } as const satisfies Record<string, Record<string, Step>>;
 export type PlanName = keyof typeof PLANS;

@@ -65,10 +65,30 @@ test("news: the lines in order, each from evidence", async () => {
 test("news: a section with nothing to say is omitted", async () => {
   fixture({ missions: false, boundary: false, receipts: false, human: false });
   const { stdout } = await hs("news", "--days", "1");
-  // Only the held P0 is left to say.
-  expect(stdout.trim().split("\n").filter((l) => !/^ +more /.test(l)).length).toBe(2);
+  // Only what reached the trunk and the held P0 are left to say.
+  expect(stdout.trim().split("\n").filter((l) => !/^ +more /.test(l)).length).toBe(3);
   expect(stdout).toContain("held     1 urgent; first R-4");
 });
+
+test("where hs landed nothing, news says what reached the trunk: commits, the items they name, and those closed (NS-807)", async () => {
+  fixture({ receipts: false });
+  const landed = async (...days: string[]) => /^ +landed +(.*)$/m.exec((await hs("news", ...days)).stdout)?.[1];
+  expect(await landed()).toBe("1 commit · 0 items closed");
+  put("docs/register.md", (await Bun.file(join(root, "docs/register.md")).text()).replace("| open | P1 |", "| closed | P1 |"));
+  git("commit", "-qam", "R-1: mend the crash");
+  expect(await landed()).toBe("2 commits · 1 item named · 1 item closed: R-1");
+  expect(await landed("--days", "0")).toBeUndefined();
+  expect(await landed("--days", "9")).toBe("2 commits · 1 item named · 1 item closed: R-1");
+}, 20_000);
+
+test("what was closed before the register's history begins is not said as none (NS-807)", async () => {
+  git("init", "-q", "-b", "main");
+  const env = { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() - 3 * 86_400_000).toISOString() };
+  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "before there was a register"], { cwd: root, env });
+  fixture({ receipts: false });
+  expect((await hs("news", "--days", "9")).stdout).toContain("landed   2 commits\n");
+  expect(JSON.parse((await hs("news", "--days", "9", "--json")).stdout).moved).toMatchObject({ commits: 2, closed: 0, at_least: true });
+}, 20_000);
 
 test("news: --days widens the window; --json has one key per section and the lines", async () => {
   fixture();

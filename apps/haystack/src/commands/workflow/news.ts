@@ -40,7 +40,8 @@ export const command: Command = {
   summary: "eight lines at most: the mission, the most pressed part, what landed, what needs a ruling, trunk",
   usage: ["news [--since REF | --days N] [--json]  at most eight lines, most important first, each from evidence (default: the last day)"],
   reads: ["items", "mission"],
-  facts: ["receipt", "item_event", "import"],
+  facts: ["receipt", "import"],
+  asks: ["item_commit", "item_event", "trunk_commit"],
   aspects: { mission: "mission", landed: "landing history", ruling: "decide", held: "register --state held", domains: "domains", initiatives: "sprint", trunk: "landing" },
   run: newsRun,
 };

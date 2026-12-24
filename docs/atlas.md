@@ -244,6 +244,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the held numbers and journeys readiness counts are tables of facts → apps/haystack/src/readiness.test.ts › `the numbers and the journeys readiness counts are tables of facts, so the report shows nothing plumbing does not give (NS-764)` (NS-764)
 - `report` The register, its flow and the last gates in one page (hs stats)
   - pin: hs stats reports the register, its flow and last gates without needle → apps/haystack/src/hs-cli-guard.test.ts › hs stats > reports the register, its flow from git, and last known gates, without needle (NS-38)
+  - pin: `hs news` says what landed whoever landed it, and does not call closings it cannot see none → apps/haystack/src/news.test.ts › `where hs landed nothing, news says what reached the trunk: commits, the items they name, and those closed (NS-807)`; apps/haystack/src/news.test.ts › `what was closed before the register's history begins is not said as none (NS-807)`
 
 - `integration` Fitting into a repository the way Haystack first fit Kyrie: one script first in the fast check, evidence read where it lives
   - pin: literal it.each tables are pins too → apps/haystack/src/integration.test.ts › literal it.each tables are pins too: each row is a test named as the runner names it

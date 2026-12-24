@@ -16,6 +16,8 @@ export interface News {
   riskiest?: { line: string };
   initiatives?: { line: string; declared: number; met: string[]; missed: string[]; unknown: string[] };
   landed?: { line: string; count: number; closed: string[]; since: string };
+  /** Where hs landed nothing in that time: what reached the trunk, whoever landed it (NS-807). at_least: more may have been closed. */
+  moved?: { line: string; commits: number; named: number; closed: number; ids: string[]; at_least: boolean; since: string };
   decision?: { line: string; count: number; ids: string[]; first?: { id: string; what: string } };
   /** Urgent work on hold: it waits for an event or a date, not for a ruling. */
   held?: { count: number; first: { id: string; what: string } };
@@ -95,6 +97,14 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const label = o.label ?? "the last day";
   if (landed.length) news.landed = { count: landed.length, closed, since: since.toISOString(), line: `landed ${label}: ${landed.length} landing${landed.length === 1 ? "" : "s"}, ${closed.length} item${closed.length === 1 ? "" : "s"} closed${closed.length ? ` (${closed.slice(0, 6).join(", ")}${closed.length > 6 ? ", …" : ""})` : ""}` };
 
+  else {
+    const row = (await (await import("./asking.ts")).askPlan(ctx, "moved", { since: since.toISOString() }))?.since.rows[0];
+    if (row?.commits) {
+      const moved = { commits: row.commits, named: row.named, closed: row.closed, ids: JSON.parse(row.ids) as string[], at_least: !row.exact, since: since.toISOString() };
+      news.moved = { ...moved, line: `landed ${label}: ${movedParts(moved).join(", ")}` };
+    }
+  }
+
   const qs = await (await import("./decide.ts")).awaiting(ctx.root, ctx.config.register, items);
   const held = heldUrgent(items);
   const first = qs[0] && { id: qs[0].kind === "item" ? qs[0].where : qs[0].id, what: qs[0].question };
@@ -105,9 +115,16 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const trunk = ctx.config.landing?.trunk_status;
   if (typeof trunk === "string" && trunk.trim()) news.trunk = { status: trunk, line: `trunk: ${trunk}` };
 
-  news.lines = [news.mission, news.riskiest, news.initiatives, news.landed, news.decision, news.trunk].filter((s): s is { line: string } => !!s).map((s) => s.line).slice(0, NEWS_MAX);
+  news.lines = [news.mission, news.riskiest, news.initiatives, news.landed, news.moved, news.decision, news.trunk].filter((s): s is { line: string } => !!s).map((s) => s.line).slice(0, NEWS_MAX);
   return news;
 }
+
+const n_ = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** What reached the trunk, in words. Nothing seen closed, by a history that may not hold it, is not said as none. */
+const movedParts = (m: Omit<NonNullable<News["moved"]>, "line">): string[] => [
+  n_(m.commits, "commit"), ...(m.named ? [`${n_(m.named, "item")} named`] : []),
+  ...(m.closed || !m.at_least ? [`${m.at_least ? "at least " : ""}${n_(m.closed, "item")} closed${m.ids.length ? `: ${m.ids.join(" ")}${m.closed > m.ids.length ? " …" : ""}` : ""}`] : []),
+];
 
 /** hs news for a person: only what moved or waits. A part that is as it should be is left out. */
 export function newsFrame(n: News, about: string): Frame {
@@ -115,6 +132,7 @@ export function newsFrame(n: News, about: string): Frame {
   const add = (name: string, value: string | string[]) => aspects.push({ name, value });
   if (n.mission) add("mission", n.mission.view ? missionParts(n.mission.view) : "unknown: no single active mission");
   if (n.landed) add("landed", [`${n.landed.count} landing${n.landed.count === 1 ? "" : "s"}`, `${n.landed.closed.length} item${n.landed.closed.length === 1 ? "" : "s"} closed`]);
+  if (n.moved) add("landed", movedParts(n.moved));
   if (n.decision?.first) add("ruling", `${n.decision.count} wait${n.decision.count === 1 ? "s" : ""}; first ${n.decision.first.id} ${clause(n.decision.first.what, 80)}`);
   if (n.held) add("held", `${n.held.count} urgent; first ${n.held.first.id} ${clause(n.held.first.what, 80)}`);
   if (n.riskiest && !/\(ok\)/.test(n.riskiest.line)) add("domains", n.riskiest.line);

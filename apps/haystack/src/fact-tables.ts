@@ -70,6 +70,7 @@ export const RELATIONS: Record<string, Relation> = {
   test_file: { row: "one spec file in one published report of an attempt", key: ["run", "report", "file", "earlier"], from: "ci", gaps: "ms is empty where no time was given, and timed says whose time it is; an attempt with no row published nothing of that file" },
   item_event: { row: "one change of an item, as one commit made it", key: ["source", "sha", "item", "change"], from: "register", gaps: "versions a partial clone leaves out are counted under absent:register in source" },
   item_commit: { row: "one item one commit names", key: ["sha", "item"], from: "commits", gaps: "none: git holds them all" },
+  trunk_commit: { row: "one commit of the trunk", key: ["sha"], from: "commits", gaps: "none: git holds them all, but for a shallow clone" },
   item: { row: "one register item as it is now", key: ["id"], from: "register", gaps: "a provider with no accepted result is named in the coverage, and its items are not here" },
   pin: { row: "one proof of one claim of one capability", key: ["capability", "id", "spec", "test"], from: "atlas", gaps: "a provider with no accepted result is named in the coverage; holds is empty where a provider has not said" },
   spec: { row: "one spec file that a pin names or a run recorded", key: ["file"], from: "proofs", gaps: "record is whole, partial or none, and the coverage counts pinned specs without a whole one" },

@@ -639,7 +639,7 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
   family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel atlas, pins
-  tables    changed, receipt: hs facts TABLE gives the same; this command reads them itself
+  tables    changed, receipt, spec: hs facts TABLE gives the same; this command reads them itself
 
   examples  hs assess --base main
             hs assess --run --json

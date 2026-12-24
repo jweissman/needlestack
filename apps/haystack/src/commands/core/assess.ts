@@ -24,7 +24,7 @@ export const command: Command = {
   usage: ["assess [--base REF] [--run] [--json | --ids]  what this change may affect, what proves it, what ran here, what nothing covers", "                                      (--ids: the specs of what is not proved, for hs proofs run -)"],
   ids: { "": "must_run" },
   reads: ["atlas", "pins"],
-  facts: ["changed", "receipt"],
+  facts: ["changed", "receipt", "spec"],
   examples: ["assess --base main", "assess --run --json"],
   see: ["ci", "validate", "pins"],
   run: assessRun,

@@ -51,4 +51,18 @@ select a week, known, case when known <> 'none' then cast(julianday(b) - juliand
   (select count(distinct item) from item_commit where leads and datetime(at) >= a and datetime(at) < b and ($ids = '' or item in (select value from json_each(nullif($ids, ''))))) in_commits
 from said order by k`,
   },
+  /**
+   * What reached the trunk since a moment (NS-807), whoever landed it. The commits are git's, so they are whole. What was closed is the register's
+   * history: a provider's is what was kept of it, so there, and where the history begins later, `exact` is 0 and the count is at least so many.
+   */
+  "trunk-since": {
+    description: "since $since (an ISO time): commits on the trunk, items their subjects name, and items closed (exact 0: at least so many, since the register's history does not reach all of it)",
+    returns: { commits: "number", named: "number", closed: "number", ids: "text", exact: "number" },
+    params: { since: "" },
+    sql: `with shut as (select item, max(datetime(at)) at from item_event where kind <> 'initiative' and change = 'state' and to_state = 'closed' and coalesce(from_state, '') <> 'closed' and datetime(at) >= datetime($since) group by item)
+select (select count(*) from trunk_commit where datetime(at) >= datetime($since)) commits,
+  (select count(distinct item) from item_commit where datetime(at) >= datetime($since)) named,
+  (select count(*) from shut) closed, (select json_group_array(item) from (select item from shut order by at desc, 1 limit 6)) ids,
+  (select coalesce(min(source) = 'git:register' and max(source) = 'git:register' and min(datetime(at)) <= max(datetime($since), (select min(datetime(at)) from trunk_commit)), 0) from item_event) exact`,
+  },
 } as const satisfies Record<string, Gold>;
