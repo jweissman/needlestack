@@ -72,13 +72,14 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const failed = new Set(ran?.failed);
   const did = new Map<string, Did>([...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
   const { failedTests } = await import("../../flakes.ts");
-  const why = Object.fromEntries((ran?.said ?? []).flatMap((t) => failedTests(t) ?? []).flatMap((f) => (f.why ? [[`${f.file} › ${proofs.plainName(f.test)}`, f.why]] : [])));
+  const red = (ran?.said ?? []).flatMap((t) => failedTests(t) ?? []);
+  const why = Object.fromEntries(red.flatMap((f) => (f.why ? [[`${f.file} › ${proofs.plainName(f.test)}`, f.why]] : [])));
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
     parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(tests(s), t) ?? "absent", (s, t) => why[`${s} › ${proofs.plainName(t)}`]),
-    specs: { run: run.length, failed: [...failed], proved: skip.length, left, elsewhere: notOurs.length },
+    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
   if (json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !C.partial(found), ...found }, null, 2));

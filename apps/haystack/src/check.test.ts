@@ -78,7 +78,7 @@ test("a spec red in a test no promise names is a failure too, and is named", () 
   const r = hs("check", "lamp");
   write("lamp.test.ts", LAMP);
   expect(r.code).toBe(1);
-  expect(r.out).toMatch(/1 of 1 proved[\s\S]*specs +✗ 1 run[\s\S]*lamp\.test\.ts failed in a test no promise names/);
+  expect(r.out).toMatch(/1 of 1 proved[\s\S]*specs +✗ 1 run[\s\S]*lamp\.test\.ts failed in a test no promise names\n +› it hums\n +.*Expected: 2 · Received: 1/); // which test, and why (NS-852)
 }, 60_000);
 
 test("two specs that fail in two groups each say why", () => {
