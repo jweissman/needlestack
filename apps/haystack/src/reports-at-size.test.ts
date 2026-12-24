@@ -7,7 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { COMMANDS } from "./commands/index.ts";
-import { context } from "./commands/kit.ts";
+import { context, options } from "./commands/kit.ts";
+import { booleanFlags, unknownFlag } from "./commands/registry.ts";
+import { topicOf } from "./commands/texts.ts";
+import { unknownWord } from "./commands/words.ts";
 import { REPORTS } from "./fact-reports.ts";
 import { FILE as PROOFS, VERSION } from "./proofs.ts";
 import { warehouse } from "./warehouse.ts";
@@ -117,21 +120,80 @@ const TOO_LONG: string[] = [];
 /** Not reports: a text a person asked for by name (ideas), and servers and streams for programs. */
 const NOT_A_PAGE = ["ideas", "facts", "kernel", "mcp", "site"];
 
-test("every reading command says its answer in one screen at an adopter's size (NS-766)", async () => {
-  const left = COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.includes(c.name)).map((c) => c.name);
-  const over: string[] = [];
+/** Every command that only reads and answers with a page; hs repo, which also runs the repository's tasks, reads when asked bare. */
+const READING = [...COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.includes(c.name)).map((c) => c.name), "repo"];
+/** After "hs", words that are about the program and name no command: "parts of hs in use", "that hs can run here". */
+const PROSE = ["in", "can"];
+
+/** What is wrong with the `hs …` commands in a text (NS-768): one that is cut, or that hs would refuse. */
+function broken(text: string): string[] {
+  const faults: string[] = [];
+  for (const line of text.split("\n"))
+    for (const m of line.matchAll(/(?<![\w./-])hs(?=[ …]|$)/g)) {
+      // A command ends at punctuation or a column's gap; prose may follow it before that, so only its name and flags are always judged.
+      const said = line.slice(m.index).split(/ {2}|[;,()·"`→]|[.:](?: |$)/)[0]!.trim();
+      const [name = "", ...rest] = said.split(" ").slice(1);
+      if (said.includes("…")) faults.push(`cut: ${said}`);
+      else if (!PROSE.includes(name)) {
+        const c = COMMANDS.find(name);
+        // A task is known where the same page says how to declare it.
+        const known = c || topicOf(name) || /^(help|[A-Z]+)$/.test(name) || text.includes(`[support.${name}]`);
+        // Where an arrow or "more:" leads to it and nothing follows, every word is the command's.
+        const whole = /(→|more:) +$/.test(line.slice(0, m.index)) && line.slice(m.index).trim() === said;
+        const o = c && options(rest, booleanFlags(COMMANDS));
+        const no = !known ? `no command: ${said}` : c && (unknownFlag(c, o!) ?? (whole ? unknownWord(c, o!.words) : undefined));
+        if (no) faults.push(no.split("\n")[0]!);
+      }
+    }
+  return faults;
+}
+
+/** Run each of `runs` in `dir`, three at a time, as a pipe would read it. */
+async function pages(dir: string, runs: string[], see: (run: string, out: string, code: number, killed: boolean) => void) {
+  const left = [...runs];
   const read = async () => {
-    for (let name = left.shift(); name; name = left.shift()) {
-      const p = Bun.spawn([process.execPath, CLI, "--root", root, name], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT * 1000, killSignal: "SIGKILL", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
+    for (let run = left.shift(); run; run = left.shift()) {
+      const p = Bun.spawn([process.execPath, CLI, "--root", dir, ...run.split(" ")], { cwd: dir, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT * 1000, killSignal: "SIGKILL", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
       const out = (await new Response(p.stdout).text()).trimEnd();
-      await p.exited;
-      const [lines, words] = [out.split("\n").length, out.split(/\s+/).length];
-      if (process.env.SHOW) console.log(name, lines, words);
-      if (p.signalCode || lines > SCREEN.lines || words > SCREEN.words) over.push(name);
+      const code = await p.exited;
+      see(run, out, code, !!p.signalCode);
     }
   };
   await Promise.all([read(), read(), read()]);
+}
+
+/** A repository with these files and one commit. */
+function small(files: Record<string, string>): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "hs-small-")));
+  for (const [path, text] of Object.entries(files)) (mkdirSync(join(dir, path, ".."), { recursive: true }), writeFileSync(join(dir, path), text));
+  for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "K-1: the lamp"]]) Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  return dir;
+}
+
+test("every reading command says its answer in one screen at an adopter's size (NS-766)", async () => {
+  const over: string[] = [];
+  const faults: string[] = [];
+  await pages(root, READING, (name, out, _, killed) => {
+    const [lines, words] = [out.split("\n").length, out.split(/\s+/).length];
+    if (process.env.SHOW) console.log(name, lines, words);
+    if (killed || lines > SCREEN.lines || words > SCREEN.words) over.push(name);
+    faults.push(...broken(out).map((f) => `${name}: ${f}`));
+  });
   expect(over.sort()).toEqual(TOO_LONG);
+  expect(faults).toEqual([]);
+}, 120_000);
+
+test("a command a small repository's report prints is whole, however long the title around it (NS-768)", async () => {
+  // Titles that put a long command where a line is cut, at each of the widths reports cut at.
+  const rows = [0, 20, 36, 50, 66].map((pad, i) => `| K-${i + 1} | ${"so ".repeat(pad / 3)}run hs register list --state open --kind defect --pri P1 --fresh --verbose after a landing | defect | open | P${i ? 1 : 0} | lamp |`);
+  const dir = small({ ".haystack": '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n\n[stream.house]\nwhere = "capability = lamp"\n', "r.md": `| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n${rows.join("\n")}\n`, "atlas.md": "# Atlas\n\n## Parts\n\n- `lamp` The lamp\n" });
+  try {
+    const faults: string[] = [];
+    await pages(dir, READING, (name, out) => faults.push(...broken(out).map((f) => `${name}: ${f}`)));
+    expect(faults).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }, 120_000);
 
 test("--short is one line of at most 80 columns at an adopter's size (NS-766)", async () => {
