@@ -1,5 +1,6 @@
 // hs epics (NS-436): the register by epic, with coverage.
 
+import { asReported } from "../../effective.ts";
 import { readRegister } from "../../register.ts";
 import type { Report } from "../../report.ts";
 import type { Call, Command } from "../registry.ts";
@@ -13,8 +14,8 @@ async function epicsRun(call: Call): Promise<Report> {
   const E = await import("../../epics.ts");
   const { viewOf } = await import("../../sprint.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
-  const view = viewOf(ctx.config);
-  const report = E.epicsReport(facts.items, E.epicsOf(ctx.config, facts.items), view.epics!);
+  const [view, items] = [viewOf(ctx.config), asReported(facts.items)];
+  const report = E.epicsReport(items, E.epicsOf(ctx.config, items), view.epics!);
   const L = await import("../../lists.ts");
   const PARTS = ["finished", "uncovered", "overlaps"];
   if (word !== undefined && !PARTS.includes(word) && !report.epics.some((e) => e.name === word)) throw new Error(`hs epics does not take "${word}"\n  it takes: ${[...PARTS, ...report.epics.map((e) => e.name)].join(" · ")}`);
@@ -25,7 +26,7 @@ async function epicsRun(call: Call): Promise<Report> {
   if (!report.epics.length) return { data, page: L.epicsFrame(ctx.root, report), of: command };
   if (word !== undefined) {
     const member = E.epicMembership(ctx.config, (i) => E.baseFields(i, view.health));
-    return { data, page: L.epicsWord(ctx.root, word, report, facts.items, (i) => member(i).includes(word), whole), of: command };
+    return { data, page: L.epicsWord(ctx.root, word, report, items, (i) => member(i).includes(word), whole), of: command };
   }
   if (!whole) return { data, page: L.epicsFrame(ctx.root, report), of: { name: "epics", aspects: { ...command.aspects, ...Object.fromEntries(report.epics.map((e) => [e.name, "here"])) } } };
   const { meter } = await import("../../style.ts");

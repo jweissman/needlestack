@@ -442,6 +442,7 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
     let aliases = config["atlas"].get("aliases").and_then(Value::as_object);
     let running = sprint::running(root, config, today);
     let eff = plan::effective(&facts.items);
+    let reported = plan::as_reported(&facts.items);
     let plan = plan::plan(&facts.items);
     let leaves = leaf_capabilities(atlas);
     let leaf = |id: &str| leaves.iter().find(|c| c.id == id).copied();
@@ -472,7 +473,9 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
         };
         let kind_is_initiative = item.kind == "initiative";
         let e = &eff[item.id.as_str()];
-        let stream = stream_of(&views, &health, item)?;
+        // Streams and epics pick by the effective state (NS-867); the mission's scope below reads the row's own.
+        let read = reported.iter().find(|i| i.id == *want)?;
+        let stream = stream_of(&views, &health, read)?;
         let mut lands = vec![format!("stream {stream}")];
         lands.push(match &running {
             Some(s) => {
@@ -523,7 +526,7 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
         }
         let get = |f: &str| select::base_field(item, &health, f);
         for (name, pick) in &views.epics {
-            if pick.is_some() && epics_of(&views, &health, item)?.contains(name) {
+            if pick.is_some() && epics_of(&views, &health, read)?.contains(name) {
                 lands.push(format!("epic {name}"));
             }
         }
@@ -531,7 +534,7 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
             lands.push(format!("initiative {i}"));
         }
         if let Some(pick) = &scope {
-            let epics = epics_of(&views, &health, item)?;
+            let (stream, epics) = (stream_of(&views, &health, item)?, epics_of(&views, &health, item)?);
             let full = |f: &str| match f {
                 "stream" => Field::One(stream.clone()),
                 "epic" => Field::Many(epics.clone()),

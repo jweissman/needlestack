@@ -15,6 +15,7 @@ import { execute, type RunContext } from "./execute.ts";
 import { inputLines } from "./input-lines.ts";
 import { plan } from "./plan.ts";
 import { sprintLift } from "./sprint.ts";
+import { asReported } from "./effective.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
 import { registryTools } from "./mcp-registry.ts";
@@ -95,7 +96,7 @@ function readTools(ctx: RunContext): Tool[] {
       inputSchema: obj({ state: str("e.g. open, closed"), kind: str("e.g. defect, requirement"), pri: str("e.g. P1"), capability: str("capability tag") }),
       call: async (a) => {
         const facts = await items();
-        return { items: select(facts.items, a), faults: facts.faults };
+        return { items: select(asReported(facts.items), a), faults: facts.faults };
       },
     },
     {

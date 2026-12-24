@@ -20,6 +20,19 @@ pub fn held(items: &[Item]) -> Vec<bool> {
     items.iter().map(|i| i.state == "held" || inherited(i)).collect()
 }
 
+/// The items as a listing reads them (NS-867, effective.ts asReported): one its initiative holds is `held`, and its row's own
+/// word for the state is left out.
+pub fn as_reported(items: &[Item]) -> Vec<Item> {
+    let mut out = items.to_vec();
+    for (item, held) in out.iter_mut().zip(held(items)) {
+        if held && item.state != "held" {
+            item.state = "held".to_owned();
+            item.said = None;
+        }
+    }
+    out
+}
+
 pub fn effective(items: &[Item]) -> HashMap<&str, Effective> {
     let mut by_id: HashMap<&str, &Item> = HashMap::new();
     for item in items {

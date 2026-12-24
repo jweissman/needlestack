@@ -5,6 +5,7 @@
 
 import { handle } from "./execute.ts";
 import { gateHandlers, rule } from "./gate.ts";
+import { asReported } from "./effective.ts";
 import { readRegister, select } from "./register.ts";
 
 let loaded = false;
@@ -19,7 +20,7 @@ export function loadHandlers(): void {
 
   handle("register", async ({ ctx, req, receipt }) => {
     const facts = await readRegister(ctx.root, ctx.config.register);
-    const items = select(facts.items, { ...req.inputs });
+    const items = select(asReported(facts.items), { ...req.inputs });
     // The running sprint travels with the items, so needle's plan lifts it without reaching into Haystack.
     const { currentSprint } = await import("./sprint.ts");
     const sprint = currentSprint(ctx.root, ctx.config);

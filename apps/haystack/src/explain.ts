@@ -6,7 +6,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, placer, type Atlas } from "./atlas.ts";
 import { readings } from "./measure.ts";
 import { allPins, checkAtlasPins, runName } from "./pins.ts";
-import { effectiveOf } from "./effective.ts";
+import { effectiveOf, reportedAs } from "./effective.ts";
 import { plan } from "./plan.ts";
 import { punchlist } from "./punchlist.ts";
 import { aliasOf, DEFECT_KINDS, parseRegister, providerRows, stateWords, STATE_WORDS, type Item } from "./register.ts";
@@ -85,12 +85,12 @@ export async function explain(o: { root: string; config: HaystackConfig; item: I
   const row = await rowOf(root, item);
   const view = viewOf(config);
   const streams = streamsOf(config);
-  const eff = effectiveOf(items).get(item.id)!;
+  const [eff, read] = [effectiveOf(items).get(item.id)!, reportedAs(items)(item)];
   const sprint = currentSprint(root, config, o.now);
 
   const stream = streams.length
     ? (() => {
-        const name = streamOf(streams, config.health)(item);
+        const name = streamOf(streams, config.health)(read);
         const s = streams.find((x) => x.name === name);
         return { name, why: s ? `the first stream whose where picks it: ${s.where}` : "no stream's where picks it" };
       })()
@@ -138,7 +138,7 @@ export async function explain(o: { root: string; config: HaystackConfig; item: I
 
   const scopes: Explanation["lands"]["scopes"] = [];
   for (const [name, e] of Object.entries(config.epic ?? {}))
-    if (e.where && view.epics?.(item).includes(name)) scopes.push({ kind: "epic", name, why: `where ${e.where}` });
+    if (e.where && view.epics?.(read).includes(name)) scopes.push({ kind: "epic", name, why: `where ${e.where}` });
   if (item.initiative) scopes.push({ kind: "initiative", name: item.initiative, why: `its initiative column says ${item.initiative}` });
   try {
     const { activeRow, readBrief } = await import("./missions.ts");

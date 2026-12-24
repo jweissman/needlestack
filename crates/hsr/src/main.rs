@@ -215,8 +215,8 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 wanted("--pri"),
                 wanted("--capability"),
             );
-            let picked: Vec<&register::Item> = facts
-                .items
+            let reported = plan::as_reported(&facts.items);
+            let picked: Vec<&register::Item> = reported
                 .iter()
                 .filter(|i| {
                     state.is_none_or(|s| i.state == s)

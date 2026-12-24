@@ -30,6 +30,7 @@ const NATIVE: string[][] = native.commands;
 export const ARGV: string[][] = [
   ...NATIVE,
   ["register", "--state", "open"],
+  ["register", "--state", "held"],
   ["register", "--state", "open", "--kind", "defect", "--pri", "P1"],
   ["register", "--capability", "basket"],
   ["register", "--capability", "none-such"],
@@ -40,6 +41,7 @@ export const ARGV: string[][] = [
 export const ASKED: { op: string; args?: Record<string, unknown> }[] = [
   ...REQUESTS.map((r) => JSON.parse(JSON.stringify(r).replaceAll("S-28", "C-1").replaceAll('"S-7"', '"C-2"').replaceAll('"c3"', '"basket"'))),
   { op: "items", args: { where: "kind = defect and state = open" } },
+  { op: "items", args: { state: "held" } },
 ];
 
 const gate = (requires: string, more = "") => ({ add: `\n[gate.verify]\nrequires = [${requires}]\n${more}` });

@@ -5,8 +5,6 @@
 // Left out because the two mean different things:
 // - atlas "done" counts closed defects too; readiness "delivered" is of what was asked for (NS-851).
 // - a state column (register --by state, kanban) has `open` beside `active`; "open" in a sentence is both (effective.ts).
-// - `register --state`, `--where` and `--by` read a row's own state, so an item its initiative holds is open there. They are
-//   asked only of `active` and `closed` items, which this does not touch.
 // - `hs next` gives one step to each intent, so it need not say that the trunk is red, which attention does.
 // - `hs proofs` calls a pin proved when its spec ran and nothing it read changed since; "holds" is what hs pins judges.
 // - a gate counts a held item (docs/ontology.md), so "no open P0" is not the count of open P0 items.
@@ -162,6 +160,8 @@ const FACTS: Record<string, Reader[]> = {
     ask("atlas", (j) => j.totals.open),
     ask("epics", (j) => j.totals.open + j.totals.active),
     ask("kanban", (j) => cards(j, "open", "active").length),
+    [["register", "--where", "kind != initiative", "--by", "state", "--json"], (j) => counts(j, "state").open! + counts(j, "state").active!, "register --by state"],
+    [["register", "--where", "kind != initiative and state in (open, active)", "--json"], (j) => j.items.length, "register --where"],
     ask("streams", (j) => sum(j.streams, (s) => s.open)),
     ask("sprint streams", (j) => sum(j.streams, (s) => s.open)),
     ask("attention", (j) => j.owners.agent + j.owners.human + j.owners.unassigned + sum(Object.values(j.owners.named))),
@@ -183,6 +183,9 @@ const FACTS: Record<string, Reader[]> = {
     ask("atlas", (j) => j.totals.held),
     ask("epics", (j) => j.totals.held),
     ask("kanban", (j) => cards(j, "held").filter((c: Json) => !c.id.startsWith("I-")).length),
+    // The listing has the initiative itself, held too.
+    ask("register --state held", (j) => j.items.filter((i: Json) => i.kind !== "initiative").length),
+    [["register", "--where", "kind != initiative", "--by", "state", "--json"], (j) => counts(j, "state").held, "register --by state"],
     kernel("summary", (r) => r.by_state.held),
     sql("select count(*) n from item where state = 'held' and kind <> 'initiative'"),
   ],
@@ -402,6 +405,21 @@ test("the repository tells the facts apart: none is empty, and no two counts are
   const alike = numbers.filter(([v], k) => numbers.findIndex(([w]) => w === v) !== k).map(([v, fact]) => `${fact} is ${v}, as is ${numbers.find(([w]) => w === v)![1]}`);
   expect(alike).toEqual([]);
 });
+
+// NS-867: the state a listing picks by is the state its rows show, and what writes picks by the row as written.
+test("a register listing reads an item its initiative holds as held, and register set --where the row as written", async () => {
+  const said = async (...words: string[]) => (await hs(...words)).out;
+  const PARKED = ITEMS.flatMap((i) => (i.more === "parked" ? [i.id] : []));
+  const rows = JSON.parse(await said("register", "--state", "held", "--capability", "door", "--json")).items;
+  expect(rows.map((i: Json) => [i.id, i.state])).toEqual(PARKED.map((id) => [id, "held"]));
+  const lines = (await said("register", "--where", "state = held and capability = door")).trim().split("\n");
+  expect(lines.slice(0, -1).map((l) => l.split(/\s+/)[3])).toEqual(PARKED.map(() => "held"));
+  expect(await said("register", "--state", "open", "--capability", "door")).toBe("0 items\n");
+  const kernel = await run([process.execPath, BIN, "kernel"], {}, `${JSON.stringify({ id: 1, op: "items", args: { state: "held", capability: "door" } })}\n`);
+  expect(JSON.parse(kernel.out).result.items.map((i: Json) => [i.id, i.state])).toEqual(PARKED.map((id) => [id, "held"]));
+  const planned = JSON.parse(`[${(await said("register", "set", "--where", "state = open and capability = door", "--pri", "P1", "--json")).trim().split("\n").join(",")}]`);
+  expect(planned.map((p: Json) => p.id)).toEqual(PARKED);
+}, 60_000);
 
 // How whole an answer is is a fact too: with a register file gone, each report that reads the register says which one.
 const PARTIAL = ["stats", "atlas", "epics", "kanban", "streams", "sprint", "sprint streams", "sprint retro", "readiness", "readiness capabilities", "punchlist", "mission", "mission path", "news", "next", "attention", "doctor", "decide", "register", "register --by state", "tidy", "burnzone"];

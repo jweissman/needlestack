@@ -11,6 +11,7 @@ import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
 import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
+import { asReported } from "../effective.ts";
 import { itemLine, readRegister, select, type Item } from "../register.ts";
 import { discover, propose } from "../init.ts";
 
@@ -269,7 +270,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     checkFields(by);
     // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
     const pick = whereOf(whereWithGrep(o), view);
-    const items = select(facts.items, {
+    const items = select(asReported(facts.items), {
       state: one(o, "state"),
       kind: one(o, "kind"),
       pri: one(o, "pri"),
@@ -368,6 +369,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     if (action === "set") {
       const { whereOf, viewOf } = await import("../sprint.ts");
       const sel = one(o, "where");
+      // Writes pick by the row's own state: the effective one would skip rows an initiative holds.
       const picked = sel ? facts.items.filter(whereOf(sel, viewOf(ctx.config))).map((i) => i.id) : [];
       if (sel && !picked.length) throw new Error(`--where ${sel}: no item matches`);
       setIds = [...new Set([...o.words.slice(2), ...picked])];

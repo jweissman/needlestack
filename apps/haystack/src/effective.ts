@@ -40,6 +40,19 @@ export function stateIn(items: StateInput[]): (i: StateInput) => string {
 }
 
 /**
+ * An item as a listing and a selector read it (NS-867): its state is the effective one, so one its initiative holds is
+ * `held`, and its row's own word for the state is left out. `hs register show`, `register set --where` and a mission's
+ * scope read the row as written instead.
+ */
+export function reportedAs<T extends StateInput & { said?: string }>(items: T[]): (i: T) => T {
+  const state = stateIn(items);
+  return (i) => (state(i) === i.state ? i : { ...i, state: state(i), said: undefined });
+}
+
+/** Every item so read, in order. */
+export const asReported = <T extends StateInput & { said?: string }>(items: T[]): T[] => items.map(reportedAs(items));
+
+/**
  * The work that is open, as every report counts it (NS-816): not an initiative, and neither closed nor held, by its own state or its
  * initiative's. A command that counts or lists open work asks this; open-work.test.ts finds one that judges it by hand.
  */

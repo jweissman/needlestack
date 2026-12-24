@@ -8,6 +8,7 @@
 // Everything else is "near", with the one thing that keeps it out, so grooming knows what to fix.
 // There are no flags in the burnzone: an item lands behind the same gates as any other, or not at all.
 
+import { reportedAs } from "./effective.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
@@ -47,7 +48,8 @@ export async function burnzone(ctx: RunContext): Promise<{ in: Burnable[]; near:
   const lift = sprintLift(ctx.root, ctx.config);
   const p = plan(items, undefined, lift);
   const pinned = await pinnedCapabilities(ctx, items);
-  const which = streamOf(streamsOf(ctx.config), ctx.config.health);
+  const [byRow, read] = [streamOf(streamsOf(ctx.config), ctx.config.health), reportedAs(items)];
+  const which = (i: Item) => byRow(read(i));
   const judges = localState(ctx.root, "judges");
   const inZone: Burnable[] = [];
   const near: Near[] = [];

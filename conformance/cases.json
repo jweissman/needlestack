@@ -14,7 +14,7 @@
     "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
     "C-5      P3  direction   open                   Prices from a file",
     "I-2      P3  initiative  held                   A second stand",
-    "C-6      P3  requirement open    basket         The second stand has its own prices",
+    "C-6      P3  requirement held    basket         The second stand has its own prices",
     "8 items",
     ""
    ]
@@ -156,7 +156,7 @@
     "      \"id\": \"C-6\",",
     "      \"what\": \"The second stand has its own prices\",",
     "      \"kind\": \"requirement\",",
-    "      \"state\": \"open\",",
+    "      \"state\": \"held\",",
     "      \"pri\": \"P3\",",
     "      \"section\": \"The stand's register\",",
     "      \"source\": \"docs/register.md\",",
@@ -466,8 +466,22 @@
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
     "C-3      P2  requirement open    receipt        A receipt lists every fruit with a | between columns",
     "C-5      P3  direction   open                   Prices from a file",
-    "C-6      P3  requirement open    basket         The second stand has its own prices",
-    "4 items",
+    "3 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--state",
+    "held"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
+    "I-2      P3  initiative  held                   A second stand",
+    "C-6      P3  requirement held    basket         The second stand has its own prices",
+    "3 items",
     ""
    ]
   },
@@ -498,7 +512,7 @@
    "stdout": [
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
     "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
-    "C-6      P3  requirement open    basket         The second stand has its own prices",
+    "C-6      P3  requirement held    basket         The second stand has its own prices",
     "3 items",
     ""
    ]
@@ -717,7 +731,7 @@
        "id": "C-6",
        "what": "The second stand has its own prices",
        "kind": "requirement",
-       "state": "open",
+       "state": "held",
        "pri": "P3",
        "capability": "basket",
        "initiative": "I-2",
@@ -743,7 +757,7 @@
     "ok": true,
     "snapshot": "42c655e8:<stamp>",
     "result": {
-     "total": 4,
+     "total": 3,
      "offset": 25,
      "items": []
     }
@@ -1526,6 +1540,60 @@
        "owner": "agent",
        "source": "docs/register.md",
        "line": 6
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "op": "items",
+    "args": {
+     "state": "held"
+    }
+   },
+   "response": {
+    "id": 27,
+    "ok": true,
+    "snapshot": "42c655e8:<stamp>",
+    "result": {
+     "total": 3,
+     "offset": 0,
+     "items": [
+      {
+       "id": "C-4",
+       "what": "Sell by weight, in “kilos” 🍎",
+       "kind": "requirement",
+       "state": "held",
+       "pri": "P3",
+       "capability": "basket",
+       "needs": [],
+       "owner": "human",
+       "source": "docs/register.md",
+       "line": 9
+      },
+      {
+       "id": "I-2",
+       "what": "A second stand",
+       "kind": "initiative",
+       "state": "held",
+       "pri": "P3",
+       "needs": [],
+       "owner": "human",
+       "source": "docs/register.md",
+       "line": 11
+      },
+      {
+       "id": "C-6",
+       "what": "The second stand has its own prices",
+       "kind": "requirement",
+       "state": "held",
+       "pri": "P3",
+       "capability": "basket",
+       "initiative": "I-2",
+       "needs": [],
+       "source": "docs/register.md",
+       "line": 12
       }
      ]
     }

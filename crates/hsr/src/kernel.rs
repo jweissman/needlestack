@@ -529,17 +529,20 @@ fn items<'a>(snapshot: &'a Snapshot, args: &'a Value) -> ItemsPage<'a> {
         (
             all.len(),
             all.iter()
+                .zip(crate::plan::held(all))
                 .skip(offset)
                 .take(limit)
-                .map(ItemView::from)
+                .map(|(item, held)| ItemView { state: if held { "held" } else { &item.state }, ..ItemView::from(item) })
                 .collect(),
         )
     } else {
         let mut total = 0;
         let mut results = Vec::new();
-        for item in all {
+        for (item, held) in all.iter().zip(crate::plan::held(all)) {
+            // The effective state, as a listing reads it (NS-867).
+            let state = if held { "held" } else { item.state.as_str() };
             let fields = [
-                Some(item.state.as_str()),
+                Some(state),
                 Some(item.kind.as_str()),
                 item.capability.as_deref(),
                 item.initiative.as_deref(),
@@ -554,7 +557,7 @@ fn items<'a>(snapshot: &'a Snapshot, args: &'a Value) -> ItemsPage<'a> {
                     .is_none_or(|ids| ids.contains(item.id.as_str()))
             {
                 if total >= offset && results.len() < limit {
-                    results.push(ItemView::from(item));
+                    results.push(ItemView { state, ..ItemView::from(item) });
                 }
                 total += 1;
             }

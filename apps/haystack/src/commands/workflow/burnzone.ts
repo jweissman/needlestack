@@ -1,3 +1,4 @@
+import { asReported } from "../../effective.ts";
 import { readRegister } from "../../register.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -13,7 +14,7 @@ async function burnzoneRun(call: Call): Promise<number | undefined> {
   if (where) {
     const pick = (await import("../../sprint.ts")).itemPicker(where, ctx.config);
     const { items } = await readRegister(ctx.root, ctx.config.register);
-    const ok = new Set(items.filter(pick).map((i) => i.id));
+    const ok = new Set(asReported(items).filter(pick).map((i) => i.id));
     z.in = z.in.filter((b) => ok.has(b.id));
     z.near = z.near.filter((n) => ok.has(n.id));
   }

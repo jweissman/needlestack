@@ -1,3 +1,4 @@
+import { reportedAs } from "../../effective.ts";
 import { readRegister } from "../../register.ts";
 import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
@@ -13,12 +14,14 @@ async function kanbanRun(call: Call): Promise<Report> {
   if (!["state", "owner", "initiative", "stream", "kind"].includes(by)) throw new Error("--by is state, owner, initiative, stream or kind");
   const S = await import("../../sprint.ts");
   const streams = S.streamsOf(ctx.config);
+  const [byRow, read] = [streams.length ? S.streamOf(streams, ctx.config.health) : undefined, reportedAs(facts.items)];
+  const streamOf = byRow && ((i: Parameters<typeof read>[0]) => byRow(read(i)));
   const sp = o.flags.has("sprint") ? S.currentSprint(ctx.root, ctx.config) : undefined;
   if (o.flags.has("sprint") && !sp) throw new Error("no sprint running (hs sprint plan --apply)");
-  const cols = board(facts.items, { by, streamOf: streams.length ? S.streamOf(streams, ctx.config.health) : undefined, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined });
+  const cols = board(facts.items, { by, streamOf, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined });
   const L = await import("../../lists.ts");
   // All of the closed ones when they are asked for by name: a board keeps only the last few.
-  const found = word === undefined ? undefined : board(facts.items, { by, streamOf: streams.length ? S.streamOf(streams, ctx.config.health) : undefined, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined, closed: Number.MAX_SAFE_INTEGER }).find((c) => L.columnWord(c) === word);
+  const found = word === undefined ? undefined : board(facts.items, { by, streamOf, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined, closed: Number.MAX_SAFE_INTEGER }).find((c) => L.columnWord(c) === word);
   if (word !== undefined && !found) throw new Error(`hs kanban does not take "${word}"\n  it takes: ${cols.map(L.columnWord).join(" · ")}`);
   const data = (found ? [found] : cols).map((c) => ({ title: c.title, cards: c.cards.map((i) => ({ id: i.id, what: i.what, state: i.state, pri: i.pri })) }));
   const whole = o.flags.has("all");

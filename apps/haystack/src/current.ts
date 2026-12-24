@@ -21,7 +21,7 @@ import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
 import { journeys } from "./cold.ts";
 import { asksOf } from "./pin-syntax.ts";
-import { stateIn } from "./effective.ts";
+import { asReported } from "./effective.ts";
 import { checkAtlasPins } from "./pins.ts";
 import type { ProviderResult } from "./providers.ts";
 import { known, worldOf, recordedReads } from "./proofs.ts";
@@ -151,9 +151,9 @@ export async function currentOf(context: RunContext, questions: string[], tables
     const parts = componentsOf(config);
     if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
-    const state = stateIn(register.items);
+    const items = asReported(register.items);
     const naming = rows.item && seen("names") ? namesIn(register.items.map((i) => i.id)) : undefined;
-    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, state(i), i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
+    if (rows.item) rows.item = items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
     const pins: unknown[][] = [];
     // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).
     const holding = rows.pin && (seen("holds") || seen("held_by") || seen("fault")) ? await status.then(() => holdingOf(root, atlas, providers, context.revision)) : undefined;

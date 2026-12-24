@@ -14,7 +14,7 @@ import { acceptedManifestPath } from "./providers.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
-import { stateIn } from "./effective.ts";
+import { asReported, stateIn } from "./effective.ts";
 import { allPins } from "./pins.ts";
 import type { RunContext } from "./execute.ts";
 import { judgeVerify } from "./gate.ts";
@@ -220,7 +220,7 @@ export function kernel(context: () => Promise<RunContext>) {
           throw new Refused("bad_request", `where: ${(e as Error).message}`);
         }
       })();
-      const hits = facts.register.items.filter(
+      const hits = asReported(facts.register.items).filter(
         (i) => (!state || i.state === state) && (!kind || i.kind === kind) && (!capability || i.capability === capability) && (!initiative || i.initiative === initiative) && (!pri || i.pri === pri) && (!ids || ids.has(i.id)) && pick(i),
       );
       // With `by` the answer is the counts of every hit, not a page of them.
