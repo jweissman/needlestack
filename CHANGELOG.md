@@ -2,6 +2,49 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.6 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.6/install.sh | sh`
+
+### Enhancements
+
+- NS-800: `hs land` tells a pin that moved (same claim, same proof, another capability) from one that is gone, in what…
+- NS-801: Nothing says which conditions of a goal nobody has begun on: hs mission shows a target that does not hold…
+- NS-807: hs news says nothing of what landed where the repository lands by its own procedure: on a copy of Kyrie, `hs…
+
+### Fixes
+
+- NS-802: hs ci says every item of a provider register was "added" since the base, because it reads the base from files…
+- NS-803: hs register history ID on a provider register says "added before the last 0 commits of the register (history…
+- NS-804: hs assess says a provider proved a promise "at this revision" for a file edited since: both read…
+- NS-805: The next step hs gives for a provider pin that does not hold is one hs refuses: on a copy of Kyrie `hs…
+- NS-806: hs doctor says "0 filed, 0 closed this week" where the week is only partly known: on a copy of Kyrie, whose…
+
+### Other
+
+- NS-799: 48 pins are filed under capabilities other than the one they prove (hs next, hs facts, hs proofs and notes…
+- NS-808: No test here drives hs over a repository whose register and pins come from a provider, so NS-802 to NS-806…
+
+Commits since v0.4.5:
+
+- a9334a8 S-36's retro and the baselines it closes on
+- 284efdd Land NS-807 NS-808 NS-802 NS-803 NS-804 NS-805 NS-806: close their register items
+- 79446e5 NS-807: the test does not ask about a second that is still going on
+- d6a6b79 NS-808: every step hs advises is followed, on a repository of its own kind and on one with a provider
+- 498c563 NS-807: hs news says what reached the trunk where hs landed nothing
+- 773c271 NS-802 NS-803 NS-804 NS-805 NS-806: what hs says of a provider's register and pins is what it knows of them
+- 92abe5b Plan NS-808: a repository with a provider in our own suite
+- bbca2d1 Plan NS-807: news of what landed, whoever landed it
+- 777fd09 Plan NS-805 and NS-806: advice hs refuses, and a week it cannot see
+- 466df5f Plan NS-804: hs assess calls an edit proved by a provider that never read it
+- af6ccb1 Plan NS-802 and NS-803: a provider's register is compared with nothing, and called new
+- 4132f7d Rule on seven open design questions: what is built stands
+- a77045f Land NS-799: close its register item
+- 4ac8939 NS-799: 48 pins are filed under the capability they prove
+- e7a3bee Land NS-801 NS-800: close their register items
+- a4a8507 NS-801 NS-800: hs mission path says what stands between here and the goal, and hs land tells a pin that moved from one that is gone
+- 4950d32 Close S-35 on v0.4.5 and plan S-36: the way to a goal
+
 ## v0.4.5 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.5/install.sh | sh`
