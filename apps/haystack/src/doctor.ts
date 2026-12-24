@@ -74,6 +74,7 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
   if (!verify) add({ check: "gates", verdict: "warn", says: "verify has never run here", next: "hs verify" });
   else if (verify.status !== "passed") add({ check: "gates", verdict: "fail", says: `verify ${verify.status} at ${verify.revision}: ${verify.detail[0] ?? ""}`.trim(), next: "hs verify" });
   else if (verify.behind_head) add({ check: "gates", verdict: "warn", says: `verify passed, but at ${verify.revision}, not HEAD`, next: "hs verify" });
+  else if (verify.inputs_changed) add({ check: "gates", verdict: "warn", says: `verify passed for ${verify.revision}, and the files have changed since`, next: "hs verify" });
   else add({ check: "gates", verdict: "ok", says: "verify passed at HEAD" });
   const slipped = s.ratchets.filter((r) => r.status === "regressed");
   if (slipped.length) add({ check: "ratchets", verdict: "fail", says: `${slipped.map((r) => r.name).join(", ")} slipped`, next: "hs measure" });

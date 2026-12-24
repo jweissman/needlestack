@@ -92,3 +92,31 @@ test("an empty report is one line that says how to start (NS-749)", () => {
     expect(out).toContain(start);
   }
 });
+
+test("a tick, an exit code and a heading say the same thing (NS-850)", () => {
+  const other = mkdtempSync(join(tmpdir(), "hs-same-"));
+  try {
+    const put = (p: string, text: string) => writeFileSync(join(other, p), text);
+    const run = (...words: string[]) => {
+      const r = Bun.spawnSync([process.execPath, BIN, ...words], { cwd: other, stdin: "ignore", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
+      return { out: r.stdout.toString().trimEnd(), code: r.exitCode };
+    };
+    put(".haystack", '[register]\nsources = ["r.md"]\n');
+    put("r.md", "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| N-1 | paint the door | direction | open | P3 |\n");
+    put("door.txt", "red\n");
+    for (const a of [["init", "-qb", "main"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one"]]) Bun.spawnSync(["git", ...a], { cwd: other });
+    // Nobody waits for it, so it is not counted among what does.
+    expect(run("decide").out).toMatch(/nothing needs a ruling\n.*1 more that nobody waits for/);
+    expect(run("decide", "--all").out).toMatch(/^✓ DECIDE {2}\S+ · nothing needs a ruling · 1 question that nobody waits for\n/);
+    // A receipt is of the files it judged.
+    expect(run("verify").code).toBe(0);
+    expect(run("doctor", "gates")).toMatchObject({ out: expect.stringContaining("✓ gates"), code: 0 });
+    put("r.md", "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| N-1 | paint the door | direction | open | P3 |\n| N-2 | it sticks | defect | open | P0 |\n");
+    expect(run("doctor", "gates").out).toContain("and the files have changed since");
+    // The exit code is of the check that was asked for.
+    expect(run("doctor").code).toBe(1);
+    expect(run("doctor", "setup").code).toBe(0);
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+}, 30_000);

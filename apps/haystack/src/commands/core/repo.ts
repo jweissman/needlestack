@@ -168,7 +168,9 @@ async function repoRun(call: Call): Promise<number | undefined> {
       else show(withinFrame(w));
       return 0;
     }
-    const found = await stake((plan, params) => askPlan(ctx, plan, params));
+    const { gather, KNOWN } = await import("../../assess.ts");
+    const change = await gather(ctx);
+    const found = await stake((plan, params) => askPlan(ctx, plan, params), { must_run: change.must_run, judged: KNOWN(change.known) });
     if (!found) return (console.error("hs repo at-stake: not a git repository, so hs cannot tell what is changed"), 1);
     if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...found }, null, 2));
     else show(stakeFrame(found));

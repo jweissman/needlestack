@@ -200,3 +200,22 @@ test("hs repo at-stake says what my changes reach, what that proves, what no rec
   rmSync(join(root, "notes.txt"));
   git(root, "checkout", "-q", ".");
 }, 60_000);
+
+test("hs repo at-stake and hs assess name the same specs to run, one with no record among them, and hs ci gives the command that shows them (NS-849)", () => {
+  const five = join(base, "five");
+  cpSync(root, five, { recursive: true });
+  git(five, "checkout", "-q", ".");
+  git(five, "clean", "-qfd");
+  put("bell.test.ts", `${T}import { on } from "./src/lamp"; test("rings", () => expect(on).toBeDefined());`, five);
+  put("atlas.md", `${ATLAS}- \`bell\` The bell\n  - pin: it rings → bell.test.ts › \`rings\`\n`, five);
+  git(five, "add", "-A");
+  git(five, "commit", "-qm", "two");
+  put("src/lamp.ts", "export const on = !!1;", five);
+  const ids = (...a: string[]) => hs(five, ...a, "--ids").out.trim().split("\n").sort();
+  expect(ids("repo", "at-stake")).toEqual(["bell.test.ts", "clock.test.ts", "lamp.test.ts"]);
+  expect(ids("assess", "--base", "HEAD")).toEqual(ids("repo", "at-stake"));
+  const { out } = hs(five, "repo", "at-stake");
+  expect(out).toContain("3 must run · 1 of them reached by import, with no whole record of what they read");
+  expect(out).toContain("bell.test.ts  by import\n");
+  expect(out).toContain("· Judged by what 2 specs read when they last ran, and by the imports of 1 with no whole record.");
+}, 20_000);

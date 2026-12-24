@@ -10,12 +10,13 @@ async function doctorRun(call: Call): Promise<number | undefined> {
   const { draw } = await import("../../frame.ts");
   const { findings, readiness } = await examine(ctx);
   const word = o.words.slice(1).join(" ").trim();
-  const failed = findings.some((f) => f.verdict === "fail") ? 1 : 0;
+  const fails = (of: typeof findings) => (of.some((f) => f.verdict === "fail") ? 1 : 0);
+  const failed = fails(findings);
   if (json) return console.log(JSON.stringify({ findings, readiness: summaryOf(readiness) }, null, 2)), failed;
   const color = (await import("../../style.ts")).colourOn();
   // `all`, or one check by its name, is the findings in full; anything else is a question for a model.
   const named = findings.filter((f) => f.check === word);
-  if (word === "all" || named.length) return console.log(renderFindings(word === "all" ? findings : named, color)), failed;
+  if (word === "all" || named.length) return console.log(renderFindings(word === "all" ? findings : named, color)), word === "all" ? failed : fails(named); // of what is shown (NS-850)
   const question = word;
   // Each check's name is a word to type.
   const words = { name: "doctor", aspects: Object.fromEntries(findings.map((f) => [f.check, "here"])) };

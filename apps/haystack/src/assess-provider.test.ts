@@ -132,5 +132,6 @@ test("what a spec read when it last ran decides over what it imports, and hs ci 
   expect(r.hs("assess", "--base", "main")).toContain("Promises to prove again: 1, by 1 spec · reached and still proved: 1");
   const ci = r.hs("ci", "--base", "main");
   expect(ci).toContain("**Reached:** 1 promise to prove again, by 1 spec");
+  expect(ci).toMatch(/`hs assess --base [0-9a-f]{7,}` names them/); // the base it was asked for: without one that is another change (NS-850)
   expect(ci).not.toContain("nothing to judge");
 }, 60_000);

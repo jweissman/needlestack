@@ -70,11 +70,12 @@ async function decideRun(call: Call): Promise<number | undefined> {
       return `${q.id.padEnd(4)} ${clause(q.question, 72)}\n     ${q.where.padEnd(w)}  ${age}${q.holds.length ? `  holds ${q.holds.join(" ")}` : ""}`;
     };
     const n = qs.length;
+    const waits = qs.filter((q) => !q.idle).length;
     show({
       name: "DECIDE",
       place: basename(ctx.root),
-      ...(n ? {} : { mark: partial.length ? ("?" as const) : ("✓" as const) }),
-      about: `${n ? `${n} question${n === 1 ? " waits" : "s wait"} for a ruling` : "nothing needs a ruling"}${partialWords(partial)}`,
+      ...(waits ? {} : { mark: partial.length ? ("?" as const) : ("✓" as const) }),
+      about: `${[waits ? `${waits} question${waits === 1 ? " waits" : "s wait"} for a ruling` : "nothing needs a ruling", ...(n > waits ? [`${n - waits} ${waits ? "more " : "question" + (n - waits === 1 ? " " : "s ")}that nobody waits for`] : [])].join(" · ")}${partialWords(partial)}`,
       lede: listed(qs, row, "decide --all", { most: 5, whole }).flatMap((x) => x.split("\n")),
       aspects: [],
       after: [

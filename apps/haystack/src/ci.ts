@@ -154,7 +154,7 @@ export function renderComment(r: CiReport): string {
     out.push("| | pin | claim |", "| --- | --- | --- |");
     out.push(...first(r.pins, (p) => `| ${p.holds ? "✓" : "✗"} | \`${p.name}\` | ${cell(p.claim)}${p.detail.length ? ` — ${cell(p.detail.join("; "))}` : ""} |`, (p) => !p.holds), "");
   }
-  if (r.reached?.promises) out.push(`**Reached:** ${r.reached.promises} promise${r.reached.promises === 1 ? "" : "s"} to prove again, by ${r.reached.specs} spec${r.reached.specs === 1 ? "" : "s"}: \`hs assess\` names them. ${r.reached.says}`, "");
+  if (r.reached?.promises) out.push(`**Reached:** ${r.reached.promises} promise${r.reached.promises === 1 ? "" : "s"} to prove again, by ${r.reached.specs} spec${r.reached.specs === 1 ? "" : "s"}: \`hs assess --base ${r.base.slice(0, 9)}\` names them. ${r.reached.says}`, "");
   out.push("**Ratchets**", "");
   if (!r.ratchets.length) out.push("No ratchets defined.", "");
   else {
