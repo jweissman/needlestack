@@ -73,6 +73,8 @@ why, when the task wrote none or a partial one, when it failed and names no fail
   file's (`a.test.ts` beside `pkg/a.test.ts`) is never taken from a report, but do not declare `report` on such a task.
 - What passed in the suite is taken as it is: a test that passes only beside its neighbours is not found out. `--all` runs every spec on its own.
 - A spec taken from a report is not recorded as `hs proofs run` records it, so `hs check --changed` knows no more of it than before.
+- A test hs reads in a spec that its run did not have is said on a line of its own, `names`: a pin on it proves nothing. Either hs read the spec wrongly,
+  or the test is declared only at times. A spec with a failed test is left out, since it may have stopped early.
 - Only the whole `hs check` runs the suite. `hs check NAME` and `--changed` run their specs as above.
 
 ## Programs a spec starts

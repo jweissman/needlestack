@@ -122,9 +122,9 @@ test("without missions there is no mission line and no mission field, and nothin
 });
 
 test("pure: decisions and the initiative seam", () => {
-  const it = (id: string, o: Partial<Item>): Item => ({ id, what: id, kind: "feature", state: "open", pri: "P2", needs: [], section: "s", source: "r", line: 1, ...o });
+  const row = (id: string, o: Partial<Item>): Item => ({ id, what: id, kind: "feature", state: "open", pri: "P2", needs: [], section: "s", source: "r", line: 1, ...o });
   // What needs a ruling is hs decide's answer (one-answer.test.ts); urgent work on hold is said beside it.
-  expect(heldUrgent([it("A-2", { owner: "human" }), it("A-3", { state: "held", pri: "P1" }), it("A-4", { state: "held", pri: "P3" })]).map((i) => i.id)).toEqual(["A-3"]);
+  expect(heldUrgent([row("A-2", { owner: "human" }), row("A-3", { state: "held", pri: "P1" }), row("A-4", { state: "held", pri: "P3" })]).map((i) => i.id)).toEqual(["A-3"]);
   expect(initiativesOf({}, undefined, [])).toBeUndefined();
   const config = { initiative: { lean: { measure: "lines", per_sprint: "-2%" }, faster: { measure: "secs", per_sprint: "-1" } } } as never;
   expect(initiativesOf(config, undefined, [])).toMatchObject({ declared: 2, unknown: ["lean", "faster"] });

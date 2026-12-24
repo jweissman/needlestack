@@ -94,7 +94,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
     parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(reported?.passed.get(s) ?? tests(s), t) ?? "absent", (s, t) => why[`${s} › ${plainName(t)}`]),
-    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread } } : {}) },
+    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
   tell({ verdict: C.broken(found) ? "fails" : C.partial(found) ? "unknown" : "holds" });

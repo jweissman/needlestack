@@ -84,8 +84,8 @@ test("lint: uncovered work is one warning once an epic is declared, with a count
 });
 
 test("work that was refused is not work that was done: it is counted apart and is in no percentage (NS-753)", () => {
-  const it = (id: string, disposition?: string, state = "closed") => ({ ...items.find((i) => i.kind !== "initiative")!, id, state, initiative: "I-1", ...(disposition ? { disposition } : {}) }) as (typeof items)[number];
+  const row = (id: string, disposition?: string, state = "closed") => ({ ...items.find((i) => i.kind !== "initiative")!, id, state, initiative: "I-1", ...(disposition ? { disposition } : {}) }) as (typeof items)[number];
   const of = (...xs: (typeof items)[number][]) => epicsReport(xs, [{ name: "I-1" }], () => ["I-1"]).epics[0]!;
-  expect(of(it("X-1", "wontfix"), it("X-2", "duplicate"))).toMatchObject({ total: 2, closed: 2, refused: 2, percent: 0 });
-  expect(of(it("X-1", "wontfix"), it("X-2"), it("X-3", undefined, "open"))).toMatchObject({ total: 3, closed: 2, refused: 1, percent: 50 });
+  expect(of(row("X-1", "wontfix"), row("X-2", "duplicate"))).toMatchObject({ total: 2, closed: 2, refused: 2, percent: 0 });
+  expect(of(row("X-1", "wontfix"), row("X-2"), row("X-3", undefined, "open"))).toMatchObject({ total: 3, closed: 2, refused: 1, percent: 50 });
 });

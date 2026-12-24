@@ -115,6 +115,27 @@ async function told(xml: string | undefined, names: string[], { exitCode = 0, fo
   return { passed: t.passed.has("a.test.ts"), unread: t.unread };
 }
 
+test("a name hs reads in a spec and the suite did not have is said, and a spec with a failure is not judged by it (NS-874)", async () => {
+  const lamp = spec("lamp", passes("it lights"));
+  write(root, "lamp.test.ts", `${lamp}if (process.env.NEVER) { ${passes("it hums")} }\n`);
+  try {
+    const all = hs("check");
+    expect(all.out).toMatch(/names +\? 1 test hs reads in a spec, and the suite had none of that name: a pin on one proves nothing\n +lamp\.test\.ts › it hums/);
+    expect(all.code).toBe(0);
+    expect(JSON.parse(hs("check", "--json").out).specs.reported.misread).toEqual(["lamp.test.ts › it hums"]);
+  } finally {
+    write(root, "lamp.test.ts", lamp);
+    loads();
+  }
+  const at = temp();
+  write(at, "a.test.ts", 'test("one", () => {}); test("two", () => {});');
+  repo(at);
+  const into: SuiteReport[] = [];
+  await withReport(at, "test", "junit", into, async () => ({ exitCode: 0 }));
+  const misread = (end: "passed" | "failed") => settle(at, [{ task: "test", specs: new Map([["a.test.ts", { tests: { one: end } }]]), twice: new Set(), files: into[0]!.files }], new Map()).misread;
+  expect([misread("passed"), misread("failed")]).toEqual([["a.test.ts › two"], []]);
+}, 60_000);
+
 test("nothing is proved but by a test named once, as passed, in a whole report", async () => {
   const two = XML(CASE("x") + CASE("on oak") + CASE("on ash"));
   expect(await told(two, ["x", "on ${tree}"])).toEqual({ passed: true, unread: [] });

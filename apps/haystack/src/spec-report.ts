@@ -5,7 +5,7 @@ import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRaw } from "./git.ts";
-import { namesOf, specResults, type TestEnd } from "./pins.ts";
+import { declaredTestsIn, namesOf, specResults, type TestEnd } from "./pins.ts";
 
 export interface SuiteReport {
   task: string;
@@ -77,6 +77,22 @@ export interface Told {
   /** The tasks whose reports say so. */
   by: string[];
   unread: string[];
+  /** Tests hs reads in a spec that its whole run did not have, each as "spec › name" (NS-874): hs read the spec wrongly, or the test is never declared. */
+  misread: string[];
+}
+
+/** The names hs reads in the specs of a report that the report has not. A spec with a failed test may have stopped before it declared them all. */
+function misreadIn(root: string, { specs }: SuiteReport): string[] {
+  return [...specs].flatMap(([spec, { tests }]) => {
+    if (Object.values(tests).includes("failed")) return [];
+    let source: string;
+    try {
+      source = readFileSync(join(root, spec), "utf8");
+    } catch {
+      return []; // the suite ran from a folder, and names its files from there
+    }
+    return [...(declaredTestsIn(spec, source)?.keys() ?? [])].filter((name) => !namesOf(tests, name).length).map((name) => `${spec} › ${name}`);
+  });
 }
 
 /**
@@ -84,7 +100,7 @@ export interface Told {
  * files are as its run found them, and never for a spec whose path also ends another file's: a suite run from a folder names its files from there.
  */
 export function settle(root: string, reports: readonly SuiteReport[], claimed: ReadonlyMap<string, string[]>): Told {
-  const out: Told = { passed: new Map(), by: [], unread: [] };
+  const out: Told = { passed: new Map(), by: [], unread: [], misread: [] };
   const now = filesAt(root);
   const good = reports.filter((r) => {
     if (r.unread) return out.unread.push(`repo:${r.task} ${r.unread}`), false;
@@ -92,6 +108,7 @@ export function settle(root: string, reports: readonly SuiteReport[], claimed: R
     if (changed) out.unread.push(`${changed} changed since repo:${r.task} began, so its report is not of these files`);
     return !changed;
   });
+  out.misread = [...new Set(good.flatMap((r) => misreadIn(root, r)))];
   for (const [spec, tests] of claimed) {
     if ([...now.keys()].some((f) => f.endsWith(`/${spec}`))) continue;
     if (good.some((r) => Object.values(r.specs.get(spec)?.tests ?? {}).includes("failed"))) continue;
