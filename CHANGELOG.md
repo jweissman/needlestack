@@ -6,6 +6,21 @@ Each release, newest first. `release.yml` writes these; a tag is never moved, so
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.8/install.sh | sh`
 
+**New: `hs check`** says whether everything your feature map promises is true. It runs what `hs verify` judges, then the specs the map names, and says which promises do not hold, with the failing test and its error. `hs check --changed` runs only what your edit can reach; `--within 60` stops at a budget and says what it left out.
+
+Also new: `hs repo at-stake --within SECONDS` names the specs to run first, nearest your edit and cheapest first. It needs kept test times (`[assess] timings`).
+
+**If a script calls hs, look at these:**
+
+- `hs ratchets` and `hs ci` no longer start a test suite to read a number from it. Where that task has not passed on the files as they are, the ratchet is unknown and the exit code is 1. Add `--run` to run it. In CI (`CI` set) nothing changes.
+- `--json` prints JSON, or exits 2 with the reason on stderr. `support`, `pin`, `ratchet`, `initiatives` and `profile` with nothing after them print JSON where they printed prose; `ideas`, and `plan` with nothing to size, refuse the flag.
+- In a folder with no `.git` and no `.haystack`, hs exits 2 instead of answering from the folders beneath it.
+- `hs doctor CHECK` exits with that check's own result.
+- A command that reads a provider says so when the provider fails, instead of answering as if there were no items.
+- If you merge ratchet files with `hs register merge --ratchet`, add `--bar origin/main:%P` to the git driver: a number the trunk itself loosened then no longer stops a rebase.
+
+The items below are named by the fault each one fixed.
+
 ### Enhancements
 
 - NS-823: hs decides in about twenty places by hand whether an item is open, and some leave out what its initiative…
