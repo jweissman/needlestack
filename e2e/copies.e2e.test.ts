@@ -26,13 +26,13 @@ afterAll(() => {
   rmSync(twins, { recursive: true, force: true });
 });
 
-/** Every answer at `root`, three asked at a time, without what differs from one asking to the next: where it is, and how long it took. */
+/** Every answer at `root`, three asked at a time, without what differs from one asking to the next: where it is, how long it took, and what a slow read says of itself (phase.ts). */
 async function answers(root: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const left = ASKED.filter((q) => q !== "pins" && q !== "ratchets");
   const one = async (q: string) => {
     const r = await run([process.execPath, HS, "--root", root, ...q.split(" ")], root, { HAYSTACK_OFFLINE: "1" });
-    out[q] = `exit ${r.code}\n${r.stdout}${r.stderr}`.replaceAll(realpathSync(root), "ROOT").replaceAll(root, "ROOT").replace(/its command failed: .*/g, "its command failed").replace(/"(ms|duration_ms|at|observed_at|generated_at)": ?("[^"]*"|[\d.]+)/g, '"$1":0').replace(/\b[\d.]+ ?m?s\b( ago +)?/g, "TIME ").replace(/run-[a-z0-9]+-[a-z0-9]+/g, "RUN");
+    out[q] = `exit ${r.code}\n${r.stdout}${r.stderr.replace(/^hs: reading .*\n/gm, "")}`.replaceAll(realpathSync(root), "ROOT").replaceAll(root, "ROOT").replace(/its command failed: .*/g, "its command failed").replace(/"(ms|duration_ms|at|observed_at|generated_at)": ?("[^"]*"|[\d.]+)/g, '"$1":0').replace(/\b[\d.]+ ?m?s\b( ago +)?/g, "TIME ").replace(/run-[a-z0-9]+-[a-z0-9]+/g, "RUN");
     // Rows come in the order they were kept, which a question without --order does not promise.
     if (/^facts /.test(q)) out[q] = out[q]!.split(/(?<=\}),?\n/).map((r) => r.trim()).sort().join("\n");
   };
@@ -84,8 +84,9 @@ test("every copy of facts hs keeps says what reading them again says, after each
     const [kept, again] = [await answers(f.root), await answers(twin)];
     for (const q of ASKED) if (kept[q] !== again[q]) {
       const [a, b] = [kept[q]!.split("\n"), again[q]!.split("\n")];
-      const i = a.findIndex((l, k) => l !== b[k]);
-      wrong.push(`${what}: hs ${q}\n    kept:  ${a.slice(i - 3, i + 3).join("\n           ").slice(0, 600)}\n    again: ${b.slice(i - 3, i + 3).join("\n           ").slice(0, 600)}`);
+      const same = a.findIndex((l, k) => l !== b[k]);
+      const i = same < 0 ? a.length : same;
+      wrong.push(`${what}: hs ${q}\n    kept:  ${a.slice(Math.max(0, i - 3), i + 3).join("\n           ").slice(0, 600)}\n    again: ${b.slice(Math.max(0, i - 3), i + 3).join("\n           ").slice(0, 600)}`);
     }
     rmSync(twin, { recursive: true, force: true });
   }
