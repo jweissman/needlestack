@@ -6,6 +6,25 @@ Each release, newest first. `release.yml` writes these; a tag is never moved, so
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.1/install.sh | sh`
 
+A patch: nothing a script reads was renamed or taken away. Three answers differ from 0.5.0, and they are said first.
+
+**If you upgrade from 0.5.0:**
+
+- `hs pins` finds a test that takes a condition before its name: `test.skipIf(…)("name")`, `test.if(…)`, `test.todoIf(…)`, and a test under `describe.skipIf(…)("name")`. 0.5.0 called these gone, or left the describe's name out. If you changed a pin to suit that, give it the name `bun test` prints.
+- `hs check` says of a promise whose test skipped itself that it is not proved, under `skipped`, where it said that the promise does not hold. It still exits 1. In `--json` it is under `skipped`, and no longer under `broke`.
+- What `hs check` finds, `hs pins`, `hs verify` and `hs readiness` now know. A pin that failed in `hs check` fails `hs verify` until it passes again.
+
+**New:**
+
+- `hs land LANE --dry-run --no-gate` says in about a second what would refuse a landing, without running the gate.
+- `hs check --changed` also runs a spec that was seen to read the file you changed, where that spec started a program hs could not follow. Before, only its imports counted, so it could be passed over.
+- `hs proofs` can call more specs proved, so `hs check` and `hs proofs due` run fewer: a spec may now ask git for a setting, work in a git repository of its own, or copy a folder, and still have its last run reused. If your test setup asks git who commits, none of your runs could be reused before. Record them once more to gain by it: `hs proofs run all`.
+- When your suite leaves a report, `hs check` compares its test names with those hs reads from the specs, and lists any that differ.
+- When a failed landing was a stack of lanes, hs names the top lane to land in its place.
+- Nine commands moved into the ones they belong to, so `hs help` lists 46 where it listed 54. Each old name still works, and `hs help NAME` gives its new one: `pin NAME` is `pins NAME`, `ratchet NAME` is `ratchets NAME`, `trend` is `ratchets --trend` or `measure NAME --trend`, `lease` is `lane ids`, `handoffs` is `notes handoffs`, `recon` is `repo areas`, `profile` is `capabilities profile`, `ideas` is `help ideas`, `guru` is `register paths`.
+
+The items below are named by the fault or the wish each one began with. Two of the twelve commands named in NS-839 stay (`explain`, `validate`), and `metric` is hidden and still works.
+
 ### Enhancements
 
 - NS-839: Fold twelve commands into the ones they belong to and drop `metric`, each old name still working and naming…
