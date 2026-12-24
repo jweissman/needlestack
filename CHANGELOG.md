@@ -2,6 +2,52 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.4 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.4/install.sh | sh`
+
+### Enhancements
+
+- NS-783: A test records an adopter-sized repository for the first time, with nothing kept, and most of its specs are…
+- NS-784: hs land refuses a lane with a commit whose subject says nothing (a character or two, wip, tmp, an unsquashed…
+
+### Fixes
+
+- NS-785: hs next and hs lane list count a lane's commits from its recorded base, so one that was rebased, or that took…
+
+### Friction
+
+- NS-789: a gate prints '✓ repo:test 0.0s' for a task that an earlier step of the same gate ran, or whose last pass was…
+
+### Other
+
+- NS-781: hs context fills and reads a table of every word of every item, pin and file to use the few words asked…
+- NS-782: hs repo at-stake and hs proofs look at 18,000 recorded files, folders and patterns one at a time to say what…
+- NS-786: hs proofs keeps the 35,000 inputs of an adopter's records as 2.2 million numbers: 15 MB of JSON read, and…
+- NS-787: hs context PATH takes 0.43 s and hs repo at-stake 0.38 s on the largest adopter's copy: one query scans the…
+- NS-788: hs facts report begun, which hs sprint plan asks, takes 0.68 s on the largest adopter's copy: 0.51 s is…
+
+Commits since v0.4.3:
+
+- e212c27 S-34's retro and baselines
+- 803ed63 Land NS-789: close its register item
+- 23ff009 NS-789: a gate's line for a step that was not run now says whose pass it is
+- 27f2b2f The test of the kept trunk check has commits of its own (NS-787)
+- 43bc4d3 File NS-789 and add it to S-34
+- a311aaf Land NS-788: close its register item
+- 853e9d6 NS-788: an item's row says which others its text names, and hs facts report begun asks that
+- 29b4ecf File NS-788 and add it to S-34
+- ba2c680 Land NS-783 NS-786 NS-787: close their register items
+- 7cec0ae NS-786 NS-787: records mark their inputs with bits, and a brief asks git and the register once
+- ef8b9b5 NS-783: a repository of an adopter's size is recorded once, from nothing, and its specs are proved
+- f79d8ff File NS-786 and NS-787 and add them to S-34
+- 08e6cca Land NS-782: close its register item
+- d3d72cf NS-782: a listing or a pattern is found again only when a folder it was found in moved
+- 236b981 Land NS-781 NS-784 NS-785: close their register items
+- 34dc551 NS-784 NS-785: a commit that says nothing does not land, and a lane counts its own commits
+- fbebd9b NS-781: hs context is given the words it asks about, not every word there is
+- ecc5ee3 Close S-33 on v0.4.3 and plan S-34; file NS-785
+
 ## v0.4.3 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.3/install.sh | sh`
