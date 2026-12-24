@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBoundary, importsOf, knots, mermaidBoundary, moduleOf, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
+import { checkBoundary, importsOf, knots, mermaidBoundary, moduleOf, placedFiles, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-bounds-"))));
@@ -113,7 +113,7 @@ test("--mermaid draws the module graph: bands, an allowed edge, a dotted red cro
   put("src/app/b.ts", `import { a } from "../core/a.ts";`);
   put("src/app/c.ts", `import { a } from "../core/a.ts";\nimport { u } from "../ui/u.ts";`);
   put("src/ui/u.ts", `export const u = 1;`);
-  const run = async () => mermaidBoundary(root, b, await checkBoundary(root, "m", b));
+  const run = async () => mermaidBoundary(b, await checkBoundary(root, "m", b));
   const text = await run();
   expect(text.startsWith("flowchart TD")).toBe(true);
   expect(text).toContain('subgraph s_ui["layer 2: ui"]');
@@ -153,3 +153,58 @@ test("every file of hs is in a layer, so the layers judge every import; an unpla
   expect(Object.entries(layers.allow ?? {}).filter(([, may]) => may.includes("commands"))).toEqual([]);
 });
 
+
+/** Five files in three layers, one of them read and importing nothing, and one beside them in no layer. */
+function layers(): BoundaryConfig {
+  put("src/run/tick.ts", `export const t = 1;`);
+  put("src/play/hand.ts", `import { t } from "../run/tick.ts";`);
+  put("src/play/deck.ts", `import { t } from "../run/tick.ts";`);
+  put("src/world/map.ts", `import { t } from "../run/tick.ts";`);
+  put("src/stray.ts", `import { t } from "./run/tick.ts";`);
+  return { files: ["src/**/*.ts"], modules: { run: "src/run/**", play: "src/play/**", world: ["src/world/**", "data/**"] }, allow: { run: [], play: ["run"], world: ["run"] } };
+}
+
+test("a boundary counts the files it read apart from those that import, and lists each with its module (NS-792)", async () => {
+  const b = layers();
+  const r = await checkBoundary(root, "layers", b);
+  expect(r.coverage).toEqual({ scanned: 5, assigned: 4, unassigned: 1, importing: 4, modules: { run: 1, play: 2, world: 1 } });
+  expect(renderBoundary(r)).toContain("5 files read, 4 of them importing, 4 imports");
+  expect(await placedFiles(root, b)).toEqual([
+    { path: "src/play/deck.ts", module: "play" },
+    { path: "src/play/hand.ts", module: "play" },
+    { path: "src/run/tick.ts", module: "run" },
+    { path: "src/stray.ts", module: null },
+    { path: "src/world/map.ts", module: "world" },
+  ]);
+  // Nothing read is said as that; a count of zero is kept for a module that was looked for and has no file.
+  const names = { ...b, files: [] };
+  expect(mermaidBoundary(names, await checkBoundary(root, "names", names))).toContain('m_run["run<br/>not scanned"]');
+  const wide = { ...b, modules: { ...b.modules, gone: "src/gone/**" } };
+  expect(mermaidBoundary(wide, await checkBoundary(root, "wide", wide))).toContain('m_gone["gone<br/>0 files"]');
+  // Files that import nothing were still judged.
+  const alone = { files: ["src/run/*.ts"], modules: { run: "src/run/**" }, allow: { run: [] } };
+  expect(renderBoundary(await checkBoundary(root, "alone", alone))).toContain("✓ boundary alone: 0 violations");
+});
+
+test("one forbidden import is told apart from the allowed ones it puts in a cycle, with a witness for each cycle (NS-793)", async () => {
+  const b = layers();
+  put("data/rules.json", "{}");
+  put("src/run/probe.ts", `import "../play/hand.ts";\nimport "../../data/rules.json";`);
+  const r = await checkBoundary(root, "layers", b);
+  expect(r.status).toBe("regressed");
+  expect(r.forbidden).toEqual(["src/run/probe.ts -> data/rules.json", "src/run/probe.ts -> src/play/hand.ts"]);
+  expect(r.cycles).toEqual([
+    { modules: ["run", "play", "run"], witness: ["src/run/probe.ts -> src/play/hand.ts", "src/play/deck.ts -> src/run/tick.ts"] },
+    { modules: ["run", "world", "run"], witness: ["src/run/probe.ts -> data/rules.json", "src/world/map.ts -> src/run/tick.ts"] },
+  ]);
+  const text = renderBoundary(r);
+  expect(text).toContain("  new, forbidden (fail):\n    src/run/probe.ts -> data/rules.json\n    src/run/probe.ts -> src/play/hand.ts\n");
+  expect(text).toMatch(/new, allowed, but now part of a cycle above \(fail\): \d imports? \(--all lists them\)$/);
+  expect(text).toContain("    play         → ↻ run 2");
+  // A cycle that every allow list permits is a violation all the same, and says no import is forbidden.
+  const free = await checkBoundary(root, "free", { ...b, allow: { run: ["play", "world"], play: ["run"], world: ["run"] } });
+  expect(free.status).toBe("regressed");
+  expect(free.forbidden).toEqual([]);
+  expect(renderBoundary(free)).not.toContain("forbidden (fail)");
+  expect(free.cycles).toHaveLength(1);
+});

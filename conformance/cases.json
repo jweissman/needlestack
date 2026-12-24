@@ -1733,7 +1733,7 @@
      "outcome": "fails",
      "explanation": [
       "boundary: layers: src/core/basket.ts -> src/ui/receipt.ts crosses a line (hs boundaries layers)",
-      "boundary: layers: src/ui/receipt.ts -> src/core/basket.ts crosses a line (hs boundaries layers)"
+      "boundary: layers: 1 allowed import is now part of a cycle of modules (hs boundaries layers)"
      ],
      "causes": [
       "product"
@@ -2125,7 +2125,7 @@
      "outcome": "fails",
      "explanation": [
       "boundary: layers: src/core/basket.ts -> src/ui/receipt.ts crosses a line (hs boundaries layers)",
-      "boundary: layers: src/ui/receipt.ts -> src/core/basket.ts crosses a line (hs boundaries layers)"
+      "boundary: layers: 1 allowed import is now part of a cycle of modules (hs boundaries layers)"
      ],
      "causes": [
       "product"
@@ -2222,7 +2222,7 @@
      "outcome": "fails",
      "explanation": [
       "layers: src/core/basket.ts -> src/ui/receipt.ts crosses a line (hs boundaries layers)",
-      "layers: src/ui/receipt.ts -> src/core/basket.ts crosses a line (hs boundaries layers)"
+      "layers: 1 allowed import is now part of a cycle of modules (hs boundaries layers)"
      ],
      "causes": [
       "product"

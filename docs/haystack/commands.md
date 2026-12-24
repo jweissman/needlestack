@@ -541,10 +541,11 @@ hs gate — list the gates, or run one (verify is the default gate)
 ```
 hs boundaries — module boundaries: imports crossing a line, cycles, the largest knot
 
-  hs boundaries [NAME] [--all] [--update|--adopt] [--json] [--mermaid]
+  hs boundaries [NAME] [--all] [--update|--adopt] [--json] [--mermaid | --files]
                                            module boundaries: imports crossing a line, module cycles, the largest knot
                                            of files; a ratchet over the set of violations (--adopt writes the first baseline);
-                                           --mermaid prints one boundary as a Mermaid flowchart (crossings dotted red)
+                                           --mermaid prints one boundary as a Mermaid flowchart (crossings dotted red);
+                                           --files lists every file one boundary reads and its module (- for none), a tab between
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails

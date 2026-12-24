@@ -67,6 +67,8 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
     let mut module_graph = Graph::new();
     let mut edges_by_module = BTreeMap::<_, Vec<_>>::new();
     let mut violations = BTreeSet::new();
+    // Those an allow list refuses; the rest are allowed imports that a cycle of modules has caught (NS-793).
+    let mut forbidden = BTreeSet::new();
     for from in files {
         let text = fs::read_to_string(root.join(&from))?;
         let imports = if python {
@@ -95,6 +97,7 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
                 .is_some_and(|allowed| !allowed.iter().any(|rule| rule == b))
             {
                 violations.insert(edge.clone());
+                forbidden.insert(edge.clone());
             }
             edges_by_module.entry((a, b)).or_default().push(edge);
         }
@@ -130,8 +133,16 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
         .collect();
     let mut explanations: Vec<_> = fresh
         .iter()
+        .filter(|edge| forbidden.contains(edge.as_str()))
         .map(|edge| format!("{name}: {edge} crosses a line (hs boundaries {name})"))
         .collect();
+    let caught = fresh.len() - explanations.len();
+    if caught > 0 {
+        let are = if caught == 1 { " is" } else { "s are" };
+        explanations.push(format!(
+            "{name}: {caught} allowed import{are} now part of a cycle of modules (hs boundaries {name})"
+        ));
+    }
     if let Some(old) = baseline["knot"].as_u64().filter(|&old| (size as u64) > old) {
         explanations.push(format!(
             "{name}: a knot of {size} files import each other (baseline {old})"

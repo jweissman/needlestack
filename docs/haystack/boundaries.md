@@ -18,6 +18,16 @@ type-only) and keeps today's crossings as the baseline. From then on:
 - **the largest knot** (files that import each other in a ring) may not grow;
 - **`--update`** drops fixed crossings from the baseline, and never adds one.
 
+**When one import breaks it.** A wrong import often closes a cycle, and then every allowed import on the way round is caught too: on
+one adopter, two wrong imports in one file made 586 violations. All of them fail, and hs tells them apart (NS-793): the forbidden
+imports are listed first, each cycle is shown once with one import for each step (`✗` the forbidden one, `·` an allowed one), and
+the allowed imports are a count (`--all` lists them). With `--json` they are `forbidden`, and `cycles` with `modules` and `witness`.
+
+**What was read** (NS-792). The report counts the files it read apart from those that import something. `--json` has `coverage`:
+`scanned`, `assigned` (in a module), `unassigned`, `importing`, and the files of each module (`files`, kept as it was, is the files
+that import something). To compare with a classifier of your own, `hs boundaries layers --files` prints every file read, a tab, and
+its module (`-` for none), sorted; `--json` gives the same as `path` and `module`.
+
 **Python too** (NS-293). Say which language reads the imports:
 
 ```toml
@@ -34,7 +44,7 @@ Anything that resolves to no file in the repository, such as the standard
 library or an installed package, is not yours and is skipped. Each language is
 an adapter: it says which files are source, and what each one imports.
 
-**A picture** (NS-529). `hs boundaries layers --mermaid` prints the module graph as a Mermaid `flowchart TD`, to paste into a README or a PR: one node per module with its file count, one arrow per module pair labelled with its import count, crossings dotted red (`✗`, and `✗ new` above the baseline), layered boundaries drawn as bands. It is a picture, not a gate: exit 0 whatever the violations.
+**A picture** (NS-529). `hs boundaries layers --mermaid` prints the module graph as a Mermaid `flowchart TD`, to paste into a README or a PR: one node per module with its file count (`not scanned` where the boundary has `files = []` and only names parts), one arrow per module pair labelled with its import count, crossings dotted red (`✗`, and `✗ new` above the baseline), layered boundaries drawn as bands. It is a picture, not a gate: exit 0 whatever the violations.
 
 **Why it matters alone.** Every codebase has an architecture in someone's
 head, and nothing holds it. A boundary is that architecture written down and
