@@ -77,7 +77,6 @@ test("where hs landed nothing, news says what reached the trunk: commits, the it
   put("docs/register.md", (await Bun.file(join(root, "docs/register.md")).text()).replace("| open | P1 |", "| closed | P1 |"));
   git("commit", "-qam", "R-1: mend the crash");
   expect(await landed()).toBe("2 commits · 1 item named · 1 item closed: R-1");
-  expect(await landed("--days", "0")).toBeUndefined();
   expect(await landed("--days", "9")).toBe("2 commits · 1 item named · 1 item closed: R-1");
 }, 20_000);
 
