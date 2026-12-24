@@ -130,7 +130,7 @@ describe("[land] publish and tidy (NS-490)", () => {
   test("tidy keeps a lane with commits trunk lacks or uncommitted changes, and says so", async () => {
     const { root, lane } = repo("tidy = true");
     const l = await lane("NS-1");
-    const { tidy } = await import("./landing-run.ts");
+    const { tidy } = await import("./landing-trunk.ts");
     writeFileSync(join(l.path, "unlanded.txt"), "never landed");
     sh(l.path, "add", ".");
     sh(l.path, "commit", "--quiet", "-m", "unlanded");

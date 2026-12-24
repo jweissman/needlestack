@@ -64,7 +64,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   const task = ctx.config.land?.trunk_status;
   const trunk = task && newest.find((e) => e.capability === `repo:${task}`);
   if (trunk) {
-    const { failedRuns } = await import("../../landing-run.ts");
+    const { failedRuns } = await import("../../landing-trunk.ts");
     const { since } = await import("../../execute.ts");
     const run = failedRuns((trunk as Entry).digest.result)[0];
     const red = trunk.status === "failed" && (trunk as Entry).digest.exit_code === 1;
