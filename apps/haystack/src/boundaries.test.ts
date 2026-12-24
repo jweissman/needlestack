@@ -217,3 +217,23 @@ test("an import leads where bun takes it: a folder to its index, a JavaScript na
   // And that is where bun takes it.
   for (const [i, spec] of ["../b", "../b/one.js", "../b/two", "../b/view.jsx", "../b/old.js", "../b/worker.mjs"].entries()) expect(Bun.resolveSync(spec, realpathSync(join(root, "a")))).toBe(realpathSync(join(root, edges[i]!.to)));
 });
+
+test("where every file must be in a module, a new folder in none fails and is named; the baseline may hold what is there today (NS-866)", async () => {
+  const b: BoundaryConfig = { modules: { core: "src/core/**", app: "src/app/**" }, allow: { core: [], app: ["core"] }, files: ["src/**/*.ts"], ignore: ["src/made/**"], baseline: "ratchets/complete.json" };
+  put("src/core/a.ts", `export const a = 1;`);
+  put("src/app/b.ts", `import { a } from "../core/a.ts";`);
+  put("src/made/x.ts", `export {};`);
+  for (const f of ["a", "b", "c", "d"]) put(`src/fresh/${f}.ts`, `import "../app/b.ts";`);
+  const strays = (r: Awaited<ReturnType<typeof checkBoundary>>) => r.fresh.filter((v) => v.startsWith("src/fresh/"));
+  expect((await checkBoundary(root, "m", b)).strays).toEqual([]);
+  b.complete = true;
+  await expect(checkBoundary(root, "m", { ...b, files: undefined })).rejects.toThrow("complete needs files");
+  const r = await checkBoundary(root, "m", b);
+  expect([r.status, strays(r).length, r.forbidden]).toEqual(["regressed", 4, []]);
+  expect(renderBoundary(r)).toMatch(/0 forbidden, \d+ files in no module/);
+  expect(renderBoundary(r)).toContain("    src/fresh/a.ts\n");
+  updateBaseline(root, b, r, true);
+  expect((await checkBoundary(root, "m", b)).status).toBe("held");
+  put("src/fresh/e.ts", `export {};`);
+  expect((await checkBoundary(root, "m", b)).fresh).toEqual(["src/fresh/e.ts is in no module"]);
+});

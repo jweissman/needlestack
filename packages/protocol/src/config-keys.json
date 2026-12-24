@@ -299,6 +299,7 @@
    "files": true,
    "ignore": true,
    "types": true,
+   "complete": true,
    "baseline": true,
    "language": true,
    "roots": true,

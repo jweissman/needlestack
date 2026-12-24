@@ -367,6 +367,8 @@ describe("boundary loosening is judged by what the gate enforces (NS-440)", () =
     expect(l({ types: false })).toEqual(["types turned off"]);
     expect(l({ files: ["src/a/1.ts"] })).toEqual(["files list narrows the scan"]);
     expect(l({ mode: "warn" } as never)).toEqual(["unknown key mode changed"]);
+    expect(boundaryLoosening({ ...base, complete: true }, base)).toEqual(["complete turned off"]);
+    expect(l({ complete: true })).toEqual([]);
     expect(boundaryLoosening(base, undefined)).toEqual(["boundary removed"]);
   });
   test("a path no file is at leaves a module without loosening; a file that is there, and a pattern, do not (NS-767)", async () => {

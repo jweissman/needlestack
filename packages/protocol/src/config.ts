@@ -468,7 +468,7 @@ export interface HaystackConfig {
   /** Which register kinds count toward each facet (hs readiness, sprints and plans read them) (defaults: defect/friction, feature/requirement, debt). */
   health?: { defects?: string[]; features?: string[]; debt?: string[] };
   /** Module boundaries: which parts may import which, and cycles; a ratchet over the set of violations (hs boundaries). */
-  boundary?: Record<string, { modules: Record<string, string | string[]>; allow?: Record<string, string[]>; files?: string[]; ignore?: string[]; types?: boolean; baseline?: string; language?: string; roots?: string[];
+  boundary?: Record<string, { modules: Record<string, string | string[]>; allow?: Record<string, string[]>; files?: string[]; ignore?: string[]; types?: boolean; /** Every file read must be in a module (NS-866). */ complete?: boolean; baseline?: string; language?: string; roots?: string[];
     /** Which register capabilities belong to which module, for placing an item that cites no file (hs domains): `{ haystack = ["register", "atlas"] }`. */
     capabilities?: Record<string, string[]> }>;
 }

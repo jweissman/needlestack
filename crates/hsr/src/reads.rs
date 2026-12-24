@@ -55,7 +55,7 @@ const READ: &[(&str, Shape)] = &[
     ("cold", Whole),
     (
         "boundary",
-        Entries(&["language", "modules", "ignore", "files", "types", "allow", "baseline", "roots", "inputs", "capabilities"]),
+        Entries(&["language", "modules", "ignore", "files", "types", "complete", "allow", "baseline", "roots", "inputs", "capabilities"]),
     ),
 ];
 

@@ -6,7 +6,7 @@
 // The repository asked is conformance/repo, committed at a fixed date by a fixed author, so its revision is the same everywhere. What is each
 // implementation's own (its name and version, the snapshot's stamp) is written <tool> and <stamp>.
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import native from "../crates/hsr/native.json";
@@ -45,6 +45,8 @@ export const ASKED: { op: string; args?: Record<string, unknown> }[] = [
 const gate = (requires: string, more = "") => ({ add: `\n[gate.verify]\nrequires = [${requires}]\n${more}` });
 const held = (compare: string, baseline: string | null, now: string | null) => ({ ".haystack": { add: `\n[ratchet.crates]\ncommand = ["cat", "crates.txt"]\nbaseline = "crates.json"\ncompare = "${compare}"\n` }, ...(baseline ? { "crates.json": { add: `{ "value": ${baseline} }\n` } } : {}), ...(now ? { "crates.txt": { add: `${now}\n` } } : {}) });
 const twoLaws = { "src/core/basket.ts": { add: 'import { receipt } from "../ui/receipt";\nexport const r = receipt;\n' }, "test/basket.test.ts": { take: "a total is a sum", put: "a sum" } };
+/** NS-866: a folder that no module names, where every file must be in one. */
+const folder = (...names: string[]) => ({ ".haystack": { take: "allow = { core = [], ui", put: 'files = ["src/**/*.ts"]\ncomplete = true\nallow = { core = [], ui' }, ...Object.fromEntries(names.map((n) => [`src/map/${n}.ts`, { add: "export {};\n" }])) });
 /** What verify is asked to judge: each way a rule holds, fails or cannot tell, and what a gate makes of several. */
 export const JUDGED: Pick<Judgement, "judge" | "given">[] = [
   { judge: "nothing is wrong", given: {} },
@@ -59,6 +61,9 @@ export const JUDGED: Pick<Judgement, "judge" | "given">[] = [
   // NS-813: a folder leads to its index, and a JavaScript name to the TypeScript it is made from.
   { judge: "the core imports the ui's folder", given: { "src/ui/index.ts": { add: 'export { receipt } from "./receipt.js";\n' }, "src/core/basket.ts": { add: 'import { receipt } from "../ui";\nexport const r = receipt;\n' } } },
   { judge: "the core imports the ui by the name it compiles to", given: { "src/core/basket.ts": { add: 'import { receipt } from "../ui/receipt.js";\nexport const r = receipt;\n' } } },
+  { judge: "every file is in a module", given: folder() },
+  { judge: "a file is in no module, where each must be", given: folder("a") },
+  { judge: "a folder is in no module, where each file must be", given: folder("a", "b", "c", "d") },
   { judge: "a number is at its baseline", given: held("nonincreasing", "3", "3") },
   { judge: "a number is better than its baseline", given: held("nonincreasing", "3", "2") },
   { judge: "a number that may only fall rose", given: held("nonincreasing", "3", "4") },
@@ -114,7 +119,7 @@ function change(root: string, given: Given) {
     const file = join(root, path);
     const was = existsSync(file) ? readFileSync(file, "utf8") : "";
     if (how === null) rmSync(file);
-    else if ("add" in how) writeFileSync(file, was + how.add);
+    else if ("add" in how) mkdirSync(join(file, ".."), { recursive: true }), writeFileSync(file, was + how.add);
     else if (was.split(how.take).length !== 2) throw new Error(`conformance: ${path} does not hold ${JSON.stringify(how.take)} once`);
     else writeFileSync(file, was.replace(how.take, () => how.put));
   }

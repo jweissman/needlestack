@@ -18,6 +18,9 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
         "python" => true,
         _ => return Err(format!("no boundaries adapter for language {language:?}").into()),
     };
+    if config["complete"] == true && !config["files"].is_array() {
+        return Err(format!("boundary {name}: complete needs files, which says what must be in a module").into());
+    }
     let modules = config["modules"]
         .as_object()
         .ok_or("boundary needs modules")?;
@@ -69,7 +72,12 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
     let mut violations = BTreeSet::new();
     // Those an allow list refuses; the rest are allowed imports that a cycle of modules has caught (NS-793).
     let mut forbidden = BTreeSet::new();
+    // Where every file must be in a module, those that are in none (NS-866).
+    let mut strays = BTreeSet::new();
     for from in files {
+        if config["complete"] == true && module_of(&from).is_none() {
+            strays.insert(format!("{from} is in no module"));
+        }
         let text = fs::read_to_string(root.join(&from))?;
         let imports = if python {
             python_imports(root, &from, &text, config)
@@ -109,6 +117,7 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
             }
         }
     }
+    violations.extend(strays.iter().cloned());
     let size = knots(&file_graph).iter().map(Vec::len).max().unwrap_or(0);
     let baseline = match config["baseline"].as_str() {
         Some(path) => match fs::read_to_string(root.join(path)) {
@@ -136,7 +145,20 @@ pub fn check(root: &Path, name: &str, config: &Value) -> Result<Value> {
         .filter(|edge| forbidden.contains(edge.as_str()))
         .map(|edge| format!("{name}: {edge} crosses a line (hs boundaries {name})"))
         .collect();
-    let caught = fresh.len() - explanations.len();
+    let lost: Vec<_> = fresh
+        .iter()
+        .filter_map(|edge| strays.get(edge.as_str()))
+        .filter_map(|stray| stray.strip_suffix(" is in no module"))
+        .collect();
+    let caught = fresh.len() - explanations.len() - lost.len();
+    if let [one] = lost[..] {
+        explanations.push(format!("{name}: {one} is in no module (hs boundaries {name})"));
+    } else if !lost.is_empty() {
+        let few = lost[..lost.len().min(3)].join(", ");
+        let more = if lost.len() > 3 { ", …" } else { "" };
+        let n = lost.len();
+        explanations.push(format!("{name}: {n} files are in no module: {few}{more} (hs boundaries {name})"));
+    }
     if caught > 0 {
         let are = if caught == 1 { " is" } else { "s are" };
         explanations.push(format!(

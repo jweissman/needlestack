@@ -1927,6 +1927,127 @@
    ]
   },
   {
+   "judge": "every file is in a module",
+   "given": {
+    ".haystack": {
+     "take": "allow = { core = [], ui",
+     "put": "files = [\"src/**/*.ts\"]\ncomplete = true\nallow = { core = [], ui"
+    }
+   },
+   "outcome": "holds",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a file is in no module, where each must be",
+   "given": {
+    ".haystack": {
+     "take": "allow = { core = [], ui",
+     "put": "files = [\"src/**/*.ts\"]\ncomplete = true\nallow = { core = [], ui"
+    },
+    "src/map/a.ts": {
+     "add": "export {};\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "fails",
+     "explanation": [
+      "boundary: layers: src/map/a.ts is in no module (hs boundaries layers)"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a folder is in no module, where each file must be",
+   "given": {
+    ".haystack": {
+     "take": "allow = { core = [], ui",
+     "put": "files = [\"src/**/*.ts\"]\ncomplete = true\nallow = { core = [], ui"
+    },
+    "src/map/a.ts": {
+     "add": "export {};\n"
+    },
+    "src/map/b.ts": {
+     "add": "export {};\n"
+    },
+    "src/map/c.ts": {
+     "add": "export {};\n"
+    },
+    "src/map/d.ts": {
+     "add": "export {};\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "fails",
+     "explanation": [
+      "boundary: layers: 4 files are in no module: src/map/a.ts, src/map/b.ts, src/map/c.ts, … (hs boundaries layers)"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
    "judge": "a number is at its baseline",
    "given": {
     ".haystack": {

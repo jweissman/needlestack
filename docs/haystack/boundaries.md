@@ -23,6 +23,10 @@ one adopter, two wrong imports in one file made 586 violations. All of them fail
 imports are listed first, each cycle is shown once with one import for each step (`✗` the forbidden one, `·` an allowed one), and
 the allowed imports are a count (`--all` lists them). With `--json` they are `forbidden`, and `cycles` with `modules` and `witness`.
 
+**Every file in a module** (NS-866). An import is judged only when both files are in a module, so a new folder that no module names is
+not checked: the report counts it, and passes. `complete = true` makes that fail. Each file that `files`
+names (`files = ["src/**/*.ts"]`) must then be in a module; `ignore` leaves files out, and `--adopt` holds today's in the baseline, as it holds crossings.
+
 **What was read** (NS-792). The report counts the files it read apart from those that import something. `--json` has `coverage`:
 `scanned`, `assigned` (in a module), `unassigned`, `importing`, and the files of each module (`files`, kept as it was, is the files
 that import something). To compare with a classifier of your own, `hs boundaries layers --files` prints every file read, a tab, and

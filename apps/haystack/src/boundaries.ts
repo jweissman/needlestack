@@ -30,6 +30,8 @@ export interface BoundaryConfig {
   ignore?: string[];
   /** Count `import type` as a dependency (default true: a type is still a dependency). */
   types?: boolean;
+  /** Every file read must be in a module (NS-866): one in none is a violation, which the baseline may hold. */
+  complete?: boolean;
   baseline?: string;
   /** Which adapter reads the imports (default "typescript"). */
   language?: string;
@@ -83,6 +85,8 @@ export interface BoundaryResult {
   violations: string[];
   /** Of those, the imports an allow list refuses; the rest are allowed ones that go round a cycle of modules (NS-793). */
   forbidden: string[];
+  /** And the files in no module, where the boundary is `complete` (NS-866). */
+  strays: string[];
   cycles: ModuleCycle[];
   /** Violations not in the baseline: these fail. */
   fresh: string[];
@@ -363,6 +367,8 @@ export async function unassignedFiles(root: string, b: BoundaryConfig): Promise<
   return out.sort((x, y) => x.file.localeCompare(y.file));
 }
 
+/** What follows the name of a file that is in no module, among the violations. */
+const STRAY = " is in no module";
 const edgeName = (e: Edge) => `${e.from} -> ${e.to}`;
 
 export interface BoundaryBaseline {
@@ -376,14 +382,18 @@ export function readBaseline(root: string, b: BoundaryConfig): BoundaryBaseline 
 }
 
 export async function checkBoundary(root: string, name: string, b: BoundaryConfig): Promise<BoundaryResult> {
+  // Without files, only what is under a module is read, and all of that is in one: it would pass and have judged nothing.
+  if (b.complete && !b.files) throw new Error(`boundary ${name}: complete needs files, which says what must be in a module`);
   const read = await sourceFiles(root, b);
   const of = placer(b);
   const edges = await importGraph(root, b, read, of);
   const modules: Record<string, number> = Object.fromEntries(Object.keys(b.modules).map((m) => [m, 0]));
   let assigned = 0;
+  const strays: string[] = [];
   for (const f of read) {
     const m = of(f);
     if (m) (modules[m]!++, assigned++);
+    else if (b.complete) strays.push(`${f}${STRAY}`);
   }
   const graph: BoundaryResult["graph"] = {};
   const modGraph = new Map<string, Set<string>>();
@@ -407,6 +417,7 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
   for (const cycle of moduleCycles)
     for (let k = 0; k + 1 < cycle.length; k++)
       for (const e of edges) if (e.a === cycle[k] && e.b === cycle[k + 1] && !violations.includes(edgeName(e))) violations.push(edgeName(e));
+  violations.push(...strays);
   const fileKnots = knots(fileGraph);
   const byName = new Map(edges.map((e) => [edgeName(e), e]));
   const crossing = [...new Set(violations.map((v) => byName.get(v)).filter((e): e is Edge => !!e).map((e) => `${e.a}>${e.b}`))].sort();
@@ -429,6 +440,7 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
     graph,
     violations: violations.sort(),
     forbidden,
+    strays: strays.sort(),
     cycles: cyclesOf(moduleKnots, modGraph, refused, shown),
     fresh,
     fixed,
@@ -455,27 +467,29 @@ export function updateBaseline(root: string, b: BoundaryConfig, r: BoundaryResul
   return next;
 }
 
-/** What is new and fails: imports an allow list refuses, and allowed ones that a cycle has caught. */
-export function freshOf(r: Pick<BoundaryResult, "fresh" | "forbidden">): { crossed: string[]; circling: string[] } {
+/** What is new and fails: imports an allow list refuses, allowed ones that a cycle has caught, and files in no module. */
+export function freshOf(r: Pick<BoundaryResult, "fresh" | "forbidden" | "strays">): { crossed: string[]; circling: string[]; stray: string[] } {
   const refused = new Set(r.forbidden);
-  return { crossed: r.fresh.filter((v) => refused.has(v)), circling: r.fresh.filter((v) => !refused.has(v)) };
+  const lost = new Set(r.strays);
+  return { crossed: r.fresh.filter((v) => refused.has(v)), circling: r.fresh.filter((v) => !refused.has(v) && !lost.has(v)), stray: r.fresh.filter((v) => lost.has(v)).map((v) => v.slice(0, -STRAY.length)) };
 }
 
 export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): string {
   // It names parts and reads no file: nothing was judged, so nothing passed.
   if (!r.coverage.scanned && r.status === "held") return `· boundary ${r.name}: names parts and judges none (it reads no files)`;
   const refused = new Set(r.forbidden);
-  const caught = r.violations.length - r.forbidden.length;
+  const caught = r.violations.length - r.forbidden.length - r.strays.length;
   const pairs = new Set(r.refused);
   const mark = r.status === "regressed" ? "✗" : r.status === "improved" ? "↓" : "✓";
-  const out = [`${mark} boundary ${r.name}: ${r.violations.length} violation${r.violations.length === 1 ? "" : "s"}${caught ? `: ${r.forbidden.length} forbidden, ${caught} allowed but in a cycle` : ""} (${r.fresh.length} new, ${r.fixed.length} fixed) · largest knot ${r.knot.size} file${r.knot.size === 1 ? "" : "s"}${r.knot.baseline !== undefined ? ` (baseline ${r.knot.baseline})` : ""} · ${r.coverage.scanned} file${r.coverage.scanned === 1 ? "" : "s"} read, ${r.files} of them importing, ${r.edges} imports${r.unjudged.imports ? `, ${r.unjudged.imports} of them not judged: ${r.unjudged.files} file${r.unjudged.files === 1 ? " is" : "s are"} in no module` : ""}`];
+  const out = [`${mark} boundary ${r.name}: ${r.violations.length} violation${r.violations.length === 1 ? "" : "s"}${caught || r.strays.length ? `: ${[`${r.forbidden.length} forbidden`, ...(caught ? [`${caught} allowed but in a cycle`] : []), ...(r.strays.length ? [`${r.strays.length} file${r.strays.length === 1 ? "" : "s"} in no module`] : [])].join(", ")}` : ""} (${r.fresh.length} new, ${r.fixed.length} fixed) · largest knot ${r.knot.size} file${r.knot.size === 1 ? "" : "s"}${r.knot.baseline !== undefined ? ` (baseline ${r.knot.baseline})` : ""} · ${r.coverage.scanned} file${r.coverage.scanned === 1 ? "" : "s"} read, ${r.files} of them importing, ${r.edges} imports${r.unjudged.imports ? `, ${r.unjudged.imports} of them not judged: ${r.unjudged.files} file${r.unjudged.files === 1 ? " is" : "s are"} in no module` : ""}`];
   out.push("", `  modules (→ imports, with counts; ✗ crosses a line${r.crossing.some((c) => !pairs.has(c)) ? "; ↻ allowed, but in a cycle" : ""}):`);
   for (const [a, tos] of Object.entries(r.graph).sort())
     out.push(`    ${a.padEnd(12)} → ${Object.entries(tos).sort().map(([b, n]) => `${pairs.has(`${a}>${b}`) ? "✗ " : r.crossing.includes(`${a}>${b}`) ? "↻ " : ""}${b} ${n}`).join(" · ")}`);
   for (const c of r.cycles) out.push(`  cycle: ${c.modules.join(" → ")}, by`, ...c.witness.map((w) => `    ${refused.has(w) ? "✗" : "·"} ${w}${refused.has(w) ? "  forbidden" : ""}`));
-  if (r.unassigned.length) out.push("", "  warning: in no module, though modules list files beside them (add each to a module; this does not fail):", ...r.unassigned.map((u) => `    ${u.file}${u.nearest ? ` (nearest: ${u.nearest})` : ""}`));
-  const { crossed, circling } = freshOf(r);
+  if (r.unassigned.length && !r.strays.length) out.push("", "  warning: in no module, though modules list files beside them (add each to a module; this does not fail):", ...r.unassigned.map((u) => `    ${u.file}${u.nearest ? ` (nearest: ${u.nearest})` : ""}`));
+  const { crossed, circling, stray } = freshOf(r);
   if (crossed.length) out.push("", "  new, forbidden (fail):", ...crossed.map((v) => `    ${v}`));
+  if (stray.length) out.push("", "  new, in no module (fail; add each to a module, or its folder to ignore):", ...stray.map((f) => `    ${f}`));
   if (circling.length) out.push("", `  new, allowed, but now part of a cycle above (fail): ${circling.length} import${circling.length === 1 ? "" : "s"}${o.all ? "" : " (--all lists them)"}`, ...(o.all ? circling.map((v) => `    ${v}`) : []));
   if (r.fixed.length) out.push("", "  fixed (hs boundaries --update tightens the baseline):", ...r.fixed.map((v) => `    ${v}`));
   if (o.all && r.violations.length) out.push("", "  known:", ...r.violations.map((v) => `    ${v}`));
@@ -538,7 +552,7 @@ export function mermaidBoundary(b: BoundaryConfig, r: BoundaryResult): string {
 
 /** Keys of a [boundary.*] table that no gate enforces: changing them never loosens (NS-440). */
 const INFORMATIONAL_KEYS = new Set(["capabilities"]);
-const ENFORCED_KEYS = new Set(["modules", "allow", "files", "ignore", "types", "baseline", "language", "roots"]);
+const ENFORCED_KEYS = new Set(["modules", "allow", "files", "ignore", "types", "complete", "baseline", "language", "roots"]);
 
 const globsOf = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 const dropped = (was: string[] | undefined, now: string[] | undefined) => (was ?? []).filter((x) => !(now ?? []).includes(x));
@@ -547,7 +561,7 @@ const dropped = (was: string[] | undefined, now: string[] | undefined) => (was ?
  * What a change to one boundary's table loosens, judged by what the gate enforces rather than by table equality
  * (NS-440). Loosening: the boundary removed; an allow edge added or a module's allow list dropped (no list means
  * anything goes); a module removed or a glob leaving it (to none, or to a module that allows more); an ignore added;
- * a scan list narrowed; types turned off; the baseline pointer, language or roots changed; any key this function
+ * a scan list narrowed; types or complete turned off; the baseline pointer, language or roots changed; any key this function
  * does not know (conservative, named). Not loosening: files added to a module, allow edges or ignores removed,
  * informational keys, order; and (NS-767) a path leaving a module when no file is at it (`there`): it judged nothing. A
  * pattern that matches nothing yet still counts, since it would judge the next file. Pure; the baseline's contents are not visible here, so only its pointer is judged.
@@ -578,6 +592,7 @@ export function boundaryLoosening(was: Partial<BoundaryConfig> | undefined, now:
     else for (const f of dropped(was.files, now.files)) out.push(`files lost ${f}`);
   } else if (now.files) out.push("files list narrows the scan");
   if (was.types !== false && now.types === false) out.push("types turned off");
+  if (was.complete && !now.complete) out.push("complete turned off");
   for (const k of ["baseline", "language"] as const) if (was[k] !== now[k]) out.push(`${k} changed`);
   if (JSON.stringify(was.roots ?? null) !== JSON.stringify(now.roots ?? null)) out.push("roots changed");
   const keys = new Set([...Object.keys(was), ...Object.keys(now)]);

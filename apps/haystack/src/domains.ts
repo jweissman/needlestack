@@ -146,6 +146,7 @@ export async function domainReport(root: string, name: string, chosen: DomainRep
   const fromViolations = new Map<string, number>();
   const edgeViolations = new Map<string, number>();
   for (const v of result.violations) {
+    if (!v.includes(" -> ")) continue; // a file in no module is no domain's
     const [from, to] = v.split(" -> ") as [string, string];
     const a = moduleOf(from, b.modules);
     const c = moduleOf(to, b.modules);
