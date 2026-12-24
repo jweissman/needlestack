@@ -207,6 +207,21 @@ export async function currentOf(context: RunContext, questions: string[], tables
   if (wanted.has("import"))
     for (const [name, b] of Object.entries(config.boundary ?? {}) as [string, BoundaryConfig][])
       if (b.files?.length !== 0) for (const e of await importGraph(root, b)) rows.import.push([e.from, e.to, e.a, e.b, name]);
+  if (wanted.has("leads")) {
+    const { leadsOf, unfollowed } = await import("./leads.ts");
+    rows.leads.push(...(await leadsOf(root)).map((l) => [l.from, l.to, l.how]));
+    const blind = (rows.changed ?? []).map(([path]) => path as string).filter(unfollowed);
+    if (blind.length) say("imports", `${blind.length} changed file${blind.length === 1 ? " is" : "s are"} in a language whose imports hs does not read: ${blind.slice(0, 3).join(" ")}${blind.length > 3 ? " …" : ""}`);
+  }
+  if (wanted.has("spec_time") && config.assess) {
+    const { readTimings } = await import("./lint.ts");
+    const { seconds, problem } = config.assess.timings ? await readTimings(root, config.assess.timings) : { seconds: new Map<string, number>(), problem: undefined };
+    if (problem) say("times", problem);
+    const lanes = Object.entries(config.assess.lanes ?? {}).map(([g, lane]) => ({ glob: new Bun.Glob(g), lane: String(lane).trim() }));
+    const laneOf = (file: string) => lanes.find((l) => l.glob.match(file))?.lane.replace(/^local$/, "") || null;
+    for (const [file, s] of seconds) rows.spec_time.push([file, Math.round(s * 1000), laneOf(file)]);
+    if (lanes.length) for (const [file] of indexZ(root)) if (!seconds.has(file) && laneOf(file)) rows.spec_time.push([file, null, laneOf(file)]);
+  }
   if (wanted.has("held")) {
     const { heldNumbers } = await import("./init.ts");
     for (const f of await heldNumbers(root, config)) rows.held.push(...f.held.map(([name, value]) => [f.path, name, value, f.gated ? 1 : 0]));

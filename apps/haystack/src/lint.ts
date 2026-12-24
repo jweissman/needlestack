@@ -421,7 +421,7 @@ async function lintAssess(root: string, config: HaystackConfig): Promise<LintIss
   return out;
 }
 
-/** Reads a timings file: a JSON map of spec path to seconds. A missing or malformed file is a problem to say, not a crash. */
+/** Reads a timings file: a JSON map of spec path to seconds, or the file bun test --timings keeps. A missing or malformed file is a problem to say, not a crash. */
 export async function readTimings(root: string, path: string): Promise<{ seconds: Map<string, number>; problem?: string }> {
   const seconds = new Map<string, number>();
   const file = Bun.file(`${root}/${path}`);
@@ -432,6 +432,10 @@ export async function readTimings(root: string, path: string): Promise<{ seconds
   } catch (e) {
     return { seconds, problem: `[assess] timings = "${path}": not JSON (${(e as Error).message})` };
   }
+  // bun test --timings writes { "version": 1, "files": { PATH: ms } }.
+  const bun = data as { version?: unknown; files?: unknown } | null;
+  if (bun && typeof bun.version === "number" && bun.files && typeof bun.files === "object" && !Array.isArray(bun.files))
+    data = Object.fromEntries(Object.entries(bun.files).map(([k, v]) => [k, typeof v === "number" ? v / 1000 : v]));
   if (!data || typeof data !== "object" || Array.isArray(data)) return { seconds, problem: `[assess] timings = "${path}": expected a JSON map of spec path to seconds` };
   const bad: string[] = [];
   for (const [k, v] of Object.entries(data)) typeof v === "number" && v >= 0 && Number.isFinite(v) ? seconds.set(k.replace(/^\.\//, ""), v) : bad.push(k);

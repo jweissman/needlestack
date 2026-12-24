@@ -57,6 +57,8 @@ export interface Edge {
   /** The module each end belongs to (undefined: no module claims the file). */
   a?: string;
   b?: string;
+  /** Of types alone: nothing of it is there when the code runs. */
+  types?: true;
 }
 
 /** One way round a cycle of modules, and an import for each step of it (NS-793). */
@@ -303,7 +305,7 @@ export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<
 }
 
 /** Something else to take from each file's text while it is open: of the text alone, and `by` is the code it is made of. */
-export interface Also { by: string; reads(text: string): string[]; each(from: string, found: string[]): void }
+export interface Also { /** What is kept of it is kept under this name. */ name: string; by: string; reads(text: string): string[]; each(from: string, found: string[]): void }
 
 /** Every file the boundary covers, and its imports resolved to files. What each version of a file says is kept (source-reads.ts): opening them is nearly all of the time. */
 export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = placer(b), also?: Also): Promise<Edge[]> {
@@ -318,12 +320,12 @@ export async function importGraph(root: string, b: BoundaryConfig, read?: Set<st
     if (there === undefined) known.set(path, (there = statSync(join(root, path), { throwIfNoEntry: false })?.isFile() ?? false));
     return there;
   };
-  const said = readSources(root, files, also ? `${language} and more` : language, adapter.by + (also?.by ?? ""), (text) => ({ imports: adapter.reads(text), ...(also ? { found: also.reads(text) } : {}) }));
+  const said = readSources(root, files, also ? `${language} and ${also.name}` : language, adapter.by + (also?.by ?? ""), (text) => ({ imports: adapter.reads(text), ...(also ? { found: also.reads(text) } : {}) }));
   for (const [from, { imports, found }] of said) {
     if (found) also!.each(from, found);
     for (const { to, typeOnly } of adapter.leads(from, imports, b, is)) {
       if (typeOnly && b.types === false) continue;
-      edges.push({ from, to, a: of(from), b: of(to) });
+      edges.push({ from, to, a: of(from), b: of(to), ...(typeOnly ? { types: true } : {}) });
     }
   }
   return edges;

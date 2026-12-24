@@ -35,7 +35,8 @@ beforeAll(async () => {
   git(root, "init", "-q", "-b", "main");
   put("r.md", "| id | what | kind | state | capability |\n|---|---|---|---|---|\n| A-1 | it flickers | defect | open | lamp |\n");
   put("atlas.md", ATLAS);
-  put(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n');
+  put(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n\n[assess]\ntimings = "times.json"\n');
+  put("times.json", '{ "lamp.test.ts": 6 }');
   put("src/lamp.ts", "export const on = true;");
   put("lamp.test.ts", `${T}import { on } from "./src/lamp"; test("lights", () => expect(on).toBe(true));`);
   put("clock.test.ts", `${T}import { on } from "./src/lamp"; test("ticks", () => expect(on).toBe(true));`);

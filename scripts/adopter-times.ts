@@ -14,7 +14,7 @@ import type { Command } from "../apps/haystack/src/commands/registry.ts";
 
 /** Reports that want a word the registry does not give. ITEM, FILE and WORDS are filled in from the clone. */
 const ASKED = [
-  "stats all", "stats proof", "repo hotspots", "repo nightly", "repo at-stake", "register tidy", "register epics",
+  "stats all", "stats proof", "repo hotspots", "repo nightly", "repo at-stake", "repo at-stake --within 60", "register tidy", "register epics",
   "register --by capability", "register show ITEM", "register history ITEM", "register similar WORDS", "context ITEM", "context FILE", "context WORDS", "explain verify",
   "facts changed", "facts report at-stake", "facts report code-risk", "facts report begun", "facts report changes-together", "facts report stale-capabilities",
 ];

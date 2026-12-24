@@ -10,6 +10,9 @@ import type { Gold } from "./gold.ts";
 const HIT = `hit as (select r.spec, c.path from changed c cross join reads r on r.path = c.path where r.how = 'file'
 union select r.spec, c.path from changed c cross join reads r on c.path glob r.path where r.how = 'list' and c.how <> 'M'`;
 
+/** A spec by its name, as the test runners find them. */
+const SPEC = (path: string) => `(${path} glob '*[._]test.[a-z]*' or ${path} glob '*[._]spec.[a-z]*' or ${path} glob '*_test.py' or '/' || ${path} glob '*/test_*.py')`;
+
 export const STAKE_REPORTS = {
   "at-stake": {
     description: "what your changes since the trunk reach: each spec recorded as reading a changed file, and the pins it proves",
@@ -24,6 +27,16 @@ left join spec s on s.file = h.spec left join pin p on p.spec = h.spec group by 
     sql: `with ${HIT} union select path, path from changed where how <> 'D' and (path glob '*[._]test.[a-z]*' or path glob '*[._]spec.[a-z]*'))
 select h.spec, coalesce(s.state, 'must run') state, min(h.path) because, count(distinct h.path) files from hit h left join spec s on s.file = h.spec
 where h.spec not in (select path from changed where how = 'D') group by h.spec order by files desc, h.spec`,
+  },
+  near: {
+    description: "each spec by how few imports it stands from what you changed ($reach at most), then by its kept time: 0 is a changed spec, 1 one that imports a changed file, names it by its path or is recorded as reading it",
+    returns: { spec: "text", far: "number", ms: "number?", state: ["proved", "failed", "must run"], lane: "text?" },
+    params: { reach: 8 },
+    sql: `with recursive ${HIT}), walk(path, far) as (select path, 0 from changed where how <> 'D' union select spec, 1 from hit
+union select l.from_path, w.far + 1 from walk w cross join leads l on l.to_path = w.path where l.how <> 'types' and w.far < $reach),
+best as (select path, min(far) far from walk group by path)
+select b.path spec, b.far, coalesce(t.ms, s.ms) ms, coalesce(s.state, 'must run') state, t.lane from best b left join spec_time t on t.file = b.path left join spec s on s.file = b.path
+where ${SPEC("b.path")} and b.path not in (select path from changed where how = 'D') order by b.far, coalesce(t.ms, s.ms) is null, 3, b.path`,
   },
   "changed-files": {
     description: "each file changed since the trunk, and how many specs are recorded as reading it: none means that no record says what it reaches",

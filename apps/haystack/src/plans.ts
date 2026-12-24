@@ -26,6 +26,8 @@ export const PLANS = {
     reached: { ask: "reached" },
     proves: { ask: "proves-now", take: { files: { from: "reached", column: "spec" } } },
   },
+  /** What to run first for my edits, in the time there is. */
+  near: { changed: { ask: "changed-files" }, near: { ask: "near" } },
   /** How old the open work is, and its pace. */
   moved: { since: { ask: "trunk-since" } },
   flow: { ages: { ask: "item-ages" }, weeks: { ask: "weekly-flow" } },

@@ -167,6 +167,22 @@ provider's last run and calls it provisional.
 `hs repo at-stake` asks it for a person: what is changed, the specs that must run (an edit that leaves the code the same reaches none), what they
 prove, and which changed files no recorded spec reads. `hs repo at-stake --ids | hs proofs run -` runs them.
 
+Where few specs have a record, `hs repo at-stake --within 60` says what to run first instead: the specs nearest your changes by import, the
+cheapest first among the equally near, while their kept times fit in 60 seconds. A changed spec is always one of them. What is left is counted, and
+is the gate's and CI's: this list proves nothing about it. `--ids` prints the names for your own test command:
+
+```sh
+bun test $(hs repo at-stake --within 60 --ids | sed 's|^|./|')
+```
+
+The times come from the file `[assess] timings` names: the one `bun test --timings=test/timings.json --update-timings` keeps, or a JSON map of spec to
+seconds. A spec with no time is taken for a slow one, and one that `[assess.lanes]` sends to another lane is left out and counted.
+
+The order is plain because nothing cleverer did better. Over 300 commits of Kyrie, each asked with its code files alone, 90 seconds of the nearest
+specs held 45% of the specs changed in the same commit, and at least one of them in 75% of commits. Putting first the specs that had changed
+together with those files before gave 37% and 66%; using that only among the equally near gave 43% and 74%. The imports were today's and the measure
+favours no order over another in a way we know of, but a spec that changed along is not the same as one that would have failed.
+
 ### Reports that feed one another
 
 `hs repo nightly` and `hs repo at-stake` are each a plan: named reports in order, where one takes a column of another's rows. Both end in

@@ -180,18 +180,20 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
                                            with what they prove now, and what those runs could not show (hs facts refresh github WORKFLOW.yml first)
   hs repo at-stake [--json | --ids]        what your changes since the trunk reach: the specs recorded as reading them, what those prove, and what no record
                                            can say (--ids: the specs that must run, for hs proofs run -)
+  hs repo at-stake --within SECONDS [--json | --ids]   what to run first: the specs nearest your changes by import, cheapest first, while their kept
+                                           times ([assess] timings) fit; --ids gives the names to your own test command
   hs repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)
   hs repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply
 
   family    repo: the code and its history, looked at
   mode      run: runs a named capability and leaves a receipt
-  needs     kernel config, items · facts file, file_change, item, item_commit, pin, spec, reads, changed, ci_run, test_file
+  needs     kernel config, items · facts file, file_change, item, item_commit, pin, spec, reads, changed, leads, spec_time, ci_run, test_file
   tables    trunk_commit, import: hs facts TABLE gives the same; this command reads them itself
   does      move branches
 
-  examples  hs repo
-            hs repo nightly
+  examples  hs repo nightly
             hs repo at-stake
+            hs repo at-stake --within 60
   ids       --ids prints the ids alone, one a line (hs repo at-stake); a command that takes ids reads them from stdin as -
   words     tasks, code, largest, hotspots, riskiest (hs facts report code-risk), domains, boundaries, trunk, nightly, at-stake, push
   see also  hs recon, hs domains, hs boundaries

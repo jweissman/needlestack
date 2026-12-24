@@ -279,7 +279,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   await askOfChange(ctx.root, baseRef(opts.base));
   const { readAtlas } = await import("./facts.ts");
   const { readRegister } = await import("./register.ts");
-  const { importGraph } = await import("./boundaries.ts");
+  const { leadsOf } = await import("./leads.ts");
   const { readings } = await import("./measure.ts");
   const { runAtlasPins, runName, pinReadingMatches } = await import("./pins.ts");
   let base: string;
@@ -292,16 +292,10 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const changed = changedFiles(ctx.root, base);
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const { atlas, providers } = await readAtlas(ctx.root, ctx.config, items);
-  // A test that runs a file reaches it as surely as one that imports it: a quoted path to a source file in the
-  // repository (an end-to-end harness spawning "apps/x/src/cli.ts") is an edge too.
-  const quoted: [from: string, to: string][] = [];
-  const reads = (text: string) => [...new Set([...text.matchAll(/["'`]((?:[\w.-]+\/)+[\w.-]+\.(?:m?[jt]sx?|cts|mts))["'`]/g)].map((m) => m[1]!.replace(/^\.\//, "")))];
-  const quotes = { by: `${reads}`, reads, each: (from: string, found: string[]) => void found.forEach((to) => quoted.push([from, to])) };
-  const edges = await importGraph(ctx.root, { modules: {}, files: ["**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"], ignore: ["**/node_modules/**", "**/dist/**"] } as never, undefined, undefined, quotes);
+  // A test that runs a file reaches it as surely as one that imports it: a quoted path to a file in the repository (an end-to-end harness
+  // spawning "apps/x/src/cli.ts") is an edge too.
   const graph = new Map<string, string[]>();
-  const link = (from: string, to: string) => void (graph.get(from)?.push(to) ?? graph.set(from, [to]));
-  for (const e of edges) link(e.from, e.to);
-  for (const [from, to] of quoted) if (to !== from && !to.startsWith("../") && existsSync(`${ctx.root}/${to}`)) link(from, to);
+  for (const { from, to } of await leadsOf(ctx.root)) void (graph.get(from)?.push(to) ?? graph.set(from, [to]));
   const promises = promisesOf(atlas, providers, await blindnessOf(ctx, providers, opts.base));
   let ended: Parameters<typeof assess>[0]["ended"];
   const answer = () => {

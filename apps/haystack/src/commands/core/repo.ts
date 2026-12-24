@@ -156,7 +156,18 @@ async function repoRun(call: Call): Promise<number | undefined> {
   if (action === "at-stake" && !ctx.config.support?.[action]) {
     if (o.words.length > 2) return (console.error("hs repo at-stake: takes no words: it is about what is changed here"), 2);
     const { askPlan } = await import("../../asking.ts");
-    const { stake, stakeFrame } = await import("../../views/stake.ts");
+    const { stake, stakeFrame, within, withinFrame } = await import("../../views/stake.ts");
+    const time = one(o, "within");
+    if (time !== undefined) {
+      const seconds = Number(time);
+      if (!(seconds > 0)) return (console.error(`hs repo at-stake: --within takes a number of seconds, not "${time}"`), 2);
+      const w = await within((plan, params) => askPlan(ctx, plan, params), seconds);
+      if (!w) return (console.error("hs repo at-stake: not a git repository, so hs cannot tell what is changed"), 1);
+      if (w.untimed && !w.timed) return (console.error('hs repo at-stake --within: no time is kept for any spec it reaches, so hs cannot say what fits. Name the file that keeps them:\n  [assess] timings = "test/timings.json"   as bun test --timings=test/timings.json --update-timings writes it, or a JSON map of spec to seconds'), 1);
+      if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...w }, null, 2));
+      else show(withinFrame(w));
+      return 0;
+    }
     const found = await stake((plan, params) => askPlan(ctx, plan, params));
     if (!found) return (console.error("hs repo at-stake: not a git repository, so hs cannot tell what is changed"), 1);
     if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...found }, null, 2));
@@ -198,13 +209,13 @@ export const command: Command = {
   mode: "run",
   booleans: ["apply"],
   summary: "the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push",
-  usage: ["repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk", "repo tasks | domains | boundaries | hotspots", "                                      the repo: support tasks listed, or one section in full", "repo nightly [WORKFLOW.yml] [--runs N] [--seconds N] [--json]   spec files red and slow in each of the last 3 scheduled runs: confirmed, or cannot tell and why;", "                                      with what they prove now, and what those runs could not show (hs facts refresh github WORKFLOW.yml first)", "repo at-stake [--json | --ids]        what your changes since the trunk reach: the specs recorded as reading them, what those prove, and what no record", "                                      can say (--ids: the specs that must run, for hs proofs run -)", "repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)", "repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply"],
+  usage: ["repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk", "repo tasks | domains | boundaries | hotspots", "                                      the repo: support tasks listed, or one section in full", "repo nightly [WORKFLOW.yml] [--runs N] [--seconds N] [--json]   spec files red and slow in each of the last 3 scheduled runs: confirmed, or cannot tell and why;", "                                      with what they prove now, and what those runs could not show (hs facts refresh github WORKFLOW.yml first)", "repo at-stake [--json | --ids]        what your changes since the trunk reach: the specs recorded as reading them, what those prove, and what no record", "                                      can say (--ids: the specs that must run, for hs proofs run -)", "repo at-stake --within SECONDS [--json | --ids]   what to run first: the specs nearest your changes by import, cheapest first, while their kept", "                                      times ([assess] timings) fit; --ids gives the names to your own test command", "repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)", "repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply"],
   plumbing: { schema: REPO_SCHEMA, json: "object", exits: { 0: "the portrait, list or dry run was written, or the push succeeded", 1: "push refused (dirty worktree, not on trunk, no upstream) or failed, or nightly or at-stake asked where hs keeps no history", 2: "no such section or task, or a value it does not take (a message on stderr)" } },
   reads: ["config", "items"],
-  asks: ["file", "file_change", "item", "item_commit", "pin", "spec", "reads", "changed", "ci_run", "test_file"],
+  asks: ["file", "file_change", "item", "item_commit", "pin", "spec", "reads", "changed", "leads", "spec_time", "ci_run", "test_file"],
   facts: ["trunk_commit", "import"],
   acts: ["move branches"],
-  examples: ["repo", "repo nightly", "repo at-stake"],
+  examples: ["repo nightly", "repo at-stake", "repo at-stake --within 60"],
   aspects: { tasks: "", code: "here", largest: "here", hotspots: "", riskiest: "facts report code-risk", domains: "", boundaries: "", trunk: "here", nightly: "", "at-stake": "", push: "" },
   see: ["recon", "domains", "boundaries"],
   run: repoRun,

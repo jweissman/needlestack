@@ -29,6 +29,10 @@ export const CURRENT = {
   file: "path, kind, component, lines",
   /** Each import the repository's boundaries read, and the modules at its ends. */
   import: "from_path, to_path, from_module, to_module, boundary",
+  /** Each file a code file leads to, wherever it is. how: import, types (its types alone) or names (its path is in quotes) (NS-825). */
+  leads: "from_path, to_path, how",
+  /** What each spec file takes, in ms, as the file [assess] timings names says; lane: where [assess.lanes] sends it, empty for here. */
+  spec_time: "file, ms, lane",
   note: "at, author, triaged, line, text",
   lane: "id, item, item_state, branch, ahead, behind, done, created, kind, path",
   decision: "name, date, title, supersedes, path",
@@ -75,5 +79,7 @@ export const RELATIONS: Record<string, Relation> = {
   pin: { row: "one proof of one claim of one capability", key: ["capability", "id", "spec", "test"], from: "atlas", gaps: "a provider with no accepted result is named in the coverage; holds is empty where a provider has not said" },
   spec: { row: "one spec file that a pin names or a run recorded", key: ["file"], from: "proofs", gaps: "record is whole, partial or none, and the coverage counts pinned specs without a whole one" },
   reads: { row: "one thing one recorded spec read", key: ["spec", "how", "path"], from: "proofs", gaps: "a spec with no whole record can read what is not here: spec.record" },
+  leads: { row: "one way one code file leads to another file", key: ["from_path", "to_path", "how"], from: "worktree", gaps: "a language whose imports hs does not read leads nowhere, and the coverage counts its changed files" },
+  spec_time: { row: "the time kept of one spec file, or the lane it is given to", key: ["file"], from: "worktree", gaps: "a spec with neither has no row; ms is empty where only a lane is given" },
   changed: { row: "one file that differs from the trunk, committed or not", key: ["path"], from: "worktree", gaps: "none: git compares them now" },
 };
