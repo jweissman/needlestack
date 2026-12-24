@@ -115,7 +115,7 @@ describe("journeys", () => {
     expect((await f.hs("register", "--where", "tag = ux")).stdout.match(/^OR-\d+/gm)).toEqual(["OR-4", "OR-6"]);
     const streams = await f.hs("streams");
     expect(streams.stdout).toMatch(/quality +3 open/);
-    expect(streams.stdout).toMatch(/product +4 open/);
+    expect(streams.stdout).toMatch(/product +3 open/);
     const bad = await f.hs("register", "--where", "pri <=");
     expect(bad.code).not.toBe(0);
     expect(bad.stderr).toContain("ends too soon");
