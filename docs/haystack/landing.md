@@ -116,7 +116,7 @@ after the batch is stacked and before the gate's first requirement:
 ```toml
 [land]
 setup = "bun install --frozen-lockfile"  # a declared command, run once in the worktree: the safe default
-# or, faster, when no workspace package is linked and nothing in setup writes there:
+# or, faster, when nothing in setup writes there:
 # link = ["node_modules"]               # dependency directories, symlinked from the main checkout
 ```
 
@@ -127,9 +127,11 @@ Bisect trials only reset tracked files in the same worktree, so setup does not r
 `setup-failed` ("setup failed" with the tail of its output), gates nothing, and is not blamed on a lane.
 
 `link` is for dependency directories only. A workspace package that `node_modules` links to a path in the checkout
-would make the worktree run the *main checkout's* source, not the batch's, so a bad branch can pass. Workspace packages
-need `setup` (an install in the worktree) instead. When a linked directory holds a symlink that resolves into the main
-checkout's tracked tree (its top level and `@scope` directories are looked at), the progress line warns, naming one.
+(`node_modules/kyr-lang -> ../packages/kyr-lang`) is taken from the worktree itself, so the gate runs the batch's own
+source and never the main checkout's (NS-810); the progress line names it: `prepare: linked node_modules, with
+packages/kyr-lang from the worktree itself`. `hs lane add` links `node_modules` the same way. The top level, the
+`@scope` directories and `.bin` are looked at. A batch that adds a workspace package or changes the lockfile still
+needs `setup` (an install in the worktree), because the main checkout's `node_modules` does not know of it.
 Don't link a directory that `setup` writes to: a link is the main checkout's own directory, so an install in the
 worktree would rewrite the main checkout's `node_modules` with the batch's lockfile.
 

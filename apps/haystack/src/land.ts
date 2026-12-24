@@ -656,7 +656,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
       const p = prepareWorktree(root, wt, prep, config.land?.link || config.land?.setup ? "land" : "adopt");
       const ms = Math.round(performance.now() - t0);
       const took = `${(ms / 1000).toFixed(1)}s`;
-      const line = `prepare: ${[...p.did.filter((d) => d.startsWith("linked ")).map((d) => d.replace(/^linked /, "linked ")), ...(prep.setup && p.ok ? [`setup ${took}`] : [])].join(", ") || "nothing to do"}${p.warnings?.length ? `; warning: ${p.warnings[0]}, so the worktree runs the main checkout's source there: link is for dependency directories, use setup for workspace packages` : ""}`;
+      const line = `prepare: ${[...p.did.filter((d) => d.startsWith("linked ")), ...(prep.setup && p.ok ? [`setup ${took}`] : [])].join(", ") || "nothing to do"}`;
       console.error(p.ok ? line : `prepare: setup failed (${took})`);
       prepared = { line: p.ok ? line : `setup failed after ${took}`, ms, ok: p.ok, ...(p.problem ? { problem: p.problem } : {}) };
       if (!p.ok) throw new SetupFailed();

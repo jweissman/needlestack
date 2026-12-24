@@ -103,7 +103,7 @@ describe("hs land prepares the integration worktree (NS-557)", () => {
     expect(m.status).toBe("gate-failed"); // [land] set setup, so [adopt]'s link was not used
   });
 
-  test("a linked directory whose symlink resolves into the main checkout's tracked source is warned about once, naming it", async () => {
+  test("a workspace package in a linked directory is taken from the worktree itself, and the progress line names it", async () => {
     const ctx = repo({ land: { link: ["node_modules"] } });
     mkdirSync(join(ctx.root, "packages", "lib"), { recursive: true });
     writeFileSync(join(ctx.root, "packages", "lib", "index.ts"), "export {};\n");
@@ -114,7 +114,6 @@ describe("hs land prepares the integration worktree (NS-557)", () => {
     ctx.config.support!.test!.command = "true";
     commit((await newLane(ctx.root, "NS-1")).path, "b.txt");
     const l = await land(ctx, ["NS-1"], { dryRun: true });
-    expect(l.prepare?.line).toContain("node_modules/@scope/lib resolves into the main checkout (packages/lib)");
-    expect(l.prepare?.line.match(/warning:/g)?.length).toBe(1);
+    expect(l.prepare?.line).toBe("prepare: linked node_modules, with packages/lib from the worktree itself");
   });
 });
