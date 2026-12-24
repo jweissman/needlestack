@@ -2,6 +2,63 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.3 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.3/install.sh | sh`
+
+### Enhancements
+
+- NS-768: A command that a report prints is printed whole or not at all: a test reads every hs command on every front…
+- NS-769: A report with nothing declared answers and exits 0, whichever report it is: hs domains still exits 2 #retro
+- NS-770: Reports compose: a relation says its row, key, source and scope, a report declares its columns, and a plan…
+- NS-771: hs repo nightly is a plan of two reports, and hs's own boundary check stops a view from importing anything…
+- NS-772: hs repo at-stake: what my edits reach, in one screen: the specs recorded as reading them, the pins those…
+- NS-776: an edit at a module's top level (one added constant or export) makes every spec that loaded it run: in 41…
+
+### Fixes
+
+- NS-777: hs proofs calls a spec proved after a change to code that a program it starts runs: bun's resolve hook is…
+- NS-778: hs proofs does not see a new file that takes an import over: with ./a loaded from a.ts, adding a.tsx beside…
+- NS-779: on a clone with no records, hs proofs run calls nearly every spec one that must run: a folder's names before…
+
+### Other
+
+- NS-773: hs attention asks git its questions one after another: 0.41 s of its 0.67 s on the largest adopter's copy…
+- NS-774: hs facts report at-stake takes 0.7 s on the largest adopter's copy: the query, the judging of records and one…
+- NS-775: hs context ITEM takes 0.67 s on the largest adopter's copy: its queries, the filling of its tables and git…
+- NS-780: hs repo at-stake and hs context ask git one thing after another, and walk the files for git status twice at…
+
+Commits since v0.4.2:
+
+- eb9132f S-33's retro
+- 93ba0c7 Ratchets for S-33's landings
+- 3fbda84 Land NS-780: close its register item
+- 265e298 NS-780: git answers what a report asks together and once, and a script checks that proved is true
+- 5e87816 NS-780 and NS-781 have their capability
+- 01190b9 File NS-781 and NS-782; NS-780 says what was measured
+- 1a0a863 Land NS-776 NS-778 NS-779: close their register items
+- 2ace80c NS-776 NS-778 NS-779: a changed member concerns the specs that ran code naming it, and a first run can prove
+- e5b40cc File NS-780 and add it to S-33
+- 5d37fd7 File NS-779 and add it and NS-778 to S-33
+- dc14826 Close NS-775: it landed as 85ee5926, whose subject was lost
+- 1187f88 Land NS-777: close its register item
+- 3731395 NS-777: a program a spec starts counts with everything it imports, extension or not
+- 85ee592 x
+- 67895a9 File NS-778
+- b492c01 File NS-777 and add it and NS-776 to S-33
+- 4eb370f Land NS-774: close its register item
+- 9e71daa NS-774: hs repo at-stake looks a changed file up in what was read, reads the records once, and lets git answer beside the rest
+- 551182a Land NS-769 NS-768 NS-770 NS-771 NS-772: close their register items
+- a67fe5b NS-770 NS-771 NS-772: hs repo at-stake says what my edits reach and what to run; it and nightly are plans of named reports, and a view can ask nothing else
+- 3df9fe0 NS-769: with nothing declared, domains and streams answer and exit 0
+- 511a69c NS-768: a command a report prints is whole or not there
+- 68a6bdb Raise the notional line limit to 38,500 for S-33
+- e37c45e File what a top-level edit reaches
+- e38ff02 Land NS-773: close its register item
+- e11fbd1 NS-773: hs attention asks git each question once and together, 0.67 s to 0.26 s on a large repository
+- 1804b50 S-33's plan: two commands on reports that compose, and the slowest readers in half the time
+- 720beee S-32 closed; S-33's plan: what a report tells you to run can be run
+
 ## v0.4.2 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.2/install.sh | sh`
