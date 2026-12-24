@@ -113,6 +113,20 @@ test("every named question answers at an adopter's size (NS-713)", async () => {
   expect(wrong).toEqual([]);
 }, 120_000);
 
+/** The joins of `reads` in a question that leave SQLite to choose their order: all but `cross join reads`, and a look by path from inside a row of something smaller. */
+const loose = (sql: string): string[] =>
+  [...sql.replace(/\s+/g, " ").matchAll(/(\w+ )?(join|from|,) reads\b[^()]*/g)].filter(([said, before]) => before !== "cross " && !/^\(?from reads (\w+) where [^()]*\b\1\.path = \w+\.path/.test(said.trim())).map(([said]) => said.trim());
+
+test("what specs read is joined after the files asked about, in that order: the other way round is two million pairs (NS-790)", () => {
+  // hs context PATH took 2.6 s for 0.06 when SQLite chose, and hs repo at-stake 0.28 (NS-774). It chooses by the data, so no fixture's times are a guard.
+  expect(Object.entries(REPORTS).flatMap(([name, r]) => loose(r.sql).map((j) => `${name}: ${j}`))).toEqual([]);
+  expect(Object.values(REPORTS).filter((r) => /\breads\b/.test(r.sql.replace(/'[^']*'/g, ""))).length).toBeGreaterThan(2);
+  expect(loose("select 1 from reads r join here on here.path = r.path")).toHaveLength(1);
+  expect(loose("select 1 from here join reads r on r.path = here.path")).toHaveLength(1);
+  expect(loose("select 1 from here, reads r where r.path = here.path")).toHaveLength(1);
+  expect(loose("select 1 from here cross join reads r on r.path = here.path")).toEqual([]);
+});
+
 /** A front page (docs/design/2026-12-23-a-report-is-brief.md): one screen, whatever the size of the repository. */
 const SCREEN = { lines: 16, words: 160 };
 /** Reports over that, until they are cut. The list only gets shorter. */

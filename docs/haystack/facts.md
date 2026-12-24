@@ -131,7 +131,7 @@ A question can also name the current state of this checkout, and join it to the 
 | `proves` | item and spec that proves it, with the pin and test between them |
 | `ratchet` | ratchet, as last read; asking measures nothing |
 | `spec` | spec that a pin names or `hs proofs` has recorded: proved, failed or must run, and why |
-| `reads` | thing a recorded spec read: a `file`, or a `list` of names, whose path is then a GLOB pattern |
+| `reads` | thing a recorded spec read: a `file`, or a `list` of names, whose path is then a GLOB pattern. On a large repository it is millions of pairs: name first what you ask about, and `cross join` this (`from changed c cross join reads r on r.path = c.path`) |
 | `changed` | file that differs from the trunk, committed or not |
 | `file` | committed file: code, test, doc or data, its component and its lines |
 | `import` | import your boundaries read, with the modules at both ends |
