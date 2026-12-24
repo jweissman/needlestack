@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { commonDirOf, memoized, refExistsFromFiles } from "./gitmemo.ts";
+import { commonDirOf, memoized } from "./gitmemo.ts";
 import { releaseLeases } from "./leases.ts";
 import { trunkOf, trunkTip } from "./git-trunk.ts";
 import { gitLater, gitOk, gitRaw, gitStrict, gitText } from "./git.ts";

@@ -1,7 +1,7 @@
 // install.sh (NS-346, NS-347): it installs the native front door and the TypeScript hs beside it, checked against
 // SHA256SUMS. Run against a release kept in a directory (file://), so the test never uses the network.
 import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

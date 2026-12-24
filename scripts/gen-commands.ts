@@ -7,7 +7,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const GROUPS = ["core", "workflow", "people", "agents", "plumbing"];
 
 /** The command files under a commands directory: group/name.ts, not a test and not a shared file (_name.ts). */
 export function commandFiles(dir: string): string[] {

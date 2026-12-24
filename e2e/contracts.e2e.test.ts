@@ -9,11 +9,6 @@ import { assertUnderTmp, safeGit } from "../test/safe-git.ts";
 import { fixture, type Fixture } from "./harness.ts";
 
 const TABLE = (rows: string[]) => `| id | what | kind | state | pri | initiative |\n|---|---|---|---|---|---|\n${rows.join("\n")}\n`;
-const sh = (cwd: string, ...args: string[]) => {
-  const r = Bun.spawnSync(["git", "-c", "user.email=e2e@example.invalid", "-c", "user.name=e2e", ...args], { cwd });
-  if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
-  return r.stdout.toString().trim();
-};
 
 /** A repository with one register, one passing support task and a land gate. */
 async function repo(register: string, extra = "") {

@@ -71,13 +71,13 @@ export async function burnzone(ctx: RunContext): Promise<{ in: Burnable[]; near:
       i.capability && pinned.has(i.capability) ? `${i.capability} has pins` : "",
       existsSync(join(judges, `${i.id}.test.ts`)) ? "a judge waits" : "",
     ].filter(Boolean);
-    if (out) return near.push({ id: i.id, what: i.what, out });
+    if (out) return void near.push({ id: i.id, what: i.what, out });
     // Confident enough to leave alone: it says where (a file, or a judge waits), and how to tell (an example, or pins).
     const where = checkable.includes("names a place") || checkable.includes("a judge waits");
     const how = checkable.includes("has an example") || checkable.some((c) => c.endsWith("has pins"));
-    if (!where || !how) return near.push({ id: i.id, what: i.what, out: !where ? "says not where: name the file it changes" : "says not how to tell: give an example" });
+    if (!where || !how) return void near.push({ id: i.id, what: i.what, out: !where ? "says not where: name the file it changes" : "says not how to tell: give an example" });
     // One change, not several: an item that runs past a few sentences is a story to split first.
-    if (i.what.length > 320 && !checkable.includes("a judge waits")) return near.push({ id: i.id, what: i.what, out: "too big for one lane: split it" });
+    if (i.what.length > 320 && !checkable.includes("a judge waits")) return void near.push({ id: i.id, what: i.what, out: "too big for one lane: split it" });
     inZone.push({ id: i.id, what: i.what, pri: i.pri, stream: which(i), score: score + 5 * checkable.length, checkable, inSprint: !!lift?.ids.has(i.id) });
   };
   for (const c of p.next) consider(c.item as Item, c.score, c.for === "human" && c.item.owner === "agent" ? "a failed attempt waits for a person" : null);

@@ -2,7 +2,7 @@
 // `hs ratchets --update` only the way a provider's own named `tighten` capability allows. The fixture provider is a
 // script that prints JSON from a file; nothing here touches the network.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readManifest } from "./providers.ts";

@@ -24,7 +24,6 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { baseFields, epicMembership } from "./epics.ts";
 import { effectiveOf, openWork } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
-import { gitText } from "./git.ts";
 import { plan, type Candidate } from "./plan.ts";
 import { ITEM_FIELDS, closedNotDelivered, readRegister, isDelivered, itemSelector, type Item } from "./register.ts";
 

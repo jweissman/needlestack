@@ -285,7 +285,7 @@ export async function serveMcp(ctx: RunContext, opts: McpOptions, input: Readabl
     try {
       msg = JSON.parse(line);
     } catch {
-      return write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } });
+      return void write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } });
     }
     const response = await handle(msg);
     if (response) write(response);

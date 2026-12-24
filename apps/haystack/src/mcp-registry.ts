@@ -5,7 +5,7 @@
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
 import { captured } from "./commands/ids.ts";
-import { acceptedFlags, type Call, type Command, type Registry } from "./commands/registry.ts";
+import { acceptedFlags, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
 import type { RunContext } from "./execute.ts";

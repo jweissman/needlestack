@@ -102,7 +102,7 @@ export async function documents(root: string, config: HaystackConfig): Promise<{
 }
 
 /** What a person must rule on, in source order; what nobody waits for comes last. Reads only. */
-export async function questions(root: string, config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {
+export async function questions(root: string, _config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {
   const qs: Omit<Question, "id">[] = [];
   const blocked = (id: string) => items.filter((i) => i.state !== "closed" && i.needs.includes(id)).map((i) => i.id);
   for (const i of items) {

@@ -381,7 +381,7 @@ export async function serveKernel(answer: ReturnType<typeof kernel>, input: Read
     try {
       req = JSON.parse(line);
     } catch {
-      return write(`${JSON.stringify({ id: null, ok: false, error: { code: "bad_request", message: "not JSON" } })}\n`);
+      return void write(`${JSON.stringify({ id: null, ok: false, error: { code: "bad_request", message: "not JSON" } })}\n`);
     }
     write(`${JSON.stringify(await answer(req))}\n`);
   };

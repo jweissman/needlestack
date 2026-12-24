@@ -23,7 +23,7 @@
 //     test/kyrie-fixture.ts: provider-backed, so the front door hands every read to TypeScript), grown to KYRIE_ITEMS items; and large
 //     (NS-543), the same fixture at the largest adopter's size, 3,000 rows and 7,000 input files, for the few reads that grow with it.
 
-import { cpSync, mkdtempSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";

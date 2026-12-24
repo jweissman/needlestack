@@ -1,6 +1,5 @@
 // Compare provider inputs with the last accepted result without executing the provider.
 
-import { existsSync, readFileSync } from "node:fs";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir } from "./ledger.ts";

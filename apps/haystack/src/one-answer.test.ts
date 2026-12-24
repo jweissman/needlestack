@@ -49,7 +49,7 @@ describe("one answer", () => {
   });
 
   test("what nobody has: stats, attention and tidy count the same", () => {
-    for (const { partial, root } of roots) {
+    for (const { root } of roots) {
       const wanted = ["A-1", "A-3", "A-6"];
       expect(hs(root, "tidy", "--json").json().ownerless).toEqual(wanted);
       expect(hs(root, "attention", "--json").json().owners.unassigned).toBe(wanted.length);

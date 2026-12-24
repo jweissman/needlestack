@@ -41,6 +41,7 @@ export function readSources<T>(root: string, files: Iterable<string>, name: stri
       return said;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      return undefined;
     }
   };
   if (list.length < FEW || !haystackDir(root)) {

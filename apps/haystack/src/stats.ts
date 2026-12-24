@@ -19,7 +19,7 @@ import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
 import { branchRows, gitDirOf, memoized } from "./gitmemo.ts";
 import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
 import { clause, draw, short, type Aspect, type Frame } from "./frame.ts";
-import { evidenceHealth, proofLine, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
+import { evidenceHealth, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 import { gitText } from "./git.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
@@ -308,6 +308,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const judged = [...entries].reverse().filter((e) => Array.isArray(e.digest.ratchets));
   const lastOf = (name: string) => {
     for (const e of judged) for (const x of e.digest.ratchets as Kept[]) if (x.name === name && !x.stale) return { ...x, at: e.finished_at };
+    return undefined;
   };
   const ratchets: Stats["ratchets"] = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
     const seen = lastOf(name);

@@ -5,7 +5,7 @@ import { one, patchFile } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function ciRun(call: Call): Promise<number | undefined> {
-  const { o, root, json, name } = call;
+  const { o, root, json } = call;
   if (o.flags.has("pulls")) {
     const pulls = await import("../../pulls.ts");
     const done = o.flags.has("refresh") ? await pulls.refreshPulls(root) : undefined;

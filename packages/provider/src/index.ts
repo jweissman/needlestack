@@ -278,7 +278,7 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     const seen = new Set<string>();
     list.forEach((x, k) => {
       const id = (x as { id?: unknown })?.id;
-      if (typeof id !== "string" || !id.trim()) return fault("ids", `${what}[${k}] has no id`);
+      if (typeof id !== "string" || !id.trim()) return void fault("ids", `${what}[${k}] has no id`);
       if (seen.has(id)) fault("ids", `${what}: ${id} is listed twice`, id);
       seen.add(id);
       ids[what]!.push(id);

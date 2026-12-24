@@ -52,7 +52,6 @@ describe("timing arguments", () => {
 });
 
 describe("the read_times measure", () => {
-  const names = READS.map((r) => r.name);
 
   test("its baseline holds a number for every read on each repository, and nothing else", () => {
     const base = JSON.parse(baselineText) as Record<string, Record<string, number>>;

@@ -1,7 +1,7 @@
 // hs update (NS-679): an installed hs replaces itself with a release. It finds itself on disk, takes the release's binaries beside it, checks each
 // against the release's SHA256SUMS and the new one's own --version, sees that no hs is cut in half, and only then swaps both files, or neither.
 
-import { accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { alive } from "./lock.ts";
 

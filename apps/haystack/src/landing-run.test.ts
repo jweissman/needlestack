@@ -1,7 +1,7 @@
 // NS-363: hs landing run. Temp git repositories, a fake trunk-status task (a script reading a file the test flips) and a
 // fake land task; no network.
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { commonDir } from "./lanes.ts";

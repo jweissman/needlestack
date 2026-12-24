@@ -1,7 +1,7 @@
 import { IDEAS } from "../texts.ts";
-import type { Call, Command } from "../registry.ts";
+import type { Command } from "../registry.ts";
 
-async function ideasRun(call: Call): Promise<number | undefined> {
+async function ideasRun(): Promise<number | undefined> {
   console.log(IDEAS);
   return 0;
 }

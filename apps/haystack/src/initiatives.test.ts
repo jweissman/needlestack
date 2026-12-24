@@ -8,7 +8,6 @@ import { dirname, join } from "node:path";
 import { blocking, describe, initiativeProblems, judge, missedTwice, parsePerSprint, type ReadingLike } from "./initiatives.ts";
 import { recordReading } from "./measure.ts";
 import { DEFAULT_QUESTIONS } from "./sprint-retro.ts";
-import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 let root: string;
