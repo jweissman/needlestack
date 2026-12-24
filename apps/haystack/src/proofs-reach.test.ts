@@ -50,11 +50,13 @@ test("a changed function unproves the specs that ran it and no other, though eve
   expect(why()).toEqual({ ...all, sells: "changed: src/tax.ts (static rate)" });
 });
 
-test("a comment or a type unproves nothing, anything outside a function every spec that loaded the module", () => {
+test("a comment or a type unproves nothing, a plain value the specs that ran code naming it, and what runs as a module loads every spec that loaded it", () => {
   edit("src/shop.ts", "/** A shop. */", "/** A shop of any kind. */");
   edit("src/shop.ts", "xs: number[]): number", "xs: readonly number[]): number | undefined");
   expect(why()).toEqual(all);
   edit("src/shop.ts", "start = 10", "start = 11");
+  expect(why()).toEqual({ ...all, buys: "changed: src/shop.ts (static buy)", sells: "changed: src/shop.ts (static sell)" });
+  edit("src/shop.ts", "start = 11", "start = Number(10)");
   expect(why()).toEqual({ buys: "changed: src/shop.ts", sells: "changed: src/shop.ts", counts: "changed: src/shop.ts" });
 });
 

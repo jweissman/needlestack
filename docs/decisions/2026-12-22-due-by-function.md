@@ -72,6 +72,26 @@ recording (coverage mode adds about 12%, and reading it out 40 ms a spec). Half 
 functions, and one commit taken back: 8,730 tests passed and none failed. In two rounds the specs called due for a named
 function were run as well: 208 of 274 tests failed, and 195 of 309.
 
+## Extended on 2026-12-24: by who names it (NS-776)
+
+Points 2 and 3 called every spec that loaded a module due for one added constant, or for a method that unchanged code anywhere named. On 661
+edits of one module each, from Kyrie's last commits, 126 made all 1,124 specs due. Now:
+
+- **A constant, or a static field of a class with no parent, whose value runs nothing** is told by its name, as a method is. A changed or
+  removed constant that is exported still concerns all who loaded the module, since `import *` takes its value with no name.
+- **Who names it decides.** The code of every module on record is parsed and each use of a name put down to the function it is in. A spec is due
+  when it ran one of those functions, or names the member itself. Where the use runs as a module loads, all who loaded that module are due.
+- **A class handed on as a value** (`list(Shop)`, `Shop[key]`, a bare `this` in a static method) counts as a use of all its statics there.
+- **Prose is no use**: a word in a sentence, a path or a style sheet. A whole text that is the name (`a["held"]`), and a key of a table, are.
+
+Of the same 661 edits, 54 now make all 1,124 due. The mean is 219 specs for 310, and the median 20 for 22. Of the 54, 19 change what runs as the
+module loads. Whole commits gain nothing (28 taken back: a median of 183 either way): a commit of several modules nearly always has one that everything runs.
+
+**Whether it is right.** Three rounds: 14 values and static methods of Kyrie's, chosen at random, were given a wrong value or another name at once,
+and every spec still called proved was run. 5,181 tests passed and none failed. Of the specs called due, 1,873 tests failed. An earlier round had six
+failures, and found that a spec's own file was not asked what it names (put right here), and that the modules of a program a spec starts were
+mostly not on record (NS-777).
+
 ## What it does not promise
 
 An added import can change the order modules start in. A shared run can miss a function another spec's cache answered for. Both are for CI

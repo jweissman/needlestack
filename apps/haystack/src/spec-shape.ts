@@ -7,16 +7,49 @@
 import { parse } from "acorn";
 
 interface Fn { key: string; start: number; end: number; own: string }
-interface Member { key: string; name: string; owner?: string; alone: boolean }
+interface Member {
+  key: string;
+  name: string;
+  owner?: string;
+  /** A static of a class with no parent: the class's name is the one way to it. */
+  alone: boolean;
+  /** A constant or a static field that runs nothing (NS-776). Exported: whoever takes the module whole (import * as) has its value, and names nothing. */
+  value?: "own" | "exported" | "static";
+  /** It was there before: code can hold it by another road than its name. */
+  was?: boolean;
+}
+type Range = [number, number];
+/** A name used: in which function, or none where it is as the module loads. */
+interface Use {
+  fn?: string;
+  /** What it is read from, by its last name: `a` of `a.b`, "this", or "" for anything else. */
+  of?: string;
+  /** What is done with it: a name is read from it, a name worked out is, or it is handed on as a value. */
+  as: "read" | "computed" | "value";
+  /** In a static method. */
+  still?: boolean;
+}
 export interface Shape {
   js: string;
   fns: Fn[];
-  /** Everything outside functions but the imports, methods and top-level functions, which are compared by name. */
+  /** Everything outside functions but the imports, methods, top-level functions and constants that run nothing, which are compared by name. */
   shell: string;
   /** Local name to what it stands for. */
   imports: Map<string, string>;
   members: Map<string, Member>;
+  /** Every place a name is used, by the name; worked out when first asked. */
+  uses(): Map<string, Use[]>;
 }
+
+/** Whether making this value runs none of the repository's code and reads no name of its: text, numbers, functions, lists, objects, sets and maps of them. */
+const inert = (n: Node, own: (name: string) => boolean): boolean =>
+  n.type === "Literal" || /^(Arrow)?FunctionExpression$/.test(n.type) ? true
+  : n.type === "TemplateLiteral" ? !n.expressions.length
+  : n.type === "UnaryExpression" ? /^[-+!~]$|^void$/.test(n.operator) && n.argument.type === "Literal"
+  : n.type === "ArrayExpression" ? n.elements.every((e: Node | null) => !e || inert(e, own))
+  : n.type === "ObjectExpression" ? n.properties.every((p: Node) => p.type === "Property" && (!p.computed || p.key.type === "Literal") && inert(p.value, own))
+  : n.type === "NewExpression" ? /^(Weak)?(Map|Set)$/.test(n.callee.name ?? "") && !own(n.callee.name) && n.arguments.every((a: Node) => inert(a, own))
+  : false;
 
 const transpilers = new Map<string, Bun.Transpiler>();
 type Node = { type: string; start: number; end: number; [k: string]: any };
@@ -31,14 +64,14 @@ export function shapeOf(text: string, path: string): Shape {
   const fns: Fn[] = [];
   const imports = new Map<string, string>();
   const members = new Map<string, Member>();
+  const fields = new Map<number, string>();
   const times = new Map<string, number>();
   const unique = (key: string) => {
     const n = (times.get(key) ?? 0) + 1;
     times.set(key, n);
     return n === 1 ? key : `${key}#${n}`;
   };
-  type Range = [number, number];
-  const without = ([from, to]: Range, holes: Range[], mark = HOLE) => {
+  const cut = ([from, to]: Range, holes: Range[], mark = HOLE) => {
     let [out, at] = ["", from];
     for (const [a, b] of holes.sort((x, y) => x[0] - y[0])) {
       out += js.slice(at, a) + mark;
@@ -47,30 +80,32 @@ export function shapeOf(text: string, path: string): Shape {
     return out + js.slice(at, to);
   };
   const said = (n: Node | undefined): string => (!n ? "" : js.slice(n.start, n.end));
-  const children = (n: Node): Node[] => Object.values(n).flat().filter((x) => x && typeof x === "object" && typeof x.type === "string") as Node[];
   /** Visits what is under n; the functions directly under it go into `holes`. */
   const visit = (n: Node, path: string, holes: Range[], name?: string): void => {
     if (/Function/.test(n.type)) {
       const key = unique(`${path}/${name ?? n.id?.name ?? "=>"}`);
       const inner: Range[] = [];
-      for (const c of children(n)) visit(c, key, inner);
-      fns.push({ key, start: n.start, end: n.end, own: without([n.start, n.end], inner) });
+      for (const c of childrenOf(n)) visit(c, key, inner);
+      fns.push({ key, start: n.start, end: n.end, own: cut([n.start, n.end], inner) });
       holes.push([n.start, n.end]);
       return;
     }
     const at = /^Class(Declaration|Expression)$/.test(n.type) ? `${path}/class ${n.id?.name ?? name ?? ""}` : path;
-    for (const c of children(n)) {
+    for (const c of childrenOf(n)) {
       const named = n.type === "MethodDefinition" && c === n.value ? methodKey(n) : (n.type === "PropertyDefinition" || n.type === "Property") && c === n.value ? said(n.key) : n.type === "VariableDeclarator" && c === n.init ? said(n.id) : undefined;
       visit(c, at, holes, named);
     }
   };
   const methodKey = (n: Node) => `${n.static ? "static " : ""}${/^(method|constructor)$/.test(n.kind) ? "" : `${n.kind} `}${n.value.async ? "async " : ""}${n.value.generator ? "*" : ""}${said(n.key)}`;
+  let found: Map<string, Use[]> | undefined;
   const holes: Range[] = [];
   visit(program, "", holes);
 
   // What is compared by name leaves the shell whole, with the blank after it.
-  const out: Range[] = [];
-  const take = (n: Node) => out.push([n.start, n.end + (js.slice(n.end).match(/^\s*/)?.[0].length ?? 0)]);
+  const out: { at: Range; mark: string }[] = [];
+  const take = (n: Node, mark = "") => out.push({ at: [n.start, n.end + (js.slice(n.end).match(/^\s*/)?.[0].length ?? 0)], mark });
+  /** Whether the module gives this name a meaning of its own. */
+  const own = (name: string) => new RegExp(`\\b(?:class|function\\*?|const|let|var|as)\\s+${name}\\b|[{,]\\s*${name}\\s*[,}]`).test(js);
   const classes = (n: Node, path: string): void => {
     if (/Function/.test(n.type)) return;
     if (/^Class(Declaration|Expression)$/.test(n.type)) {
@@ -82,9 +117,18 @@ export function shapeOf(text: string, path: string): Shape {
         for (const m of n.body.body as Node[]) {
           if (m.type !== "PropertyDefinition" || m.static || m.computed) continue;
           maker.own += `\n${said(m)}`;
+          fields.set(m.start, maker.key);
           take(m);
         }
       for (const m of n.body.body as Node[]) {
+        // A static whose value runs nothing is told as a static method is, where the class's name is the one way to it (NS-776).
+        if (m.type === "PropertyDefinition" && m.static && !m.computed && m.key.type === "Identifier" && owner && !n.superClass && (!m.value || inert(m.value, own))) {
+          const key = `${path}/${owner}.static ${cut([m.start, m.end], holes.filter(([a, b]) => m.start <= a && b <= m.end))}`;
+          if (members.has(key)) continue;
+          members.set(key, { key, name: said(m.key), owner, alone: true, value: "static" });
+          take(m);
+          continue;
+        }
         if (m.type !== "MethodDefinition" || m.computed || m.kind === "constructor" || m.key.type === "PrivateIdentifier") continue;
         const key = `${path}/${owner ?? ""}.${methodKey(m)}`;
         if (members.has(key)) continue; // said twice: the second stays in the shell
@@ -92,7 +136,7 @@ export function shapeOf(text: string, path: string): Shape {
         take(m);
       }
     }
-    for (const c of children(n)) classes(c, path);
+    for (const c of childrenOf(n)) classes(c, path);
   };
   for (const n of program.body as Node[]) {
     if (n.type === "ImportDeclaration" && n.specifiers.length) {
@@ -109,25 +153,80 @@ export function shapeOf(text: string, path: string): Shape {
         continue;
       }
     }
+    // A constant whose value runs nothing is told by its name and value (NS-776): new, gone or changed, it concerns whoever names it, and not all who loaded
+    // the module. bun joins neighbours into one statement, so each is looked at alone, and the others are written as if each had its own.
+    if (f?.type === "VariableDeclaration" && f.kind === "const" && !/\bclass\b/.test(said(f))) {
+      const open = n === f ? "" : "export ";
+      let rest = "";
+      for (const d of f.declarations as Node[]) {
+        const text = cut([d.start, d.end], holes.filter(([a, b]) => d.start <= a && b <= d.end));
+        const key = `const ${open}${text}`;
+        if (d.id.type === "Identifier" && d.init && inert(d.init, own)) members.set(key, { key, name: d.id.name, alone: false, value: n === f ? "own" : "exported" });
+        else rest += `${open}const ${text};\n`;
+      }
+      take(n, rest);
+      continue;
+    }
     classes(n, "");
   }
-  const covered = (r: Range) => out.some(([a, b]) => a <= r[0] && r[1] <= b);
+  const covered = (r: Range) => out.some(({ at: [a, b] }) => a <= r[0] && r[1] <= b);
   const kept = holes.filter((h) => !covered(h));
-  const pieces: { at: Range; mark: string }[] = [...out.map((at) => ({ at, mark: "" })), ...kept.map((at) => ({ at, mark: HOLE }))].sort((a, b) => a.at[0] - b.at[0]);
+  const pieces: { at: Range; mark: string }[] = [...out, ...kept.map((at) => ({ at, mark: HOLE }))].sort((a, b) => a.at[0] - b.at[0]);
   let [shell, from] = ["", 0];
   for (const { at, mark } of pieces) {
     shell += js.slice(from, at[0]) + mark;
     from = at[1];
   }
-  return { js, fns, shell: (shell + js.slice(from)).trimEnd(), imports, members };
+  return { js, fns, shell: (shell + js.slice(from)).trimEnd(), imports, members, uses: () => (found ??= usesIn(program, new Map(fns.map((f) => [`${f.start} ${f.end}`, f.key])), fields)) };
 }
+
+/** Every use of a name in a module, and in which function. What declares one is no use of it: the key of a method or a field, and an import. */
+function usesIn(program: Node, keys: Map<string, string>, fields: Map<number, string>): Map<string, Use[]> {
+  const out = new Map<string, Use[]>();
+  const nameOf = (n: Node): string => (n.type === "Identifier" ? n.name : n.type === "ThisExpression" ? "this" : n.type === "MemberExpression" && !n.computed ? nameOf(n.property) : "");
+  const walk = (n: Node, fn: string | undefined, as: Use["as"], of?: string): void => {
+    const put = (name: string) => void (out.get(name) ?? out.set(name, []).get(name)!).push({ fn, as, of, still: !!fn && /\/static [^/]*/.test(fn) });
+    const go = (c: Node | null | undefined, how: Use["as"] = "value", from?: string) => void (c && walk(c, fn, how, from));
+    if (/Function/.test(n.type)) fn = keys.get(`${n.start} ${n.end}`) ?? fn;
+    switch (n.type) {
+      case "Identifier": return put(n.name);
+      case "ThisExpression": return put("this");
+      // A whole text can be a name in brackets; prose with the word in it cannot.
+      case "Literal": return void (typeof n.value === "string" && put(n.value));
+      case "TemplateLiteral": if (!n.expressions.length) put(n.quasis[0].value.cooked ?? ""); break;
+      case "ImportDeclaration": return;
+      case "ExportNamedDeclaration": case "ExportAllDeclaration": return go(n.declaration);
+      case "MemberExpression":
+        go(n.object, n.computed && n.property.type !== "Literal" ? "computed" : "read");
+        return void (n.computed ? go(n.property, "value", nameOf(n.object)) : walk(n.property, fn, as, nameOf(n.object)));
+      // new X, and x instanceof X, hand X to nobody.
+      case "NewExpression": go(n.callee, "read"); return n.arguments.forEach((a: Node) => go(a));
+      case "BinaryExpression": go(n.left); return go(n.right, n.operator === "instanceof" ? "read" : "value");
+      case "CallExpression": {
+        go(n.callee);
+        // this.a.bind(this): the method it is handed to is this class's own, whose text says what it reads.
+        const to = n.callee, own = to.type === "MemberExpression" && /^(bind|call|apply)$/.test(to.property.name ?? "") && to.object.type === "MemberExpression" && to.object.object.type === "ThisExpression";
+        return n.arguments.forEach((a: Node, i: number) => go(a, own && !i && a.type === "ThisExpression" ? "read" : "value"));
+      }
+      case "ClassDeclaration": case "ClassExpression": go(n.superClass); return go(n.body);
+      case "MethodDefinition": if (n.computed) go(n.key); return go(n.value);
+      case "PropertyDefinition": if (n.computed) go(n.key); fn = fields.get(n.start) ?? fn; return void (n.value && walk(n.value, fn, "value"));
+      case "FunctionDeclaration": case "FunctionExpression": n.params.forEach((x: Node) => go(x)); return go(n.body);
+      case "VariableDeclarator": if (n.id.type !== "Identifier") go(n.id); return go(n.init);
+    }
+    for (const c of childrenOf(n)) go(c);
+  };
+  walk(program, undefined, "value");
+  return out;
+}
+const childrenOf = (n: Node): Node[] => Object.values(n).flat().filter((x) => x && typeof x === "object" && typeof x.type === "string") as Node[];
 
 export interface Change {
   /** Why every spec that loaded the module is concerned. */
   all?: string;
-  /** The functions that are not as they were, by their key in the old module. */
+  /** The functions that are not as they were, by their key in the old module, and those that name a member that came, went or has another value. */
   fns: Set<string>;
-  /** Added or removed: of concern to every spec that loaded the module if code that did not change names one (`mentions`). */
+  /** Added, removed or of another value: of concern too to a spec that ran code of another module that can reach one (`readersOf`). */
   members: Member[];
 }
 
@@ -139,33 +238,46 @@ export function changeOf(old: Shape, now: Shape): Change {
   for (const [local, was] of old.imports) if ((now.imports.get(local) ?? was) !== was) return { ...change, all: `what ${local} is imported from` };
   const texts = new Map(now.fns.map((f) => [f.key, f.own]));
   for (const f of old.fns) if (texts.get(f.key) !== f.own) change.fns.add(f.key);
-  for (const [key, m] of old.members) if (!now.members.has(key)) change.members.push(m);
-  for (const [key, m] of now.members) if (!old.members.has(key)) change.members.push(m);
+  const gone = [...old.members.values()].filter((m) => !now.members.has(m.key));
+  change.members = [...gone.map((m) => ({ ...m, was: true })), ...[...now.members.values()].filter((m) => !old.members.has(m.key))];
+  for (const m of change.members) {
+    if (m.was && m.value === "exported") return { ...change, all: `the value of ${m.name}, which it exports` };
+    // Here it can be reached by `this` too, so its name alone tells: the functions with it are as changed as it is.
+    const here = readersOf(m, old, true);
+    if (here === "loading") return { ...change, all: `${m.name}, which code that did not change names` };
+    for (const f of here) change.fns.add(f);
+  }
+  change.members = change.members.filter((m) => m.value !== "own"); // no other module can name it
   return change;
 }
 
-/** The module's text without the functions that changed: the code that is as it was. */
-export function unchangedText(old: Shape, change: Change): string {
-  let [out, at] = ["", 0];
-  for (const f of old.fns.filter((f) => change.fns.has(f.key)).sort((a, b) => a.start - b.start)) {
-    if (f.start < at) continue;
-    out += `${old.js.slice(at, f.start)}\n`;
-    at = f.end;
-  }
-  return out + old.js.slice(at);
-}
+/** What the language calls with no word of it. */
+const CALLED = /^(toString|valueOf|toJSON|then|constructor)$/;
 
-const word = (w: string) => w.replace(/[^\w]/g, "\\$&");
 /**
- * Whether code that did not change can reach an added or removed member. A static of a class with no parent is reached by the class's name, from inside
- * by `this`, or through a class that extends it; any other member by its name alone. A name that is no plain word is always taken to be reached.
+ * The code of a module, as it was, that can reach a member which came, went or has another value (NS-776): the functions that name it or hand its class
+ * on, or "loading" when code outside them does, which runs where the module is loaded. `home`: this is the member's own module, where `this` can be its class.
+ * A name that is no plain word, and one the language itself calls, is always taken to be reached.
  */
-export function mentions(m: Member, unchanged: string, own: string): boolean {
-  if (!/^[\w$]+$/.test(m.name)) return true;
-  const edge = (s: string) => new RegExp(`(?<![\\w$])${s}(?![\\w$])`);
-  if (!m.alone) return edge(word(m.name)).test(unchanged) || edge(word(m.name)).test(own);
-  const owner = word(m.owner!);
-  return edge(`extends\\s+${owner}`).test(unchanged) || edge(`${owner}\\s*\\??\\.\\s*${word(m.name)}`).test(unchanged) || edge(`(?:this|super)\\s*\\??\\.\\s*${word(m.name)}`).test(own) || new RegExp(`(?<![\\w$])${owner}\\s*(?:\\?\\.)?\\[`).test(unchanged);
+export function readersOf(m: Member, shape: Shape, home = false): string[] | "loading" {
+  if (!/^[\w$]+$/.test(m.name) || (!m.alone && CALLED.test(m.name))) return "loading";
+  const called = m.alone && !home ? m.owner! : m.name;
+  if (!shape.js.includes(called) && !(m.alone && home)) return [];
+  // Taken by another name, it is not known where it is used.
+  if ([...shape.js.matchAll(/\b(?:import|export)\s*\{[^}]*\}/g)].some(([l]) => new RegExp(`(?<![\\w$])${(m.owner && m.alone ? m.owner : m.name).replace(/\$/g, "\\$")}\\s+as\\b`).test(l))) return "loading";
+  const uses = shape.uses(), at = (name: string) => uses.get(name) ?? [];
+  const by = !m.alone || home ? [...at(m.name)] : at(m.name).filter((u) => u.of === m.owner);
+  if (m.alone) {
+    // A class of the module's own by that name is another class: only one read from something else (a.Name) can be this one.
+    const other = !home && new RegExp(`^(?:export )?class ${m.owner!.replace(/\$/g, "\\$")}(?![\\w$])`, "m").test(shape.js);
+    const its = at(m.owner!).filter((u) => !other || u.of !== undefined);
+    if (other && !its.length) return [];
+    // Its class handed on, or a name worked out read from it. What is new can only be missed by code that says its name somewhere.
+    const held = [...its, ...(home ? [...at("this").filter((u) => u.still || !u.fn), ...at("constructor").filter((u) => u.of !== undefined)] : [])];
+    by.push(...held.filter((u) => u.as === "computed" || (u.as === "value" && (m.was || at(m.name).length > 0 || !u.fn))));
+  }
+  if (by.some((u) => !u.fn)) return "loading";
+  return [...new Set(by.map((u) => u.fn!))];
 }
 
 /**

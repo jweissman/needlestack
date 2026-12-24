@@ -54,8 +54,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-// NS-778: a new file that takes an import over is not seen yet. When it is, this fails, and the case joins the others.
-const GAPS = ["shadows"];
 const check = (n: string) => {
   expect(known(root, [spec(n)]).specs[0]).toMatchObject({ state: "proved" });
   expect(passes(n)).toBe(true);
@@ -82,4 +80,4 @@ const check = (n: string) => {
   expect(wrong).toEqual([]);
 };
 test("a program a spec starts counts with all it imports, extension or not", () => check("depths"), 30_000);
-for (const n of names.slice(1)) (GAPS.includes(n) ? test.failing : test)(`${n}: proved until a module it loads changes`, () => check(n), 30_000);
+for (const n of names.slice(1)) test(`${n}: proved until a module it loads changes`, () => check(n), 30_000);

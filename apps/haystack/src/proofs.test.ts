@@ -113,6 +113,45 @@ test("a spec that passed is proved while everything it read is as it was, and ea
   }
 });
 
+test("the first run ever, too, knows a folder one spec writes the same file into again has not changed for those that list it (NS-779)", async () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), "proofs-first-")));
+  mkdirSync(join(at, "made/deep"), { recursive: true });
+  for (const [f, text] of Object.entries({
+    "made/one.txt": "x", "made/deep/two.txt": "x",
+    "lists.test.ts": `${T}import { readdirSync } from "node:fs"; test("a", () => expect(readdirSync("made").length).toBe(2));`,
+    "below.test.ts": `${T}import { existsSync } from "node:fs"; test("a", () => expect(existsSync("made/one.txt/below")).toBe(false));`,
+    "walks.test.ts": `${T}import { readdirSync } from "node:fs"; test("a", () => expect(readdirSync("made", { recursive: true }).length).toBe(3));`,
+    "writes.test.ts": `${T}import { renameSync, writeFileSync } from "node:fs"; test("a", () => { writeFileSync("made/one.tmp", "x"); renameSync("made/one.tmp", "made/one.txt"); });`,
+  })) writeFileSync(join(at, f), text);
+  Bun.spawnSync(["git", "init", "-q"], { cwd: at });
+  await Bun.sleep(5);
+  await run(at, ["below.test.ts", "lists.test.ts", "walks.test.ts", "writes.test.ts"], "r1");
+  expect(known(at).specs.filter((s) => s.spec !== "writes.test.ts").map((s) => [s.spec, s.state, s.why])).toEqual([["below.test.ts", "proved", undefined], ["lists.test.ts", "proved", undefined], ["walks.test.ts", "proved", undefined]]);
+  rmSync(at, { recursive: true, force: true });
+}, 30_000);
+
+test("a member that came, went or has another value concerns the specs that ran code naming it, and those that name it themselves (NS-776)", async () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), "proofs-named-")));
+  const file = (f: string, text: string) => { mkdirSync(join(at, f, ".."), { recursive: true }); writeFileSync(join(at, f), text); };
+  const kit = "export class Kit {\n  static size = 2;\n  static spare() { return 1; }\n  static other() { return 3; }\n}\n";
+  Bun.spawnSync(["git", "init", "-q"], { cwd: at });
+  file("kit.ts", kit);
+  file("uses.ts", 'import { Kit } from "./kit"; export function sized() { return Kit.size; } export function spared() { return Kit.spare(); } export function neither() { return Kit.other(); }');
+  const specs = { sized: "expect(sized()).toBe(2)", spared: "expect(spared()).toBe(1)", neither: "expect(neither() + Number(require('fs').existsSync('gone.ts'))).toBe(3)", itself: "expect(typeof Kit.spare).toBe('function')", started: "expect(Bun.spawnSync(['bun', 'starts.ts']).stdout.toString()).toBe('2\\n')" };
+  file("starts.ts", 'import { sized } from "./uses"; console.log(sized());');
+  for (const [n, says] of Object.entries(specs)) file(`${n}.test.ts`, `${T}import { neither, sized, spared } from "./uses"; import { Kit } from "./kit"; test("a", () => { ${says}; });`);
+  await Bun.sleep(5);
+  await run(at, Object.keys(specs).map((n) => `${n}.test.ts`), "r1");
+  const due = (from: string, to: string) => { file("kit.ts", kit.replace(from, to)); return known(at).specs.filter((s) => s.state === "must run").map((s) => s.spec.split(".")[0]!).sort(); };
+  expect(due("", "")).toEqual([]);
+  // What a started program loads is looked at whole, so its spec is due for each.
+  expect(due("size = 2", "size = 5")).toEqual(["sized", "started"]);
+  expect(known(at).specs.find((s) => s.spec === "sized.test.ts")!.why).toBe("changed: kit.ts (size, which uses.ts names)");
+  expect(due("spare()", "gone()")).toEqual(["itself", "spared", "started"]);
+  expect(due("  static size", "  static late = 1;\n  static size")).toEqual(["started"]);
+  rmSync(at, { recursive: true, force: true });
+}, 30_000);
+
 test("a spec whose inputs cannot all be seen always runs, and says why", () => {
   for (const [s, [, why]] of Object.entries(OPEN)) expect(state(s)).toMatchObject({ state: "must run", why: expect.stringContaining(why) });
   expect(state("never.test.ts")).toMatchObject({ state: "must run", why: "there is no such file" });

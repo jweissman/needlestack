@@ -12,12 +12,17 @@ hs proofs test/tokenizer.test.ts         # the same for the ones you name
 ```
 
 A spec is **proved** when its last run passed and everything it read is unchanged: the functions it ran, the files it read,
-the directories it listed, the files it looked for that were not there, the lockfile, the bun and package settings, and bun
+the directories it listed, the files it looked for that were not there, which file each import could mean, the lockfile, the bun and package settings, and bun
 itself. Lanes of one clone share the record, so a spec proved in a lane is proved on the trunk that took the same files.
 
 A module it loaded is compared function by function ([decision](../decisions/2026-12-22-due-by-function.md)). A change to a function
-the spec never ran leaves it proved, and so does a comment, a type, or a new method nobody names yet. A change outside every
-function concerns each spec that loaded the module. The reason names the function: `changed: src/shop.ts (static buy)`.
+the spec never ran leaves it proved, and so does a comment, a type, or a new method nobody names yet. The reason names the
+function: `changed: src/shop.ts (static buy)`.
+
+A method, a function, or a constant or static field whose value runs nothing (text, numbers, lists, sets) is told by its name when it is
+added, removed or given another value: the specs that ran a function which names it are due, wherever that function is, and so is a
+spec that names it itself. The reason says who does: `changed: src/shop.ts (limit, which src/till.ts names)`. Anything else outside
+a function concerns each spec that loaded the module, and so does a name that is used while modules load.
 
 `hs proofs run` runs every spec it is given, and says which a lookup would have skipped and whether any of those failed.
 `hs proofs` ends with the count so far.
