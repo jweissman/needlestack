@@ -316,10 +316,10 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
       for (const name of registerProviders(register)) {
         const source = `provider:${name}`;
         const kept = providedVersions(root, name);
-        const head = hash(JSON.stringify([register, kept.length, kept[0]?.sha, kept.at(-1)?.sha]));
+        const head = hash(JSON.stringify(["there", register, kept.length, kept[0]?.sha, kept.at(-1)?.sha]));
         if (known.get(source)?.head === head) continue;
         forget("item_event", source);
-        putEvents(db, source, kept);
+        putEvents(db, source, kept, true);
         keep.run(source, 0, head, now, null);
       }
       trunk?.(db, now);

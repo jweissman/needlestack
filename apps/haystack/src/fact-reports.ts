@@ -169,7 +169,7 @@ union all select 'pin', p.id, s.state, p.claim || ' → ' || p.spec from pin p l
     description: "one register item from first to last ($id): its changes of state, the commits that name it, its landings, its proofs' red runs in CI, and its proofs as they stand",
     sql: `with proof as (select distinct spec from proves where item = $id),
 said (at, what, says, sha) as (
-select at, case change when 'created' then 'filed ' || to_state when 'state' then from_state || ' → ' || to_state else change end, what, sha from item_event where item = $id
+select at, case change when 'there' then 'there when the kept history begins' when 'created' then 'filed ' || to_state when 'state' then from_state || ' → ' || to_state else change end, what, sha from item_event where item = $id
 union all select at, 'commit', subject, sha from item_commit where item = $id
 union all select l.at, 'landing ' || l.status, c.branch || coalesce(' (gate ' || round(l.gate_ms / 60000, 1) || ' min)', ''), l.head from landing_change c join landing l on l.key = c.landing where c.item = $id
 union all select r.at, 'red in CI', f.file || ' (' || f.failed || ' failed, ' || r.workflow || ')', r.sha from proof p join test_file f on f.file = p.spec join ci_run r on r.key = f.run where f.failed > 0

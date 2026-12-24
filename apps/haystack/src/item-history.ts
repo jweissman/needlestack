@@ -232,9 +232,13 @@ const countedFiles = (config: HaystackConfig) => [
   ...(config.atlas?.source ? [config.atlas.source] : []).map((file) => ({ file, table: "pin_event" as const, source: `git:pins:${file}`, count: (text: string) => pinCounts(text, file) })),
 ];
 
-/** Adds the events of a register's versions to the warehouse. */
-export function putEvents(db: Database, source: string, versions: Version[]): void {
+/**
+ * Adds the events of a register's versions to the warehouse. Where they are `all` that is kept and begin in the middle, what
+ * the first already held is `there`: nobody knows when it was filed, but it was by then (NS-822).
+ */
+export function putEvents(db: Database, source: string, versions: Version[], all = false): void {
   const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  if (all) for (const v of versions.slice(0, 1)) if (v.boundary) for (const r of v.changed) put.run(source, r.id, "there", null, null, v.at, v.sha, r.kind, r.what, v.subject);
   for (const e of transitions(versions).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
 }
 

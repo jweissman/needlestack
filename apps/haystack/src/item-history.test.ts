@@ -115,8 +115,9 @@ test("one item from first to last, what broke it, what it costs and which number
     writeFileSync(join(mirror, "tests", `${n}-1.json.gz`), gzipSync(JSON.stringify([{ report: "j", file: "lamp.test.ts", ms, cases: [{ name: "lights", status: failed ? "failed" : "passed", ms }] }])));
     appendFileSync(join(mirror, "runs.ndjson"), `${JSON.stringify({ id: n, attempt: 1, workflow: "nightly", path: ".github/workflows/nightly.yml", event: "schedule", branch: "main", sha: nth(commit), conclusion: failed ? "failure" : "success", created_at: at, started_at: null, completed_at: at, observed_at: at, reports: "kept", jobs: [] })}\n`);
   }
-  const [s3, s5, s6] = [3, 5, 6].map((n) => sha[n]!.slice(0, 9));
+  const [s1, s3, s5, s6] = [1, 3, 5, 6].map((n) => sha[n]!.slice(0, 9));
   expect(await question("item", { id: "X-1" })).toEqual([
+    { at: "2026-12-02 04:30", what: "there when the kept history begins", says: "the lamp flickers", sha: s1 },
     { at: "2026-12-04 04:30", what: "commit", says: "X-1: steady the lamp (not XX-1, nor X-11)", sha: s3 },
     { at: "2026-12-04 04:30", what: "open → closed", says: "the lamp flickers", sha: s3 },
     { at: "2026-12-06 04:30", what: "commit", says: "X-1 again", sha: s5 },
