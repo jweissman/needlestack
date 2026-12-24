@@ -16,7 +16,7 @@ import type { Command } from "../apps/haystack/src/commands/registry.ts";
 const ASKED = [
   "stats all", "stats proof", "repo hotspots", "repo nightly", "repo at-stake", "register tidy", "register epics",
   "register --by capability", "register show ITEM", "register history ITEM", "register similar WORDS", "context ITEM", "context FILE", "context WORDS", "explain verify",
-  "pins --touched", "facts changed", "facts report at-stake", "facts report code-risk", "facts report begun", "facts report changes-together", "facts report stale-capabilities",
+  "facts changed", "facts report at-stake", "facts report code-risk", "facts report begun", "facts report changes-together", "facts report stale-capabilities",
 ];
 /** Commands with no report of their own to ask for here, and why. */
 export const NOT_ASKED: Record<string, string> = {
