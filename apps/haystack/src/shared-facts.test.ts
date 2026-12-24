@@ -47,6 +47,7 @@ const BATCHES: Batch[] = [
   [6, "requirement", "open", "P3", "bell"],
   [9, "direction", "open", "P2", "bell"],
   [1, "requirement", "closed", "P2", "attic"],
+  [2, "requirement", "open", "P1", "attic"],
   [8, "defect", "open", "P3", "attic"],
   [10, "requirement", "open", "P2", "stair"],
   [1, "requirement", "closed", "P2", "door"],
@@ -147,7 +148,8 @@ const counted = (pairs: [string, number][]) => pairs.reduce<Record<string, numbe
 const tally = (xs: Json[], key: (x: Json) => string) => counted(xs.map((x) => [key(x), 1]));
 const counts = (j: Json, field: string) => counted(j.counts.map((c: Json) => [c.key[field], c.n]));
 const cards = (j: Json, ...columns: string[]) => j.rows.filter((c: Json) => columns.includes(c.title)).flatMap((c: Json) => c.cards);
-const perCapability = (j: Json, n: (c: Json) => number) => counted(j.nodes[0].capabilities.map((c: Json) => [c.id, n(c.rollup)]));
+const mapped = (node: Json): Json[] => [...node.capabilities, ...node.children.flatMap(mapped)];
+const perCapability = (j: Json, n: (c: Json) => number) => counted(j.nodes.flatMap(mapped).map((c: Json) => [c.id, n(c.rollup)]));
 const ready = (j: Json, n: (c: Json) => number) => counted(j.capabilities.map((c: Json) => [c.id, n(c)]));
 
 const OPEN_SQL = "from item where kind <> 'initiative' and state not in ('closed', 'held')";
@@ -206,7 +208,12 @@ const FACTS: Record<string, Reader[]> = {
   "open P0 and P1": [
     ask("stats", (j) => j.register.open_by_priority.P0 + j.register.open_by_priority.P1),
     ask("atlas", (j) => j.totals.urgent),
+    sql(`select count(*) n ${OPEN_SQL} and pri in ('P0', 'P1')`),
+  ],
+  // Readiness calls a capability urgent for a defect, not for what is asked for at P1; the atlas's `urgent` is of every kind.
+  "open P0 and P1 defects": [
     ask("readiness", (j) => sum(j.capabilities, (c) => c.urgent)),
+    sql(`select count(*) n ${OPEN_SQL} and pri in ('P0', 'P1') and facet = 'defects'`),
   ],
   "open defects": [
     ask("stats", (j) => j.register.open_by_kind.defect),
@@ -316,8 +323,9 @@ const FACTS: Record<string, Reader[]> = {
   "the next item": [
     ask("stats", (j) => j.next[0].id),
     ask("punchlist", (j) => j.rows[0].item.id),
-    ask("next", (j) => j.options.find((o: Json) => o.intent === "learn").command.split(" ").at(-1)),
-    ask("attention", (j) => /D-\d+/.exec(j.briefing.next.says)![0]),
+    // next names each item once: the first it shows.
+    ask("next", (j) => j.options.find((o: Json) => o.command.startsWith("hs register show ")).command.split(" ").at(-1)),
+    ask("attention", (j) => /[A-Z]+-\d+/.exec(j.briefing.next.says)![0]),
   ],
   "questions waiting for a ruling": [
     ask("decide", (j) => j.questions.length),
@@ -335,6 +343,9 @@ const FACTS: Record<string, Reader[]> = {
   "specs the change needs run": [
     ask("assess", (j) => j.must_run),
     ask("repo at-stake", (j) => j.must_run),
+  ],
+  // Of every spec, whatever changed it: the same as above only where nothing but this change is out of date.
+  "specs not proved": [
     ask("proofs", (j) => j.specs.filter((s: Json) => s.state !== "proved").map((s: Json) => s.spec).sort()),
     sql("select file from spec where state <> 'proved' order by file", (r) => r.map((x) => x.file)),
   ],
