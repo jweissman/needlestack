@@ -25,6 +25,9 @@ function sh(cwd: string, ...args: string[]) {
 test("NS-656: a run's failed tests are named with their files, or not at all", () => {
   const run = "x/a.test.ts:\n(pass) fine\n(fail) d > slow one [5.00ms]\nerror: no\n\nx/b.spec.ts:\n(fail) other\n\n 4 pass\n 2 fail\n";
   expect(failedTests(run)).toEqual([{ file: "x/a.test.ts", test: "d > slow one", why: "error: no" }, { file: "x/b.spec.ts", test: "other" }]);
+  // What bun writes in a GitHub Actions run (NS-848).
+  const grouped = `::group::x/a.test.ts:\nerror: no\n\nExpected: 2\nReceived: 1\n\n::error file=x/a.test.ts,line=2,col=32,title=error: no::Expected: 2%0AReceived: 1\n(fail) d > slow one [4.7ms]\n\n::endgroup::\n\n 0 pass\n 1 fail\n`;
+  expect(failedTests(grouped)).toEqual([{ file: "x/a.test.ts", test: "d > slow one", why: "error: no · Expected: 2 · Received: 1" }]);
   expect(failedTests("(fail) no file\n 1 fail\n")).toBeUndefined();
   expect(failedTests(run.replace("2 fail", "3 fail"))).toBeUndefined(); // one it could not name
   expect(failedTests(`${run} 1 error\n`)).toBeUndefined(); // an error outside any test

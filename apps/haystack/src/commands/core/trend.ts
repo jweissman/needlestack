@@ -9,6 +9,7 @@ async function trendRun(call: Call): Promise<number | undefined> {
       const values = series(readings(ctx.root, { kind, name }), 30).map((x) => x.value);
       return { name, values, spark: values.length ? sparkline(values) : "" };
     });
+    if (json) return console.log(JSON.stringify(all.map(({ name, values }) => ({ name, values })), null, 2)), 0;
     if (o.flags.has("all") && all.length) {
       for (const s of all) console.log(`${s.name.padEnd(30)} ${s.values.length ? `${s.values.length} reading${s.values.length === 1 ? "" : "s"}` : "no readings yet"}`);
       return 0;
@@ -20,6 +21,7 @@ async function trendRun(call: Call): Promise<number | undefined> {
   const { readings, series, sparkline } = await import("../../measure.ts");
   const s = series(readings(ctx.root, { name: action }).filter((r) => r.kind !== "pin"), 30);
   if (!s.length) {
+    if (json) return console.log("[]"), 0;
     console.log(`no readings for ${action} yet — run hs measure`);
     return 0;
   }
@@ -41,7 +43,7 @@ export const command: Command = {
   hidden: true, // moved (NS-500): kept one release as an alias
   summary: "one ratchet's or measure's readings by revision",
   usage: [
-    "trend [--all]                         each ratchet and measure: its readings in outline and the value now (--all: every one)",
+    "trend [--all] [--json]                each ratchet and measure: its readings in outline and the value now (--all: every one)",
     "trend NAME [--json]                   one ratchet's or measure's readings by revision",
   ],
   reads: ["readings"],

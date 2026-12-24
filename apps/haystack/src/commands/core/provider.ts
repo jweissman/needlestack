@@ -4,7 +4,9 @@ import type { Call, Command } from "../registry.ts";
 async function providerRun(call: Call): Promise<number | undefined> {
   const { o, json, action, root } = call;
   if (!action) {
-    (await import("../_bare.ts")).providerOverview(await call.context());
+    const ctx = await call.context();
+    if (json) console.log(JSON.stringify(Object.entries(ctx.config.provider ?? {}).map(([name, p]) => ({ name, command: p.command })), null, 2));
+    else (await import("../_bare.ts")).providerOverview(ctx);
     return 0;
   }
   if (action !== "check") return undefined;

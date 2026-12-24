@@ -1375,7 +1375,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
 ```
 hs profile — the repository's profile
 
-  hs profile
+  hs profile [--json]
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
@@ -1385,7 +1385,9 @@ hs profile — the repository's profile
   words     
   see also  hs state, hs capabilities
   near      hs kernel, hs mcp, hs explain, hs run, hs support
-  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+  surface   plumbing: --json carries "schema": 1 at the top level
+  exits     0  the profile is shown, or null where none is set
+            2  not a use of the command
 ```
 
 ### hs state

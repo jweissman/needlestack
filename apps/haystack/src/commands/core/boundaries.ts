@@ -8,6 +8,7 @@ async function boundariesRun(call: Call): Promise<number | undefined> {
   const { checkBoundary, mermaidBoundary, placedFiles, renderBoundary, updateBaseline } = await import("../../boundaries.ts");
   const all = Object.entries(ctx.config.boundary ?? {}).filter(([n]) => !action || n === action);
   if (!all.length) {
+    if (json && !action) return console.log("[]"), 0;
     console.log(action ? `no boundary ${action} (.haystack [boundary.${action}])` : "no boundaries declared: add [boundary.NAME] modules = {…} allow = {…} to .haystack (docs/ontology.md#boundaries)");
     return action ? 2 : 0;
   }

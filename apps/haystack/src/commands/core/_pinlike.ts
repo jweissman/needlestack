@@ -5,7 +5,7 @@ import { grepOf, one, check } from "../kit.ts";
 import type { Call } from "../registry.ts";
 
 export async function pinlikeRun(call: Call): Promise<number | undefined> {
-  const { o, subject, action, name } = call;
+  const { o, json, subject, action, name } = call;
   const ctx = collecting(await call.context());
   const kind = subject === "metric" ? "measure" : (subject as "pin" | "ratchet");
   if (action === "add" && name) return check(ctx, kind, name, o, "define");
@@ -13,6 +13,7 @@ export async function pinlikeRun(call: Call): Promise<number | undefined> {
   if (!action) {
     if (kind === "measure") return undefined;
     const B = await import("../_bare.ts");
+    if (json) return console.log(JSON.stringify(await (kind === "pin" ? B.pinRows(ctx, grepOf(o)) : B.ratchetRows(ctx, grepOf(o))), null, 2)), 0;
     await (kind === "pin" ? B.pinOverview(ctx, grepOf(o)) : B.ratchetOverview(ctx, grepOf(o)));
     return 0;
   }

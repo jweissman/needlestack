@@ -30,7 +30,8 @@ export const MOST_FILES = 3;
 
 export const loadNow = (): number => +(loadavg()[0]! / Math.max(1, cpus().length)).toFixed(2);
 
-const HEADER = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?):\s*$/;
+// Under GitHub Actions bun opens a group for each file, unless an agent runs it (CLAUDECODE), so it is not seen by running this by hand (NS-848).
+const HEADER = /^(?:::group::)?([^\s:]\S*\.(?:test|spec)\.[cm]?[jt]sx?):\s*$/;
 
 /**
  * The tests a bun run says failed, each with its file; or undefined when they cannot all be told: a failure under no file's header, an error outside

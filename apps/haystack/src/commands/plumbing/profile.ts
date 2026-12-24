@@ -4,8 +4,7 @@ import type { Call, Command } from "../registry.ts";
 async function profileRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const p = ctx.config.repository?.profile;
-  // --json is the name alone, as it was; a script reads that.
-  if (call.json) return console.log(p ?? "default"), 0;
+  if (call.json) return console.log(JSON.stringify({ schema: 1, profile: p ?? null })), 0;
   return show({ name: "PROFILE", about: p ?? "default: none is set ([repository] profile = \"NAME\" in .haystack names one)", aspects: [] }, command);
 }
 
@@ -16,7 +15,8 @@ export const command: Command = {
   order: 80,
   mode: "show",
   summary: "the repository's profile",
-  usage: ["profile"],
+  usage: ["profile [--json]"],
+  plumbing: { schema: 1, json: "object", exits: { 0: "the profile is shown, or null where none is set", 2: "not a use of the command" } },
   aspects: {},
   reads: ["config"],
   examples: ["profile"],

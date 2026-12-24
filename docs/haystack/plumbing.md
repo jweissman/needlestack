@@ -52,10 +52,12 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `atlas` | one document (`nodes`) | 1 |
 | `lint` | one document (`errors`, `warnings`) | 1 |
 | `capabilities` | one document (`capabilities`) | 1 |
-| `support` | one document (`support NAME --last`) | 1 |
+| `support` | one document (bare, the `tasks`; `support NAME --last`, the receipt) | 1 |
+| `profile` | one document (`profile`, null where none is set) | 1 |
 
 `kernel`, `serve` and `mcp` are wire protocols with their own versioning (the kernel's `hello` says
-`protocol`: [kernel.md](kernel.md)); `profile` has no `--json`. They carry no `plumbing` field.
+`protocol`: [kernel.md](kernel.md)). They carry no `plumbing` field.
+What has no JSON to give under `--json` says so on stderr and exits 2; it never prints prose there (NS-843).
 `register`, `atlas` and `lint` have a native `hsr` twin that must match byte for byte
 ([parity.ts](../../scripts/parity.ts)), so their number is written in both and changes in both together (NS-469).
 Until v0.3.14 those three carried no number, and `capabilities --json` was a bare array.

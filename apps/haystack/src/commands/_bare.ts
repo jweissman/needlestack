@@ -23,12 +23,23 @@ async function atlasOf(ctx: RunContext) {
   return { atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas, items: facts.items };
 }
 
-/** hs pin: the pins, as hs pins lists them, without running a proof. */
-export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
+async function pinsHere(ctx: RunContext, grep?: RegExp) {
   const { checkAtlasPins } = await import("../pins.ts");
   const { atlas } = await atlasOf(ctx);
   const atlasPins = (await checkAtlasPins(ctx.root, atlas, ctx.revision, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine)).filter((p) => !grep || grep.test(`${p.name} ${p.capability}`));
   const own = Object.entries(ctx.config.pin ?? {}).filter(([n, p]) => !grep || grep.test(`${n} ${p.description ?? ""}`));
+  return { atlasPins, own };
+}
+
+/** hs pin --json: each pin once, those of .haystack first; `holds` is null where nothing was looked at. */
+export async function pinRows(ctx: RunContext, grep?: RegExp) {
+  const { atlasPins, own } = await pinsHere(ctx, grep);
+  return [...own.map(([name, p]) => ({ name, capability: null, holds: null, description: p.description ?? null })), ...atlasPins.map((p) => ({ name: p.name, capability: p.capability ?? null, holds: p.holds, description: p.claim ?? null, ...(p.detail.length ? { detail: p.detail } : {}) }))];
+}
+
+/** hs pin: the pins, as hs pins lists them, without running a proof. */
+export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
+  const { atlasPins, own } = await pinsHere(ctx, grep);
   if (!atlasPins.length && !own.length) return say(["no pins here: a claim in the atlas names its proof (a test), or hs pin add NAME --command C declares one"]);
   const lines = [
     ...own.map(([n, p]) => `· ${n.padEnd(28)} ${p.description ?? "declared in .haystack"}`),
@@ -38,18 +49,21 @@ export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void>
   say([`${atlasPins.length + own.length} pins${bad ? `, ${bad} not holding` : ""}`, ...capped(lines, "hs pins lists all"), "hs pin NAME shows one; hs pins --run runs the proofs"]);
 }
 
-/** hs ratchet: each ratchet with its last reading and baseline. */
-export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
+/** hs ratchet --json: each ratchet with its last reading, when that was, and its baseline. */
+export async function ratchetRows(ctx: RunContext, grep?: RegExp) {
   const { readBaseline } = await import("../execute.ts");
   const { readings } = await import("../measure.ts");
-  const list = Object.entries(ctx.config.ratchet ?? {}).filter(([n]) => !grep || grep.test(n));
-  if (!list.length) return say(["no ratchets declared: hs ratchet add NAME --command C --compare nonincreasing sets one"]);
-  const lines: string[] = [];
-  for (const [name, r] of list) {
+  return Promise.all(Object.entries(ctx.config.ratchet ?? {}).filter(([n]) => !grep || grep.test(n)).map(async ([name, r]) => {
     const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);
-    const base = await readBaseline(ctx.root, r);
-    lines.push(`${name.padEnd(20)} ${(last?.value !== undefined ? String(last.value) : "unread").padStart(7)}  baseline ${base ?? "none"}  ${r.compare ?? "nonincreasing"}`);
-  }
+    return { name, compare: r.compare ?? "nonincreasing", value: last?.value ?? null, at: last?.at ?? null, baseline: (await readBaseline(ctx.root, r)) ?? null };
+  }));
+}
+
+/** hs ratchet: each ratchet with its last reading and baseline. */
+export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
+  const list = await ratchetRows(ctx, grep);
+  if (!list.length) return say(["no ratchets declared: hs ratchet add NAME --command C --compare nonincreasing sets one"]);
+  const lines = list.map((r) => `${r.name.padEnd(20)} ${String(r.value ?? "unread").padStart(7)}  baseline ${r.baseline ?? "none"}  ${r.compare}`);
   say([`${list.length} ratchets`, ...capped(lines, "hs ratchets lists all"), "hs ratchet NAME shows one; hs ratchets runs them"]);
 }
 

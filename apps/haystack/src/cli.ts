@@ -84,6 +84,24 @@ async function idsOnly(command: Command, call: Call): Promise<number> {
   return value ?? 2;
 }
 
+/**
+ * --json is JSON or it is refused (NS-843): a report that would print a sentence there says so on stderr and exits 2, so no program reads prose with
+ * an exit code of 0. Only what a reading command prints first is looked at; one that acts has acted by then, and its answer is not taken away.
+ */
+async function inJson(command: Command, run: () => Promise<number | undefined>): Promise<number | undefined> {
+  const log = console.log;
+  console.log = (...said: unknown[]) => {
+    console.log = log;
+    if (!/^\s*(?:[{["]|(?:-?\d[\d.eE+-]*|null|true|false)\s*$)/.test(String(said[0] ?? ""))) throw new Error(`hs ${command.name}: there is no JSON for this. It says: ${String(said[0]).split("\n")[0]!.trim()}`);
+    log(...said);
+  };
+  try {
+    return await run();
+  } finally {
+    console.log = log;
+  }
+}
+
 async function main(argv: string[], expandingAliases = true): Promise<number> {
   // The nearest .haystack; before there is one, the repository's top (where .git is).
   let root = existsSync(join(findRoot(process.cwd(), ".haystack"), ".haystack")) ? findRoot(process.cwd(), ".haystack") : findRoot(process.cwd(), ".git");
@@ -165,7 +183,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (noted) noteStart(root, shapeOf(command, call.o));
     let code: number | undefined;
     try {
-      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : command.run(call));
+      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : call.json && (command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply"))) ? inJson(command, () => command!.run(call)) : command.run(call));
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);

@@ -43,6 +43,10 @@ export const SUPPORT_SCHEMA = 1;
 async function supportRun(call: Call): Promise<number | undefined> {
   const { action, name } = call;
   const ctx = collecting(await call.context());
+  if (call.json && (!action || action === "list")) {
+    const tasks = Object.entries(ctx.config.support ?? {}).map(([name, t]) => ({ name, description: t.description ?? null, command: t.command, script: t.script ?? null, heavy: !!t.heavy }));
+    return console.log(JSON.stringify({ schema: SUPPORT_SCHEMA, tasks }, null, 2)), 0;
+  }
   if (!action) {
     (await import("../_bare.ts")).supportOverview(ctx, command);
     return 0;

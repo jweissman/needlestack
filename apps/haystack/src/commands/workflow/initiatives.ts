@@ -12,6 +12,7 @@ async function initiativesRun(call: Call): Promise<number | undefined> {
   const { readings } = await import("../../measure.ts");
   const declared = Object.keys(ctx.config.initiative ?? {});
   if (!declared.length) {
+    if (json) return console.log(JSON.stringify({ sprint: null, initiatives: [], missedTwice: [] }, null, 2)), 0;
     console.log("INITIATIVES  none declared: [initiative.NAME] in .haystack (docs/haystack/initiatives.md)");
     return 0;
   }

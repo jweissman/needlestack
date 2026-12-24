@@ -53,7 +53,7 @@ function plumbingFaults(list: readonly Command[]): string[] {
 const plumbing = COMMANDS.all.filter((c) => c.plumbing);
 
 test("the registry declares plumbing: a schema number and exits for each, and a plumbing command with --json cannot omit them", () => {
-  expect(plumbing.map((c) => c.name).sort()).toEqual(["atlas", "capabilities", "decide", "explain", "gate", "lint", "measure", "next", "pins", "ratchets", "register", "repo", "run", "state", "stats", "support", "verify"]);
+  expect(plumbing.map((c) => c.name).sort()).toEqual(["atlas", "capabilities", "decide", "explain", "gate", "lint", "measure", "next", "pins", "profile", "ratchets", "register", "repo", "run", "state", "stats", "support", "verify"]);
   expect(plumbingFaults(COMMANDS.all)).toEqual([]);
   const base = { name: "newone", group: "plumbing", family: "proof", mode: "show", summary: "a command added later, as a fixture", usage: ["newone [--json]"], run: async () => 0 } as Command;
   expect(plumbingFaults([base])[0]).toContain("declares no schema number and exits");
@@ -62,8 +62,8 @@ test("the registry declares plumbing: a schema number and exits for each, and a 
   expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 1: "no" } } }])[0]).toContain("including 0");
   expect(plumbingFaults([{ ...base, usage: ["newone"], plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])[0]).toContain("does not show --json");
   expect(plumbingFaults([{ ...base, plumbing: { schema: 1, json: "object", exits: { 0: "ok" } } }])).toEqual([]);
-  // The group's other commands speak a wire protocol or have no --json: they carry no contract.
-  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["kernel", "mcp", "profile"]);
+  // The group's other commands speak a wire protocol: they carry no contract.
+  expect(COMMANDS.all.filter((c) => c.group === "plumbing" && !c.plumbing).map((c) => c.name).sort()).toEqual(["kernel", "mcp"]);
   // NS-469: the three reads hsr answers too, and the list that was a bare array.
   for (const name of ["register", "atlas", "lint", "capabilities"]) expect(COMMANDS.find(name)!.plumbing?.schema).toBe(1);
 });
