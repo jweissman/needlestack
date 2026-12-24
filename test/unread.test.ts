@@ -43,7 +43,8 @@ test("every reading command names the fault of a provider that gave nothing, or 
   const one = async () => {
     for (let c = left.shift(); c !== undefined; c = left.shift()) {
       const words = c.split(" ").filter(Boolean).flatMap((w) => (w === "ITEM" ? ["D-5"] : w === "FILE" ? ["src/lamp.ts"] : w === "WORDS" ? ["lamp", "flickers"] : [w]));
-      if (!(await hs(...words)).said.includes("provider native exited 1")) silent.push(c);
+      // Asked three times: an answer that was kept says so as the first one did (NS-842).
+      for (let i = 0; i < 3; i++) if (!(await hs(...words)).said.includes("provider native exited 1")) { silent.push(c); break; }
     }
   };
   await Promise.all([one(), one(), one()]);
