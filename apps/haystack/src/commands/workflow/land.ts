@@ -7,6 +7,8 @@ async function landRun(call: Call): Promise<number | undefined> {
   (await import("../../gate.ts")).showGateProgress();
   const { o, json } = call;
   let { root, action } = call;
+  const noGate = o.flags.has("no-gate");
+  if (noGate && !o.flags.has("dry-run")) throw new Error("--no-gate goes with --dry-run: nothing lands without its gate");
   let ctx = collecting(await call.context());
   // NS-451: an isolated clone lane has a .git of its own; the prediction reads the main checkout, where trunk and the lanes' state live.
   if (o.flags.has("dry-run")) {
@@ -33,16 +35,17 @@ async function landRun(call: Call): Promise<number | undefined> {
   }
   const landing = await import("../../land.ts");
   if (call.action !== action) names = [action];
-  for (const f of await landing.firstRuns(ctx, names)) console.error(`hs: ${f}`);
+  if (!noGate) for (const f of await landing.firstRuns(ctx, names)) console.error(`hs: ${f}`);
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
   const dry = o.flags.has("dry-run");
-  const done = (await import("../../announce.ts")).announce(root, dry ? "land --dry-run" : "land", `land ${names.join(", ")} ${dry ? "predicts the landing: it stacks the lanes on trunk in a throwaway worktree and runs the land gate there" : "stacks the lanes on trunk in a worktree, runs the land gate once, then fast-forwards trunk"}`);
+  const done = (await import("../../announce.ts")).announce(root, noGate ? "land --dry-run --no-gate" : dry ? "land --dry-run" : "land", `land ${names.join(", ")} ${noGate ? "stacks the lanes on trunk in a throwaway worktree and says what a landing would refuse, without its gate" : dry ? "predicts the landing: it stacks the lanes on trunk in a throwaway worktree and runs the land gate there" : "stacks the lanes on trunk in a worktree, runs the land gate once, then fast-forwards trunk"}`);
   try {
     if (!ctx.config.land?.support || names.length > 1 || (await (await import("../../land-batch.ts")).findChange(root, action))) {
-      const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: o.flags.has("dry-run"), acceptConfig: o.flags.has("accept-config"), acceptReason: one(o, "reason"), allowReverts: one(o, "allow-reverts") });
+      const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: dry, noGate, acceptConfig: o.flags.has("accept-config"), acceptReason: one(o, "reason"), allowReverts: one(o, "allow-reverts") });
       console.log(json ? JSON.stringify(l, null, 2) : (await import("../../landing-record.ts")).renderLanding(l));
-      return l.status === "landed" || l.status === "dry-run" ? 0 : l.status === "reverts-refused" ? 5 : 1;
+      return ["landed", "dry-run", "ungated"].includes(l.status) ? 0 : l.status === "reverts-refused" ? 5 : 1;
     }
+    if (noGate) throw new Error(`--no-gate: ${action} is no lane or branch, and [land] support has no gate of ours to leave out`);
     o.values.set("input", [...(o.values.get("input") ?? []), `change=${action}`]);
     return await runCapability(ctx, "land", o, [action!]);
   } finally {
@@ -57,14 +60,15 @@ export const command: Command = {
   order: 130,
   mode: "land",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["dry-run", "accept-config"],
+  booleans: ["dry-run", "no-gate", "accept-config"],
   summary: "stack lanes on trunk, gate the batch once, fast-forward, receipt",
-  usage: ["land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config [--reason R]] [--allow-reverts WHY] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt",
+  usage: ["land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run [--no-gate]] [--accept-config [--reason R]] [--allow-reverts WHY] [--json]", "                                      stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt",
     "                                      exit 5: the batch deletes files trunk touched in the last [land] reverts_days (default 3); --allow-reverts WHY names it",
-    "land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
+    "land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing",
+    "land --dry-run --no-gate              in a second: what a landing would refuse before its gate (config loosened, identities lost, files deleted), and the gate is not run", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
   facts: ["lane", "landing"],
   acts: ["write files", "run what .haystack declares", "make worktrees", "move branches"],
-  examples: ["land --dry-run", "land --dry-run --json"],
+  examples: ["land --dry-run", "land --dry-run --no-gate", "land --dry-run --json"],
   see: ["lane", "landing", "gate"],
   run: landRun,
 };

@@ -125,6 +125,11 @@ test("land: strict refuses before the gate runs, naming the outside ids; once ad
   writeFileSync(join(lane.path, "w.txt"), "w\n");
   Bun.spawnSync(["git", "add", "-A"], { cwd: lane.path });
   Bun.spawnSync(["git", "commit", "-qm", "F-2, F-1: do both"], { cwd: lane.path });
+  // A dry run lists it with whatever else would be refused, and runs no gate (NS-873).
+  const dry = await hs("land", "w", "--dry-run", "--no-gate");
+  expect(dry.code).toBe(1);
+  expect(dry.stdout).toContain("1. F-2 is not in S-1");
+  expect(existsSync(MARKER())).toBe(false);
   const refused = await hs("land", "w");
   expect(refused.code).not.toBe(0);
   expect(refused.stderr).toContain("F-2 is not in S-1");

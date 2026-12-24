@@ -14,7 +14,7 @@ import { CURRENT, FACT_TABLES } from "./fact-tables.ts";
 import { sealed } from "./observation.ts";
 
 /** Flags no tool takes: they write (--apply, --update, --adopt, --force), run checks or commands (--run, --gate), or call a model. */
-const NEVER = new Set(["root", "input", "apply", "run", "update", "adopt", "gate", "force", "sketch", "model", "watch", "fresh", "pure", "help", "version", "json", "verbose", "dry-run", "accept-config", "allow-reverts"]);
+const NEVER = new Set(["root", "input", "apply", "run", "update", "adopt", "gate", "force", "sketch", "model", "watch", "fresh", "pure", "help", "version", "json", "verbose", "dry-run", "no-gate", "accept-config", "allow-reverts"]);
 
 /**
  * Commands that read only for some words: plan-mode (dry run unless --apply) and run-mode commands, named one by one.

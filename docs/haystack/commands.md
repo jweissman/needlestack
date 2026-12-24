@@ -1037,10 +1037,11 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
 ```
 hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
 
-  hs land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run] [--accept-config [--reason R]] [--allow-reverts WHY] [--json]
+  hs land [LANE]... [--into T] [--strategy rebase-ff|squash|merge] [--dry-run [--no-gate]] [--accept-config [--reason R]] [--allow-reverts WHY] [--json]
                                            stack lanes (or branches) on trunk, gate the batch once, fast-forward, receipt
                                            exit 5: the batch deletes files trunk touched in the last [land] reverts_days (default 3); --allow-reverts WHY names it
   hs land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing
+  hs land --dry-run --no-gate              in a second: what a landing would refuse before its gate (config loosened, identities lost, files deleted), and the gate is not run
   hs land CHANGE                           else, with [land] support, the repository's own landing procedure
 
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
@@ -1049,6 +1050,7 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
   does      write files, run what .haystack declares, make worktrees, move branches
 
   examples  hs land --dry-run
+            hs land --dry-run --no-gate
             hs land --dry-run --json
   see also  hs lane, hs landing, hs gate
   near      hs ci, hs lease

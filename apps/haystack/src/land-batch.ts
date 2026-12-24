@@ -24,6 +24,8 @@ export interface LandOptions {
   into?: string;
   strategy?: string;
   dryRun?: boolean;
+  /** NS-873: a dry run that says only what would be refused before the gate, and does not prepare or run it. */
+  noGate?: boolean;
   /** A person approves what the batch's .haystack change loosens in the landing gate (NS-388). */
   acceptConfig?: boolean;
   /** Why, kept with the acceptance. */
@@ -67,6 +69,8 @@ export interface Found {
   head: string;
   /** The head with every change that applied, before any was thrown out. */
   whole: string;
+  /** NS-873: a dry run without the gate got as far as the gate, and nothing had refused it. */
+  clear?: boolean;
   gate?: GateResult;
   trunkGate?: GateResult;
   gateRuns: number;

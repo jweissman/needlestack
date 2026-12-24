@@ -72,4 +72,6 @@ test("a landing ends by what stopped it first", () => {
   expect(ends({ gate: gate(true), change: change(true), reverts })).toBe("reverts-refused");
   expect(ends({ gate: gate(true), change: change(true), reverts: { ...reverts, allowed: { reason: "r" } } })).toBe("landed");
   expect(ends({ gate: gate(true) }, true)).toBe("dry-run");
+  expect(ends({ clear: true }, true)).toBe("ungated");
+  expect(ends({ clear: true, leaseRefusals: ["x"] }, true)).toBe("lease-refused");
 });

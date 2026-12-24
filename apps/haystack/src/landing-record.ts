@@ -45,7 +45,7 @@ export interface Landing {
   flakes?: Flake[];
   /** NS-612: where the time went, in ms: waiting for the machine slot, stacking and preparing the candidate up to the first gate attempt, and each gate attempt (stall retries and bisect trials included). */
   timing?: { slotMs: number; candidateMs: number; gateMs: number[] };
-  status: "landed" | "dry-run" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
+  status: "landed" | "dry-run" | "ungated" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
   changes: ChangeResult[];
   /** Register items closed on trunk: set only after trunk actually moved (NS-422). Empty unless status is landed. */
   closed: string[];
@@ -230,6 +230,7 @@ export function renderLanding(l: Landing): string {
   const verdict = {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})${leftOut(l).length ? `; LEFT OUT: ${leftOut(l).map((o) => o.name).join(", ")}` : ""}`,
     "dry-run": `✓ would land on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy}, dry run)`,
+    ungated: `· nothing refuses this before the gate, which was not run: hs land ${l.changes.map((c) => c.lane ?? c.name).join(" ")} --dry-run runs it`,
     "gate-failed": `${trunkFailure(l) ? `✗ ${trunkFailure(l)!.why}` : gateVerdict(l)}; ${l.trunk} stays at ${l.from.slice(0, 8)}${trunkFailure(l) ? `\nnext: ${trunkFailure(l)!.next}` : ""}`,
     "setup-failed": `✗ setup failed before the gate ran (${l.prepare?.line ?? "[land] setup"}); ${l.trunk} stays at ${l.from.slice(0, 8)}${l.prepare?.problem?.length ? `\n${l.prepare.problem.map((p) => `  ${p}`).join("\n")}` : ""}`,
     "config-refused": `✗ the batch loosens the landing gate; ${l.trunk} stays at ${l.from.slice(0, 8)} (a person approves it with --accept-config)`,

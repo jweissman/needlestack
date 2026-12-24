@@ -95,6 +95,23 @@ describe("hs land --dry-run inside a lane (NS-451)", () => {
     expect(real.out).toContain("gate: repo:test");
   });
 
+  test("NS-873: --no-gate says what would be refused without running the gate, and goes only with --dry-run", async () => {
+    const root = repo();
+    const lane = await newLane(root, "T-1");
+    commit(lane.path, "bad.txt"); // the gate would fail for it
+    const trunk = sh(root, "rev-parse", "main");
+    const r = hs(lane.path, "land", "--dry-run", "--no-gate");
+    expect([r.code, r.out.split("\n")[0]]).toEqual([0, "· nothing refuses this before the gate, which was not run: hs land T-1 --dry-run runs it"]);
+    expect(r.err).not.toContain("gate land");
+    commit(lane.path, "wip"); // its subject says nothing
+    const refused = hs(lane.path, "land", "--dry-run", "--no-gate");
+    expect([refused.code, refused.out.split("\n")[0]]).toEqual([1, `✗ refused before the gate; main stays at ${trunk.slice(0, 8)}`]);
+    expect(refused.out).toContain('is called "wip"');
+    const alone = hs(root, "land", "T-1", "--no-gate");
+    expect([alone.code === 0, alone.err.includes("nothing lands without its gate")]).toEqual([false, true]);
+    expect([sh(root, "rev-parse", "main"), landings(root)]).toEqual([trunk, []]);
+  });
+
   test("uncommitted work in the lane is named, because it does not land", async () => {
     const root = repo();
     const lane = await newLane(root, "T-1");

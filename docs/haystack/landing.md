@@ -101,13 +101,16 @@ Before asking to land, a lane runs the landing gate's exact checks:
 ```sh
 hs land --dry-run          # in the lane: this lane, stacked on trunk, through the land gate
 hs land NS-9 --dry-run     # from anywhere: the named lane (or lanes, as a batch)
+hs land --dry-run --no-gate   # about a second: only what would be refused before the gate
 ```
 
 It is the real landing minus the last step: the same integration worktree, strategy, batch, register closures and
 gate, so a failure names the same requirement (`gate: ...`) a landing would. It moves no trunk, closes no item, changes
 no lane and writes no receipt, so `hs landing history` and `hs stats` never count it. Uncommitted changes in the
 lane are named in the output (`warning: lane X has uncommitted changes (...)`), because they do not land and the
-verdict does not include them. With no name, outside a lane, it is an error. `hs lane add` prints the reminder (just before the path, which stays the last line).
+verdict does not include them. With `--no-gate` it stops where the gate would start (NS-873): it lists what a landing would
+refuse for certain (an item outside the sprint, a loosened gate, lost identities, deleted files), or says that nothing
+does and that the gate was not run. Ask it before you run a suite on a stack of lanes. With no name, outside a lane, it is an error. `hs lane add` prints the reminder (just before the path, which stays the last line).
 
 **The integration worktree is prepared (NS-557).** A fresh worktree has none of the checkout's git-ignored files
 (`node_modules` above all). `hs land` and `hs landing run` prepare it from the repository's own config, once per landing,

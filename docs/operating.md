@@ -70,7 +70,8 @@ One agent per lane, on a mid-sized model. Save the largest model for design ques
   spawned processes get stdin `"ignore"`; no edits to `docs/register.md`, `docs/sprints/`, `ratchets/` or baselines;
   no `hs note`; no push; commit messages start with the item id;
 - the gates: `bun check`, `bun run test:slot` (the whole suite, queued for the machine's one heavy slot), and
-  `bun bin/hs land --dry-run` in the lane (silent for minutes: don't wrap it in a timeout);
+  `bun bin/hs land --dry-run` in the lane (silent for minutes: don't wrap it in a timeout; `--no-gate` first says in a
+  second what would be refused anyway);
 - what to report: what changed, test counts, the dry-run verdict, and a list of friction met.
 
 For **P0 and P1** work, a second agent writes the acceptance tests first, marked `test.failing`, in a fixture with

@@ -48,7 +48,7 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
   const f = nothingFound(b.from);
   try {
     await candidate(b, f);
-    if (f.head !== b.from) await judgeBatch(b, f);
+    if (f.head !== b.from && !f.clear) await judgeBatch(b, f);
     if (f.gate && !f.gate.passed && f.whole !== b.from) await noteOwnSource(b, f);
     if (f.gate?.passed) await afterPassing(b, f);
     if (statusOf(f, opts) === "landed") nothingInTheWay(b, f);
@@ -124,8 +124,13 @@ async function candidate(b: Batch, f: Found): Promise<void> {
   f.head = f.whole = git(b.wt, "rev-parse", "HEAD");
   if (f.head === b.from) return;
   Object.assign(f, await stage(b, f.results.filter((r) => r.status === "stacked")));
-  await enforceFunnel(b, f.proposed);
+  await enforceFunnel(b, f.proposed).catch((e: Error) => {
+    if (!b.opts.dryRun) throw e;
+    f.refusals.push(e.message); // a dry run names it beside the others
+  });
   await refuseEarly(b, f);
+  f.clear = b.opts.noGate;
+  if (f.clear) return;
   prepare(b, f);
   f.head = remake(b, f, f.head);
 }
@@ -169,9 +174,10 @@ async function enforceFunnel(b: Batch, proposed: string[]): Promise<void> {
 }
 
 /** How a landing ends, by what was found: what stopped it first, else that it may land. */
-export function statusOf(f: Pick<Found, "prepared" | "leaseRefusals" | "change" | "refusals" | "gate" | "reverts">, opts: Pick<LandOptions, "dryRun">): Landing["status"] {
+export function statusOf(f: Pick<Found, "prepared" | "leaseRefusals" | "change" | "refusals" | "gate" | "reverts" | "clear">, opts: Pick<LandOptions, "dryRun">): Landing["status"] {
   if (f.prepared && !f.prepared.ok) return "setup-failed";
   if (f.leaseRefusals.length) return "lease-refused";
+  if (f.clear) return "ungated";
   if (!f.gate) return loosens(f) ? "config-refused" : !f.refusals.length ? "nothing-to-land" : f.refusals[0]!.startsWith("the batch deletes") ? "reverts-refused" : "refused";
   if (!f.gate.passed) return "gate-failed";
   if (loosens(f)) return "config-refused";
